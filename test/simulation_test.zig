@@ -1,6 +1,6 @@
 //! Explores GitDesk: rounds of the app core against the fake git, each from a
 //! prefix that reached something new, with the invariants checked after every
-//! message (docs/architecture.md, section 5.1). The test fails on a violation,
+//! message (docs/architecture-simulation.md). The test fails on a violation,
 //! a point the maker names as one no round can reach and a round reached among
 //! them, and on a point no round reached that it does not accept.
 

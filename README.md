@@ -31,7 +31,8 @@ the clipboard or a folder picker are handed to the shell.
 The runtime, the machine format, its checks, the simulator, the core thread and the C ABI form a
 reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is its first user.
 
-- [docs/architecture.md](docs/architecture.md): How GitDesk uses the library
+- [docs/architecture.md](docs/architecture.md): How GitDesk uses the library, with a file for
+  each area
 - [uim/docs/architecture.md](uim/docs/architecture.md): The library's architecture
 - [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine format
 - [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, the names GitDesk
@@ -414,7 +415,7 @@ cc shell.c -Izig-out/include -Lzig-out/lib -lgitdesk -Wl,-rpath,zig-out/lib -o s
 A shell creates the core with `gd_create`, whose `gd_settings` are all the core gets: the
 folder of the app's state and the git program, both absolute paths, and in `gitEnvironment`
 what git runs with, field by field: the search path, the home folder and the others, each from
-a variable of the shell's environment (docs/architecture.md, section 6, has the table). The
+a variable of the shell's environment (docs/architecture-core-abi.md has the table). The
 core reads nothing of the process itself, and git gets only those variables and the ones
 GitDesk sets. In `can` a shell names what it can do of what a shell may lack, cases of
 `gd_ShellCan`: checking for updates, installing the command-line tool, the system's

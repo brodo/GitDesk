@@ -1,0 +1,109 @@
+# 5. Testing
+
+Section 5 of [GitDesk's architecture](architecture.md). The simulation is section 5.1, in
+[architecture-simulation.md](architecture-simulation.md).
+
+The levels are the library's. GitDesk's tests at each level:
+
+- Layers
+  - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
+    executors know no app core and no runtime; only `src/core.zig` puts them together; no file
+    reads the process ([ADR 0059](adr/index.md#0059))
+  - Uses: the rules of each layer, in the module `gitdesk_layers` (`test/layers.zig`), which
+    `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
+    at the top of `src/` with their layer, reads the folders `src/app/` (the app core),
+    `src/exec/` (the executors) and the library's `src/` (so that a path through `uim` is
+    followed into it) from a copy of their `.zig` files when it runs, fails on a file of `src/`
+    with no layer, follows a path through `uim`, `gitdesk_machine` or `gitdesk_app` into their
+    root files, and checks by type what the public declarations of the machine hold, take and
+    return, knowing the library's types by path. The app core checks its own files by type from
+    its test: `src/app.zig` imports `src/app_types_test.zig`, of the layer `checks`, from its
+    `test` declaration, and it walks `app.zig` and each file of `src/app/`, the private ones
+    among them. Only a test of the layer `app` may import a file of `checks`
+    ([ADR 0073](adr/index.md#0073),
+    [ADR 0128](adr/index.md#0128),
+    [ADR 0129](adr/index.md#0129),
+    [ADR 0197](adr/index.md#0197))
+- App core
+  - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
+    `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
+  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host and answers each effect
+    under the step it was handed; the journeys are in `test/journey_*.zig`, one file per part of
+    the app
+- Executors
+  - What: The executor of each effect against real git in temporary repositories: what it
+    reads, what it leaves in the repository and in the app's state, and how it fails. The reads
+    (the status, the diff of a file, a page of the history) run while a command holds the lock
+    of the index, and leave the index and the lock as they are
+  - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
+    the effects of a commit one after the other as the app core asks for them
+    (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`
+- Integration
+  - What: From the first start to a commit, failures, and fetch, pull and push against a bare
+    repository as the remote
+  - Uses: `test/host_git_test.zig`: `Host` with the real executors and the test as the shell
+- C ABI
+  - What: A shell reaches the changes of a real repository through the `gd_` functions
+  - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it.
+    Its shell, and that of `test/replay_test.zig`, reads on from the view shown with nothing in
+    flight that answers the number its message was returned, or a later one, and passes over an
+    event that answers a runner's message, such as the time `Clock.Minute` posts, whenever it
+    comes ([ADR 0199](adr/index.md#0199))
+- Shell
+  - What: The macOS app through a first session, the onboarding, a repository, a diff, a commit,
+    and through the sessions after it: the views, menus and dialogs, shortcuts as keys the UI
+    script posts, the help of controls, a cancelled clone, and the shell's effects that open
+    nothing outside the app: copying onto the clipboard, and a move to the Trash, which
+    succeeds once and is refused once
+  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
+    its first session, run by `zig build smoke`. It is not part of `zig build test`: it needs an
+    awake display, and leaves a folder in the user's Trash
+    ([ADR 0140](adr/index.md#0140))
+- Watcher
+  - What: A run of `Folder.Watch` on real working trees: a change from outside starts
+    `ReadChanges` once it settled, a status read that began after it covers it, a change starts
+    it once and the next change again, a file written while a read runs is read by the call that
+    runs once more, git's noise starts nothing, a fetch with nothing new
+    starts it in its own working tree and nothing in another, a run turned off for another
+    working tree starts nothing more, the branches a linked worktree shares, and a folder that is
+    no working tree ends the run
+  - Uses: `test/watch_test.zig`
+- Replay
+  - What: A session recorded through the `gd_` functions against a real repository replays on
+    the app core alone to the view it ended on, at the same revision, its refused message
+    refused again and every check of its log holding, with the settings it was recorded with
+    read back; one with a change from outside replays the `ReadChanges` its watcher started,
+    with no watcher; a log cut off in a line replays up to it, one of another machine is
+    refused with both digests, and one whose check differs stops at that message
+  - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
+    `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
+    every effect, so the replay runs none and needs no git and no state; it makes the app
+    core from the log's settings as the core does, so it can do what the recording shell could
+    ([ADR 0080](adr/index.md#0080),
+    [ADR 0160](adr/index.md#0160)).
+    It replays the log once through, and hears from the library how each message ended
+    ([ADR 0135](adr/index.md#0135))
+- The order of calls
+  - What: A call that changes a repository waits for the one before it, and a read starts
+    beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it
+    replaced, a page of the history during a push
+  - Uses: The journeys; the runtime's order is the library's and tested there
+
+A test with git runs in a temporary folder outside every repository, with the app's state in a
+folder of its own. Its settings give git a home and a config home in the folder, so git reads
+and writes a global config of the test's and never the user's; it still reads the system
+config. The commands the harness runs itself have `GIT_CEILING_DIRECTORIES`, which keeps git
+inside the folder. The harness finds git on the `PATH` of the test process, as a shell would,
+and a test is skipped if there is none. A test of one executor runs it on the library's
+`TestJob(effect)`, which records the progress it reports; the tests of fetch, pull and push read
+it. The tests through the C functions fill `gd_settings`, and set nothing in the environment
+of the process.
+
+`zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
+its executors and the copy of nightwatch they import, and the journeys and the tests of the
+core, under the thread sanitizer, which fails a test on a data race it sees: among the seeds of
+the exploration, each on a thread of its own, in the random sessions through a host with the
+fake git on its threads, and in a host with the real executors and the
+runs of its sources on their threads, in the integration, C ABI, watcher and replay tests. It
+doesn't see into git, a process of its own, into the system's FSEvents beyond what it
+intercepts of its dispatch queues, or into a shell.

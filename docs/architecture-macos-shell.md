@@ -1,0 +1,242 @@
+# 6.6 The macOS shell
+
+Section 6.6 of [GitDesk's architecture](architecture.md), under
+[section 6, Threads, the core actor and the C ABI](architecture-core-abi.md).
+
+Why: [ADR 0045](adr/index.md#0045).
+
+- **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
+  `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
+  builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
+  `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
+  ([ADR 0155](adr/index.md#0155)), and its
+  `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
+  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it.
+- **Bridge.** `Bridge.swift` owns the `gd_core`. It fills `gd_settings` from
+  `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
+  else `GitDesk` in the user's Application Support folder; the first executable `git` in an
+  absolute folder of its `PATH`, else `/usr/bin/git`; and `PATH`, `HOME`, `USER`, `TMPDIR`,
+  `SSH_AUTH_SOCK` and `XDG_CONFIG_HOME` for git, each left out if it is not set. It names no
+  case of `can`: the core offers neither checking for updates, nor installing the command-line
+  tool, nor notifications, nor opening a folder with another program. It passes
+  itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
+  It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
+  the platform's calls can be stopped, so it runs each to its end
+  ([ADR 0212](adr/index.md#0212)).
+  Each callback puts its event or effect into an
+  object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
+  the main thread; of the `shown` events that wait, the newest is kept. The views read the C
+  structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
+  long as they keep the event. GitDesk's machine names no windows: its one window, of the kind
+  `main`, opens at the start and never closes, and each event lists it first and alone. The
+  bridge reads its id and its revision from the `shown` delivered last, and every message is a
+  typed `gd_send_<action>` or `gd_edit_<Form>_<field>` to that window with that revision
+  ([ADR 0216](adr/index.md#0216)).
+  The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
+  overlay the call it waits for, `gd_blocking(event, window)`.
+  `gd_slice` is called on the main thread, and a range is kept like an event.
+- **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
+  and a detail beside the sidebar of the repository's areas, or the whole window where no
+  repository is open (`Window.swift`,
+  [ADR 0213](adr/index.md#0213)), drawn
+  with the sidebar, the toolbar and the window's title from its entry in every event, under a
+  dialog, a menu or a popover too
+  ([ADR 0169](adr/index.md#0169)), its controls
+  enabled as the last event that had it on top says while a view over it takes the input; a
+  sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from the top
+  entry (`gd_top`, `gd_model_<View>`), and an overlay while a call in the event's
+  `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
+  doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
+  view. Once the call's effect reports progress, it shows the phase and the percent of that
+  entry's `progress`, which `gd_progress_as_Progress` reads for every effect that reports a
+  `gd_Progress`, naming none
+  ([ADR 0064](adr/index.md#0064),
+  [ADR 0068](adr/index.md#0068)).
+  It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
+  be closed; [TODO.md](../TODO.md) lists what it draws.
+- **The changes view** lists the files the model lists with a checkbox each, under the filter's
+  field and the button of its options, the diff of the selected file and the commit form. The
+  field sends `changes.filter` with each keystroke and shows the text of the model while it is
+  not being typed into; the button opens `ChangesFilterPopover`, a popover with a box per option
+  as its model words it, and shows whether an option is on as `filterOptionOn` of the changes
+  view's model says it; the list and the button under the popover follow an option toggled in it
+  while it is open, drawn from the changes view's entry of each event; while the filter hides
+  every file, the list says so with `filterHidesAll` and a button
+  that clears the filter. The shell filters nothing (ADR 0153). By the commit button, a button
+  sends `commitOptions.open`, with `GD_TEXT_commit_options_help` as its help and the `label` of
+  the model's `commitOptions` beside its symbol while an option is on; `CommitOptionsMenu` is an
+  `NSMenu` under it with an item per entry of its model, in the model's words and checked while
+  it is on, and a pick sends `commitOptions.toggle` with the option
+  ([ADR 0171](adr/index.md#0171)). The
+  diff is a table that makes views for the rows on screen: the event
+  carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
+  header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
+  is the view model's `diff`, a tagged union
+  ([ADR 0061](adr/index.md#0061)):
+  its case `lines` points to the diff with its rows, and the other cases say why there are none
+  (no changes, no file selected, a binary file, a diff too long, no lines changed, the changes
+  of the selection loading). The shell
+  shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
+  for the rows; the commit button's title is the view model's `commitButton`. In amend mode the
+  form shows the model's `amending` over its fields, with a button that sends `amend.stop`.
+- **Words** ([ADR 0058](adr/index.md#0058)).
+  The app's words are the core's, the same on every platform. What never changes is a text of
+  the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
+  labels, placeholders and buttons of the views but the labels of the fields of a form, the tabs, the items of the menu of a changed
+  file that are the app's own, the diff settings, and the controls that open a dialog. The menus
+  Repository and Branch of the menu bar are the app's, and so are their names and items
+  (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
+  `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
+  button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
+  ("Move Here", "Cancel"), and the items of a commit's menu
+  ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
+  and that of the button that ends a comparison. The marks of a branch's row of the sidebar are
+  texts too, each shown where the row's bool says so: "Default" (`GD_TEXT_default_branch`) where
+  `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
+  `BranchRow.published` is false; a row can have both, and a published branch has no mark
+  ([ADR 0192](adr/index.md#0192)).
+  A case of an enum or a union has its text
+  (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
+  settings), and the text of an `Inclusion` is the help of a mark of the
+  diff's gutter: what it says and what a click on it does
+  ([ADR 0141](adr/index.md#0141)). What has values in
+  it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
+  commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an operation that waits ("Resolve 2 conflicted files to
+  continue the merge"), what each side did to a conflicted file and the choices of a side in its
+  row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the
+  file, as the merged branch did"; one choice, "Delete the file", where both deleted it,
+  [ADR 0167](adr/index.md#0167)), the item of
+  a file's menu that ignores its extension ("Ignore All *.txt
+  Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
+  items of the menu under it, which each main view's model carries
+  ([ADR 0096](adr/index.md#0096)), the name of
+  the repository open, its alias or the last part of its path, which those models carry as
+  `repository` for the toolbar's repository button, under its caption "Current Repository", and
+  which the list of repositories gives each repository beside its path, the open one marked
+  `current`; the button opens and closes the list, which opens under it, and so does View › Show
+  Repository List
+  ([ADR 0164](adr/index.md#0164));
+  Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
+  with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
+  "Save" for a repository that has one and "Create Alias" for one without, and Repository ›
+  Remove Alias, offered while it has one,
+  names it by the last part of its path again
+  ([ADR 0172](adr/index.md#0172)),
+  the help of the remote's button
+  ([ADR 0104](adr/index.md#0104)) and when the
+  repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
+  long ago, and the initials of the author
+  ([ADR 0105](adr/index.md#0105)), the count of the
+  commits, of the changes and of a commit's files, the item of a commit's menu that moves commits,
+  which counts them, and the hint of a move (ADR 0184), the item of a commit's menu that deletes
+  its tags
+  ([ADR 0097](adr/index.md#0097))
+  and, for a commit with several, the item that deletes each one, and *Update from {default}*
+  of the Branch menu, which the main views' models carry
+  ([ADR 0123](adr/index.md#0123)), the button
+  under the branch list that opens the merge dialog ("Choose a branch to merge into main"), the
+  item of the gutter's menu that counts the lines it discards (ADR 0141), what each strategy of
+  a comparison's merge does with its branches
+  ([ADR 0142](adr/index.md#0142)),
+  and a notice, which the view model carries, the cause of a failure of the
+  platform, which the error carries, and what a call in flight
+  is doing, which its entry in the event's `running` carries, and why an action is withheld,
+  which its entry in the event's `withheld` carries, worded by the `whyNot` hook
+  ([ADR 0178](adr/index.md#0178)). A dialog of a kind that many
+  views share carries all its words in the model of that kind, so one piece of code draws them
+  all ([ADR 0075](adr/index.md#0075)), and reads
+  the model of its entry by its type, `gd_model_as_<Type>`, naming none of the views
+  ([ADR 0130](adr/index.md#0130)): a dialog that
+  asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
+  with what it names, the text of the primary button and whether that button is `destructive`,
+  and, for a confirmation a setting can turn off, `dontShowAgain`: the words of the box "Do not
+  show this message again" and whether it is ticked, which `prompt.dontShowAgain.toggle`
+  changes ([ADR 0119](adr/index.md#0119));
+  `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
+  The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
+  platform, a word the shell keeps
+  ([ADR 0122](adr/index.md#0122)).
+  A dialog with a form has a `FormDialogModel` (title, primary button, explanation, and for the
+  repository settings whether their name and email can be edited, which they can't while git's
+  global config is picked:
+  [ADR 0143](adr/index.md#0143)), one that
+  picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
+  the one picked), and the label of each field is declared by the form's fields type
+  (`src/types.zig`), which the header has as `gd_<Form>_label(field)`
+  ([ADR 0076](adr/index.md#0076)). `ConflictsModel` words the title, the count of the files, the
+  items that take one side and the buttons, by the operation and the branch, and says what a
+  row of a file resolved is, "Resolved", whose undo is `undo`
+  ([ADR 0173](adr/index.md#0173)).
+  It carries the line on resolving the files elsewhere, `elsewhere`, while a file is conflicted,
+  and the summary only where a file was conflicted or a patch is not applied: where a field is
+  null, the shell hides what draws it
+  ([ADR 0188](adr/index.md#0188)). The version the
+  about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
+  which the build hands the machine, and the header's generator, in the module of options
+  `gitdesk_options`
+  ([ADR 0183](adr/index.md#0183)); its
+  button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
+  the three sections their `FormDialogModel` lists for it, Integrations, Git and Prompts, titled by
+  `gd_SettingsSection_text`
+  ([ADR 0175](adr/index.md#0175)).
+  Integrations has a popup each for the editor and the terminal, of the choices the model lists
+  (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
+  chosen selected
+  ([ADR 0207](adr/index.md#0207)).
+  The shell keeps the words of its platform: the
+  app, File, Edit, View, Window and Help menus by their names and their standard items (the
+  Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
+  search), Finder and the default program in the file menu, Finder in the Repository menu and
+  "Settings…" on the blank slate, the standard buttons
+  (OK, Cancel, Choose…) and its alerts when the core can't start or stops. The button that closes
+  a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the
+  sentence it shows on a view it doesn't draw, beside the name of its id
+  (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). An effect
+  that failed it reports with an error of the machine and what the platform said, and writes no
+  sentence of its own.
+- **Rules.** A control is enabled if the event lists its action. A field of a form sends an
+  edit with every keystroke and shows the value and the error the core answers with, once the
+  form's `edits` count every edit the bridge sent for the form: the core counts the ones it
+  refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
+  is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
+- **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
+  Finder, the default program, an editor or a terminal (`External.Open`), git's
+  global config in that editor, from where git run with the `HOME` and `XDG_CONFIG_HOME` the
+  bridge passes keeps it (`~/.gitconfig`, or `git/config` under the XDG config folder where
+  only that one is there; ADR 0040 leaves the place to the shell). An editor or a terminal is
+  the application of the bundle identifier the request names, and without one the program for
+  plain text or Terminal. It lists the editors and the terminals it knows by their bundle
+  identifiers and finds installed with `NSWorkspace.urlForApplication(withBundleIdentifier:)`
+  (`External.Programs`), each named by its bundle's display name: TextEdit, Visual Studio Code,
+  Xcode, Sublime Text 4, Zed, BBEdit and Nova; Terminal, iTerm2, Ghostty, kitty, WezTerm and
+  Warp (ADR 0207). It
+  resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
+  effect it was handed
+  ([ADR 0161](adr/index.md#0161)). It fails one with
+  `gd_fail`, under both too, and `Path.Missing` where
+  the path is not there, `Program.Missing` where no application has the bundle identifier the
+  request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
+  failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
+  fails every other effect, and a case of `External.Open` it doesn't run (`help`, `chooser`), at
+  once with
+  `Shell.Unsupported` and no cause.
+- **Becoming active.** The shell sends `app.activated` when the app becomes active and the
+  event lists the action.
+- **Quitting** ([ADR 0200](adr/index.md#0200)).
+  The Quit item, its key, closing the window and the system asking the app to end
+  (`applicationShouldTerminate`, answered later) each send `app.quit`, which every view takes;
+  the shell ends nothing by itself, and only before the first view is shown does the app end at
+  once. While the core waits for the calls that run, the event says `quitting`, and the shell
+  draws it as the overlay of a blocking call with what each call is doing, its `doing`, and no
+  Cancel. At `finished` it closes the sheet, destroys the core, outside the callback, and the
+  app ends. The Quit item's word is the platform's
+  ([ADR 0098](adr/index.md#0098)).
+- **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
+- **Recording** ([ADR 0080](adr/index.md#0080)).
+  When `GITDESK_RECORD` names a file, the bridge makes it and calls `gd_record` before
+  `gd_start`, with a function that appends each line the core hands it, and a newline, to the
+  file, on the core thread; it closes the file after `gd_destroy`. A session that crashes
+  leaves every line but that of the message it crashed in
+  ([ADR 0160](adr/index.md#0160)).
+  `zig build replay -- <log file>` replays the log on the app core and says where it ended
+  ([section 5](architecture-testing.md)).

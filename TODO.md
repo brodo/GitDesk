@@ -221,11 +221,6 @@ GitHub Desktop and Tower do where it leaves a choice.
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
 
-## How the work is done
-
-- [ ] **Split [docs/architecture.md](docs/architecture.md) by area,** so that a brief names
-  the file to read.
-
 ## Library friction
 
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and

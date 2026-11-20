@@ -1,0 +1,429 @@
+# 3. Executors and routing
+
+Section 3 of [GitDesk's architecture](architecture.md).
+
+Why: [ADR 0042](adr/index.md#0042).
+
+- core
+  - Effects with an executor (`routed` in `src/exec/executors.zig`):
+    - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
+      `State.Rename`, `State.ShowDiffs`, and the settings, `State.Settings` and
+      `State.PromptOff`
+    - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
+      (ADR 0162)
+    - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
+    - making a repository: `Git.Init`, `Git.Clone`
+    - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
+      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+    - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
+      `Git.ResolveFile`, `Git.Continue`, `Git.Skip`, `Git.Abort`
+    - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
+      `Git.CheckoutDetached` for a commit without a branch
+    - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
+      `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`
+    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`
+    - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
+    - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
+    - the remote: `Git.SetRemote` for the URL of `origin`, `Git.RemoveRemote`, `Git.Fetch`,
+      `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
+    - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
+      with, and `Git.SetLocalConfig`
+  - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
+  - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
+    watcher of the working tree open (ADR 0136, ADR 0157), and the intervals `Fetch.Due` and
+    `Clock.Minute`, which `uim.host.every` runs. Each run is on a thread of the host of its own,
+    from on to off. No source is the shell's.
+- shell
+  - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
+    `External.Programs`, the editors and the terminals installed, `Notifications.RequestPermission`,
+    `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which moves a repository's folder to the
+    trash of the platform
+    ([ADR 0122](adr/index.md#0122))
+  - Runs in: the shell, over the C ABI
+  - A request to open something names its target: a path, a help topic or the global git config.
+    It carries no URL ([ADR 0040](adr/index.md#0040)). An editor, a
+    terminal and git's config name the program the settings name, by the id the shell gave it, or
+    none for the system's default
+    ([ADR 0207](adr/index.md#0207))
+  - Which programs a platform knows as editors and terminals, and how it finds those installed,
+    is the shell's. `External.Programs` answers those it finds, each as a `Program`, its id and
+    the name the system calls it; `app.settings.open` runs `Op.ListPrograms`, which asks for it
+    before `AppSettingsDialog` opens. A shell that lists none answers two empty lists; a read
+    that fails, with any error but a cancel, ends the call as done, and the dialog opens with no
+    program found and no error shown (ADR 0207)
+  - An effect without an executor is the shell's: that is the host's rule.
+  - What a shell can do of what a shell may lack is `can` in `gd_settings`, a set of
+    `ShellCan`, and the core offers an action whose effect needs a case only while the shell
+    named it
+    ([ADR 0175](adr/index.md#0175)).
+    The cases, each with its effect and the action a condition of the machine guards:
+
+    | Case              | Effect                            | Action                          | Condition               |
+    | ----------------- | --------------------------------- | ------------------------------- | ----------------------- |
+    | `checkForUpdates` | `Updates.Check`                   | `about.checkForUpdates`         | `shellChecksForUpdates` |
+    | `installCLI`      | `CLI.Install`                     | `app.cli.install`               | `shellInstallsCLI`      |
+    | `notify`          | `Notifications.RequestPermission` | `notifications.grantPermission` | `shellNotifies`         |
+    | `chooseProgram`   | `External.Open`, `chooser`        | `repository.openWith`           | `shellChoosesProgram`   |
+
+    Without `checkForUpdates` the about dialog's model, `AboutModel`, has no `checkForUpdates`,
+    the words of its button; without `notify` the settings' sections,
+    `FormDialogModel.sections`, have no `notifications`.
+
+    A case the settings don't name is one the shell can't: the action is absent, with no
+    reason, and no model shows it. Opening a web page or a file, git's config among them, is no
+    case: every shell can. The app core is created with what it uses of the settings,
+    `App.Given`, which `App.Given.of` makes from them (§6).
+- none
+  - Operations: include or exclude a file, a hunk or lines, the filter of the changed files,
+    commit options, merge strategy, entering or leaving amend mode, clearing a comparison
+  - Runs in: the app core itself (the first step is `done`)
+
+How an executor works:
+
+- **It is written on the types of its effect**: it gets the effect's request and returns its
+  result, and one that returns the wrong shape doesn't compile. One `Executors` value, with git
+  and what it runs with, the environment of git in each repository and the app's state, is the
+  implementation of every effect it routes: its `run` takes the effect at compile time, and
+  `Host.routesOf` makes the routes
+  ([ADR 0048](adr/index.md#0048),
+  [ADR 0051](adr/index.md#0051)).
+- **It runs one effect and decides nothing.** Which step follows which, and what a failed step
+  leaves to do, is the app core's.
+- **It acts on the call's subject.** A git command runs in the working tree of the repository
+  the subject names, and in no repository around it. `Git.Status` names the repository it
+  reads, `Git.TopLevel` the folder whose working tree it looks for, and `Git.Init` the folder it
+  makes a repository, and `Git.Clone` the folder it clones into; the commands of git's global
+  config run in no repository.
+- **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
+  `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
+  `git worktree list --porcelain -z`, `git rev-list`, `git log`
+  with a format of GitDesk's own and, with a stash, `git log` of the stash's commits. It holds
+  the worktrees of the repository, the main one first, each with its branch or commit and
+  whether git keeps it locked or finds its folder gone, the one it is read in named by the path
+  the status names
+  ([ADR 0117](adr/index.md#0117)).
+  It holds the branch, the default
+  branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
+  have an upstream, the remote the branch's fetch, pull and push use (the one
+  `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
+  first there is, [ADR 0148](adr/index.md#0148)),
+  the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
+  commits. It lists the branches of the remotes too, from the same `git for-each-ref`, in the
+  order of their full refs: each with its remote, the longest name `git remote` lists that starts
+  its ref, so a remote whose name has a slash is cut right; whether the remote's HEAD names it,
+  which has no entry of its own; and the local branch whose upstream it is, read as a full ref,
+  the current one if it is, else the first by name
+  ([ADR 0215](adr/index.md#0215)).
+  A change has a kind of the status's own, `StatusKind`, which is what git says of the
+  path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
+  the last commit has not: `A` in the index, or `A` in the working tree of a file added with
+  intent only, as a patch of picked lines that failed leaves it), `modified` or `deleted`. A row
+  of the changes view, the filter of the changed files, and a file of a commit or of the stash
+  have the kind a person sees, `ChangeKind`: `new`, `modified` or `deleted`, where untracked and
+  added are both new; what depends on git tracking a file reads the status's kind
+  ([ADR 0186](adr/index.md#0186)). The files of
+  the stash are its changes against the commit it was made on, and the
+  untracked files it took, which are new. The operation is the merge, rebase, cherry-pick,
+  revert or `git am` git keeps a file or folder of: a squash merge that waits for its commit
+  (`SQUASH_MSG`) is a merge, a cherry-pick or a revert of several commits is named while git's
+  sequencer has commits left, and `rebase-apply` that holds `applying` is a `git am`. A rebase
+  whose folder `rebase-merge` holds `amend` and whose last step done is an `edit` waits for the
+  commit to be changed: the status says `editing`
+  ([ADR 0168](adr/index.md#0168)).
+  While a `git am` or a rebase that applies patches (`rebase-apply` without `applying`) waits,
+  `patch` is the subject of the patch it stopped at, the first line of
+  `rebase-apply/final-commit`, for a rebase that of the commit picked; with no file conflicted,
+  `patchNotApplied` says that the index holds what HEAD has
+  (`git diff-index --cached --quiet HEAD`): none of the patch is applied, whether it didn't
+  apply or each conflict was resolved to the branch's side
+  ([ADR 0177](adr/index.md#0177),
+  [ADR 0181](adr/index.md#0181)).
+  Else it is `conflictsLeft` while a file is conflicted: the
+  conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
+  always names why
+  ([ADR 0071](adr/index.md#0071),
+  [ADR 0091](adr/index.md#0091),
+  [ADR 0100](adr/index.md#0100)). While an
+  operation waits or conflicts are left, `resolved` names the files whose conflict was resolved
+  and git still holds, as `git ls-files --resolve-undo -z` lists them, read beside the history:
+  git keeps them past the end of the operation, so the status names none while nothing waits,
+  and none that is conflicted again
+  ([ADR 0173](adr/index.md#0173)).
+  A detached HEAD is the
+  branch `HEAD`. A renamed file is
+  a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
+  by asking it. `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
+  `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
+  outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
+  it. It is null without the file
+  ([ADR 0152](adr/index.md#0152)).
+- **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
+  next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
+  its sha, its tags, its summary, its author's name and email, the time with the author's time
+  zone, and its description, the message after the summary without the line ends after it
+  ([ADR 0097](adr/index.md#0097)).
+  Which commits of the page are pushed `git name-rev` says: those a branch of a remote holds,
+  none without a remote. The history marks a commit as not pushed only while the repository has
+  a remote (`CommitInfo.unpushed`, which the app core sets,
+  [ADR 0147](adr/index.md#0147)).
+- **A diff** is of a file of the working tree, of the stash or of the selected commits, and
+  holds its hunks. The diff of the selected commits without a file holds no hunks but the files
+  they change, in git's order, a renamed file as a deleted and a new one: one commit against its
+  first parent, the first commit of a repository against nothing, and several from before the
+  oldest to the newest. The diff of a file of one commit is against its first parent too, a
+  merge commit's as well, so a file a merge brought has the lines it brought
+  ([ADR 0146](adr/index.md#0146)).
+  A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
+  (`LoadedDiff.notUtf8`): no line of it can be picked
+  ([ADR 0150](adr/index.md#0150)).
+- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
+  publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
+  ([ADR 0109](adr/index.md#0109)).
+- **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
+  after the command failed, never by git's words, where the failure becomes an error
+  (`Work.failureOf` in `src/exec/executors.zig`,
+  [ADR 0165](adr/index.md#0165)):
+  - `Git.Missing`: the program the settings name can't be started; the executor looks for it once
+    a start of it failed, a file that runs.
+  - `Repository.Missing`: the folder of the working tree the command ran in is not there, or holds
+    no repository: no `.git`, or a `.git` file that names a git folder that is not there.
+  - `Remote.Failed`: a command that talks to a remote failed, known by the command: a fetch, a
+    push other than one the remote refuses (`Git.PushRejected`), a clone, a deletion of a branch
+    of the remote, and the fetch of a pull, which the executor runs apart from its merge
+    (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `pull.rebase` asks for one). A
+    branch without a commit to push and a folder to clone into that holds something are refused
+    before git is asked, with `Git.Failed`.
+  - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked
+    worktree's own, holds `index.lock`.
+
+  `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
+  `src/app/texts.zig`): what is wrong, what ends it, and that the same happens until then, and what
+  git said after it, as "The remote origin can't be reached, or it refuses access to you: git
+  doesn't tell which. Check your connection and your access to it, then try again. Until then,
+  this fails each time." `Remote.Failed` names the remote of the branch the model shows, where
+  the call is of it, the URL of a clone, or else "The remote"; `Repository.Missing` and
+  `Repository.Locked` name the working tree. Each is shown where `Git.Failed` is: in the error
+  dialog, as a notice, on `StartErrorView` at the start. A full disk stays `Git.Failed`: nothing
+  but git's words tells it from another failure. Whatever else failed is `Git.Failed`.
+- **A failure of the platform** is one of three errors without data, which a shell fails an
+  effect with, and its cause is what the platform said, as the platform words it, or nothing
+  ([ADR 0065](adr/index.md#0065)).
+  `step` fails the operation with the same error, and words the cause from the error, the
+  effect and its request (`shellFailure` in `src/app/texts.zig`), with what the platform said
+  after it:
+  - `Shell.Unsupported`, the shell doesn't run the effect, one of a case it named or one that
+    needs no case (§3): "Couldn't open /r/demo with another program: this version of GitDesk
+    can't do it."
+  - `Path.Missing`, what the effect is to open or show is not there: "Couldn't show
+    /r/demo/notes.txt: it is not there any more."
+  - `Shell.Refused`, the platform was asked and didn't do it: "Couldn't copy to the clipboard:
+    the system didn't do it."
+  - `Program.Missing`, the editor or the terminal the request names is not there, and nothing
+    opens in its place: "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another
+    editor in the settings." The name is the one the settings keep with the program, or the
+    shell listed
+    ([ADR 0207](adr/index.md#0207)).
+
+  What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
+  editor", "in a terminal", "in *program*" where the request names one the model knows, or "with
+  another program", "open the help", "open git's config file" (with "in *program*" likewise),
+  "copy to the clipboard", "ask to show notifications", "check for updates", "install the
+  command-line tool", and "do this" for a command of git the shell is handed. The error goes its
+  route like any other: to the error dialog, or for a concurrent call to a notice. The app
+  core keeps which call failed, its task and its error (`App.Failure`); the view model's
+  notice carries the text alone. Only
+  `Git.Failed` is read as more: a status read after it that has conflicts makes it
+  `Git.MergeConflict`. A repository whose status fails at the start with `Git.Failed`,
+  `Repository.Missing` or `Repository.Locked` is skipped, as one that is gone. A
+  command that fails with one of the three is followed by the status read as after any other,
+  where the operation reads one.
+- **A commit** holds the files and the lines its request names and nothing else: the app core
+  asks for the index to be set back to the last commit, the files included whole to be added to
+  it, and the patch of the lines of those included in part to be applied to it
+  ([ADR 0113](adr/index.md#0113)).
+  `Git.Apply` writes the patch to `GITDESK_PATCH` in the git folder, adds a file git doesn't
+  track as one it is to track, runs `git apply --cached` and deletes the patch; git applies all
+  of it or nothing, and refuses lines a file no longer has. A command of a commit that fails is
+  followed by `Git.ResetIndex`, so GitDesk leaves nothing in the index between its calls. While
+  the status names an operation, the index holds its result and is kept: the app core asks for
+  no `Git.ResetIndex`, and includes files whole. No commit is offered while a file is
+  conflicted, and a commit that starts, or goes on, once the model knows of one fails before
+  git is asked ([ADR 0107](adr/index.md#0107)).
+- **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
+  the status after them has the conflicted files, each with what ours and theirs did to it,
+  `modified`, `added` or `deleted`, by the two letters of its unmerged entry. A side that has
+  no version of the file deleted it: `DU`, `UD` and `DD` name deletions, and where one side
+  added the file (`AU`, `UA`), as after a rename on that side, the other has no version of it
+  ([ADR 0167](adr/index.md#0167)). Resolving
+  a file checks out ours or theirs and adds it, or removes it with `git rm` where the side taken
+  has no version of it. Undoing that puts back the stages git holds of it with
+  `git update-index --unresolve`, whatever the kind of conflict, and where both sides have the
+  file writes it again with its markers with `git checkout -m`; where a side deleted it, the file
+  stays as the resolution left it. A git older than 2.43 can't make the conflict of a removed
+  file again, and fails with its words. Of a file git holds no conflict of, git succeeds and says
+  nothing: the undo reads the stages after it, and fails with words of its own
+  ([ADR 0173](adr/index.md#0173)).
+  `Git.Continue` and
+  `Git.Abort` find the operation git keeps, as the status does, and run its command with
+  `--continue` or `--abort`. A cherry-pick or a revert whose commit brings nothing once resolved
+  is continued with `--skip`: that commit is left out
+  ([ADR 0092](adr/index.md#0092)). A squash merge
+  is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
+  operation, `Git.Abort` gives up the conflicts a command left
+  with `git reset --merge`, which keeps the changes never added to the index and loses those
+  that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`. It
+  and a rebase that applies patches are not skipped by continuing: where the patch they stopped
+  at is not applied, `Git.Continue` fails and runs nothing. `Git.Skip` leaves that patch out
+  with `git am --skip` or `git rebase --skip`, once it asked right before whether the index
+  holds what HEAD has, and fails without running anything where it doesn't, since a skip sets
+  the index back and would drop what was added
+  ([ADR 0177](adr/index.md#0177),
+  [ADR 0181](adr/index.md#0181)).
+  A continue or a skip that goes past its step and stops at the next one, conflicted or not
+  applied, has done what it was asked, though git exits non-zero: `Git.Continue` and `Git.Skip`
+  read the place of what waits before their command, and again after one that fails, and return
+  where it moved on. The place is `rebase-apply/next` for a `git am` and a rebase that applies
+  patches, `rebase-merge/msgnum` for a rebase by the sequencer, and the commit `CHERRY_PICK_HEAD`
+  or `REVERT_HEAD` names for a cherry-pick or a revert, none while commits are left after one
+  committed by hand; a merge and a squash merge have none. Where the place is the same, as at a
+  hook or a lock that refuses the step itself, the command fails with git's words. After either,
+  the route `Stopped.Route` keeps the conflicts dialog with the next stop where a file is
+  conflicted or a patch is not applied (`stoppedAtConflict`), and goes home otherwise
+  ([ADR 0187](adr/index.md#0187)).
+  The conflicts dialog offers to continue only while an operation other than `conflictsLeft`
+  waits with no conflicted file, at an `edit` step of a rebase once no file git tracks is
+  changed (`repo.hasTrackedChanges`, set while the status has a change whose kind is not
+  `untracked`: git goes on over an untracked file and keeps it untracked,
+  [ADR 0185](adr/index.md#0185)), and at a
+  `git am` or a rebase that applies patches once its patch is applied. While
+  it doesn't, the condition `canContinue`
+  says why by a reason, `ContinueWithheld`: nothing waits, the conflicts a command left, files
+  still conflicted, changes at an `edit` stop, or a patch not applied; the event lists
+  continuing as withheld for it, and the app core's `whyNot` words it
+  ([ADR 0178](adr/index.md#0178)).
+  While the patch is not applied, the dialog is titled "Patch not applied", has no rows, and
+  offers `operation.skip`, `Op.SkipPatch`, by its button "Skip Patch"; for a rebase, whose patch
+  is a commit of the branch, "Commit not applied" and "Skip Commit". It offers to abort while
+  the status names an operation.
+- **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
+  the switch after it. A switch, to a branch or to a commit without one, brings the changes of
+  the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
+  upstream: under its new name it is unpublished, and the remote keeps the old one. Deleting a
+  branch deletes it merged or not; the current branch is left for the default branch first, and
+  the default branch is not deleted. Asked to, it deletes the branch of the remote its upstream
+  names first, if the last fetch saw it there, so a remote that refuses leaves the local branch
+  as it was.
+- **Merging, rebasing and cherry-picking.** A merge fast-forwards when it can and else makes a
+  merge commit with git's message. Squashing commits the changes of the branch as one commit
+  with git's message, and commits nothing if they are in already; one that stops at a conflict
+  waits as a merge until it is committed
+  ([ADR 0100](adr/index.md#0100)). A rebase is
+  refused while the working tree has changes. A cherry-pick switches to its branch first and
+  picks the commits oldest first, in the order of the history, whatever order the request
+  names them in; once the commit that stopped is committed by hand, the commits left wait to be
+  continued, and giving up keeps the commits made
+  ([ADR 0091](adr/index.md#0091)).
+  Each stops at a conflict as a revert does, and the status names it.
+  Resetting to a commit keeps the changes in the working tree.
+- **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
+  and those the other has that it hasn't, each read as the history reads a commit
+  (`git log --left-right` in the history's format, and `git name-rev` for those a remote has);
+  a branch without a commit has none of its own
+  ([ADR 0116](adr/index.md#0116)). The app core
+  asks for the comparison again after the status of every call that can change the commits of a
+  branch, a commit, a pull, a reset or a refresh among them, while one is asked for
+  ([ADR 0149](adr/index.md#0149)).
+- **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
+  git through its sequence editor
+  ([ADR 0090](adr/index.md#0090)).
+  Commits move to just after another, which is then their parent, or to the newest end, and
+  keep their order in the history. A squash keeps the commit squashed into in its place, with
+  the messages of all of them. Either is refused over changes of the working tree and across a
+  merge, and a conflict waits as a rebase. The history says which commit is a merge, and the
+  app core sends neither across a merge it has loaded, nor with commits dropped next to or onto
+  themselves, which is no action
+  ([ADR 0108](adr/index.md#0108)).
+- **Moving commits by the keyboard.** "Reorder Commit" of a commit's menu, `commit.reorder`,
+  starts a move in the history (`Op.BeginReorder`), and opens no view: of the commit of the menu,
+  or of the commits selected where it is one of them and each can be written again, as a drag
+  takes them; the item counts them ("Reorder 3 Commits…"). The app core holds which commits are
+  moved and the place they would go, the row of the loaded commits it is just over, and the
+  history's model says both, `HistoryModel.moving`, with the place as a drop into the list has it
+  and the hint's words ("Moving: Fix it"), which name no key. The place starts just over the
+  newest commit moved, and `reorder.up` and `reorder.down` (`Op.MoveReorderPlace`) take it one
+  row towards the newest commit or the oldest, among the loaded commits that can be written
+  again: at an end, the state's `history.placeUp` or `history.placeDown` is false and the action
+  is not offered. `reorder.drop` leads where a drag's drop into the list leads (`Drop.Route`):
+  where the place is next to a commit moved (`history.placeByMoved`), nothing moves
+  (`Op.StopReorder`), else `Reorder.Route`, as a drag's: `Op.ReorderCommits`, whose request the
+  app core makes from the move, or over changes the question below; `reorder.cancel` ends it. A move ends with what would make it stale: commits loaded that are
+  not those it started with or more after them, another branch or working tree open, a
+  comparison shown, or a reorder that starts. While one goes on (`history.moving`), the history
+  offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
+  comparison, whose list is not the history the place moves in
+  ([ADR 0184](adr/index.md#0184)).
+- **A rewrite over changes stashes them first.** Where the working tree has a change
+  (`hasChanges`), a rebase, a reorder and a squash ask before they run, in
+  `StashBeforeRebaseDialog`, a `ConfirmModel` worded by what was asked ("Stash Changes and
+  Rebase", "… and Reorder", "… and Squash"). `Rebase.Route` leads to it, after the warning of a
+  force push where the branch is published, whose submit (`RebaseConfirmed.Route`) puts it in
+  the warning's place; so does the comparison's button where its strategy is `rebase`
+  (`CompareMerge.Route`, reading `history.mergeStrategy`), and a drop into the list or onto a
+  commit, by a drag or by the keyboard (`Reorder.Route`, `Squash.Route`). The dialog's params
+  hold what it was opened for, `StashFor`, and the drag's commits and drop; its submit leads by
+  them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder` or
+  `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
+  operation they stand for with its request and its errors, and restore the changes
+  (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question, or the
+  compared branch; a reorder's commits are the drag's, or those moved by the keyboard. The pop
+  runs only after a push that stashed (`Kept.stashed`). A command that stops at a conflict ends
+  the commands: the stash stays on git's stack, and the user restores it from the stash view
+  once the rebase is done; GitDesk restores no stash by itself later. One that fails without
+  stopping, or a refusal between the push and it, leaves nothing waiting: the status is read,
+  the stash is restored, and the status is read again, and the call fails with the command's
+  error, whose cause has the pop's words too where the pop fails as well
+  ([ADR 0218](adr/index.md#0218)).
+  A restore that conflicts ends the call with `Git.MergeConflict`, the conflicts left and the
+  stash kept. Cancelling goes back to what asked, and ends a move by the
+  keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
+  branches is not read
+  ([ADR 0210](adr/index.md#0210)).
+- **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
+  branch of that name if only a remote has it, and refuses one another worktree has checked out.
+  Removing one deletes its folder with any changes in it; the main worktree and the one that is
+  open are not removed. A worktree opens in place of the repository's folder: the app core makes
+  it the working tree the calls act on, as a switch of repositories does, and saves it with the
+  repository ([ADR 0115](adr/index.md#0115)).
+- **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
+  ones; git stacks stashes, and dropping or restoring takes the newest. `Git.StashPush` says
+  whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
+  before and after the push, is there after and not before, or names another commit; a stash
+  another git pushes between the two reads is taken for its own. A switch that stashed the
+  changes and then fails restores them (`Op.StashAndCheckout`), as a rewrite does
+  ([ADR 0218](adr/index.md#0218)). A tag is annotated,
+  with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
+  remote.
+- **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
+  last commit has is restored from it, and a new one deleted, as the status the model holds
+  says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the
+  working tree with `git apply --reverse`, leaving the index; rows that hold every changed line
+  of a file discard the file (ADR 0113).
+- **Told to stop**, by a cancel or a quit, an executor kills the git of an effect that only reads
+  or talks to a remote, and runs one that writes the repository, the saved state or a file to
+  its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
+  rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
+  history never stops halfway (`executors.stoppingOf`,
+  [ADR 0200](adr/index.md#0200)). A pull
+  kills its fetch, stops between the fetch and the merge, leaving what a fetch leaves, and runs
+  its merge or rebase to its end once git begins it.
+- **The remote effects** run git with `--progress`, report the phase and the percentage it
+  prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
+  the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes its folder and the folders on the way
+  to it; one that fails or is cancelled leaves the folder as it was: missing, or empty. Setting
+  the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
+  removes `origin`, with the branches git keeps of it.
+- **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
+  `.gitignore` at the top of the working tree, and the name and email of the repository's own
+  config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
+  author ([ADR 0121](adr/index.md#0121)).

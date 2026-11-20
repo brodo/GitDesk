@@ -1,0 +1,144 @@
+# 6. Threads, the core actor and the C ABI
+
+Section 6 of [GitDesk's architecture](architecture.md). The macOS shell is section 6.6, in
+[architecture-macos-shell.md](architecture-macos-shell.md).
+
+Why: [ADR 0006](adr/index.md#0006).
+
+The core thread, the mailbox, the host and the C ABI are the library's. What GitDesk adds:
+
+- **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
+  core, the executors as the host's routes, and the runners of its three sources: the
+  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals, which
+  posts `minute` with the time it reads from the clock of the host's `Io`
+  ([ADR 0152](adr/index.md#0152),
+  [ADR 0158](adr/index.md#0158)).
+- **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
+  idle: it has the condition of its task, so it is off while its task has no use, and its
+  interval starts again when it is on again; it does not start the task as it is turned on.
+  `Clock.Minute` posts `minute` with the time while a working tree is open: at once as its run
+  is turned on, and every minute after. The app core gives the intervals (`auto_fetch_every` and `minute` of
+  `src/app.zig`), and the machine names no source of the shell's
+  ([ADR 0156](adr/index.md#0156),
+  [ADR 0157](adr/index.md#0157)).
+- **Changes from outside.** The source `Folder.Watch` is on while a working tree is open, and
+  its request is the folder of that working tree, which the app core's `sources` gives: another
+  working tree opened turns the run of the one left off, and what it posts late is refused. Its
+  runner is the executors' (`src/exec/watcher.zig`, with nightwatch, on macOS with FSEvents): a
+  run watches the working tree and the git folders of it outside it, from on to off, and leaves
+  out what git writes beside a change: objects, logs but the stash's, lock files, `GITDESK_PATCH`,
+  and the `FETCH_HEAD` of another working tree. A write of the working tree's own `FETCH_HEAD`
+  is a change: a fetch from outside that brings nothing new starts a read of the status, and
+  with it of the time of the last fetch ([ADR 0182](adr/index.md#0182)). Once a
+  change settled, unless a status read began after
+  it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`, once: not
+  again until an event comes after that start. A start while a read runs, which may have begun
+  before the change, makes the task run once more after it, and that read begins after the
+  change ([ADR 0198](adr/index.md#0198)).
+  It looks every 50 ms. Between changes no
+  call runs ([ADR 0157](adr/index.md#0157)). A run turned off
+  frees its watch once the backend's callbacks returned
+  ([ADR 0155](adr/index.md#0155)); a run on a
+  folder that can't be watched ends with the error. The status is fresh after each operation,
+  and after `Op.RefreshStatus`, which `ReadChanges` runs and a shell starts with the action
+  `app.activated` when the app becomes active again. It only reads the repository, and starts
+  beside a call of it that runs. A call without words runs unseen
+  ([ADR 0139](adr/index.md#0139)); every call of
+  GitDesk's has words.
+- **The calls that change one subject run one at a time**, in the runtime's order, so a fetch
+  started by a task never comes between the add and the commit of another call. A call acts on
+  the working tree that was open when it was made, the current repository's or a worktree open
+  in it; one that opens, makes or forgets a repository acts on that one, one that opens a
+  worktree on that worktree, and the calls that read or write git's global config have the
+  subject `{globalConfig: true}`. The calls of different subjects run at the same time. The
+  executors hold no lock for it.
+- **The calls that only read their subject run beside them**
+  ([ADR 0081](adr/index.md#0081)). Their operations
+  say `reads`: loading a diff, a page of the history, a comparison or the status
+  (`Op.LoadDiff`, `Op.LoadHistory`, `Op.LoadCompare`, `Op.RefreshStatus`), loading the app's
+  state, and the shell's effects that touch no repository (opening something, copying,
+  notifications, updates, the command-line helper). A call of one starts when it is made, and
+  no call waits for it. git runs with `GIT_OPTIONAL_LOCKS=0`, and the diff of a file of the
+  working tree is read with `git diff-index`, which leaves the index alone: a read takes no lock
+  a command beside it needs. What a read brings may be a state between two commands of a call
+  that changes the repository; that call ends with a status of its own, newer than any read
+  beside it, which replaces what the read showed. A call that can change the diff that is shown
+  then reads that diff again, and it replaces the one a read beside it brought
+  ([ADR 0082](adr/index.md#0082)).
+- **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when`, and
+  that of its source, read `remoteStatus`, so `Fetch.Due` is off meanwhile. A fetch that starts
+  waits for the call of its repository before it like any other call.
+- **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
+  is done, the repositories, the current one, their aliases, the worktree each has open in
+  place of its own folder, how a diff is shown, and the app's settings: which confirmations
+  are shown, what a branch switch does with the changes, and the editor and the terminal. A file
+  without the settings, or without one of them, has the defaults: every confirmation shown, a
+  switch that asks, and the system's editor and terminal
+  ([ADR 0119](adr/index.md#0119),
+  [ADR 0207](adr/index.md#0207)). The
+  executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
+  …), to a temporary file that is synced to the disk and then takes its place. It lives in the
+  folder the shell names in
+  `gd_settings`, which must be absolute. At the start the app core asks for git's version, and
+  ends the start on a git older than 2.36 (§2), then reads it, then the identity,
+  then the status of the repository that was current, then of each other one until one opens: a
+  repository whose folder is gone stays in the list. A repository with a worktree open is read
+  in that worktree first, and in its own folder if the worktree's is gone
+  ([ADR 0115](adr/index.md#0115)); so is a
+  repository switched to. Removing the current repository goes the
+  same way: none is current until the status of one of the others is read, the first of them
+  first.
+  The identity is `user.name` and `user.email` of git's global config.
+- **What git runs with** is named in `gd_settings`
+  ([ADR 0056](adr/index.md#0056)): the
+  core reads nothing of the process, links no libc for it, and its `Io` holds no environment.
+  git is the file `git` names, started by that path with no search (`src/exec/git.zig`); one
+  that can't be started, not there or no file that runs, fails the operation as `Git.Missing`,
+  with a cause that names the path (ADR 0165). A
+  child gets the variables of the fields of `gitEnvironment` that are set, and those GitDesk
+  sets on purpose (`GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANGUAGE=C`, `GIT_PAGER=cat`,
+  `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`), and nothing else. A shell fills each field from a
+  variable of its own environment, the same one the core sets for git:
+
+  | Field            | macOS and Linux   | Windows              |
+  | ---------------- | ----------------- | -------------------- |
+  | `searchPath`     | `PATH`            | `PATH`               |
+  | `home`           | `HOME`            | `HOME`               |
+  | `user`           | `USER`            | `USERNAME`           |
+  | `tempDir`        | `TMPDIR`          | `TEMP` (set as `TEMP` and `TMP`) |
+  | `sshAgentSocket` | `SSH_AUTH_SOCK`   | `SSH_AUTH_SOCK`      |
+  | `xdgConfigHome`  | `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME`    |
+  | `userProfile`    | ignored           | `USERPROFILE`        |
+  | `appData`        | ignored           | `APPDATA`            |
+  | `localAppData`   | ignored           | `LOCALAPPDATA`       |
+  | `systemRoot`     | ignored           | `SYSTEMROOT`         |
+  | `programData`    | ignored           | `PROGRAMDATA`        |
+
+  A field that is unset leaves its variable out. The
+  map for the commands in a repository, with `GIT_CEILING_DIRECTORIES` beside those, is built
+  once, when a command first runs there (`Environments` in `src/exec/git.zig`); it never
+  changes after, so concurrent effects read it without a lock and it lives as long as the
+  executors.
+- **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
+  which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
+  which takes the callbacks and before which every message is dropped, `gd_send`,
+  `gd_slice`, `gd_release_event` and so on, a message naming its window by its id. The
+  project's `create` (`src/core.zig`) creates the
+  executors with the paths and what git runs with, and the app core with `App.Given.of`, what it
+  uses of the settings: `can`, the set of `ShellCan`, which crosses as `const gd_ShellCan *can`
+  and `can_len`, as a list of an enum does, and which the app core keeps as an enum set. A
+  replay makes its app core from the settings of the log's first line the same way, and a test
+  with `App.Given` as it needs it. `zig build` writes the core as
+  `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
+  structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
+  struct for each type a value of the ABI has and the typed inline functions for GitDesk's
+  machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,
+  `gd_shown_as_ConfirmModel`, …), as `zig-out/include/gitdesk.h`. None of them is checked in.
+  Every value of GitDesk's
+  machine that crosses is a struct; `zig build test` compares the header's structs and constants
+  with the Zig side ([ADR 0017](adr/index.md#0017),
+  [ADR 0046](adr/index.md#0046)).
+- **Typed executors.** The machine names the Zig types of each effect's request, result and
+  progress. GitDesk's executors are written on them, so one that returns the wrong shape doesn't
+  compile
+  ([ADR 0036](adr/index.md#0036)).

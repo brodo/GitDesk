@@ -18,9 +18,17 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 ## Read before working
 
 - On the library: `uim/docs/architecture.md`, `uim/docs/ui-machine-format.md`
-- On GitDesk's core: `docs/architecture.md`, `src/machine.zig`, `src/types.zig`
-- On a shell: `uim/docs/architecture.md` section 6 (events and the C ABI), and
-  `zig-out/include/gitdesk.h` after `zig build`
+- On GitDesk's core: `src/machine.zig`, `src/types.zig`, and `docs/architecture.md`, which is
+  short and names the file of each area. Read the file of the area you touch, not all of them:
+  - the steps of an operation and the app core: `docs/architecture-message-cycle.md`,
+    `docs/architecture-operations.md`, `docs/architecture-state.md`
+  - `src/exec/`: `docs/architecture-executors.md`
+  - `src/core.zig` and the C ABI: `docs/architecture-core-abi.md`
+  - `test/`: `docs/architecture-testing.md`, and for the simulation
+    `docs/architecture-simulation.md`
+- On a shell: `uim/docs/architecture.md` section 6 (events and the C ABI),
+  `docs/architecture-macos-shell.md`, and `zig-out/include/gitdesk.h` after `zig build`
+- A brief for a sub-agent names the files of its area
 - On an ADR to implement: the whole ADR, including "Considered options", which are refused
 
 ## Commands

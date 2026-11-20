@@ -1,0 +1,105 @@
+# 2. The message cycle
+
+Section 2 of [GitDesk's architecture](architecture.md).
+
+The cycle is the library's. What GitDesk adds:
+
+- **Operations without IO**: including or excluding a file, a hunk or lines of a file, setting
+  the filter of the changed files, and entering amend mode.
+- **An operation is steps** the app core orders (`src/app/steps.zig`,
+  [ADR 0060](adr/index.md#0060)).
+  Each step asks for one effect: one git command, one read of several such as the status, or one
+  change of the app's saved state. Committing asks for `Git.ResetIndex`, then
+  `Git.Add {paths}`, then `Git.Apply {lines}` for the files included in part, then
+  `Git.Commit {message}`, then `Git.Status`. The model takes what each step brought as it ends.
+- **Requests that say everything.** `prepare` makes a call's request from the model once: the
+  checked values of the form that was submitted, the branch, sha or path the params stand for,
+  the path a folder and a name make (§7.3). A commit or a rebase confirmed in a dialog is checked
+  against the form under it, the commit message or the rebase dialog: one that is no longer valid
+  fails the call with `Form.Invalid` before any step, the confirmation closes, and the form shows
+  why on its field
+  ([ADR 0093](adr/index.md#0093)). A
+  form submitted without a confirmation is checked in the message that submits it, and stays
+  open with the error should the check fail. Every step reads
+  the request to make the request of its effect, so no step reads a model that changed while the
+  call ran, but the one that reads the diff that is shown again after the status (§7.3). No
+  executor gets it.
+  `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
+  its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
+  repository starts once that one ends, so its first step checks the request against the model
+  as it is then ([ADR 0079](adr/index.md#0079)).
+  A call that only reads the repository waits for none, and starts when it is made: a file
+  selected during a push is selected at once, and its diff loads while the push runs
+  ([ADR 0081](adr/index.md#0081)).
+- **The status after every operation.** An operation that changes a repository ends with
+  `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
+  each operation.
+- **What follows a failed step.** A command that fails doesn't end the call at once: the status
+  it left is read, and then the operation fails with the command's error. Where the status has
+  conflicts and the operation can stop at them (a pull, a merge, a rebase, a cherry-pick, a
+  revert, restoring the stash, continuing), the error is `Git.MergeConflict`, which only the app
+  core raises. Such an error carries no data: the status is the model's already.
+- **The start checks git's version first.** `Op.LoadAppState` asks for `Git.Version` before any
+  other effect of git: the path of the program the settings name and the three numbers of
+  `git --version`. The oldest git GitDesk runs with, 2.36, is the constant `oldest_git` of the app
+  core; an older one ends the start with `Git.TooOld`, which only the app core raises and whose
+  data are the program and its version. `StartErrorView` says which git was found, at which path,
+  and which version GitDesk needs: "The git at /usr/bin/git is version 2.34.1, and GitDesk needs
+  git 2.36.0 or newer. Update git, then try again." Trying again asks for the version again. A
+  git that can't be started ends the start with `Git.Missing`, and one whose version can't be
+  read with `Git.Failed` and its words, on the same view. Nothing after the start asks for the
+  version
+  ([ADR 0162](adr/index.md#0162),
+  [ADR 0165](adr/index.md#0165)).
+- **A status that can't be read after a command** is read once more. If that fails too, the call
+  fails with the command's error, or with "It was done, but the changes couldn't be read after
+  it:" and git's words; the model says its status is unread, a notice says so, and
+  `ErrorDialog` offers `status.readAgain`, which runs `Op.RefreshStatus`
+  ([ADR 0137](adr/index.md#0137)).
+- **The saved state names the working tree the core shows.** An operation that opens one reads
+  its status first, then saves it, and the model takes the status after that; a start saves the
+  working tree that opened where the saved state named another, and a removal of the current
+  repository forgets it once it is known which opens in its place
+  ([ADR 0138](adr/index.md#0138)).
+- **With no repository open, the blank slate shows.** `App.Route` leads to `NoRepositoriesView`
+  while `app.repositoryOpen` doesn't hold: at a start where none of the repositories kept opens,
+  and after a removal after which none does. The repositories kept stay in the saved state, and
+  the blank slate offers their list, `RepositoryListFoldout`, while there is one
+  (`app.hasRepositories`), where one whose folder is gone asks to be removed or opens once its
+  folder is back. The list is a global view: over the blank slate it offers the menu bar's
+  actions but those that act on the repository open, whose conditions read
+  `app.repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
+  Quit, installing the command line tool, creating, cloning and adding a repository, the list,
+  the help) are offered whether one is open or not
+  ([ADR 0191](adr/index.md#0191)).
+- **A row of the list of repositories has no menu.** The list switches to a repository and adds
+  one; what is done to a repository is done to the one open, from the Repository menu. A
+  repository picked whose folder is gone, or holds no repository, fails `Op.SwitchRepository`
+  with `Repository.Missing`, whose quiet error route goes to `RemoveMissingRepositoryDialog`, so
+  the event carries no error beside it: a `ConfirmModel` that names the folder, whose Remove
+  runs `Op.RemoveRepository` for it, with no folder to move to the trash, and whose Cancel keeps
+  it
+  ([ADR 0223](adr/index.md#0223)).
+- **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
+  for the working tree open, and the executors watch it and its git folders
+  ([ADR 0136](adr/index.md#0136)):
+  once a change settled, its run starts the task `ReadChanges`, which reads the status again,
+  the diff that is shown and the comparison, as `Op.RefreshStatus` does
+  ([ADR 0157](adr/index.md#0157)). Started while a read runs,
+  the task reads once more after it
+  ([ADR 0198](adr/index.md#0198)). A
+  shell also sends the action
+  `app.activated` when the app becomes active again, which runs `Op.RefreshStatus`
+  ([ADR 0044](adr/index.md#0044)).
+- **Background work**: a periodic fetch, as the task `AutoFetch`, which the source `Fetch.Due`
+  starts with an interval; the read of changes from outside, as `ReadChanges`, which
+  `Folder.Watch` starts (§7.1); and the notification `minute`, which the source `Clock.Minute`
+  posts each minute while a working tree is open, for the times the app core words
+  ([ADR 0156](adr/index.md#0156),
+  [ADR 0157](adr/index.md#0157)). `minute` changes nothing of
+  the model: the view shown again after it words its times with the time of that message
+  (§7.5).
+- **Values a type can't rule out.** The app core checks a value where it comes in: an empty
+  path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
+  refused with `Result.Invalid`, like a failure
+  ([ADR 0038](adr/index.md#0038)).

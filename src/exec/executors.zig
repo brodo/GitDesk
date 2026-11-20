@@ -1,6 +1,6 @@
 //! GitDesk's executors: the effects of the machine that the core runs
 //! itself, with git, the file system and the app's saved state
-//! (docs/architecture.md, section 3). Each is written on the types of one
+//! (docs/architecture-executors.md). Each is written on the types of one
 //! effect, gets its request and the call's subject, and runs one git
 //! command, one read of several such as the status, or one change of the
 //! saved state. It decides nothing: which step follows which is the app

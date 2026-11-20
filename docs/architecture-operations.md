@@ -1,0 +1,359 @@
+# 7. Calls beside the user, cancelling, typed steps and long lists
+
+Section 7 of [GitDesk's architecture](architecture.md).
+
+## 7.1 Operation modes and tasks
+
+Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
+[ADR 0007](adr/index.md#0007).
+
+- `blocking`: Commit, checkout, merge, clone: work with a dialog or a view that waits for it
+- `detached`: Fetch, pull, push
+- `concurrent`: Loading diffs, history and comparisons; reading the status again; operations
+  that need no IO
+
+- **One slot** means two git operations that change the repository never run at once.
+- **Latest wins.** Selecting three files in a row makes three diff calls, and only the last
+  takes its steps. A diff only reads the repository, so the newest starts at once, beside the
+  replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
+  repository holds it until its effect ends. Clearing a comparison is a call of `Op.LoadCompare`
+  too, so a comparison still loading is replaced, and never opens again
+  ([ADR 0084](adr/index.md#0084)). Picking
+  its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a
+  comparison still loading goes on
+  ([ADR 0085](adr/index.md#0085)).
+- **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
+  a notice such as "Couldn't fetch: offline". It says a remote that fails once: while
+  `Remote.Failed` is the last result of a fetch of the remote of the working tree shown
+  (`App.fetch_failed`), an `AutoFetch` that fails the same way shows nothing new; a fetch that
+  succeeds or fails otherwise ends that, and one the user starts says its failure in the error
+  dialog ([ADR 0165](adr/index.md#0165)).
+  `ReadChanges: {op: Op.RefreshStatus, when:
+  repositoryOpen, while_running: once_more}`, which `Folder.Watch` starts, reads a change from
+  outside, and its errors become "Couldn't read the changes: …", as a refresh's do. Started
+  while it runs, it runs once more after the call that runs ends; `AutoFetch` is refused while
+  it runs, a fetch due then being covered by the one that runs
+  ([ADR 0198](adr/index.md#0198)).
+- **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
+  started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
+  `AutoFetch` from starting during a push.
+- **Ordering.** The executor of `Git.Status` numbers the snapshots when their read begins
+  (`version`). A call that changes the repository reads its status after its commands, so its
+  snapshot is newer than any read beside it by a call that only reads. The app core ignores a
+  snapshot older than the one it holds, such as one a read brings after the call beside it
+  ended, or a `notify` that arrives late.
+- **Switching repositories and worktrees.** A call belongs to the working tree that was open
+  when it was made. What the model holds of a working tree (its status, the selection, the
+  history) is forgotten when another repository becomes current or another worktree opens in
+  it. If another working tree is open when a step of it ends, the app core takes nothing of the
+  step, and nothing of its failure; the call still takes its steps. It also ignores a snapshot
+  of a working tree that isn't open. Only the operations that change the current repository or
+  its worktree (open, create, clone, switch, remove, switch the worktree) are exempt, and those
+  of git's global config. A comparison also ends with a status of another branch
+  ([ADR 0116](adr/index.md#0116)). A switch away
+  and back makes the repository of a call current again:
+  a comparison or the diff of a file is shown only if it is what was asked for last
+  (`HistoryModel.compare_asked`, `Selection.asked`), which the switch cleared
+  ([ADR 0086](adr/index.md#0086)), a
+  page of the history only if it continues the commits loaded, and a status only if it is newer
+  than the one held. A read whose result would be dropped so ends quietly: its status is taken
+  as any, and its failure is no notice
+  ([ADR 0094](adr/index.md#0094)).
+- **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
+  working tree it acts on, or says that it acts on git's global config
+  ([ADR 0015](adr/index.md#0015)). `Subject` is the
+  machine's one subject type; the eight operations the app core does itself have none.
+- **The calls in flight are the runtime's.** The app core keeps no table of them: the live
+  state reads `remoteStatus` from the list the runtime hands it, the view models list no
+  calls, and the `doing` hook words each call and its step for the event's `running`. `step`
+  reads the request and the subject from the call
+  ([ADR 0039](adr/index.md#0039),
+  [ADR 0060](adr/index.md#0060)).
+  It takes what the request said, such as the alias that was set, the repository that is
+  current after a removal or how a diff is shown after its settings are saved, and doesn't work
+  it out again from the model, which may have changed while the call ran. What a call found on
+  the way, such as the top of the working tree of a folder or the error a command failed with,
+  `step` keeps on the call, in `call.kept`: each operation with effects names `Kept` of
+  `src/machine.zig` as what it `keeps`, and the runtime frees it when the call ends
+  ([ADR 0063](adr/index.md#0063)). The
+  `doing` hook words a call by `call.effect`, the effect of its step, and a failure of the
+  platform is worded from the request of its step as one of all effects, `M.requestOf`. `step`
+  hands `failed`, which `applyError` also calls, its call as the other hooks get it,
+  `call.read()`
+  ([ADR 0067](adr/index.md#0067)).
+- **The hooks that only read take `*const App`**: `state`, `prepare`, `viewModel`, `validate`,
+  `doing`, `whyNot`, `slice` and `subject`, and the functions they call, down to the request builders of
+  `app/requests.zig`, the view models of `app/view_models.zig` and the checks of
+  `app/forms.zig`, and `App.dropped`, which the steps ask. The forms are read through
+  `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as
+  `step` ([ADR 0062](adr/index.md#0062),
+  [ADR 0079](adr/index.md#0079)).
+- **Which action led to an operation** is `call.action`, an enum of the actions that can
+  reach that operation. The request builders and the steps switch over it without an `else`,
+  so an action that newly reaches an operation doesn't compile until it is handled.
+- **Repository identity.** A repository is identified by the path of its working tree,
+  everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
+  alias, or the last part of the path, so two repositories may share a name
+  ([ADR 0013](adr/index.md#0013)). A worktree is named by the
+  path of its folder; the snapshots and the subjects name the working tree open
+  ([ADR 0115](adr/index.md#0115)).
+- **A status from outside** is a `notify` of the kind `status`. It needs no call and no effect,
+  only "something changed, here is the new status". The watcher of the working tree sends none:
+  it starts `ReadChanges`, which reads
+  ([ADR 0157](adr/index.md#0157)). A shell has no status to
+  report: it asks for one with `app.activated`.
+- **A minute passed** is the notification `minute`, which carries nothing and comes with a run
+  of `Clock.Minute`. The runtime shows the view again after it, worded at the minute's time.
+
+## 7.2 Progress and cancelling
+
+- **Progress** is the latest progress data the runtime keeps with each call, that of its effect
+  in flight, a `Progress` with the phase and the percent. It comes with the call's entry in the
+  event's `running`, beside what the call is doing, the same for every view; a view model lists
+  no calls
+  ([ADR 0064](adr/index.md#0064)).
+- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch, and
+  saving the repository settings, which publishes the branch where a remote was set.
+  Cancelling tells the executor of the effect in flight; the status is read after it, and the
+  operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
+  reports what it did.
+- **A quit** waits for the calls that run: each ends with the report of its effect and reads no
+  status after it, and the session ends after the last ([section 3](architecture-executors.md), ADR 0200).
+- **`Cancelled`** is routed to `stay` by a quiet route, so a cancelled clone leaves the dialog
+  open with its input and no error, and a cancelled fetch is silent. The event after a cancel
+  carries no error, and a dialog draws none; the app core is handed `Cancelled` as any error
+  ([ADR 0208](adr/index.md#0208)).
+
+## 7.3 Typed requests, effects and results
+
+GitDesk shares one `Status` type, the result of `Git.Status`. In the C header it is the struct
+`gd_Status`. Every value GitDesk's machine describes that crosses becomes a struct: its view
+models, lists, payloads, the requests, results and progress of the effects, subjects,
+notifications and form fields. An operation's request stays in the core. A test checks that
+none crosses as JSON text.
+
+- **Requests** are built in `src/app/requests.zig`. Operations of one shape share a type:
+  - `Branch`: the current branch for fetch, pull, push, force push and publishing a branch; the
+    base of a rebase; the branch to compare with.
+  - `Commit`, `Worktree`, `Path`: the commit to reset to, check out or revert, the worktree to
+    remove, the folder to add.
+  - `OpenRepository`: the repository to switch to with the worktree it had open, and the current
+    repository with the worktree to open in it; `State.Open` saves it.
+  - `Identity`: the name and email of the onboarding. `AppSettingsRequest`: those of the app
+    settings, with the settings the core keeps.
+  - `RepositorySettingsRequest`: what the repository settings change of what they were read
+    with, and the branch to publish once a remote is set.
+  - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch
+    of the lines of those included in part, and whether the index is kept; each step takes what
+    its effect needs of it, such as `Git.Commit {message}`.
+  - `DiscardRequest`: all changes, a file, or the patch of lines of a file.
+  - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
+    that holds what the target needs: a path, a help topic, or nothing for the global git config;
+    the editor's, the terminal's and the global git config's carry the id of the program the
+    settings name, or none for the default, which `prepare` reads from the settings as the call
+    starts
+    ([ADR 0207](adr/index.md#0207)).
+  - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
+    `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
+    `.gitignore` and the license picked, from templates compiled into the core, the license
+    with the year of the form and the author of git's identity where its text has a line of
+    copyright
+    ([ADR 0120](adr/index.md#0120)),
+    and Apache-2.0, GPL-3.0 and MPL-2.0 as their official texts, the files of `src/app/licenses/`
+    ([ADR 0163](adr/index.md#0163)).
+  - What a request can't hold makes no request: a squash without a commit to squash into, or a
+    file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
+    What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A
+    discard of rows without a changed line, a toggle of lines of a file whose diff is not shown
+    or of rows it hasn't, and a tag to delete that its commit doesn't have, fail with
+    `Input.Invalid`.
+- **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
+  and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
+  undoes from the model, its summary and its description, which go into the commit form once the
+  call is done.
+  `Op.RemoveRepository` reads the status of the repository its request names as current
+  afterwards, so that one is shown with its status at once; without one left, it reads none.
+  With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
+  first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
+  `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
+  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.ListPrograms`
+  keeps the editors and the terminals the shell found: the settings list them after "Default",
+  with a program the settings name that is not among them marked "Not found", a choice is one
+  of those, and a save keeps the program chosen with its name. Where the read failed, it keeps
+  none, and the program the settings name is listed without the mark (ADR 0207).
+- **The diff of a commit** is asked for with the commits that are selected: the request of a
+  file of theirs, and of more context for a diff, carries their shas and says which diff it
+  expands. Selecting commits asks for their diff without a file, whose `files` are those they
+  change: the app core keeps them while a file of theirs is picked, and the history lists them
+  ([ADR 0097](adr/index.md#0097)).
+- **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
+  request. The app core works them out from the hunks it holds, the hunk the action names and
+  its direction (`src/app/diffs.zig`).
+- **The diff shown, read again.** A refresh, and an operation that can change the working tree,
+  the index, HEAD or the stash, asks for the status, then for the diff that is shown if its file
+  is still a change, or still in the stash
+  ([ADR 0082](adr/index.md#0082)). It
+  asks for it as the selection asked for it last, `Selection.asked`, which is the one step that
+  reads the model and not the call's request; a diff that is still loading is asked for too. The
+  app core numbers each diff its steps ask for, and keeps the number of the one shown: a diff
+  asked for before it is dropped, whichever call asked for it. A diff read again replaces the one
+  shown if its file is still selected; the old one stays shown until it arrives. One that fails
+  leaves the diff as it is, and the operation ends as its commands did; a refresh fails with it.
+  The diff of commits names them by their shas, and is not read again.
+- **The comparison, read again.** A merge that is done asks, after its status and the diff
+  shown, for the comparison asked for, `HistoryModel.compare_asked`, as the diff is asked for
+  ([ADR 0116](adr/index.md#0116)); one that
+  fails leaves the comparison as it is.
+- **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
+  with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
+  concurrent call, to a notice
+  ([ADR 0038](adr/index.md#0038)).
+
+## 7.4 Long lists: pages in the core, ranges for the shell
+
+- **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
+  declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether
+  its commit is selected, by its sha, and who wrote it how long ago, in words (`byline`, §7.5)
+  ([ADR 0097](adr/index.md#0097)),
+  whether it is a merge (`merge`), and whether a reorder or a squash can write it again
+  (`rewritable`) ([ADR 0108](adr/index.md#0108)).
+  While a comparison is shown, both hold the commits of its tab, all of them, and there is no
+  page to load
+  ([ADR 0116](adr/index.md#0116)).
+  Near the end of what's
+  loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
+  `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then
+  `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
+  history whatever `HEAD` is while it is read
+  ([ADR 0083](adr/index.md#0083)).
+- **The history of a branch.** The sidebar's model carries the local branches as a tree
+  (`Sidebar.branches`): flat rows of `BranchRow`, a folder for each part of a name before a `/`,
+  each row with its full ref as its `id` and the place of the row it is in as its `parent`, in
+  the order of their full refs, byte by byte, and with the marks of the branch: checked out,
+  default, not published, checked out in another worktree ("In wt-1"), and selected. A row's
+  click sends `branch.show`, which runs `Op.ShowBranch`: concurrent, its one effect `Git.Log`
+  with `from` the branch's full ref, `refs/heads/<name>`, so a tag of its name is not read. The
+  app core holds the branch shown and its own commits (`HistoryModel.branch`, `branch_commits`):
+  the history lists them while it is not checked out (`history.showsOther`), and HEAD's while it
+  is, so the checked-out branch reads nothing; a page for a branch not asked for last is dropped,
+  and the next pages are `Op.LoadHistory`'s, from the newest commit of the list shown. The
+  operations that can move the branch shown or switch away from it list `Git.Log` after their
+  status, and read its first page again where it is not checked out. A branch shown that is
+  renamed is shown by its new name, one gone from the status leaves History selected, and a
+  repository or a worktree opened shows none. `area.select` of History while a branch is shown
+  (`history.showsBranch`, the one checked out included) and `branch.compare` run
+  `Op.ShowHistory`, concurrent and without an effect, which shows none
+  ([ADR 0222](adr/index.md#0222)). A commit of a branch not checked out is not amended,
+  reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
+  offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
+  ([ADR 0215](adr/index.md#0215)).
+- **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
+  branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
+  branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and
+  "Tracked by feature" (`trackedBy`); its rows carry the remote. A click sends
+  `remoteBranch.show` with a `RemoteBranch`, its remote and its name, which `Op.ShowBranch` reads
+  by `refs/remotes/<remote>/<name>`; a remote's branch is never checked out, so its history is
+  always its own, and one gone from the status leaves History selected. A double click sends
+  `remoteBranch.checkout`, and a right click `remoteBranch.contextMenu`, which opens
+  `RemoteBranchContextMenu` (`App.menu_remote_branch`), whose items are the global
+  `branch.checkoutSelected` and `branch.copyName`, which copies `origin/feature`. A checkout of a
+  remote's branch goes through `Checkout.Route` with `CheckoutParams` (`branch`, `remote`): the
+  app core checks out the local branch the status says tracks it, else asks `Git.Switch` for a
+  `SwitchRequest` with `track`, which makes a branch of the remote's name from it, tracking it,
+  in one `git switch --create --track`, and git refuses a name that is taken; the dialog over
+  changes names the local branch the switch goes to.
+- **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
+  (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
+  it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
+  long as that first page is unchanged. A new commit shifts every page, so loading starts over.
+  A page is added when it arrives if it continues the commits loaded then: the commit it names
+  is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the
+  history started over to another commit, or another page was added meanwhile.
+- **Finding a commit by its sha.** The app core holds the commits loaded, and those of each
+  side of a comparison, each as a `CommitList` (`src/app/commit_list.zig`): the list, the
+  place of each commit in it by its sha, and how many of its commits come before the first
+  merge, set and cleared with the list. A row of the comparison finds its place in the history,
+  a view the commit it names, the selection whether the list shows it, and a row whether a
+  reorder or a squash can write it again, in constant time, however many commits are loaded. The
+  simulation checks after each message that every place is the commit's and the count before the
+  first merge is the list's (`App.commitListsAgree`).
+- **A page is followed by a status.** If that status starts the history over, the page
+  continues a history that is gone, and loading starts over from the first page. A page that
+  continues no history loaded when its call fails fails quietly: no notice says so
+  ([ADR 0094](adr/index.md#0094)).
+- **Diffs.** Why: [ADR 0043](adr/index.md#0043). A
+  diff is of one file. The diff of a change is of the file as the working tree has it, against the
+  last commit, or against nothing on a branch without a commit; what the index holds of it doesn't
+  matter, as a commit adds the files it names as the working tree has them. The executor reads
+  its patch up to a cap of 4 MiB into hunks of lines
+  (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
+  The app core keeps the hunks of the diff that is shown. A diff is shown in the view of the
+  file's kind: that of a change in `ChangesView`, of a file of the selected commits in
+  `HistoryView`, of a file of the stash in `StashView`. Its actions are offered in that view
+  alone: the state's `selection.diffOf` says the kind, and the conditions `diffShown` and
+  `diffCanExpand` read the view
+  ([ADR 0102](adr/index.md#0102)). The view model of
+  each carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a
+  hunk or one of its lines, and the file's `path`, `folder` and `name`, as a file row has them
+  ([ADR 0103](adr/index.md#0103)); each declares the list
+  `diffLines` of `DiffRow` items for `slice`. A binary file and a patch beyond the cap have no
+  lines, which `diff.content` says.
+- **Picking lines.** Why: [ADR 0112](adr/index.md#0112).
+  The next commit includes a file whole, none of it, or some of its changed lines, which
+  `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row
+  ([ADR 0194](adr/index.md#0194)). The app core keeps the files included in
+  part with the hunks of their diff as read last and whether each line is picked
+  (`App.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
+  included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed
+  lines) and whether its gutter toggles it (`toggles`). `diff.line.toggleInclude` names rows of
+  `diffLines`, the first being 1, and toggles their changed lines as the first of them says;
+  `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
+  view, in the diff of a new or modified file that is not conflicted, while no operation waits
+  and white space is shown: `selection.diffSelectable` and `DiffView.selectable` say so, and the
+  condition `diffSelectable` offers the toggles and the gutter's menu. Over the diff of a
+  commit's file the history offers the gutter's menu too, `commitDiff.gutter.contextMenu`, whose
+  params name the commit: it discards nothing there, and copies the commit's sha and its tag
+  ([ADR 0166](adr/index.md#0166)). It is
+  offered over the diff of a file of one commit only, as the state's `selection.diffOfOneCommit`
+  says and the condition `diffOfOneCommitShown` reads; the diff's other actions are offered over
+  the diff of several commits too
+  ([ADR 0190](adr/index.md#0190)). A diff read again keeps
+  each changed line's pick by its kind, its text and its place among lines of the same text; a
+  file that is no change, deleted or conflicted, or a status that names an operation, includes
+  the file whole, and so does a commit for every file.
+- **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
+  that show its changes, three lines of context around them and the lines the request names. A
+  diff can be expanded while a line of its file is not shown: not a file that is new or
+  deleted, not a binary one, not a diff of the whole file, and not one beyond the cap. The diff
+  of commits without a file is of several files: it has no lines and can't be expanded. The
+  changes view and the history expand their diffs; the stash view expands nothing.
+- A diff followed by a status in which its file is no change any more is not shown.
+
+## 7.5 Times worded by how long ago
+
+Why: [ADR 0152](adr/index.md#0152),
+[ADR 0158](adr/index.md#0158).
+
+- **The model keeps the time.** The app core reads no clock: `minute`, which `Clock.Minute`
+  posts, carries the time, a `uim.Instant` in milliseconds since 1970 UTC, which the host's
+  interval reads from the clock of its `Io` (§6), and the model keeps it as `now`, set by
+  `minute` and by nothing else. The view models and `slice` word their times against it. A time
+  git keeps is in seconds.
+- **Before the first minute** the model has no time, and a time is worded by its date, as from
+  seven days on. The run of `Clock.Minute` posts at once as a working tree opens, so the first
+  views of a working tree are worded by the time.
+- **A commit's time** is worded against `now` in a row of the history (`byline`, of
+  `texts.byline`): under a minute, and for a time after `now`, as a clock set back has it, "just
+  now"; then the whole minutes, hours and days, counted down ("1 minute ago", "3 hours ago", "6
+  days ago"); from seven days on the date in the author's zone, "2026-11-17 14:03". The details
+  of a commit say
+  its date in the author's zone with the offset, "2026-11-17 14:03 +0100". The wording counts
+  durations only: it needs no time zone of the user's.
+- **The remote's button says when the repository was last fetched** (`RemoteButton.fetched`),
+  from the status's `lastFetched`, worded as a commit's time is: "Last fetched 5 minutes ago",
+  from seven days on the date in UTC, "Last fetched 2026-11-10 14:03 UTC", and "Never fetched"
+  without `FETCH_HEAD`. Without a remote it says nothing. The macOS shell shows it beside the
+  button's title.
+- **The tick.** `minute` changes the model's time and nothing else; the view shown again after
+  it is worded at that time. A text worded by the time is as old as the last time posted, at
+  most a minute while a working tree is open.

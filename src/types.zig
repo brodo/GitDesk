@@ -352,7 +352,7 @@ pub const Subject = struct {
 
 /// What a shell creates the core with; not the app's settings, which are
 /// `StateSettings` and the core's own. The core reads nothing of the process it runs in: what it uses
-/// of the shell's environment is a field here (docs/architecture.md, section 6).
+/// of the shell's environment is a field here (docs/architecture-core-abi.md).
 pub const CoreSettings = struct {
     /// The folder of the app's state, absolute: where the shell's platform
     /// keeps the data of an app.

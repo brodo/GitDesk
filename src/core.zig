@@ -1,6 +1,6 @@
 //! GitDesk's core as a library: the machine, the app core, the executors
 //! and the C ABI the shells call, exported under the prefix `gd`
-//! (docs/architecture.md, section 6). `zig build` writes it as
+//! (docs/architecture-core-abi.md). `zig build` writes it as
 //! `zig-out/lib/libgitdesk.a`, with its header `zig-out/include/gitdesk.h`.
 //!
 //! A shell creates it with `gd_settings`: the folder of the app's state,

@@ -1,0 +1,115 @@
+# 4. Where state lives
+
+Section 4 of [GitDesk's architecture](architecture.md).
+
+Why: [ADR 0004](adr/index.md#0004); for forms,
+[ADR 0005](adr/index.md#0005) and
+[ADR 0046](adr/index.md#0046).
+
+The library's rule, applied to GitDesk:
+
+- Repository facts (status, branches, commits, stash, operation in progress)
+  - Owner: core
+  - Why: Conditions and operations read them
+- Selection: the file, commits, compare branch
+  - Owner: core
+  - Why: Operations act on it. A file is selected when the call that loads its diff starts, not
+    when the diff arrives, so its row is highlighted before the diff is read, and the diff area
+    says the changes load: the view model finds the call in `running` whose request is the
+    diff of the selection (`Running.call`,
+    [ADR 0131](adr/index.md#0131),
+    [ADR 0133](adr/index.md#0133)). A
+    call that waits for another of its repository, such as a push, starts once that one ends.
+    The history shows the details, the files and the diff of the commits selected while its list
+    shows every one of them: a commit of the comparison's other tab, or one a merge took out of
+    the tab, stays selected and shows nothing
+    ([ADR 0144](adr/index.md#0144))
+- What a menu was opened on: a commit, a worktree
+  - Owner: the machine, in the params of the menu and of what it opens
+  - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its
+    `sha`, the menu of a worktree its `worktree`, and the dialogs and operations reached from
+    them declare the same param, so each acts on the commit or the worktree of its own menu,
+    whichever menu opened before and however the list changed since. The model of a menu reads
+    the param, and the conditions of its actions read the projections of it, which the app core
+    answers from the index of each list of commits and from the worktrees of the status:
+    `commitPushed`, `commitTagged`, `commitIsHead` and `commitRewritable` of `sha`, and
+    `worktreeRemovable` and `worktreeIsOpen` of `worktree`, the latter also of the worktree a
+    route's context names
+    ([ADR 0196](adr/index.md#0196))
+    ([ADR 0166](adr/index.md#0166))
+- Settings, last repository, the worktree each repository has open, recent branches
+  - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
+    with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
+    not show this message again" turns its prompt off
+    ([ADR 0119](adr/index.md#0119)).
+    The editor and the terminal are among them, each a program by the shell's id and its name, or
+    none for the default; which programs are installed is the shell's, which lists them each time
+    the settings open
+    ([ADR 0207](adr/index.md#0207))
+  - Why: They survive restarts, and conditions read them
+- The values of a form
+  - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
+    fields type (`src/types.zig`) and the params of its view, each filling the field of its
+    name (`openFor`,
+    [ADR 0066](adr/index.md#0066)); the app core presets it
+    from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
+    The commit message outlives `ChangesView`; another form is forgotten when its view closes
+  - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
+    and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app
+    core keeps which fields the user edited since the form opened or the core set it
+    (`App.touched`); a field that is empty and untouched is quiet, so the form is not valid and
+    a shell shows nothing under it
+    ([ADR 0101](adr/index.md#0101)). A
+    submit the form refused, by the runtime or as `prepare` checked it again, touches every
+    field, so every error shows
+    ([ADR 0126](adr/index.md#0126))
+- The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
+  `modified` and `deleted`, of the working tree open
+  - Owner: core (`App.filter`), not saved, and empty again when another working tree opens
+  - Why: What it hides decides what "include all" acts on and whether a commit asks first
+    ([ADR 0153](adr/index.md#0153)). A file shows when its path
+    holds the text, whatever the case of its letters, and it passes both kinds of options,
+    `included` and `excluded` one, `new`, `modified` and `deleted` the other: a kind none of whose
+    options is on, or one of whose options that are on holds for it. A file included in part is
+    included; a conflicted file always shows. `ChangesModel.files` are the files that show, and
+    `filesLabel` counts them against all; `includeAll` says how those are included, and
+    `changes.includeAll.toggle` includes or leaves out those. A commit takes every file included,
+    hidden or not, and asks first in `ConfirmCommitFilteredChangesDialog` while one is hidden
+    (`filter.hidesIncluded` of the state). A file selected that the filter hides is selected no
+    more. The text is the payload of `changes.filter`, which a shell sends with each keystroke and
+    which is refused as stale for a view stack that is gone, as an edit is; `changesFilter.toggle`
+    turns an option on or off and leaves `ChangesFilterPopover` open, whose model counts the files
+    each option holds for without the filter; `changes.filter.clear` empties both, offered while
+    the filter hides every file and, in the popover, while an option is on
+- The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
+  commit
+  - Owner: core (`App.commit_options`), not saved
+  - Why: A commit's request reads them
+    ([ADR 0171](adr/index.md#0171)), and
+    `canCommit` reads whether an empty commit is allowed. `commitOptions.toggle` turns one on or
+    off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
+    `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
+    on in that order, and counts them while one is: "1 option"
+- The area of the repository shown: the changes, the history or the stash
+  - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
+    `StashView`
+  - Why: The sidebar lists the areas, and the model of each of the three main views carries its
+    rows as it carries the toolbar
+    ([ADR 0213](adr/index.md#0213)):
+    `sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
+    the current branch has a stash (`repo.hasStash`), none while no repository is open, each an
+    `Area` worded by `Area.text`, the one shown `selected`, and Changes with the count of the
+    changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
+    global and offered while a repository is open, whichever area it names: `Area.Route` stays
+    on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
+    without one shows the changes. Under the branches, `sidebar.worktrees` lists the worktrees of
+    the repository open, as `WorktreeItem`s in the status's order, while it has more than the one
+    it was opened in; `worktree.select`, a double click, switches to one through
+    `Worktree.Route`, which stays on the one open, and `worktree.contextMenu` opens
+    `WorktreeContextMenu`, whose first item, `worktree.switch`, does too, withheld on the
+    worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
+    offered while a repository is open
+    ([ADR 0225](adr/index.md#0225))
+- Expanded or collapsed sections
+  - Owner: shell
+  - Why: Nothing reads them; they move to the core as soon as a rule does

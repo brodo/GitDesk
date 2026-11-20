@@ -1,5 +1,5 @@
 //! The status snapshot of a repository: what `Git.Status` reads after the
-//! commands of an operation (docs/architecture.md, section 2). It is read
+//! commands of an operation (docs/architecture-message-cycle.md). It is read
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: six, then the count and the first page of

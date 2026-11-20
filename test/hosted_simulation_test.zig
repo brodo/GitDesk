@@ -1,5 +1,5 @@
 //! Random sessions of GitDesk through `uim.Host`, with the fake git as the executor of every
-//! effect, on the host's threads (docs/architecture.md, section 5.1;
+//! effect, on the host's threads (docs/architecture-simulation.md;
 //! docs/adr/index.md#0201): the
 //! generic invariants and GitDesk's after every event, in the orders the threads take. A violation
 //! prints the session's history, and what its replay finds.
