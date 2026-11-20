@@ -1,13 +1,13 @@
 # What a person checks by hand
 
 What no test repeats in the macOS shell: the smoke test drives the app by a UI script, which
-posts keys and clicks, reads a control's help as text and draws its snapshots off screen. The
+posts keys and clicks, reads a control's help as text and captures its snapshots from the
+screen: what a snapshot of the smoke test shows is looked at there, and is not in this list. The
 list is walked once per milestone, on a screen, with a real mouse and keyboard, in light and
 in dark mode. What was done once says so.
 
 ## To look at on a screen
 
-- [ ] Each view, dialog and menu, with its glass: captured from the screen by hand once
 - [ ] Hover states, tooltips, and the popups of the forms
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens

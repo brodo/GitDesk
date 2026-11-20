@@ -106,9 +106,9 @@ in [limits.md](limits.md).
   words, as the menus have them.
 - **The smoke test** is the step `zig build smoke`, not part of `zig build test`. It fails
   while the display is asleep or the screen is locked: a sheet that follows another never
-  shows. Its PNGs come from `cacheDisplay`, which draws no glass: they show the shapes of the
-  glass views, not their material, a hidden one as a faint shape, and the sidebar blank, whose
-  rows are checked through the view tree.
+  shows. Its PNGs are captured from the screen with `screencapture`, glass and sidebar as the
+  window server draws them; where the system gives no picture, such as to a process that may
+  not record the screen, the views draw themselves and the glass is blank.
 
 ## What the tests don't hold
 

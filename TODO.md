@@ -219,8 +219,6 @@ GitHub Desktop and Tower do where it leaves a choice.
 
 ## How the work is done
 
-- [ ] **The smoke test captures the window from the screen** (`screencapture -l`), which draws
-  the glass and the sidebar that `cacheDisplay` leaves blank.
 - [ ] **Split [docs/architecture.md](docs/architecture.md) by area,** so that a brief names
   the file to read.
 

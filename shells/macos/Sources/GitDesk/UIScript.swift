@@ -1,6 +1,6 @@
 // A script that drives the app from inside, for checking it without a person: it clicks by
 // posting mouse events to the app's own queue, types through the delegate of a field, and
-// renders the window to a PNG itself. It runs when GITDESK_UI_SCRIPT names a file, one
+// has the window captured from the screen as a PNG. It runs when GITDESK_UI_SCRIPT names a file, one
 // command per line; a command that fails ends the app with exit code 1.
 //
 //   wait <id>            until a view with this accessibility identifier is there and enabled
@@ -56,7 +56,8 @@
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
 //                        popover as <file>.popover.png and an open menu as <file>.menu.png, where
-//                        the menu is a window of the app
+//                        the menu is a window of the app; each as the screen shows it, so a
+//                        sheet's picture has its window under it, and the window's its sheet
 //   sleep <ms>
 //   quit                 asks the core to quit, as the Quit item does; the app ends once it has
 
@@ -147,17 +148,35 @@ final class UIScript {
 
     /// Writes each window that is shown as a PNG: the main one to `path`, a sheet to
     /// `<path>.sheet.png`, a popover to `<path>.popover.png` and an open menu to `<path>.menu.png`.
+    /// A window is captured from the screen, as the window server draws it, with its glass; where
+    /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
     private func snapshot(_ path: String) {
         for window in NSApp.windows where window.isVisible {
-            guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-            else { continue }
-            view.cacheDisplay(in: view.bounds, to: image)
             let file = window.isSheet ? path + ".sheet.png"
                 : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? path + ".menu.png"
                 : path
+            if capture(window, to: file) { continue }
+            guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+            else { continue }
+            view.cacheDisplay(in: view.bounds, to: image)
             try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
         }
+    }
+
+    /// Captures `window` from the screen with `screencapture`, without its shadow. False where
+    /// that writes no file: the process may not record the screen, or the display is asleep.
+    private func capture(_ window: NSWindow, to file: String) -> Bool {
+        window.displayIfNeeded()
+        CATransaction.flush()
+        try? FileManager.default.removeItem(atPath: file)
+        let run = Process()
+        run.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        run.arguments = ["-x", "-o", "-l", String(window.windowNumber), file]
+        run.standardError = FileHandle.nullDevice
+        guard (try? run.run()) != nil else { return false }
+        run.waitUntilExit()
+        return run.terminationStatus == 0 && FileManager.default.fileExists(atPath: file)
     }
 
     private func find(_ id: String) -> NSView? {
