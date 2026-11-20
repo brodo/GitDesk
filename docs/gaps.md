@@ -2,7 +2,7 @@
 
 What GitDesk does short of what one would expect, and what its tests don't hold, where nothing
 is planned for it: a gap with a task is in [TODO.md](../TODO.md), and one the user accepted is
-in [limits.md](limits.md). A gap that waits for a decision names its proposal.
+in [limits.md](limits.md).
 
 ## The app core
 
@@ -26,13 +26,6 @@ in [limits.md](limits.md). A gap that waits for a decision names its proposal.
 - **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
   squash that would write a loaded merge again; one beyond the loaded commits is the
   executor's to refuse, with git's words.
-- **After a rejected publish and its fetch,** nothing brings the remote's branch of that name
-  into the branch or makes it the upstream: renaming the branch is the only way to publish it.
-  Proposed:
-  [the fetch makes it the upstream](adr/proposed/after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md).
-- **The commit form survives a switch to another repository:** amend mode, the commit options
-  and the message. Proposed:
-  [the commit form is of its working tree](adr/proposed/the-commit-form-is-of-the-working-tree-it-commits-in.md).
 - **The subject of `Op.SwitchRepository`** is the repository's path, also when it opens a
   worktree.
 - **A long list of changes, and a long comparison, cost each event what grows with them.**
@@ -52,25 +45,9 @@ in [limits.md](limits.md). A gap that waits for a decision names its proposal.
   or a squash of a commit that is not there, is worded as a lock while one is held. The fake
   git does the same (`World.lockedAfter`), and refuses with `Git.Failed` only what the executor
   refuses before git is asked (`World.refuse`).
-- **`Remote.Failed` is known by the command, so a refusal that is no failure of the remote is
-  worded as one.** A clone and a deletion on the remote fail as `Remote.Failed` whatever git
-  said, such as a source that is no repository, or a remote that declines a deletion (a hook,
-  `receive.denyDeletes`), which says "can't be reached, or it refuses access to you"; the
-  executors refuse before git is asked only a branch without a commit to push and a folder to
-  clone into that holds something. A deletion on the remote names "the remote", not the remote
-  of the branch deleted, which the model doesn't hold. Proposed:
-  [the words say the command failed](adr/proposed/remote-failed-says-that-the-command-failed-and-shows-gits-words.md).
-- **The stash is the repository's.** The stash view speaks of the changes stashed on the
-  current branch; `git stash` and the status count the stashes of the whole repository.
-  Proposed: [a stash is of its branch](adr/proposed/a-stash-is-of-the-branch-it-was-made-on.md).
-- **A squash merge waits as a merge.** The status names `merge` while git keeps `SQUASH_MSG`,
-  so the words say merge. Proposed:
-  [`Operation.squash`](adr/proposed/a-squash-merge-that-waits-is-named-as-one.md).
-- **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
-  dialog words whichever side git names: in a rebase, ours is the branch rebased onto, not the
-  one rebased, and the dialog names the commit applied `HEAD`, as `s.branch` is `HEAD` while
-  HEAD is detached. Proposed:
-  [`head` and `incoming`](adr/proposed/the-sides-of-a-conflict-are-named-by-what-they-are.md).
+- **A remote's refusal is known by the command, not by git's words:** a clone and a deletion on
+  the remote fail as `Remote.Failed` whatever git said. The executors refuse before git is
+  asked only a branch without a commit to push and a folder to clone into that holds something.
 - **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
   ([ADR 0227](adr/0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)):
   the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash
@@ -198,11 +175,6 @@ in [limits.md](limits.md). A gap that waits for a decision names its proposal.
   actions in a view and 1100 cases in a route compiles, runs, writes its header, replays its
   log and has its points (`uim/test/many_actions_test.zig`); an exploration of it is not tried
   at that size.
-- **No run of an exploration ends by itself.** A world says what a run posts, the time an
-  interval posts among it, and any other interval posts by itself, but the simulator sends no
-  `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
-  holds none. Proposed:
-  [a simulated run ends by itself](adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
 - **What the layers check doesn't see:** IO behind a function pointer or an `*anyopaque`; an
   `anytype` parameter, a generic function and a type made only inside a function, until a
   project checks an instance; an instance of a generic type of a module a project names, which

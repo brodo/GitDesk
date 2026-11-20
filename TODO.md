@@ -20,9 +20,9 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## Waiting for the user
 
-- [ ] **The nine proposals of `docs/adr/proposed/`** are sorted again by
-  [CLAUDE.md](CLAUDE.md)'s three kinds, and those that stay are written to start with what a
-  person sees. [docs/gaps.md](docs/gaps.md) names the gap each one closes.
+- [ ] **Where GitDesk's help is:**
+  [the proposal](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md).
+  The Help menu's items and `help.open` are built once it is answered.
 
 ## To fix
 
@@ -60,6 +60,49 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
+
+## Worked out, to build as recommended
+
+Each was a proposal, worked out with what git does, the texts and the files to change; its file
+is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
+where the entry says so, and holds where it differs.
+
+- [ ] **`Remote.Failed` says that the command failed, and shows git's words as its cause**
+  (`remote-failed-says-that-the-command-failed-and-shows-gits-words.md`): "Fetching from the
+  remote origin failed. Git said: …" in place of "can't be reached, or it refuses access to
+  you", which a clone of a folder that is no repository and a deletion the remote declines are
+  worded as. A deletion names the remote of the branch deleted.
+- [ ] **A squash merge that waits is named as one**
+  (`a-squash-merge-that-waits-is-named-as-one.md`): `Operation.squash`, so that the banner, the
+  conflicts dialog and the abort say squash merge, and the abort says what `git reset --merge`
+  does. The words are GitHub Desktop's for it, looked up.
+- [ ] **The sides of a conflict are named by what they are**
+  (`the-sides-of-a-conflict-are-named-by-what-they-are.md`): `head` and `incoming` in place of
+  ours and theirs, worded by the operation that waits, so that a rebase names the commit
+  applied and no side is `HEAD`. The words are checked against GitHub Desktop's menu of a
+  conflicted file.
+- [ ] **A stash is of the branch it was made on**
+  (`a-stash-is-of-the-branch-it-was-made-on.md`): the stash view shows the current branch's
+  stash, where it speaks of the branch and counts the repository's. How GitHub Desktop marks
+  its stashes, and whether a branch has one or several, is looked up in
+  `app/src/lib/git/stash.ts` of `desktop/desktop` and followed.
+- [ ] **After a rejected publish, the fetch makes the remote's branch the upstream**
+  (`after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md`): the branch
+  then offers Pull and Push, where publishing is rejected again and again. What GitHub Desktop
+  does after a publish it rejects is looked up first.
+- [ ] **The commit form is of the working tree it commits in**
+  (`the-commit-form-is-of-the-working-tree-it-commits-in.md`): a draft per working tree of the
+  message, the options and amend mode, kept while the app runs, where a message written in one
+  repository is offered in the next. GitHub Desktop keeps the message per repository in its
+  app state (`IChangesState.commitMessage` in `app/src/lib/app-state.ts`); nothing found says
+  it saves it across a restart, so GitDesk saves none.
+- [ ] **A simulated run of a source ends by itself now and then**
+  (`a-simulated-run-of-a-source-ends-by-itself-now-and-then.md`): the simulator sends no
+  `end_run`, so `onSourceEnded` is reached by tests alone. The world's hook for the data of an
+  error has a default, so that no world must implement it.
+- [ ] **A continue whose next commit a hook refuses is tried against git,** in
+  `test/exec_test.zig` (`a-continue-with-no-commit-picked-is-done-where-one-is-picked-after.md`):
+  where git's state says nothing of the stop, the continue fails with git's words.
 
 ## The macOS shell against its conventions
 
@@ -156,9 +199,8 @@ GitHub Desktop and Tower do where it leaves a choice.
     pick the program a folder opens with, and an item that sends it
 - [ ] **Help.** `help.open` names a `HelpTopic` and no place, and the shell fails it as
   `Shell.Unsupported`: no guide is written, no page lists the shortcuts, and the repository
-  has no place to report an issue to. Proposed:
-  [where the help is](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md);
-  the shortcuts could be a view the core fills from the machine's actions.
+  has no place to report an issue to. It waits for the proposal above; the shortcuts could be
+  a view the core fills from the machine's actions.
 - [ ] **The split layout pairs a removed line with the added one:** it shows the rows of the
   core one to one, a removed line left and an added one right.
 - [ ] **The app is signed and has its icon in layers,** as macOS 26 draws glass: `GitDesk.app`

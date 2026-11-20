@@ -1,5 +1,26 @@
 # The settings say where the help is, and the core turns a topic into a place
 
+## What a person sees
+
+- **Now:** the Help menu has no item of GitDesk's. There is no guide, no page of the keyboard
+  shortcuts, and no place to report an issue to.
+- **GitHub Desktop:** its Help menu has Report Issue…, Contact GitHub Support…, Show User
+  Guides and Show Keyboard Shortcuts, each of which opens a page on the web (on github.com and
+  docs.github.com), and Show Logs in Finder, which shows the folder of the logs
+  (`app/src/main-process/menu/build-default-menu.ts` of `desktop/desktop`).
+- **Tower:** its help is pages on git-tower.com; no page found says what its Help menu opens.
+- **Recommended:** Help › GitDesk Help, Keyboard Shortcuts and Report an Issue open pages
+  that come with the app and need no network, since GitDesk has no website; Show Logs shows
+  the folder of the logs. No item for support. An item whose page or folder the app doesn't
+  have is not in the menu.
+- **The other way,** as GitHub Desktop: the items open pages on the web. It needs a site of
+  GitDesk's, and a place on the web where issues are reported.
+- **To undo:** hard. Where the pages and the logs are is a setting every shell passes.
+
+What is asked of the user: pages with the app, or a site; and where an issue is reported.
+
+## In the code
+
 The machine has `help.open`, a global action whose payload `t.HelpOpen` names a `HelpTopic`:
 `reportIssue`, `contactSupport`, `userGuides`, `keyboardShortcuts` or `logs`. It leads to
 `Op.OpenExternal`, whose request is `OpenRequest.help` with the topic and nothing else
@@ -7,6 +28,8 @@ The machine has `help.open`, a global action whose payload `t.HelpOpen` names a 
 help exists, GitDesk has no website, and the core is told of none. A topic has no words for an
 item of the Help menu. The macOS shell has no Help menu item of the app, and fails the request
 as `Shell.Unsupported`: the action is offered and always ends in an error.
+
+## Decision
 
 - **GitDesk's help is pages shipped with the app.** They are HTML files, one per topic, in the
   folder `help/` of the repository, with no script and nothing fetched from elsewhere. A shell
@@ -73,6 +96,8 @@ as `Shell.Unsupported`: the action is offered and always ends in an error.
 
 ## Consequences
 
+- To undo: hard. `CoreSettings` is what every shell passes, and it gains two fields; the pages
+  are files every shell ships.
 - `src/types.zig`: `CoreSettings` gains `help` and `logs`; `HelpPages`, `HelpPage` and
   `HelpPlace` are new; `HelpTopic` loses `contactSupport` and `logs`, `userGuides` is
   `userGuide`, and it gains `text` and `page`; `OpenRequest.help` holds a `HelpPage`. The header has them all.
