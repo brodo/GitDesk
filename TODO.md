@@ -13,7 +13,10 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   of windows, the saved state with `windows`, About and Settings as windows of their own, and
   the core's text "No Repository" for the window that has none. The cost of building every
   window's view models with each event is measured on GitDesk with three windows of a
-  repository.
+  repository. It waits for
+  [the proposal](docs/adr/proposed/a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)
+  that a call of a window that closes hears how its effect ended: until then, a window closed
+  while it saves leaves the model apart from `state.json`.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
