@@ -37,7 +37,9 @@ form says what is valid and refuses a submit. The machine and its format are
   the C ABI and the simulator hold `M.Request`, `M.Result`, `M.ViewModel` and the others, and
   what a driver hands in is checked against the case it is for.
 - **A call carries what it was made with:** its request, which `prepare` made, its subject, its
-  id, which grows with each call and so orders them, and the form its action submitted. The
+  id, which grows with each call and so orders them, and the form its action submitted; and, as
+  `step` gets it, whether it stops, its window closing or the app quitting
+  ([ADR 0237](0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). The
   reducer `step` reads the request instead of working it out again from the model, and may refuse
   a result by failing the operation with an error of the machine, which follows the error route.
 - **`Call(op).action` names only the actions that can reach `op`,** each with its payload, and
@@ -47,7 +49,8 @@ form says what is valid and refuses a submit. The machine and its format are
   takes the unions for a value that arrives at run time, and refuses a payload of another type.
 - **`applyError` hears of every error a call ends with that no `step` saw:** `Busy`, which is
   decided before `prepare` so that `prepare` runs only for a call that is then made, the error
-  `prepare` returned, and `Superseded`. The model hears of an error of a call in one place.
+  `prepare` returned, `Superseded`, and `Cancelled` for a call that waited for its subject when
+  its window closed or the app quit. The model hears of an error of a call in one place.
 
 ### The runtime is the one table of calls, and a reading hook changes nothing
 
