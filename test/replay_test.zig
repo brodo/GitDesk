@@ -63,8 +63,8 @@ const Shell = struct {
             return;
         }
         if (event.*.type != h.GD_EVENT_SHOWN or event.*.shown.*.running_len != 0) return;
-        // The window in front, as a person sees it: the start's first, then the one of the
-        // repository added, which opens in a window of its own.
+        // The window in front, as a person sees it: the start's first, which takes the repository
+        // added for its own.
         var front: ?*const h.gd_window = null;
         const shown = event.*.shown;
         if (shown.*.windows_len == 0) return;
@@ -215,8 +215,10 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqual(.shown, replay.last.?);
 
     // The same view at the same revision, with the diff of the file the session selected, in the
-    // window of the repository added, which opened beside the first.
-    const window = uim.runtime.main_window + 1;
+    // window of the repository added, the first, which took it for its own: the line of the result
+    // that ended the addition holds the params it took.
+    const window = uim.runtime.main_window;
+    try expect(std.mem.find(u8, text, "\"reopened\":[{\"Repository\":{\"repository\":\"") != null);
     try expectEqual(recorded.revision, replay.rt.revisionOf(window).?);
     try expectEqual(1, replay.rt.depth(window));
     try expectEqual(.ChangesView, replay.rt.top(window).?.view);
@@ -236,10 +238,10 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expect(std.mem.find(u8, out.written(), "\nthe shell could: installCLI chooseProgram\n") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
     try expect(std.mem.find(u8, out.written(), "differs") == null);
-    // The report names each window: the one of none, which the repository added left, and the
-    // one of the repository.
-    try expect(std.mem.find(u8, out.written(), "window 1, Repository:\n  views: NoRepositoriesView\n") != null);
-    try expect(std.mem.find(u8, out.written(), "window 2, Repository:\n  views: ChangesView\n") != null);
+    // The report names each window: the one window, of none at first, which took the repository
+    // added.
+    try expect(std.mem.find(u8, out.written(), "window 1, Repository:\n  views: ChangesView\n") != null);
+    try expect(std.mem.find(u8, out.written(), "window 2") == null);
 }
 
 test "a log cut off, of another machine, or whose replay takes another course, says so" {

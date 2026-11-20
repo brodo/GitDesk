@@ -1029,14 +1029,16 @@ fn openOrOwn(
 }
 
 /// The status that ends a call. An operation that makes a repository
-/// current makes it so first, unless a command of it failed; one that opens it in a window of its
-/// own, or in its window anew, hands it over to that window.
+/// current makes it so first, unless a command of it failed; one that reopens its window with it
+/// hands it over to that window.
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
         // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
         if (comptime handsOver(op)) {
-            if (madeKnown(app, op, open)) return if (!call.stopping) openedAgain(app, open);
+            // What a clone, a create or an add made, its window takes once the call is done.
+            if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
+            if (madeKnown(app, op, open)) return if (!call.stopping) openedAgain(app);
             return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
         }
         const add = op != .@"Op.OpenWindow" and op != .@"Op.RemoveRepository";
@@ -1444,9 +1446,9 @@ fn listed(app: *App, open: t.OpenRepository, add: bool) void {
     keepsOpen(app, open.repository, open.worktree);
 }
 
-/// The operations whose working tree opens in a window that opens after them: a switch reopens
-/// its window with it, and what a clone, a create or an add made opens in a window of its own
-/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+/// The operations whose working tree opens in their window anew once they are done: a switch's,
+/// and what a clone, a create or an add made
+/// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
 fn handsOver(comptime op: M.Operation) bool {
     return switch (op) {
         .@"Op.SwitchRepository", .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => true,
@@ -1455,12 +1457,10 @@ fn handsOver(comptime op: M.Operation) bool {
 }
 
 /// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
-/// that status: the window that opens it is told so, and a dialog that made it closes.
+/// that status: the window of the call, which reopens with it.
 fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
     listed(app, open, true);
     app.shared.handoff.set(app.gpa, .{ .open = open, .status = s });
-    app.shared.opens.set(app.gpa, &.{open.repository});
-    app.made = true;
 }
 
 /// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list
@@ -1475,11 +1475,10 @@ fn madeKnown(app: *const App, comptime op: M.Operation, open: t.OpenRepository) 
     };
 }
 
-/// `open`, a repository GitDesk knows, opens as one picked from the list does: the window open on
-/// it comes forward, or one of its own reads it with the worktree it keeps open, and a dialog that
-/// named it closes.
-fn openedAgain(app: *App, open: t.OpenRepository) void {
-    app.shared.opens.set(app.gpa, &.{open.repository});
+/// A repository GitDesk knows opens as one picked from the list does: the window open on it comes
+/// forward, and the dialog that named it closes; or the window of the call reads it with the
+/// worktree it keeps open.
+fn openedAgain(app: *App) void {
     app.made = true;
 }
 

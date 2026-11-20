@@ -10,7 +10,12 @@ in [limits.md](limits.md).
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   - A removal of a window's repository leaves the window with none, its params naming the
     repository still: a new window of none doesn't bring it forward, and one of the repository,
-    once it is added again, does, showing none.
+    once it is added again, does, showing none. A `.reopenWith` of the removal
+    ([ADR 0239](adr/0239-a-window-takes-the-params-a-call-found.md)) doesn't end it: a removal
+    of another repository than the window's leaves the window as it is, where a `.reopenWith`
+    would begin it again and read its status anew; and where a window of none is open already,
+    that one would come forward and this one keep the params it has. Whether such a window
+    closes is a choice.
   - A window whose repository's folder is gone at the start says it can't find it, with Check
     Again and Remove, as GitHub Desktop does; GitHub Desktop's Locate… and Clone Again are not
     there. A start that failed and was tried again leaves the window of none that said why,

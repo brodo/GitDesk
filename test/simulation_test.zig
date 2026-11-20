@@ -15,7 +15,7 @@ const Point = S.Point;
 /// of each (docs/adr/index.md#0180).
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
 const seeds = [_]u64{ 2, 3, 4, 5 };
-const budget: S.Budget = .{ .rounds = 8000, .messages = 80 };
+const budget: S.Budget = .{ .rounds = 10000, .messages = 100 };
 
 /// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
 /// fake git from them, each with what a round needs to reach it and the journey that holds it.
@@ -74,6 +74,14 @@ const unreached = [_]Point{
     // aborted" (test/journey_branches.zig).
     .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
+    // A clone, a create or an add opens in the window it was made in (ADR 0239), so a round that
+    // makes one leaves the history it built there, and fewer rounds go deep. A rebase confirmed
+    // over a base that went while its warning was open, and a reorder dragged in the history that
+    // stops at a conflict, are left to the journeys "a base edited under the warning about the
+    // force push to one that doesn't exist fails the rebase" (test/journey_branches.zig) and "a
+    // reorder that stops at a conflict shows the conflicts it left" (test/journey_history.zig).
+    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.ReorderCommits", .@"error" = .@"Git.MergeConflict" } },
 };
 
 const WindowRoute = enum { cancel, any };

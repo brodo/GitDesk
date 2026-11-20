@@ -811,6 +811,9 @@ menubar menubar.repository.copyName
 sleep 300
 run test "\$(pbpaste)" = repo
 menubartitle menubar.repository.create.open New Repository
+# Made in a new window, of no repository, the new repository opens there.
+menubar menubar.window.new
+wait blank.addLocal
 key cmd+n
 expect dialog.title Create a New Repository
 type field:name $trash
@@ -1637,11 +1640,15 @@ gone dialog.error
 snapshot $tmp/31-clone-cancelled.png
 click dialog.cancel
 gone dialog.title
+# Added in a new window, of no repository, it opens there.
+menubar menubar.window.new
+wait blank.addLocal
 menubar menubar.repository.addLocal.open
 type field:path $kept
 wait dialog.submit
 click dialog.submit
 gone dialog.title
+gone blank.addLocal
 expect toolbar.repository.name gitdesk-smoke-untrashable
 run chmod 555 $tmp/locked
 menubar menubar.repository.remove.open
@@ -1685,7 +1692,8 @@ test -d "$kept/.git"
 test "$(grep -c untrashable "$tmp/state/state.json")" = 0
 
 # ---- the filter, and two repositories ----
-# Two repositories more, each added in a window of its own, with a branch and changes of its own.
+# Two repositories more, each added in a new window, which takes it for its own, with a branch and
+# changes of its own.
 # In one, the filter of the changed files hides the selected file, the box that includes all acts
 # on the files that show, a commit that takes a file the filter hides asks first, and an option
 # ticks with the popover open; and the list of repositories, opened by the toolbar's repository
@@ -1714,6 +1722,8 @@ rows changes.files 2
 expect toolbar.repository.caption Current Repository
 expect toolbar.repository.name repo
 help toolbar.repository Switch to another repository, or add one
+menubar menubar.window.new
+wait blank.addLocal
 menubar menubar.repository.addLocal.open
 expect dialog.title Add Local Repository
 type field:path $tmp/two
@@ -1732,7 +1742,9 @@ rows changes.files 2
 expect file:delta.txt delta.txt
 click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
-# Another repository added while a diff shows: its own files, and no diff.
+# Another repository added, in a new window, while a diff shows: its own files, and no diff.
+menubar menubar.window.new
+wait blank.addLocal
 menubar menubar.repository.addLocal.open
 expect dialog.title Add Local Repository
 type field:path $tmp/one

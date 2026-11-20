@@ -242,12 +242,10 @@ pub const Shared = struct {
     /// the times of the view models are worded against; null before the first, when a time is
     /// worded by its date (docs/adr/index.md#0158).
     now: ?i64 = null,
-    /// The repositories the next `.openEach` opens windows of: those a quit saved, at the start,
-    /// and then the one a clone, a create or an add made.
+    /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},
     /// The working tree a call read for a window to open, with its status, which the next window
-    /// that opens takes: a switch reopens its window with it, and a clone, a create or an add
-    /// open one of their own.
+    /// that opens takes: a switch, a clone, a create and an add reopen their window with it.
     handoff: Held(Handoff) = .{},
 
     /// The app's settings are `settings` from now on, a copy of them.
@@ -295,8 +293,8 @@ pub const Window = struct {
     opened_for: Held([]const u8) = .{},
     /// The working tree a call read for this window as it opened, which `Op.OpenWindow` takes.
     handed: Held(Handoff) = .{},
-    /// A clone, a create or an add made in the window opened what it made in a window of its own:
-    /// its dialog closes.
+    /// A clone, a create or an add made in the window made what another window has open, which
+    /// came to the front: its dialog closes. Where the window opens what it made, its views close.
     made: bool = false,
     /// The repository the window was opened for couldn't be opened: `MissingRepositoryView` says
     /// so, until it is opened or removed.
@@ -1686,8 +1684,8 @@ pub const App = struct {
         return app.of(window).windowState(callsOf(a, running, window.id));
     }
 
-    /// The windows `.openEach` opens: the repositories a quit saved, at the start, or what a clone,
-    /// a create or an add made; with none, the window of no repository.
+    /// The windows `.openEach` opens: the repositories a quit saved, at the start; with none, the
+    /// window of no repository.
     pub fn opens(app: *const App, a: Allocator, comptime kind: M.WindowKind) []const M.WindowParamsOf(kind) {
         if (comptime kind != .Repository) return &.{};
         const repositories = app.shared.opens.get() orelse &.{};
@@ -1695,6 +1693,14 @@ pub const App = struct {
         const out = must(a.alloc(t.RepositoryWindow, repositories.len));
         for (out, repositories) |*o, repository| o.* = .{ .repository = must(a.dupe(u8, repository)) };
         return out;
+    }
+
+    /// The repository the window of a clone, a create or an add takes once the call is done: what
+    /// it made or added, which a window elsewhere may have open; else the one the window has
+    /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+    pub fn reopens(_: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) M.ReopensOf(op) {
+        if (call.kept.?.opens) |repository| return .{ .repository = must(a.dupe(u8, repository)) };
+        return uim.typed.clone(a, call.window.?.window.Repository);
     }
 
     /// What the model says of the commit, the worktree or the repository a view or a route names,

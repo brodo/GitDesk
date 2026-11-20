@@ -288,7 +288,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   from the list in place of the one the window shows, one open elsewhere coming forward, and
   the settings and About are windows of their own; a close asks the core, which closes the
   window once its calls end, and the app stays with no window open
-  ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
+  ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). What
+  a clone, a create or an add made opens in the window it was made in, the window of no
+  repository among them
+  ([ADR 0239](docs/adr/0239-a-window-takes-the-params-a-call-found.md)).
   Every way to quit asks the core, which saves the windows open, takes it on every view and
   waits for the calls that run, a command that writes the repository run to its end, while the
   shell says what it waits for

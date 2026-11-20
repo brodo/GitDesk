@@ -87,8 +87,8 @@ const Recorder = struct {
                 for (shown.running) |running| {
                     if (running.progress != null) r.progress = true;
                 }
-                // The window in front, as a person sees it: what the start opens first, and the one
-                // of a repository added, which opens in a window of its own. While the start
+                // The window in front, as a person sees it: what the start opens first, which takes
+                // a repository added in it for its own. While the start
                 // runs, there is none, and while its repository is read, it shows no view yet.
                 var front: ?*const Rt.OpenWindow = null;
                 for (shown.windows) |*w| if (front == null or w.front > front.?.front) {

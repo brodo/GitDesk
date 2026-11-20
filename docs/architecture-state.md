@@ -27,10 +27,13 @@ The library's rule, applied to GitDesk:
     `repositoryElsewhere`, by the windows' params). One picked otherwise opens in the window in
     place of its own: `Op.SwitchRepository` reads its status and saves it, then `.reopen` gives the
     window its params, and the window's start, `Op.OpenWindow`, takes the status the switch read
-    (`Shared.handoff`). What a clone, a create or an add made opens in a window of its own the same
-    way, through `.openEach`, and the dialog it was made in closes (`notMade`); one GitDesk knows
-    already opens as it is, as one picked from the list, with nothing handed over or saved again
-    (`madeKnown`). A linked worktree
+    (`Shared.handoff`). What a clone, a create or an add made opens in the window it was made in
+    the same way: `.reopenWith` gives the window the params the hook `reopens` reads from what the
+    call kept (`Kept.opens`), which no context holds
+    ([ADR 0239](adr/0239-a-window-takes-the-params-a-call-found.md)). One GitDesk knows already
+    opens as it is, as one picked from the list, with nothing handed over or saved again
+    (`madeKnown`): open in another window, that window comes forward and the dialog it was made in
+    closes (`notMade`). A linked worktree
     opens in its repository's window. The model of a window reads only the calls of its window
     (`running` as the app core hands it on)
 - Repository facts (status, branches, commits, stash, operation in progress)

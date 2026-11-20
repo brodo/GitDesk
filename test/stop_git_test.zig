@@ -29,9 +29,10 @@ const Rt = gitdesk_app.Rt;
 const Host = sandbox.Host;
 /// The first window, which the start opens with no repository.
 const main = uim.runtime.main_window;
-/// The window of the repository added in it, which opens in a window of its own: what every
-/// message to the repository names.
-const added = main + 1;
+/// The window of the repository added in it, the first, which takes it for its own: what every
+/// message to the repository names
+/// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+const added = main;
 
 /// The window in front of `shown`, as a person sees it.
 fn frontOf(shown: *const Rt.Shown) ?*const Rt.OpenWindow {
@@ -227,7 +228,7 @@ const Core = struct {
         std.testing.allocator.destroy(c);
     }
 
-    /// Opens the repository at `path` through its dialog, in a window of its own: `added`.
+    /// Opens the repository at `path` through its dialog, in the window it is added in: `added`.
     fn open(c: *Core, path: []const u8) !void {
         const host = c.host.?;
         _ = host.start();

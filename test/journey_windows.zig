@@ -63,6 +63,128 @@ test "a repository open in another window comes to the front, and is not opened 
     try expectEqual(second, j.window.?);
 }
 
+// ---- what a clone, a create or an add made (ADR 0239) ----
+// It opens in the window it was made in, which keeps its id and takes it for its own, with the
+// status the call read, as a repository picked from the list does: the window of no repository,
+// and one that showed another repository.
+
+/// Clones engine.git into /r from the window the journey follows: git, its status, the saved state.
+fn cloned(j: *Journey) !void {
+    j.send(.@"repository.clone.open", {});
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine.git", .changes = &.{} }));
+}
+
+/// Creates /r/notes from the window the journey follows: git init, the first commit, its status,
+/// the saved state.
+fn created(j: *Journey) !void {
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    try j.finishWith(.@"Op.CreateRepository", j.status(.{ .repository = "/r/notes", .changes = &.{} }));
+}
+
+/// Adds /r/other from a folder in it, from the window the journey follows: git's top of the
+/// working tree, its status, the saved state.
+fn added(j: *Journey) !void {
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other/src" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
+    try j.finishWith(.@"Op.AddLocalRepository", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+}
+
+/// The one window, `id`, took `path` for its own and shows its changes with the status the call
+/// read: nothing more is read, and GitDesk lists it beside `before`.
+fn tookMade(j: *Journey, id: u64, path: []const u8, before: usize) !void {
+    try expectEqual(0, j.unresolved());
+    try expectEqual(1, j.windows().len);
+    try expectEqual(id, j.window.?);
+    try expectEqualStrings(path, repositoryOf(j, id).?);
+    try expectEqualStrings(path, j.app.current.get().?);
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasChanges);
+    try expectEqual(before + 1, j.app.repositoryList().len);
+    try expect(listed(j, path));
+}
+
+test "a clone opens in the window of no repository it was made in" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    const id = j.window.?;
+    try expectEqual(null, repositoryOf(j, id));
+    try cloned(j);
+    try tookMade(j, id, "/r/engine.git", 0);
+}
+
+test "a clone opens in the window of another repository it was made in, in place of that one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const id = j.window.?;
+    try cloned(j);
+    try tookMade(j, id, "/r/engine.git", 1);
+    try expect(listed(j, demo));
+}
+
+test "a new repository opens in the window of no repository it was made in" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    const id = j.window.?;
+    try created(j);
+    try tookMade(j, id, "/r/notes", 0);
+}
+
+test "a new repository opens in the window of another repository it was made in" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const id = j.window.?;
+    try created(j);
+    try tookMade(j, id, "/r/notes", 1);
+}
+
+test "a repository added opens in the window of no repository it was added in" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    const id = j.window.?;
+    try added(j);
+    try tookMade(j, id, "/r/other", 0);
+}
+
+test "a repository added opens in the window of another repository it was added in" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const id = j.window.?;
+    try added(j);
+    try tookMade(j, id, "/r/other", 1);
+    // A new window asked for of the one it showed opens a window of its own.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = demo });
+    try expectEqual(2, j.windows().len);
+    try expect(j.window.? != id);
+}
+
+test "a repository GitDesk knows, added in the window that shows it, opens there again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const id = j.window.?;
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = demo } });
+    j.send(.@"dialog.submit", {});
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // It is recorded already: nothing is saved, and the window reads it anew.
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Status" });
+    try expectEqual(1, j.windows().len);
+    try expectEqual(id, j.window.?);
+    try expectEqualStrings(demo, repositoryOf(j, id).?);
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(1, j.app.repositoryList().len);
+}
+
 test "each window has its own repository, history and selection, and a call of one leaves the other" {
     const j = try Journey.start(.{});
     defer j.destroy();

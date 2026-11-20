@@ -831,8 +831,8 @@ pub const WindowState = struct {
     /// The repositories that have an alias, and the window's, which the conditions of removing one
     /// look a repository up in.
     aliases: KnownAliases = .{},
-    /// A clone, a create or an add of the window opened what it made in a window of its own since
-    /// its dialog opened: the dialog closes.
+    /// A clone, a create or an add of the window made, since its dialog opened, what another
+    /// window has open, which came to the front: the dialog closes.
     made: bool = false,
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.

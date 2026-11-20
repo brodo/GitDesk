@@ -196,8 +196,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .startFailed, .reads = &.{.state(.@"app.startFailed")} },
         .{ .name = .anyRepositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
         .{ .name = .repositoryElsewhere, .reads = &.{.projection(.repositoryElsewhere)} },
-        // What a dialog that makes or adds a repository made opened in a window of its own: the
-        // dialog closes (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        // What a dialog that makes or adds a repository made is open in another window, which came
+        // to the front: the dialog closes
+        // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         .{ .name = .notMade, .reads = &.{.window(.made)} },
         .{ .name = .repositoryMissing, .reads = &.{.window(.missing)} },
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
@@ -864,8 +865,8 @@ pub const machine: uim.Machine = .{
             },
         },
         // File › New Repository…: name, path, description, README, .gitignore, license.
-        // It, the dialog that adds a repository and the one that clones one close once what they
-        // made opened in a window of its own.
+        // It, the dialog that adds a repository and the one that clones one close where what they
+        // made is open in another window, which comes to the front; else their window opens it.
         .{
             .name = .CreateRepositoryDialog,
             .kind = .dialog,
@@ -1595,12 +1596,13 @@ pub const machine: uim.Machine = .{
             .reads = true,
         },
         // git init + optional README/.gitignore/LICENSE + initial commit (ADR 0120). What it makes,
-        // the one that adds and the one that clones open in a window of their own, with the status
-        // they read (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        // the one that adds and the one that clones open in the window they were made in, with the
+        // status they read, as one picked from the list does; one open in another window brings
+        // that window forward (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         .{
             .name = .@"Op.CreateRepository",
             .effects = &.{ .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status" },
-            .then = .openEach(.Repository),
+            .then = .reopenWith(.Repository),
             .request = t.CreateRepositoryRequest,
             .keeps = Kept,
             .subject = true,
@@ -1609,7 +1611,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.AddLocalRepository",
             .effects = &.{ .@"Git.TopLevel", .@"State.Open", .@"Git.Status" },
-            .then = .openEach(.Repository),
+            .then = .reopenWith(.Repository),
             .request = t.Path,
             .keeps = Kept,
             .subject = true,
@@ -1618,7 +1620,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.CloneRepository",
             .effects = &.{ .@"Git.Clone", .@"State.Open", .@"Git.Status" },
-            .then = .openEach(.Repository),
+            .then = .reopenWith(.Repository),
             .cancellable = true,
             .request = t.CloneRequest,
             .keeps = Kept,
@@ -2481,6 +2483,10 @@ pub const Kept = struct {
     diff_read: u64 = 0,
     /// The working tree the call found or made: the top of a folder, a new repository.
     top: ?[]const u8 = null,
+    /// Op.CloneRepository, Op.CreateRepository and Op.AddLocalRepository: the repository the
+    /// window of the call takes once it is done, what it made or added, as its status names it
+    /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+    opens: ?[]const u8 = null,
     /// Op.LoadAppState, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
     /// still open, each with the worktree to open, the first of them being read.
     candidates: []const t.OpenRepository = &.{},

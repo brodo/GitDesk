@@ -331,6 +331,7 @@ test "the settings come with the saved state, and a first start has the defaults
 test "creating the first repository opens its changes" {
     const j = try Journey.start(.{ .blank = true });
     defer j.destroy();
+    const id = j.window.?;
     try j.expectView(.NoRepositoriesView);
     j.send(.@"repository.create.open", {});
     try j.expectStack(&.{ .NoRepositoriesView, .CreateRepositoryDialog });
@@ -366,11 +367,14 @@ test "creating the first repository opens its changes" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
-    // It opened in a window of its own; the window of none it was made in shows the blank slate,
-    // its dialog closed.
-    try expectEqual(2, j.windows().len);
-    try expectEqual(.NoRepositoriesView, j.windows()[0].top().?.view);
-    try expectEqual(null, j.core.ofId(j.windows()[0].id).forms.get(.CreateRepositoryDialog));
+    // It opened in the window of none it was made in, which keeps its id and takes it for its own,
+    // with the status read: nothing more is read
+    // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+    try expectEqual(0, j.unresolved());
+    try expectEqual(1, j.windows().len);
+    try expectEqual(id, j.window.?);
+    try expectEqualStrings("/r/notes", j.windows()[0].params.Repository.repository.?);
+    try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
 }
 
 test "a new repository starts with the .gitignore and the license picked, in its first commit" {
@@ -468,6 +472,10 @@ test "removing the repository of a window leaves it with none, and the other win
     const j = try Journey.start(.{});
     defer j.destroy();
     const first = j.window.?;
+    // A new window, of none, where the repository is added.
+    j.send(.@"window.new", {});
+    const second = j.window.?;
+    try expect(second != first);
     j.send(.@"repository.addLocal.open", {});
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other/src " } });
     j.send(.@"dialog.submit", {});
@@ -479,13 +487,12 @@ test "removing the repository of a window leaves it with none, and the other win
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
-    // It opens in a window of its own, with the status read, and the dialog of the first closes
-    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    // It opens in the window it was added in, with the status read
+    // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
     try expectEqual(2, j.windows().len);
-    try expect(j.window.? != first);
+    try expectEqual(second, j.window.?);
     try expectEqualStrings("/r/other", j.app.current.get().?);
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(1, j.windows()[0].stack.len);
     try expectEqualStrings(demo, j.core.ofId(first).current.get().?);
 
     j.asked.clearRetainingCapacity();

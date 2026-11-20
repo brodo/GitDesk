@@ -863,6 +863,19 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
 }
 
+test "a reorder that stops at a conflict shows the conflicts it left" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
+    _ = try j.request(.@"Op.ReorderCommits");
+    const stopped = j.status(.{ .changes = no_changes, .operation = .rebase, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.ReorderCommits", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+}
+
 test "commits dropped next to or onto themselves stay where they are" {
     const j = try Journey.start(.{});
     defer j.destroy();

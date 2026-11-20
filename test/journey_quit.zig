@@ -136,8 +136,9 @@ test "a quit during the removal of the current repository forgets it once its fo
     j.send(.@"repository.remove.open", {});
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Folder.Trash")).path);
-    // Both windows are saved: the removal has forgotten nothing yet.
-    try quit(j, &.{ journey.demo, "/r/other" });
+    // The window, which took the repository added, is saved with it: the removal has forgotten
+    // nothing yet.
+    try quit(j, &.{"/r/other"});
     try expect((try j.shown()).quitting);
     // The folder is in the trash: the saved state forgets the repository, and no status is read.
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });

@@ -141,6 +141,14 @@ pub const Core = struct {
                 problems,
             );
         }
+        // A window that shows a repository shows the one its params name: what a clone, a create or
+        // an add made, its window takes for its own (ADR 0239).
+        for (shown.windows) |*window| if (window.kind == .Repository) {
+            const model = core.app.windows.get(window.id) orelse continue;
+            const shows = model.current.get() orelse continue;
+            const named = window.params.Repository.repository orelse "none";
+            if (!std.mem.eql(u8, shows, named)) try problems.add("a window of {s} shows {s}", .{ named, shows });
+        };
         // Two windows never show one repository (ADR 0236).
         const open = core.app.windows.values();
         for (open, 0..) |w, i| for (open[i + 1 ..]) |other| {

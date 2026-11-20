@@ -7,11 +7,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## Decided, not built
 
-- [ ] **A window takes the params a call found**
-  ([ADR 0239](docs/adr/0239-a-window-takes-the-params-a-call-found.md)): GitDesk's clone,
-  create and add, which open what they made in a window of its own and leave the one they were
-  made in behind, open it in that window, through the library's `.reopenWith(.Repository)` and
-  the hook `reopens`.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
@@ -205,13 +200,6 @@ GitHub Desktop and Tower do where it leaves a choice.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- **A window can take no params a call found.** `.reopen` and `.open` take the params of the
-  context, which holds what the user sent and constants, never what a call read: a clone, a
-  create or an add can't make the window it was made in the window of the repository it made.
-  GitDesk opens what it made in a window of its own, through `.openEach` and the `opens` hook,
-  and the dialog it was made in closes by its `requires` (`notMade`); the window of no
-  repository it was made in stays. A removal of the repository of a window leaves the window's
-  params naming it while it shows none.
 - **An operation that runs in no window is held to the machine's error routes, whatever routes
   it has.** The checks take the machine's `errors` for every operation the start or an app action
   reaches, an operation that routes `.any` itself too, and refuse a view among them: GitDesk's
