@@ -485,6 +485,11 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 
 ## UI machine library (`uim/`)
 
+- [ ] **A session through a host with windows fails now and then.** "a session through a host
+  sends to each window and to the app, every invariant holding" (`uim/test/windows_sim_test.zig`)
+  ended once with `error.TestUnexpectedViolation`, after a quit sent while a `Read` ran, and
+  passes when run again with the same seed of the test runner: it hangs on the timing of the
+  host's threads.
 - [ ] **A condition runs at compile time.** One whose variables each have few values is tried
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/index.md#0077)), so a condition
