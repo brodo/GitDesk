@@ -76,6 +76,18 @@ const Seen = struct {
 /// message each answers, and passes over one that answers a runner's message, such as the time
 /// the run of `Clock.Minute` posts, whenever it comes
 /// (docs/adr/index.md#0199).
+/// The window of `shown` in front, as a person sees it: the one whose `front` is the greatest.
+pub fn frontOf(shown: *const h.gd_shown) ?*const h.gd_window {
+    var front: ?*const h.gd_window = null;
+    if (shown.windows_len == 0) return null;
+    const windows: [*]const h.gd_window = @ptrCast(shown.windows);
+    for (0..shown.windows_len) |i| {
+        const w = &windows[i];
+        if (front == null or w.front > front.?.front) front = w;
+    }
+    return front;
+}
+
 const Shell = struct {
     gpa: Allocator,
     io: Io,
@@ -101,12 +113,14 @@ const Shell = struct {
         switch (event.*.type) {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
-                // GitDesk has one window, which the start opens.
-                const window = shown.windows[0].id;
-                if (@as(?*const h.gd_running, h.gd_blocking(event, window))) |blocking|
+                // The window in front, as a person sees it; none while the start loads.
+                const id: u64 = if (frontOf(shown)) |front| front.id else 0;
+                if (@as(?*const h.gd_running, h.gd_blocking(event, id))) |blocking|
                     shell.did(std.mem.span(blocking.doing));
+                const front = frontOf(shown) orelse return;
                 // Something is in flight: the view comes again when it is done.
                 if (shown.running_len != 0) return;
+                if (front.stack_len == 0) return;
                 // A runner's message is none of the test's.
                 if (event.*.answers.sender == h.GD_SENDER_RUNNER) return;
                 shell.seen.append(shell.arena.allocator(), shell.copy(event) catch @panic("out of memory")) catch
@@ -129,7 +143,7 @@ const Shell = struct {
 
     fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
         const a = shell.arena.allocator();
-        const shown: *const h.gd_window = event.shown.*.windows;
+        const shown: *const h.gd_window = frontOf(event.shown).?;
         const top: *const h.gd_open_view = h.gd_top(shown);
         var seen: Seen = .{
             .answers = event.answers.number,

@@ -15,7 +15,8 @@ const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
 const lines = @import("lines.zig");
 const templates = @import("templates.zig");
-const App = core.App;
+/// The model of the window a call was made in, or of no window (`core.Window`).
+const App = core.Window;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -40,7 +41,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             const name = forms.trimmed(v.name);
             // The license names the author of git's identity, else the repository
             // (docs/adr/index.md#0120).
-            const holder = if (app.identity.get()) |who| (if (who.name.len != 0) who.name else name) else name;
+            const holder = if (app.shared.identity.get()) |who| (if (who.name.len != 0) who.name else name) else name;
             break :create .{
                 .path = forms.inFolder(a, v.path, name),
                 .description = text(a, v.description),
@@ -69,7 +70,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                     .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
                     .@"repository.remove.open", .@"dialog.submit" => false,
                 },
-                .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
         // The repository open (ADR 0172).
@@ -153,8 +153,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         } },
         // The layout it names, or hidden white space the other way round.
         .@"Op.SaveDiffSettings" => .{
-            .layout = p.layout orelse app.layout,
-            .hideWhitespace = if (p.layout == null) !app.hide_whitespace else app.hide_whitespace,
+            .layout = p.layout orelse app.shared.layout,
+            .hideWhitespace = if (p.layout == null) !app.shared.hide_whitespace else app.shared.hide_whitespace,
         },
         // Rows of the diff shown, or the hunk that holds the row `from`.
         .@"Op.DiscardChanges" => discard: {
@@ -261,6 +261,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             if (!known) return invalid(op, "the repository has no such branch");
             break :page .{ .from = shown.ref(a), .offset = 0, .limit = t.page_size };
         },
+        // The app core builds it of every window (`App.prepare`).
+        .@"Op.SaveWindows" => comptime unreachable,
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };
@@ -306,18 +308,18 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 /// (docs/adr/index.md#0119).
 fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
     const v = formValues(.AppSettingsDialog, app);
-    var settings = uim.typed.clone(a, app.settings);
+    var settings = uim.typed.clone(a, app.shared.settings);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }
     // A program chosen is kept with its name: the one the shell found, else the one the settings
     // name (docs/adr/index.md#0207).
-    const programs: t.Programs = app.programs.get() orelse .{};
+    const programs: t.Programs = app.shared.programs.get() orelse .{};
     inline for (.{ forms.ProgramKind.editor, forms.ProgramKind.terminal }) |kind| {
         if (@field(v, @tagName(kind))) |choice| @field(settings, @tagName(kind)) = switch (choice) {
             .default => null,
-            .program => |id| if (forms.programOf(programs, app.settings, kind, id)) |program|
+            .program => |id| if (forms.programOf(programs, app.shared.settings, kind, id)) |program|
                 uim.typed.clone(a, program)
             else
                 @field(settings, @tagName(kind)),
@@ -357,14 +359,6 @@ fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsPara
 fn tagsOf(a: Allocator, app: *const App, sha: []const u8) ?[]const []const u8 {
     const known = app.commitOf(sha) orelse return null;
     return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
-}
-
-/// The repository that is current once `removed` is forgotten: the current
-/// one, or the first of the others if that is the one removed.
-fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
-    if (app.current.get()) |current| if (!core.eql(current, removed)) return current;
-    for (app.repositoryList()) |known| if (!core.eql(known, removed)) return known;
-    return null;
 }
 
 /// The commits to pick and the branch to pick them onto: what the dialog
@@ -451,7 +445,7 @@ fn external(
 
 /// The id of the program of `kind` the settings name; null for the default.
 fn programId(a: Allocator, app: *const App, comptime kind: forms.ProgramKind) ?[]const u8 {
-    const program = forms.named(app.settings, kind) orelse return null;
+    const program = forms.named(app.shared.settings, kind) orelse return null;
     return dupe(a, program.id);
 }
 

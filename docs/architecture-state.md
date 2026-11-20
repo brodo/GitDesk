@@ -8,6 +8,29 @@ Why: [ADR 0004](adr/index.md#0004); for forms,
 
 The library's rule, applied to GitDesk:
 
+- Which windows are open, and what each shows
+  - Owner: the runtime, which holds each window's kind, params and stack of views; the app core
+    keeps the model of each open window by its id (`Window`, `src/app.zig`), made at
+    `onOpenWindow` and freed at `onCloseWindow`, and one model for what runs in no window, the
+    start and the quit. What is no window's is one `Shared`: the list of repositories, their
+    aliases and the worktree each keeps open, the identity, the settings, how a diff is shown,
+    the programs found and the time. The live state is two: the app's (`State`: the welcome, the
+    list, a start that failed, what the shell can do and the settings), which the conditions read
+    with `.state(…)`, and each window's (`WindowState`: its repository, selection, history and
+    filter), read with `.window(…)`. Every kind, the settings and About too, has the state of a
+    window, so a view shown in any reads it the same; theirs has no repository open
+    ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md))
+  - Why: A repository opens in a window of its own, `Repository`, whose params are its path, or
+    none for the welcome and the blank slate, and the settings and About are the windows
+    `Settings` and `About`. A repository is open in one window at most: one picked from the list
+    that another window shows brings that one forward (`Select.Route`, the projection
+    `repositoryElsewhere`, by the windows' params). One picked otherwise opens in the window in
+    place of its own: `Op.SwitchRepository` reads its status and saves it, then `.reopen` gives the
+    window its params, and the window's start, `Op.OpenWindow`, takes the status the switch read
+    (`Shared.handoff`). What a clone, a create or an add made opens in a window of its own the same
+    way, through `.openEach`, and the dialog it was made in closes (`notMade`). A linked worktree
+    opens in its repository's window. The model of a window reads only the calls of its window
+    (`running` as the app core hands it on)
 - Repository facts (status, branches, commits, stash, operation in progress)
   - Owner: core
   - Why: Conditions and operations read them
@@ -37,8 +60,13 @@ The library's rule, applied to GitDesk:
     route's context names
     ([ADR 0196](adr/index.md#0196))
     ([ADR 0166](adr/index.md#0166))
-- Settings, last repository, the worktree each repository has open, recent branches
-  - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
+- Settings, the windows open at the last quit, the worktree each repository has open
+  - Owner: core, in its saved state (`state.json`,
+    [ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). Every effect that reads or writes it
+    takes the turn `SavedState`, and the store holds no lock. A quit saves the repositories open
+    in windows, the one acted in last last (`Op.SaveWindows`, `State.Windows`), and the start opens
+    them again (`.openEach`); a file of the GitDesk of one window names its current repository,
+    whose window opens. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
     not show this message again" turns its prompt off
     ([ADR 0119](adr/index.md#0119)).
@@ -57,7 +85,7 @@ The library's rule, applied to GitDesk:
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app
     core keeps which fields the user edited since the form opened or the core set it
-    (`App.touched`); a field that is empty and untouched is quiet, so the form is not valid and
+    (`Window.touched`); a field that is empty and untouched is quiet, so the form is not valid and
     a shell shows nothing under it
     ([ADR 0101](adr/index.md#0101)). A
     submit the form refused, by the runtime or as `prepare` checked it again, touches every
@@ -65,7 +93,7 @@ The library's rule, applied to GitDesk:
     ([ADR 0126](adr/index.md#0126))
 - The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
   `modified` and `deleted`, of the working tree open
-  - Owner: core (`App.filter`), not saved, and empty again when another working tree opens
+  - Owner: core (`Window.filter`), not saved, and empty again when another working tree opens
   - Why: What it hides decides what "include all" acts on and whether a commit asks first
     ([ADR 0153](adr/index.md#0153)). A file shows when its path
     holds the text, whatever the case of its letters, and it passes both kinds of options,
@@ -83,7 +111,7 @@ The library's rule, applied to GitDesk:
     the filter hides every file and, in the popover, while an option is on
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
-  - Owner: core (`App.commit_options`), not saved
+  - Owner: core (`Window.commit_options`), not saved
   - Why: A commit's request reads them
     ([ADR 0171](adr/index.md#0171)), and
     `canCommit` reads whether an empty commit is allowed. `commitOptions.toggle` turns one on or

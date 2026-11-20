@@ -211,6 +211,25 @@ GitHub Desktop and Tower do where it leaves a choice.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
+- **A window can take no params a call found.** `.reopen` and `.open` take the params of the
+  context, which holds what the user sent and constants, never what a call read: a clone, a
+  create or an add can't make the window it was made in the window of the repository it made.
+  GitDesk opens what it made in a window of its own, through `.openEach` and the `opens` hook,
+  and the dialog it was made in closes by its `requires` (`notMade`); the window of no
+  repository it was made in stays. A removal of the repository of a window leaves the window's
+  params naming it while it shows none.
+- **An operation that runs in no window is held to the machine's error routes, whatever routes
+  it has.** The checks take the machine's `errors` for every operation the start or an app action
+  reaches, an operation that routes `.any` itself too, and refuse a view among them: GitDesk's
+  machine has no error routes of its own, and every operation of a window takes those of a window
+  after its own (`withWindowErrors` of `src/machine.zig`).
+- **An app that saves at its quit has no action that quits while a call of the app runs.** The
+  action that quits is taken whatever blocks only where its `do` is `.quit`; GitDesk's `app.quit`
+  goes to `Op.SaveWindows` first, so it is kept out while the start loads the app's state, and the
+  shell then ends the app at once. The simulator finds an action that quits by looking through
+  every view, without a quota of its own: with none, `uim/src/sim.zig` exceeds the compiler's
+  default of branches on GitDesk's machine, which `StartErrorView`'s `start.quit` avoids.
+
 - **The header exports an enum's `text` and no other of its words.** `Area.help` words the help
   of a row of the sidebar, and the header has `gd_Area_text` but no `gd_Area_help`: a shell
   reads the help of a row from the machine's texts (`GD_TEXT_changes_help`,

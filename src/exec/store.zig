@@ -1,12 +1,14 @@
 //! The app state that survives a restart: whether the onboarding is done,
-//! the repositories GitDesk knows, the current one, their aliases, the
-//! worktree each has open, how a diff is shown and the app's settings. It is one JSON file,
-//! `state.json`, in the folder the core
-//! is given (docs/adr/index.md#0042).
+//! the repositories GitDesk knows, their aliases, the worktree each has open,
+//! the windows open at the last quit, how a diff is shown and the app's
+//! settings. It is one JSON file, `state.json`, in the folder the core is
+//! given (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 //!
 //! The file is read once and written whole after every change, to a
 //! temporary file that is synced to the disk and then takes its place. A file that is missing is a
-//! fresh state; one that can't be read fails the start.
+//! fresh state; one that can't be read fails the start. The store holds no lock: every effect
+//! that reads or writes it takes the machine's turn `SavedState`, so one runs at a time, in the
+//! order the runtime gives them.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -22,6 +24,11 @@ pub const Saved = struct {
     welcomeCompleted: bool = false,
     /// The paths of the working trees, in the order they were added.
     repositories: []const []const u8 = &.{},
+    /// The repositories open in windows at the last quit, the one in front last; null in a file
+    /// that has none, which a quit has not written yet.
+    windows: ?[]const []const u8 = null,
+    /// The repository that was current in a file of the GitDesk of one window, which names no
+    /// windows: its window opens. GitDesk writes it no more.
     current: ?[]const u8 = null,
     aliases: []const t.RepositoryAlias = &.{},
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
@@ -36,6 +43,14 @@ pub const Saved = struct {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
         return false;
     }
+
+    /// The repositories whose windows the start opens: those a quit saved, or the one a file that
+    /// names no windows names as current.
+    pub fn windowsToOpen(saved: *const Saved) []const []const u8 {
+        if (saved.windows) |windows| return windows;
+        if (saved.current == null) return &.{};
+        return @as(*const [1][]const u8, &saved.current.?);
+    }
 };
 
 pub const Error = error{
@@ -48,7 +63,6 @@ pub const Store = struct {
     gpa: Allocator,
     /// The folder of the file, absolute.
     dir: []const u8,
-    mutex: Io.Mutex = .init,
     /// The state as JSON text, as it is in the file; null until it is read.
     text: ?[]u8 = null,
 
@@ -62,18 +76,15 @@ pub const Store = struct {
         store.* = undefined;
     }
 
-    /// The state as it is now, allocated in `arena`.
+    /// The state as it is now, allocated in `arena`. The caller has the turn `SavedState`.
     pub fn read(store: *Store, arena: Allocator, io: Io) Error!Saved {
-        try store.mutex.lock(io);
-        defer store.mutex.unlock(io);
         return store.parsed(arena, io);
     }
 
     /// Lets `change` alter the state and writes it. `change` is called with
-    /// the state, an arena that lives until the state is written, and `args`.
+    /// the state, an arena that lives until the state is written, and `args`. The caller has the
+    /// turn `SavedState`.
     pub fn update(store: *Store, io: Io, comptime change: anytype, args: anytype) Error!void {
-        try store.mutex.lock(io);
-        defer store.mutex.unlock(io);
         var scratch: std.heap.ArenaAllocator = .init(store.gpa);
         defer scratch.deinit();
         const arena = scratch.allocator();
@@ -82,7 +93,6 @@ pub const Store = struct {
         try store.write(arena, io, saved);
     }
 
-    /// The caller holds the mutex.
     fn parsed(store: *Store, arena: Allocator, io: Io) Error!Saved {
         if (store.text == null) {
             const path = try std.fs.path.join(arena, &.{ store.dir, file_name });
@@ -106,9 +116,13 @@ pub const Store = struct {
         };
     }
 
-    /// The caller holds the mutex.
+    /// Writes `saved`, with no current repository: the file names the windows instead.
     fn write(store: *Store, arena: Allocator, io: Io, saved: Saved) Error!void {
-        const text = try std.json.Stringify.valueAlloc(store.gpa, saved, .{ .whitespace = .indent_2 });
+        var written = saved;
+        written.windows = saved.windowsToOpen();
+        written.current = null;
+        const options: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
+        const text = try std.json.Stringify.valueAlloc(store.gpa, written, options);
         errdefer store.gpa.free(text);
         const cwd = Io.Dir.cwd();
         try cwd.createDirPath(io, store.dir);
@@ -130,14 +144,12 @@ pub const Store = struct {
 
 // ---- the changes to the state ----
 
-/// `opened.repository` is one GitDesk knows, and the current one, with `opened.worktree` open in it,
-/// or its own folder.
+/// `opened.repository` is one GitDesk knows, with `opened.worktree` open in it, or its own folder.
 pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator.Error!void {
     const repository = opened.repository;
     if (!saved.knows(repository)) {
         saved.repositories = try std.mem.concat(arena, []const u8, &.{ saved.repositories, &.{repository} });
     }
-    saved.current = repository;
     var worktrees = try withoutWorktreeOf(saved, arena, repository);
     if (opened.worktree) |worktree| try worktrees.append(arena, .{ .repository = repository, .worktree = worktree });
     saved.worktrees = worktrees.items;
@@ -156,8 +168,7 @@ fn withoutWorktreeOf(
     return rest;
 }
 
-/// GitDesk forgets `forgotten.repository`; `forgotten.current` is the current one afterwards, with
-/// `forgotten.worktree` open in it, or its own folder.
+/// GitDesk forgets `forgotten.repository`.
 pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Allocator.Error!void {
     const repository = forgotten.repository;
     var rest: std.ArrayList([]const u8) = .empty;
@@ -171,11 +182,12 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     }
     saved.aliases = aliases.items;
     saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
-    saved.current = forgotten.current;
-    const current = forgotten.current orelse return;
-    var worktrees = try withoutWorktreeOf(saved, arena, current);
-    if (forgotten.worktree) |worktree| try worktrees.append(arena, .{ .repository = current, .worktree = worktree });
-    saved.worktrees = worktrees.items;
+}
+
+/// The windows open now are those of `open.windows`: what a quit saves.
+pub fn saveWindows(saved: *Saved, _: Allocator, open_now: t.OpenWindows) Allocator.Error!void {
+    saved.windows = open_now.windows;
+    saved.current = null;
 }
 
 /// `renamed.repository` is shown as `renamed.alias`, or by the last part of its path where that is
@@ -224,7 +236,7 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try open(&saved, arena, .{ .repository = "/r/two", .worktree = "/r/two-review" });
     try open(&saved, arena, .{ .repository = "/r/one", .worktree = "/r/one-fix" });
     try expectEqual(2, saved.repositories.len);
-    try expectEqualStrings("/r/one", saved.current.?);
+    try expectEqual(null, saved.current);
     // Each repository keeps the worktree it has open, and its own folder takes its place.
     try expectEqual(2, saved.worktrees.len);
     try open(&saved, arena, .{ .repository = "/r/one" });
@@ -240,17 +252,35 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try expectEqual(0, saved.aliases.len);
     try rename(&saved, arena, .{ .repository = "/r/two", .alias = "third" });
 
-    try forget(&saved, arena, .{ .repository = "/r/two", .current = "/r/one" });
+    try forget(&saved, arena, .{ .repository = "/r/two" });
     try expectEqual(1, saved.repositories.len);
     try expectEqual(0, saved.aliases.len);
     try expectEqual(0, saved.worktrees.len);
-    // The one current afterwards keeps the worktree it opens in.
+    // Another repository forgotten leaves the worktree one keeps open.
+    try open(&saved, arena, .{ .repository = "/r/one", .worktree = "/r/one-fix" });
     try open(&saved, arena, .{ .repository = "/r/two" });
-    try forget(&saved, arena, .{ .repository = "/r/two", .current = "/r/one", .worktree = "/r/one-fix" });
+    try forget(&saved, arena, .{ .repository = "/r/two" });
     try expectEqualStrings("/r/one-fix", saved.worktrees[0].worktree);
     try forget(&saved, arena, .{ .repository = "/r/one" });
-    try expectEqual(null, saved.current);
     try expect(!saved.knows("/r/one"));
+}
+
+test "a quit saves the windows open, and a file of one window opens the window of its current one" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"current\":\"/r/one\"}", options);
+    try expectEqualStrings("/r/one", older.windowsToOpen()[0]);
+    const fresh = try std.json.parseFromSliceLeaky(Saved, arena, "{}", options);
+    try expectEqual(0, fresh.windowsToOpen().len);
+    var saved = older;
+    try saveWindows(&saved, arena, .{ .windows = &.{ "/r/two", "/r/one" } });
+    try expectEqual(2, saved.windowsToOpen().len);
+    try expectEqualStrings("/r/one", saved.windowsToOpen()[1]);
+    // None open at the quit: none opens again, whatever the file named as current.
+    try saveWindows(&saved, arena, .{ .windows = &.{} });
+    try expectEqual(0, saved.windowsToOpen().len);
 }
 
 test "a file without settings has the defaults, and one with some has the rest by default" {

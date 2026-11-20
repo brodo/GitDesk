@@ -10,7 +10,8 @@ const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
-const App = core.App;
+/// The model of the window a view is shown in (`core.Window`).
+const App = core.Window;
 const M = core.M;
 const t = core.t;
 const must = uim.must;
@@ -18,7 +19,7 @@ const must = uim.must;
 /// The view model of `view`: its own content and the notice. The form of a view comes with the
 /// event, and the calls in flight, with their progress and what each is doing, with its
 /// `running`, which words the remote's button. The times it words are worded by how long before
-/// the model's time, `app.now`, they were
+/// the model's time, `app.shared.now`, they were
 /// (docs/adr/index.md#0152).
 pub fn of(
     a: Allocator,
@@ -72,7 +73,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
         // No line about updates where the shell can't check for them (ADR 0175).
         t.AboutModel => .{
-            .checkForUpdates = if (app.can.contains(.checkForUpdates)) M.texts.check_for_updates else null,
+            .checkForUpdates = if (app.shared.can.contains(.checkForUpdates)) M.texts.check_for_updates else null,
         },
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
@@ -95,7 +96,7 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
         .busy = busy != null,
         .title = title,
         .subtitle = subtitle,
-        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.now) else null,
+        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now) else null,
         .ahead = s.ahead,
         .behind = s.behind,
         .badge = texts.remoteBadge(a, s.ahead, s.behind),
@@ -292,7 +293,7 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.C
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
         // Nor is a commit of a branch not checked out (ADR 0215).
         commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() else false;
-        commit.byline = if (commit.author) |author| texts.byline(a, author, app.now) else null;
+        commit.byline = if (commit.author) |author| texts.byline(a, author, app.shared.now) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
     return out;
@@ -316,8 +317,8 @@ fn diffArea(
         .folder = file.folder(),
         .name = file.name(),
         .canExpand = app.selection.diff_can_expand and kind != .stash,
-        .layout = app.layout,
-        .hideWhitespace = app.hide_whitespace,
+        .layout = app.shared.layout,
+        .hideWhitespace = app.shared.hide_whitespace,
         .lines = .{
             .total = diffs.rowCount(hunks),
             .items = diffs.rows(a, hunks, 0, diffs.range, app.marks(a, kind)),
@@ -419,8 +420,8 @@ fn commitOptionsOn(a: Allocator, app: *const App) t.CommitOptionsOn {
 fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
     const layouts = std.enums.values(t.Layout);
     const choices = must(a.alloc(t.LayoutChoice, layouts.len));
-    for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.layout };
-    return .{ .layouts = choices, .hideWhitespace = app.hide_whitespace };
+    for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.shared.layout };
+    return .{ .layouts = choices, .hideWhitespace = app.shared.hide_whitespace };
 }
 
 /// The changes view lists the files the filter shows, counts them against all, and says how the

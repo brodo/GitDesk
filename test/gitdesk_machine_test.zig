@@ -23,25 +23,29 @@ test "enums and tables have the same order" {
         try std.testing.expectEqual(names.len, pair[1].len);
         inline for (names, 0..) |name, i| try std.testing.expectEqualStrings(name, pair[1][i].name);
     }
-    // What a view accepts is its own actions and the global ones it doesn't replace: every view
-    // takes the one that quits, and one with `global` the others too.
+    // What a view accepts is its own actions, the global ones and the app's it doesn't replace:
+    // every view takes the one that closes its window, and the app's that quits.
     for (mach.views) |v| {
         var own: usize = 0;
+        var closes = false;
         var quits = false;
         for (v.accepts) |a| {
-            quits = quits or a.def.do == .quit;
-            if (a.source == null) try std.testing.expect(v.global or a.def.do == .quit) else own += 1;
+            closes = closes or a.def.do == .close;
+            quits = quits or a.def.action == @backingInt(g.Action.@"app.quit");
+            if (a.source != null) own += 1;
         }
-        try std.testing.expect(quits);
+        try std.testing.expect(closes and quits);
         try std.testing.expectEqual(v.actions.len, own);
     }
 }
 
-test "start is the app-state load, in GitDesk's one window" {
-    try std.testing.expect(g.machine.start == .open);
-    const start = g.machine.windows[0].start;
+test "start is the app-state load, in no window, and a window of a repository opens its repository" {
+    const start = g.machine.start;
     try std.testing.expect(start == .operation);
     try std.testing.expectEqual(g.Operation.@"Op.LoadAppState", @as(g.Operation, @fromBackingInt(start.operation)));
+    const repository = g.machine.windows[@backingInt(g.WindowKind.Repository)].start;
+    try std.testing.expectEqual(g.Operation.@"Op.OpenWindow", @as(g.Operation, @fromBackingInt(repository.operation)));
+    try std.testing.expectEqual(3, @typeInfo(g.WindowKind).@"enum".field_names.len);
 }
 
 test "every target index is in range" {
@@ -184,7 +188,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(62, with_subject);
+    try std.testing.expectEqual(63, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -216,9 +220,20 @@ const Zeroes = struct {
     }
 };
 
+/// A window whose live state is all zero.
+const ZeroWindow = struct {
+    of: *const g.WindowState,
+
+    pub fn state(w: ZeroWindow) *const g.WindowState {
+        return w.of;
+    }
+};
+
 test "every condition compiles on the machine's types and runs on an empty state" {
     @setEvalBranchQuota(1_000_000);
     const state = std.mem.zeroes(types.State);
+    const window_state: g.WindowState = .{ .Repository = std.mem.zeroes(types.WindowState) };
+    const window: ?ZeroWindow = .{ .of = &window_state };
     const c = g.conditions;
     const mach = g.machine;
     const err: ?g.ErrorInfo = .{ .name = .@"Git.Failed", .cause = "" };
@@ -232,7 +247,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .view = @as(?g.View, at),
             .params = params,
             .answers = Zeroes{},
-            .window = @as(?void, null),
+            .window = window,
         };
         for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(.{ .view = at }, a, cx));
         for (0..mach.global.len) |a| held += @intFromBool(c.when(.global, a, cx));
@@ -248,12 +263,12 @@ test "every condition compiles on the machine's types and runs on an empty state
             .payload = @as(g.Payload, .none),
             .@"error" = err,
             .answers = Zeroes{},
-            .window = @as(?void, null),
+            .window = window,
         };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
     for (0..mach.tasks.len) |i| {
-        const cx = .{ .state = &state, .view = view, .window = @as(?void, null) };
+        const cx = .{ .state = &state, .view = view, .window = window };
         held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), cx));
     }
     try std.testing.expect(held != 0);
@@ -263,13 +278,13 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
-    var state = std.mem.zeroes(types.State);
+    var state = std.mem.zeroes(types.WindowState);
     try invariants.check(state, .WelcomeConfigureGit, &problems);
     try std.testing.expectEqual(0, problems.list.items.len);
     try invariants.check(state, .ChangesView, &problems);
     try std.testing.expectEqual(1, problems.list.items.len);
     try std.testing.expect(std.mem.startsWith(u8, problems.list.items[0], "RepositoryViewsNeedRepository"));
-    state.app.repositoryOpen = true;
+    state.repositoryOpen = true;
     state.repo.conflictedFiles = 2;
     state.repo.branchPublished = true;
     try invariants.check(state, .ChangesView, &problems);
@@ -291,8 +306,13 @@ const World = struct {
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        const top = (shown.window(uim.runtime.main_window) orelse return).top() orelse return;
-        try invariants.check(sim.rt.state().*, top.view, problems);
+        for (shown.windows) |w| {
+            const top = w.top() orelse continue;
+            const state = switch (sim.rt.stateOfWindow(w.id).*) {
+                inline else => |of_kind| of_kind,
+            };
+            try invariants.check(state, top.view, problems);
+        }
     }
 };
 
@@ -302,6 +322,22 @@ const EmptyApp = struct {
 
     pub fn state(_: *const EmptyApp, _: std.mem.Allocator, _: []const R.Running) R.State {
         return std.mem.zeroes(R.State);
+    }
+
+    pub fn windowState(
+        _: *const EmptyApp,
+        _: std.mem.Allocator,
+        comptime kind: g.WindowKind,
+        _: g.WindowRef,
+        _: []const R.Running,
+    ) g.WindowStateOf(kind) {
+        return std.mem.zeroes(g.WindowStateOf(kind));
+    }
+
+    /// The window of no repository, at the start.
+    pub fn opens(_: *const EmptyApp, _: std.mem.Allocator, comptime kind: g.WindowKind) []const g.WindowParamsOf(kind) {
+        if (comptime kind != .Repository) return &.{};
+        return &.{.{}};
     }
 
     pub fn project(
@@ -386,17 +422,22 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     var app: EmptyApp = .{};
     const rt = R.create(std.testing.allocator, R.App.of(&app));
     defer rt.destroy();
-    // The machine starts with a blocking request in its one window, which shows no view yet, and
-    // shows its first view when it ends.
+    // The machine starts with a blocking request in no window, then opens a window, which shows
+    // no view while it reads its repository, and shows its first view when that ends.
     const started = rt.start().shown;
-    const window = started.windows[0].id;
-    try std.testing.expectEqual(0, started.windows[0].stack.len);
-    try std.testing.expect(started.blocking(window) != null);
+    try std.testing.expectEqual(0, started.windows.len);
     const first = (rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
     try std.testing.expectEqual(.@"Git.Version", first.waitsFor().?);
     const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
-    const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown.window(window).?;
+    const opened = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown;
+    const window = opened.windows[0].id;
+    try std.testing.expectEqual(0, opened.windows[0].stack.len);
+    try std.testing.expect(opened.blocking(window) != null);
+    const reads = (rt.takeStarted())[0];
+    try std.testing.expectEqual(.@"Op.OpenWindow", reads.call.op);
+    const read = EmptyApp.zeroCase(g.Result, reads.waitsFor().?);
+    const shown = (rt.resolve(reads.call.id, reads.step, .{ .result = read })).shown.window(window).?;
     try std.testing.expectEqual(shown.top().?.view, rt.top(window).?.view);
     try std.testing.expect(shown.actions.len != 0);
     for (rt.availableActions(window)) |action| try std.testing.expect(rt.isAvailable(window, action));

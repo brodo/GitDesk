@@ -1254,6 +1254,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
     // The status read after the commands of an operation that changes the repository.
     if (waits_for == .@"Git.Status") switch (op) {
         .@"Op.LoadAppState",
+        .@"Op.OpenWindow",
         .@"Op.AddLocalRepository",
         .@"Op.CreateRepository",
         .@"Op.CloneRepository",
@@ -1274,7 +1275,8 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.AddLocalRepository" => "Adding the repository\u{2026}",
         .@"Op.CreateRepository" => "Creating the repository\u{2026}",
         .@"Op.CloneRepository" => "Cloning\u{2026}",
-        .@"Op.SwitchRepository" => "Opening the repository\u{2026}",
+        .@"Op.SwitchRepository", .@"Op.OpenWindow" => "Opening the repository\u{2026}",
+        .@"Op.SaveWindows" => "Quitting\u{2026}",
         .@"Op.SwitchWorktree" => "Opening the worktree\u{2026}",
         .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
         .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",

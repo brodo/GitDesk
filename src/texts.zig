@@ -12,6 +12,10 @@ pub const email = "Email";
 pub const finish = "Finish";
 pub const quit = "Quit";
 
+// The windows: the title of the window that has no repository open
+// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+pub const no_repository = "No Repository";
+
 // The blank slate.
 pub const no_repositories_title = "No repositories";
 pub const no_repositories_explanation = "Add a repository from your disk to see its changes and commit them.";

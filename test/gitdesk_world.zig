@@ -121,22 +121,32 @@ pub const Core = struct {
         return core.git.post(a, source, request, random);
     }
 
+    /// Each window that shows a view is held to the world, with the model of its own.
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
-        // GitDesk's machine names no windows: its one window, once it shows a view.
-        const window = shown.window(uim.runtime.main_window) orelse return;
-        if (window.top() == null) return;
-        const state = core.runtime.state();
         const session: world_file.Session = if (sim.hosted) .through_host else .one_thread;
-        return core.git.check(
-            session,
-            sim.quiet(),
-            sim.settled(),
-            window,
-            shown.running,
-            state,
-            core.runtime.calls(problems.arena),
-            problems,
-        );
+        for (shown.windows) |*window| {
+            if (window.top() == null) continue;
+            const state = switch (core.runtime.stateOfWindow(window.id).*) {
+                inline else => |of_kind| of_kind,
+            };
+            try core.git.check(
+                session,
+                sim.quiet(),
+                sim.settled(),
+                window,
+                shown.running,
+                state,
+                core.runtime.calls(problems.arena),
+                problems,
+            );
+        }
+        // Two windows never show one repository (ADR 0236).
+        const open = core.app.windows.values();
+        for (open, 0..) |w, i| for (open[i + 1 ..]) |other| {
+            const mine = w.current.get() orelse continue;
+            const theirs = other.current.get() orelse continue;
+            if (std.mem.eql(u8, mine, theirs)) try problems.add("two windows show {s}", .{mine});
+        };
     }
 };
 

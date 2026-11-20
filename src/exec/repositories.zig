@@ -17,7 +17,7 @@ pub fn readState(work: *Work) !t.SavedState {
     return .{
         .welcomeCompleted = saved.welcomeCompleted,
         .repositories = saved.repositories,
-        .current = saved.current,
+        .windows = saved.windowsToOpen(),
         .aliases = saved.aliases,
         .diff = saved.diff,
         .worktrees = saved.worktrees,

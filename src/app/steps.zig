@@ -26,7 +26,8 @@ const texts = @import("texts.zig");
 const lines = @import("lines.zig");
 const dialogs = @import("dialogs.zig");
 const requests = @import("requests.zig");
-const App = core.App;
+/// The model of the window a call was made in, or of no window (`core.Window`).
+const App = core.Window;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -60,6 +61,10 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
         if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
         // The history of the checked-out branch is HEAD's, which the status carries (ADR 0215).
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
+        // The window of no repository reads nothing, nor one handed what a call read for it.
+        if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
+        // A start that failed loaded no windows: a quit saves none over those saved.
+        if (op == .@"Op.SaveWindows" and app.shared.start_failed) return .done;
         return first(op, call);
     };
     switch (ended) {
@@ -74,7 +79,7 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
                     // A read of the programs that fails opens the settings all the same, which
                     // then know of no program found (ADR 0207).
                     if (op == .@"Op.ListPrograms" and err.name != .Cancelled) {
-                        app.programs.clear();
+                        app.shared.programs.clear();
                         return .done;
                     }
                     return stepFailed(app, op, call, effect, err);
@@ -112,6 +117,15 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             must(candidates.append(call.keep, .{ .repository = r.repository }));
             call.kept.candidates = candidates.items;
         },
+        // The repository of the window opens with what was read for it, else is read: the worktree
+        // it had open, then its own folder; one whose folder is gone leaves the window with none.
+        .@"Op.OpenWindow" => if (call.params.repository) |repository| {
+            if (takeHanded(app, repository)) return;
+            var candidates: std.ArrayList(t.OpenRepository) = .empty;
+            openOrOwn(app, op, call, &candidates, repository);
+            call.kept.candidates = candidates.items;
+            call.kept.saved = savedOpen(app, op, call, repository);
+        },
         .@"Op.RemoveRepository" => removing(app, call),
         // Commits moved by the keyboard are dropped: the move ends, whatever git does (ADR 0184).
         .@"Op.ReorderCommits", .@"Op.StashAndReorder" => app.endMove(),
@@ -127,25 +141,15 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
 fn removing(app: *const App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const op = .@"Op.RemoveRepository";
     const r = call.request;
-    const was_current = if (app.current.get()) |current| eql(current, r.repository) else false;
-    var candidates: std.ArrayList(t.OpenRepository) = .empty;
-    if (!was_current) {
-        if (r.current) |current| {
-            const open: t.OpenRepository = .{
-                .repository = keep(op, call, current),
-                .worktree = if (app.worktree.get()) |worktree| keep(op, call, worktree) else null,
-            };
-            must(candidates.append(call.keep, open));
-            call.kept.saved = open;
-        }
-    } else {
-        if (r.current) |next_one| openOrOwn(app, op, call, &candidates, next_one);
-        for (app.repositoryList()) |known| {
-            const other = !eql(known, r.repository) and (r.current == null or !eql(r.current.?, known));
-            if (other) openOrOwn(app, op, call, &candidates, known);
-        }
-    }
-    call.kept.candidates = candidates.items;
+    const current = app.current.get() orelse return;
+    // The repository of the window removed, the window shows none.
+    if (eql(current, r.repository)) return;
+    const open: t.OpenRepository = .{
+        .repository = keep(op, call, current),
+        .worktree = if (app.worktree.get()) |worktree| keep(op, call, worktree) else null,
+    };
+    call.kept.candidates = must(call.keep.dupe(t.OpenRepository, &.{open}));
+    call.kept.saved = open;
 }
 
 /// Why git would refuse a call of `op` that starts now, as the model says: the core asks for no
@@ -347,7 +351,7 @@ fn tooOld(comptime op: M.Operation, call: Rt.StepCall(op), found: t.GitVersion) 
 /// and the worktree open in it. Null for an operation that opens none.
 fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.OpenRepository {
     return switch (op) {
-        .@"Op.LoadAppState", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
+        .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
         .@"Op.SwitchWorktree" => call.request,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository", .@"Op.CloneRepository" => .{
             .repository = read.repository orelse return null,
@@ -359,11 +363,9 @@ fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.O
 /// The step that makes the saved state name `open` as the current working tree: a removal saves it
 /// as it forgets the repository removed, another operation opens it.
 fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepository) M.Next(op) {
-    if (comptime op == .@"Op.RemoveRepository") return .{ .@"State.Forget" = .{
-        .repository = call.request.repository,
-        .current = open.repository,
-        .worktree = open.worktree,
-    } };
+    if (comptime op == .@"Op.RemoveRepository") {
+        return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
+    }
     return .{ .@"State.Open" = open };
 }
 
@@ -486,8 +488,8 @@ fn programName(app: *const App, request: M.Request) ?[]const u8 {
         .gitConfig => |in| .{ .editor, in.program orelse return null },
         else => return null,
     };
-    const programs: t.Programs = app.programs.get() orelse .{};
-    const program = forms.programOf(programs, app.settings, kind, id) orelse return null;
+    const programs: t.Programs = app.shared.programs.get() orelse .{};
+    const program = forms.programOf(programs, app.shared.settings, kind, id) orelse return null;
     return program.name;
 }
 
@@ -522,7 +524,7 @@ fn stepFailed(
         // A switch to a repository whose worktree is gone opens its own folder.
         // A removal of the current one looks on past any failure: the one removed is gone already.
         const removes_current = op == .@"Op.RemoveRepository" and kept.saved == null;
-        const looks_for_one = op == .@"Op.LoadAppState" or removes_current or
+        const looks_for_one = op == .@"Op.OpenWindow" or removes_current or
             (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
         const skips = removes_current or switch (err.name) {
             .@"Git.Failed", .@"Repository.Missing", .@"Repository.Locked" => true,
@@ -621,7 +623,7 @@ fn shownRemote(
 /// no command.
 fn commandHappened(comptime op: M.Operation, kept: *const Kept) bool {
     switch (op) {
-        .@"Op.LoadAppState", .@"Op.LoadDiff" => return false,
+        .@"Op.LoadAppState", .@"Op.OpenWindow", .@"Op.LoadDiff" => return false,
         else => return kept.failure != null or kept.taken != 0,
     }
 }
@@ -713,6 +715,9 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
     const steps: []const ?N = switch (op) {
         // git's version first: an older git than GitDesk runs with ends the start (ADR 0162).
         .@"Op.LoadAppState" => &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" },
+        // The status of what the window opens is read first (`status`), and saved once it was.
+        .@"Op.OpenWindow" => &.{},
+        .@"Op.SaveWindows" => &.{.{ .@"State.Windows" = r }},
         .@"Op.CompleteWelcome" => &.{
             if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
             if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
@@ -757,13 +762,9 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.RemoveRepository" => &.{
             off,
             if (r.moveToTrash) .{ .@"Folder.Trash" = .{ .path = r.repository } } else null,
-            // Another than the current one is forgotten at once; the current one once it is known
-            // which opens in its place (ADR 0138).
-            if (kept.saved) |open| .{ .@"State.Forget" = .{
-                .repository = r.repository,
-                .current = open.repository,
-                .worktree = open.worktree,
-            } } else null,
+            // Another than the window's is forgotten at once, and the window's status read after;
+            // the window's own once its folder is in the trash, and the window shows none.
+            if (kept.saved != null) .{ .@"State.Forget" = .{ .repository = r.repository } } else null,
         },
         .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository, .alias = r.alias } }},
         // Saved with no alias, the repository is named by the last part of its path (ADR 0172).
@@ -897,7 +898,7 @@ fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read) return null;
     const repository: ?[]const u8 = switch (op) {
-        .@"Op.LoadAppState", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
+        .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
             kept.candidates[0].worktree orelse kept.candidates[0].repository
         else
             null,
@@ -940,37 +941,41 @@ fn fold(
     switch (effect) {
         .@"State.Read" => {
             const saved: t.SavedState = result;
-            app.welcome_completed = saved.welcomeCompleted;
-            app.repositories.set(app.gpa, saved.repositories);
-            app.aliases.set(app.gpa, saved.aliases);
-            app.layout = saved.diff.layout;
-            app.hide_whitespace = saved.diff.hideWhitespace;
-            app.keepSettings(saved.settings);
-            app.open_worktrees.set(app.gpa, saved.worktrees);
-            // The repository that was current is tried first, then the others in their order.
-            var candidates: std.ArrayList(t.OpenRepository) = .empty;
-            if (saved.current) |last| openOrOwn(app, op, call, &candidates, last);
-            for (saved.repositories) |path| {
-                if (saved.current == null or !eql(saved.current.?, path)) openOrOwn(app, op, call, &candidates, path);
+            const shared = app.shared;
+            shared.welcome_completed = saved.welcomeCompleted;
+            shared.start_failed = false;
+            shared.repositories.set(app.gpa, saved.repositories);
+            shared.aliases.set(app.gpa, saved.aliases);
+            shared.layout = saved.diff.layout;
+            shared.hide_whitespace = saved.diff.hideWhitespace;
+            shared.keepSettings(saved.settings);
+            shared.open_worktrees.set(app.gpa, saved.worktrees);
+            // The windows a quit saved open again, those of the repositories the list holds; with
+            // none, the window of no repository opens
+            // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+            var restored: std.ArrayList([]const u8) = .empty;
+            defer restored.deinit(app.gpa);
+            for (saved.windows) |path| {
+                if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
+                    must(restored.append(app.gpa, path));
             }
-            kept.candidates = candidates.items;
-            kept.saved = savedOpen(app, op, call, saved.current);
+            shared.opens.set(app.gpa, restored.items);
         },
-        .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
+        .@"Git.Identity" => app.shared.identity.setMaybe(app.gpa, result.identity),
         .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
         .@"State.Rename" => {
             const renamed = call.step.?.@"State.Rename";
             setAlias(app, renamed.repository, renamed.alias);
         },
         .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
-            app.layout = call.request.layout;
-            app.hide_whitespace = call.request.hideWhitespace;
+            app.shared.layout = call.request.layout;
+            app.shared.hide_whitespace = call.request.hideWhitespace;
         },
         // The settings as they were saved (ADR 0119).
-        .@"State.Settings" => app.keepSettings(call.step.?.@"State.Settings"),
-        .@"State.PromptOff" => app.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
+        .@"State.Settings" => app.shared.keepSettings(call.step.?.@"State.Settings"),
+        .@"State.PromptOff" => app.shared.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
-        .@"External.Programs" => app.programs.set(app.gpa, result),
+        .@"External.Programs" => app.shared.programs.set(app.gpa, result),
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else {
@@ -982,10 +987,15 @@ fn fold(
     }
 }
 
-/// What the saved state names as the current working tree, once it names `current` as the current
-/// repository: that one with the worktree the model knows it keeps open; null for none.
-fn savedOpen(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), current: ?[]const u8) ?t.OpenRepository {
-    const repository = current orelse return null;
+/// What the saved state names of the repository `repository`: that one with the worktree the model
+/// knows it keeps open, where the list holds it; null where it doesn't.
+fn savedOpen(
+    app: *const App,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    repository: []const u8,
+) ?t.OpenRepository {
+    if (!forms.contains(app.repositoryList(), repository)) return null;
     const worktree = app.openWorktreeOf(repository);
     return .{ .repository = keep(op, call, repository), .worktree = if (worktree) |w| keep(op, call, w) else null };
 }
@@ -1007,11 +1017,13 @@ fn openOrOwn(
 }
 
 /// The status that ends a call. An operation that makes a repository
-/// current makes it so first, unless a command of it failed.
+/// current makes it so first, unless a command of it failed; one that opens it in a window of its
+/// own, or in its window anew, hands it over to that window.
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
-        const add = op != .@"Op.LoadAppState" and op != .@"Op.RemoveRepository";
+        if (comptime handsOver(op)) return handOver(app, open, s);
+        const add = op != .@"Op.OpenWindow" and op != .@"Op.RemoveRepository";
         opened(app, open, add);
     };
     // The branch the history shows, renamed, is shown by its new name (ADR 0215).
@@ -1090,12 +1102,12 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.untouch(.CommitMessageForm);
         },
         .@"Op.CompleteWelcome" => {
-            app.welcome_completed = true;
-            app.identity.set(app.gpa, call.request);
+            app.shared.welcome_completed = true;
+            app.shared.identity.set(app.gpa, call.request);
         },
         .@"Op.SaveAppSettings" => {
             const r = call.request;
-            app.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
+            app.shared.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
         },
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
         // Commits moved by the keyboard (ADR 0184).
@@ -1118,6 +1130,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
 fn actsOnCurrent(comptime op: M.Operation) bool {
     return switch (op) {
         .@"Op.LoadAppState",
+        .@"Op.SaveWindows",
         .@"Op.CompleteWelcome",
         .@"Op.SaveAppSettings",
         .@"Op.ListPrograms",
@@ -1258,11 +1271,11 @@ fn compared(app: *App, branch: []const u8, result: t.Compared) void {
 fn setAlias(app: *App, repository: []const u8, alias: ?[]const u8) void {
     var others: std.ArrayList(t.RepositoryAlias) = .empty;
     defer others.deinit(app.gpa);
-    for (app.aliases.get() orelse &.{}) |held| {
+    for (app.shared.aliases.get() orelse &.{}) |held| {
         if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
     }
     if (alias) |name| must(others.append(app.gpa, .{ .repository = repository, .alias = name }));
-    app.aliases.set(app.gpa, others.items);
+    app.shared.aliases.set(app.gpa, others.items);
 }
 
 /// The diff numbered `read` that Op.LoadDiff asked for arrived. Only the
@@ -1399,26 +1412,61 @@ fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
 /// `open.repository` is the current repository now, with `open.worktree` open in it, and the
 /// repository keeps that worktree open (docs/adr/index.md#0115).
 /// With `add`, it is one GitDesk knows.
-fn opened(app: *App, open: t.OpenRepository, add: bool) void {
+pub fn opened(app: *App, open: t.OpenRepository, add: bool) void {
+    listed(app, open, add);
+    app.setCurrent(open.repository, open.worktree);
+}
+
+/// `open.repository` keeps `open.worktree` open, and with `add` it is one GitDesk knows.
+fn listed(app: *App, open: t.OpenRepository, add: bool) void {
     const known = app.repositoryList();
     if (add and !forms.contains(known, open.repository)) {
         const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{open.repository} }));
         defer app.gpa.free(more);
-        app.repositories.set(app.gpa, more);
+        app.shared.repositories.set(app.gpa, more);
     }
     keepsOpen(app, open.repository, open.worktree);
-    app.setCurrent(open.repository, open.worktree);
+}
+
+/// The operations whose working tree opens in a window that opens after them: a switch reopens
+/// its window with it, and what a clone, a create or an add made opens in a window of its own
+/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+fn handsOver(comptime op: M.Operation) bool {
+    return switch (op) {
+        .@"Op.SwitchRepository", .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => true,
+        else => false,
+    };
+}
+
+/// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
+/// that status: the window that opens it is told so, and a dialog that made it closes.
+fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
+    listed(app, open, true);
+    app.shared.handoff.set(app.gpa, .{ .open = open, .status = s });
+    app.shared.opens.set(app.gpa, &.{open.repository});
+    app.made = true;
+}
+
+/// The window of `Op.OpenWindow` opens what a call of another window read for it; true where it
+/// was handed one of its repository.
+pub fn takeHanded(app: *App, repository: []const u8) bool {
+    const handed = app.handed.get() orelse return false;
+    defer app.handed.clear();
+    if (!eql(handed.open.repository, repository)) return false;
+    opened(app, handed.open, false);
+    app.takeStatus(handed.status);
+    return true;
 }
 
 /// The repository `repository` has `worktree` open from now on, or its own folder for null.
 fn keepsOpen(app: *App, repository: []const u8, worktree: ?[]const u8) void {
     var others: std.ArrayList(t.RepositoryWorktree) = .empty;
     defer others.deinit(app.gpa);
-    for (app.open_worktrees.get() orelse &.{}) |held| {
+    for (app.shared.open_worktrees.get() orelse &.{}) |held| {
         if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
     }
     if (worktree) |path| must(others.append(app.gpa, .{ .repository = repository, .worktree = path }));
-    app.open_worktrees.set(app.gpa, others.items);
+    app.shared.open_worktrees.set(app.gpa, others.items);
 }
 
 /// GitDesk forgot the repository `removed`: the list holds the others.
@@ -1428,7 +1476,7 @@ fn repositoryRemoved(app: *App, removed: []const u8) void {
     for (app.repositoryList()) |known| {
         if (!eql(known, removed)) must(rest.append(app.gpa, known));
     }
-    app.repositories.set(app.gpa, rest.items);
+    app.shared.repositories.set(app.gpa, rest.items);
     keepsOpen(app, removed, null);
 }
 

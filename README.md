@@ -114,8 +114,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   name their window by its id and whose shown event holds every window, the app's actions and
   the app's error; the header reads a window of an event and the views of a window
   ([ADR 0216](docs/adr/index.md#0216)).
-  GitDesk's machine names no windows: its one window opens at the start, and the shell names it
-  by the id the events give it.
+  GitDesk's machine has the windows `Repository`, one per repository open and one of none, the
+  welcome and the blank slate, `Settings` and `About`; the start opens the windows a quit saved,
+  and the macOS shell draws a window for each window of the event
+  ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
   A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its
@@ -282,12 +284,19 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, the
   state of a blocking operation with its progress, and the calls that run beside the user,
-  which can be cancelled. Every way to quit asks the core, which takes it on every view and
+  which can be cancelled. Each repository opens in a window of its own, a repository picked
+  from the list in place of the one the window shows, one open elsewhere coming forward, and
+  the settings and About are windows of their own; a close asks the core, which closes the
+  window once its calls end, and the app stays with no window open
+  ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
+  Every way to quit asks the core, which saves the windows open, takes it on every view and
   waits for the calls that run, a command that writes the repository run to its end, while the
   shell says what it waits for
   ([ADR 0200](docs/adr/index.md#0200)); each call reads nothing more, and records what it did,
-  a clone whose git ended or a repository removed, before the app ends
-  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
+  a clone whose git ended or a repository removed, before the window closes or the app ends
+  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)); the
+  next start opens the windows saved
+  ([ADR 0235](docs/adr/0235-what-gitdesk-saves-on-disk.md)).
   One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/index.md#0045)). It tells
@@ -402,7 +411,8 @@ Other build steps:
   `zig-out/include/gitdesk.h`
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
-  changes view cost with a long history or many changed files (`bench/view_models_bench.zig`);
+  changes view cost with a long history or many changed files, and what a `shown` event costs
+  with one window of a repository and with three (`bench/view_models_bench.zig`);
   `-Doptimize=ReleaseFast` measures a release build
 
 ### Linking the core

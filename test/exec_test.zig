@@ -3087,7 +3087,7 @@ test "the first start has no state; the identity is written to git's global conf
     const fresh = try s.call(.@"State.Read", null, {});
     try expect(!fresh.welcomeCompleted);
     try expectEqual(.{ 0, 0 }, .{ fresh.repositories.len, fresh.aliases.len });
-    try expectEqual(null, fresh.current);
+    try expectEqual(0, fresh.windows.len);
     try expectEqual(.unified, fresh.diff.layout);
     try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).identity);
     try expect(!try s.exists("state/state.json")); // reading writes nothing
@@ -3103,7 +3103,7 @@ test "the first start has no state; the identity is written to git's global conf
     try expectEqualStrings("grace@example.com", identity.email);
 }
 
-test "the repositories, the current one, the aliases and the diff settings survive a restart" {
+test "the repositories, the windows a quit saved, the aliases and the diff settings survive a restart" {
     const s = try Sandbox.create();
     defer s.destroy();
     const one = try s.init("one");
@@ -3113,29 +3113,32 @@ test "the repositories, the current one, the aliases and the diff settings survi
     try s.call(.@"State.Open", null, .{ .repository = two }); // twice is once
     try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
     try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
+    // Opening names no window: a quit saves them.
+    try expectEqual(0, (try s.call(.@"State.Read", null, {})).windows.len);
+    try s.call(.@"State.Windows", null, .{ .windows = &.{ two, one } });
 
     try s.restart();
     const loaded = try s.call(.@"State.Read", null, {});
     try expectEqual(2, loaded.repositories.len);
     try expectEqualStrings(one, loaded.repositories[0]);
-    try expectEqualStrings(two, loaded.current.?);
+    try expectEqual(2, loaded.windows.len);
+    try expectEqualStrings(two, loaded.windows[0]);
+    try expect(std.mem.find(u8, try s.read("state/state.json"), "current") == null);
     try expectEqual(1, loaded.aliases.len);
     try expectEqualStrings("first", loaded.aliases[0].alias);
     try expectEqual(.split, loaded.diff.layout);
     try expect(loaded.diff.hideWhitespace);
 
-    // Forgetting a repository forgets its alias, and names the current one.
-    try s.call(.@"State.Forget", null, .{ .repository = one, .current = two });
+    // Forgetting a repository forgets its alias.
+    try s.call(.@"State.Forget", null, .{ .repository = one });
     try s.restart();
     const left = try s.call(.@"State.Read", null, {});
     try expectEqual(1, left.repositories.len);
     try expectEqual(0, left.aliases.len);
-    try expectEqualStrings(two, left.current.?);
     try expect(try s.exists("one/.git")); // forgotten, not deleted
     try s.call(.@"State.Forget", null, .{ .repository = two });
     const none = try s.call(.@"State.Read", null, {});
     try expectEqual(0, none.repositories.len);
-    try expectEqual(null, none.current);
 }
 
 test "a state file that is not GitDesk's can't be read, and one of another version reads" {

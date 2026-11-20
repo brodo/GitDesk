@@ -398,7 +398,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
-        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => true,
+        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
         .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
@@ -504,7 +504,7 @@ pub fn leaveWork(
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
-        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => {},
+        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
             const main = mainOf(r);
@@ -696,7 +696,7 @@ pub fn run(
         .@"State.Read" => return .{
             .welcomeCompleted = world.welcome_completed,
             .repositories = try a.dupe([]const u8, world.known.items),
-            .current = world.current,
+            .windows = try a.dupe([]const u8, world.windows.items),
             .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
             .diff = world.diff,
             .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
@@ -708,7 +708,6 @@ pub fn run(
             const repo = world.find(request.repository) orelse
                 return world.fail("{s} is not a repository", .{request.repository});
             if (!has(world.known.items, repo.path)) try world.known.append(world.w(), repo.path);
-            world.current = repo.path;
             world.forgetOpenWorktree(repo.path);
             if (request.worktree) |worktree| try world.open_worktrees.append(world.w(), .{
                 .repository = repo.path,
@@ -718,14 +717,11 @@ pub fn run(
         .@"State.Forget" => {
             remove(&world.known, request.repository);
             world.forgetOpenWorktree(request.repository);
-            world.current = if (request.current) |next| try world.keep(next) else null;
-            if (request.current) |next| {
-                world.forgetOpenWorktree(next);
-                if (request.worktree) |worktree| try world.open_worktrees.append(world.w(), .{
-                    .repository = try world.keep(next),
-                    .worktree = try world.keep(worktree),
-                });
-            }
+        },
+        // What a quit saves: the repositories open in windows (ADR 0235).
+        .@"State.Windows" => {
+            world.windows.clearRetainingCapacity();
+            for (request.windows) |path| try world.windows.append(world.w(), try world.keep(path));
         },
         // Without an alias, the state holds none of the repository.
         .@"State.Rename" => {

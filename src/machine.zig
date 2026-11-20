@@ -11,9 +11,38 @@ const t = types;
 const State = t.State;
 
 pub const machine: uim.Machine = .{
+    // The start runs in no window: it loads the app's state, then opens the windows a quit saved
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
     .texts = texts,
+    // A repository opens in a window of its own, one window at most per repository; the window of
+    // none is the welcome and the blank slate. The settings and About are windows of their own.
+    // Every kind has the state of a window, which the views shown in each read
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    .windows = &.{
+        .{
+            .name = .Repository,
+            .params = t.RepositoryWindow,
+            .state = t.WindowState,
+            .start = .to(.@"Op.OpenWindow"),
+        },
+        .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms") },
+        .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
+    },
+    // The app's own, offered whatever window is in front and with none. Every way to quit saves the
+    // windows open first, then quits, waiting for the calls that run
+    // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    .app = &.{
+        .{ .name = .@"app.quit", .do = .to(.@"Op.SaveWindows") },
+        .{ .name = .@"app.settings.open", .do = .open(.Settings) },
+        .{ .name = .@"app.about.open", .do = .open(.About) },
+        // File › New Window: the window of no repository, which comes to the front if it is open.
+        .{ .name = .@"window.new", .do = .open(.Repository) },
+    },
+    // The saved state: every effect that reads or writes it takes its turn for its step, and the
+    // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    .turns = &.{.SavedState},
     // `Git.Failed`: a command of git failed. A failure whose cause lasts, which the executors find
     // by what is there and the app core words
     // (docs/adr/index.md#0165): `Git.Missing`, the
@@ -64,130 +93,145 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
+        // The repository is open in another window than the one the route is reached in.
+        .{ .name = .repositoryElsewhere, .of = .param(.repository), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
     // (docs/adr/index.md#0191).
     .conditions = &.{
-        .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .hasNoRemote, .reads = &.{.window(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
         // (docs/adr/index.md#0213).
         // History is the area shown only while no branch is
         // (docs/adr/index.md#0222).
-        .{ .name = .areaShown, .reads = &.{ .payload, .view, .state(.@"history.showsBranch") } },
+        .{ .name = .areaShown, .reads = &.{ .payload, .view, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
-        .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .state(.@"history.showsBranch") } },
+        .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
-        .{ .name = .remoteIdle, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .canFetch, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .canPull, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .canPush, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .remoteDiverged, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .branchUnpublished, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .remoteIdle, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        .{ .name = .canFetch, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        .{ .name = .canPull, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        .{ .name = .canPush, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .actsOnNonDefaultBranch, .reads = &.{
-            .state(.@"repo.actsOnDefaultBranch"),
-            .state(.@"app.repositoryOpen"),
+            .window(.@"repo.actsOnDefaultBranch"),
+            .window(.repositoryOpen),
         } },
         .{ .name = .branchIsNotDefault, .reads = &.{
-            .state(.@"repo.branchIsDefault"),
-            .state(.@"app.repositoryOpen"),
+            .window(.@"repo.branchIsDefault"),
+            .window(.repositoryOpen),
         } },
         // The branch of a row's menu, else the one the history shows, is there and not checked out
         // (docs/adr/index.md#0215).
         .{ .name = .selectedNotCheckedOut, .reads = &.{
-            .state(.@"repo.selectedIsCurrent"),
-            .state(.@"app.repositoryOpen"),
+            .window(.@"repo.selectedIsCurrent"),
+            .window(.repositoryOpen),
         } },
         // The history shows no branch that is not checked out: what writes on the current branch
         // from where a commit is in it, and the comparison, are offered (ADR 0215).
-        .{ .name = .notShowingOther, .reads = &.{.state(.@"history.showsOther")} },
-        .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .state(.@"history.showsOther") } },
-        .{ .name = .hasChanges, .reads = &.{ .state(.@"repo.hasChanges"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .operationInProgress, .reads = &.{ .state(.@"repo.operation"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .hasPath, .reads = &.{ .param(.path), .state(.@"app.repositoryOpen") } },
+        .{ .name = .notShowingOther, .reads = &.{.window(.@"history.showsOther")} },
+        .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
+        .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
+        .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
+        .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) } },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
-        .{ .name = .branchPublished, .reads = &.{.state(.@"repo.branchPublished")} },
+        .{ .name = .branchPublished, .reads = &.{.window(.@"repo.branchPublished")} },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
         .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
-        .{ .name = .hasSha, .reads = &.{ .param(.sha), .state(.@"app.repositoryOpen") } },
+        .{ .name = .hasSha, .reads = &.{ .param(.sha), .window(.repositoryOpen) } },
         .{ .name = .linesOfWorkingTree, .reads = &.{.param(.sha)} },
-        .{ .name = .commitHasTag, .reads = &.{ .projection(.commitTagged), .state(.@"app.repositoryOpen") } },
+        .{ .name = .commitHasTag, .reads = &.{ .projection(.commitTagged), .window(.repositoryOpen) } },
         .{ .name = .diffCanExpand, .reads = &.{
             .view,
-            .state(.@"selection.diffOf"),
-            .state(.@"selection.diffCanExpand"),
+            .window(.@"selection.diffOf"),
+            .window(.@"selection.diffCanExpand"),
         } },
-        .{ .name = .diffShown, .reads = &.{ .view, .state(.@"selection.diffOf") } },
+        .{ .name = .diffShown, .reads = &.{ .view, .window(.@"selection.diffOf") } },
         .{ .name = .diffOfOneCommitShown, .reads = &.{
             .view,
-            .state(.@"selection.diffOf"),
-            .state(.@"selection.diffOfOneCommit"),
+            .window(.@"selection.diffOf"),
+            .window(.@"selection.diffOfOneCommit"),
         } },
-        .{ .name = .diffSelectable, .reads = &.{ .view, .state(.@"selection.diffSelectable") } },
+        .{ .name = .diffSelectable, .reads = &.{ .view, .window(.@"selection.diffSelectable") } },
         .{ .name = .canCommit, .reads = &.{
-            .state(.@"repo.amending"),
-            .state(.@"repo.hasIncludedChanges"),
-            .state(.@"repo.allowEmptyCommit"),
-            .state(.@"repo.conflictedFiles"),
+            .window(.@"repo.amending"),
+            .window(.@"repo.hasIncludedChanges"),
+            .window(.@"repo.allowEmptyCommit"),
+            .window(.@"repo.conflictedFiles"),
         } },
-        .{ .name = .canUndoCommit, .reads = &.{.state(.@"repo.canUndoCommit")} },
-        .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
-        .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
-        .{ .name = .canMergeCompared, .reads = &.{ .state(.@"history.comparing"), .state(.@"history.compareBehind") } },
+        .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
+        .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
+        .{ .name = .comparing, .reads = &.{.window(.@"history.comparing")} },
+        .{ .name = .canMergeCompared, .reads = &.{
+            .window(.@"history.comparing"),
+            .window(.@"history.compareBehind"),
+        } },
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
-        .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
-        .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
+        .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
+        .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
         // (ADR 0215).
-        .{ .name = .commitIsHead, .reads = &.{ .projection(.commitIsHead), .state(.@"history.showsOther") } },
-        .{ .name = .commitNotPushed, .reads = &.{ .projection(.commitPushed), .state(.@"history.showsOther") } },
+        .{ .name = .commitIsHead, .reads = &.{ .projection(.commitIsHead), .window(.@"history.showsOther") } },
+        .{ .name = .commitNotPushed, .reads = &.{ .projection(.commitPushed), .window(.@"history.showsOther") } },
         .{ .name = .commitIsNotHead, .reads = &.{.projection(.commitIsHead)} },
         .{ .name = .canContinue, .reads = &.{
-            .state(.@"repo.operation"),
-            .state(.@"repo.conflictedFiles"),
-            .state(.@"repo.editing"),
-            .state(.@"repo.hasTrackedChanges"),
-            .state(.@"repo.patchNotApplied"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.editing"),
+            .window(.@"repo.hasTrackedChanges"),
+            .window(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
-        .{ .name = .patchNotApplied, .reads = &.{.state(.@"repo.patchNotApplied")} },
+        .{ .name = .patchNotApplied, .reads = &.{.window(.@"repo.patchNotApplied")} },
         .{ .name = .stoppedAtConflict, .reads = &.{
-            .state(.@"repo.conflictedFiles"),
-            .state(.@"repo.patchNotApplied"),
+            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.patchNotApplied"),
         } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
-        .{ .name = .noRepositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        .{ .name = .welcomeDone, .reads = &.{.state(.@"app.welcomeCompleted")} },
+        .{ .name = .startFailed, .reads = &.{.state(.@"app.startFailed")} },
+        .{ .name = .anyRepositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        .{ .name = .repositoryElsewhere, .reads = &.{.projection(.repositoryElsewhere)} },
+        // What a dialog that makes or adds a repository made opened in a window of its own: the
+        // dialog closes (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        .{ .name = .notMade, .reads = &.{.window(.made)} },
+        .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
-            .state(.@"filter.hidesIncluded"),
+            .window(.@"filter.hidesIncluded"),
             .state(.@"settings.prompts.committingHiddenChanges"),
         } },
-        .{ .name = .changesShow, .reads = &.{ .state(.@"repo.hasChanges"), .state(.@"filter.hidesEveryFile") } },
-        .{ .name = .filterHidesEveryFile, .reads = &.{.state(.@"filter.hidesEveryFile")} },
-        .{ .name = .filterOptionOn, .reads = &.{.state(.@"filter.optionOn")} },
+        .{ .name = .changesShow, .reads = &.{ .window(.@"repo.hasChanges"), .window(.@"filter.hidesEveryFile") } },
+        .{ .name = .filterHidesEveryFile, .reads = &.{.window(.@"filter.hidesEveryFile")} },
+        .{ .name = .filterOptionOn, .reads = &.{.window(.@"filter.optionOn")} },
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{.payload} },
         .{ .name = .commitReorderable, .reads = &.{
             .projection(.commitRewritable),
-            .state(.@"history.comparing"),
-            .state(.@"history.showsOther"),
+            .window(.@"history.comparing"),
+            .window(.@"history.showsOther"),
         } },
         // Commits moved by the keyboard (ADR 0184).
-        .{ .name = .moving, .reads = &.{.state(.@"history.moving")} },
-        .{ .name = .notMoving, .reads = &.{.state(.@"history.moving")} },
-        .{ .name = .placeCanGoUp, .reads = &.{.state(.@"history.placeUp")} },
-        .{ .name = .placeCanGoDown, .reads = &.{.state(.@"history.placeDown")} },
-        .{ .name = .placeByMoved, .reads = &.{.state(.@"history.placeByMoved")} },
+        .{ .name = .moving, .reads = &.{.window(.@"history.moving")} },
+        .{ .name = .notMoving, .reads = &.{.window(.@"history.moving")} },
+        .{ .name = .placeCanGoUp, .reads = &.{.window(.@"history.placeUp")} },
+        .{ .name = .placeCanGoDown, .reads = &.{.window(.@"history.placeDown")} },
+        .{ .name = .placeByMoved, .reads = &.{.window(.@"history.placeByMoved")} },
         // A rewrite of the current branch over changes asks to stash them first (ADR 0210): the
         // comparison's button rebases over them, and what the dialog that asked was opened for.
-        .{ .name = .rebasesOverChanges, .reads = &.{ .state(.@"history.mergeStrategy"), .state(.@"repo.hasChanges") } },
+        .{ .name = .rebasesOverChanges, .reads = &.{
+            .window(.@"history.mergeStrategy"),
+            .window(.@"repo.hasChanges"),
+        } },
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
-        .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
+        .{ .name = .remoteAhead, .reads = &.{.window(.@"repo.remoteStatus")} },
+        .{ .name = .noChanges, .reads = &.{.window(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
         .{ .name = .bringsChangesOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
         .{ .name = .choseToLeaveChanges, .reads = &.{.payload} },
@@ -198,11 +242,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsUndoCommit, .reads = &.{.state(.@"settings.prompts.undoCommit")} },
         .{ .name = .promptsRemovingWorktrees, .reads = &.{.state(.@"settings.prompts.removingWorktrees")} },
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
-        .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
-        .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{
+            .window(.@"repo.hasRemote"),
+            .window(.@"repo.remoteStatus"),
+        } },
+        .{ .name = .repositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         // The open repository has an alias (ADR 0172).
-        .{ .name = .openRepositoryHasAlias, .reads = &.{ .state(.@"app.aliases"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
+        .{ .name = .openRepositoryHasAlias, .reads = &.{ .window(.aliases), .window(.repositoryOpen) } },
+        .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/index.md#0175).
         .{ .name = .shellChecksForUpdates, .reads = &.{.state(.@"app.can.checkForUpdates")} },
@@ -211,16 +258,13 @@ pub const machine: uim.Machine = .{
         // The shell chooses the program to open the repository open with.
         .{ .name = .shellChoosesProgram, .reads = &.{
             .state(.@"app.can.chooseProgram"),
-            .state(.@"app.repositoryOpen"),
+            .window(.repositoryOpen),
         } },
     },
     .holds = conditions,
-    // A cancel shows no error: the view the call was made from comes back as it was
-    // (docs/adr/index.md#0208).
-    .errors = &.{
-        .{ .name = .Cancelled, .do = .stay, .quiet = true },
-        .{ .name = .any, .do = .to(.ErrorDialog) },
-    },
+    // The machine's own error routes are none: an operation that runs in a window takes those of a
+    // window after its own (`withWindowErrors`), and the start and the quit, which run in none, route every
+    // error themselves.
     // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/index.md#0119).
     .notifications = &.{
@@ -253,14 +297,13 @@ pub const machine: uim.Machine = .{
     // menu: what is done to a repository is done to the one open
     // (docs/adr/index.md#0223).
     .global = &.{
-        .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
-        .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
+        // Closes the window: taken on every view, whatever is on top and whatever call blocks, and
+        // waits for the calls of the window
+        // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        .{ .name = .@"window.close", .do = .close },
         .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
-        // Every way to quit: taken on every view, whatever is on top and whatever call blocks, and
-        // waits for the calls that run
-        // (docs/adr/index.md#0200).
-        .{ .name = .@"app.quit", .do = .quit },
-        // The app became active again: the working tree may have changed behind its back.
+        // The app became active again: the working tree of the window may have changed behind its
+        // back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
@@ -395,7 +438,12 @@ pub const machine: uim.Machine = .{
             .name = .StartErrorView,
             .kind = .main,
             .view_model = t.ViewModel,
+            // Loaded once more, the app opens the windows a quit saved, and this one shows what a
+            // window of no repository shows.
+            .requires = .{ .holds = .startFailed, .otherwise = .to(.NoRepositoriesView) },
             .actions = &.{
+                // Its button that quits at once: a start that failed loaded no windows to save.
+                .{ .name = .@"start.quit", .do = .quit },
                 .{ .name = .@"start.retry", .do = .to(.@"Op.LoadAppState") },
             },
         },
@@ -406,13 +454,12 @@ pub const machine: uim.Machine = .{
             .name = .NoRepositoriesView,
             .kind = .main,
             .view_model = t.ViewModel,
+            .requires = .{ .holds = .welcomeDone, .otherwise = .to(.WelcomeConfigureGit) },
             .actions = &.{
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
                 .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
                 .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
-                .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
-                .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
             },
         },
         // ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or
@@ -570,7 +617,12 @@ pub const machine: uim.Machine = .{
             .global = true,
             .view_model = t.RepositoryListModel,
             .actions = &.{
-                .{ .name = .@"repository.select", .do = .to(.@"Op.SwitchRepository"), .payload = t.Repository },
+                // The repository opens in this window, in place of the one it shows; one open in
+                // another window comes to the front
+                // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+                .{ .name = .@"repository.select", .do = .to(.@"Select.Route"), .payload = t.Repository },
+                // The repository opens in a window of its own.
+                .{ .name = .@"repository.openInNewWindow", .do = .open(.Repository), .payload = t.Repository },
                 .{ .name = .@"addRepositoryMenu.open", .do = .to(.AddRepositoryMenu) },
                 .{ .name = .@"repositoryList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
@@ -797,11 +849,14 @@ pub const machine: uim.Machine = .{
             },
         },
         // File › New Repository…: name, path, description, README, .gitignore, license.
+        // It, the dialog that adds a repository and the one that clones one close once what they
+        // made opened in a window of its own.
         .{
             .name = .CreateRepositoryDialog,
             .kind = .dialog,
             .form = .CreateRepositoryDialog,
             .view_model = t.FormDialogModel,
+            .requires = .{ .holds = .notMade, .otherwise = .back },
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -813,6 +868,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .AddLocalRepositoryDialog,
             .view_model = t.FormDialogModel,
+            .requires = .{ .holds = .notMade, .otherwise = .back },
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -825,6 +881,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .CloneRepositoryDialog,
             .view_model = t.FormDialogModel,
+            .requires = .{ .holds = .notMade, .otherwise = .back },
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CloneRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -1077,14 +1134,15 @@ pub const machine: uim.Machine = .{
             },
         },
         // Settings: Integrations, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.
+        // The view of the window of the settings, which Save and Cancel close.
         .{
             .name = .AppSettingsDialog,
-            .kind = .dialog,
+            .kind = .main,
             .form = .AppSettingsDialog,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
-                .{ .name = .@"dialog.cancel", .do = .back },
+                .{ .name = .@"dialog.cancel", .do = .close },
                 .{
                     .name = .@"notifications.grantPermission",
                     .do = .to(.@"Op.RequestNotificationPermission"),
@@ -1093,10 +1151,10 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
-        // † Version, release notes, check for updates.
+        // † Version, release notes, check for updates: the view of the window About.
         .{
             .name = .AboutDialog,
-            .kind = .dialog,
+            .kind = .main,
             .view_model = t.AboutModel,
             .actions = &.{
                 .{
@@ -1104,7 +1162,7 @@ pub const machine: uim.Machine = .{
                     .do = .to(.@"Op.CheckForUpdates"),
                     .when = .shellChecksForUpdates,
                 },
-                .{ .name = .@"dialog.cancel", .do = .back },
+                .{ .name = .@"dialog.cancel", .do = .close },
             },
         },
         // Generic error from an operation (the Shown event carries the error).
@@ -1242,10 +1300,17 @@ pub const machine: uim.Machine = .{
     .routes = &.{
         // First run shows onboarding, then the blank slate while no repository is open
         // (docs/adr/index.md#0191).
+        // A start that failed shows why in the window it opened.
         .{ .name = .@"App.Route", .cases = &.{
+            .{ .when = .startFailed, .do = .to(.StartErrorView) },
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
             .{ .when = .noRepositoryOpen, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
+        // A repository picked from the list: one open in another window comes to the front, else it
+        // opens in this one (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        .{ .name = .@"Select.Route", .cases = &.{
+            .{ .when = .repositoryElsewhere, .do = .open(.Repository) },
+        }, .otherwise = .to(.@"Op.SwitchRepository") },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).
@@ -1390,25 +1455,49 @@ pub const machine: uim.Machine = .{
     .settings = t.CoreSettings,
     // An operation lists the effects its steps ask for; the app core orders them (src/app/steps.zig).
     // One that can change the working tree, the index, HEAD or the stash lists `Git.Diff` after its
-    // `Git.Status`: it reads the diff that is shown again once its commands are done.
-    .operations = &.{
-        // Check git's version, then load repositories, settings and the last selected repository.
+    // `Git.Status`: it reads the diff that is shown again once its commands are done. Each takes
+    // the error routes of a window after its own (`withWindowErrors`).
+    .operations = withWindowErrors(&.{
+        // Check git's version, then load the repositories, the settings and the identity, and open
+        // the windows the last quit saved.
         .{
             .name = .@"Op.LoadAppState",
-            .then = .to(.@"App.Route"),
-            // A git too old, and any other failure, end on the view of a start that failed.
+            .then = .openEach(.Repository),
+            // A git too old, and any other failure, end on the view of a start that failed, in the
+            // window of no repository.
             .errors = &.{
-                .{ .name = .@"Git.TooOld", .do = .to(.StartErrorView) },
-                .{ .name = .any, .do = .to(.StartErrorView) },
+                .{ .name = .@"Git.TooOld", .do = .open(.Repository) },
+                .{ .name = .any, .do = .open(.Repository) },
             },
             .keeps = Kept,
             .subject = true,
             .reads = true,
-            // The saved state names the working tree that opened, where it named another
-            // (docs/adr/index.md#0138). git's version
-            // comes before any other effect of git
+            // git's version comes before any other effect of git
             // (docs/adr/index.md#0162).
-            .effects = &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"State.Open" },
+            .effects = &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" },
+        },
+        // Open the repository of a window as it opens: the worktree it had open, else its own
+        // folder; one whose folder is gone leaves the window with none, and opens once it is back.
+        // A repository a call of another window read for it opens with what that call read
+        // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        .{
+            .name = .@"Op.OpenWindow",
+            .then = .to(.@"App.Route"),
+            .errors = &.{.{ .name = .any, .do = .to(.@"App.Route") }},
+            .params = t.RepositoryWindow,
+            .keeps = Kept,
+            .subject = true,
+            .effects = &.{ .@"Git.Status", .@"State.Open" },
+        },
+        // Save the repositories open in windows, then quit: a quit saves them, and nothing else
+        // does (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+        .{
+            .name = .@"Op.SaveWindows",
+            .then = .quit,
+            .errors = &.{.{ .name = .any, .do = .quit }},
+            .request = t.OpenWindows,
+            .keeps = Kept,
+            .effects = &.{.@"State.Windows"},
         },
         // Write git user.name/user.email and mark onboarding complete.
         .{
@@ -1431,7 +1520,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.SaveAppSettings",
             .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Settings" },
-            .then = .back,
+            .then = .close,
             .request = t.AppSettingsRequest,
             .keeps = Kept,
             .subject = true,
@@ -1487,11 +1576,13 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .reads = true,
         },
-        // git init + optional README/.gitignore/LICENSE + initial commit (ADR 0120).
+        // git init + optional README/.gitignore/LICENSE + initial commit (ADR 0120). What it makes,
+        // the one that adds and the one that clones open in a window of their own, with the status
+        // they read (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
         .{
             .name = .@"Op.CreateRepository",
             .effects = &.{ .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status" },
-            .then = .to(.ChangesView),
+            .then = .openEach(.Repository),
             .request = t.CreateRepositoryRequest,
             .keeps = Kept,
             .subject = true,
@@ -1500,7 +1591,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.AddLocalRepository",
             .effects = &.{ .@"Git.TopLevel", .@"State.Open", .@"Git.Status" },
-            .then = .to(.ChangesView),
+            .then = .openEach(.Repository),
             .request = t.Path,
             .keeps = Kept,
             .subject = true,
@@ -1509,7 +1600,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.CloneRepository",
             .effects = &.{ .@"Git.Clone", .@"State.Open", .@"Git.Status" },
-            .then = .to(.ChangesView),
+            .then = .openEach(.Repository),
             .cancellable = true,
             .request = t.CloneRequest,
             .keeps = Kept,
@@ -1549,7 +1640,7 @@ pub const machine: uim.Machine = .{
         },
         // Forget the repository the params name, else the one open, and move its folder to the trash
         // if the box says so: the shell's effect
-        // (docs/adr/index.md#0122).
+        // (docs/adr/index.md#0122). The window of the one open shows none afterwards.
         .{
             .name = .@"Op.RemoveRepository",
             .then = .to(.@"App.Route"),
@@ -1580,11 +1671,13 @@ pub const machine: uim.Machine = .{
         },
         // Select another repository, with the worktree it had open. One whose folder is gone, or
         // holds no repository, asks whether to remove it; the error is not shown, as the dialog says
-        // it (docs/adr/index.md#0223).
+        // it (docs/adr/index.md#0223). The window then takes the repository for its own, and opens
+        // it with the status read
+        // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
         .{
             .name = .@"Op.SwitchRepository",
             .effects = &.{ .@"State.Open", .@"Git.Status" },
-            .then = .to(.ChangesView),
+            .then = .reopen(.Repository),
             .errors = &.{.{ .name = .@"Repository.Missing", .do = .to(.RemoveMissingRepositoryDialog), .quiet = true }},
             .params = t.Repository,
             .request = t.OpenRepository,
@@ -2171,22 +2264,23 @@ pub const machine: uim.Machine = .{
         // which the app core holds
         // (docs/adr/index.md#0222).
         .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
-    },
+    }),
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
     // (docs/adr/index.md#0204).
     .effects = &.{
-        // ---- the app's saved state (src/exec/store.zig) ----
-        .{ .name = .@"State.Read", .result = t.SavedState },
-        .{ .name = .@"State.Welcomed", .ends_call = true },
+        // ---- the app's saved state (src/exec/store.zig), each step of it in its turn ----
+        .{ .name = .@"State.Read", .result = t.SavedState, .turn = .SavedState },
+        .{ .name = .@"State.Welcomed", .ends_call = true, .turn = .SavedState },
         // Saved once the status of what a call opens was read (ADR 0138): nothing follows it.
-        .{ .name = .@"State.Open", .request = t.OpenRepository, .ends_call = true },
-        .{ .name = .@"State.Forget", .request = t.ForgetRepository },
-        .{ .name = .@"State.Rename", .request = t.RepositoryRename },
-        .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
-        .{ .name = .@"State.Settings", .request = t.StateSettings, .ends_call = true },
-        .{ .name = .@"State.PromptOff", .request = t.PromptOff },
+        .{ .name = .@"State.Open", .request = t.OpenRepository, .ends_call = true, .turn = .SavedState },
+        .{ .name = .@"State.Forget", .request = t.ForgetRepository, .turn = .SavedState },
+        .{ .name = .@"State.Rename", .request = t.RepositoryRename, .turn = .SavedState },
+        .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings, .turn = .SavedState },
+        .{ .name = .@"State.Settings", .request = t.StateSettings, .ends_call = true, .turn = .SavedState },
+        .{ .name = .@"State.PromptOff", .request = t.PromptOff, .turn = .SavedState },
+        .{ .name = .@"State.Windows", .request = t.OpenWindows, .ends_call = true, .turn = .SavedState },
         // ---- git itself: the program the settings name, and its version (ADR 0162) ----
         .{ .name = .@"Git.Version", .result = t.GitVersion },
         // ---- git's global config ----
@@ -2262,23 +2356,67 @@ pub const machine: uim.Machine = .{
     .tasks = &.{
         // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.
         // A fetch due while another runs is covered by it.
-        .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
+        .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle, .window = .Repository },
         // Read what a refresh reads once the working tree changed from outside, started by
         // `Folder.Watch` (docs/adr/index.md#0157). Started while
         // a read runs, which may have begun before the change, it reads once more after it
         // (docs/adr/index.md#0198).
-        .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen, .while_running = .once_more },
+        .{
+            .name = .ReadChanges,
+            .op = .@"Op.RefreshStatus",
+            .when = .repositoryOpen,
+            .while_running = .once_more,
+            .window = .Repository,
+        },
     },
     // What comes by itself (docs/adr/index.md#0156):
     // the interval of the fetch, with the condition of its task; the watcher of the working tree
     // open, whose run is the executors' (ADR 0136); and the minute. Each has one run, whose
-    // request the app core's `sources` gives (docs/adr/index.md#0157).
+    // request the app core's `sources` gives (docs/adr/index.md#0157). The fetch and the watcher
+    // are on in each window of a repository; the minute is the app's, while a window has one open.
     .sources = &.{
-        .{ .name = .@"Fetch.Due", .starts = &.{.AutoFetch}, .when = .hasRemoteAndRemoteIdle, .request = uim.Every },
-        .{ .name = .@"Folder.Watch", .starts = &.{.ReadChanges}, .when = .repositoryOpen, .request = t.Folder },
-        .{ .name = .@"Clock.Minute", .posts = &.{.minute}, .when = .repositoryOpen, .request = uim.Every },
+        .{
+            .name = .@"Fetch.Due",
+            .starts = &.{.AutoFetch},
+            .when = .hasRemoteAndRemoteIdle,
+            .request = uim.Every,
+            .window = .Repository,
+        },
+        .{
+            .name = .@"Folder.Watch",
+            .starts = &.{.ReadChanges},
+            .when = .repositoryOpen,
+            .request = t.Folder,
+            .window = .Repository,
+        },
+        .{ .name = .@"Clock.Minute", .posts = &.{.minute}, .when = .anyRepositoryOpen, .request = uim.Every },
     },
 };
+
+/// What an operation of a window does with an error it has no route of its own for: a cancel shows
+/// no error, and the view the call was made from comes back as it was
+/// (docs/adr/index.md#0208); any other shows the error in its dialog.
+const window_errors: []const uim.def.ErrorRoute = &.{
+    .{ .name = .Cancelled, .do = .stay, .quiet = true },
+    .{ .name = .any, .do = .to(.ErrorDialog) },
+};
+
+/// `operations`, each with the error routes of a window after its own, but one that routes every
+/// error itself (`.any`): the start and the quit, which run in no window. The library holds an
+/// operation that runs in no window to the machine's own error routes, whatever routes it has
+/// (TODO.md, "Library friction").
+fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.def.Operation {
+    var out: [operations.len]uim.def.Operation = undefined;
+    for (operations, &out) |op, *routed| {
+        routed.* = op;
+        const own_any = for (op.errors) |e| {
+            if (e.name == .any) break true;
+        } else false;
+        if (!own_any) routed.errors = op.errors ++ window_errors;
+    }
+    const done = out;
+    return &done;
+}
 
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.
@@ -2588,6 +2726,28 @@ pub const conditions = struct {
 
     pub fn welcomePending(welcomeCompleted: bool) bool {
         return !welcomeCompleted;
+    }
+
+    pub fn welcomeDone(welcomeCompleted: bool) bool {
+        return welcomeCompleted;
+    }
+
+    pub fn startFailed(failed: bool) bool {
+        return failed;
+    }
+
+    /// A window has a working tree open.
+    pub fn anyRepositoryOpen(open: bool) bool {
+        return open;
+    }
+
+    /// The repository picked is open in another window.
+    pub fn repositoryElsewhere(elsewhere: bool) bool {
+        return elsewhere;
+    }
+
+    pub fn notMade(made: bool) bool {
+        return !made;
     }
 
     pub fn noRepositoryOpen(open: bool) bool {

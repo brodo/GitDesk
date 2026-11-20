@@ -10,6 +10,7 @@ const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const invariants = @import("../gitdesk_invariants.zig");
 const App = gitdesk_app.App;
+const Window = gitdesk_app.Window;
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const Rt = gitdesk_app.Rt;
@@ -77,7 +78,11 @@ const program_ids = [_][]const u8{
 pub const World = struct {
     /// Holds the repositories; freed with the world.
     arena: std.heap.ArenaAllocator,
-    app: *App,
+    /// The app core, of every window.
+    core: *App,
+    /// The model of the window `check` checks now, or of the window the user acted in last: what a
+    /// user picks from and what changes outside (`model`).
+    app: *Window,
     /// The session's seed: what the fake does at random, it works out from it.
     seed: u64 = 0,
     /// The repositories on disk.
@@ -103,10 +108,10 @@ pub const World = struct {
     git_trouble: ?GitTrouble = null,
     /// The disk is full: what writes fails, and leaves what it did.
     disk_full: bool = false,
-    /// The saved state: the repositories GitDesk knows, the current one, the names it shows
-    /// some under and how it shows a diff.
+    /// The saved state: the repositories GitDesk knows, those open in windows at the last quit,
+    /// the names it shows some under and how it shows a diff.
     known: std.ArrayList([]const u8) = .empty,
-    current: ?[]const u8 = null,
+    windows: std.ArrayList([]const u8) = .empty,
     aliases: std.ArrayList(t.RepositoryAlias) = .empty,
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// The repositories that have another of their worktrees open, as the saved state keeps them.
@@ -271,7 +276,8 @@ pub const World = struct {
         var world: World = .{
             .arena = .init(gpa),
             .opening_arena = .init(gpa),
-            .app = app,
+            .core = app,
+            .app = app.none,
             .now = author.time * std.time.ms_per_s,
         };
         errdefer world.deinit();
@@ -284,14 +290,15 @@ pub const World = struct {
     pub fn begin(world: *World, seed: u64) !void {
         var arena = world.arena;
         var opening_arena = world.opening_arena;
-        const app = world.app;
+        const core = world.core;
         _ = arena.reset(.free_all);
         _ = opening_arena.reset(.free_all);
         // The commits of the state it starts in were made when Ada wrote hers.
         world.* = .{
             .arena = arena,
             .opening_arena = opening_arena,
-            .app = app,
+            .core = core,
+            .app = core.none,
             .seed = seed,
             .now = author.time * std.time.ms_per_s,
         };
@@ -349,7 +356,7 @@ pub const World = struct {
         const other = try world.add("/work/other", plain);
         try world.published(other, "origin", "https://example.com/ada/other.git", "main");
         try world.known.appendSlice(a, &.{ first.path, other.path });
-        world.current = first.path;
+        try world.windows.append(a, first.path);
         // Two linked worktrees, each at the newest commit without a branch.
         for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);
         return first;
@@ -379,15 +386,20 @@ pub const World = struct {
         switch (r.uintLessThan(u8, 8)) {
             0 => {
                 world.known.clearRetainingCapacity();
-                world.current = null;
+                world.windows.clearRetainingCapacity();
             },
-            1 => world.current = null,
-            2 => world.current = world.repos.items[1].path,
+            1 => world.windows.clearRetainingCapacity(),
+            2 => {
+                world.windows.clearRetainingCapacity();
+                try world.windows.append(a, world.repos.items[1].path);
+            },
+            // Both repositories open in windows of their own, the other in front.
+            3, 4 => try world.windows.append(a, world.repos.items[1].path),
             else => {},
         }
         if (one(r, 3)) {
             try world.known.insert(a, r.uintAtMost(usize, world.known.items.len), gone);
-            if (one(r, 2)) world.current = gone;
+            if (one(r, 2)) try world.windows.append(a, gone);
         }
 
         if (one(r, 5)) {
@@ -531,7 +543,8 @@ pub const World = struct {
             2 => {
                 const empty = try world.addEmpty("/r/empty");
                 try world.known.append(a, empty.path);
-                world.current = empty.path;
+                world.windows.clearRetainingCapacity();
+                try world.windows.append(a, empty.path);
             },
             else => {},
         }
@@ -611,7 +624,19 @@ pub const World = struct {
     /// The working tree the app shows, the current repository's or a worktree open in it: what a
     /// user picks from, and what the file watcher watches.
     pub fn shownRepo(world: *World) ?*Repo {
-        return world.find(world.app.workTree() orelse return null);
+        return world.find(world.model().workTree() orelse return null);
+    }
+
+    /// The model of the window the user acted in last, which has a working tree open where one
+    /// has; of no window while none is open.
+    pub fn model(world: *World) *Window {
+        var last: ?*Window = null;
+        for (world.core.windows.values()) |open| {
+            if (open.workTree() == null) continue;
+            if (last == null or open.acted > last.?.acted) last = open;
+        }
+        world.app = last orelse world.core.none;
+        return world.app;
     }
 
     /// Whether a call in flight opens the working tree at `path`, as the calls the simulator handed
@@ -784,22 +809,14 @@ pub const World = struct {
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
-    /// The saved state names the working tree the core shows, with nothing in flight: the current
-    /// repository and the worktree open in it. While the core shows none, it names none, or one
-    /// whose folder is gone, which the next start tries again
+    /// The saved state names the working tree the window checked shows, with nothing in flight:
+    /// its repository, which it knows, and the worktree open in it
     /// (docs/adr/index.md#0138).
     fn checkSaved(world: *World, problems: *uim.sim.Problems) !void {
         const app = world.app;
-        const current = app.current.get() orelse {
-            const named = world.current orelse return;
-            if (world.find(named) != null and !has(world.unreadable.items, named))
-                try problems.add("the saved state names {s} as current, and the core shows none", .{named});
-            return;
-        };
-        if (!gitdesk_app.optionalEql(world.current, current))
-            return problems.add("the saved state names {?s} as current, and the core shows {s}", .{
-                world.current, current,
-            });
+        const current = app.current.get() orelse return;
+        if (!has(world.known.items, current))
+            return problems.add("a window shows {s}, and the saved state doesn't know it", .{current});
         const saved_worktree = for (world.open_worktrees.items) |open| {
             if (eql(open.repository, current)) break open.worktree;
         } else null;
@@ -814,7 +831,7 @@ pub const World = struct {
     /// removed (docs/adr/index.md#0172).
     fn checkSavedName(world: *World, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
         const said = switch (main.view_model) {
-            inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
+            inline .ChangesView, .HistoryView, .StashView => |of_view| of_view.repository,
             else => return,
         };
         const open = world.app.current.get() orelse return;
@@ -830,7 +847,7 @@ pub const World = struct {
     /// conflicted file shows; any other shows where it passes each kind of options, none of whose
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
     /// the case of its letters. A file of the working tree that is selected shows.
-    fn checkFilter(app: *const App, problems: *uim.sim.Problems) !void {
+    fn checkFilter(app: *const Window, problems: *uim.sim.Problems) !void {
         const s = app.st();
         const filter = app.filterText();
         const on = app.filter.options;
@@ -868,12 +885,13 @@ pub const World = struct {
         settled: bool,
         shown: *const Rt.OpenWindow,
         running: []const Rt.Entry,
-        state: *const Rt.State,
+        state: t.WindowState,
         calls: []const Rt.InTurn,
         problems: *uim.sim.Problems,
     ) !void {
+        world.app = world.core.ofId(shown.id);
         const app = world.app;
-        try invariants.check(state.*, shown.top().?.view, problems);
+        try invariants.check(state, shown.top().?.view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {
@@ -920,13 +938,13 @@ pub const World = struct {
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
         // The model's time is set by `minute` and by nothing else: once the core got every message,
         // it is the last one the world gave, or through a host the one it held or one given since.
-        if (settled and !world.holdTime(session, app.now)) {
+        if (settled and !world.holdTime(session, app.shared.now)) {
             const last: ?i64 = if (world.given_times.getLastOrNull()) |time| time else world.held_time;
-            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, last });
+            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.shared.now, last });
         }
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from.
-        for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.now, problems);
+        for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
         try checkRepositoryName(app, &shown.stack[0], problems);
         // The commit form says it amends while amend mode is on, and only then.
         if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending)
@@ -1044,7 +1062,7 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
 /// and for its flags as they are on. A commit blocks the user, so none is toggled while it runs.
 /// `calls` are the calls the runtime holds.
 fn checkCommitOptions(
-    app: *const App,
+    app: *const Window,
     shown: *const Rt.OpenWindow,
     calls: []const Rt.InTurn,
     problems: *uim.sim.Problems,
@@ -1124,7 +1142,7 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
 /// it, and none while none is open, as after the current one was removed and no other opened
 /// (docs/adr/index.md#0164), also
 /// under a dialog, a popover or a menu. `main` is the entry of the main view.
-fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
+fn checkRepositoryName(app: *const Window, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
     const said = switch (main.view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
         else => return,
@@ -1134,9 +1152,9 @@ fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim
         return;
     };
     const named = said orelse return problems.add("{s} is open, and the toolbar names no repository", .{open});
-    // GitDesk's machine names no windows: its views are of its one window.
-    const one: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
-    const list = app.viewModel(problems.arena, .RepositoryListFoldout, one, {}, &.{});
+    // The model reads nothing of the window it is handed.
+    const any: M.WindowRef = .{ .id = app.id, .window = .{ .Repository = .{} } };
+    const list = app.viewModel(problems.arena, .RepositoryListFoldout, any, {}, &.{});
     const item = for (list.repositories orelse &.{}) |item| {
         if (eql(item.path, open)) break item;
     } else return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});

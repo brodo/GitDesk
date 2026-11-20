@@ -58,6 +58,7 @@ pub const routed = [_]M.Effect{
     .@"State.ShowDiffs",
     .@"State.Settings",
     .@"State.PromptOff",
+    .@"State.Windows",
     // git itself, and its global config.
     .@"Git.Version",
     .@"Git.Identity",
@@ -267,6 +268,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"State.ShowDiffs" => s.update(io, store.showDiffs, .{request}),
         .@"State.Settings" => s.update(io, store.saveSettings, .{request}),
         .@"State.PromptOff" => s.update(io, store.promptOff, .{request}),
+        .@"State.Windows" => s.update(io, store.saveWindows, .{request}),
         .@"Git.Version" => repositories.readVersion(work),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),

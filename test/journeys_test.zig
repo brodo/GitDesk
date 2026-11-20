@@ -11,4 +11,5 @@ test {
     _ = @import("journey_outside.zig");
     _ = @import("journey_lasting.zig");
     _ = @import("journey_quit.zig");
+    _ = @import("journey_windows.zig");
 }

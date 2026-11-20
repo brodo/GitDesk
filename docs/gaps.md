@@ -6,6 +6,26 @@ in [limits.md](limits.md).
 
 ## The app core
 
+- **The windows**
+  ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
+  - A clone, a create or an add opens what it made in a window of its own, and the window it was
+    made in stays, the window of no repository among them: a window can't take the params a call
+    found (TODO.md, "Library friction").
+  - A removal of a window's repository leaves the window with none, its params naming the
+    repository still: a new window of none doesn't bring it forward, and one of the repository,
+    once it is added again, does, showing none.
+  - A window whose repository's folder is gone at the start shows none; one per such repository.
+    A start that failed and was tried again leaves the window of none that said why, beside those
+    it opened.
+  - A quit is kept out while the start loads the app's state, which then ends the app at once,
+    and while the windows are saved.
+  - The window a quit saves last, as the one in front, is the one the user last opened a view in,
+    closed one in or edited a form of: the shell tells the core no window is in front.
+  - Every view model of every window is built with each event: in a release build a `shown`
+    event takes 1.6 µs with one window of a repository of 10 changed files and 4.5 µs with three,
+    25 µs and 75 µs with 1 000 files each, 243 µs and 742 µs with 10 000; in Debug 38 µs and
+    110 µs, 375 µs and 1.1 ms, 3.4 ms and 10.6 ms (`zig build bench`). The cost grows with the
+    windows as with the files.
 - **The worded times.** The date of a fetch seven days old or more is in UTC, the only zone a
   file's time has. `FETCH_HEAD` is a linked worktree's own, as git keeps it: a fetch in one
   worktree leaves the others "Never fetched" or older, and a clone is "Never fetched" until

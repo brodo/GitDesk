@@ -15,7 +15,8 @@ const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const Rt = gitdesk_app.Rt;
 const Host = uim.Host(M);
-/// GitDesk's one window, which the start opens: what every message to a window names.
+/// The first window, which the start opens, of the repository a quit saved: what every message to
+/// a window names.
 const main = uim.runtime.main_window;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -38,6 +39,8 @@ const Seen = struct {
     /// The failure the notice of the view shows.
     failure: ?gitdesk_app.Failure,
     revision: u64,
+    /// The window in front, which shows it: what the test sends to next.
+    window: u64,
     /// Nothing is in flight: what is shown is the outcome of what the test sent.
     settled: bool,
     /// A request in flight has reported progress.
@@ -84,9 +87,16 @@ const Recorder = struct {
                 for (shown.running) |running| {
                     if (running.progress != null) r.progress = true;
                 }
-                // GitDesk has one window; while its start runs, it shows no view yet.
-                const window = shown.window(main).?;
+                // The window in front, as a person sees it: what the start opens first, and the one
+                // of a repository added, which opens in a window of its own. While the start
+                // runs, there is none, and while its repository is read, it shows no view yet.
+                var front: ?*const Rt.OpenWindow = null;
+                for (shown.windows) |*w| if (front == null or w.front > front.?.front) {
+                    front = w;
+                };
+                const window = front orelse return;
                 const top = window.top() orelse return;
+                const model = r.app.ofId(window.id);
                 r.seen.append(a, .{
                     .view = top.view,
                     .failed = if (window.@"error") |e| @tagName(e.name) else null,
@@ -95,10 +105,11 @@ const Recorder = struct {
                     .form = uim.typed.clone(a, window.form),
                     .actions = a.dupe(M.Action, window.actions) catch @panic("out of memory"),
                     .withheld = uim.typed.clone(a, window.withheld),
-                    .status = uim.typed.clone(a, r.app.st()),
-                    .current = uim.typed.clone(a, r.app.current.get()),
-                    .failure = uim.typed.clone(a, r.app.notice.get()),
+                    .status = uim.typed.clone(a, model.st()),
+                    .current = uim.typed.clone(a, model.current.get()),
+                    .failure = uim.typed.clone(a, model.notice.get()),
                     .revision = window.revision,
+                    .window = window.id,
                     .settled = shown.running.len == 0,
                     .progress = r.progress,
                 }) catch @panic("out of memory");
@@ -138,6 +149,8 @@ const Core = struct {
     rt: *Rt,
     host: *Host,
     recorder: Recorder,
+    /// The window in front as the last view settled shows it: what the test sends to.
+    window: u64 = main,
 
     fn create(s: *Sandbox) !*Core {
         const gpa = std.testing.allocator;
@@ -173,24 +186,31 @@ const Core = struct {
 
     fn start(c: *Core) !Seen {
         _ = c.host.start();
-        return c.recorder.settle();
+        return c.settle();
+    }
+
+    /// What is shown once nothing is in flight, in the window in front, which the test follows.
+    fn settle(c: *Core) !Seen {
+        const seen = try c.recorder.settle();
+        c.window = seen.window;
+        return seen;
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
     fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !Seen {
-        _ = c.host.send(main, action, payload, null);
-        return c.recorder.settle();
+        _ = c.host.send(c.window, action, payload, null);
+        return c.settle();
     }
 
     fn edit(c: *Core, fields: M.Fields) !Seen {
-        _ = c.host.edit(main, fields, null);
-        return c.recorder.settle();
+        _ = c.host.edit(c.window, fields, null);
+        return c.settle();
     }
 
     /// Reports the status of `repository` as it is now, as a file watcher does.
     fn refresh(c: *Core, repository: []const u8) !Seen {
         _ = c.host.notify(.{ .status = try c.s.status(repository) });
-        return c.recorder.settle();
+        return c.settle();
     }
 
     /// Opens the repository at `path` through its dialog.
@@ -302,11 +322,14 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(1, undone.status.totalCommits);
     }
 
-    // The next start opens the repository at once.
+    // The next start, after no quit saved a window, opens the window of none, whose list opens
+    // the repository.
     try s.restart();
     const c = try Core.create(s);
     defer c.destroy();
-    const again = try c.start();
+    try expectEqual(.NoRepositoriesView, (try c.start()).view);
+    _ = try c.send(.@"repositoryList.open", {});
+    const again = try c.send(.@"repository.select", .{ .repository = repo });
     try expectEqual(.ChangesView, again.view);
     try expectEqualStrings(repo, again.current.?);
     try expectEqual(2, again.view_model.ChangesView.files.?.len);

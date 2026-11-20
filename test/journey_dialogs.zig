@@ -50,7 +50,7 @@ test "a repository is shown under its alias" {
     list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("Demo app", list.repositories.?[0].name);
     try expectEqualStrings(journey.demo, list.repositories.?[0].path);
-    try expectEqual(2, j.app.aliases.get().?.len); // the alias loaded at start is kept
+    try expectEqual(2, j.app.shared.aliases.get().?.len); // the alias loaded at start is kept
     j.send(.@"repository.copyName", {});
     try expectEqualStrings("Demo app", try copied(j));
 
@@ -124,7 +124,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
     try j.expectStack(&.{.HistoryView});
     try expectEqualStrings("demo", (try j.modelOf(.HistoryView)).repository.?);
-    try expectEqual(0, j.app.aliases.get().?.len);
+    try expectEqual(0, j.app.shared.aliases.get().?.len);
     try expect(!try j.can(.@"repository.alias.remove"));
     j.send(.@"repositoryList.toggle", {});
     try expectEqualStrings("demo", (try j.modelOf(.RepositoryListFoldout)).repositories.?[0].name);
@@ -221,7 +221,7 @@ test "the app settings start with git's identity and keep what is saved" {
     try expectEqualStrings("ada@example.com", saved.email);
     try j.finishEmpty(.@"Op.SaveAppSettings");
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Ada Lovelace", j.app.identity.get().?.name);
+    try expectEqualStrings("Ada Lovelace", j.app.shared.identity.get().?.name);
 
     try j.openSettings(.{});
     try expectEqualStrings("Ada Lovelace", (try j.form(.AppSettingsDialog)).fields.name.?);
@@ -629,7 +629,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"app.about.open", {});
-    try j.expectStack(&.{ .ChangesView, .AboutDialog });
+    try j.expectStack(&.{.AboutDialog});
     try expect(try j.can(.@"about.checkForUpdates"));
     try expectEqualStrings("About GitDesk", M.texts.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
@@ -660,7 +660,7 @@ test "checking for updates is offered, and the about dialog has a line about the
         const j = try startCan(if (can) &.{.checkForUpdates} else &.{});
         defer j.destroy();
         j.send(.@"app.about.open", {});
-        try j.expectStack(&.{ .ChangesView, .AboutDialog });
+        try j.expectStack(&.{.AboutDialog});
         try expectEqual(can, try j.can(.@"about.checkForUpdates"));
         try expectEqual(null, try j.withheld(.@"about.checkForUpdates")); // absent, not withheld
         const line = (try j.shown()).top().view_model.AboutDialog.checkForUpdates;
@@ -682,7 +682,7 @@ test "the settings have a section of notifications, and ask for their permission
         const j = try startCan(if (can) &.{.notify} else &.{});
         defer j.destroy();
         try j.openSettings(.{});
-        try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+        try j.expectStack(&.{.AppSettingsDialog});
         try expectEqual(can, try j.can(.@"notifications.grantPermission"));
         try expectEqual(null, try j.withheld(.@"notifications.grantPermission"));
         const sections = (try j.shown()).top().view_model.AppSettingsDialog.sections.?;
@@ -751,7 +751,7 @@ test "what is opened outside is named, with the path it is at" {
     j.send(.@"git.config.edit", {});
     // The case holds no path: the executor knows where git keeps it.
     try expectEqual(t.OpenRequest{ .gitConfig = .{} }, try opened(j));
-    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+    try j.expectStack(&.{.AppSettingsDialog});
 }
 
 /// Expects the error dialog to show `name`, with `cause` the app core worded, and closes it.
@@ -952,10 +952,15 @@ test "the settings list the editors and the terminals the shell finds, and open 
     // The programs are read before the dialog opens
     // (docs/adr/index.md#0207).
     j.send(.@"app.settings.open", {});
-    try expectEqual(.@"Op.ListPrograms", (try j.shown()).blocking().?.op);
-    try expectEqualStrings("Opening the settings\u{2026}", (try j.busy()).?);
+    // They open in a window of their own, which shows no view while they are read
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    try expect(j.ev == .waiting);
+    try expectEqual(2, j.windows().len);
+    const reading = j.last.?.blocking(j.window.?).?;
+    try expectEqual(.@"Op.ListPrograms", reading.op);
+    try expectEqualStrings("Opening the settings\u{2026}", reading.doing);
     try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = installed });
-    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+    try j.expectStack(&.{.AppSettingsDialog});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
     try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
     try expectEqualStrings("Default*, Shell", try itemNames(j, model.terminals.?));
@@ -1009,7 +1014,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
         "Couldn't open git's config file in Code: Code is not there any more. Choose another editor in the settings.",
         shown.cause,
     );
-    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog, .ErrorDialog });
+    try j.expectStack(&.{ .AppSettingsDialog, .ErrorDialog });
     j.send(.@"dialog.submit", {});
     // A program neither found nor named is no choice.
     j.edit(.{ .AppSettingsDialog = .{ .terminal = .{ .program = "org.example.Other" } } });
@@ -1032,7 +1037,7 @@ test "a read of the programs that fails opens the settings all the same, with no
     j.send(.@"dialog.cancel", {});
     j.send(.@"app.settings.open", {});
     try j.fail(.@"Op.ListPrograms", .{ .name = .@"Shell.Refused", .cause = "No list." });
-    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+    try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(null, (try j.shown()).@"error");
     const model = (try j.shown()).top().view_model.AppSettingsDialog;
     // Nothing says the editor the settings name is gone: it is listed with no mark, and chosen.

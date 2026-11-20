@@ -41,10 +41,10 @@ const unreached = [_]Point{
     // (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
     // A switch that stashed the changes fails with nothing waiting, and the restore of the stash
-    // after it conflicts (ADR 0218): a round needs a stash-and-switch whose push stashed, a switch git refuses, and a pop that
-    // stops at a conflict with what the refused switch left. The journey "a switch that fails and
-    // whose restore conflicts shows the conflicts, and keeps the stash" (test/journey_branches.zig)
-    // holds it.
+    // after it conflicts (ADR 0218): a round needs a stash-and-switch whose push stashed, a switch
+    // git refuses, and a pop that stops at a conflict with what the refused switch left. The
+    // journey "a switch that fails and whose restore conflicts shows the conflicts, and keeps the
+    // stash" (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.StashAndCheckout", .@"error" = .@"Git.MergeConflict" } },
     // The comparison's button rebases over changes, and asks to stash them first (ADR 0210): a round
     // needs a comparison with commits to bring, the strategy Rebase picked in its menu, and changes
@@ -74,7 +74,7 @@ test "a change from outside spares the worktree a switch is opening" {
     const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.app);
+    var git: world.World = try .init(std.testing.allocator, j.core);
     defer git.deinit();
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

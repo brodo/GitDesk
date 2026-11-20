@@ -48,7 +48,12 @@ The cycle is the library's. What GitDesk adds:
   git 2.36.0 or newer. Update git, then try again." Trying again asks for the version again. A
   git that can't be started ends the start with `Git.Missing`, and one whose version can't be
   read with `Git.Failed` and its words, on the same view. Nothing after the start asks for the
-  version
+  version. The start runs in no window: once git's version, the saved state and the identity are
+  read, it opens the windows a quit saved (`.openEach`), or the window of no repository where it
+  saved none, and each reads its repository (`Op.OpenWindow`). A start that fails opens the window
+  of no repository, which shows `StartErrorView`, and one tried again from there opens the windows
+  saved beside it
+  ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md))
   ([ADR 0162](adr/index.md#0162),
   [ADR 0165](adr/index.md#0165)).
 - **A status that can't be read after a command** is read once more. If that fails too, the call
@@ -56,24 +61,28 @@ The cycle is the library's. What GitDesk adds:
   it:" and git's words; the model says its status is unread, a notice says so, and
   `ErrorDialog` offers `status.readAgain`, which runs `Op.RefreshStatus`
   ([ADR 0137](adr/index.md#0137)).
-- **The saved state names the working tree the core shows.** An operation that opens one reads
-  its status first, then saves it, and the model takes the status after that; a start saves the
-  working tree that opened where the saved state named another, and a removal of the current
-  repository forgets it once it is known which opens in its place
+- **The saved state names the worktree each repository has open.** An operation that opens one
+  reads its status first, then saves it, and the model takes the status after that; a window
+  that opens saves the working tree that opened where the saved state named another, its own
+  folder where the worktree is gone, and a removal of a window's repository forgets it, and the
+  window shows none
   ([ADR 0138](adr/index.md#0138)).
 - **With no repository open, the blank slate shows.** `App.Route` leads to `NoRepositoriesView`
-  while `app.repositoryOpen` doesn't hold: at a start where none of the repositories kept opens,
-  and after a removal after which none does. The repositories kept stay in the saved state, and
-  the blank slate offers their list, `RepositoryListFoldout`, while there is one
-  (`app.hasRepositories`), where one whose folder is gone asks to be removed or opens once its
+  while the window's `repositoryOpen` doesn't hold: in the window of no repository, in one whose
+  repository's folder is gone at the start, and after a removal of its repository. The
+  repositories kept stay in the saved state, and the blank slate offers their list,
+  `RepositoryListFoldout`, while there is one (`app.hasRepositories`), where one whose folder is
+  gone asks to be removed or opens once its
   folder is back. The list is a global view: over the blank slate it offers the menu bar's
-  actions but those that act on the repository open, whose conditions read
-  `app.repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
-  Quit, installing the command line tool, creating, cloning and adding a repository, the list,
-  the help) are offered whether one is open or not
+  actions but those that act on the repository open, whose conditions read the window's
+  `repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
+  Quit and a new window, which act in no window, installing the command line tool, creating,
+  cloning and adding a repository, the list, the help) are offered whether one is open or not
   ([ADR 0191](adr/index.md#0191)).
-- **A row of the list of repositories has no menu.** The list switches to a repository and adds
-  one; what is done to a repository is done to the one open, from the Repository menu. A
+- **A row of the list of repositories has no menu.** The list opens a repository in the window
+  and adds one; what is done to a repository is done to the one open, from the Repository menu.
+  One open in another window brings that window forward, and `repository.openInNewWindow` opens
+  one in a window of its own. A
   repository picked whose folder is gone, or holds no repository, fails `Op.SwitchRepository`
   with `Repository.Missing`, whose quiet error route goes to `RemoveMissingRepositoryDialog`, so
   the event carries no error beside it: a `ConfirmModel` that names the folder, whose Remove

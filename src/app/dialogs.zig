@@ -11,7 +11,8 @@ const uim = @import("uim");
 const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const lines = @import("lines.zig");
-const App = core.App;
+/// The model of the window a view is shown in (`core.Window`).
+const App = core.Window;
 const M = core.M;
 const t = core.t;
 const must = uim.must;
@@ -218,7 +219,7 @@ pub fn formDialog(
         .AppSettingsDialog => .{
             .title = title,
             .primary = primary,
-            .sections = if (app.can.contains(.notify))
+            .sections = if (app.shared.can.contains(.notify))
                 &.{ .integrations, .git, .notifications, .prompts }
             else
                 &.{ .integrations, .git, .prompts },
@@ -302,7 +303,7 @@ fn programItems(a: Allocator, app: *const App, kind: forms.ProgramKind) []const 
         .terminal => values.terminal,
     };
     // Null where the read of the programs failed: nothing says a program is gone.
-    const read = app.programs.get();
+    const read = app.shared.programs.get();
     const found = forms.listed(read orelse t.Programs{}, kind);
     var items: std.ArrayList(t.ProgramItem) = .empty;
     const default_held = if (held) |choice| choice == .default else false;
@@ -312,7 +313,7 @@ fn programItems(a: Allocator, app: *const App, kind: forms.ProgramKind) []const 
         .name = program.name,
         .chosen = chosen(held, program.id),
     }));
-    if (forms.named(app.settings, kind)) |kept| {
+    if (forms.named(app.shared.settings, kind)) |kept| {
         for (found) |program| if (core.eql(program.id, kept.id)) return items.items;
         must(items.append(a, .{
             .choice = .{ .program = kept.id },

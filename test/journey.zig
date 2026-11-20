@@ -8,13 +8,26 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 pub const App = gitdesk_app.App;
+pub const Window = gitdesk_app.Window;
 pub const M = gitdesk_app.M;
 pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
 const must = uim.must;
 
-/// GitDesk's one window, as a hook of the app core is handed it.
-pub const window_ref: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
+/// A window of a repository, as a hook of a window's model is handed it: the model reads nothing
+/// of it.
+pub const window_ref: M.WindowRef = .{ .id = 1, .window = .{ .Repository = .{} } };
+
+/// The live state as a journey reads it: the app's, and that of the window the journey follows.
+pub const State = struct {
+    app: t.App,
+    settings: t.StateSettings,
+    window: t.WindowState,
+    repo: t.Repo,
+    selection: t.Selection,
+    history: t.History,
+    filter: t.Filter,
+};
 
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
@@ -100,11 +113,18 @@ pub const Asked = struct {
 pub const Journey = struct {
     gpa: Allocator,
     arena: std.heap.ArenaAllocator,
-    app: *App,
+    /// The app core, of every window.
+    core: *App,
+    /// The model of the window the journey follows (`window`), or of no window.
+    app: *Window,
     rt: *Rt,
-    /// What the last message led to, as the event of the one window of GitDesk's machine, which
-    /// names no windows (`Rt.One`).
+    /// The window the journey follows: the one in front, as a person sees it; null with none.
+    window: ?u64 = null,
+    /// What the last message led to, as the event of the window in front reads it, the shape of
+    /// the event of a machine of one window (`Rt.One`).
     ev: Rt.One.Event = .waiting,
+    /// The last event shown, whole: every window.
+    last: ?*const Rt.Shown = null,
     /// The effects asked for since `expectSteps` read them last.
     asked: std.ArrayList(Asked) = .empty,
     /// The step of the last effect each call asked for, by the id of the call: what an executor
@@ -130,19 +150,58 @@ pub const Journey = struct {
     fn beginWith(given: App.Given) !*Journey {
         const gpa = std.testing.allocator;
         const j = try gpa.create(Journey);
-        j.* = .{ .gpa = gpa, .arena = .init(gpa), .app = App.create(gpa, given), .rt = undefined };
-        j.rt = Rt.create(gpa, .of(j.app));
-        j.ev = j.rt.oneEvent(j.rt.start());
+        const core = App.create(gpa, given);
+        j.* = .{ .gpa = gpa, .arena = .init(gpa), .core = core, .app = core.none, .rt = undefined };
+        j.rt = Rt.create(gpa, .of(j.core));
+        j.ev = j.eventOf(j.rt.start());
         j.collect();
         return j;
     }
 
-    /// The window every message to one goes to.
-    const window = Rt.One.window;
+    /// `ev` as the window in front reads it, which the journey follows from now on.
+    pub fn eventOf(j: *Journey, ev: Rt.Event) Rt.One.Event {
+        return switch (ev) {
+            .rejected => |r| .{ .rejected = r },
+            .finished => .finished,
+            .failed => |f| .{ .failed = f },
+            .shown => |s| {
+                j.last = s;
+                var front: ?*const Rt.OpenWindow = null;
+                for (s.windows) |*w| {
+                    if (front == null or w.front > front.?.front) front = w;
+                }
+                const w = front orelse {
+                    j.window = null;
+                    j.app = j.core.none;
+                    return .waiting;
+                };
+                j.window = w.id;
+                j.app = j.core.ofId(w.id);
+                if (w.stack.len == 0) return .waiting;
+                const out = must(j.arena.allocator().create(Rt.One.Shown));
+                out.* = .{
+                    .stack = w.stack,
+                    .@"error" = w.@"error",
+                    .form = w.form,
+                    .actions = w.actions,
+                    .withheld = w.withheld,
+                    .running = s.running,
+                    .revision = w.revision,
+                    .quitting = s.quitting,
+                };
+                return .{ .shown = out };
+            },
+        };
+    }
+
+    /// The windows the last event shown lists, in the order they opened.
+    pub fn windows(j: *const Journey) []const Rt.OpenWindow {
+        return (j.last orelse return &.{}).windows;
+    }
 
     pub fn destroy(j: *Journey) void {
         j.rt.destroy();
-        j.app.destroy();
+        j.core.destroy();
         j.asked.deinit(j.gpa);
         j.handed.deinit(j.gpa);
         j.arena.deinit();
@@ -155,8 +214,9 @@ pub const Journey = struct {
         try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
         const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
         try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+        // The window a quit saved opens, and reads its repository.
         if (!options.blank) {
-            try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
+            try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
         }
     }
 
@@ -170,7 +230,7 @@ pub const Journey = struct {
         return .{
             .welcomeCompleted = options.welcome_completed,
             .repositories = if (options.blank) &.{} else &.{demo},
-            .current = if (options.blank) null else demo,
+            .windows = if (options.blank) &.{} else &.{demo},
             .aliases = options.aliases,
             .diff = .{ .layout = .unified, .hideWhitespace = false },
             .worktrees = options.worktrees,
@@ -192,13 +252,13 @@ pub const Journey = struct {
 
     /// Sends `action` with the payload of its type, `{}` for none.
     pub fn send(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action)) void {
-        j.ev = j.rt.oneEvent(j.rt.send(window, action, payload, null));
+        j.ev = j.eventOf(j.rt.send(j.window, action, payload, null));
         j.collect();
     }
 
     /// Sends `action` for the view stack of `revision`, as a shell that acted on it.
     pub fn sendAt(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action), revision: u64) void {
-        j.ev = j.rt.oneEvent(j.rt.send(window, action, payload, revision));
+        j.ev = j.eventOf(j.rt.send(j.window, action, payload, revision));
         j.collect();
     }
 
@@ -211,11 +271,11 @@ pub const Journey = struct {
         limit: usize,
         revision: ?u64,
     ) ?[]const M.Item {
-        return j.rt.slice(arena, window, list, offset, limit, revision);
+        return j.rt.slice(arena, j.window orelse return null, list, offset, limit, revision);
     }
 
     pub fn edit(j: *Journey, fields: M.Fields) void {
-        j.ev = j.rt.oneEvent(j.rt.edit(window, fields, null));
+        j.ev = j.eventOf(j.rt.edit(j.window.?, fields, null));
         j.collect();
     }
 
@@ -227,7 +287,7 @@ pub const Journey = struct {
     }
 
     pub fn notify(j: *Journey, notification: M.Notification) void {
-        j.ev = j.rt.oneEvent(j.rt.notify(notification));
+        j.ev = j.eventOf(j.rt.notify(notification));
         j.collect();
     }
 
@@ -236,7 +296,7 @@ pub const Journey = struct {
     /// the source is on.
     pub fn startTask(j: *Journey, task: M.Task) !void {
         const on = j.runOf(M.sourceOfTask(task).?) orelse return error.SourceOff;
-        j.ev = j.rt.oneEvent(j.rt.postTask(on.id, task));
+        j.ev = j.eventOf(j.rt.postTask(on.id, task));
         j.collect();
     }
 
@@ -244,7 +304,7 @@ pub const Journey = struct {
     /// `error.SourceOff` while no run of the source is on.
     pub fn post(j: *Journey, notification: M.Notification) !void {
         const on = j.runOf(M.sourceOfKind(std.meta.activeTag(notification)).?) orelse return error.SourceOff;
-        j.ev = j.rt.oneEvent(j.rt.post(on.id, notification));
+        j.ev = j.eventOf(j.rt.post(on.id, notification));
         j.collect();
     }
 
@@ -258,7 +318,7 @@ pub const Journey = struct {
 
     /// An executor reports progress for the last effect the call `id` asked for, under its step.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
-        j.ev = j.rt.oneEvent(j.rt.progress(id, j.stepOf(id), data));
+        j.ev = j.eventOf(j.rt.progress(id, j.stepOf(id), data));
     }
 
     /// The step of the last effect the call `id` asked for; 1 for a call that asked for none.
@@ -268,12 +328,12 @@ pub const Journey = struct {
 
     /// The user asks to cancel the call `id`.
     pub fn cancel(j: *Journey, id: u64) void {
-        j.ev = j.rt.oneEvent(j.rt.cancel(id));
+        j.ev = j.eventOf(j.rt.cancel(id));
     }
 
     /// Shows the top view again.
     pub fn refresh(j: *Journey) void {
-        j.ev = j.rt.oneEvent(j.rt.refresh());
+        j.ev = j.eventOf(j.rt.refresh());
     }
 
     fn collect(j: *Journey) void {
@@ -288,6 +348,12 @@ pub const Journey = struct {
     /// Switches to the repository `path`, whose status is `snapshot`.
     pub fn switchTo(j: *Journey, path: []const u8, snapshot: t.Status) !void {
         j.send(.@"repositoryList.toggle", {});
+        try j.switchToFromList(path, snapshot);
+    }
+
+    /// Picks the repository `path` from the list open, whose status is `snapshot`: it opens in the
+    /// window, in place of the one it shows.
+    pub fn switchToFromList(j: *Journey, path: []const u8, snapshot: t.Status) !void {
         j.send(.@"repository.select", .{ .repository = path });
         try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = snapshot });
         try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
@@ -354,7 +420,7 @@ pub const Journey = struct {
 
     /// Resolves the effect at `at`, a step of the call `id`: one of a step the call has left comes late.
     pub fn resolveAt(j: *Journey, id: u64, at: u32, outcome: Rt.Outcome) void {
-        j.ev = j.rt.oneEvent(j.rt.resolve(id, at, outcome));
+        j.ev = j.eventOf(j.rt.resolve(id, at, outcome));
         j.collect();
     }
 
@@ -491,9 +557,22 @@ pub const Journey = struct {
         return null;
     }
 
-    /// The live state, valid until the next message.
-    pub fn state(j: *Journey) t.State {
-        return j.rt.state().*;
+    /// The live state of the app and of the window the journey follows, valid until the next
+    /// message. A window of none, and no window, has none open.
+    pub fn state(j: *Journey) State {
+        const app = j.rt.state().*;
+        const window: t.WindowState = if (j.window) |id| switch (j.rt.stateOfWindow(id).*) {
+            inline else => |of_kind| of_kind,
+        } else j.app.windowState(&.{});
+        return .{
+            .app = app.app,
+            .settings = app.settings,
+            .window = window,
+            .repo = window.repo,
+            .selection = window.selection,
+            .history = window.history,
+            .filter = window.filter,
+        };
     }
 
     /// The operations of the calls in flight, as the view shown lists them.

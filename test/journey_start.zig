@@ -81,30 +81,24 @@ test "starting reads git's version, the saved state, the identity, and the statu
     try expectEqual(0, j.unresolved());
 }
 
-test "a repository that is gone stays in the list, and the next one that opens is current" {
+test "a window whose repository is gone shows none, and the repository stays in the list" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{ "/r/gone", demo };
-    saved.current = "/r/gone";
+    saved.windows = &.{"/r/gone"};
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    // The executor finds the folder gone (ADR 0165).
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
-    // The saved state names the one that opened, which the next start tries first (ADR 0138).
-    const saved_open = try j.step(.@"Op.LoadAppState", .@"State.Open");
-    try expectEqualStrings(demo, saved_open.repository);
-    try expectEqual(null, saved_open.worktree);
-    try expectEqual(null, j.app.current.get()); // none until it is saved
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Open" = {} });
-    try j.expectView(.ChangesView);
-    try expectEqualStrings(demo, j.app.current.get().?);
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    // The executor finds the folder gone (ADR 0165): the window shows none, and saves nothing.
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.NoRepositoriesView);
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(null, j.app.current.get());
     try expectEqual(2, j.app.repositoryList().len);
-    try expectEqual(null, j.app.identity.get()); // git's config has none
+    try expectEqual(null, j.app.shared.identity.get()); // git's config has none
 }
 
 test "the first call acts on git's global config, and waits without a view" {
@@ -206,32 +200,37 @@ test "a git whose version can't be read fails the start as git that failed, on t
     try expectEqualStrings(unread, (try j.shown()).@"error".?.cause);
 }
 
-test "a status that fails as a repository locked at the start skips it, as one that is gone" {
+test "a status that fails as a repository locked as its window opens leaves it with none, as one gone" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{ "/r/busy", demo };
-    saved.current = "/r/busy";
+    saved.windows = &.{ "/r/busy", demo };
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Locked", .cause = "index.lock" });
-    try j.finishWith(.@"Op.LoadAppState", j.status(.{}));
-    try j.expectView(.ChangesView);
-    try expectEqualStrings(demo, j.app.current.get().?);
+    // Each window reads its own repository; the one of the other window opens.
+    const of_demo = try j.idOf(.@"Op.OpenWindow");
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
+    // The call of the window opened first is the one before.
+    j.resolve(of_demo - 1, .{ .failure = .{ .name = .@"Repository.Locked", .cause = "index.lock" } });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(2, j.windows().len);
+    try expectEqual(null, j.core.ofId(j.windows()[0].id).current.get());
+    try expectEqualStrings(demo, j.core.ofId(j.windows()[1].id).current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
 }
 
-test "git missing at a later step of the start ends it the same way, and skips no repository" {
+test "git missing as a window reads its repository leaves the window with none, and says why" {
     const j = try Journey.begin();
     defer j.destroy();
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
     try expectEqual(0, j.unresolved());
-    try j.expectView(.StartErrorView);
+    try j.expectView(.NoRepositoriesView);
     try expectEqual(.@"Git.Missing", (try j.shown()).@"error".?.name);
 }
 
@@ -338,7 +337,11 @@ test "creating the first repository opens its changes" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
-    try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
+    // It opened in a window of its own; the window of none it was made in shows the blank slate,
+    // its dialog closed.
+    try expectEqual(2, j.windows().len);
+    try expectEqual(.NoRepositoriesView, j.windows()[0].top().?.view);
+    try expectEqual(null, j.core.ofId(j.windows()[0].id).forms.get(.CreateRepositoryDialog));
 }
 
 test "a new repository starts with the .gitignore and the license picked, in its first commit" {
@@ -425,7 +428,6 @@ test "removing the last repository leads to the blank slate" {
     try expectEqualStrings(demo, request.subject.?.repository.?);
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings(demo, forget.repository);
-    try expectEqual(null, forget.current); // none is left
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectSteps(&.{.@"State.Forget"}); // no status: no repository is current
     try j.expectView(.NoRepositoriesView);
@@ -433,9 +435,10 @@ test "removing the last repository leads to the blank slate" {
     try expectEqual(null, j.app.status.get());
 }
 
-test "removing the current repository shows the next one with its status" {
+test "removing the repository of a window leaves it with none, and the other window as it is" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    const first = j.window.?;
     j.send(.@"repository.addLocal.open", {});
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other/src " } });
     j.send(.@"dialog.submit", {});
@@ -447,7 +450,14 @@ test "removing the current repository shows the next one with its status" {
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    // It opens in a window of its own, with the status read, and the dialog of the first closes
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    try expectEqual(2, j.windows().len);
+    try expect(j.window.? != first);
     try expectEqualStrings("/r/other", j.app.current.get().?);
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(1, j.windows()[0].stack.len);
+    try expectEqualStrings(demo, j.core.ofId(first).current.get().?);
 
     j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});
@@ -466,53 +476,19 @@ test "removing the current repository shows the next one with its status" {
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog });
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
-    // The next one is read, and the saved state forgets the one removed with it as current
-    // (docs/adr/index.md#0138).
-    try expectEqualStrings(demo, (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
-    const next = j.status(.{ .branch = "trunk", .branches = &.{"trunk"}, .published = &.{"trunk"} });
-    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = next });
+    // The saved state forgets it, and no status is read: the window shows none.
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/other", forget.repository);
-    try expectEqualStrings(demo, forget.current.?);
     try expectEqualStrings("/r/other", j.app.current.get().?); // until the saved state forgot it
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings(demo, j.app.current.get().?);
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expectEqual(null, j.app.current.get());
     try expectEqual(1, j.app.repositoryList().len);
-    try expectEqualStrings("trunk", (try j.shown()).top().view_model.ChangesView.branch.?);
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
-    try expect(j.state().repo.hasChanges);
+    try expectEqualStrings(demo, j.core.ofId(first).current.get().?);
+    try expectEqual(0, j.unresolved());
 }
 
-test "removing the current repository skips one whose folder is gone" {
-    const j = try Journey.begin();
-    defer j.destroy();
-    var saved = j.saved(.{});
-    saved.repositories = &.{ demo, "/r/gone", "/r/other" };
-    try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
-
-    j.send(.@"repository.remove.open", {});
-    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
-    try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
-    const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
-    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = other });
-    // The saved state names the one that opened as current, not the one that is gone
-    // (docs/adr/index.md#0138).
-    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
-    try expectEqualStrings(demo, forget.repository);
-    try expectEqualStrings("/r/other", forget.current.?);
-    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("/r/other", j.app.current.get().?);
-    try expectEqual(2, j.app.repositoryList().len); // the one that is gone stays in the list
-}
-
-test "a removal after which no repository opens saves none as current" {
+test "a removal of the repository of a window saves its window with none" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
@@ -520,18 +496,15 @@ test "a removal after which no repository opens saves none as current" {
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
 
     j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});
     j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
-    try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     const none = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings(demo, none.repository);
-    try expectEqual(null, none.current);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try j.expectSteps(&.{ .@"Git.Status", .@"State.Forget" });
+    try j.expectSteps(&.{.@"State.Forget"});
     try expectEqual(0, j.unresolved());
     try expectEqual(null, j.app.current.get());
     try expectEqual(1, j.app.repositoryList().len);
@@ -566,19 +539,17 @@ const of_the_app = [_]journey.M.Action{
     .@"repositoryList.toggle",  .@"repositoryList.open",   .@"help.open",
 };
 
-test "a start where none of the saved repositories opens shows the blank slate" {
+test "a start whose saved window doesn't open shows the blank slate" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{ "/r/gone", "/r/lost" };
-    saved.current = "/r/gone";
+    saved.windows = &.{"/r/gone"};
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    try expectEqualStrings("/r/lost", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.NoRepositoriesView});
     // Both stay in the saved state, and in the list the blank slate offers: one whose folder is
@@ -613,11 +584,11 @@ test "the blank slate opens the list, where a repository whose folder is gone as
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{"/r/gone"};
-    saved.current = "/r/gone";
+    saved.windows = &.{"/r/gone"};
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try j.expectStack(&.{.NoRepositoriesView});
 
     j.send(.@"repositoryList.open", {});
@@ -644,7 +615,6 @@ test "the blank slate opens the list, where a repository whose folder is gone as
     try expect(!removing.moveToTrash);
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
-    try expectEqual(null, forget.current);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.NoRepositoriesView});
@@ -660,7 +630,7 @@ test "a repository whose folder is gone is kept by Cancel, and the one open stay
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
     try j.expectStack(&.{.ChangesView});
     j.send(.@"repositoryList.toggle", {});
     try pickGone(j, "/r/gone");
@@ -696,7 +666,6 @@ test "removing a repository whose folder is gone leaves the current one" {
     j.send(.@"dialog.submit", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
-    try expectEqualStrings(demo, forget.current.?);
     try j.finishWith(.@"Op.RemoveRepository", j.status(.{ .ahead = 3 }));
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(.ahead, j.state().repo.remoteStatus);

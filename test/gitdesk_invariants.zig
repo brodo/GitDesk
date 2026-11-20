@@ -6,9 +6,9 @@ const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const g = gitdesk.M;
 
-/// Adds each invariant that doesn't hold for `state` while `view` is on top
-/// to `problems`.
-pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Problems) !void {
+/// Adds each invariant that doesn't hold for `state`, the live state of a window, while `view` is
+/// on top in it to `problems`.
+pub fn check(state: gitdesk.types.WindowState, view: g.View, problems: *uim.sim.Problems) !void {
     const repo = state.repo;
     if (repo.hasIncludedChanges and !repo.hasChanges)
         try problems.add("IncludedChangesAreChanges: only a changed file can be included in a commit", .{});
@@ -33,7 +33,7 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
         .ChangesView, .HistoryView, .StashView => true,
         else => false,
     };
-    if (of_repository and !state.app.repositoryOpen) try problems.add(
+    if (of_repository and !state.repositoryOpen) try problems.add(
         "RepositoryViewsNeedRepository: the repository's main views are only shown while a repository is open",
         .{},
     );

@@ -220,8 +220,8 @@ test "the next start opens the worktree the repository had open, or its own fold
         .worktrees = &.{.{ .repository = journey.demo, .worktree = review }},
     }) });
     try kept.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings(review, (try kept.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try kept.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = reviewStatus(kept) });
+    try expectEqualStrings(review, (try kept.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try kept.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = reviewStatus(kept) });
     try expectEqualStrings(journey.demo, kept.app.current.get().?);
     try expectEqualStrings(review, kept.app.workTree().?);
 
@@ -232,16 +232,16 @@ test "the next start opens the worktree the repository had open, or its own fold
         .worktrees = &.{.{ .repository = journey.demo, .worktree = "/r/gone" }},
     }) });
     try gone.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try gone.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try gone.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
-    try expectEqualStrings(journey.demo, (try gone.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try gone.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = gone.status(.{}) });
+    try expectEqualStrings("/r/gone", (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try gone.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    try expectEqualStrings(journey.demo, (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try gone.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = gone.status(.{}) });
     // The saved state names its own folder from now on, so no start tries the worktree again
     // (docs/adr/index.md#0138).
-    const own = try gone.step(.@"Op.LoadAppState", .@"State.Open");
+    const own = try gone.step(.@"Op.OpenWindow", .@"State.Open");
     try expectEqualStrings(journey.demo, own.repository);
     try expectEqual(null, own.worktree);
-    try gone.answer(.@"Op.LoadAppState", .{ .@"State.Open" = {} });
+    try gone.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try gone.expectView(.ChangesView);
     try expectEqualStrings(journey.demo, gone.app.workTree().?);
     try expectEqual(null, gone.app.openWorktreeOf(journey.demo));

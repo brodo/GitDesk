@@ -63,8 +63,18 @@ const Shell = struct {
             return;
         }
         if (event.*.type != h.GD_EVENT_SHOWN or event.*.shown.*.running_len != 0) return;
-        // GitDesk has one window, which the start opens.
-        const window: *const h.gd_window = event.*.shown.*.windows;
+        // The window in front, as a person sees it: the start's first, then the one of the
+        // repository added, which opens in a window of its own.
+        var front: ?*const h.gd_window = null;
+        const shown = event.*.shown;
+        if (shown.*.windows_len == 0) return;
+        const windows: [*]const h.gd_window = @ptrCast(shown.*.windows);
+        for (0..shown.*.windows_len) |i| {
+            const w = &windows[i];
+            if (front == null or w.front > front.?.front) front = w;
+        }
+        const window = front orelse return;
+        if (window.stack_len == 0) return;
         shell.seen[shell.count] = .{
             .answers = answers.number,
             .window = window.id,
@@ -156,6 +166,7 @@ fn record(s: *Sandbox) !Recorded {
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
     const welcome = seen.revision;
+    const first = seen.window;
     seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
@@ -164,7 +175,7 @@ fn record(s: *Sandbox) !Recorded {
     seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     // Stale: the event that answers it refuses it.
-    try expect(try shell.answering(h.gd_send_dialog_submit(gd, seen.window, welcome)) == h.GD_EVENT_REJECTED);
+    try expect(try shell.answering(h.gd_send_dialog_submit(gd, first, welcome)) == h.GD_EVENT_REJECTED);
     const file: h.gd_Path = .{ .path = "a.txt" };
     seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
@@ -192,7 +203,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
     // The app core of the replay can do what the recording shell could, and offers what it offered.
-    try expect(replay.app.can.contains(.chooseProgram) and !replay.app.can.contains(.notify));
+    try expect(replay.app.shared.can.contains(.chooseProgram) and !replay.app.shared.can.contains(.notify));
 
     // Every message replayed, every check holding, the stale one refused again, and nothing broke.
     try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
@@ -203,14 +214,15 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqual(null, replay.failed);
     try expectEqual(.shown, replay.last.?);
 
-    // The same view at the same revision, with the diff of the file the session selected.
-    const window = uim.runtime.main_window;
+    // The same view at the same revision, with the diff of the file the session selected, in the
+    // window of the repository added, which opened beside the first.
+    const window = uim.runtime.main_window + 1;
     try expectEqual(recorded.revision, replay.rt.revisionOf(window).?);
     try expectEqual(1, replay.rt.depth(window));
     try expectEqual(.ChangesView, replay.rt.top(window).?.view);
     try expectEqual(null, replay.rt.waiting(window));
-    const shown = replay.rt.oneEvent(replay.rt.refresh()).shown;
-    const diff = switch (shown.top().view_model.ChangesView.diff) {
+    const shown = replay.rt.refresh().shown.window(window).?;
+    const diff = switch (shown.top().?.view_model.ChangesView.diff) {
         .lines => |lines| lines,
         else => return error.TestExpectedLines,
     };
@@ -224,7 +236,8 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expect(std.mem.find(u8, out.written(), "\nthe shell could: installCLI chooseProgram\n") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
     try expect(std.mem.find(u8, out.written(), "differs") == null);
-    try expect(std.mem.find(u8, out.written(), "\nviews: ChangesView\n") != null);
+    // The report reads the first window, the one of none, which the repository added left.
+    try expect(std.mem.find(u8, out.written(), "\nviews: NoRepositoriesView\n") != null);
 }
 
 test "a log cut off, of another machine, or whose replay takes another course, says so" {
@@ -362,8 +375,8 @@ test "a change from outside a session recorded replays without its watcher" {
     // Nothing is refused: a start of the read while one runs is taken, and reads once more.
     try expectEqual(null, replay.first_refused);
     // The replay read what the session read: the file written outside is a change.
-    const shown = replay.rt.oneEvent(replay.rt.refresh()).shown;
-    const files = shown.top().view_model.ChangesView.files orelse return error.TestExpectedFiles;
+    const shown = replay.rt.refresh().shown.window(seen.window).?;
+    const files = shown.top().?.view_model.ChangesView.files orelse return error.TestExpectedFiles;
     const listed = for (files) |file| {
         if (std.mem.eql(u8, file.path, "b.txt")) break true;
     } else false;

@@ -807,13 +807,37 @@ pub const AppSettingsFields = struct {
 pub const App = struct {
     welcomeCompleted: bool,
     hasRepositories: bool,
-    /// A working tree is open: the current repository's, or a worktree of it.
+    /// A window has a working tree open: the minute is posted while one has
+    /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     repositoryOpen: bool = false,
+    /// The app's saved state could not be loaded at start: the window the start opens shows why.
+    startFailed: bool = false,
     /// What the shell can do, as the settings the app core was created with say (ADR 0175).
     can: ShellCans = .{},
-    /// The repositories that have an alias, which the conditions of removing one look a repository
-    /// up in.
+};
+
+/// Which window of the kind `Repository` it is: the one of the repository at `repository`, by its
+/// path in the list, or the one with none, the welcome and the blank slate
+/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+pub const RepositoryWindow = struct {
+    repository: ?[]const u8 = null,
+};
+
+/// The live state of a window: its repository's, which the conditions read with `.window(…)`. A
+/// window of the settings or of About has none open.
+pub const WindowState = struct {
+    /// A working tree is open in the window: its repository's, or a worktree of it.
+    repositoryOpen: bool = false,
+    /// The repositories that have an alias, and the window's, which the conditions of removing one
+    /// look a repository up in.
     aliases: KnownAliases = .{},
+    /// A clone, a create or an add of the window opened what it made in a window of its own since
+    /// its dialog opened: the dialog closes.
+    made: bool = false,
+    repo: Repo,
+    selection: Selection,
+    history: History,
+    filter: Filter = .{},
 };
 
 /// The repositories shown under an alias, by their path, and the one open, as the conditions of
@@ -1065,12 +1089,9 @@ pub const Filter = struct {
     hidesIncluded: bool = false,
 };
 
+/// The live state of the app, which the conditions read with `.state(…)`: what is no window's.
 pub const State = struct {
     app: App,
-    repo: Repo,
-    selection: Selection,
-    history: History,
-    filter: Filter = .{},
     settings: StateSettings,
 };
 
@@ -2243,8 +2264,10 @@ pub const SavedState = struct {
     welcomeCompleted: bool,
     /// The working trees GitDesk knows, in the order they were added.
     repositories: []const []const u8,
-    /// The repository that was current when the app was left.
-    current: ?[]const u8 = null,
+    /// The repositories open in windows at the last quit, the one in front last: the windows the
+    /// start opens again
+    /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    windows: []const []const u8 = &.{},
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
     diff: DiffSettings,
@@ -2301,11 +2324,12 @@ pub const ConfigValue = struct {
 /// GitDesk forgets a repository.
 pub const ForgetRepository = struct {
     repository: []const u8,
-    /// The repository that is current afterwards; null if none is.
-    current: ?[]const u8 = null,
-    /// The worktree open in `current`; null for its own folder
-    /// (docs/adr/index.md#0138).
-    worktree: ?[]const u8 = null,
+};
+
+/// What a quit saves: the repositories open in windows, the one in front last
+/// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+pub const OpenWindows = struct {
+    windows: []const []const u8,
 };
 
 pub const RepositoryAlias = struct {
@@ -2627,8 +2651,6 @@ pub const RemoveRepositoryRequest = struct {
     /// The path of the repository GitDesk forgets.
     repository: []const u8,
     moveToTrash: bool,
-    /// The repository that is current afterwards, whose status is read; null if none is.
-    current: ?[]const u8 = null,
 };
 
 pub const AddWorktreeRequest = struct {

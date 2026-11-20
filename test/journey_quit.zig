@@ -1,10 +1,11 @@
 //! Journeys of quitting (docs/adr/index.md#0200):
-//! `app.quit` is taken on every view, a dialog and a call that blocks among them; with nothing in
-//! flight the session ends at once, and with a call in flight the core waits for it: no action is
-//! offered, the event says what it waits for in the words of each call, and the session ends once
-//! each call has heard its report: it reads nothing after it, and records what it did, a clone
-//! whose git ended, a repository removed or one switched to whose status was read, in the saved
-//! state before it ends; a switch stopped before its status records nothing
+//! `app.quit` is taken on every view, a dialog and a call that blocks among them, and with no
+//! window; it saves the windows open, then with nothing in flight the session ends at once, and
+//! with a call in flight the core waits for it: no action is offered, the event says what it
+//! waits for in the words of each call, and the session ends once each call has heard its
+//! report: it reads nothing after it, and records what it did, a clone whose git ended, a
+//! repository removed or one switched to whose status was read, in the saved state before it
+//! ends; a switch stopped before its status records nothing
 //! (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
 
 const std = @import("std");
@@ -14,6 +15,16 @@ const M = journey.M;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+
+/// The user quits: the repositories open in windows, `open`, are saved first, and then the core
+/// quits (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+fn quit(j: *Journey, open: []const []const u8) !void {
+    j.send(.@"app.quit", {});
+    const saved = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(open.len, saved.windows.len);
+    for (open, saved.windows) |want, got| try expectEqualStrings(want, got);
+    try j.answer(.@"Op.SaveWindows", .{ .@"State.Windows" = {} });
+}
 
 /// The core waits for the calls of `ops`, in that order, each with `words`, and offers nothing.
 fn expectQuitting(j: *Journey, ops: []const M.Operation, words: []const []const u8) !void {
@@ -33,9 +44,34 @@ test "every view takes the quit, a dialog among them, and a quit with nothing in
     j.send(.@"repository.clone.open", {});
     try j.expectView(.CloneRepositoryDialog);
     try expect(try j.can(.@"app.quit"));
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expect(j.ev == .finished);
     try expectEqual(0, j.unresolved());
+}
+
+test "a quit saves the windows open, the one acted in last last, and none once every window closed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try expectEqual(2, j.windows().len);
+    // The first window is acted in last: it is saved last, as the one in front.
+    j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
+    try quit(j, &.{ "/r/other", journey.demo });
+    try expect(j.ev == .finished);
+
+    const none = try Journey.start(.{});
+    defer none.destroy();
+    none.send(.@"window.close", {});
+    try expectEqual(0, none.windows().len);
+    // The app stays with no window, and its actions are offered.
+    try expect(none.rt.isAvailable(null, .@"window.new"));
+    try expect(none.rt.isAvailable(null, .@"app.quit"));
+    none.send(.@"app.quit", {});
+    const saved = try none.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(0, saved.windows.len);
 }
 
 test "a quit during a clone waits for it, from its dialog, and the clone is not opened after it" {
@@ -46,7 +82,7 @@ test "a quit during a clone waits for it, from its dialog, and the clone is not 
     j.send(.@"dialog.submit", {});
     const id = try j.idOf(.@"Op.CloneRepository");
     try expect(try j.can(.@"app.quit"));
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expectQuitting(j, &.{.@"Op.CloneRepository"}, &.{"Cloning\u{2026}"});
     try j.expectStack(&.{ .ChangesView, .CloneRepositoryDialog });
     // Nothing but its report gets through: a second quit, an edit, a cancel.
@@ -59,7 +95,7 @@ test "a quit during a clone waits for it, from its dialog, and the clone is not 
     // The executor kills the clone, which ends cancelled; no status is read after it.
     try j.fail(.@"Op.CloneRepository", .{ .name = .Cancelled, .cause = "Op.CloneRepository was cancelled" });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{.@"Git.Clone"});
+    try j.expectSteps(&.{ .@"Git.Clone", .@"State.Windows" });
     try expectEqualStrings(journey.demo, j.app.current.get().?);
 }
 
@@ -154,11 +190,11 @@ test "a quit during a commit waits for git, and reads no status after it" {
     _ = try j.step(.@"Op.Commit", .@"Git.Commit");
     // The commit blocks the window, and the quit still gets through.
     try expectEqualStrings("Committing\u{2026}", (try j.busy()).?);
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expectQuitting(j, &.{.@"Op.Commit"}, &.{"Committing\u{2026}"});
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit" });
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"State.Windows" });
 }
 
 test "a quit during a pull waits for it and for a read beside it, each with its words" {
@@ -168,12 +204,12 @@ test "a quit during a pull waits for it and for a read beside it, each with its 
     j.send(.@"remote.pull", {});
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     _ = try j.step(.@"Op.LoadDiff", .@"Git.Diff");
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expectQuitting(j, &.{ .@"Op.Pull", .@"Op.LoadDiff" }, &.{ "Pulling\u{2026}", "Loading the diff\u{2026}" });
     // The read is killed; the pull, in its merge, runs to its end and reports it.
     try j.fail(.@"Op.LoadDiff", .{ .name = .Cancelled, .cause = "killed" });
     try expectQuitting(j, &.{.@"Op.Pull"}, &.{"Pulling\u{2026}"});
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Diff" });
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Diff", .@"State.Windows" });
 }

@@ -20,7 +20,7 @@
 //! compile time, with the types of that one. The calls in flight are the
 //! runtime's: `state` and `viewModel` are handed them. The hooks that only
 //! read (`state`, `subject`, `viewModel`, `slice`, `doing`, `validate`) take
-//! `*const App`, and so do the functions they call.
+//! `*const Window`, and so do the functions they call.
 //!
 //! No IO happens here. Git facts arrive as data: a `Status` snapshot from the
 //! `Git.Status` that ends most operations (types.zig). A repository is
@@ -207,7 +207,9 @@ pub const FetchedRemote = struct {
     }
 };
 
-pub const App = struct {
+/// What the app core holds that is no window's: what every window reads of the app, and what the
+/// saved state keeps of it. One for the app core, which each window's model points to.
+pub const Shared = struct {
     gpa: Allocator,
     /// What the shell can do, as the settings the app core was created with say. It doesn't change
     /// while the app core lives
@@ -215,15 +217,11 @@ pub const App = struct {
     can: std.EnumSet(t.ShellCan),
 
     welcome_completed: bool = false,
+    /// The app's saved state couldn't be loaded at start: the window of no repository says why.
+    start_failed: bool = false,
     /// The paths of the repositories GitDesk knows.
     repositories: Held([]const []const u8) = .{},
     aliases: Held([]const t.RepositoryAlias) = .{},
-    /// The path of the current repository, as the list holds it.
-    current: Held([]const u8) = .{},
-    /// The working tree open in the current repository, where it is another of its worktrees than
-    /// its own folder: what the calls act on (`workTree`)
-    /// (docs/adr/index.md#0115).
-    worktree: Held([]const u8) = .{},
     /// The repositories of the list that have another of their worktrees open, as the saved state
     /// keeps them: a switch to one opens it there.
     open_worktrees: Held([]const t.RepositoryWorktree) = .{},
@@ -233,16 +231,89 @@ pub const App = struct {
     settings: t.StateSettings = .{},
     /// What the texts of `settings` point into: the settings as `keepSettings` was last handed them.
     settings_held: Held(t.StateSettings) = .{},
+    /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
+    /// settings opened
+    /// (docs/adr/index.md#0207).
+    programs: Held(t.Programs) = .{},
+    /// How diffs are shown, as the saved state keeps it.
+    layout: t.Layout = .unified,
+    hide_whitespace: bool = false,
+    /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
+    /// the times of the view models are worded against; null before the first, when a time is
+    /// worded by its date (docs/adr/index.md#0158).
+    now: ?i64 = null,
+    /// The repositories the next `.openEach` opens windows of: those a quit saved, at the start,
+    /// and then the one a clone, a create or an add made.
+    opens: Held([]const []const u8) = .{},
+    /// The working tree a call read for a window to open, with its status, which the next window
+    /// that opens takes: a switch reopens its window with it, and a clone, a create or an add
+    /// open one of their own.
+    handoff: Held(Handoff) = .{},
+
+    /// The app's settings are `settings` from now on, a copy of them.
+    pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
+        shared.settings_held.set(shared.gpa, settings);
+        shared.settings = shared.settings_held.get().?;
+    }
+
+    /// The confirmation of `prompt` is shown, or not, from now on.
+    pub fn setPrompt(shared: *Shared, prompt: t.Prompt, on: bool) void {
+        switch (prompt) {
+            inline else => |p| @field(shared.settings.prompts, @tagName(p)) = on,
+        }
+    }
+
+    fn deinit(shared: *Shared) void {
+        shared.repositories.clear();
+        shared.aliases.clear();
+        shared.open_worktrees.clear();
+        shared.identity.clear();
+        shared.programs.clear();
+        shared.settings_held.clear();
+        shared.opens.clear();
+        shared.handoff.clear();
+    }
+};
+
+/// A working tree a call read for a window that opens, and its status.
+pub const Handoff = struct {
+    open: t.OpenRepository,
+    status: t.Status,
+};
+
+/// The model of a window: its repository, what it shows of it, and its forms
+/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+/// The app core keeps one per open window, by its id, and one for what runs in
+/// no window, the start and the quit.
+pub const Window = struct {
+    gpa: Allocator,
+    /// What every window shares.
+    shared: *Shared,
+    /// The id of the window; 0 for no window.
+    id: u64 = 0,
+    /// The repository the window was opened for, its params; null for the window of none.
+    opened_for: Held([]const u8) = .{},
+    /// The working tree a call read for this window as it opened, which `Op.OpenWindow` takes.
+    handed: Held(Handoff) = .{},
+    /// A clone, a create or an add made in the window opened what it made in a window of its own:
+    /// its dialog closes.
+    made: bool = false,
+    /// When the user last acted in the window, as the app core counts what it hears: the one acted
+    /// in last is the one a quit saves last, the one in front.
+    acted: u64 = 0,
+
+    /// The path of the current repository, as the list holds it.
+    current: Held([]const u8) = .{},
+    /// The working tree open in the current repository, where it is another of its worktrees than
+    /// its own folder: what the calls act on (`workTree`)
+    /// (docs/adr/index.md#0115).
+    worktree: Held([]const u8) = .{},
     /// The box "Do not show this message again" of the confirmation shown is ticked. A
     /// confirmation opens with it clear.
     dont_show_again: bool = false,
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
-    /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
-    /// settings opened
-    /// (docs/adr/index.md#0207).
-    programs: Held(t.Programs) = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -277,12 +348,6 @@ pub const App = struct {
     /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
     /// act on (ADR 0215).
     menu_remote_branch: Held(t.RemoteBranch) = .{},
-    layout: t.Layout = .unified,
-    hide_whitespace: bool = false,
-    /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
-    /// the times of the view models are worded against; null before the first, when a time is
-    /// worded by its date (docs/adr/index.md#0158).
-    now: ?i64 = null,
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(Failure) = .{},
@@ -297,42 +362,32 @@ pub const App = struct {
     /// until it is touched
     /// (docs/adr/index.md#0101).
     touched: std.EnumArray(M.Form, Touched) = .initFill(.empty),
+    /// The model was made alone, for a test, with a `Shared` of its own it frees.
+    owns_shared: bool = false,
 
-    /// What the app core is created with: what it uses of the settings a shell creates the core
-    /// with. The core's project hands it to `create`, made from those settings by `of`, and so does
-    /// a replay from the settings of a log's first line
-    /// (docs/adr/index.md#0160).
-    pub const Given = struct {
-        /// What the shell can do (ADR 0175).
-        can: std.EnumSet(t.ShellCan),
-
-        /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
-        pub fn of(settings: t.CoreSettings) Given {
-            return .{ .can = .initMany(settings.can) };
-        }
-
-        /// A shell that can do every case: the one the simulation explores, so it reaches every
-        /// action, and the one of the tests that don't look at what a shell can do.
-        pub const every: Given = .{ .can = .full };
-    };
-
-    pub fn create(gpa: Allocator, given: Given) *App {
-        const app = must(gpa.create(App));
-        app.* = .{ .gpa = gpa, .can = given.can, .forms = .init(gpa) };
+    /// The model of the window `id`, 0 for no window, which reads `shared`.
+    pub fn create(gpa: Allocator, shared: *Shared, id: u64) *Window {
+        const app = must(gpa.create(Window));
+        app.* = .{ .gpa = gpa, .shared = shared, .id = id, .forms = .init(gpa) };
         app.forms.open(.CommitMessageForm);
         return app;
     }
 
-    pub fn destroy(app: *App) void {
-        app.repositories.clear();
-        app.aliases.clear();
+    /// A model of a window alone, with what every window shares of its own: for a test.
+    pub fn alone(gpa: Allocator) *Window {
+        const shared = must(gpa.create(Shared));
+        shared.* = .{ .gpa = gpa, .can = .full };
+        const app = create(gpa, shared, 1);
+        app.owns_shared = true;
+        return app;
+    }
+
+    pub fn destroy(app: *Window) void {
+        app.opened_for.clear();
+        app.handed.clear();
         app.current.clear();
         app.worktree.clear();
-        app.open_worktrees.clear();
-        app.identity.clear();
         app.repository_settings.clear();
-        app.programs.clear();
-        app.settings_held.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -360,32 +415,36 @@ pub const App = struct {
         app.fetch_failed.clear();
         app.forms.deinit();
         const gpa = app.gpa;
+        if (app.owns_shared) {
+            app.shared.deinit();
+            gpa.destroy(app.shared);
+        }
         gpa.destroy(app);
     }
 
     // ---- reading the model ----
 
     /// The status of the current repository, or an empty one.
-    pub fn st(app: *const App) t.Status {
+    pub fn st(app: *const Window) t.Status {
         return app.status.get() orelse empty_status;
     }
 
-    pub fn repositoryList(app: *const App) []const []const u8 {
-        return app.repositories.get() orelse &.{};
+    pub fn repositoryList(app: *const Window) []const []const u8 {
+        return app.shared.repositories.get() orelse &.{};
     }
 
-    pub fn loadedCommits(app: *const App) []const t.CommitInfo {
+    pub fn loadedCommits(app: *const Window) []const t.CommitInfo {
         return app.history.commits.get() orelse &.{};
     }
 
     /// The commits the history lists: those of the tab shown while a comparison is, else those
     /// loaded (docs/adr/index.md#0116).
-    pub fn listedCommits(app: *const App) []const t.CommitInfo {
+    pub fn listedCommits(app: *const Window) []const t.CommitInfo {
         return app.listedList().get() orelse &.{};
     }
 
     /// The list of `listedCommits`, which finds them by their sha.
-    pub fn listedList(app: *const App) *const CommitList {
+    pub fn listedList(app: *const Window) *const CommitList {
         const h = &app.history;
         if (app.showsOther()) return &h.branch_commits;
         if (!h.comparing) return &h.commits;
@@ -397,12 +456,12 @@ pub const App = struct {
 
     /// The history lists the commits loaded of HEAD, or of a branch not checked out: the list the
     /// next page continues; while a comparison is shown, no page is to load.
-    pub fn pagedList(app: *const App) *const CommitList {
+    pub fn pagedList(app: *const Window) *const CommitList {
         return if (app.showsOther()) &app.history.branch_commits else &app.history.commits;
     }
 
     /// How many commits the history of `pagedList` has.
-    pub fn pagedTotal(app: *const App) u32 {
+    pub fn pagedTotal(app: *const Window) u32 {
         return if (app.showsOther()) app.history.branch_total else app.history.total;
     }
 
@@ -410,7 +469,7 @@ pub const App = struct {
     /// null if none has it: the history's first, then the branch's, then each side's. A view names
     /// a commit by its sha
     /// (docs/adr/index.md#0166).
-    pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
+    pub fn commitOf(app: *const Window, sha: []const u8) ?t.CommitInfo {
         const h = &app.history;
         return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
     }
@@ -419,25 +478,25 @@ pub const App = struct {
     // docs/adr/index.md#0215
 
     /// The branch whose history is shown, local or a remote's; null for History.
-    pub fn shownBranch(app: *const App) ?BranchOf {
+    pub fn shownBranch(app: *const Window) ?BranchOf {
         return .{ .branch = app.history.branch.get() orelse return null, .remote = app.history.remote.get() };
     }
 
     /// The local branch whose history is shown; null for History and for a remote's branch.
-    pub fn shownLocal(app: *const App) ?[]const u8 {
+    pub fn shownLocal(app: *const Window) ?[]const u8 {
         const shown = app.shownBranch() orelse return null;
         return if (shown.remote == null) shown.branch else null;
     }
 
     /// The history shows a branch that is not checked out, which a remote's branch never is.
-    pub fn showsOther(app: *const App) bool {
+    pub fn showsOther(app: *const Window) bool {
         const shown = app.shownBranch() orelse return false;
         return shown.remote != null or !eql(shown.branch, app.st().branch);
     }
 
     /// The branch the history shows is `shown`, whose history is asked for: none of its commits
     /// is loaded yet. A comparison shown ends, and so does a move of commits by the keyboard.
-    pub fn showBranch(app: *App, shown: BranchOf) void {
+    pub fn showBranch(app: *Window, shown: BranchOf) void {
         app.history.branch.set(app.gpa, shown.branch);
         app.history.remote.setMaybe(app.gpa, shown.remote);
         app.history.branch_commits.clear();
@@ -447,7 +506,7 @@ pub const App = struct {
     }
 
     /// The history shows no branch the sidebar selected: History is selected.
-    pub fn showHistory(app: *App) void {
+    pub fn showHistory(app: *Window) void {
         app.history.branch.clear();
         app.history.remote.clear();
         app.history.branch_commits.clear();
@@ -456,7 +515,7 @@ pub const App = struct {
 
     /// The branch selected: the one of the open BranchContextMenu or RemoteBranchContextMenu, else
     /// the one the history shows.
-    pub fn selectedBranch(app: *const App) ?BranchOf {
+    pub fn selectedBranch(app: *const Window) ?BranchOf {
         if (app.menu_branch.get()) |branch| return .{ .branch = branch };
         if (app.menu_remote_branch.get()) |of| return .{ .branch = of.branch, .remote = of.remote };
         return app.shownBranch();
@@ -465,7 +524,7 @@ pub const App = struct {
     /// What a checkout goes to: the branch `picked` in the UI, local or a remote's, the one
     /// Op.CreateBranch just created, which continues with the checkout, or the one the history
     /// shows, which Branch › Check Out names; else the current one. It points into the model.
-    pub fn checkoutOf(app: *const App, picked: t.CheckoutParams) t.SwitchRequest {
+    pub fn checkoutOf(app: *const Window, picked: t.CheckoutParams) t.SwitchRequest {
         if (picked.branch) |branch| return app.switchTo(.{ .branch = branch, .remote = picked.remote });
         if (app.created_branch.get()) |created| return .{ .branch = created };
         if (app.shownBranch()) |shown| return app.switchTo(shown);
@@ -474,14 +533,14 @@ pub const App = struct {
 
     /// The switch that checks out `target`: a local branch itself; of a remote's, the local branch
     /// the status says tracks it, or one of its name made from it and tracking it (ADR 0215).
-    fn switchTo(app: *const App, target: BranchOf) t.SwitchRequest {
+    fn switchTo(app: *const Window, target: BranchOf) t.SwitchRequest {
         const remote = target.remote orelse return .{ .branch = target.branch };
         if (app.remoteBranchOf(remote, target.branch)) |known| if (known.trackedBy) |local| return .{ .branch = local };
         return .{ .branch = target.branch, .track = .{ .remote = remote, .branch = target.branch } };
     }
 
     /// The branch `branch` of the remote `remote`, as the status lists it; null where it doesn't.
-    pub fn remoteBranchOf(app: *const App, remote: []const u8, branch: []const u8) ?t.RemoteBranchInfo {
+    pub fn remoteBranchOf(app: *const Window, remote: []const u8, branch: []const u8) ?t.RemoteBranchInfo {
         for (app.st().remoteBranches) |known| {
             if (eql(known.remote, remote) and eql(known.branch, branch)) return known;
         }
@@ -489,12 +548,12 @@ pub const App = struct {
     }
 
     /// The full ref of the branch the history shows, which its pages are read by.
-    pub fn shownRef(app: *const App, a: Allocator) ?[]const u8 {
+    pub fn shownRef(app: *const Window, a: Allocator) ?[]const u8 {
         return (app.shownBranch() orelse return null).ref(a);
     }
 
     /// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
-    pub fn commitIsHead(app: *const App, sha: []const u8) bool {
+    pub fn commitIsHead(app: *const Window, sha: []const u8) bool {
         const commits = app.st().commits;
         if (commits.len == 0 or !eql(commits[0].sha, sha)) return false;
         return app.commitOf(sha) != null;
@@ -502,19 +561,21 @@ pub const App = struct {
 
     /// The working tree the calls act on: the worktree open in the current repository, or its own
     /// folder (docs/adr/index.md#0115).
-    pub fn workTree(app: *const App) ?[]const u8 {
+    pub fn workTree(app: *const Window) ?[]const u8 {
         return app.worktree.get() orelse app.current.get();
     }
 
     /// The worktree the repository `repository` has open in place of its own folder, if any.
-    pub fn openWorktreeOf(app: *const App, repository: []const u8) ?[]const u8 {
-        for (app.open_worktrees.get() orelse &.{}) |open| if (eql(open.repository, repository)) return open.worktree;
+    pub fn openWorktreeOf(app: *const Window, repository: []const u8) ?[]const u8 {
+        for (app.shared.open_worktrees.get() orelse &.{}) |open| {
+            if (eql(open.repository, repository)) return open.worktree;
+        }
         return null;
     }
 
     /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
     /// one that is open. git removes neither the main worktree nor the one it runs in.
-    pub fn worktreeRemovable(app: *const App, path: []const u8) bool {
+    pub fn worktreeRemovable(app: *const Window, path: []const u8) bool {
         if (app.workTree()) |open| if (eql(open, path)) return false;
         for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;
         return false;
@@ -522,27 +583,27 @@ pub const App = struct {
 
     /// Whether the commits loaded and those of each side of the comparison are found where they are,
     /// and each list counts its commits before the first merge as they are.
-    pub fn commitListsAgree(app: *const App) bool {
+    pub fn commitListsAgree(app: *const Window) bool {
         const h = &app.history;
         return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
     }
 
     /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
     /// loaded.
-    pub fn commitIndex(app: *const App, sha: []const u8) ?usize {
+    pub fn commitIndex(app: *const Window, sha: []const u8) ?usize {
         return app.history.commits.placeOf(sha);
     }
 
     /// How many of the loaded commits, from HEAD, a reorder or a squash can write again: those
     /// newer than the newest merge
     /// (docs/adr/index.md#0108).
-    pub fn rewritableCount(app: *const App) usize {
+    pub fn rewritableCount(app: *const Window) usize {
         return app.history.commits.before_merge;
     }
 
     /// Whether a reorder or a squash can write the commit `sha` again: it is loaded, among the
     /// first `rewritableCount`.
-    pub fn rewritable(app: *const App, sha: []const u8) bool {
+    pub fn rewritable(app: *const Window, sha: []const u8) bool {
         return (app.commitIndex(sha) orelse return false) < app.rewritableCount();
     }
 
@@ -550,14 +611,14 @@ pub const App = struct {
     // docs/adr/index.md#0184
 
     /// The commits moved by the keyboard, newest first; null while no move goes on.
-    pub fn moved(app: *const App) ?[]const []const u8 {
+    pub fn moved(app: *const Window) ?[]const []const u8 {
         return app.history.moving.get();
     }
 
     /// The commits `commit.reorder` moves from the menu of the commit `sha`, newest first: the
     /// commits selected, where it is one of them and each can be written again, as a drag takes
     /// them; else that commit.
-    pub fn reorderedWith(app: *const App, a: Allocator, sha: []const u8) []const []const u8 {
+    pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const []const u8 {
         const picked = app.selection.commits.get() orelse &.{};
         const all_rewritable = for (picked) |one| {
             if (!app.rewritable(one)) break false;
@@ -572,7 +633,7 @@ pub const App = struct {
 
     /// Starts moving the commits `commit.reorder` moves from the menu of the commit `sha`: the
     /// place is where they are, just over the newest of them.
-    pub fn beginMove(app: *App, sha: []const u8) void {
+    pub fn beginMove(app: *Window, sha: []const u8) void {
         if (!app.rewritable(sha)) return;
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
@@ -582,31 +643,31 @@ pub const App = struct {
     }
 
     /// No commits are moved by the keyboard.
-    pub fn endMove(app: *App) void {
+    pub fn endMove(app: *Window) void {
         app.history.moving.clear();
         app.history.place = 0;
     }
 
     /// The place can go one row towards the newest commit.
-    pub fn placeUp(app: *const App) bool {
+    pub fn placeUp(app: *const Window) bool {
         return app.moved() != null and app.history.place > 0;
     }
 
     /// The place can go one row towards the oldest commit: it stays among the rows of the commits
     /// that can be written again.
-    pub fn placeDown(app: *const App) bool {
+    pub fn placeDown(app: *const Window) bool {
         return app.moved() != null and app.history.place + 1 < app.rewritableCount();
     }
 
     /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
-    pub fn movePlace(app: *App, up: bool) void {
+    pub fn movePlace(app: *Window, up: bool) void {
         if (up and app.placeUp()) app.history.place -= 1;
         if (!up and app.placeDown()) app.history.place += 1;
     }
 
     /// The commit the place is just after, as a drop into the list names it: null at the newest
     /// end, and while no move goes on.
-    pub fn placeAfter(app: *const App) ?[]const u8 {
+    pub fn placeAfter(app: *const Window) ?[]const u8 {
         if (app.moved() == null or app.history.place == 0) return null;
         const loaded = app.loadedCommits();
         return if (app.history.place < loaded.len) loaded[app.history.place].sha else null;
@@ -614,7 +675,7 @@ pub const App = struct {
 
     /// The place is just after one of the commits moved, or at the newest end while HEAD is one of
     /// them: a drop there moves nothing, as a drag's drop next to itself.
-    pub fn placeByMoved(app: *const App) bool {
+    pub fn placeByMoved(app: *const Window) bool {
         const shas = app.moved() orelse return false;
         const loaded = app.loadedCommits();
         if (app.history.place >= loaded.len) return false;
@@ -622,45 +683,45 @@ pub const App = struct {
     }
 
     /// The hunks of the diff that is shown.
-    pub fn shownHunks(app: *const App) []const t.DiffHunk {
+    pub fn shownHunks(app: *const Window) []const t.DiffHunk {
         return if (app.selection.diff.get()) |diff| diff.hunks else &.{};
     }
 
-    pub fn isExcluded(app: *const App, path: []const u8) bool {
+    pub fn isExcluded(app: *const Window, path: []const u8) bool {
         return app.excluded_index.contains(path);
     }
 
     /// Whether the working tree has a change of the file at `path`.
-    pub fn isChanged(app: *const App, path: []const u8) bool {
+    pub fn isChanged(app: *const Window, path: []const u8) bool {
         return app.changed_index.contains(path);
     }
 
     /// Leaves the files of `paths` out of the next commit, and no others.
-    pub fn setExcluded(app: *App, paths: []const []const u8) void {
+    pub fn setExcluded(app: *Window, paths: []const []const u8) void {
         app.excluded.set(app.gpa, paths);
         app.excluded_index.reset(app.gpa, app.excluded.get().?);
     }
 
     /// The next commit includes every changed file, whole.
-    pub fn clearExcluded(app: *App) void {
+    pub fn clearExcluded(app: *Window) void {
         app.excluded.clear();
         app.excluded_index.clear();
         app.partial.clear();
     }
 
     /// The files the next commit includes some lines of and not others.
-    pub fn partialFiles(app: *const App) []const lines.PartialFile {
+    pub fn partialFiles(app: *const Window) []const lines.PartialFile {
         return app.partial.get() orelse &.{};
     }
 
     /// The lines the next commit includes of the file at `path`, if it includes some and not others.
-    pub fn partialOf(app: *const App, path: []const u8) ?lines.PartialFile {
+    pub fn partialOf(app: *const Window, path: []const u8) ?lines.PartialFile {
         for (app.partialFiles()) |file| if (eql(file.path, path)) return file;
         return null;
     }
 
     /// The files of `partial` but the one at `path`, which is `file` if it is not null.
-    pub fn setPartial(app: *App, path: []const u8, file: ?lines.PartialFile) void {
+    pub fn setPartial(app: *Window, path: []const u8, file: ?lines.PartialFile) void {
         var rest: std.ArrayList(lines.PartialFile) = .empty;
         defer rest.deinit(app.gpa);
         for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
@@ -669,7 +730,7 @@ pub const App = struct {
     }
 
     /// How much of the changes of the file at `path` the next commit includes.
-    pub fn inclusionOf(app: *const App, path: []const u8) t.Inclusion {
+    pub fn inclusionOf(app: *const Window, path: []const u8) t.Inclusion {
         if (app.isExcluded(path)) return .none;
         return if (app.partialOf(path) != null) .some else .all;
     }
@@ -677,7 +738,7 @@ pub const App = struct {
     /// Whether lines of the changed file at `path` can be picked one by one: one that is new or
     /// modified and not conflicted, while no operation waits, whose index holds its result
     /// (docs/adr/index.md#0112).
-    pub fn linesOfFileCanBePicked(app: *const App, path: []const u8) bool {
+    pub fn linesOfFileCanBePicked(app: *const Window, path: []const u8) bool {
         const s = app.st();
         if (s.operation != null or s.conflicted(path)) return false;
         for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
@@ -687,9 +748,9 @@ pub const App = struct {
     /// The diff of a change shown in the changes view, if its lines can be picked: it has
     /// changed lines, its file can have lines picked, white space is shown, and its lines are
     /// UTF-8: a patch of a line whose bytes were replaced doesn't apply (ADR 0150).
-    pub fn selectableDiff(app: *const App) ?t.LoadedDiff {
+    pub fn selectableDiff(app: *const Window) ?t.LoadedDiff {
         const diff = app.shownDiffOf(.working) orelse return null;
-        if (app.hide_whitespace or diff.content != .text or diff.notUtf8) return null;
+        if (app.shared.hide_whitespace or diff.content != .text or diff.notUtf8) return null;
         const path = app.selection.file.get() orelse return null;
         if (!app.linesOfFileCanBePicked(path)) return null;
         for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
@@ -698,14 +759,14 @@ pub const App = struct {
 
     /// Whether the next commit includes each line of the diff of a change that is shown, in the
     /// order of its lines; null while none is shown.
-    pub fn shownPicks(app: *const App, a: Allocator) ?[]const bool {
+    pub fn shownPicks(app: *const Window, a: Allocator) ?[]const bool {
         const diff = app.shownDiffOf(.working) orelse return null;
         const path = app.selection.file.get() orelse return null;
         return app.picksOf(a, path, diff.hunks);
     }
 
     /// Whether the next commit includes each line of `hunks`, the diff of the file at `path`.
-    pub fn picksOf(app: *const App, a: Allocator, path: []const u8, hunks: []const t.DiffHunk) []bool {
+    pub fn picksOf(app: *const Window, a: Allocator, path: []const u8, hunks: []const t.DiffHunk) []bool {
         if (app.partialOf(path)) |file| {
             if (lines.lineCount(file.hunks) == lines.lineCount(hunks)) return must(a.dupe(bool, file.picks));
             return lines.rekeyed(a, file, hunks);
@@ -716,7 +777,13 @@ pub const App = struct {
     /// The next commit includes the lines `picks` picks of `hunks`, the diff of the file at `path`
     /// as it was read last: all of them, none, or some, with `default` for a changed line a diff
     /// read again brings.
-    pub fn pickLines(app: *App, path: []const u8, hunks: []const t.DiffHunk, picks: []const bool, default: bool) void {
+    pub fn pickLines(
+        app: *Window,
+        path: []const u8,
+        hunks: []const t.DiffHunk,
+        picks: []const bool,
+        default: bool,
+    ) void {
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
         const all = lines.inclusionOfAll(arena.allocator(), hunks, picks);
@@ -734,7 +801,7 @@ pub const App = struct {
     }
 
     /// How many changed files the next commit includes.
-    pub fn includedCount(app: *const App) usize {
+    pub fn includedCount(app: *const Window) usize {
         var n: usize = 0;
         for (app.st().changes) |change| n += @intFromBool(!app.isExcluded(change.path));
         return n;
@@ -743,18 +810,18 @@ pub const App = struct {
     // ---- the filter of the changed files (docs/adr/index.md#0153) ----
 
     /// The text of the filter, empty for none.
-    pub fn filterText(app: *const App) []const u8 {
+    pub fn filterText(app: *const Window) []const u8 {
         return app.filter.text.get() orelse "";
     }
 
     /// The filter holds something: a text, or an option that is on.
-    pub fn filtering(app: *const App) bool {
+    pub fn filtering(app: *const Window) bool {
         return app.filterText().len != 0 or app.filter.options.count() != 0;
     }
 
     /// Whether `option` holds for the changed file `change`, whatever the filter. The options of
     /// a kind read the kind a person sees.
-    pub fn optionHolds(app: *const App, option: t.FilterOption, change: t.Change) bool {
+    pub fn optionHolds(app: *const Window, option: t.FilterOption, change: t.Change) bool {
         return switch (option) {
             .included => app.inclusionOf(change.path) != .none,
             .excluded => app.inclusionOf(change.path) == .none,
@@ -768,7 +835,7 @@ pub const App = struct {
     /// kind of options, `included` and `excluded` one and `new`, `modified` and `deleted` the
     /// other, when none of the kind's options is on or one that is holds for it, and holds the
     /// text anywhere in its path, whatever the case of its letters.
-    pub fn shows(app: *const App, change: t.Change) bool {
+    pub fn shows(app: *const Window, change: t.Change) bool {
         if (app.st().conflicted(change.path)) return true;
         const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
         for (kinds) |kind| {
@@ -785,20 +852,20 @@ pub const App = struct {
     }
 
     /// Whether the changed file at `path` is one the filter hides.
-    pub fn hides(app: *const App, path: []const u8) bool {
+    pub fn hides(app: *const Window, path: []const u8) bool {
         for (app.st().changes) |change| if (eql(change.path, path)) return !app.shows(change);
         return false;
     }
 
     /// The changed files that show, in the order of the status.
-    pub fn shownChanges(app: *const App, a: Allocator) []const t.Change {
+    pub fn shownChanges(app: *const Window, a: Allocator) []const t.Change {
         var out: std.ArrayList(t.Change) = .empty;
         for (app.st().changes) |change| if (app.shows(change)) must(out.append(a, change));
         return out.items;
     }
 
     /// What the filter hides, as the conditions read it.
-    pub fn filterState(app: *const App) t.Filter {
+    pub fn filterState(app: *const Window) t.Filter {
         var shown: usize = 0;
         var hides_included = false;
         for (app.st().changes) |change| {
@@ -815,24 +882,24 @@ pub const App = struct {
 
     /// A file of the working tree selected that the filter hides is selected no more, and the diff
     /// shows none.
-    pub fn dropHiddenSelection(app: *App) void {
+    pub fn dropHiddenSelection(app: *Window) void {
         if (app.selection.file_of != .working) return;
         const path = app.selection.file.get() orelse return;
         if (app.hides(path)) app.clearFileSelection();
     }
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
-    pub fn repositoryName(app: *const App, path: []const u8) []const u8 {
+    pub fn repositoryName(app: *const Window, path: []const u8) []const u8 {
         return app.aliasOf(path) orelse forms.lastPart(path);
     }
 
     /// The alias of the repository at `path`; null where it has none.
-    pub fn aliasOf(app: *const App, path: []const u8) ?[]const u8 {
-        for (app.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
+    pub fn aliasOf(app: *const Window, path: []const u8) ?[]const u8 {
+        for (app.shared.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
         return null;
     }
 
-    pub fn remoteStatus(app: *const App, running: []const Running) t.RemoteStatus {
+    pub fn remoteStatus(app: *const Window, running: []const Running) t.RemoteStatus {
         if (app.remoteCall(running) != null) return .busy;
         const s = app.st();
         if (!s.remote) return .noRemote;
@@ -844,7 +911,7 @@ pub const App = struct {
 
     /// What the remote's button does once no call of the remote runs: the way
     /// `RemoteAction.Route` takes by the status of the remote then.
-    pub fn remoteAction(app: *const App) t.RemoteAction {
+    pub fn remoteAction(app: *const Window) t.RemoteAction {
         return switch (app.remoteStatus(&.{})) {
             .noRemote => .addRemote,
             .unpublishedBranch => .publish,
@@ -855,12 +922,12 @@ pub const App = struct {
     }
 
     /// The call of the remote that runs, if one does: `remoteStatus` is `busy` while it runs.
-    pub fn remoteCall(_: *const App, running: []const Running) ?M.Operation {
+    pub fn remoteCall(_: *const Window, running: []const Running) ?M.Operation {
         for (running) |request| if (isRemoteOp(request.op)) return request.op;
         return null;
     }
 
-    fn facts(app: *const App) forms.Facts {
+    fn facts(app: *const Window) forms.Facts {
         const s = app.st();
         return .{
             .branch = s.branch,
@@ -871,24 +938,19 @@ pub const App = struct {
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
             .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
-            .programs = app.programs.get() orelse t.Programs{},
-            .settings = app.settings,
+            .programs = app.shared.programs.get() orelse t.Programs{},
+            .settings = app.shared.settings,
         };
     }
 
     // ---- hooks: the sources ----
 
-    /// The request of each source, while its condition holds, each a source of one run: the
-    /// interval of the fetch and of the minute, and the folder of the working tree open, which
+    /// The request of each source of the window, while its condition holds there, each a source
+    /// of one run: the interval of the fetch, and the folder of the working tree open, which
     /// `Folder.Watch` watches, none while none is open; another working tree opened is another
     /// run (docs/adr/index.md#0157,
     /// docs/adr/index.md#0204).
-    pub fn sources(
-        app: *const App,
-        _: Allocator,
-        comptime source: M.Source,
-        _: ?M.WindowRef,
-    ) M.SourceRequestsOf(source) {
+    pub fn sourceOf(app: *const Window, comptime source: M.Source) M.SourceRequestsOf(source) {
         return switch (source) {
             .@"Fetch.Due" => auto_fetch_every,
             .@"Clock.Minute" => minute,
@@ -896,19 +958,17 @@ pub const App = struct {
         };
     }
 
-    // ---- hooks: the live state ----
+    // ---- the live state of the window ----
 
-    pub fn state(app: *const App, _: Allocator, running: []const Running) t.State {
+    /// The live state of the window, as the conditions read it with `.window(…)`. `running` are
+    /// the calls of the window.
+    pub fn windowState(app: *const Window, running: []const Running) t.WindowState {
         const s = app.st();
         const acts_on = app.menu_branch.get() orelse s.branch;
         return .{
-            .app = .{
-                .welcomeCompleted = app.welcome_completed,
-                .hasRepositories = app.repositoryList().len != 0,
-                .repositoryOpen = app.workTree() != null,
-                .can = shellCans(app.can),
-                .aliases = .{ .open = app.current.get(), .held = app.aliases.get() orelse &.{} },
-            },
+            .repositoryOpen = app.workTree() != null,
+            .aliases = .{ .open = app.current.get(), .held = app.shared.aliases.get() orelse &.{} },
+            .made = app.made,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
@@ -959,7 +1019,6 @@ pub const App = struct {
                 .placeDown = app.placeDown(),
                 .placeByMoved = app.placeByMoved(),
             },
-            .settings = app.settings,
         };
     }
 
@@ -968,12 +1027,9 @@ pub const App = struct {
     /// read it (docs/adr/index.md#0196).
     /// A commit is found by its sha in the index of each list, as `commitOf` finds it.
     pub fn project(
-        app: *const App,
-        _: Allocator,
+        app: *const Window,
         comptime projection: M.Projection,
-        _: ?M.WindowRef,
         argument: M.ArgumentOf(projection),
-        _: []const Running,
     ) M.AnswerOf(projection) {
         return switch (projection) {
             .commitPushed => if (app.commitOf(argument)) |commit| commit.pushed else false,
@@ -982,6 +1038,8 @@ pub const App = struct {
             .commitRewritable => app.rewritable(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
+            // The app core answers it of every window (`App.project`).
+            .repositoryElsewhere => comptime unreachable,
         };
     }
 
@@ -989,7 +1047,7 @@ pub const App = struct {
 
     /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
     /// the forms too, through the store, which touches nothing.
-    pub fn edit(app: *App, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
+    pub fn edit(app: *Window, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
         app.forms.edit(form, fields);
         const touched = app.touched.getPtr(form);
         inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
@@ -998,19 +1056,19 @@ pub const App = struct {
     }
 
     /// The fields of `form` are as the core set them: none is touched.
-    pub fn untouch(app: *App, comptime form: M.Form) void {
+    pub fn untouch(app: *Window, comptime form: M.Form) void {
         app.touched.set(form, .empty);
     }
 
     /// A submit of `form` was refused because it is not valid: every field counts as touched, so
     /// every error shows, until the form closes or the core sets it
     /// (docs/adr/index.md#0126).
-    pub fn onRefused(app: *App, comptime form: M.Form, _: M.WindowRef) void {
+    pub fn onRefused(app: *Window, comptime form: M.Form, _: M.WindowRef) void {
         app.touchAll(form);
     }
 
     /// Every field of `form` counts as touched.
-    fn touchAll(app: *App, form: M.Form) void {
+    fn touchAll(app: *Window, form: M.Form) void {
         app.touched.set(form, .full);
     }
 
@@ -1018,7 +1076,7 @@ pub const App = struct {
     /// model as it is now. The runtime asks for the form of the top view,
     /// which is open. A field that is empty and untouched is quiet: it says
     /// nothing yet, and the form is still not valid.
-    pub fn validate(app: *const App, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
+    pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
         var checked = forms.validate(a, form, app.facts(), values);
         forms.quietUntouched(form, &checked, app.touched.get(form));
@@ -1039,7 +1097,7 @@ pub const App = struct {
 
     /// Checks the form the call of `op` submits again, as the request is
     /// built (ADR 0005). The error to fail with, if it is not valid.
-    fn recheck(app: *const App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
+    fn recheck(app: *const Window, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
         const form = submits(op, submitted) orelse return null;
         switch (form) {
             inline else => |f| {
@@ -1051,7 +1109,7 @@ pub const App = struct {
         }
     }
 
-    pub fn onOpen(app: *App, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
+    pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
         // The commit message outlives its view: it opens with the app core.
         if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             app.forms.openFor(view, params);
@@ -1059,24 +1117,25 @@ pub const App = struct {
         };
         // A confirmation opens with its box "Do not show this message again" clear.
         if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
+        const shared = app.shared;
         switch (view) {
             // What the model knows: the identity from git's config, loaded at start.
-            .WelcomeConfigureGit => if (app.identity.get()) |identity| {
+            .WelcomeConfigureGit => if (shared.identity.get()) |identity| {
                 app.forms.edit(.WelcomeConfigureGit, .{ .name = identity.name, .email = identity.email });
             },
             // The settings the core keeps, and the identity (ADR 0119).
             .AppSettingsDialog => {
                 var fields: t.AppSettingsFields = .{
-                    .editor = forms.choiceOf(app.settings.editor),
-                    .terminal = forms.choiceOf(app.settings.terminal),
-                    .branchSwitchBehavior = app.settings.branchSwitchBehavior,
+                    .editor = forms.choiceOf(shared.settings.editor),
+                    .terminal = forms.choiceOf(shared.settings.terminal),
+                    .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
                 };
-                if (app.identity.get()) |identity| {
+                if (shared.identity.get()) |identity| {
                     fields.name = identity.name;
                     fields.email = identity.email;
                 }
                 inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
-                    @field(fields, name) = @field(app.settings.prompts, name);
+                    @field(fields, name) = @field(shared.settings.prompts, name);
                 }
                 app.forms.edit(.AppSettingsDialog, fields);
             },
@@ -1087,10 +1146,12 @@ pub const App = struct {
                     .remoteUrl = read.remoteUrl orelse "",
                     .ignored = read.ignored,
                     .gitConfig = if (local != null) .local else .global,
-                    .name = if (local) |who| who.name else if (app.identity.get()) |who| who.name else "",
-                    .email = if (local) |who| who.email else if (app.identity.get()) |who| who.email else "",
+                    .name = if (local) |who| who.name else if (shared.identity.get()) |who| who.name else "",
+                    .email = if (local) |who| who.email else if (shared.identity.get()) |who| who.email else "",
                 });
             },
+            // What a dialog that makes or adds a repository made is not made yet.
+            .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
             // The alias the repository open has; else the field stays empty
             // (docs/adr/index.md#0172).
             .CreateAliasDialog => if (app.current.get()) |repository| {
@@ -1102,7 +1163,7 @@ pub const App = struct {
         }
     }
 
-    pub fn onClose(app: *App, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
+    pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
         if (comptime M.formOf(view)) |form| {
             if (form != .CommitMessageForm) {
                 app.forms.close(form);
@@ -1125,7 +1186,7 @@ pub const App = struct {
 
     /// The request of a call, made from the model, which stays as it is: what a
     /// call changes when it starts, its first step changes (ADR 0079).
-    pub fn prepare(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
+    pub fn prepare(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
         if (check.problem(call.action) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
         if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
@@ -1137,10 +1198,11 @@ pub const App = struct {
     /// opens, makes or forgets a repository acts on that one, one that opens a
     /// worktree on that worktree, and one that reads or writes git's global
     /// config on that config.
-    pub fn subject(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
+    pub fn subject(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
         const named: ?[]const u8 = switch (op) {
             .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
+            .@"Op.OpenWindow" => call.params.repository,
             .@"Op.SwitchWorktree" => call.request.?.worktree orelse call.request.?.repository,
             .@"Op.AddLocalRepository", .@"Op.CreateRepository", .@"Op.CloneRepository" => call.request.?.path,
             else => app.workTree(),
@@ -1155,7 +1217,7 @@ pub const App = struct {
     /// open. The operations that change the current repository or its open
     /// worktree, and those of git's global config, are exempt. `made_for` is
     /// the subject of the call.
-    pub fn dropped(app: *const App, comptime op: M.Operation, made_for: ?t.Subject) bool {
+    pub fn dropped(app: *const Window, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
         if (comptime isRepositoryOp(op)) return false;
         if (about.globalConfig) return false;
@@ -1169,13 +1231,19 @@ pub const App = struct {
     /// out is refused with `Result.Invalid` (ADR 0038). What a call finds on
     /// the way it keeps in `call.kept`, which the runtime frees when the call ends.
     pub fn step(
-        app: *App,
+        app: *Window,
         _: Allocator,
         comptime op: M.Operation,
         call: Rt.StepCall(op),
         last: ?M.Last(op),
     ) M.Next(op) {
         const asked = steps.next(app, op, call, last);
+        // A start that failed is said in the window it opens; one that loaded clears it.
+        if (op == .@"Op.LoadAppState") switch (asked) {
+            .done => app.shared.start_failed = false,
+            .fail => app.shared.start_failed = true,
+            else => {},
+        };
         if (asked == .done) {
             if (!app.dropped(op, call.subject)) {
                 // It worked this time.
@@ -1195,7 +1263,7 @@ pub const App = struct {
     /// An error no step saw: the slot was taken (`Busy`), a newer call replaced this one, or
     /// `prepare` failed it. A form `prepare` found not valid shows every error, as one the runtime
     /// refused does; another error of `prepare` leaves the model as it is.
-    pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+    pub fn applyError(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         switch (err.name) {
             .Busy, .Superseded => app.failed(op, call, err),
             .@"Form.Invalid" => if (submits(op, call.form)) |form| app.touchAll(form),
@@ -1205,7 +1273,7 @@ pub const App = struct {
 
     /// The call of `op` failed with `err`: its subject, stack, mode and task
     /// are read. `step` hands it `call.read()`.
-    fn failed(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+    fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         if (app.dropped(op, call.subject)) return;
         // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).
         if (call.request) |request| if (!steps.wanted(app, op, request)) return;
@@ -1221,7 +1289,7 @@ pub const App = struct {
     /// itself, `task`, that fails as the last fetch of its remote did, with `Remote.Failed`, and so
     /// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
     /// (docs/adr/index.md#0165).
-    fn fetchFailedAgain(app: *App, task: ?M.Task, err: OpError) bool {
+    fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
         switch (err.name) {
             .@"Remote.Failed" => {},
             .Cancelled, .Busy, .Superseded => return false,
@@ -1236,7 +1304,7 @@ pub const App = struct {
         return again and task == .AutoFetch;
     }
 
-    fn setNotice(app: *App, op: M.Operation, task: ?M.Task, err: OpError) void {
+    fn setNotice(app: *Window, op: M.Operation, task: ?M.Task, err: OpError) void {
         const text = texts.notice(app.gpa, op, err.cause);
         defer app.gpa.free(text);
         app.notice.set(app.gpa, .{ .op = op, .task = task, .err = err, .text = text });
@@ -1245,47 +1313,23 @@ pub const App = struct {
     /// The status after a command couldn't be read, as `cause` says: the status shown is from
     /// before it, which a notice says until a status is taken
     /// (docs/adr/index.md#0137).
-    pub fn statusNotRead(app: *App, cause: []const u8) void {
+    pub fn statusNotRead(app: *Window, cause: []const u8) void {
         app.status_unread = true;
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
     }
 
-    pub fn onExternal(
-        app: *App,
-        comptime kind: M.NotificationKind,
-        _: ?M.WindowRef,
-        data: M.NotificationOf(kind),
-    ) void {
-        switch (kind) {
-            .status => if (check.problem(data) == null) {
-                app.takeStatus(data);
-                app.dropHiddenSelection();
-            },
-            // A minute passed: the model keeps the time it carries, and the view shown again
-            // after it words its times by it
-            // (docs/adr/index.md#0152).
-            .minute => app.now = data.milliseconds,
-        }
-    }
-
-    /// The app's settings are `settings` from now on, a copy of them.
-    pub fn keepSettings(app: *App, settings: t.StateSettings) void {
-        app.settings_held.set(app.gpa, settings);
-        app.settings = app.settings_held.get().?;
-    }
-
-    /// The confirmation of `prompt` is shown, or not, from now on.
-    pub fn setPrompt(app: *App, prompt: t.Prompt, on: bool) void {
-        switch (prompt) {
-            inline else => |p| @field(app.settings.prompts, @tagName(p)) = on,
-        }
+    /// A status from outside: the window takes it if it is of its working tree.
+    pub fn statusFromOutside(app: *Window, data: t.Status) void {
+        if (check.problem(data) != null) return;
+        app.takeStatus(data);
+        app.dropHiddenSelection();
     }
 
     /// Folds a status snapshot into the model. A snapshot of a repository
     /// that is not the current one is ignored (a file watcher that reports
     /// late), and so is one older than the snapshot held (a slow request
     /// that finished after a newer one).
-    pub fn takeStatus(app: *App, status: t.Status) void {
+    pub fn takeStatus(app: *Window, status: t.Status) void {
         const current = app.workTree() orelse return;
         if (!eql(status.repository orelse return, current)) return;
         if (app.status.get()) |held| {
@@ -1357,7 +1401,7 @@ pub const App = struct {
         if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
     }
 
-    pub fn clearFileSelection(app: *App) void {
+    pub fn clearFileSelection(app: *Window) void {
         app.selection.file.clear();
         app.selection.file_of = .working;
         app.selection.diff_shown = false;
@@ -1370,7 +1414,7 @@ pub const App = struct {
     }
 
     /// No comparison is shown, and none is asked for: one that arrives is dropped.
-    pub fn clearComparison(app: *App) void {
+    pub fn clearComparison(app: *Window) void {
         const history = &app.history;
         history.comparing = false;
         history.compare_branch.clear();
@@ -1381,7 +1425,7 @@ pub const App = struct {
 
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own
     /// folder for null. What the model holds of the working tree open before is forgotten.
-    pub fn setCurrent(app: *App, path: ?[]const u8, worktree: ?[]const u8) void {
+    pub fn setCurrent(app: *Window, path: ?[]const u8, worktree: ?[]const u8) void {
         const same_repository = optionalEql(app.current.get(), path);
         if (same_repository and optionalEql(app.worktree.get(), worktree)) return;
         app.current.setMaybe(app.gpa, path);
@@ -1410,7 +1454,7 @@ pub const App = struct {
 
     /// What a call in flight is doing, in the app's words: the `doing` of
     /// its entry in the event's `running`. `call.effect` is the effect it waits for.
-    pub fn doing(app: *const App, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+    pub fn doing(app: *const Window, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
         return texts.doing(op, call.effect, app.st().operation);
     }
 
@@ -1418,7 +1462,7 @@ pub const App = struct {
     /// entry in the event's `withheld`, the help of its disabled control
     /// (docs/adr/index.md#0178).
     pub fn whyNot(
-        app: *const App,
+        app: *const Window,
         a: Allocator,
         comptime condition: M.Condition,
         _: M.WindowRef,
@@ -1434,7 +1478,7 @@ pub const App = struct {
 
     /// The view model of `view`, which words its times as of `now`, the time the model has.
     pub fn viewModel(
-        app: *const App,
+        app: *const Window,
         a: Allocator,
         comptime view: M.View,
         _: M.WindowRef,
@@ -1446,7 +1490,7 @@ pub const App = struct {
 
     /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
     /// each line, and whether a click in the gutter toggles it. Only a change has them.
-    pub fn marks(app: *const App, a: Allocator, of: FileOf) diffs.Marks {
+    pub fn marks(app: *const Window, a: Allocator, of: FileOf) diffs.Marks {
         if (of != .working) return .{};
         return .{ .picks = app.shownPicks(a), .toggles = app.selectableDiff() != null };
     }
@@ -1454,14 +1498,14 @@ pub const App = struct {
     /// The diff that is shown, if it is of a file of `of`: the view of that
     /// kind shows it with its rows. The diff of commits without a file shows
     /// their files, and no rows.
-    pub fn shownDiffOf(app: *const App, of: FileOf) ?t.LoadedDiff {
+    pub fn shownDiffOf(app: *const Window, of: FileOf) ?t.LoadedDiff {
         if (app.diffShownOf() != of) return null;
         return app.selection.diff.get();
     }
 
     /// The kind of the file whose diff is shown, which says the view that shows it; null while
     /// the diff of no file is: the diff of commits without a file shows their files.
-    pub fn diffShownOf(app: *const App) ?FileOf {
+    pub fn diffShownOf(app: *const Window) ?FileOf {
         const selection = &app.selection;
         if (!selection.diff_shown or selection.file.get() == null) return null;
         return selection.file_of;
@@ -1472,7 +1516,7 @@ pub const App = struct {
     /// is shown, in the view of its kind. The view model says how many there
     /// are. A commit's byline says how long before the model's time, `now`, it was written.
     pub fn slice(
-        app: *const App,
+        app: *const Window,
         a: Allocator,
         comptime view: M.View,
         comptime list: M.List,
@@ -1500,6 +1544,303 @@ pub const App = struct {
     }
 };
 
+/// GitDesk's app core, as the runtime calls it (`Rt.App.of(&app)`): one for every window of the
+/// app. It keeps what is no window's (`Shared`) and the model of each open window by its id, and
+/// hands each hook to the model of the window it is about, or of no window
+/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+pub const App = struct {
+    gpa: Allocator,
+    shared: *Shared,
+    /// The model of each open window, by its id, in the order they opened.
+    windows: std.AutoArrayHashMapUnmanaged(u64, *Window) = .empty,
+    /// The model of what runs in no window: the start and the quit.
+    none: *Window,
+    /// How many times the user acted in a window, as the app core hears of it: a view opened or
+    /// closed, a form edited, a window opened.
+    acts: u64 = 0,
+
+    /// What the app core is created with: what it uses of the settings a shell creates the core
+    /// with. The core's project hands it to `create`, made from those settings by `of`, and so does
+    /// a replay from the settings of a log's first line
+    /// (docs/adr/index.md#0160).
+    pub const Given = struct {
+        /// What the shell can do (ADR 0175).
+        can: std.EnumSet(t.ShellCan),
+
+        /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
+        pub fn of(settings: t.CoreSettings) Given {
+            return .{ .can = .initMany(settings.can) };
+        }
+
+        /// A shell that can do every case: the one the simulation explores, so it reaches every
+        /// action, and the one of the tests that don't look at what a shell can do.
+        pub const every: Given = .{ .can = .full };
+    };
+
+    pub fn create(gpa: Allocator, given: Given) *App {
+        const app = must(gpa.create(App));
+        const shared = must(gpa.create(Shared));
+        shared.* = .{ .gpa = gpa, .can = given.can };
+        app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
+        return app;
+    }
+
+    pub fn destroy(app: *App) void {
+        for (app.windows.values()) |w| w.destroy();
+        app.windows.deinit(app.gpa);
+        app.none.destroy();
+        app.shared.deinit();
+        const gpa = app.gpa;
+        gpa.destroy(app.shared);
+        gpa.destroy(app);
+    }
+
+    /// The model of `window`, or of no window for null.
+    pub fn of(app: *const App, window: ?M.WindowRef) *Window {
+        return app.ofId(if (window) |w| w.id else null);
+    }
+
+    /// The model of the window `id`, or of no window for null. The runtime hands a hook only a
+    /// window it told the app core of.
+    pub fn ofId(app: *const App, id: ?u64) *Window {
+        return app.windows.get(id orelse return app.none).?;
+    }
+
+    /// The calls of `running` made in the window `id`, in `a`.
+    fn callsOf(a: Allocator, running: []const Running, id: u64) []const Running {
+        var out: std.ArrayList(Running) = .empty;
+        for (running) |r| if (r.window == id) must(out.append(a, r));
+        return out.items;
+    }
+
+    /// The window of the repository `repository` among the windows, other than `but`: its params
+    /// name it.
+    fn windowOf(app: *const App, repository: []const u8, but: ?u64) ?*Window {
+        for (app.windows.values()) |w| {
+            if (but == w.id) continue;
+            if (w.opened_for.get()) |of_window| if (eql(of_window, repository)) return w;
+        }
+        return null;
+    }
+
+    /// The repositories open in windows, the window acted in last last: what a quit saves.
+    pub fn openWindows(app: *const App, a: Allocator) []const []const u8 {
+        const open = must(a.dupe(*Window, app.windows.values()));
+        std.mem.sort(*Window, open, {}, struct {
+            fn before(_: void, x: *Window, y: *Window) bool {
+                return x.acted < y.acted;
+            }
+        }.before);
+        var out: std.ArrayList([]const u8) = .empty;
+        for (open) |w| if (w.current.get()) |repository| must(out.append(a, must(a.dupe(u8, repository))));
+        return out.items;
+    }
+
+    fn acted(app: *App, w: *Window) void {
+        app.acts += 1;
+        w.acted = app.acts;
+    }
+
+    // ---- hooks: the live state ----
+
+    pub fn state(app: *const App, _: Allocator, _: []const Running) t.State {
+        const shared = app.shared;
+        const any_open = for (app.windows.values()) |w| {
+            if (w.workTree() != null) break true;
+        } else false;
+        return .{
+            .app = .{
+                .welcomeCompleted = shared.welcome_completed,
+                .hasRepositories = app.none.repositoryList().len != 0,
+                .repositoryOpen = any_open,
+                .startFailed = shared.start_failed,
+                .can = shellCans(shared.can),
+            },
+            .settings = shared.settings,
+        };
+    }
+
+    pub fn windowState(
+        app: *const App,
+        a: Allocator,
+        comptime _: M.WindowKind,
+        window: M.WindowRef,
+        running: []const Running,
+    ) t.WindowState {
+        return app.of(window).windowState(callsOf(a, running, window.id));
+    }
+
+    /// The windows `.openEach` opens: the repositories a quit saved, at the start, or what a clone,
+    /// a create or an add made; with none, the window of no repository.
+    pub fn opens(app: *const App, a: Allocator, comptime kind: M.WindowKind) []const M.WindowParamsOf(kind) {
+        if (comptime kind != .Repository) return &.{};
+        const repositories = app.shared.opens.get() orelse &.{};
+        if (repositories.len == 0) return must(a.dupe(t.RepositoryWindow, &.{.{}}));
+        const out = must(a.alloc(t.RepositoryWindow, repositories.len));
+        for (out, repositories) |*o, repository| o.* = .{ .repository = must(a.dupe(u8, repository)) };
+        return out;
+    }
+
+    /// What the model says of the commit, the worktree or the repository a view or a route names,
+    /// in its window (docs/adr/index.md#0196).
+    pub fn project(
+        app: *const App,
+        _: Allocator,
+        comptime projection: M.Projection,
+        window: ?M.WindowRef,
+        argument: M.ArgumentOf(projection),
+        _: []const Running,
+    ) M.AnswerOf(projection) {
+        if (comptime projection == .repositoryElsewhere) {
+            return app.windowOf(argument, if (window) |w| w.id else null) != null;
+        }
+        return app.of(window).project(projection, argument);
+    }
+
+    pub fn sources(
+        app: *const App,
+        _: Allocator,
+        comptime source: M.Source,
+        window: ?M.WindowRef,
+    ) M.SourceRequestsOf(source) {
+        return app.of(window).sourceOf(source);
+    }
+
+    // ---- hooks: the windows ----
+
+    /// A window opens: its model, which takes what a call read for it.
+    pub fn onOpenWindow(app: *App, window: M.WindowRef) void {
+        const w = Window.create(app.gpa, app.shared, window.id);
+        switch (window.window) {
+            .Repository => |params| if (params.repository) |repository| {
+                w.opened_for.set(app.gpa, repository);
+                if (app.shared.handoff.get()) |handed| if (eql(handed.open.repository, repository)) {
+                    w.handed.set(app.gpa, handed);
+                };
+            },
+            else => {},
+        }
+        app.shared.handoff.clear();
+        must(app.windows.put(app.gpa, window.id, w));
+        app.acted(w);
+    }
+
+    /// A window closed: its model goes.
+    pub fn onCloseWindow(app: *App, window: M.WindowRef) void {
+        const w = (app.windows.fetchOrderedRemove(window.id) orelse return).value;
+        w.destroy();
+    }
+
+    // ---- hooks: forms and views ----
+
+    pub fn edit(app: *App, comptime form: M.Form, window: M.WindowRef, fields: M.FieldsOf(form)) void {
+        const w = app.of(window);
+        app.acted(w);
+        w.edit(form, window, fields);
+    }
+
+    pub fn onRefused(app: *App, comptime form: M.Form, window: M.WindowRef) void {
+        app.of(window).onRefused(form, window);
+    }
+
+    pub fn validate(app: *const App, a: Allocator, comptime form: M.Form, window: M.WindowRef) Rt.Checked(form) {
+        return app.of(window).validate(a, form, window);
+    }
+
+    pub fn onOpen(app: *App, comptime view: M.View, window: M.WindowRef, params: M.ViewParamsOf(view)) void {
+        const w = app.of(window);
+        app.acted(w);
+        w.onOpen(view, window, params);
+    }
+
+    pub fn onClose(app: *App, comptime view: M.View, window: M.WindowRef, params: M.ViewParamsOf(view)) void {
+        const w = app.of(window);
+        app.acted(w);
+        w.onClose(view, window, params);
+    }
+
+    pub fn viewModel(
+        app: *const App,
+        a: Allocator,
+        comptime view: M.View,
+        window: M.WindowRef,
+        params: M.ViewParamsOf(view),
+        running: []const Running,
+    ) M.ViewModelOf(view) {
+        return app.of(window).viewModel(a, view, window, params, callsOf(a, running, window.id));
+    }
+
+    pub fn slice(
+        app: *const App,
+        a: Allocator,
+        comptime view: M.View,
+        comptime list: M.List,
+        window: M.WindowRef,
+        params: M.ViewParamsOf(view),
+        offset: usize,
+        limit: usize,
+    ) ?[]const M.ItemOf(list) {
+        return app.of(window).slice(a, view, list, window, params, offset, limit);
+    }
+
+    pub fn whyNot(
+        app: *const App,
+        a: Allocator,
+        comptime condition: M.Condition,
+        window: M.WindowRef,
+        reason: M.ReasonOf(condition),
+        action: M.Action,
+    ) []const u8 {
+        return app.of(window).whyNot(a, condition, window, reason, action);
+    }
+
+    // ---- hooks: calls ----
+
+    /// The request of a call; that of the quit is the windows open, of every window's model.
+    pub fn prepare(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
+        if (comptime op == .@"Op.SaveWindows") return .{ .request = .{ .windows = app.openWindows(a) } };
+        return app.of(call.window).prepare(a, op, call);
+    }
+
+    pub fn subject(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
+        return app.of(call.window).subject(a, op, call);
+    }
+
+    pub fn step(
+        app: *App,
+        a: Allocator,
+        comptime op: M.Operation,
+        call: Rt.StepCall(op),
+        last: ?M.Last(op),
+    ) M.Next(op) {
+        return app.of(call.window).step(a, op, call, last);
+    }
+
+    pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+        app.of(call.window).applyError(op, call, err);
+    }
+
+    pub fn doing(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+        return app.of(call.window).doing(a, op, call);
+    }
+
+    /// A change from outside: a status, which the window of its working tree takes, or the time.
+    pub fn onExternal(
+        app: *App,
+        comptime kind: M.NotificationKind,
+        _: ?M.WindowRef,
+        data: M.NotificationOf(kind),
+    ) void {
+        switch (kind) {
+            .status => for (app.windows.values()) |w| w.statusFromOutside(data),
+            // A minute passed: the model keeps the time it carries, and the views shown again
+            // after it word their times by it
+            // (docs/adr/index.md#0152).
+            .minute => app.shared.now = data.milliseconds,
+        }
+    }
+};
+
 // ---- what the operations are ----
 
 /// Operations that talk to the remote: while one runs, `remoteStatus` is `busy`.
@@ -1522,6 +1863,7 @@ pub fn isRemoteOp(op: M.Operation) bool {
 pub fn isRepositoryOp(op: M.Operation) bool {
     return switch (op) {
         .@"Op.LoadAppState",
+        .@"Op.OpenWindow",
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
@@ -1578,8 +1920,8 @@ pub fn testCommit(sha: []const u8) t.CommitInfo {
 
 /// An app core of the tests with the repository `/r` open, and a status listing `commits` of
 /// `total`.
-pub fn testApp(commits: []const t.CommitInfo, total: u32) *App {
-    const app = App.create(std.testing.allocator, .every);
+pub fn testApp(commits: []const t.CommitInfo, total: u32) *Window {
+    const app = Window.alone(std.testing.allocator);
     app.setCurrent("/r", null);
     app.takeStatus(testStatus(1, commits, total));
     return app;
@@ -1632,16 +1974,15 @@ test "a comparison cleared and another repository opened leave no commit to find
     try std.testing.expectEqual(null, app.commitIndex("c1"));
 }
 
-/// The answer of the projection `p` for `argument` in GitDesk's one window.
+/// The answer of the projection `p` for `argument` in the window of `app`.
 fn projectIn(
-    app: *const App,
-    a: Allocator,
+    app: *const Window,
+    _: Allocator,
     comptime p: M.Projection,
     argument: M.ArgumentOf(p),
-    running: []const Running,
+    _: []const Running,
 ) M.AnswerOf(p) {
-    const window: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
-    return app.project(a, p, window, argument, running);
+    return app.project(p, argument);
 }
 
 test "a commit is found among those loaded first, then those ahead, then those behind, as the hook answers" {
