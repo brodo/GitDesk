@@ -7,6 +7,12 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## Decided, not built
 
+- [ ] **A window takes the params a call found**
+  ([ADR 0239](docs/adr/0239-a-window-takes-the-params-a-call-found.md)): a spike in `uim/test/`
+  first, then the library's target `.reopenWith(.Kind)` with the hook `reopens(op, call)`, in
+  the format, the checks, the runtime, the log and the simulator; then GitDesk's clone, create
+  and add, which open what they made in a window of its own and leave the one they were made in
+  behind, open it in that window.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.

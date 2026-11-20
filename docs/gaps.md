@@ -8,11 +8,6 @@ in [limits.md](limits.md).
 
 - **The windows**
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
-  - A clone, a create or an add opens what it made in a window of its own, and the window it was
-    made in stays, the window of no repository among them: a window can't take the params a call
-    found (TODO.md, "Library friction"), which the proposal
-    [a window takes the params a call found](adr/proposed/a-window-takes-the-params-a-call-found.md)
-    asks of the library.
   - A removal of a window's repository leaves the window with none, its params naming the
     repository still: a new window of none doesn't bring it forward, and one of the repository,
     once it is added again, does, showing none.
