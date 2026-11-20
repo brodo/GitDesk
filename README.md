@@ -253,6 +253,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the detail
   ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md));
   under the areas the local branches as a tree of folders that open and close, with their marks,
+  the default one and those not published among them
+  ([ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, and Branch › Check Out ⇧⌘K checks out the branch shown
   ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md));
@@ -262,11 +264,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)), whose items
   give way to the system's overflow menu as the window narrows: the
-  repository open, which opens the list of repositories, the branches, the default one and those
-  not published marked
-  ([ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)),
-  the remote's button with
-  when the repository was last fetched and its menu, and the diff settings, a menu bar with the
+  repository open, which opens the list of repositories, the diff settings and the remote's
+  button with when the repository was last fetched and its menu
+  ([ADR 0226](docs/adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)); the
+  branch the changes are on named over them; a menu bar with the
   menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, with
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, the

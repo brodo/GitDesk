@@ -627,7 +627,6 @@ test "a branch is created and checked out, renamed, refused a switch, and delete
     // A change the switch would overwrite: git refuses, the error says why, and the branch stays.
     try s.write("work/a.txt", "a, changed\n");
     _ = try c.refresh(repo);
-    _ = try c.send(.@"branchList.toggle", {});
     const asked = try c.send(.@"branch.checkout", .{ .branch = "other" });
     const refused = if (asked.view == .SwitchBranchDialog)
         try c.send(.@"branch.switch.submit", .{ .changes = .bring })

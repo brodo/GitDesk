@@ -40,14 +40,15 @@ words; "GitDesk:" starts what the shell does.
 
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
 sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
-separator. Beside it, over the list and the detail, one section: the button of the branch, a
-flexible space, then at the trailing edge the repository's button, the diff settings and the
-remote's button, the primary action
+separator. Beside it, over the list and the detail, one section: a flexible space, then at the
+trailing edge the repository's button, the diff settings and the remote's button, the primary
+action
 ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md),
 [ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md),
-[ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)). As the window
-narrows the branch and the diff settings go to the system's overflow menu first, then the
-repository; the remote's button stays. An item in the overflow menu is an
+[ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)). The branches
+and the worktrees are rows of the sidebar, not items of the toolbar. As the window narrows the
+diff settings go to the system's overflow menu first, then the repository; the remote's button
+stays. An item in the overflow menu is an
 entry there that does what its button does. The window's title is not shown in the toolbar, as
 the repository's button names it. A main view of no repository shows none of the items.
 
@@ -181,8 +182,9 @@ one by one, the last first; the checkmark stays. Only once no mark is left is th
 the middle, as the page advises over clipping. A worktree's row is drawn so too: a folder's
 symbol, the folder's name, its path as its help, the marks of the core, what it has checked out,
 "Locked" and "Folder missing", and the checkmark on the one open; a click on it does nothing, a
-double click switches to it, and a right click asks the core for its menu. The lists of
-repositories and branches of the toolbar are menus (see [Context menus](#context-menus)).
+double click switches to it, and a right click asks the core for its menu. The list of
+repositories of the toolbar is a menu (see [Context menus](#context-menus)). The changed files'
+header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
 ## Context menus
@@ -208,13 +210,13 @@ gutter of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swif
 there while the event offers its action, and absent otherwise. The menu shows no keys. A
 commit's menu has up to four groups: what changes the branch, making a branch or a tag, cherry
 picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
-its row in the sidebar or in the list of branches, has three groups: Check Out and Checkout in
+its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
 is absent for the branch checked out. A worktree's menu, from its row in the sidebar, has two
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
-the one open, and Show in Finder. The lists of the toolbar, of repositories and branches, are
-menus too, whose row's menu replaces the list
-([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)).
+the one open, and Show in Finder. The list of repositories of the toolbar is a menu too, whose
+rows have no menu
+([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 
 ## The menu bar
 
@@ -261,7 +263,9 @@ Branch" while none is), as the main views' models word it, and "Check Out" while
 does. An item that sends an action is disabled while the event doesn't offer it, but Branch ›
 Update from {default}, which is hidden until a model words it. An item of an area is enabled while the sidebar lists
 the area, and stays enabled on the area shown; Show Sidebar is disabled while no repository is
-open. The toolbar's button of the branch has no item in the menu bar.
+open. Branch › New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window:
+the sidebar has none for them
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 
 ## Windows
 

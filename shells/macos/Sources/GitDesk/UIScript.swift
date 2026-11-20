@@ -20,7 +20,6 @@
 //                        or badge contains the text, if one is given
 //   checked <id>         until the item of the open menu with this identifier is checked
 //   pick <id>            chooses the item of the open menu with this identifier
-//   rightpick <id>       asks for the menu of the item of the open menu, as a right click on it does
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
 //                        title contains the text
@@ -284,14 +283,6 @@ final class UIScript {
             } else {
                 return retry("\(argument) offers \(items), not \"\(rest)\"")
             }
-        case "rightpick":
-            guard let open = menu() else { return retry("no menu is open") }
-            guard let item = open.items.first(where: { $0.identifier?.rawValue == argument }) else {
-                fail("the menu has no item \(argument)")
-            }
-            guard let owner = open.delegate as? Menus.Open else { fail("the menu is not a view's") }
-            open.cancelTracking()
-            if !owner.openContext(of: item) { fail("\(argument) has no menu") }
         case "menubar":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             if !validate(item) { return retry("\(argument) is disabled") }

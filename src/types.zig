@@ -1748,8 +1748,9 @@ pub const MaybeRepository = struct {
     repository: ?[]const u8 = null,
 };
 
-/// A branch as the list of branches shows it. Its marks are texts of the machine, each shown where
-/// its bool says so, both on one row where both hold
+/// A branch as the comparison lists it to compare with
+/// (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). Its marks are texts of the
+/// machine, each shown where its bool says so, both where both hold
 /// (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
 pub const BranchItem = struct {
     name: []const u8,
@@ -1761,15 +1762,6 @@ pub const BranchItem = struct {
     /// The remote has it (`Status.published`). A row whose `published` is false is marked "Not
     /// published" (`texts.not_published`); a published one has no mark.
     published: bool,
-};
-
-pub const BranchListModel = struct {
-    notice: ?Notice = null,
-    branches: ?[]const BranchItem = null,
-    /// The button under the list that opens the merge dialog (`branch.merge.open`), which names the
-    /// current branch: "Choose a branch to merge into main"
-    /// (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
-    mergeInto: []const u8 = "",
 };
 
 /// A worktree of the current repository, named by the absolute path of its folder, as

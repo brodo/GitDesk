@@ -64,10 +64,6 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
-        t.BranchListModel => .{
-            .branches = branches(a, app, null),
-            .mergeInto = texts.chooseMergeInto(a, app.st().branch),
-        },
         t.ConflictsModel => texts.conflictsDialog(a, app.st()),
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
@@ -590,12 +586,12 @@ fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     return out;
 }
 
-/// The branches of the current repository but `except`, as the branch list has them.
-fn branches(a: Allocator, app: *const App, except: ?[]const u8) []const t.BranchItem {
+/// The branches of the current repository but `except`, in the status's order, for the comparison.
+fn branches(a: Allocator, app: *const App, except: []const u8) []const t.BranchItem {
     const s = app.st();
     var out: std.ArrayList(t.BranchItem) = .empty;
     for (s.branches) |name| {
-        if (except) |left_out| if (core.eql(name, left_out)) continue;
+        if (core.eql(name, except)) continue;
         must(out.append(a, .{
             .name = name,
             .current = core.eql(name, s.branch),

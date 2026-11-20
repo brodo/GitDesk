@@ -15,24 +15,22 @@ const no_changes: []const t.Change = &.{};
 /// What `Git.StashPush` answers where it made a stash.
 const made_stash: t.Stashed = .{ .stashed = true };
 
-test "the branch list shows what each branch is" {
+test "the sidebar's branches show what each branch is" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "local" } }) });
-    j.send(.@"branchList.toggle", {});
-    const branches = (try j.shown()).top().view_model.BranchListFoldout.branches.?;
-    try expectEqual(3, branches.len);
-    try expect(branches[0].current and branches[0].isDefault and branches[0].published);
-    try expect(!branches[1].current and !branches[1].isDefault and branches[1].published);
-    try expect(!branches[2].published);
-    // The button under the list names the current branch, and opens the merge dialog over it.
-    try expectEqualStrings(
-        "Choose a branch to merge into main",
-        (try j.shown()).top().view_model.BranchListFoldout.mergeInto,
-    );
+    // In the order of their full refs: feature-x, local, main.
+    const rows = (try j.modelOf(.ChangesView)).sidebar.branches;
+    try expectEqual(3, rows.len);
+    try expectEqualStrings("main", rows[2].branch.?);
+    try expect(rows[2].current and rows[2].isDefault and rows[2].published);
+    try expectEqualStrings("feature-x", rows[0].branch.?);
+    try expect(!rows[0].current and !rows[0].isDefault and rows[0].published);
+    try expectEqualStrings("local", rows[1].branch.?);
+    try expect(!rows[1].published);
+    // The changes name the current branch, and the Branch menu merges into it.
+    try expectEqualStrings("Branch: main", (try j.modelOf(.ChangesView)).branchLabel.?);
     try expect(try j.can(.@"branch.merge.open"));
-    j.send(.@"branchList.toggle", {});
-    try j.expectStack(&.{.ChangesView});
 }
 
 test "a new branch is cleaned, created and checked out" {
@@ -140,7 +138,6 @@ test "a checkout that is cancelled forgets the branch that was created" {
     try expectEqual(null, j.app.created_branch.get());
 
     // The next checkout is of the branch that is picked.
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     j.send(.@"branch.switch.submit", .{ .changes = .bring });
     const checkout = (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch";
@@ -150,13 +147,12 @@ test "a checkout that is cancelled forgets the branch that was created" {
 test "checking out brings the changes along when the settings say so" {
     const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .bring } });
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     const checkout = (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch";
     try expectEqualStrings("feature-x", checkout.branch);
     try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x" }));
     try j.expectSteps(&.{ .@"Git.Switch", .@"Git.Status" });
-    try j.expectStack(&.{.ChangesView}); // the list closes
+    try j.expectStack(&.{.ChangesView});
 }
 
 test "an executor that disagrees leaves the dialog under the error" {
@@ -189,7 +185,6 @@ test "deleting a branch the remote doesn't have offers no box to delete it there
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .published = &.{"main"} }) });
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.delete.open", {});
     try expect(!(try j.shown()).top().view_model.DeleteBranchDialog.remoteBranchExists);
@@ -199,7 +194,6 @@ test "branch actions act on the branch of the context menu" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try expect(!try j.can(.@"branch.delete.open")); // the default branch can't be deleted
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     try expect(!j.state().repo.actsOnDefaultBranch and j.state().repo.branchIsDefault);
     j.send(.@"branch.delete.open", {});
@@ -870,7 +864,6 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
 test "a switch that fails restores the changes it stashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
@@ -894,7 +887,6 @@ test "a switch that fails restores the changes it stashed" {
 test "a switch that fails and whose restore conflicts shows the conflicts, and keeps the stash" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
@@ -1156,7 +1148,7 @@ test "area.select goes to each area, stays on the one shown, and shows the chang
     try j.expectStack(&.{.StashView});
 
     // Over a foldout the area is shown, and the foldout closes.
-    j.send(.@"branchList.toggle", {});
+    j.send(.@"repositoryList.toggle", {});
     j.send(.@"area.select", .{ .area = .history });
     try j.expectStack(&.{.HistoryView});
 }
@@ -1213,7 +1205,6 @@ test "the stash view closes when the stash is gone" {
 test "a branch of a menu is renamed by its name" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.rename.open", {});
     j.edit(.{ .RenameBranchDialog = .{ .name = "feature y" } });

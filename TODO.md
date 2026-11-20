@@ -241,12 +241,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
-  `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
-  and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
+  `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit,
+  a branch and a worktree, `RemoteActionMenu`, `RepositoryListFoldout` as a menu,
   `DiffSettingsPopover` and `ChangesFilterPopover`. Any other view is a sheet that can only be
-  closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
-  names the branch, and the remote's button has one line. ⌘N and ⌘T were pressed as keys the UI
-  script posts, not on a real keyboard.
+  closed. It draws no `RemoteButton.subtitle`: the remote's button has one line. ⌘N and ⌘T were
+  pressed as keys the UI script posts, not on a real keyboard. The changes' header names the
+  branch (`branchLabel`) at its trailing end, which was not looked at on screen.
 - [ ] **The help of a withheld action, beyond a button**
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
@@ -278,9 +278,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   selects reaches its double action was not tried with a real mouse.
 - [ ] **The window of a repository**
   ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
-  - The toolbar's button of the branch stays, beside the branches' rows of the sidebar, until
-    ADR 0215's fourth step takes it away ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
-    and no item of the menu bar opens the list of branches meanwhile.
   - Show Sidebar in a window narrower than the three panes at their least shows the sidebar and
     AppKit widens the window to make room for it (from 800 to 1001 points in the smoke test, in
     the changes and in the history), where Mail's sidebar may float over the list instead: not
@@ -311,9 +308,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   (`Sidebar.branches`, `branch.show`, `Op.ShowBranch`, `branch.checkoutSelected`, and
   `Op.ShowHistory` of
   [ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md));
-  The macOS shell's Branches section, its menu, the double click and ⇧⌘K are there too. Left to
-  build, from its fourth step on: the foldout and the toolbar's button go, `branchLabel` is
-  drawn, and a drop of commits on a local branch's row; then the remotes' branches. The step that
+  The macOS shell's Branches section, its menu, the double click and ⇧⌘K are there too, and the
+  toolbar's list of branches and its button are gone. Left to build: a drop of commits on a local
+  branch's row; then the remotes' branches. The step that
   checks out a remote's branch adds the limit the ADR's consequences name to
   [docs/limits.md](docs/limits.md).
   - The folders open are kept by the row's id while the app runs, not across launches with
@@ -364,9 +361,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Open in Terminal is ⌃\`,** with Control, a modifier the guidelines of the keyboard advise
   against ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
-  `rewritable` rows only. Nothing drops on
-  a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
-  row has no target (`DropTarget.commitList` names the commit that becomes the parent). Commits
+  `rewritable` rows only. Nothing drops on a branch to cherry-pick: a branch's row of the sidebar
+  takes no drop, which ADR 0215 decides it does; and a drop below the last loaded row has no
+  target (`DropTarget.commitList` names the commit that becomes the parent). Commits
   moved by the keyboard
   ([ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
   were moved with keys the UI script posts, not on a real keyboard; their place is a line of
@@ -386,14 +383,13 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   settings' button that opens git's global config; and the error dialog's *Open in Terminal*.
   The items that copy are picked by the UI script, which reads what they copied from the
   clipboard; with a real mouse, a file's path and relative path, a branch's name and a
-  commit's sha and tag were copied. A branch's menu was opened with a real right click in the
-  list of branches, and commits were dragged in the history, between rows and onto one, which
+  commit's sha and tag were copied. Commits were dragged in the history, between rows and onto one, which
   the UI script can't do, with no file changed; lines were picked by a drag in the diff's gutter, and its menu opened
   by a right click. Not done with a real mouse: the combo boxes of a worktree's branch and of a comparison, and the popups and radio buttons
   of the forms. Of the
   shortcuts the smoke test presses as keys the UI script posts, made from their codes on a US
   keyboard, ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U and ⌘⌫ were pressed on a real keyboard, and ⌘O;
-  ⇧⌘E was not. While a text is edited ⌘⌫ is the text's, which was tried by hand; the smoke test
+  ⇧⌘E and ⇧⌘N were not. While a text is edited ⌘⌫ is the text's, which was tried by hand; the smoke test
   holds it by the dialog that doesn't open, not by the text deleted. Of the section Integrations
   of the settings no program was picked with a real mouse, and no editor or terminal it lists
   was opened with, so whether kitty, WezTerm and Warp open a folder handed to them is not known,
@@ -433,14 +429,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 55 views it draws 53, and
-  of its 147 actions a control or a key sends 135, `about.checkForUpdates` among them, whose button shows
+- [ ] **What a person can't reach in the shell.** Of the machine's 54 views it draws 52, and
+  of its 145 actions a control or a key sends 134, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
-  - `branchList.open`: the View menu has an item for the list of repositories, and none for the
-    list of branches, which only the toolbar's button opens, until the list goes with the button,
-    the branches being rows of the sidebar
-    ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the

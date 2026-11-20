@@ -69,7 +69,7 @@ MainWindow                      (titled by the repository open; the toolbar does
 │  ├─ ToggleSidebar             (over the sidebar; View › Show/Hide Sidebar, ⌃⌘S)
 │  ├─ SidebarTrackingSeparator
 │  └─ one section beside it ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)):
-│     BranchButton, flexible space, RepositoryButton, DiffSettingsButton, RemoteActionButton
+│     flexible space, RepositoryButton, DiffSettingsButton, RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
 │  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)
 │  ├─ Branches                  (a group: the local branches, folders split at each `/`)
@@ -88,7 +88,9 @@ branch's row has its marks: a checkmark where it is checked out, "Default", "Not
 the worktree that has it ("In wt-1"). In the macOS shell the worded marks show only while the
 row has room for the whole name beside them, giving way one by one from the last, and the name
 is cut in the middle only once none is left; the checkmark stays, and the row's help is the
-whole name. The branch's button of the toolbar is there too
+whole name. The toolbar has no button of the branch: the current branch shows by its marked
+row, by the history's header and by the changes, whose header names it (`branchLabel`, "Branch:
+main") and whose commit button too
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
 (`GD_TEXT_worktrees`), while the repository has more than the one it was opened in: each a
@@ -124,8 +126,10 @@ and a checkmark on the one open ([ADR 0225](../adr/0225-the-sidebar-lists-the-wo
   - Actions: none in GitDesk
 - `BranchButton`
   - Kind: toolbar drop-down
-  - Content and states: Caption "Current Branch", branch name (a short SHA when HEAD is detached†)
-  - Actions: `branchList.toggle`
+  - Content and states: Caption "Current Branch", branch name (a short SHA when HEAD is detached).
+    GitDesk has no such button: the sidebar's group Branches lists the branches, the current one
+    marked (section 2)
+  - Actions: none in GitDesk
 - `RemoteActionButton`
   - Kind: toolbar button
   - Content and states: See the mode table below
@@ -195,7 +199,6 @@ says what a click does with the commits and the remote ("Push 2 commits to origi
 `hasMenu` says that the button of the menu under it is shown: while the repository has a
 remote. The help of the other buttons of the toolbar is a text of the machine
 (`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_repository_help`,
-`GD_TEXT_current_branch_help`,
 `GD_TEXT_remote_menu_help`, `GD_TEXT_diff_settings_help`,
 [ADR 0104](../adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)).
 
@@ -265,21 +268,25 @@ no repository, picked, opens `RemoveMissingRepositoryDialog` (section 7.1).
   - Notes: "Default Branch", "Recent Branches", "Other Branches"†
 - `BranchRow`
   - Kind: row
-  - Notes: Check mark on the current branch, branch icon, name, relative time of the last commit.
-    The default branch is marked "Default" (`GD_TEXT_default_branch`, where `BranchItem.isDefault`)
-    and a branch the remote doesn't have "Not published" (`GD_TEXT_not_published`, where
-    `BranchItem.published` is false); a row can have both. The macOS shell's menu item has the
-    first as its badge and the second as its subtitle
-    ([ADR 0192](../adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md))
-  - Actions: `branch.checkout`, `branch.contextMenu`, both global, which the sidebar's rows of the
-    branches send too
-    ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
+  - Notes: Check mark on the current branch, branch icon, name, relative time of the last commit
+  - Actions: `branch.checkout`, `branch.contextMenu`
 - `MergeIntoCurrentButton`
   - Kind: footer button
-  - Notes: "Choose a branch to merge into **{current}**", `BranchListModel.mergeInto`
+  - Notes: "Choose a branch to merge into **{current}**"
   - Actions: `branch.merge.open`
 
-`BranchContextMenu`, of a row of this list or of the sidebar's Branches, in three groups:
+GitDesk has no such foldout: the sidebar's group Branches lists the branches (section 2), whose
+rows send `branch.show`, `branch.checkout` and `branch.contextMenu`, all global
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+A row of the default branch is marked "Default" (`GD_TEXT_default_branch`, where
+`BranchRow.isDefault`) and one the remote doesn't have "Not published" (`GD_TEXT_not_published`,
+where `BranchRow.published` is false); a row can have both
+([ADR 0192](../adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
+There is no filter, no groups by recency and no time of the last commit. A new branch and a
+merge into the current one are Branch › New Branch… ⇧⌘N (`branch.new.open`) and Merge into
+Current Branch… ⇧⌘M (`branch.merge.open`), with no button in the window.
+
+`BranchContextMenu`, of a row of the sidebar's Branches, in three groups:
 *Check Out* (`branch.checkoutSelected`, `GD_TEXT_check_out`; absent for the branch checked out)
 and *Checkout in New Worktree…* (`branch.checkoutInWorktree`); *Rename…* (`branch.rename.open`)
 and *Copy Branch Name* (`branch.copyName`); *Delete…* (`branch.delete.open`, absent for the
@@ -332,7 +339,9 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
   - Kind: tri-state checkbox
   - Notes: "N changed files", or "3 of 12 changed files" while the filter hides some, the view
     model's `filesLabel`; on, off or mixed (some files, or some lines of a file, included) for
-    the files that show, as the view model's `includeAll` says
+    the files that show, as the view model's `includeAll` says. The macOS shell names the branch
+    the changes are on at the header's trailing end, the view model's `branchLabel` ("Branch:
+    main")
   - Actions: `changes.includeAll.toggle`
 - `ChangedFileList`
   - Kind: list
@@ -1070,8 +1079,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`)
 - Edit: Standard text editing items (no app-specific actions)
 - View: Show Changes ⌘1 and Show History ⌘2 (`area.select` with the area `changes`, `history`),
-  Show Repository List (`repositoryList.open`), Show Branches List (`branchList.open`), Show
-  Worktrees List, Go to Summary (`commit.summary.focus`), Show Stashed
+  Show Repository List (`repositoryList.open`), Show Branches List, Show Worktrees List, Go to
+  Summary (`commit.summary.focus`), Show Stashed
   Changes (`area.select` with the area `stash`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
@@ -1110,8 +1119,9 @@ offers `area.select` and the main view's `sidebar` lists its area, the stash's w
 one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
 `GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts
 ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). No
-item opens the list of branches, and none lists the worktrees, which are the sidebar's
-([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+item lists the branches or the worktrees, which are the sidebar's
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md),
+[ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
 it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository

@@ -36,12 +36,12 @@
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
 # commit not applied, which it skips, and at the next, which it skips too; then a
 # session with the menu bar's shortcuts,
-# the settings, the about dialog without a button that checks for updates, with the toolbar under
-# it following a branch git switches to, the
+# the settings, the about dialog without a button that checks for updates, with the sidebar and the
+# changes under it following a branch git switches to, the
 # repository settings, a merge that stops on a conflict with
 # its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
-# undoing a commit, the menu of a file, the diff settings, a
-# new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
+# undoing a commit, the menu of a file, the diff settings, the default branch's marks, a
+# new branch by ⇧⌘N and switching to it, deleting a branch, and publishing to a slow remote, cancelled
 # while it runs; then a fifth with the remote's button, its help, its menu and when it last
 # fetched, before and after a fetch, a branch's menu,
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
@@ -483,7 +483,7 @@ click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/feature/a.current
 gone sidebar.refs/heads/main.current
-expect toolbar.branch feature/a
+expect changes.branchLabel Branch: feature/a
 # The row's menu checks its branch out; the default branch's has no Delete….
 rightclick sidebar.refs/heads/main
 item menu.checkOut Check Out
@@ -497,7 +497,7 @@ click choice:1
 click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/main.current
-expect toolbar.branch main
+expect changes.branchLabel Branch: main
 rightclick sidebar.refs/heads/feature/b/c
 item menu.deleteBranch Delete
 menu 7
@@ -522,7 +522,7 @@ click choice:1
 click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/main.current
-expect toolbar.branch main
+rowselected sidebar.refs/heads/main
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -569,7 +569,8 @@ closemenu
 doubleclick sidebar.worktree:$tmp/review
 wait sidebar.worktree:$tmp/review.current
 gone sidebar.worktree:$tmp/repo.current
-expect toolbar.branch review
+wait sidebar.refs/heads/review.current
+expect changes.branchLabel Branch: review
 rows changes.files 1
 wait file:review.txt
 sleep 600
@@ -612,7 +613,8 @@ menu 3
 pick menu.switchWorktree
 wait sidebar.worktree:$tmp/repo.current
 gone sidebar.worktree:$tmp/review.current
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+expect changes.branchLabel Branch: main
 rows changes.files 1
 wait file:new.txt
 quit
@@ -832,7 +834,8 @@ snapshot $tmp/14c-create
 click dialog.submit
 gone dialog.title
 rows changes.files 0
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+expect changes.branchLabel Branch: main
 run grep -qx zig-out/ $tmp/$trash/.gitignore
 run grep -q 'MIT License' $tmp/$trash/LICENSE
 run grep -q '2026 Ada Lovelace' $tmp/$trash/LICENSE
@@ -1154,13 +1157,16 @@ send app.about.open
 expect dialog.title About GitDesk
 # The shell can't check for updates: the dialog has no button for it.
 gone about.check
-# The toolbar under the dialog follows the repository: a branch git switches to while the dialog
-# is open shows in it, and so does the one it switches back to.
+# The sidebar and the changes under the dialog follow the repository: a branch git switches to
+# while the dialog is open is marked and named in them, and so is the one it switches back to.
 run git -C $tmp/repo checkout -q -b aside
-expect toolbar.branch aside
-snapshot $tmp/9-toolbar-under-dialog.png
+wait sidebar.refs/heads/aside.current
+expect changes.branchLabel Branch: aside
+snapshot $tmp/9-sidebar-under-dialog.png
 run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+gone sidebar.refs/heads/aside
+expect changes.branchLabel Branch: main
 expect dialog.title About GitDesk
 click dialog.cancel
 gone dialog.title
@@ -1219,7 +1225,7 @@ gone dialog.title
 run git -C $tmp/repo checkout -q -b gone main~1 && git -C $tmp/repo rm -q numbers.txt
 run git -C $tmp/repo -c user.name=Test -c user.email=t@example.com commit -qm "Delete numbers"
 run git -C $tmp/repo checkout -q main
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
 send branch.merge.open
 expect dialog.title Merge into main
 click branch:gone
@@ -1276,13 +1282,16 @@ state diffSettings.hideWhitespace on
 snapshot $tmp/15-settings.png
 closepopover
 gone diffSettings.hideWhitespace
-# A new branch from the list of branches; the changes come along.
-click toolbar.branch
-item menu.mergeInto Choose a branch to merge into main
-# Without a remote, the default branch has its badge, and no branch is published.
-item branch:main Default
-item branch:main Not published
-pick menu.newBranch
+# Without a remote, the default branch has its mark, and no branch is published.
+sidebarwidth 280
+expect sidebar.refs/heads/main.default Default
+expect sidebar.refs/heads/main.notPublished Not published
+sidebarwidth 200
+# The Branch menu merges into the current branch, and makes a new branch by ⇧⌘N; the changes come
+# along.
+menubartitle menubar.branch.merge.open Merge into Current Branch
+menubartitle menubar.branch.new.open New Branch
+key cmd+shift+n
 expect dialog.title Create a Branch
 type field:name feature
 snapshot $tmp/16-branch
@@ -1291,7 +1300,8 @@ expect dialog.title Switch Branch
 snapshot $tmp/17-switch
 click choice:1
 click dialog.submit
-expect toolbar.branch feature
+wait sidebar.refs/heads/feature.current
+expect changes.branchLabel Branch: feature
 # Deleting the branch asks first.
 send branch.delete.open
 expect dialog.title Delete Branch
@@ -1339,12 +1349,14 @@ click toolbar.remoteMenu
 menu 1
 pick menu.fetch
 expect toolbar.remote.fetched Last fetched just now
-# A branch's own menu, where the branches are listed; the default branch, published, has its badge.
-click toolbar.branch
-item branch:main Default
+# A branch's own menu, from its row; the default branch, published, has its mark and no other.
+sidebarwidth 280
+expect sidebar.refs/heads/main.default Default
+gone sidebar.refs/heads/main.notPublished
+sidebarwidth 200
 # Check Out and Checkout in New Worktree…, Rename… and Copy Branch Name: no Delete… for the
 # default branch.
-rightpick branch:main
+rightclick sidebar.refs/heads/main
 menu 5
 item menu.checkOut Check Out
 item menu.renameBranch Rename
@@ -1368,7 +1380,7 @@ menu 2
 closemenu
 # The history: a commit selected, with its details, its files and the diff of one.
 select sidebar.history
-expect toolbar.branch feature
+expect history.title feature
 wait history.count
 click commit:$main
 expect history.summary Main moves
@@ -1488,7 +1500,7 @@ git commit -qm "Ours" clash-a.txt clash-b.txt
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 help sidebar.changes Show the changes of the working tree
-help toolbar.branch Switch to another branch, or create one
+help sidebar.refs/heads/main main
 help changes.filterOptions Show only some kinds of changed files
 # A changed file's menu copies its path and its path in the working tree.
 rightclick file:docs/notes.txt
@@ -1503,9 +1515,8 @@ sleep 300
 run test "\$(pbpaste)" = docs/notes.txt
 click file:docs/notes.txt
 help diff.settings Change how diffs are shown
-# A branch's menu copies its name.
-click toolbar.branch
-rightpick branch:main
+# A branch's menu, from its row, copies its name.
+rightclick sidebar.refs/heads/main
 item menu.copyBranchName Copy Branch Name
 pick menu.copyBranchName
 sleep 300
@@ -1708,7 +1719,8 @@ click toolbar.repository
 item repository:$tmp/repo repo
 checked repository:$tmp/two
 closemenu
-expect toolbar.branch trunk
+wait sidebar.refs/heads/trunk.current
+expect changes.branchLabel Branch: trunk
 rows changes.files 2
 expect file:delta.txt delta.txt
 click file:gamma.txt
@@ -1725,7 +1737,8 @@ expect toolbar.repository.name one
 menubar menubar.repositoryList.open
 checked repository:$tmp/one
 closemenu
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+expect changes.branchLabel Branch: main
 rows changes.files 2
 gone file:gamma.txt
 gone diff.name:gamma.txt
@@ -1766,7 +1779,8 @@ checked repository:$tmp/one
 item repository:$tmp/two two
 pick repository:$tmp/two
 expect toolbar.repository.name two
-expect toolbar.branch trunk
+wait sidebar.refs/heads/trunk.current
+expect changes.branchLabel Branch: trunk
 rows changes.files 2
 gone file:beta.txt
 select sidebar.history
@@ -1782,7 +1796,8 @@ click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
 expect toolbar.repository.name one
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+expect changes.branchLabel Branch: main
 rows changes.files 1
 gone diff.name:gamma.txt
 expect diff.placeholder Select a file to see its changes
@@ -1806,14 +1821,16 @@ wait changes.filterHidesAll
 click toolbar.repository
 pick repository:$tmp/two
 expect toolbar.repository.name two
-expect toolbar.branch trunk
+wait sidebar.refs/heads/trunk.current
+expect changes.branchLabel Branch: trunk
 rows changes.files 2
 gone changes.filterHidesAll
 click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
 expect toolbar.repository.name one
-expect toolbar.branch main
+wait sidebar.refs/heads/main.current
+expect changes.branchLabel Branch: main
 rows changes.files 1
 gone changes.filterHidesAll
 expect changes.filesLabel 1 changed file

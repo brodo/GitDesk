@@ -1,5 +1,5 @@
 // `ChangesView`: the filter of the changed files, the files it shows with what the next commit
-// includes, the diff of the selected file and the commit form, with what amend mode amends and
+// includes under a header that names the branch they are on, the diff of the selected file and the commit form, with what amend mode amends and
 // the button that leaves it, and by the commit button the button of the options of the next
 // commit, which counts those on. Everything shown is of the last event, which the screen keeps and
 // reads as the C structs it holds; a click or a keystroke sends an action and changes nothing
@@ -24,8 +24,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let hidesAll = label(size: NSFont.smallSystemFontSize)
     private let clearFilter: ActionButton
     private let hidesAllBox: NSStackView
-    /// The count of the changed files; the toolbar names the branch.
+    /// The count of the changed files, and at the header's trailing end the branch they are on
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     private let filesLabel = headerLabel("changes.filesLabel")
+    private let branchLabel = headerLabel("changes.branchLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let notice = label()
@@ -164,7 +166,13 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // The list: the header and the files, which run under the commit form, a bar of glass.
         let left = listPane
         // The checkbox that includes every file stands over those of the files.
-        let header = paneHeader([includeAll, filesLabel],spacing: 8, leading: 20)
+        let header = paneHeader([includeAll, filesLabel, branchLabel], spacing: 8, leading: 20)
+        // The count takes the room between them; the branch's name keeps its end where it is cut.
+        filesLabel.setContentHuggingPriority(.init(1), for: .horizontal)
+        branchLabel.alignment = .right
+        branchLabel.lineBreakMode = .byTruncatingMiddle
+        branchLabel.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue - 1),
+                                                            for: .horizontal)
         // The filter over the files: its field, and the button of its options.
         let filterBar = row([filter, filterOptions], spacing: 6)
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
@@ -230,6 +238,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
         filesLabel.stringValue = text(model.filesLabel)
+        let branch = optional(model.has_branchLabel, model.branchLabel)
+        branchLabel.stringValue = branch ?? ""
+        branchLabel.isHidden = branch == nil
         // The text the core holds, unless the field is being typed into: the core has each keystroke.
         if filter.currentEditor() == nil, filter.stringValue != text(model.filter) {
             filter.stringValue = text(model.filter)

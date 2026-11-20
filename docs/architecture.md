@@ -1317,10 +1317,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
   ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the help of the mark of a merge commit,
-  and that of the button that ends a comparison. The marks of a row of the list of branches are
+  and that of the button that ends a comparison. The marks of a branch's row of the sidebar are
   texts too, each shown where the row's bool says so: "Default" (`GD_TEXT_default_branch`) where
-  `BranchItem.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
-  `BranchItem.published` is false; a row can have both, and a published branch has no mark
+  `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
+  `BranchRow.published` is false; a row can have both, and a published branch has no mark
   ([ADR 0192](adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
   A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the

@@ -64,12 +64,10 @@ pub const stash_help = "Show the changes stashed on the current branch";
 // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 pub const branches = "Branches";
 
-// The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the current
-// branch (`branchList.toggle`), the button of the remote's menu (`remoteMenu.toggle`) and the diff
-// settings (`diffSettings.open`). The help of the remote's button names the remote and is its
-// model's (`RemoteButton.help`).
+// The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
+// the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of
+// the remote's button names the remote and is its model's (`RemoteButton.help`).
 pub const current_repository_help = "Switch to another repository, or add one";
-pub const current_branch_help = "Switch to another branch, or create one";
 pub const remote_menu_help = "More actions of the remote";
 pub const diff_settings_help = "Change how diffs are shown";
 
@@ -129,8 +127,8 @@ pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}"
 // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
 pub const current_repository = "Current Repository";
 
-// The marks of a row of the list of branches: the default branch (`BranchItem.isDefault`), and a
-// branch the remote doesn't have (`BranchItem.published` false)
+// The marks of a branch's row of the sidebar: the default branch (`BranchRow.isDefault`), and a
+// branch the remote doesn't have (`BranchRow.published` false)
 // (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
 pub const default_branch = "Default";
 pub const not_published = "Not published";

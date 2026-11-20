@@ -9,22 +9,19 @@ import CGitDesk
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a worktree and the gutter of a diff, the remote's menu, the strategies of the merge
-    /// of a comparison, the options of the next commit, and the lists of repositories and of
-    /// branches.
+    /// of a comparison, the options of the next commit, and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_WorktreeContextMenu, GD_VIEW_DiffGutterContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
-         GD_VIEW_RepositoryListFoldout, GD_VIEW_BranchListFoldout].contains(view)
+         GD_VIEW_RepositoryListFoldout].contains(view)
     }
 
-    /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
-    /// its own, which a right click or a click with Control asks for instead of its action.
+    /// A menu of a view, and whether the user chose one of its items.
     final class Open: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         private(set) var chosen = false
         private var sends: [() -> Void] = []
-        private var contexts: [(() -> Void)?] = []
 
         override init() {
             super.init()
@@ -32,11 +29,9 @@ enum Menus {
         }
 
         /// Adds an item with the title `title` that runs `send`, if `shown` offers `action`; with
-        /// `subtitle` under it, `badge` at its end, `help` as its tooltip, and `context`, what asks
-        /// for the item's own menu.
+        /// `subtitle` under it.
         func add(_ title: String, id: String, action: gd_action_id, in shown: Shown, on: Bool = false,
-                 subtitle: String? = nil, badge: String? = nil, help: String? = nil,
-                 context: (() -> Void)? = nil, send: @escaping () -> Void) {
+                 subtitle: String? = nil, send: @escaping () -> Void) {
             guard shown.can(action) else { return }
             let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
@@ -44,10 +39,7 @@ enum Menus {
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.state = on ? .on : .off
             item.subtitle = subtitle
-            item.badge = badge.map { NSMenuItemBadge(string: $0) }
-            item.toolTip = help
             sends.append(send)
-            contexts.append(context)
             menu.addItem(item)
         }
 
@@ -61,19 +53,7 @@ enum Menus {
             if let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
         }
 
-        /// Asks for the menu of `item`, if it has one: for the script that drives the app.
-        func openContext(of item: NSMenuItem) -> Bool {
-            guard item.tag < contexts.count, let context = contexts[item.tag] else { return false }
-            chosen = true
-            context()
-            return true
-        }
-
         @objc private func picked(_ item: NSMenuItem) {
-            let event = NSApp.currentEvent
-            let asksMenu = event?.type == .rightMouseUp || event?.type == .rightMouseDown
-                || event?.modifierFlags.contains(.control) == true
-            if asksMenu, openContext(of: item) { return }
             chosen = true
             sends[item.tag]()
         }
@@ -152,27 +132,6 @@ enum Menus {
                          in: shown, on: path == current, subtitle: path) {
                     core.send(repository: path, gd_send_repository_select)
                 }
-            }
-        } else if let model = gd_model_BranchListFoldout(top)?.pointee {
-            let branches = model.has_branches != 0 ? list(model.branches, model.branches_len) : list(nil, 0)
-            // Each branch by name, the current one checked, the default branch with a badge and one
-            // the remote doesn't have with a subtitle, in the core's words.
-            for branch in branches {
-                let name = text(branch.name)
-                let context: (() -> Void)? = shown.can(GD_ACTION_branch_contextMenu)
-                    ? { core.send(branch: name, gd_send_branch_contextMenu) } : nil
-                open.add(name, id: "branch:\(name)", action: GD_ACTION_branch_checkout, in: shown,
-                         on: branch.current != 0, subtitle: branch.published == 0 ? GD_TEXT_not_published : nil,
-                         badge: branch.isDefault != 0 ? GD_TEXT_default_branch : nil,
-                         context: context) { core.send(branch: name, gd_send_branch_checkout) }
-            }
-            open.separate()
-            open.add(GD_TEXT_new_branch_ellipsis, id: "menu.newBranch", action: GD_ACTION_branch_new_open, in: shown) {
-                core.send(gd_send_branch_new_open)
-            }
-            // The button under the list, which names the current branch.
-            open.add(text(model.mergeInto), id: "menu.mergeInto", action: GD_ACTION_branch_merge_open, in: shown) {
-                core.send(gd_send_branch_merge_open)
             }
         } else if gd_model_WorktreeContextMenu(top) != nil {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.

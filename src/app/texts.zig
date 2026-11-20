@@ -528,11 +528,6 @@ pub fn inWorktree(a: Allocator, worktree: []const u8) []const u8 {
 /// What the history's header counts while the first page of a branch loads.
 pub const loading = "Loading\u{2026}";
 
-/// The button under the branch list that opens the merge dialog for the current branch `current`.
-pub fn chooseMergeInto(a: Allocator, current: []const u8) []const u8 {
-    return must(a.print("Choose a branch to merge into {s}", .{current}));
-}
-
 /// The item of the gutter's menu that discards `count` changed lines; null for none.
 pub fn discardLines(a: Allocator, count: usize) ?[]const u8 {
     if (count == 0) return null;

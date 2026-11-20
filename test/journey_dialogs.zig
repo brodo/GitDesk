@@ -190,12 +190,10 @@ test "without a repository, the list of repositories is not offered" {
 test "the copy actions copy what they name" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.copyName", {});
     try expectEqualStrings("feature-x", try copied(j));
-    try j.expectStack(&.{ .ChangesView, .BranchListFoldout }); // the menu closes, the list stays
-    j.send(.dismiss, {});
+    try j.expectStack(&.{.ChangesView}); // the menu closes
     j.send(.@"branch.copyName", {});
     try expectEqualStrings("main", try copied(j)); // without a menu: the current branch
 
@@ -287,7 +285,6 @@ test "a prompt that is turned off runs the operation straight away" {
 test "a worktree for the branch of a menu starts with that branch" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.checkoutInWorktree", {});
     const form = try j.form(.AddWorktreeDialog);
@@ -311,7 +308,6 @@ test "a worktree for the branch of a menu starts with that branch" {
 test "a submit the form refuses shows every error, until the dialog opens again" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.checkoutInWorktree", {});
     try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));
@@ -325,7 +321,6 @@ test "a submit the form refuses shows every error, until the dialog opens again"
     try expect(!refused.valid());
     // Opened again, the form starts over: its empty name is quiet.
     j.send(.@"dialog.cancel", {});
-    j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.checkoutInWorktree", {});
     try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));

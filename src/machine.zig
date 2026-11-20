@@ -304,11 +304,8 @@ pub const machine: uim.Machine = .{
             .payload = t.Worktree,
         },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
-        .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
-        // View › Show Branches List
-        .{ .name = .@"branchList.open", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu), .when = .repositoryOpen },
         // Without a remote, both lead to the repository settings, which publish the branch once
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
@@ -556,18 +553,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.select", .do = .to(.@"Op.SwitchRepository"), .payload = t.Repository },
                 .{ .name = .@"addRepositoryMenu.open", .do = .to(.AddRepositoryMenu) },
                 .{ .name = .@"repositoryList.toggle", .do = .back },
-                .{ .name = .dismiss, .do = .back },
-            },
-        },
-        // Branch picker under BranchButton: a row checks its branch out (`branch.checkout`) and
-        // opens its menu (`branch.contextMenu`), which are global.
-        .{
-            .name = .BranchListFoldout,
-            .kind = .foldout,
-            .global = true,
-            .view_model = t.BranchListModel,
-            .actions = &.{
-                .{ .name = .@"branchList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
         },
