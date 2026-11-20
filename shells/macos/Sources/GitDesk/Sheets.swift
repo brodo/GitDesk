@@ -369,16 +369,16 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
     /// The branch the form holds, and its error.
     private func picked(_ shown: Shown) -> (branch: String?, error: String) {
-        let event = shown.event.c
+        let window = shown.window
         switch form {
         case GD_FORM_MergeDialog:
-            return (gd_form_MergeDialog(event).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+            return (gd_form_MergeDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_MergeDialog_error(shown.c.form, GD_MergeDialog_branch)))
         case GD_FORM_RebaseDialog:
-            return (gd_form_RebaseDialog(event).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+            return (gd_form_RebaseDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_RebaseDialog_error(shown.c.form, GD_RebaseDialog_branch)))
         default:
-            return (gd_form_CherryPickDialog(event).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
+            return (gd_form_CherryPickDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_CherryPickDialog_error(shown.c.form, GD_CherryPickDialog_branch)))
         }
     }
@@ -395,7 +395,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
             table.deselectAll(nil)
         }
         applying = false
-        if let fields = gd_form_MergeDialog(shown.event.c)?.pointee, fields.has_mergeOrSquash != 0 {
+        if let fields = gd_form_MergeDialog(shown.window)?.pointee, fields.has_mergeOrSquash != 0 {
             strategy.selectItem(at: BranchPickSheet.strategies.firstIndex(of: fields.mergeOrSquash) ?? 0)
         }
         offer(newBranch, in: shown)

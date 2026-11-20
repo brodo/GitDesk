@@ -93,7 +93,7 @@ final class WelcomeScreen: Screen {
     }
 
     func render(_ shown: Shown) {
-        if let form = shown.form, let fields = gd_form_WelcomeConfigureGit(shown.event.c)?.pointee {
+        if let form = shown.form, let fields = gd_form_WelcomeConfigureGit(shown.window)?.pointee {
             let current = core.includesEdits(form)
             name.show(optional(fields.has_name, fields.name) ?? "", current: current)
             email.show(optional(fields.has_email, fields.email) ?? "", current: current)

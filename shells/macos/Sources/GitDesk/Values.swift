@@ -20,13 +20,19 @@ final class Event {
     var type: gd_event_type { c.pointee.type }
 }
 
-/// The `shown` event a view draws: the struct of the event, with an entry for each open view, and
-/// the form it carries. A view on top reads its entry with the header's `gd_model_<View>` and
-/// `gd_model_as_<Type>` on `top`; a main view, which is at the bottom under whatever is open over
-/// it, reads its entry with `gd_shown_<View>`, which finds it wherever it is in the stack.
+/// The `shown` event a view draws, as the window of the shell shows it: the struct of the window,
+/// with an entry for each open view, and the form it carries. GitDesk has one window, which the
+/// start opens and nothing closes: the first, and only, one the event lists. A view on top reads
+/// its entry with the header's `gd_model_<View>` and `gd_model_as_<Type>` on `top`; a main view,
+/// which is at the bottom under whatever is open over it, reads its entry with `gd_shown_<View>`
+/// on `window`, which finds it wherever it is in the stack.
 final class Shown {
     let event: Event
-    let c: gd_shown
+    /// The window, and its struct.
+    let window: UnsafePointer<gd_window>
+    let c: gd_window
+    /// What the event holds beside its windows: the calls in flight and whether a quit waits.
+    private let all: gd_shown
     /// The entry of the top view, which takes the input, and that of the main view at the bottom.
     let top: UnsafePointer<gd_open_view>
     let main: UnsafePointer<gd_open_view>
@@ -34,19 +40,25 @@ final class Shown {
     /// view over it, the last event in which it was on top. It keeps that event.
     private let enabling: Shown?
 
-    /// Nil for an event that is not `shown`.
+    /// Nil for an event that is not `shown`, and while the window shows no view yet.
     init?(_ event: Event) {
-        guard let shown = event.c.pointee.shown, let top = gd_top(event.c) else { return nil }
+        guard let shown = event.c.pointee.shown, shown.pointee.windows_len != 0 else { return nil }
+        let window = shown.pointee.windows!
+        guard let top = gd_top(window) else { return nil }
         self.event = event
-        c = shown.pointee
+        self.window = window
+        c = window.pointee
+        all = shown.pointee
         self.top = top
-        main = shown.pointee.stack
+        main = window.pointee.stack
         enabling = nil
     }
 
     private init(_ shown: Shown, enabledAs other: Shown) {
         event = shown.event
+        window = shown.window
         c = shown.c
+        all = shown.all
         top = shown.top
         main = shown.main
         enabling = other.enabling ?? other
@@ -73,36 +85,37 @@ final class Shown {
     }
     /// A quit waits for the calls of `running` to end, and the core ends the session after the last
     /// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
-    var quitting: Bool { c.quitting != 0 }
+    var quitting: Bool { all.quitting != 0 }
 
-    /// What the machine waits for, in the app's words, or nil while nothing blocks: the `doing`
-    /// of the blocking request among the event's `running`; while quitting, that of every call,
+    /// What the window waits for, in the app's words, or nil while nothing blocks: the `doing`
+    /// of its blocking request among the event's `running`; while quitting, that of every call,
     /// one a line.
     var busy: String? {
         if quitting {
-            return list(c.running, c.running_len).map { text($0.doing) }.filter { !$0.isEmpty }.joined(separator: "\n")
+            return list(all.running, all.running_len).map { text($0.doing) }.filter { !$0.isEmpty }
+                .joined(separator: "\n")
         }
-        return gd_blocking(event.c).map { text($0.pointee.doing) }
+        return gd_blocking(event.c, c.id).map { text($0.pointee.doing) }
     }
     /// The latest progress of the blocking request, or of the first call while quitting, or nil if
     /// it reported none: the phase and the percent of any effect that reports a `gd_Progress`,
     /// read with the header's `gd_progress_as_Progress`.
     var busyProgress: (phase: String?, percent: Double?)? {
-        if quitting { return list(c.running, c.running_len).first.flatMap { progress(of: $0) } }
-        return gd_blocking(event.c).flatMap { progress(of: $0.pointee) }
+        if quitting { return list(all.running, all.running_len).first.flatMap { progress(of: $0) } }
+        return gd_blocking(event.c, c.id).flatMap { progress(of: $0.pointee) }
     }
 
-    /// The calls in flight that the machine doesn't wait for: what runs beside the user, a task
+    /// The calls in flight that the window doesn't wait for: what runs beside the user, a task
     /// among them. A call the core has no words for runs unseen, such as one that waits for a
     /// change from outside. While quitting, the overlay shows every call, and none runs beside.
     var beside: [gd_running] {
         if quitting { return [] }
-        return list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
+        return list(all.running, all.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
     }
 
-    /// The blocking call the machine waits for, if it can be cancelled and is not being cancelled.
+    /// The blocking call the window waits for, if it can be cancelled and is not being cancelled.
     var cancellableBlocking: gd_running? {
-        gd_blocking(event.c).map(\.pointee).flatMap { $0.cancellable != 0 && $0.cancelling == 0 ? $0 : nil }
+        gd_blocking(event.c, c.id).map(\.pointee).flatMap { $0.cancellable != 0 && $0.cancelling == 0 ? $0 : nil }
     }
 
     func can(_ action: gd_action_id) -> Bool {

@@ -15,6 +15,8 @@ const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const Rt = gitdesk_app.Rt;
 const Host = uim.Host(M);
+/// GitDesk's one window, which the start opens: what every message to a window names.
+const main = uim.runtime.main_window;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -82,18 +84,21 @@ const Recorder = struct {
                 for (shown.running) |running| {
                     if (running.progress != null) r.progress = true;
                 }
+                // GitDesk has one window; while its start runs, it shows no view yet.
+                const window = shown.window(main).?;
+                const top = window.top() orelse return;
                 r.seen.append(a, .{
-                    .view = shown.top().view,
-                    .failed = if (shown.@"error") |e| @tagName(e.name) else null,
-                    .cause = if (shown.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
-                    .view_model = uim.typed.clone(a, shown.top().view_model),
-                    .form = uim.typed.clone(a, shown.form),
-                    .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
-                    .withheld = uim.typed.clone(a, shown.withheld),
+                    .view = top.view,
+                    .failed = if (window.@"error") |e| @tagName(e.name) else null,
+                    .cause = if (window.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
+                    .view_model = uim.typed.clone(a, top.view_model),
+                    .form = uim.typed.clone(a, window.form),
+                    .actions = a.dupe(M.Action, window.actions) catch @panic("out of memory"),
+                    .withheld = uim.typed.clone(a, window.withheld),
                     .status = uim.typed.clone(a, r.app.st()),
                     .current = uim.typed.clone(a, r.app.current.get()),
                     .failure = uim.typed.clone(a, r.app.notice.get()),
-                    .revision = shown.revision,
+                    .revision = window.revision,
                     .settled = shown.running.len == 0,
                     .progress = r.progress,
                 }) catch @panic("out of memory");
@@ -173,12 +178,12 @@ const Core = struct {
 
     /// Sends `action` and returns what is shown once nothing is in flight.
     fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !Seen {
-        _ = c.host.send(action, payload, null);
+        _ = c.host.send(main, action, payload, null);
         return c.recorder.settle();
     }
 
     fn edit(c: *Core, fields: M.Fields) !Seen {
-        _ = c.host.edit(fields, null);
+        _ = c.host.edit(main, fields, null);
         return c.recorder.settle();
     }
 

@@ -39,7 +39,8 @@ const Shell = struct {
     /// The number of the first message of a runner that started a task, once its event came.
     runner_task: ?u64 = null,
 
-    const Seen = struct { answers: u64, view: u32, revision: u64 };
+    /// The view of the one window, by its id, which a message to it names.
+    const Seen = struct { answers: u64, window: u64, view: u32, revision: u64 };
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
 
     fn deinit(shell: *Shell) void {
@@ -62,10 +63,13 @@ const Shell = struct {
             return;
         }
         if (event.*.type != h.GD_EVENT_SHOWN or event.*.shown.*.running_len != 0) return;
+        // GitDesk has one window, which the start opens.
+        const window: *const h.gd_window = event.*.shown.*.windows;
         shell.seen[shell.count] = .{
             .answers = answers.number,
-            .view = h.gd_top(event).*.view_id,
-            .revision = event.*.shown.*.revision,
+            .window = window.id,
+            .view = h.gd_top(window).*.view_id,
+            .revision = window.revision,
         };
         shell.count += 1;
     }
@@ -149,20 +153,20 @@ fn record(s: *Sandbox) !Recorded {
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
     var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com"));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
     const welcome = seen.revision;
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
-    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.revision));
+    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
     const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, path));
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
+    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     // Stale: the event that answers it refuses it.
-    try expect(try shell.answering(h.gd_send_dialog_submit(gd, welcome)) == h.GD_EVENT_REJECTED);
+    try expect(try shell.answering(h.gd_send_dialog_submit(gd, seen.window, welcome)) == h.GD_EVENT_REJECTED);
     const file: h.gd_Path = .{ .path = "a.txt" };
-    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.revision, &file));
+    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     // Each line came before the event of its message.
     return .{ .text = try recording.copy(), .revision = seen.revision };
@@ -324,13 +328,13 @@ test "a change from outside a session recorded replays without its watcher" {
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
 
     var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com"));
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
-    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.revision));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
+    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
     const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, path));
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
+    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, the only task

@@ -1222,7 +1222,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,
-  `gd_slice`, `gd_release_event` and so on. The project's `create` (`src/core.zig`) creates the
+  `gd_slice`, `gd_release_event` and so on, a message naming its window by its id. The
+  project's `create` (`src/core.zig`) creates the
   executors with the paths and what git runs with, and the app core with `App.Given.of`, what it
   uses of the settings: `can`, the set of `ShellCan`, which crosses as `const gd_ShellCan *can`
   and `can_len`, as a list of an enum does, and which the app core keeps as an enum set. A
@@ -1268,8 +1269,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
-  long as they keep the event. Every message is a typed `gd_send_<action>` or
-  `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
+  long as they keep the event. GitDesk's machine names no windows: its one window, of the kind
+  `main`, opens at the start and never closes, and each event lists it first and alone. The
+  bridge reads its id and its revision from the `shown` delivered last, and every message is a
+  typed `gd_send_<action>` or `gd_edit_<Form>_<field>` to that window with that revision
+  ([ADR 0216](adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
+  The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
+  overlay the call it waits for, `gd_blocking(event, window)`.
   `gd_slice` is called on the main thread, and a range is kept like an event.
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no

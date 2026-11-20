@@ -106,9 +106,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   A machine has windows, each of a kind it names with its own views and calls, and the app's
   actions, which act in no window: the runtime, its log and the simulator, which sends to any
   window, holds its invariants per window and counts per kind a window opened, closed and
-  reopened and a close that waited, run them; the host and the C ABI run a machine of one kind
-  and its one window
+  reopened and a close that waited, run them, and so do the host and the C ABI, whose messages
+  name their window by its id and whose shown event holds every window, the app's actions and
+  the app's error; the header reads a window of an event and the views of a window
   ([ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
+  GitDesk's machine names no windows: its one window opens at the start, and the shell names it
+  by the id the events give it.
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
   A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its

@@ -83,7 +83,7 @@ final class StashScreen: Screen {
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_shown_StashView(shown.event.c)?.pointee else { return }
+        guard let model = gd_shown_StashView(shown.window)?.pointee else { return }
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticeBox?.isHidden = model.has_notice == 0
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),

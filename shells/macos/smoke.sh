@@ -187,7 +187,8 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
 
 # The session was recorded, a line as each message was done: the machine, then `start`. Quit
-# from the menu bar while a dialog was open, which the core took, ended it.
+# from the menu bar while a dialog was open, which the core took, ended it: the shell sent it to
+# its one window by the id the events gave it, 1.
 test -s "$tmp/session.log"
 head -1 "$tmp/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
 sed -n 2p "$tmp/session.log" | grep -q '^{"message":{"start":{}},"check":{'

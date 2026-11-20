@@ -233,7 +233,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_shown_ChangesView(shown.event.c)?.pointee else { return }
+        guard let model = gd_shown_ChangesView(shown.window)?.pointee else { return }
         self.shown = shown
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
@@ -275,7 +275,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
         diff.render(model.diff, of: shown)
 
-        if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
+        if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.window)?.pointee {
             let current = core.includesEdits(form)
             summary.show(optional(fields.has_summary, fields.summary) ?? "", current: current)
             details.show(optional(fields.has_description, fields.description) ?? "", current: current)
@@ -349,7 +349,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     @objc private func toggleAll() {
         // The checkbox shows what the next event says, not what the click made of it.
-        if let model = shown.flatMap({ gd_shown_ChangesView($0.event.c)?.pointee }) {
+        if let model = shown.flatMap({ gd_shown_ChangesView($0.window)?.pointee }) {
             includeAll.state = ChangesScreen.state(of: model.includeAll)
         }
         guard let shown, shown.can(GD_ACTION_changes_includeAll_toggle) else { return }

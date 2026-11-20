@@ -1,6 +1,8 @@
 // The bridge to the core: it owns the `gd_core`, receives its events and effects on the core
 // thread, hands each to the main thread in an object that owns it (Values.swift), and sends the
-// shell's messages with the revision of the event that was rendered last.
+// shell's messages to its window, with the revision of the event that was rendered last. GitDesk
+// has one window, which the start opens and nothing closes: the bridge reads its id from the
+// events, and names it in every message to it.
 //
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
 //   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
@@ -88,9 +90,9 @@ final class CText {
     }
 }
 
-/// A typed send of the header, for an action without a payload. It returns the number of its
-/// message, which this shell has no use for.
-typealias Send = (OpaquePointer?, UInt64) -> UInt64
+/// A typed send of the header, for an action without a payload: the core, the window and the
+/// revision. It returns the number of its message, which this shell has no use for.
+typealias Send = (OpaquePointer?, UInt64, UInt64) -> UInt64
 
 final class Core {
     private let core: OpaquePointer
@@ -100,8 +102,9 @@ final class Core {
     private var scheduled = false
     /// Called on the main thread with each event and effect.
     var receive: (Delivery) -> Void = { _ in }
-    /// The revision of the `shown` event handed to `receive` last: what the user sees.
-    private var revision: UInt64?
+    /// The window of the `shown` event handed to `receive` last, by its id, and its revision: what
+    /// the user sees.
+    private var shown: (window: UInt64, revision: UInt64)?
     /// The edits of each form sent, by the form's id. The core counts every edit it receives for
     /// a form, those it refuses too. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
@@ -235,8 +238,10 @@ final class Core {
         for delivery in deliveries {
             // Receiving one may destroy the core: the rest is released unseen.
             if destroyed { break }
-            if case .event(let event) = delivery, let shown = event.c.pointee.shown {
-                revision = shown.pointee.revision
+            // The one window, the first the event lists.
+            if case .event(let event) = delivery, let shown = event.c.pointee.shown, shown.pointee.windows_len != 0 {
+                let window = shown.pointee.windows.pointee
+                self.shown = (window.id, window.revision)
             }
             receive(delivery)
         }
@@ -246,75 +251,75 @@ final class Core {
 
     /// Sends an action of the view shown with `send`, the typed function of the action.
     func send(_ send: Send) {
-        guard let revision else { return }
-        _ = send(core, revision)
+        guard case let (window, revision)? = shown else { return }
+        _ = send(core, window, revision)
     }
 
     /// An action whose payload is a `gd_Path`.
-    func send(path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Path>?) -> UInt64) {
-        guard let revision else { return }
+    func send(path: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Path>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Path(path: text(path))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Branch`.
-    func send(branch: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Branch>?) -> UInt64) {
-        guard let revision else { return }
+    func send(branch: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Branch>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Branch(branch: text(branch))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Repository`.
-    func send(repository: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Repository>?) -> UInt64) {
-        guard let revision else { return }
+    func send(repository: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Repository>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Repository(repository: text(repository))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Tag`.
-    func send(tag: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Tag>?) -> UInt64) {
-        guard let revision else { return }
+    func send(tag: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Tag>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Tag(tag: text(tag))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Worktree`: the absolute path of its folder.
-    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Worktree>?) -> UInt64) {
-        guard let revision else { return }
+    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Worktree>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Worktree(worktree: text(path))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// `merge.strategy.select`: the strategy the merge button of a comparison merges with.
     func selectStrategy(_ strategy: gd_MergeStrategy) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_MergeStrategyChoice(strategy: strategy)
-        gd_send_merge_strategy_select(core, revision, &payload)
+        gd_send_merge_strategy_select(core, window, revision, &payload)
     }
 
     /// An action whose payload is a `gd_Commit`.
-    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Commit>?) -> UInt64) {
-        guard let revision else { return }
+    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Commit>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Commit(sha: text(sha))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// `commit.drag` of the commits `shas` dropped in the list of commits: with `tag`
     /// `GD_DropTarget_commitList` just after the commit `sha`, with `GD_DropTarget_commit` onto it.
     func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
             let place = gd_MaybeSha(has_sha: 1, sha: text(sha))
@@ -326,7 +331,7 @@ final class Core {
                             tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
                             commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil)
                         var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
-                        gd_send_commit_drag(core, revision, &payload)
+                        gd_send_commit_drag(core, window, revision, &payload)
                     }
                 }
             }
@@ -335,54 +340,54 @@ final class Core {
 
     /// `commit.createBranch`: the commit the branch starts at.
     func createBranch(from sha: String) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_StartPoint(startPoint: text(sha))
-            gd_send_commit_createBranch(core, revision, &payload)
+            gd_send_commit_createBranch(core, window, revision, &payload)
         }
     }
 
     /// An action of the view shown by its id, without a payload: for the UI script, which drives
     /// an action no control of this shell sends.
     func send(action: gd_action_id) {
-        guard let revision else { return }
-        gd_send(core, revision, action, nil)
+        guard case let (window, revision)? = shown else { return }
+        gd_send(core, window, revision, action, nil)
     }
 
     /// `branch.switch.submit`: whether the changes stay on the branch or come along.
     func switchBranch(_ changes: gd_LeaveOrBring) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_SwitchBranchChoice(changes: changes)
-        gd_send_branch_switch_submit(core, revision, &payload)
+        gd_send_branch_switch_submit(core, window, revision, &payload)
     }
 
     /// `branch.delete.submit`: whether the branch of the remote goes too, if the dialog asked.
     func deleteBranch(remote: Bool?) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_DeleteBranchChoice(has_deleteRemote: remote == nil ? 0 : 1,
                                             deleteRemote: remote == true ? 1 : 0)
-        gd_send_branch_delete_submit(core, revision, &payload)
+        gd_send_branch_delete_submit(core, window, revision, &payload)
     }
 
     /// `repository.remove.submit`: whether the folder goes to the Trash.
     func removeRepository(moveToTrash: Bool) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_RemoveRepositoryChoice(has_moveToTrash: 1, moveToTrash: moveToTrash ? 1 : 0)
-        gd_send_repository_remove_submit(core, revision, &payload)
+        gd_send_repository_remove_submit(core, window, revision, &payload)
     }
 
     /// `area.select`: the area of the repository open to show.
     func select(area: gd_Area) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_AreaChoice(area: area)
-        gd_send_area_select(core, revision, &payload)
+        gd_send_area_select(core, window, revision, &payload)
     }
 
     /// `diffSettings.layout.set`.
     func setLayout(_ layout: gd_Layout) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_DiffLayout(layout: layout)
-        gd_send_diffSettings_layout_set(core, revision, &payload)
+        gd_send_diffSettings_layout_set(core, window, revision, &payload)
     }
 
     /// Asks the core to cancel the call `id`, an entry of an event's `running`.
@@ -392,89 +397,90 @@ final class Core {
 
     /// `diff.expand`: the hunk, and the direction or both ways.
     func expand(hunk: UInt32, direction: gd_Direction?) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_ExpandDiff(hunk: hunk, has_direction: direction == nil ? 0 : 1,
                                     direction: direction ?? GD_Direction_up)
-        gd_send_diff_expand(core, revision, &payload)
+        gd_send_diff_expand(core, window, revision, &payload)
     }
 
     /// An action whose payload is a `gd_LineRange`: the rows `from` to `to` of the diff of the file
     /// at `path`, the first row being 1.
     func send(lines path: String, from: Int, to: Int,
-              _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_LineRange>?) -> UInt64) {
-        guard let revision else { return }
+              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_LineRange>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_LineRange(path: text(path), from: UInt32(from), to: UInt32(to))
-            _ = send(core, revision, &payload)
+            _ = send(core, window, revision, &payload)
         }
     }
 
     /// `commitDiff.gutter.contextMenu`: the rows `from` to `to` of the diff of the file at `path` of
     /// the commit `sha`, as `send(lines:)` names them.
     func gutterMenu(commit sha: String, path: String, from: Int, to: Int) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_CommitLines(sha: text(sha), path: text(path), from: UInt32(from), to: UInt32(to))
-            gd_send_commitDiff_gutter_contextMenu(core, revision, &payload)
+            gd_send_commitDiff_gutter_contextMenu(core, window, revision, &payload)
         }
     }
 
     /// `diff.hunk.toggleInclude`: the hunk `hunk` of the diff of the file at `path`.
     func toggleInclude(hunk: UInt32, path: String) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_Hunk(path: text(path), hunk: hunk)
-            gd_send_diff_hunk_toggleInclude(core, revision, &payload)
+            gd_send_diff_hunk_toggleInclude(core, window, revision, &payload)
         }
     }
 
     /// `commit.select`: the shas of the selected commits, in the order of the list.
     func select(commits shas: [String]) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
             pointers.withUnsafeBufferPointer { buffer in
                 var payload = gd_Shas(shas: buffer.baseAddress, shas_len: buffer.count)
-                gd_send_commit_select(core, revision, &payload)
+                gd_send_commit_select(core, window, revision, &payload)
             }
         }
     }
 
     /// `changes.filter`: the text of the filter of the changed files, as the field holds it.
     func filter(_ value: String) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             var payload = gd_ChangesFilter(filter: text(value))
-            gd_send_changes_filter(core, revision, &payload)
+            gd_send_changes_filter(core, window, revision, &payload)
         }
     }
 
     /// `changesFilter.toggle`: the option of the filter it turns on or off.
     func toggle(filterOption: gd_FilterOption) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_FilterOptionToggle(filterOption: filterOption)
-        gd_send_changesFilter_toggle(core, revision, &payload)
+        gd_send_changesFilter_toggle(core, window, revision, &payload)
     }
 
     /// `commitOptions.toggle`: the option of the next commit it turns on or off.
     func toggle(commitOption: gd_CommitOption) {
-        guard let revision else { return }
+        guard case let (window, revision)? = shown else { return }
         var payload = gd_CommitOptionToggle(option: commitOption)
-        gd_send_commitOptions_toggle(core, revision, &payload)
+        gd_send_commitOptions_toggle(core, window, revision, &payload)
     }
 
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
-    func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) {
-        guard let revision else { return }
+    func edit(_ form: gd_form_id, _ value: String,
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         edits[form.rawValue, default: 0] += 1
-        CText.lend { text in _ = edit(core, revision, text(value)) }
+        CText.lend { text in _ = edit(core, window, revision, text(value)) }
     }
 
     /// An edit of one field of `form` that is not a text, such as a flag or an enum, with `edit`.
-    func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, Value) -> UInt64) {
-        guard let revision else { return }
+    func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, UInt64, Value) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
         edits[form.rawValue, default: 0] += 1
-        _ = edit(core, revision, value)
+        _ = edit(core, window, revision, value)
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.
@@ -514,15 +520,15 @@ final class Core {
     /// since the event that was rendered. On the main thread only.
     func diffRows(offset: Int, limit: Int) -> ListRange? {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard let revision else { return nil }
-        return gd_slice(core, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 
     /// The commits `offset` to `offset + limit` of the history that is shown. Nil if the view
     /// changed since the event that was rendered. On the main thread only.
     func commitRows(offset: Int, limit: Int) -> ListRange? {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard let revision else { return nil }
-        return gd_slice(core, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(ListRange.init)
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 }

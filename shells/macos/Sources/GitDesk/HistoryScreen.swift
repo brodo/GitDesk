@@ -210,7 +210,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_shown_HistoryView(shown.event.c)?.pointee else { return }
+        guard let model = gd_shown_HistoryView(shown.window)?.pointee else { return }
         self.shown = shown
         let commits = optional(model.has_commits, model.commits)
         loaded = Int(commits?.loaded ?? 0)

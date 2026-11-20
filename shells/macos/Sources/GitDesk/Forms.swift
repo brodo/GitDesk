@@ -52,7 +52,7 @@ enum FormFields {
         let label: (Field) -> UnsafePointer<CChar>?
         let error: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let hint: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
-        let fields: (UnsafePointer<gd_event>?) -> UnsafePointer<Fields>?
+        let fields: (UnsafePointer<gd_window>?) -> UnsafePointer<Fields>?
 
         /// The label, the error and the hint of `field`, under the control. The core says when the
         /// error shows: a field that is not valid has none while it has nothing to show yet.
@@ -81,7 +81,7 @@ enum FormFields {
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
                   editable: ((Shown) -> Bool)? = nil,
-                  edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
+                  edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.field.controlSize = .large
@@ -102,7 +102,7 @@ enum FormFields {
             choose.controlSize = .large
             let control: NSView = folder ? GitDesk.row([input.field, choose]) : input.field
             return row(name, field, control: control, show: { shown, current in
-                let fields = self.fields(shown.event.c)?.pointee
+                let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
             }, attach: { host = $0 })
@@ -112,27 +112,27 @@ enum FormFields {
         /// picking one of its list are edits alike.
         func combo(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, choices: @escaping (Shown) -> [String],
-                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
+                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormCombo(identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.box.controlSize = .large
             input.box.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             return row(name, field, control: input.box, show: { shown, current in
                 input.offer(choices(shown))
-                let fields = self.fields(shown.event.c)?.pointee
+                let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
             })
         }
 
         /// A checkbox, whose title is the label.
         func flag(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, UInt8>,
-                  edit: @escaping (OpaquePointer?, UInt64, UInt8) -> UInt64) -> Row {
+                  edit: @escaping (OpaquePointer?, UInt64, UInt64, UInt8) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
             box.toggled = { core.edit(id, $0 ? 1 : 0, edit) }
             let error = errorLabel(identifier: "field:\(name).error")
             return Row(view: column([box, error], spacing: 4), render: { shown, current in
-                let fields = self.fields(shown.event.c)?.pointee
+                let fields = self.fields(shown.window)?.pointee
                 let on = fields.map { $0[keyPath: has] != 0 && $0[keyPath: value] != 0 } == true
                 if current { box.state = on ? .on : .off }
                 error.stringValue = GitDesk.text(self.error(shown.c.form, field))
@@ -143,13 +143,13 @@ enum FormFields {
         /// A text of several lines.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>,
-                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
+                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormTextView(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
             input.view.height(112)
             return row(name, field, control: input.view, show: { shown, current in
-                let fields = self.fields(shown.event.c)?.pointee
+                let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
             })
         }
@@ -160,7 +160,7 @@ enum FormFields {
         func choice<Case: RawRepresentable & Equatable>(
             _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
             has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>,
-            edit: @escaping (OpaquePointer?, UInt64, Case) -> UInt64
+            edit: @escaping (OpaquePointer?, UInt64, UInt64, Case) -> UInt64
         ) -> Row where Case.RawValue == UInt32 {
             let (id, core) = (self.id, self.core)
             // The cases are the values from 0 that the header words; it words no other value.
@@ -191,7 +191,7 @@ enum FormFields {
                 select = { index in popup.selectItem(at: index ?? -1) }
             }
             return row(name, field, control: control, show: { shown, current in
-                guard current, let fields = self.fields(shown.event.c)?.pointee else { return }
+                guard current, let fields = self.fields(shown.window)?.pointee else { return }
                 select(fields[keyPath: has] != 0 ? cases.firstIndex(of: fields[keyPath: value]) : nil)
             })
         }
@@ -200,7 +200,8 @@ enum FormFields {
         /// their names, with the mark of one the shell didn't find under its name, and the one
         /// the model says is chosen selected. Picking one sends its choice as an edit.
         func program(_ name: String, _ field: Field, items: @escaping (Shown) -> [gd_ProgramItem],
-                     edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64) -> Row {
+                     edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64)
+            -> Row {
             let (id, core) = (self.id, self.core)
             let popup = PopupButton(titles: [], identifier: "field:\(name)")
             popup.controlSize = .large

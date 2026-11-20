@@ -27,6 +27,8 @@ const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
 const Host = sandbox.Host;
+/// GitDesk's one window, which the start opens: what every message to a window names.
+const main = uim.runtime.main_window;
 const Log = uim.MessageLog(M);
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -112,15 +114,16 @@ const Events = struct {
             e.mutex.unlock(e.io);
             e.changed.broadcast(e.io);
         }
+        // GitDesk has one window, which the start opens.
         switch (event) {
             .shown => |shown| if (shown.quitting) {
                 if (e.waits_len != null) return;
                 var w: Io.Writer = .fixed(&e.waits_for);
                 for (shown.running) |r| w.print("{s}\n", .{r.doing}) catch {};
                 e.waits_len = w.end;
-                e.offered = shown.actions.len;
+                e.offered = shown.window(main).?.actions.len + shown.app_actions.len;
             } else if (shown.running.len == 0 and e.count < e.settled.len) {
-                e.settled[e.count] = shown.top().view;
+                e.settled[e.count] = shown.window(main).?.top().?.view;
                 e.count += 1;
             },
             .finished => e.finished = true,
@@ -216,17 +219,17 @@ const Core = struct {
         const host = c.host.?;
         _ = host.start();
         try c.events.awaitView(.NoRepositoriesView);
-        _ = host.send(.@"repository.addLocal.open", {}, null);
+        _ = host.send(main, .@"repository.addLocal.open", {}, null);
         try c.events.awaitView(.AddLocalRepositoryDialog);
-        _ = host.edit(.{ .AddLocalRepositoryDialog = .{ .path = path } }, null);
-        _ = host.send(.@"dialog.submit", {}, null);
+        _ = host.edit(main, .{ .AddLocalRepositoryDialog = .{ .path = path } }, null);
+        _ = host.send(main, .@"dialog.submit", {}, null);
         try c.events.awaitView(.ChangesView);
     }
 
     /// Quits while the held command waits: the core says it waits for `words`, and doesn't
     /// finish until the command is let go; then the session finishes.
     fn quitWhileHeld(c: *Core, s: *Sandbox, words: []const u8) !void {
-        _ = c.host.?.send(.@"app.quit", {}, null);
+        _ = c.host.?.send(main, .@"app.quit", {}, null);
         try expectEqualStrings(words, try c.events.awaitQuitting());
         try s.io.sleep(.fromMilliseconds(100), .awake);
         try expect(!c.events.isFinished());
@@ -265,8 +268,8 @@ test "a quit during a commit held in its hook waits for git, and the commit is m
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.edit(.{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
-    _ = c.host.?.send(.@"commit.submit", {}, null);
+    _ = c.host.?.edit(main, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
+    _ = c.host.?.send(main, .@"commit.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     try c.quitWhileHeld(s, "Committing\u{2026}\n");
     try expectEqualStrings("Add b\nAdd a\n", try s.git("work", &.{ "log", "--format=%s" }));
@@ -293,10 +296,10 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(.@"branch.rebase.open", {}, null);
+    _ = c.host.?.send(main, .@"branch.rebase.open", {}, null);
     try c.events.awaitView(.RebaseDialog);
-    _ = c.host.?.edit(.{ .RebaseDialog = .{ .branch = "feature" } }, null);
-    _ = c.host.?.send(.@"dialog.submit", {}, null);
+    _ = c.host.?.edit(main, .{ .RebaseDialog = .{ .branch = "feature" } }, null);
+    _ = c.host.?.send(main, .@"dialog.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     try expect(try s.exists("work/.git/rebase-merge"));
     try c.quitWhileHeld(s, "Rebasing\u{2026}\n");
@@ -339,7 +342,7 @@ test "a quit during the merge of a pull held in its hook waits, and the pull mer
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(.@"remote.pull", {}, null);
+    _ = c.host.?.send(main, .@"remote.pull", {}, null);
     try awaitFile(s.io, try s.path(began));
     try c.quitWhileHeld(s, "Pulling\u{2026}\n");
     try expect(!try s.exists("work/.git/MERGE_HEAD"));
@@ -369,9 +372,9 @@ test "a quit during a fetch kills it, and nothing is fetched" {
     defer c.destroy();
     defer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(.@"remote.fetch", {}, null);
+    _ = c.host.?.send(main, .@"remote.fetch", {}, null);
     try awaitFile(s.io, try s.path(began));
-    _ = c.host.?.send(.@"app.quit", {}, null);
+    _ = c.host.?.send(main, .@"app.quit", {}, null);
     try expectEqualStrings("Fetching\u{2026}\n", try c.events.awaitQuitting());
     // The fetch is killed though the remote never answers.
     try c.events.awaitFinished();
@@ -393,8 +396,8 @@ test "a commit runs to its end through destroy, which waits for it" {
     const go_path = try s.path(go);
     errdefer letGo(s.io, go_path);
     try c.open(repo);
-    _ = c.host.?.edit(.{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
-    _ = c.host.?.send(.@"commit.submit", {}, null);
+    _ = c.host.?.edit(main, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
+    _ = c.host.?.send(main, .@"commit.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     // `destroy` tells every job to stop and cancels its task; the commit is let go a moment after.
     var letting = try s.io.concurrent(letGoAfter, .{ s.io, go_path, 200 });

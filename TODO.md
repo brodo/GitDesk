@@ -292,15 +292,13 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     Stashed Changes by `gd_Area_text`.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
-  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), its
-  step 5 (the host, the C ABI and the header with windows and the app's error of
-  [ADR 0224](docs/adr/0224-what-a-place-with-no-window-reads-and-what-a-reopen-leaves.md);
-  GitDesk passes its one window's id), with which a session of the simulator through a host
-  (`simulateHosted`) sends to windows too: it runs a machine of one kind until then, and reads
-  the runtime's event of every window from its recorder; then
   [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
-  Its cost of building every window's view models with each event is to be measured on GitDesk
-  with three windows of a repository.
+  The cost of building every window's view models with each event
+  ([ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)) is to
+  be measured on GitDesk with three windows of a repository.
+  - An edit the C ABI can't read counts in the `edits` of the form of the window in front, not
+    in that of the window it names: the refusal the runtime records (`refuse`, a line of the
+    log) names no window.
 - [ ] **The branches in the sidebar.** Decided:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
   Its tests against git, its spike of the library and the local tree in the core are there

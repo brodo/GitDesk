@@ -27,6 +27,8 @@ comptime {
 const Seen = struct {
     /// The number of the message the event answers.
     answers: u64,
+    /// The one window the event lists, by its id, which a message to it names.
+    window: u64,
     /// The top view, and the one at the bottom of the stack.
     view: u32,
     bottom: u32,
@@ -99,7 +101,10 @@ const Shell = struct {
         switch (event.*.type) {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
-                if (@as(?*const h.gd_running, h.gd_blocking(event))) |blocking| shell.did(std.mem.span(blocking.doing));
+                // GitDesk has one window, which the start opens.
+                const window = shown.windows[0].id;
+                if (@as(?*const h.gd_running, h.gd_blocking(event, window))) |blocking|
+                    shell.did(std.mem.span(blocking.doing));
                 // Something is in flight: the view comes again when it is done.
                 if (shown.running_len != 0) return;
                 // A runner's message is none of the test's.
@@ -124,10 +129,11 @@ const Shell = struct {
 
     fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
         const a = shell.arena.allocator();
-        const shown: *const h.gd_shown = event.shown;
-        const top: *const h.gd_open_view = h.gd_top(event);
+        const shown: *const h.gd_window = event.shown.*.windows;
+        const top: *const h.gd_open_view = h.gd_top(shown);
         var seen: Seen = .{
             .answers = event.answers.number,
+            .window = shown.id,
             .view = top.view_id,
             .bottom = shown.stack[0].view_id,
             .revision = shown.revision,
@@ -142,7 +148,7 @@ const Shell = struct {
         }
         // The changes view wherever it is in the stack: under a popover too, which the shell draws
         // it from.
-        const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(event) orelse return seen;
+        const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(shown) orelse return seen;
         seen.filter_option_on = model.filterOptionOn != 0;
         const areas = try a.alloc(Seen.AreaItem, model.sidebar.areas_len);
         for (areas, 0..) |*item, i| {
@@ -268,24 +274,24 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     try expect(!seen.form_valid);
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
     try expect(!seen.form_valid); // no email yet
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com"));
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
     try expect(seen.form_valid);
     try expectEqual(2, seen.form_edits);
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     try expect(try s.exists("state/state.json")); // where the settings say
     try expect(std.mem.find(u8, try s.read(sandbox.global_config), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.
-    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.revision));
+    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), seen.view);
     const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, path));
+    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
 
     // The changes of the repository, as git has them.
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     try expectEqual(null, seen.failed);
     try expectEqualStrings("main", seen.branch.?);
@@ -318,15 +324,15 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expect(h.GD_BranchRowKind_remote != h.GD_BranchRowKind_branch);
     try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
     const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
-    seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &history));
+    seen = try shell.after(h.gd_send_area_select(gd, seen.window, seen.revision, &history));
     try expectEqual(@as(u32, h.GD_VIEW_HistoryView), seen.view);
     const changes: h.gd_AreaChoice = .{ .area = h.GD_Area_changes };
-    seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &changes));
+    seen = try shell.after(h.gd_send_area_select(gd, seen.window, seen.revision, &changes));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };
-    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.revision, &file));
+    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_DiffArea_lines), seen.diff_area);
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.diff_can_expand);
@@ -344,18 +350,18 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("six", seen.rows[5].text);
 
     // A range of them, as a virtualized list reads it.
-    const range = h.gd_slice(gd, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoRange;
+    const range = h.gd_slice(gd, seen.window, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoRange;
     try expectEqual(5, range.*.items_len);
     const items: [*]const h.gd_DiffRow = h.gd_items_diffLines(range) orelse return error.NoItems;
     try expectEqualStrings("six", std.mem.span(items[1].text));
     try expectEqual(@as(u32, 9), items[4].newLine);
     h.gd_release_range(range);
-    try expectEqual(null, h.gd_slice(gd, seen.revision + 1, h.GD_LIST_diffLines, 0, 10)); // stale
+    try expectEqual(null, h.gd_slice(gd, seen.window, seen.revision + 1, h.GD_LIST_diffLines, 0, 10)); // stale
 
     // The working tree changes behind the app's back; the app becomes active again.
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
     try s.write("work/more.txt", "more\n");
-    seen = try shell.after(h.gd_send_app_activated(gd, seen.revision));
+    seen = try shell.after(h.gd_send_app_activated(gd, seen.window, seen.revision));
     try expectEqual(3, seen.files.len);
     try expectEqualStrings("more.txt", seen.files[1].path);
     try expectEqualStrings("a.txt", seen.diff.?); // still selected, and read again
@@ -364,13 +370,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // The filter's popover over the changes: the list under it follows an option toggled in it,
     // read from the entry of the changes view in the same event.
-    seen = try shell.after(h.gd_send_changesFilter_open(gd, seen.revision));
+    seen = try shell.after(h.gd_send_changesFilter_open(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.bottom);
     try expectEqual(3, seen.files.len);
     try expect(!seen.filter_option_on);
     const new_files: h.gd_FilterOptionToggle = .{ .filterOption = h.GD_FilterOption_new };
-    seen = try shell.after(h.gd_send_changesFilter_toggle(gd, seen.revision, &new_files));
+    seen = try shell.after(h.gd_send_changesFilter_toggle(gd, seen.window, seen.revision, &new_files));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
     try expect(seen.filter_option_on);
     try expectEqual(2, seen.files.len);
@@ -380,7 +386,9 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     // What the blocking requests were doing, in the app's words, as a busy overlay shows it.
     shell.mutex.lockUncancelable(shell.io);
     defer shell.mutex.unlock(shell.io);
-    try expectEqual(2, shell.doing.items.len);
-    try expectEqualStrings("Saving your name and email\u{2026}", shell.doing.items[0]);
-    try expectEqualStrings("Adding the repository\u{2026}", shell.doing.items[1]);
+    // The start's comes first: the event lists the window while it waits for it before its first view.
+    try expectEqual(3, shell.doing.items.len);
+    try expectEqualStrings("Starting\u{2026}", shell.doing.items[0]);
+    try expectEqualStrings("Saving your name and email\u{2026}", shell.doing.items[1]);
+    try expectEqualStrings("Adding the repository\u{2026}", shell.doing.items[2]);
 }
