@@ -3,6 +3,25 @@
 Everything that is known and not done: small tasks as checkboxes, larger open questions
 below them. What is not done and accepted as it is, is in [docs/limits.md](docs/limits.md).
 
+## How the work is done
+
+- [ ] **Split this file:** the tasks, in the order they are done, with the ADRs decided and not
+  built first; the gaps that are known and no task; and what a person checks by hand, walked
+  once per milestone.
+- [ ] **A fast step of the tests** for a step in the making and for a sub-agent: the unit tests
+  and the journeys, without the simulation and real git. The whole suite runs once on `main`
+  before a branch is fast-forwarded into it.
+- [ ] **The smoke test captures the window from the screen** (`screencapture -l`), which draws
+  the glass and the sidebar that `cacheDisplay` leaves blank.
+- [ ] **Hooks hold the rules of [CLAUDE.md](CLAUDE.md):** no `zig build test` or smoke test
+  outside `tools/slot.sh`, no edit by `sed` or `python3`, no line over 120 characters. The
+  brief of a sub-agent is an agent of `.claude/agents/`.
+- [ ] **Split [docs/architecture.md](docs/architecture.md) by area,** so that a brief names
+  the file to read.
+- [ ] **The nine proposals of `docs/adr/proposed/`** are sorted again by
+  [CLAUDE.md](CLAUDE.md)'s three kinds, and those that stay are written to start with what a
+  person sees.
+
 ## GitDesk app core
 
 - [ ] **Model what the views still show nothing of.** The About dialog's model words its

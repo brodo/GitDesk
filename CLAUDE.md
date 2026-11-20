@@ -51,7 +51,11 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   worktree: a suite and the smoke test are run through it, by the main session and by every
   sub-agent, and wait there for a slot (below).
 - **Commit when a step is done and the checks above pass**, without waiting to be asked. One
-  commit per step, or per ADR. Never push unless asked.
+  commit per step, and per step of an ADR that has steps. A commit of docs alone needs no
+  suite. Its subject is 72 characters at most and says what changed; what else there is to
+  say is its body. Never push unless asked.
+- **A session that starts runs `git worktree list`** and tells the user of a worktree whose
+  branch is in `main`, or that no agent works in.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
   narrow a feature because GitDesk's machine doesn't use it. Don't change `uim/` to make
   GitDesk's code easier: where the library gets in the way, record it under "Library friction"
@@ -70,7 +74,8 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
-  When a decision changes, write a new ADR and bring the older ADRs and the docs in line.
+  When a decision changes, write a new ADR, give the older one the line "Superseded by
+  [ADR NNNN](…)" under its title and nothing else, and bring the docs in line.
 - **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
   is done, and add what you found and left. TODO.md is for what is to be done: a finding that
   needs a choice is a proposal in `docs/adr/proposed/`, and a sentence on what was built
@@ -80,9 +85,26 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 
 ## Decisions
 
-- **`docs/adr/` holds what the user decided.** A decision someone proposes is a file in
-  `docs/adr/proposed/`, named by its slug, with no number. When the user accepts it, it gets
-  the next number and moves to `docs/adr/`.
+- **A finding is sorted before anything is put to the user,** into one of three:
+  1. *A gap with one sensible fix:* the machine offers what can't work, a model lacks what its
+     view draws. It is fixed in the step that found it and named in that commit.
+  2. *What a reference app answers.* GitDesk does what GitHub Desktop does, and what Tower
+     does where GitHub Desktop has no such feature. It is looked up, not remembered: in the
+     source of `desktop/desktop`, in Tower's help. It is built, with a row in
+     [docs/decisions.md](docs/decisions.md).
+  3. *A choice:* the two differ where GitHub Desktop has none of it, GitDesk would do
+     otherwise than they do, or it is hard to undo.
+- **A choice that is easy to undo is built as recommended** and named in its commit. It has no
+  ADR and no proposal.
+- **A choice that is hard to undo is proposed and waits:** a file in `docs/adr/proposed/`,
+  named by its slug, with no number. When the user accepts it, it gets the next number and
+  moves to `docs/adr/`.
+- **A proposal starts with what a person sees,** in the words of the app's screen and with no
+  name of the code: what happens now, what GitHub Desktop and Tower do there, what is
+  recommended and why, and what it costs to undo. The machine's and the types' names come
+  after that. A proposal that can't be said so is a gap of the first kind.
+- **A session that starts puts the proposals that wait to the user first,** the oldest first,
+  before it proposes another.
 - **An ADR says what it costs to undo,** as the first of its consequences: "To undo: …". One
   that changes the format of a log, the settings a shell passes or what every
   world of the simulator implements is hard to undo. Such a proposal is put to the user by
@@ -91,8 +113,9 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   compiler does: a test against git, or a spike on a small machine in `uim/test/`. The ADR
   links the test.
 - **A decision found while building is a new ADR.** An ADR is edited where a fact in it was
-  wrong; a choice it did not make, or one that changes, is proposed and waits for the user.
-  A sub-agent that meets one stops on it and reports it.
+  wrong; a choice it did not make, or one that changes, is sorted as above. A sub-agent
+  reports what it fixed and what it took from a reference app, and stops on a choice that is
+  hard to undo.
 - **An ADR does not say whether it is built.** TODO.md lists the ADRs that are decided and not
   built.
 
