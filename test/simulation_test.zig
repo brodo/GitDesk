@@ -86,7 +86,6 @@ test "a change from outside spares the worktree a switch is opening" {
         .{ .path = "/r/wt-2", .head = "b2" },
     };
     j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
     // The simulator hands the world the calls the runtime holds.

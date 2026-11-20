@@ -255,7 +255,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   under the areas the local branches as a tree of folders that open and close, with their marks,
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, and Branch › Check Out ⇧⌘K checks out the branch shown
-  ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)); a
+  ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md));
+  under them the worktrees with their marks, where a double click or Switch to Worktree of a
+  row's menu switches to one and the group's button adds one
+  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)); a
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)), whose items
   give way to the system's overflow menu as the window narrows: the

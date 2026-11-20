@@ -162,14 +162,15 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   is one for the three areas.
 - **The toolbar has the sidebar's section and one more**
   ([ADR 0219](0219-the-toolbar-has-one-section-beside-the-sidebars.md)). Over the sidebar:
-  `.toggleSidebar`, then `.sidebarTrackingSeparator`. Over the list and the detail: the
-  worktree, a flexible space, the repository, the diff settings, then the
-  remote's button, the primary action, which stays at every width
+  `.toggleSidebar`, then `.sidebarTrackingSeparator`. Over the list and the detail: a flexible
+  space, the repository, the diff settings, then the remote's button, the primary action, which
+  stays at every width
   ([ADR 0226](0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)); once an item has
-  given way,
-  the system's overflow button is at the trailing edge, after it. The tabs and the branch's
-  button leave the toolbar (ADR 0215). As the window narrows the worktree gives way first
-  (`visibilityPriority` low), then the repository (high), into the system's overflow menu.
+  given way, the system's overflow button is at the trailing edge, after it. The tabs, the
+  branch's button (ADR 0215) and the worktree's button
+  ([ADR 0225](0225-the-sidebar-lists-the-worktrees.md)) leave the toolbar. As the window narrows
+  the diff settings give way first, then the repository (`visibilityPriority` high), into the
+  system's overflow menu.
 - **The window's title is the repository open,** by `repository` of the main view's model; the
   window of no repository is titled "No Repository", a text of the core
   ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)). The toolbar doesn't show
@@ -177,8 +178,8 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   repository's button names it; the Window menu, Mission Control and the accessibility read it.
 - **Every item of the toolbar is a command of the menu bar.** The View menu is: Show/Hide
   Sidebar; Changes ⌘1, History ⌘2, Stashed Changes ⌘3, each sending `area.select` with its area;
-  Show Repository List and Show Worktrees List (`worktreeList.open`), a new text of the machine;
-  the branches have no entry, as they are rows of the sidebar (ADR 0215); Diff Settings…
+  Show Repository List; the branches and the worktrees have no entry, as they are rows of the
+  sidebar (ADR 0215, ADR 0225); Diff Settings…
   (`diffSettings.open`); View
   Conflicts. Whether an action is offered doesn't depend on its payload, so an entry of an area
   is enabled while `area.select` is offered and the model's `sidebar` lists its area: Stashed

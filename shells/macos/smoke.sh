@@ -15,9 +15,9 @@
 # hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window; then one with the
 # sidebar's branches in folders, their marks, a branch's history shown by selecting its row and
 # History again, and checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu; then one with a
-# linked worktree: the toolbar's worktree button, the list of worktrees, switching to one and
-# back, a worktree's menu, adding one with the dialog and removing it, and the list from the View
-# menu; then one that compares the current branch
+# linked worktree: the sidebar's group of worktrees and their marks, switching to one by a double
+# click and back by its row's menu, a worktree's menu, and adding one with the group's button and
+# the dialog and removing it; then one that compares the current branch
 # with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
 # and the merge; then one that turns a confirmation off with its box "Do not show this message
 # again" and on again in the settings, which also change what a branch switch does, and one that
@@ -531,40 +531,54 @@ test "$(git status --porcelain)" = "?? new.txt"
 git branch -q -D feature/a feature/b/c release-next
 
 # ---- worktrees ----
-# A linked worktree made with git, on a branch of its own with a file of its own: the toolbar
-# names the worktree open, the list switches to it and back, its menu offers no removal while it
-# is open, and the dialog adds another on a branch it offers, which its menu then removes.
+# A linked worktree made with git, on a branch of its own with a file of its own: the sidebar's
+# group lists the worktrees, the one open marked, a double click switches to one and its menu back,
+# its menu offers neither the switch nor the removal while it is open, and the group's button adds
+# another on a branch the dialog offers, which its menu then removes.
 git branch -q review
 git branch -q spare
 git worktree add -q "$tmp/review" review
 echo reviewed > "$tmp/review/review.txt"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-expect toolbar.worktree repo
-help toolbar.worktree Current Worktree
-click toolbar.worktree
-item menu.mainWorktree Main Worktree
-item menu.linkedWorktrees Linked Worktrees
-item worktree:$tmp/repo repo
-item worktree:$tmp/repo main
-checked worktree:$tmp/repo
-item worktree:$tmp/review review
-item menu.newWorktree New Worktree
-pick worktree:$tmp/review
-expect toolbar.worktree review
+expect sidebar.worktrees Worktrees
+wait sidebar.worktrees.new
+help sidebar.worktrees.new New Worktree
+wait sidebar.worktree:$tmp/repo.current
+wait sidebar.worktree:$tmp/review
+gone sidebar.worktree:$tmp/review.current
+help sidebar.worktree:$tmp/review $tmp/review
+# A row shows what its worktree has checked out while the sidebar has room for it.
+sidebarwidth 280
+expect sidebar.worktree:$tmp/repo.checkedOut main
+expect sidebar.worktree:$tmp/review.checkedOut review
+gone sidebar.worktree:$tmp/review.locked
+gone sidebar.worktree:$tmp/review.missing
+sidebarwidth 200
+# A click selects no worktree: the area shown stays selected.
+click sidebar.worktree:$tmp/review
+rowunselected sidebar.worktree:$tmp/review
+rowselected sidebar.changes
+gone sidebar.worktree:$tmp/review.current
+# The menu of the worktree open offers neither switching to it nor removing it.
+rightclick sidebar.worktree:$tmp/repo
+item menu.showInFinder
+menu 1
+closemenu
+# A double click switches to a worktree.
+doubleclick sidebar.worktree:$tmp/review
+wait sidebar.worktree:$tmp/review.current
+gone sidebar.worktree:$tmp/repo.current
 expect toolbar.branch review
 rows changes.files 1
 wait file:review.txt
+sleep 600
 snapshot $tmp/9a-worktree.png
-click toolbar.worktree
-checked worktree:$tmp/review
-rightpick worktree:$tmp/review
-menu 1
+rightclick sidebar.worktree:$tmp/review
 item menu.showInFinder
-# Closing the worktree's menu goes back to the list.
+menu 1
 closemenu
-item menu.newWorktree
-pick menu.newWorktree
+click sidebar.worktrees.new
 expect dialog.title Add Worktree
 options field:branch 1
 type field:name spare-tree
@@ -576,10 +590,12 @@ snapshot $tmp/9b-add-worktree
 click dialog.submit
 gone dialog.title
 run test "\$(git -C $tmp/spare-tree branch --show-current)" = spare
-click toolbar.worktree
-item worktree:$tmp/spare-tree spare
-rightpick worktree:$tmp/spare-tree
-menu 2
+wait sidebar.worktree:$tmp/spare-tree
+rightclick sidebar.worktree:$tmp/spare-tree
+item menu.switchWorktree Switch to Worktree
+item menu.removeWorktree Remove
+item menu.showInFinder
+menu 4
 pick menu.removeWorktree
 expect dialog.title Remove Worktree
 snapshot $tmp/9c-remove-worktree
@@ -587,16 +603,18 @@ snapshot $tmp/9c-remove-worktree
 # sends what the button sends.
 send dialog.submit
 gone dialog.title
-click toolbar.worktree
-pick worktree:$tmp/repo
-expect toolbar.worktree repo
+gone sidebar.worktree:$tmp/spare-tree
+# Switch to Worktree, first in the menu of a worktree not open, goes back.
+rightclick sidebar.worktree:$tmp/repo
+item menu.switchWorktree Switch to Worktree
+item menu.showInFinder
+menu 3
+pick menu.switchWorktree
+wait sidebar.worktree:$tmp/repo.current
+gone sidebar.worktree:$tmp/review.current
 expect toolbar.branch main
 rows changes.files 1
 wait file:new.txt
-# View › Show Worktrees List opens the same list.
-menubar menubar.worktreeList.open
-item worktree:$tmp/review review
-closemenu
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -620,7 +638,7 @@ git commit -q --allow-empty -m "Main only"
 alone="$(git rev-parse HEAD)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-gone toolbar.worktree
+gone sidebar.worktrees
 select sidebar.history
 wait compare.field
 options compare.field 1

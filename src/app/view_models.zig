@@ -72,7 +72,6 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
-        t.WorktreeListModel => .{ .current = worktreeName(app), .worktrees = worktrees(a, app) },
         t.MergeStrategyModel => mergeStrategies(a, app),
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
         // No line about updates where the shell can't check for them (ADR 0175).
@@ -385,7 +384,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .sidebar = sidebar(a, app, .changes),
         .repository = repositoryButton(app),
         .branch = s.branch,
-        .worktree = worktreeButton(app),
+        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, app.shownBranch()),
@@ -435,7 +434,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .sidebar = sidebar(a, app, .history),
         .repository = repositoryButton(app),
         .branch = app.st().branch,
-        .worktree = worktreeButton(app),
+        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, app.shownBranch()),
@@ -552,7 +551,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
         .sidebar = sidebar(a, app, .stash),
         .repository = repositoryButton(app),
         .branch = s.branch,
-        .worktree = worktreeButton(app),
+        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, app.shownBranch()),
@@ -612,15 +611,13 @@ fn worktreeName(app: *const App) ?[]const u8 {
     return forms.lastPart(app.workTree() orelse return null);
 }
 
-/// What the toolbar's worktree button names: the worktree that is open, while the repository has
-/// a linked worktree; null otherwise, and the button is not shown.
-fn worktreeButton(app: *const App) ?[]const u8 {
+/// The worktree that is open, by name, while the repository has a linked worktree; null otherwise.
+fn openWorktreeName(app: *const App) ?[]const u8 {
     for (app.st().worktrees) |worktree| if (!worktree.main) return worktreeName(app);
     return null;
 }
 
-/// The worktrees of the current repository as the list and the sidebar show them, the main one
-/// first.
+/// The worktrees of the current repository as the sidebar shows them, the main one first.
 fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
     const open = app.workTree() orelse return null;
     const listed_ones = app.st().worktrees;

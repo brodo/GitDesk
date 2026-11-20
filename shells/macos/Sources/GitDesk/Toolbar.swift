@@ -1,14 +1,12 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
-// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): the worktree open, which
-// opens the list of worktrees, the current branch, which opens the list of branches, a flexible
-// space, and at the trailing edge the repository open, which opens the list of repositories, the
-// diff settings, and the remote's button with its menu, the primary action
-// (docs/adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md). A control is enabled
-// while the event offers
-// its action. As the window narrows, the worktree goes to the system's overflow menu first, then
-// the branch and the diff settings, then the repository; the remote's button stays. And the
-// popover of the diff settings, which the toolbar's control anchors.
+// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): the current branch, which
+// opens the list of branches, a flexible space, and at the trailing edge the repository open, which
+// opens the list of repositories, the diff settings, and the remote's button with its menu, the
+// primary action (docs/adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md). A
+// control is enabled while the event offers its action. As the window narrows, the branch and the
+// diff settings go to the system's overflow menu first, then the repository; the remote's button
+// stays. And the popover of the diff settings, which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -16,12 +14,10 @@ import CGitDesk
 final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let repository: RepositoryButton
-    private let worktree: ActionButton
     private let branch: ActionButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
     private var repositoryRow = NSStackView()
-    private var worktreeRow = NSStackView()
     private var branchRow = NSStackView()
     private var diffSettingsRow = NSStackView()
 
@@ -30,7 +26,6 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     static let inset: CGFloat = 6
 
     private static let repositoryItem = NSToolbarItem.Identifier("repository")
-    private static let worktreeItem = NSToolbarItem.Identifier("worktree")
     private static let branchItem = NSToolbarItem.Identifier("branch")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
@@ -38,16 +33,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first. The diff settings have the standard priority.
     private static let priorities: [NSToolbarItem.Identifier: NSToolbarItem.VisibilityPriority] = [
-        worktreeItem: .low, branchItem: .standard, repositoryItem: .high, remoteItem: .user,
+        branchItem: .standard, repositoryItem: .high, remoteItem: .user,
     ]
 
     init(core: Core) {
         repository = RepositoryButton(core: core)
-        worktree = ActionButton("", identifier: "toolbar.worktree") { core.send(gd_send_worktreeList_toggle) }
-        worktree.stands = GD_ACTION_worktreeList_toggle
-        worktree.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-        worktree.imagePosition = .imageLeading
-        worktree.help = GD_TEXT_current_worktree
         branch = ActionButton("", identifier: "toolbar.branch") { core.send(gd_send_branchList_toggle) }
         branch.stands = GD_ACTION_branchList_toggle
         branch.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
@@ -61,12 +51,13 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings.imagePosition = .imageOnly
         diffSettings.help = GD_TEXT_diff_settings_help
         super.init()
-        for button in [worktree, branch, diffSettings] { button.bezelStyle = .toolbar }
+        for button in [branch, diffSettings] { button.bezelStyle = .toolbar }
         repositoryRow = row([repository.button])
-        worktreeRow = row([worktree])
         branchRow = row([branch])
         diffSettingsRow = row([diffSettings])
-        // The repository is the first control of its glass, before the diff settings.
+        // The branch is alone in its glass; the repository is the first control of its own, before
+        // the diff settings.
+        branchRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
@@ -79,7 +70,6 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     func anchor(for view: gd_view_id) -> NSView? {
         let control: NSView? = switch view {
         case GD_VIEW_RepositoryListFoldout: repository.button
-        case GD_VIEW_WorktreeListFoldout: worktree
         case GD_VIEW_BranchListFoldout: branch
         case GD_VIEW_RemoteActionMenu: remote.menuButton
         case GD_VIEW_DiffSettingsPopover: diffSettings
@@ -91,42 +81,36 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// Enables each control as `shown` offers its action, and words them from the entry of the main
     /// view `main` draws, under a dialog, a menu or a popover too.
     func render(_ shown: Shown, main: Shown) {
-        for button in [worktree, branch, diffSettings] { button.enable(shown) }
+        for button in [branch, diffSettings] { button.enable(shown) }
         repository.enable(shown)
         remote.enable(shown)
-        // The repository open, the worktree open, the current branch and the remote's button, as
-        // the model of the main view words them now.
+        // The repository open, the current branch and the remote's button, as the model of the main
+        // view words them now.
         let entry = main.main
-        let (repositoryName, open, name, button): (String?, String?, String?, gd_RemoteButton?) =
+        let (repositoryName, name, button): (String?, String?, gd_RemoteButton?) =
             if let model = gd_model_ChangesView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
-                 optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_branch, model.branch),
+                 model.remote)
             } else if let model = gd_model_HistoryView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
-                 optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_branch, model.branch),
+                 model.remote)
             } else if let model = gd_model_StashView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
-                 optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_branch, model.branch),
+                 model.remote)
             } else {
-                (nil, nil, nil, nil)
+                (nil, nil, nil)
             }
         remote.render(button)
         repository.render(repositoryName)
         branch.title = name ?? ""
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
-        // The worktree button shows while the repository has a linked worktree.
-        worktree.title = open ?? ""
-        // The first control of the leading glass keeps its distance from the glass's end.
-        worktreeRow.edgeInsets.left = Toolbar.inset
-        branchRow.edgeInsets.left = open == nil ? Toolbar.inset : 0
         // A main view of no repository, such as the onboarding, has none of the items, the
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
-            item.isHidden = button == nil || (item.itemIdentifier == Toolbar.worktreeItem && open == nil)
+            item.isHidden = button == nil
             let form = item.menuFormRepresentation
             switch item.itemIdentifier {
             case Toolbar.repositoryItem: form?.title = repositoryName ?? GD_TEXT_current_repository
-            case Toolbar.worktreeItem: form?.title = open ?? ""
             case Toolbar.branchItem: form?.title = name ?? ""
             default: break
             }
@@ -134,7 +118,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.worktreeItem, Toolbar.branchItem, .flexibleSpace,
+        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.branchItem, .flexibleSpace,
          Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
@@ -152,9 +136,6 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case Toolbar.repositoryItem:
             item.view = repositoryRow
             item.menuFormRepresentation = repository.button.menuItem(GD_TEXT_current_repository)
-        case Toolbar.worktreeItem:
-            item.view = worktreeRow
-            item.menuFormRepresentation = worktree.menuItem("")
         case Toolbar.branchItem:
             item.view = branchRow
             item.menuFormRepresentation = branch.menuItem("")

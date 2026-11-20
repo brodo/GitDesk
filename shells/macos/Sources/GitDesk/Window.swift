@@ -215,12 +215,16 @@ private final class DraggedSplitView: NSSplitView {
 
 /// The sidebar: a row for each area of the repository the model of the main view lists, with its
 /// symbol, its title and its badge; then the group Branches, the local branches as the core's
-/// tree, its folders with disclosure triangles. The area shown or the branch shown is selected.
-/// Selecting an area's row sends `area.select`, a branch's `branch.show`; a double click on a
-/// branch sends `branch.checkout`, a right click `branch.contextMenu`, each with the branch the
-/// core names the row by. A click on a folder opens or closes it, with Option everything under
-/// it; which folders are open is the sidebar's own, kept by the row's id
+/// tree, its folders with disclosure triangles; then the group Worktrees while the model lists
+/// worktrees. The area shown or the branch shown is selected. Selecting an area's row sends
+/// `area.select`, a branch's `branch.show`; a double click on a branch sends `branch.checkout`, a
+/// right click `branch.contextMenu`, each with the branch the core names the row by. A click on a
+/// folder opens or closes it, with Option everything under it; which folders are open is the
+/// sidebar's own, kept by the row's id
 /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// A worktree's row is not selected: a double click sends `worktree.select`, a right click
+/// `worktree.contextMenu`, each with its folder, and the button of the group's header
+/// `worktree.new.open` (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private let core: Core
     private let outline = Outline()
@@ -229,13 +233,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var areas: [gd_AreaItem] = []
     /// The rows of the group Branches, as the model lists them.
     private var branches: [BranchEntry] = []
+    /// The rows of the group Worktrees, as the model lists them.
+    private var worktrees: [WorktreeEntry] = []
     /// The rows each row holds, by its index in `branches`, and those at the top under nil.
     private var held: [Int?: [Int]] = [:]
-    /// A row's item, one object per area, per branch or folder by its id, and one for the group,
-    /// kept between events as an outline view needs.
+    /// A row's item, one object per area, per branch or folder by its id, per worktree by its
+    /// folder, and one for each group, kept between events as an outline view needs.
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
+    private var worktreeNodes: [String: WorktreeNode] = [:]
     private let group = Group()
+    private let worktreeGroup = Group()
     /// The folders that are open, by their id.
     private var expanded: Set<String> = []
     /// The branch checked out and the one selected when they were last drawn: a folder that
@@ -259,8 +267,35 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// The group's header.
+    /// The row of a worktree: its folder, which the core names it by.
+    private final class WorktreeNode {
+        let path: String
+        init(_ path: String) {
+            self.path = path
+        }
+    }
+
+    /// A group's header.
     private final class Group {}
+
+    /// A row of `gd_WorktreeItem`, read out of the event.
+    private struct WorktreeEntry: Equatable {
+        let path: String
+        let name: String
+        let checkedOut: String
+        let current: Bool
+        let locked: Bool
+        let prunable: Bool
+
+        init(_ item: gd_WorktreeItem) {
+            path = text(item.path)
+            name = text(item.name)
+            checkedOut = text(item.checkedOut)
+            current = item.current != 0
+            locked = item.locked != 0
+            prunable = item.prunable != 0
+        }
+    }
 
     /// A row of `gd_BranchRow`, read out of the event.
     private struct BranchEntry: Equatable {
@@ -368,11 +403,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             ?? gd_model_StashView(entry)?.pointee.sidebar
         let given = sidebar.map { Array(list($0.areas, $0.areas_len)) } ?? []
         let givenBranches = sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? []
+        let givenWorktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
         let same = given.map { ($0.area, optional($0.has_badge, $0.badge)) }
             .elementsEqual(areas.map { ($0.area, optional($0.has_badge, $0.badge)) }) { $0 == $1 }
-            && givenBranches == branches
+            && givenBranches == branches && givenWorktrees == worktrees
         areas = given
         branches = givenBranches
+        worktrees = givenWorktrees
         held = Dictionary(grouping: branches.indices, by: { branches[$0].parent })
         applying = true
         if !same {
@@ -382,11 +419,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         select()
         applying = false
         outline.isEnabled = main.can(GD_ACTION_area_select) || main.can(GD_ACTION_branch_show)
+        // The button of the group Worktrees, whose header is drawn again only when its rows change.
+        let header = outline.row(forItem: worktreeGroup)
+        if header >= 0, let cell = outline.view(atColumn: 0, row: header, makeIfNecessary: false) as? GroupCell {
+            cell.enable(main)
+        }
     }
 
-    /// Opens the group, the folders the user left open, and those that hold the branch checked out
+    /// Opens the groups, the folders the user left open, and those that hold the branch checked out
     /// or the one selected where it is new in the tree.
     private func open() {
+        if !worktrees.isEmpty { outline.expandItem(worktreeGroup) }
         guard !branches.isEmpty else { return }
         outline.expandItem(group)
         for row in branches where (row.current || row.selected) && !marked.contains(row.id) {
@@ -432,8 +475,20 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return branches.first { $0.id == node.id }
     }
 
-    /// The rows under `item`: the areas and the group at the top, the group's rows at the top of
-    /// the tree, and a folder's own.
+    private func worktreeNode(_ path: String) -> WorktreeNode {
+        if let node = worktreeNodes[path] { return node }
+        let node = WorktreeNode(path)
+        worktreeNodes[path] = node
+        return node
+    }
+
+    private func worktree(of item: Any?) -> WorktreeEntry? {
+        guard let node = item as? WorktreeNode else { return nil }
+        return worktrees.first { $0.path == node.path }
+    }
+
+    /// The rows under `item`: the areas and the groups at the top, the rows of the group Branches
+    /// at the top of the tree, a folder's own, and the worktrees.
     private func rowsUnder(_ item: Any?) -> [Any] {
         if item == nil {
             let areaRows: [Any] = areas.map { area in
@@ -442,7 +497,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 rows[area.area.rawValue] = row
                 return row
             }
-            return branches.isEmpty ? areaRows : areaRows + [group]
+            return areaRows + (branches.isEmpty ? [] : [group]) + (worktrees.isEmpty ? [] : [worktreeGroup])
+        }
+        if (item as? Group) === worktreeGroup {
+            return worktrees.map { worktreeNode($0.path) }
         }
         let under: [Int]
         if item is Group {
@@ -471,7 +529,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         item is Group
     }
 
-    /// The group is always open: it has no triangle, and doesn't close.
+    /// A group is always open: it has no triangle, and doesn't close.
     func outlineView(_: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {
         !(item is Group)
     }
@@ -480,7 +538,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         !(item is Group)
     }
 
-    /// An area and a branch are selected; the group and a folder are not.
+    /// An area and a branch are selected; a group, a folder and a worktree are not.
     func outlineView(_: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         item is Row || entry(of: item)?.kind == GD_BranchRowKind_branch
     }
@@ -492,9 +550,25 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     func outlineView(_ outline: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
-        if item is Group {
-            let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell ?? GroupCell()
-            cell.textField?.stringValue = GD_TEXT_branches
+        if let header = item as? Group {
+            let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
+                ?? GroupCell(core: core)
+            if header === worktreeGroup {
+                cell.show(GD_TEXT_worktrees, identifier: "sidebar.worktrees", adds: true)
+            } else {
+                cell.show(GD_TEXT_branches, identifier: "sidebar.branches", adds: false)
+            }
+            if let shown { cell.enable(shown) }
+            return cell
+        }
+        if let entry = worktree(of: item) {
+            let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
+            // The branch it has checked out, or the commit, then whether git keeps it locked and
+            // whether its folder is gone; its folder is its help.
+            cell.show("folder", title: entry.name, help: entry.path, current: entry.current,
+                      marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
+                              entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
+                      identifier: "sidebar.worktree:\(entry.path)")
             return cell
         }
         if let entry = entry(of: item) {
@@ -559,16 +633,31 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// A double click on a branch checks it out.
+    /// A double click on a branch checks it out; on a worktree it switches to it.
     @objc private func doubleClicked() {
-        guard let picked = entry(of: outline.item(atRow: outline.clickedRow)), let branch = picked.branch,
+        let item = outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) : nil
+        if let picked = worktree(of: item) {
+            if shown?.can(GD_ACTION_worktree_select) == true {
+                core.send(worktree: picked.path, gd_send_worktree_select)
+            }
+            return
+        }
+        guard let picked = entry(of: item), let branch = picked.branch,
               shown?.can(GD_ACTION_branch_checkout) == true else { return }
         core.send(branch: branch, gd_send_branch_checkout)
     }
 
-    /// A right click on a branch asks for its menu, which opens where the pointer is.
+    /// A right click on a branch or a worktree asks for its menu, which opens where the pointer is.
     private func contextMenu(_ row: Int) {
-        guard row >= 0, let picked = entry(of: outline.item(atRow: row)), let branch = picked.branch,
+        guard row >= 0 else { return }
+        let item = outline.item(atRow: row)
+        if let picked = worktree(of: item) {
+            if shown?.can(GD_ACTION_worktree_contextMenu) == true {
+                core.send(worktree: picked.path, gd_send_worktree_contextMenu)
+            }
+            return
+        }
+        guard let picked = entry(of: item), let branch = picked.branch,
               shown?.can(GD_ACTION_branch_contextMenu) == true else { return }
         core.send(branch: branch, gd_send_branch_contextMenu)
     }
@@ -624,28 +713,59 @@ private final class AreaCell: NSTableCellView {
     }
 }
 
-/// The header of the group Branches, as the sidebar style draws a group's.
+/// The header of a group, as the sidebar style draws a group's: its title, and for the group
+/// Worktrees the button that adds one, a symbol at its trailing end with the core's words as its
+/// help, which sends `worktree.new.open`.
 private final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
+    private let add: ActionButton
 
-    init() {
+    init(core: Core) {
+        add = ActionButton("", identifier: "") { core.send(gd_send_worktree_new_open) }
         super.init(frame: .zero)
         identifier = GroupCell.id
         let title = NSTextField(labelWithString: "")
-        title.translatesAutoresizingMaskIntoConstraints = false
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField = title
-        addSubview(title)
+        add.stands = GD_ACTION_worktree_new_open
+        add.isBordered = false
+        add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        add.imagePosition = .imageOnly
+        add.contentTintColor = .secondaryLabelColor
+        add.help = GD_TEXT_new_worktree_ellipsis
+        add.setAccessibilityLabel(GD_TEXT_new_worktree_ellipsis)
+        add.setContentHuggingPriority(.required, for: .horizontal)
+        add.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for part in [title, add] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(part)
+        }
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            add.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 6),
+            add.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            add.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        title.setAccessibilityIdentifier("sidebar.branches")
     }
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
+    }
+
+    /// Shows the title, its identifier `identifier`, and where `adds` the button, `<identifier>.new`.
+    func show(_ title: String, identifier: String, adds: Bool) {
+        textField?.stringValue = title
+        textField?.setAccessibilityIdentifier(identifier)
+        add.isHidden = !adds
+        add.setAccessibilityIdentifier("\(identifier).new")
+    }
+
+    /// Enables the button while `shown` offers its action.
+    func enable(_ shown: Shown) {
+        add.enable(shown)
     }
 }
 

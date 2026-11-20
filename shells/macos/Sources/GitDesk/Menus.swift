@@ -9,13 +9,13 @@ import CGitDesk
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a worktree and the gutter of a diff, the remote's menu, the strategies of the merge
-    /// of a comparison, the options of the next commit, and the lists of repositories, of branches
-    /// and of worktrees.
+    /// of a comparison, the options of the next commit, and the lists of repositories and of
+    /// branches.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_WorktreeContextMenu, GD_VIEW_DiffGutterContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
-         GD_VIEW_RepositoryListFoldout, GD_VIEW_BranchListFoldout, GD_VIEW_WorktreeListFoldout].contains(view)
+         GD_VIEW_RepositoryListFoldout, GD_VIEW_BranchListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
@@ -59,13 +59,6 @@ enum Menus {
         /// Takes away a separator at the end, where no item came after it.
         func trim() {
             if let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
-        }
-
-        /// The header of a group of items.
-        func header(_ title: String, id: String) {
-            let item = NSMenuItem.sectionHeader(title: title)
-            item.identifier = NSUserInterfaceItemIdentifier(id)
-            menu.addItem(item)
         }
 
         /// Asks for the menu of `item`, if it has one: for the script that drives the app.
@@ -181,9 +174,11 @@ enum Menus {
             open.add(text(model.mergeInto), id: "menu.mergeInto", action: GD_ACTION_branch_merge_open, in: shown) {
                 core.send(gd_send_branch_merge_open)
             }
-        } else if let model = gd_model_WorktreeListFoldout(top)?.pointee {
-            worktreeItems(open, model, shown: shown, core: core)
         } else if gd_model_WorktreeContextMenu(top) != nil {
+            // Switching to the worktree, absent on the one open; removing it and showing its folder.
+            open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
+                     in: shown) { core.send(gd_send_worktree_switch) }
+            open.separate()
             open.add(GD_TEXT_remove_ellipsis, id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
                      in: shown) { core.send(gd_send_worktree_remove) }
             open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
@@ -209,33 +204,6 @@ enum Menus {
             }
         }
         return open
-    }
-
-    /// The worktrees of the list, the main one and then the linked ones under their headers: the
-    /// name of each, what it has checked out under it, the one open checked, and a mark where git
-    /// keeps it locked or finds its folder gone; its path is its help. Then the item that adds one.
-    private static func worktreeItems(_ open: Open, _ model: gd_WorktreeListModel, shown: Shown, core: Core) {
-        let worktrees = model.has_worktrees != 0 ? list(model.worktrees, model.worktrees_len) : list(nil, 0)
-        for (main, title, id) in [(true, GD_TEXT_main_worktree, "menu.mainWorktree"),
-                                  (false, GD_TEXT_linked_worktrees, "menu.linkedWorktrees")] {
-            let group = worktrees.filter { ($0.main != 0) == main }
-            if group.isEmpty { continue }
-            open.separate()
-            open.header(title, id: id)
-            for worktree in group {
-                let path = text(worktree.path)
-                // A menu item has one badge: a folder that is gone says more than a lock.
-                let mark = worktree.prunable != 0 ? GD_TEXT_folder_missing : worktree.locked != 0 ? GD_TEXT_locked : nil
-                let context: (() -> Void)? = shown.can(GD_ACTION_worktree_contextMenu)
-                    ? { core.send(worktree: path, gd_send_worktree_contextMenu) } : nil
-                open.add(text(worktree.name), id: "worktree:\(path)", action: GD_ACTION_worktree_select, in: shown,
-                         on: worktree.current != 0, subtitle: text(worktree.checkedOut), badge: mark, help: path,
-                         context: context) { core.send(worktree: path, gd_send_worktree_select) }
-            }
-        }
-        open.separate()
-        open.add(GD_TEXT_new_worktree_ellipsis, id: "menu.newWorktree", action: GD_ACTION_worktree_new_open,
-                 in: shown) { core.send(gd_send_worktree_new_open) }
     }
 
     /// The items of a file's menu that copy its path and open it: the core's words, and the
@@ -436,7 +404,6 @@ enum MainMenu {
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
                           key: "t"))
-        view.addItem(item(GD_TEXT_show_worktrees_list, GD_ACTION_worktreeList_open, gd_send_worktreeList_open))
         view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))

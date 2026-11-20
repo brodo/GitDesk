@@ -135,14 +135,10 @@ pub const current_repository = "Current Repository";
 pub const default_branch = "Default";
 pub const not_published = "Not published";
 
-// The worktrees: the toolbar's button (`worktreeList.toggle`), the groups of the list and the marks
-// of a row (`WorktreeItem.locked`, `WorktreeItem.prunable`). Its button to add one is
-// `new_worktree_ellipsis` (`worktree.new.open`), and the item of a row's menu that removes it
-// `remove_ellipsis` (`worktree.remove`); the item that shows its folder names the platform's file
-// manager (`worktree.showInFinder`).
-pub const current_worktree = "Current Worktree";
-pub const main_worktree = "Main Worktree";
-pub const linked_worktrees = "Linked Worktrees";
+// The worktrees: the marks of a row of the sidebar (`WorktreeItem.locked`, `WorktreeItem.prunable`).
+// The button of the group that adds one is `new_worktree_ellipsis` (`worktree.new.open`), and the
+// item of a row's menu that removes it `remove_ellipsis` (`worktree.remove`); the item that shows
+// its folder names the platform's file manager (`worktree.showInFinder`).
 pub const locked = "Locked";
 pub const folder_missing = "Folder missing";
 // The title of the sidebar's group of the worktrees (`Sidebar.worktrees`), and the first item of a
@@ -165,10 +161,8 @@ pub const copy_branch_name = "Copy Branch Name";
 // item that shows its folder names the platform's file manager (`repository.showInFinder`).
 pub const copy_repository_name = "Copy Repository Name";
 pub const copy_repository_path = "Copy Repository Path";
-// View › … (`repositoryList.open`, `worktreeList.open`, `diffSettings.open`, and `area.select`
-// with the stash).
+// View › … (`repositoryList.open`, `diffSettings.open`, and `area.select` with the stash).
 pub const show_repository_list = "Show Repository List";
-pub const show_worktrees_list = "Show Worktrees List";
 pub const diff_settings_ellipsis = "Diff Settings\u{2026}";
 pub const show_stashed_changes = "Show Stashed Changes";
 

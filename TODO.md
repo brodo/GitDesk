@@ -270,13 +270,16 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   top view's, and a control drawn disabled under a popover or a menu would flicker each time one
   opens. A click on one while a popover is open is refused by the core, which the shell logs.
   A sheet that is under a menu or a popover is closed, not drawn from its entry.
-- [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
-  one mark: a worktree that is locked and whose folder is missing shows the missing folder
-  only.
+- [ ] **The worktrees in the sidebar**
+  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)). The group's "+" is a
+  borderless symbol at the trailing end of its header, shown always, and a worktree's row has a
+  folder's symbol, the symbol a folder of branches has too: not decided. Neither the group nor
+  its button was looked at on screen, and whether a double click on a row the outline never
+  selects reaches its double action was not tried with a real mouse.
 - [ ] **The window of a repository**
   ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
-  - The toolbar's button of the branch stays, after the worktree's, beside the branches' rows of
-    the sidebar, until ADR 0215's fourth step takes it away ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+  - The toolbar's button of the branch stays, beside the branches' rows of the sidebar, until
+    ADR 0215's fourth step takes it away ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
     and no item of the menu bar opens the list of branches meanwhile.
   - Show Sidebar in a window narrower than the three panes at their least shows the sidebar and
     AppKit widens the window to make room for it (from 800 to 1001 points in the smoke test, in
@@ -360,14 +363,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **Open in Terminal is ⌃\`,** with Control, a modifier the guidelines of the keyboard advise
   against ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
-- [ ] **A row's menu of a list drawn as a menu.** A right click on a worktree in its list closes
-  the list and opens the row's menu where the pointer is, with the row gone from the screen: a
-  menu of AppKit shows no menu over itself. Decided: the worktrees are a group of the sidebar
-  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)). The core's step is there
-  (`Sidebar.worktrees`, `worktree.select` and `worktree.contextMenu` global, `worktree.switch`
-  first in the row's menu); left to build, its second step: the shell's group, conventions
-  first, with Switch to Worktree in the row's menu, which the shell doesn't draw yet, and
-  `WorktreeListFoldout`, its actions, the toolbar's button and View › Show Worktrees List gone.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
@@ -438,16 +433,14 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 54, and
-  of its 149 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
+- [ ] **What a person can't reach in the shell.** Of the machine's 55 views it draws 53, and
+  of its 147 actions a control or a key sends 135, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
-  - `branchList.open`: the View menu has items for the lists of repositories and of worktrees,
-    and none for the list of branches, which only the toolbar's button opens, until the list
-    goes with the button, the branches being rows of the sidebar
+  - `branchList.open`: the View menu has an item for the list of repositories, and none for the
+    list of branches, which only the toolbar's button opens, until the list goes with the button,
+    the branches being rows of the sidebar
     ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
-  - `worktree.switch`: the menu of a worktree's row is drawn without Switch to Worktree until the
-    worktrees are rows of the sidebar ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md))
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the

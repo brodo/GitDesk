@@ -21,8 +21,8 @@ window narrows; the trailing edge has what must stay and the primary action; gro
 - **The remote's button is last,** as the primary action. The repository is first of the group.
 - **The priorities stay:** as the window narrows the diff settings give way first, then the
   repository; the remote's button stays.
-- Until the steps of ADR 0215 and ADR 0225 that take them away are built, the buttons of the
-  worktree and of the branch are where they were, before the flexible space.
+- Until the step of ADR 0215 that takes it away is built, the button of the branch is where it
+  was, before the flexible space.
 
 ## Considered options
 

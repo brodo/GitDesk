@@ -69,11 +69,11 @@ MainWindow                      (titled by the repository open; the toolbar does
 │  ├─ ToggleSidebar             (over the sidebar; View › Show/Hide Sidebar, ⌃⌘S)
 │  ├─ SidebarTrackingSeparator
 │  └─ one section beside it ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)):
-│     WorktreeButton, BranchButton, flexible space, RepositoryButton, DiffSettingsButton,
-│     RemoteActionButton
+│     BranchButton, flexible space, RepositoryButton, DiffSettingsButton, RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
 │  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)
-│  └─ Branches                  (a group: the local branches, folders split at each `/`)
+│  ├─ Branches                  (a group: the local branches, folders split at each `/`)
+│  └─ Worktrees                 (a group, with "+": the worktrees, while there is more than one)
 ├─ List                         (ChangesSidebar | HistorySidebar | the stash's files)
 └─ Detail                       (the diff | CommitDetailsView over the files and the diff)
 ```
@@ -92,16 +92,19 @@ whole name. The branch's button of the toolbar is there too
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
 (`GD_TEXT_worktrees`), while the repository has more than the one it was opened in: each a
-`WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A double
-click on a row sends `worktree.select`, a right click `worktree.contextMenu`, and the group's
-header has the button of `worktree.new.open`; the macOS shell doesn't draw the group yet, and
-the worktree's button stays until it does
-([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+`WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A
+worktree's row is never selected: a double click on it sends `worktree.select`, a right click
+`worktree.contextMenu`, and the group's header has a button "+" that sends `worktree.new.open`,
+its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a folder's symbol, the
+folder's name, its path as its help, and its marks in secondary text, as a branch's: what it has
+checked out (`checkedOut`), "Locked" and "Folder missing", giving way one by one from the last,
+and a checkmark on the one open ([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
 
 ## 3. Toolbar
 
 - `RepositoryButton`
-  - Kind: toolbar drop-down, the first of the glass of the worktree and the branch
+  - Kind: toolbar drop-down, the first of the toolbar's group at its trailing edge
+    ([ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md))
   - Content and states: Caption "Current Repository" (`GD_TEXT_current_repository`) over the name
     of the repository open, its alias or the last part of its path, as the list names it. The model
     of each main view names it as `repository`, null while no repository is open (after the
@@ -113,11 +116,12 @@ the worktree's button stays until it does
     open
 - `WorktreeButton`
   - Kind: toolbar drop-down
-  - Content and states: Caption "Current Worktree" (`GD_TEXT_current_worktree`), the name of the
-    worktree's folder, folder icon. The model of each main view names the worktree open as
-    `worktree`, null while the repository has no linked worktree, and the button is not shown
-    ([ADR 0117](../adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md))
-  - Actions: `worktreeList.toggle`
+  - Content and states: Caption "Current Worktree", the name of the worktree's folder, folder
+    icon. GitDesk has no such button: the sidebar's group Worktrees lists them, the one open
+    marked (section 2, [ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)). The model of
+    each main view names the worktree open as `worktree`, null while the repository has no linked
+    worktree
+  - Actions: none in GitDesk
 - `BranchButton`
   - Kind: toolbar drop-down
   - Content and states: Caption "Current Branch", branch name (a short SHA when HEAD is detached†)
@@ -287,25 +291,26 @@ for the default branch too.
 ### 4.3 `WorktreeListFoldout`
 
 `WorktreeFilterField`, `NewWorktreeButton` (`worktree.new.open`), group header "Main Worktree" or
-"Linked Worktrees"†, and `WorktreeRow` (check mark, folder name, checked-out branch on the right)
-→ `worktree.select`, `worktree.contextMenu`†, both global, which the sidebar's rows of the
-worktrees send too. The context menu holds *Switch to Worktree* (`worktree.switch`,
-`GD_TEXT_switch_to_worktree`, offered on any worktree but the one open; `worktree.select` of
-the one open changes nothing), *Remove…*
-(`worktree.remove`), which leads to `ConfirmRemoveWorktreeDialog`, and *Show in Finder*
-(`worktree.showInFinder`, the platform's words), which opens the worktree's folder.
+"Linked Worktrees", and `WorktreeRow` (check mark, folder name, checked-out branch on the right)
+→ `worktree.select`, `worktree.contextMenu`. GitDesk has no such foldout: the sidebar's group
+Worktrees lists the worktrees, with no filter and no groups, and its header's button sends
+`worktree.new.open` (section 2, [ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+`WorktreeContextMenu`, of a row, holds *Switch to Worktree* (`worktree.switch`,
+`GD_TEXT_switch_to_worktree`, absent on the worktree open; `worktree.select` of the one open
+changes nothing), then *Remove…* (`worktree.remove`), which leads to
+`ConfirmRemoveWorktreeDialog`, and *Show in Finder* (`worktree.showInFinder`, the platform's
+words), which opens the worktree's folder.
 
 `worktree.select` opens the worktree in place of the repository's folder: the calls act on it,
 the views show it, and the repository keeps it open across a switch and a restart; the main
 worktree is the repository's own folder
-([ADR 0115](../adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)). The list's
-model, `WorktreeListModel`, has the name of the worktree open and a `WorktreeItem` per worktree,
-the main one first: its `path` as its `folder` and `name`, its `branch`, what it has checked out in
-words (`checkedOut`, "Detached at 4e99f16"), and whether it is `current`, the `main` one,
-`locked`, `prunable` (its folder is gone) and `removable`. *Remove…* is offered for a linked
-worktree that is not the one open (the projection `worktreeRemovable` of its `worktree`). The groups, the marks and the
-items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktrees`,
-`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
+([ADR 0115](../adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)). Each
+`WorktreeItem` of the sidebar, the main one first, has its `path` as its `folder` and `name`, its
+`branch`, what it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether it
+is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `removable`.
+*Remove…* is offered for a linked worktree that is not the one open (the projection
+`worktreeRemovable` of its `worktree`). The marks and the items are texts of the machine
+(`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
 `GD_TEXT_remove_ellipsis`)
 ([ADR 0117](../adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)).
 
@@ -1066,7 +1071,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Edit: Standard text editing items (no app-specific actions)
 - View: Show Changes ⌘1 and Show History ⌘2 (`area.select` with the area `changes`, `history`),
   Show Repository List (`repositoryList.open`), Show Branches List (`branchList.open`), Show
-  Worktrees List (`worktreeList.open`), Go to Summary (`commit.summary.focus`), Show Stashed
+  Worktrees List, Go to Summary (`commit.summary.focus`), Show Stashed
   Changes (`area.select` with the area `stash`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
@@ -1102,11 +1107,11 @@ The macOS shell's View menu is: Show Sidebar or Hide Sidebar ⌃⌘S, the platfo
 sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2 and Stashed Changes ⌘3,
 worded by `gd_Area_text`, each sending `area.select` with its area, enabled while the event
 offers `area.select` and the main view's `sidebar` lists its area, the stash's while there is
-one, and enabled on the area shown; Show Repository List ⌘T; Show Worktrees List,
-`GD_TEXT_show_worktrees_list`, which sends `worktreeList.open`; Diff Settings…,
+one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
 `GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts
 ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). No
-item opens the list of branches.
+item opens the list of branches, and none lists the worktrees, which are the sidebar's
+([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
 it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository

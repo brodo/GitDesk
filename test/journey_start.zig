@@ -545,19 +545,18 @@ test "a removal after which no repository opens saves none as current" {
 
 /// The global actions that act on the repository open.
 const of_the_repository_open = [_]journey.M.Action{
-    .@"app.activated",             .@"repository.settings.open", .@"repository.alias.edit",
-    .@"repository.alias.remove",   .@"area.select",              .@"branch.compare",
-    .@"branchList.toggle",         .@"worktreeList.toggle",      .@"branchList.open",
-    .@"worktreeList.open",         .@"remoteMenu.toggle",        .@"remote.primary",
-    .@"remote.fetch",              .@"remote.pull",              .@"remote.push",
-    .@"remote.forcePush",          .@"branch.publish",           .@"branch.new.open",
-    .@"branch.rename.open",        .@"branch.delete.open",       .@"branch.merge.open",
-    .@"branch.squashMerge.open",   .@"branch.rebase.open",       .@"branch.updateFromDefault",
-    .@"changes.discardAll",        .@"changes.stashAll",         .@"worktree.new.open",
-    .@"conflicts.view",            .@"repository.openInEditor",  .@"repository.showInFinder",
-    .@"repository.openInTerminal", .@"repository.openWith",      .@"repository.copyName",
-    .@"repository.copyPath",       .@"branch.copyName",          .@"diff.copy",
-    .@"repository.remove.open",
+    .@"app.activated",            .@"repository.settings.open",  .@"repository.alias.edit",
+    .@"repository.alias.remove",  .@"area.select",               .@"branch.compare",
+    .@"branchList.toggle",        .@"branchList.open",           .@"remoteMenu.toggle",
+    .@"remote.primary",           .@"remote.fetch",              .@"remote.pull",
+    .@"remote.push",              .@"remote.forcePush",          .@"branch.publish",
+    .@"branch.new.open",          .@"branch.rename.open",        .@"branch.delete.open",
+    .@"branch.merge.open",        .@"branch.squashMerge.open",   .@"branch.rebase.open",
+    .@"branch.updateFromDefault", .@"changes.discardAll",        .@"changes.stashAll",
+    .@"worktree.new.open",        .@"conflicts.view",            .@"repository.openInEditor",
+    .@"repository.showInFinder",  .@"repository.openInTerminal", .@"repository.openWith",
+    .@"repository.copyName",      .@"repository.copyPath",       .@"branch.copyName",
+    .@"diff.copy",                .@"repository.remove.open",
 };
 
 /// The global actions offered whether a repository is open or not: the app's own, the list and the

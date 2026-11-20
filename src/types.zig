@@ -1428,8 +1428,7 @@ pub const ChangesModel = struct {
     /// button is shown all the same, and opens the list.
     repository: ?[]const u8 = null,
     branch: ?[]const u8 = null,
-    /// The name of the worktree that is open, which the toolbar's worktree button shows; null while
-    /// the repository has no linked worktree, and the button is not shown.
+    /// The name of the worktree that is open; null while the repository has no linked worktree.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu that merges the default branch into the current one, which
@@ -1526,7 +1525,7 @@ pub const HistoryModel = struct {
     repository: ?[]const u8 = null,
     /// The current branch, whose history is listed.
     branch: ?[]const u8 = null,
-    /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
+    /// The name of the worktree that is open, as `ChangesModel.worktree`.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
@@ -1710,7 +1709,7 @@ pub const StashModel = struct {
     /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
     repository: ?[]const u8 = null,
     branch: ?[]const u8 = null,
-    /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
+    /// The name of the worktree that is open, as `ChangesModel.worktree`.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
@@ -1780,8 +1779,9 @@ pub const Worktree = struct {
     worktree: []const u8,
 };
 
-/// A worktree as the worktree list shows it. Its path is its folder and its name, as a file row
-/// has them (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
+/// A worktree as a row of the sidebar shows it (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+/// Its path is its folder and its name, as a file row has them
+/// (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
 pub const WorktreeItem = struct {
     /// The folder of the worktree, absolute: what `worktree.select` and the menu of the row name.
     path: []const u8,
@@ -1795,7 +1795,7 @@ pub const WorktreeItem = struct {
     checkedOut: []const u8,
     /// It is the one that is open: the row has the check mark.
     current: bool,
-    /// The main worktree, of the group "Main Worktree"; the others are "Linked Worktrees".
+    /// The main worktree, the repository's own folder; the others are linked ones.
     main: bool,
     /// git keeps it from being removed until it is unlocked.
     locked: bool = false,
@@ -1803,17 +1803,6 @@ pub const WorktreeItem = struct {
     prunable: bool = false,
     /// The menu of the row offers removing it: a linked worktree that is not the one open.
     removable: bool = false,
-};
-
-/// The view model of the worktree list. Its words that never change are texts of the machine:
-/// `GD_TEXT_main_worktree`, `GD_TEXT_linked_worktrees`, `GD_TEXT_new_worktree_ellipsis`
-/// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
-pub const WorktreeListModel = struct {
-    notice: ?Notice = null,
-    /// The name of the worktree that is open; null without a repository.
-    current: ?[]const u8 = null,
-    /// The worktrees of the current repository, the main one first.
-    worktrees: ?[]const WorktreeItem = null,
 };
 
 /// The repository that is current, by its path in the list, and the working tree open in it:

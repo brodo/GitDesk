@@ -40,14 +40,14 @@ words; "GitDesk:" starts what the shell does.
 
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
 sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
-separator. Beside it, over the list and the detail, one section: the buttons of the worktree and
-the branch, a flexible space, then at the trailing edge the repository's button, the diff
-settings and the remote's button, the primary action
+separator. Beside it, over the list and the detail, one section: the button of the branch, a
+flexible space, then at the trailing edge the repository's button, the diff settings and the
+remote's button, the primary action
 ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md),
 [ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md),
 [ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)). As the window
-narrows the worktree goes to the system's overflow menu first, then the branch and the diff
-settings, then the repository; the remote's button stays. An item in the overflow menu is an
+narrows the branch and the diff settings go to the system's overflow menu first, then the
+repository; the remote's button stays. An item in the overflow menu is an
 entry there that does what its button does. The window's title is not shown in the toolbar, as
 the repository's button names it. A main view of no repository shows none of the items.
 
@@ -85,6 +85,13 @@ the repository's button names it. A main view of no repository shows none of the
   nor whether a group can be closed by its label. In AppKit a sidebar item of an
   `NSSplitViewController` has the window's full height unless told otherwise
   (`allowsFullHeightLayout`).
+- **A button that acts on a view, such as one that adds or removes rows, is a square button**
+  ([Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)): it holds a
+  symbol, not text, needs no label to introduce it, sits close to its view, within it or beneath
+  it, so people know which view it affects, and is in a view, never in the window's frame or a
+  toolbar. Its tooltip, shown on hover, is a brief phrase that says what it does.
+- The pages don't say whether a group's header in a sidebar has a button, where in the header it
+  sits, nor whether it shows always or only while the pointer is over the header.
 
 GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
@@ -99,8 +106,14 @@ the commits of and its folders are the user's own hierarchy, which disclosure tr
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 The group is always open, and is shown while the repository has a branch. Selecting a
 branch's row shows its history in the list; the row of the area shown or of the branch shown is
-selected, never both. The list is content: the changed files, the commits or the stash's files, with the detail
-beside it, the diff, or the commit's details over its files and diff, a split view of its own
+selected, never both. Under the branches, the group "Worktrees" lists the worktrees of the
+repository while it has more than the one it was opened in, always open; a worktree's row is a
+place the whole window changes to, so it is never selected, and a double click switches to it
+([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)). The group's header has a "+" at its
+trailing end, a borderless button with the symbol alone, always shown, in secondary color, whose
+tooltip is the core's "New Worktree…": the square button, within the view it adds to; its
+place and that it always shows are not decided, the pages leaving them to the app. The list is
+content: the changed files, the commits or the stash's files, with the detail beside it, the diff, or the commit's details over its files and diff, a split view of its own
 (`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260 to 480
 (240 in the history), 320 to begin with; the detail at least 360 (520 in the history). Below
 the width of the three at their least, the sidebar collapses, and it comes back as the window
@@ -165,8 +178,11 @@ help, the marks of the core, "Default", "Not published" and the worktree that ha
 secondary text, and a checkmark where it is checked out. The title comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
 one by one, the last first; the checkmark stays. Only once no mark is left is the title cut, in
-the middle, as the page advises over clipping. The lists of repositories, branches and
-worktrees of the toolbar are menus (see [Context menus](#context-menus)).
+the middle, as the page advises over clipping. A worktree's row is drawn so too: a folder's
+symbol, the folder's name, its path as its help, the marks of the core, what it has checked out,
+"Locked" and "Folder missing", and the checkmark on the one open; a click on it does nothing, a
+double click switches to it, and a right click asks the core for its menu. The lists of
+repositories and branches of the toolbar are menus (see [Context menus](#context-menus)).
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
 ## Context menus
@@ -194,9 +210,11 @@ commit's menu has up to four groups: what changes the branch, making a branch or
 picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
 its row in the sidebar or in the list of branches, has three groups: Check Out and Checkout in
 New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
-is absent for the branch checked out. The lists of the
-toolbar, of repositories, branches and worktrees, are menus too, whose row's menu replaces the
-list ([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)).
+is absent for the branch checked out. A worktree's menu, from its row in the sidebar, has two
+groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
+the one open, and Show in Finder. The lists of the toolbar, of repositories and branches, are
+menus too, whose row's menu replaces the list
+([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)).
 
 ## The menu bar
 
@@ -235,8 +253,8 @@ list ([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-p
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
 ⌘, and Quit GitDesk ⌘Q), File (New Repository…, Add Local Repository…, Clone Repository…), Edit
 (Undo, Redo, Cut, Copy, Paste, Select All), View (Show Sidebar or Hide Sidebar ⌃⌘S, as the
-sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Show Worktrees
-List, Diff Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
+sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Diff
+Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
 Front, and the windows AppKit lists) and Help, which AppKit gives its search. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view

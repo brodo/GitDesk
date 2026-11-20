@@ -294,9 +294,8 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.Branch,
         },
-        // A row of the sidebar's worktrees, or of their list: a double click, or a click in the list,
-        // switches to its worktree, the one open staying, and a right click opens its menu
-        // (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        // A row of the sidebar's worktrees: a double click switches to its worktree, the one open
+        // staying, and a right click opens its menu (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
         .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
         .{
             .name = .@"worktree.contextMenu",
@@ -306,13 +305,10 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
-        .{ .name = .@"worktreeList.toggle", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
         // View › Show Branches List
         .{ .name = .@"branchList.open", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
-        // View › Show Worktrees List
-        .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu), .when = .repositoryOpen },
         // Without a remote, both lead to the repository settings, which publish the branch once
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
@@ -572,20 +568,6 @@ pub const machine: uim.Machine = .{
             .view_model = t.BranchListModel,
             .actions = &.{
                 .{ .name = .@"branchList.toggle", .do = .back },
-                .{ .name = .dismiss, .do = .back },
-            },
-        },
-        // Worktree picker under WorktreeButton: the worktrees of the current repository, the one that
-        // is open checked (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md). A row
-        // switches to its worktree (`worktree.select`) and opens its menu (`worktree.contextMenu`),
-        // which are global.
-        .{
-            .name = .WorktreeListFoldout,
-            .kind = .foldout,
-            .global = true,
-            .view_model = t.WorktreeListModel,
-            .actions = &.{
-                .{ .name = .@"worktreeList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
         },

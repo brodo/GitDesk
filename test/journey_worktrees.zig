@@ -1,4 +1,4 @@
-//! Journeys: worktrees. The list names the worktrees of the current
+//! Journeys: worktrees. The sidebar lists the worktrees of the current
 //! repository; one opens in place of the repository's folder, which keeps it
 //! open across a switch and a restart; one that is gone gives way to the
 //! repository's own folder; a worktree is added with a branch no other has
@@ -37,15 +37,12 @@ fn reviewStatus(j: *Journey) t.Status {
     return j.status(.{ .repository = review, .branch = "feature-x", .changes = &.{}, .worktrees = &worktrees });
 }
 
-test "the worktree list names each worktree, what it has checked out, and which one is open" {
+test "the sidebar names each worktree, what it has checked out, and which one is open" {
     const j = try withWorktrees();
     defer j.destroy();
-    // The toolbar names the worktree that is open while the repository has a linked one.
+    // The model names the worktree that is open while the repository has a linked one.
     try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.worktree.?);
-    j.send(.@"worktreeList.toggle", {});
-    const model = (try j.shown()).top().view_model.WorktreeListFoldout;
-    try expectEqualStrings("demo", model.current.?);
-    const items = model.worktrees.?;
+    const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
     try expectEqual(3, items.len);
     try expect(items[0].main and items[0].current and !items[0].removable);
     try expectEqualStrings("main", items[0].checkedOut);
@@ -137,7 +134,7 @@ test "the sidebar shows no worktrees while the repository has only its own, nor 
     try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));
 }
 
-test "a repository without a linked worktree shows no worktree button" {
+test "a repository without a linked worktree names no worktree open" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.worktree);
@@ -148,7 +145,6 @@ test "a repository without a linked worktree shows no worktree button" {
 test "a worktree opens in place of the repository's folder, and the repository keeps it" {
     const j = try withWorktrees();
     defer j.destroy();
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = review });
     const request = try j.request(.@"Op.SwitchWorktree");
     const to = request.request.@"Op.SwitchWorktree";
@@ -194,7 +190,6 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqualStrings(review, j.app.workTree().?);
 
     // The main worktree is the repository's own folder: none takes its place.
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = journey.demo });
     const home = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
     try expectEqual(null, home.worktree);
@@ -208,7 +203,6 @@ test "a read of the worktree left behind is dropped" {
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     const id = try j.idOf(.@"Op.LoadDiff");
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = review });
     try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
     j.resolve(id, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } } });
@@ -273,7 +267,6 @@ test "a switch to a repository whose worktree is gone opens its own folder" {
     try expectEqual(null, j.app.openWorktreeOf("/r/other"));
     // A worktree picked that is gone fails, and the one open stays, in the model and the saved state.
     j.asked.clearRetainingCapacity();
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = "/r/gone" });
     try j.fail(.@"Op.SwitchWorktree", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try j.expectView(.ErrorDialog);
@@ -304,7 +297,6 @@ test "a worktree is added with a branch no worktree has checked out" {
 test "a worktree is removed by its own menu, after another's menu and as the list changes" {
     const j = try withWorktrees();
     defer j.destroy();
-    j.send(.@"worktreeList.toggle", {});
     // The menu of a linked worktree opened and closed leaves nothing of it to the next menu
     // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
     j.send(.@"worktree.contextMenu", .{ .worktree = review });
@@ -325,10 +317,9 @@ test "a worktree is removed by its own menu, after another's menu and as the lis
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = &.{ worktrees[0], worktrees[2] } }));
 }
 
-test "a linked worktree is removed by what the list names it, after the prompt" {
+test "a linked worktree is removed by what its row names it, after the prompt" {
     const j = try withWorktrees();
     defer j.destroy();
-    j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.contextMenu", .{ .worktree = review });
     j.send(.@"worktree.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
