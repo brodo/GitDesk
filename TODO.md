@@ -42,8 +42,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   its alias or the last part of its path, which is no key for it.
 - [ ] **`GD_TEXT_show_stashed_changes` is a text of the core no view uses:** the View menu says
   Stashed Changes by `gd_Area_text`.
-- [ ] **`uim/docs/architecture.md` section 6.3 says a send names the view** the action was sent
-  for; section 6.5 and the code say it names none.
 - [ ] **The build fails with a large diff not committed:** the `build.zig` of the copy of
   nightwatch reads `git diff --stat --patch HEAD` whole. A change to the copy is an ADR.
 - [ ] **A condition that can't run at compile time fails with Zig's error** and none of the
