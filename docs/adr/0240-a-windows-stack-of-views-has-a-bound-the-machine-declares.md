@@ -32,7 +32,9 @@ in an array, and the simulator can be told how deep a session may get.
     operation is not taken while a detached call holds it, such an operation reached there fails,
     and a detached call ends, with its error route, from every stack reached while it runs;
   - the target of an `.openAt` of the kind is followed from every stack of it whose slot is free,
-    and a `.reopen` begins at the kind's `start`.
+    and a `.reopen` begins at the kind's `start`;
+  - a call that waited for the turn of its subject begins, and may end, inside the message that
+    freed the turn, so what it leads to is taken between two steps of that message.
 - **The check is a function of the library that a test of the project calls,** as it calls
   `expectTypes` for its layers. It allocates nothing, so it runs when a machine is compiled as
   well, for a machine small enough to afford it.
@@ -72,5 +74,5 @@ in an array, and the simulator can be told how deep a session may get.
 - What it relies on is tried first, on GitDesk's machine: the stacks of each kind of window are
   listed with the slot followed, none reaches the depth the listing stops at, and the same
   listing runs at compile time
-  ([test/gitdesk_machine_test.zig](../../test/gitdesk_machine_test.zig), "spike: the stacks a
-  window of GitDesk can hold are bounded").
+  ([test/gitdesk_machine_test.zig](../../test/gitdesk_machine_test.zig), "the stacks a window
+  of GitDesk can hold are within its max_depth, and one is that deep").

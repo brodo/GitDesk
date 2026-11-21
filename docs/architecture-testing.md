@@ -24,6 +24,16 @@ The levels are the library's. GitDesk's tests at each level:
     [ADR 0128](adr/index.md#0128),
     [ADR 0129](adr/index.md#0129),
     [ADR 0197](adr/index.md#0197))
+- Machine
+  - What: The machine compiles, its tables line up with its enums, the header of its ABI
+    agrees with the Zig types, and the runtime, the C ABI and the simulator run it. No stack of
+    views a window can hold is deeper than the machine's `max_depth` of 6: the changes with
+    five dialogs over them in a window of a repository, and a view with the error over it in
+    the settings and in About
+    ([ADR 0240](adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md))
+  - Uses: `test/gitdesk_machine_test.zig`; the library lists the stacks from the tables
+    (`uim.stacks.expectBounded`), with every condition and every error taken every way, so
+    the deepest is one no session of git reaches
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"

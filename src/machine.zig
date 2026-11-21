@@ -30,6 +30,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms") },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
     },
+    // The deepest stack a window can hold, which the library lists: the changes with five dialogs
+    // over them (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
+    .max_depth = 6,
     // The app's own, offered whatever window is in front and with none. Every way to quit saves the
     // windows open first, then quits, waiting for the calls that run
     // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
