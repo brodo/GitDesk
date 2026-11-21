@@ -1239,6 +1239,9 @@ pub const Window = struct {
         call: Rt.StepCall(op),
         last: ?M.Last(op),
     ) M.Next(op) {
+        // What a call read for the window is its status until another call takes a step in it: a
+        // command of one that ran since may have changed the repository, so the window reads it.
+        if (comptime op != .@"Op.OpenWindow") if (last != null) app.handed.clear();
         const asked = steps.next(app, op, call, last);
         // A start that failed is said in the window it opens; one that loaded clears it.
         // The repository a window was opened for that opened none can't be found.

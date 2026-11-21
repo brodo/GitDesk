@@ -1457,10 +1457,13 @@ fn handsOver(comptime op: M.Operation) bool {
 }
 
 /// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
-/// that status: the window of the call, which reopens with it.
+/// that status: the window of the call, which reopens with it. Where the window holds a newer one
+/// of that working tree, as a change from outside brought while the call ran, it takes that one.
 fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
     listed(app, open, true);
-    app.shared.handoff.set(app.gpa, .{ .open = open, .status = s });
+    const newer = if (app.status.get()) |held| held.version > s.version and
+        eql(held.repository orelse "", s.repository orelse return) else false;
+    app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) app.status.get().? else s });
 }
 
 /// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list

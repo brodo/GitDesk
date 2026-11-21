@@ -115,6 +115,15 @@ GitHub Desktop and Tower do where it leaves a choice.
 
 ### The app core and the executors
 
+- [ ] **New Repository in the dialog that adds one carries the path over,** as GitHub Desktop
+  does (`onCreateRepositoryClicked` of `app/src/ui/add-repository/add-existing-repository.tsx`
+  in `desktop/desktop` passes the resolved path to the popup): the dialog that creates one opens
+  with an empty path. A form's value is in no context, so the path reaches no param of the view
+  that opens.
+- [ ] **The dialog that creates a repository offers to add the folder where it is one already,**
+  as GitHub Desktop does ("add this repository", `onAddRepositoryClicked` of
+  `app/src/ui/add-repository/create-repository.tsx`, which closes the dialog first and passes
+  the path): it only refuses the path.
 - [ ] **A pull that rebases over changes offers to stash them first,** as a rebase does: it
   fails as git words it.
 - [ ] **A squash has a message a dialog edits:** it takes git's, that of the commit squashed

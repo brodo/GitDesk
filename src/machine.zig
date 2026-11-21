@@ -891,7 +891,8 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
+                // The dialog that creates one takes this one's place (docs/decisions.md).
+                .{ .name = .@"repository.create.open", .do = .replace(.CreateRepositoryDialog) },
             },
         },
         // File › Clone Repository…: URL and local path.

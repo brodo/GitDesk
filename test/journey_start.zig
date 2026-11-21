@@ -443,6 +443,18 @@ test "a license without a line of copyright asks for no year, and is written as 
     try expect(std.mem.find(u8, license.text, "Ada") == null); // it names no one
 }
 
+test "New Repository in the dialog that adds one takes that dialog's place" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog });
+    j.send(.@"repository.create.open", {});
+    try j.expectStack(&.{ .ChangesView, .CreateRepositoryDialog });
+    // Cancel leaves no dialog of the two behind.
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+}
+
 test "a repository can't be created where GitDesk already has one" {
     const j = try Journey.start(.{});
     defer j.destroy();

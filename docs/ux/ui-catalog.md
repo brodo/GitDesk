@@ -1044,7 +1044,8 @@ finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) an
 These are in addition to `dialog.submit` (or the primary action named in 7.1 and 7.2) and
 `dialog.cancel`.
 
-- `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint)
+- `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint),
+  which opens `CreateRepositoryDialog` in its place
 - `CherryPickDialog`: `branch.new.open`
 - `ConflictsDialog`: `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,

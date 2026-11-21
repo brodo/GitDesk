@@ -1344,6 +1344,42 @@ test "a failed step is followed by the status it left, and then the operation fa
     try expectEqualStrings("Update", j.app.forms.get(.CommitMessageForm).?.summary.?); // the message stays
 }
 
+test "a repository changed from outside while a switch opens it shows the change" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    // The repository of the window, picked from the list, is read and opened again.
+    j.send(.@"repository.select", .{ .repository = journey.demo });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // A terminal commits there while the switch saves what is open.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings(journey.demo, j.app.workTree().?);
+    // The window opens with the status of after the commit, not the one the switch read.
+    try expectEqual(1, j.app.st().ahead);
+}
+
+test "a fetch that waited for a switch runs before the window opens, which then reads the repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = journey.demo });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // The fetch is of the repository the switch opens, and waits for it.
+    try j.startTask(.AutoFetch);
+    try expectEqual(null, (try j.request(.@"Op.Fetch")).effect);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    // The fetch runs first, and the window that opens waits for it.
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 2 }));
+    // The status the switch read is from before the fetch: the window reads the repository.
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .behind = 2 }) });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings(journey.demo, j.app.workTree().?);
+    try expectEqual(2, j.app.st().behind);
+}
+
 test "an outcome for a repository that is no longer current is dropped" {
     const j = try Journey.start(.{});
     defer j.destroy();
