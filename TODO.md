@@ -10,6 +10,11 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
+- [ ] **A window's stack of views has a bound**
+  ([ADR 0240](docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md)):
+  the machine's `max_depth`, the library's check that lists the stacks of each kind of window,
+  the runtime's stack as an array, the simulator's invariant, and GitDesk's 6. The check takes
+  the place of the spike in `test/gitdesk_machine_test.zig`.
 
 ## To fix
 
