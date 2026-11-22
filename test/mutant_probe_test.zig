@@ -44,4 +44,31 @@ test "probe" {
             setup.name, killed, seeds.len, ms, line[0..@min(line.len, 160)],
         });
     }
+    if (!uim.sim.Scheduled.supported) return;
+    // Sessions through a host on the scheduler, as test/hosted_simulation_test.zig runs them.
+    for (setups) |setup| {
+        const began = std.Io.Timestamp.now(io, .awake);
+        var killed: usize = 0;
+        var first: ?u64 = null;
+        var problem: [160]u8 = undefined;
+        var problem_len: usize = 0;
+        for (1..hosted_sessions + 1) |seed| {
+            const course = try S.courseScheduledWith(gpa, &maker, seed, hosted_budget, .{ .swarm = setup.swarm });
+            defer course.deinit();
+            const said = course.problem orelse continue;
+            killed += 1;
+            if (first != null) continue;
+            first = seed;
+            const line = std.mem.sliceTo(said, '\n');
+            problem_len = @min(line.len, problem.len);
+            @memcpy(problem[0..problem_len], line[0..problem_len]);
+        }
+        const ms = @divTrunc(began.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds, std.time.ns_per_ms);
+        std.debug.print("PROBE hosted swarm={s} killed={d}/{d} first={?d} ms={d} problem={s}\n", .{
+            setup.name, killed, hosted_sessions, first, ms, problem[0..problem_len],
+        });
+    }
 }
+
+const hosted_sessions = 128;
+const hosted_budget = 400;

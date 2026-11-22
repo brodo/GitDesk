@@ -16,14 +16,14 @@ for n in "$@"; do
     zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "MUTANT $n none" >>"$out"; continue; }
     log=$(timeout 1500 zig build probe -Dprobe-rounds="$rounds" 2>&1)
     status=$?
-    if echo "$log" | grep -q "^PROBE"; then
-        echo "$log" | grep "^PROBE" >>"$out"
-    elif echo "$log" | grep -q "error: "; then
+    echo "$log" | grep "^PROBE" >>"$out"
+    if [ "$status" -eq 124 ]; then
+        echo "PROBE timeout" >>"$out"
+    elif echo "$log" | grep -q "panic: \|terminated with signal\|Segmentation fault"; then
+        # The fault ends the test: no setup is needed to find it.
+        echo "PROBE crashed $(echo "$log" | grep -m1 "panic: \|Segmentation fault" | cut -c1-160)" >>"$out"
+    elif ! echo "$log" | grep -q "^PROBE hosted swarm=on\|^PROBE swarm=on killed"; then
         echo "PROBE compile-error $(echo "$log" | grep -m1 "error: " | cut -c1-160)" >>"$out"
-    fi
-    if [ "$status" -eq 124 ]; then echo "PROBE timeout" >>"$out"; fi
-    if echo "$log" | grep -qi "panic\|Segmentation\|unreachable"; then
-        echo "PROBE crashed $(echo "$log" | grep -m1 -i "panic\|Segmentation\|unreachable" | cut -c1-160)" >>"$out"
     fi
     echo "END $n" >>"$out"
 done
