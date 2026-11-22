@@ -98,13 +98,13 @@ Each is built for the sessions through the host before anything is removed.
     the place the history, the tasks started, the changes of task and the scheduler's time are
     those of the plain session of the seed; 103 of the 105 pairs of seeds to go on with take
     two courses;
-  - what the runtime's probe tells in a session through the host, it tells in the replay of its
-    history on one thread: the same points in 64 of 64 sessions;
-  - of the machine's 36 points an exploration on one thread reaches 33 and 64 sessions through
-    the host of as many messages 13: the views, the failures a session decides, and what the
-    probe tells. They reach no action, effect asked for, result, late report, task started or
-    notification, which the simulator counts where it hands a message to the runtime or plays
-    the executor itself;
+  - what a session through the host reaches, the replay of its history on one thread reaches:
+    the same points in 64 of 64 sessions
+    ([uim/test/hosted_points_test.zig](../../uim/test/hosted_points_test.zig));
+  - on that test's machine 64 sessions through the host reach every kind of point, and 41 of
+    the 42 points an exploration on one thread reaches: an action, a task started and a
+    notification counted where the runtime tells its recorder what the message led to, an
+    effect asked for and how it ended where it is run;
   - a history with an entry dropped replays to the same violation for 525 of 729 entries, to
     another violation, which says that it no longer fits, for 169, and to none for 35; none
     hangs. As `replayHosted` replays it, a history is shortened to three entries, with an
