@@ -53,6 +53,8 @@ pub fn main(init: std.process.Init) !u8 {
     const args = try init.minimal.args.toSlice(a);
     if (args.len < 2) return 2;
     const apply: ?usize = if (std.mem.eql(u8, args[1], "apply")) try std.fmt.parseInt(usize, args[2], 10) else null;
+    // `list` prints every place as `apply` would name it, and changes nothing.
+    const list = std.mem.eql(u8, args[1], "list");
 
     var n: usize = 0;
     for (files) |path| {
@@ -81,6 +83,9 @@ pub fn main(init: std.process.Init) !u8 {
                         });
                         return 0;
                     }
+                    if (list) std.debug.print("MUTANT {d} {s}:{d} '{s}' -> '{s}': {s}\n", .{
+                        n, path, number, swap.from, swap.to, trimmed,
+                    });
                     n += 1;
                 }
             }
