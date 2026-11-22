@@ -1,0 +1,87 @@
+# The simulation runs through the host alone
+
+## What a person sees
+
+Nothing changes in the app. What changes is what the tests run.
+
+Now there are two simulations. The exploration drives the runtime on one thread and plays the
+executors itself: it knows which point of the machine each round reached, starts rounds from the
+steps that reached something new, and makes a violation shorter. The sessions through the host
+run the core as the app does, with the host, its mailbox and its executors, and on the scheduler
+the same seed takes the same course
+([ADR 0241](../0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md));
+they know no points, start from nothing each time, and shorten nothing. What is built for the
+simulation is built twice, as leaving features out was, or for one of them only.
+
+They were two because a session on real threads takes another course each time, so nothing
+could be kept of one. On the scheduler that reason is gone.
+
+**Recommended: the exploration moves onto the host and the scheduler, and the simulation on
+one thread without a host goes, once the one through the host does all it did.** There is then
+one simulation, of the code the app runs, and a point reached, a violation and its shortest
+steps are of that code.
+
+It is hard to undo: the library loses `simulate`, `explore`, `replay` and `shrink`, which 79
+calls in 19 test files of the library and of GitDesk use, and every project that tests with them
+changes its tests.
+
+## What the exploration has that a session through the host has not
+
+Each is built for the sessions through the host before anything is removed.
+
+- **Points.** The runtime's probe tells the exploration which views, actions, routes, effects
+  and errors a round reached, and the test fails on a point no seed reached. A session through
+  the host hears none.
+- **Rounds that start from a prefix.** On the scheduler a seed and a number of messages name a
+  place a session reached: the same seed replays to it, and another generator goes on from
+  there.
+- **A violation made shorter.** The exploration drops steps that the violation doesn't need. A
+  history of a session through the host replays, and is not shortened.
+- **The outcomes of an effect, chosen.** The exploration finishes an effect, reports its
+  progress and reports late for a step its call has left, when it chooses. Through the host an
+  executor does the first two as it runs, and the scheduler chooses when; a late report comes
+  only where a call went on while its executor ran.
+- **An effect the shell answers.** A host hands an effect that has no executor to the shell,
+  which reports its outcome. A session through the host runs the world as the executor of every
+  effect, so nothing plays the shell.
+- **Every architecture.** The exploration runs wherever Zig does. The scheduler runs on aarch64
+  and x86_64, and with another first function of a fiber on Windows.
+
+## Decision
+
+- **The exploration is of sessions through the host on the scheduler:** each round a fresh core
+  and host, a prefix that is a seed and a number of messages, and messages chosen from there,
+  with the points the runtime's probe tells of.
+- **A session plays the shell for the effects the machine leaves to it,** and reports late for
+  a step its call has left, as the exploration does.
+- **A violation is shortened on its history.**
+- **`simulate`, `explore`, `replay` and `shrink` go** when the exploration through the host
+  reaches every point the one on one thread reaches for GitDesk and for the library's machines,
+  with the same budget of time, and finds every planted fault that one finds
+  (`tools/mutants.sh` on the branch `mutants`).
+- **A session on real threads stays** (`simulateHosted`), for the thread sanitizer, with
+  `replayHosted` for its history.
+
+## Considered options
+
+- **Remove the simulation on one thread now.** The sessions through the host find 7 of 86
+  planted faults where the exploration finds 12, none that it misses, and the test that every
+  point is reached goes with it.
+- **Keep both.** Each new part of the simulation is built twice or for one, and what the
+  exploration reaches is reached without the host, whose orders it never tries.
+- **The exploration on one thread, with the scheduler choosing the order of the outcomes.** It
+  is the host's code that is not run then, which is what a session through the host is for.
+
+## Consequences
+
+- To undo: the simulation on one thread is written again, or taken from the history of the
+  repository and brought up to what changed since; every test that was moved is moved back.
+- Sections of ADR 0234 on what a session through the host promises change: it reaches the
+  points, and its violations are shortened.
+- Where the scheduler has no fibers, a project has no exploration.
+- A round costs a host and a scheduler. GitDesk's 128 sessions of 400 messages through the host
+  take two seconds, about as much a message as the exploration's.
+- What it relies on is tried before it is decided, in `uim/test/`: that a session of a seed
+  replayed to a number of messages and continued with another generator takes the same course
+  twice; that the probe's points of a session through the host are those of the same messages on
+  one thread; and what a history shortened by dropping messages still replays to.
