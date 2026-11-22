@@ -126,19 +126,22 @@ queue messages and end, which is what a session through the host is for.
   session on `Scheduled`.
 - A world still runs one `execute` at a time, under the session's lock, around which the
   session gives the scheduler a turn.
-- What it relies on is tried on aarch64, in
-  [uim/test/scheduled_io_spike_test.zig](../../uim/test/scheduled_io_spike_test.zig), on the
-  machine of `uim/test/hosted_test.zig`, under the allocator that checks for leaks:
+- What it relies on is tried on aarch64, under the allocator that checks for leaks, in
+  [uim/test/scheduled_test.zig](../../uim/test/scheduled_test.zig) and, for a host on it, in
+  `uim/test/hosted_test.zig` and `uim/test/time_test.zig`:
   - a fiber started and left with `std.Io.fiber.contextSwitch` runs a task to its end and
     hands its result back;
   - `Io.Mutex`, `Io.Condition` and `Io.Event` wait only through the futex functions of the
     table: a queue of two producers and a consumer ends on fifty seeds, with no real futex;
   - one seed gives the same order twice, and other seeds other orders;
-  - two tasks that wait for each other end as "every task waits";
+  - tasks that wait for each other end as "every task waits", and a session whose core thread
+    waits for what never comes ends as that violation;
   - two hours of sleep take no time, and the clock says they passed;
   - a host created on it runs sessions to their quit: 40 seeds of 150 messages keep the
-    invariants, each the same course twice, 39 courses among them;
-  - the fault of `hosted_test.zig`, which shows only in some orders, is found by 35 of 64
-    seeds, the same ones each time.
-- Not tried: x86_64, as the machine it was tried on runs no x86_64 binary; and what a run of
-  `every` posts, whose source runs in those sessions with no test of its own.
+    invariants, each the same course twice, history by history, 40 orders among them;
+  - the fault of `hosted_test.zig`, which shows only in some orders, is found by 42 of 64
+    seeds, the same ones each time;
+  - a run of `every` posts at the scheduler's time: three ticks of a minute, each a minute
+    after the one before to the millisecond, with no real wait.
+- Not tried: a run on x86_64, as the machine it was tried on runs no x86_64 binary. The
+  library and its tests compile for it.

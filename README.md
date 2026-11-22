@@ -174,8 +174,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0180](docs/adr/index.md#0180)),
   and on a round that reaches a point the world's maker names as one no round can reach
   ([ADR 0205](docs/adr/index.md#0205)).
-  Random sessions run through `uim.Host` too, with the fake git as the executor of every effect
-  on the host's threads, and check the same invariants in the orders the threads take; a
+  Random sessions run through `uim.Host` too, with the fake git as the executor of every effect,
+  and check the same invariants: each seed on a scheduler of the simulator's, where the host's
+  tasks take an order the seed gives, so a seed that fails fails every time
+  ([ADR 0241](docs/adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)),
+  and one seed in eight on the host's threads as well, in the orders the threads take; a
   violation prints the session's history, which replays to it
   ([ADR 0201](docs/adr/index.md#0201)).
   A session of a few hundred messages quits now and then, with calls in flight or none

@@ -62,14 +62,22 @@ without recording a stack trace with every allocation, which would cost more tha
 messages.
 
 Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
-fake git as the executor of every effect on the host's threads
+fake git as the executor of every effect
 ([ADR 0201](adr/index.md#0201)):
 the seeds 1 to 128, each with a budget of 400 messages, on the same allocator. A session chooses
 on the core thread as the exploration does, and `app.quit` once in `quit_weight` sends of an
 action ([ADR 0202](adr/index.md#0202)): it runs a few
 hundred messages, and ends at a quit of its choosing, with calls in flight or none, or at its own
 once its budget is sent; it checks the simulator's invariants and GitDesk's
-after every event, in the order the threads hand in the executors' outcomes. A violation prints
+after every event. Every seed runs on a scheduler of the simulator's (`S.courseScheduled`,
+[ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)):
+the host's tasks run on the thread of the test in an order the seed gives, so a seed that
+fails fails every time, a session in which every task waits ends as a violation that says who
+waits for what, and the seeds 1 to 8 run twice and take the same course, entry by entry. One
+seed in eight, 16 of them, runs on the host's threads as well (`S.simulateHosted`), in the order
+the threads hand in the executors' outcomes: for the data races the thread sanitizer sees, and
+for the host's locks as a shell uses them. A build with `-Dsanitize-thread` has no scheduler,
+which the sanitizer does not follow, and runs all 128 on threads. A violation prints
 the session's history, which replays to it on one thread. The fake reads neither the runtime nor
 the app core as it executes: what a switch opens, which a change from outside spares, it reads
 from the calls the simulator hands it. GitDesk's part of it:

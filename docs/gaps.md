@@ -182,6 +182,19 @@ in [limits.md](limits.md).
 
 ## The UI machine library (`uim/`)
 
+- **The simulator's scheduler is run on aarch64 alone.** `uim.sim.Scheduled`
+  ([ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md))
+  sets up the first context of a fiber for aarch64 and for x86_64, and the library and its
+  tests compile for both, on macOS and on Linux; no test of it ran on x86_64, as the machine it
+  is built on runs no x86_64 binary. The first run there is `zig build test` in `uim/`.
+- **On the scheduler a task that needs more than its stack writes past it.** A task's stack is
+  16 MiB with no page to guard it: the scheduler looks at the word at the stack's end at each
+  change of task and panics where it was written, which catches a stack that grew past its
+  end and not one that jumped over the word.
+- **On the scheduler the host's `slice` answers `error.WouldDeadlock` to every task** once the
+  core thread runs: the host tells its core thread by a variable of the thread, and every task
+  of the scheduler runs on one. A session of the simulator asks for no range.
+
 - **The digest names the machine, not the code that runs on it.** `M.digest` hashes the
   machine's names, types and tables
   ([ADR 0233](adr/0233-the-log-of-a-session-and-its-replay.md)), not the functions of its
