@@ -271,7 +271,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   fetch and the merge of a pull, and between two picks, which the file watcher then reports.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
-  of a payload a changed file, a `worktree` one of the repository's, the main one first. The
+  of a payload a changed file, and on a file of the commits selected in the history one of the
+  files they change, whose diff's gutter names the commit selected; a `worktree` is one of the
+  repository's, the main one first. The
   text of the filter of the changed files is none, one no path holds, or the start of the name
   of a change, as it is and in capitals, and an option of it any of the five (ADR 0153).
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook

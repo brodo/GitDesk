@@ -49,10 +49,9 @@ const unreached = [_]Point{
     // holds it.
     .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
     // The actions of the menu of the gutter of a commit's diff that need what the commit holds: a
-    // round needs a file of the commit selected in the history, whose path the world draws from
-    // the changes of the working tree, so a commit of a change first, then the commit, then its
-    // file, and a tag on the commit or a branch shown. Half the seeds reach them. The journey "the
-    // menu of the gutter of a commit's diff names the commit, whose tag it copies"
+    // round needs one commit selected in the history, one of the files it changes, the menu of the
+    // gutter of its diff, and a tag on the commit or a branch shown. Half the seeds reach them. The
+    // journey "the menu of the gutter of a commit's diff names the commit, whose tag it copies"
     // (test/journey_history.zig) holds the copies of the commit, and "a branch shown is checked
     // out by the menu bar, follows a switch away, a rename and a deletion"
     // (test/journey_history.zig) the branch shown checked out.
@@ -64,6 +63,19 @@ const unreached = [_]Point{
     // conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
     // holds it.
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
+    // A skip of a patch not applied whose next patch stops at a conflict: a round needs a `git am`
+    // or a rebase that applies patches stopped at a patch not applied, which only a session's start
+    // and a change from outside make, with a next patch to apply, and a skip that the seed stops
+    // at a conflict. Half the seeds reach it. The journey "a patch not applied skipped, whose next
+    // patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig) holds
+    // it.
+    .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
+    // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
+    // round needs a summary typed, a filter that hides a change, the commit submitted, and the
+    // summary emptied while the confirmation is up. One seed in four reaches it. The journey "a
+    // message emptied under the confirmation fails the commit, which closes over the message"
+    // (test/journey_changes.zig) holds it.
+    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
 };
 
 const WindowRoute = enum { cancel, any };

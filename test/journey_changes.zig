@@ -1075,6 +1075,32 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try expectEqual(null, (try j.top()).view_model.ChangesView.banner);
 }
 
+test "a patch not applied skipped, whose next patch stops at a conflict, fails as a conflict and shows it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .operation = .am,
+        .patchNotApplied = true,
+        .patch = "Change a on topic",
+        .changes = &.{},
+    }) });
+    j.send(.@"conflicts.view", {});
+    j.send(.@"operation.skip", {});
+    // git applies the next patch with --3way, and stops at its conflict.
+    const conflicted = j.status(.{
+        .operation = .am,
+        .patch = "Add e on topic",
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.SkipPatch", .{ .name = .@"Git.Failed", .cause = "Patch failed at 0002" }, conflicted);
+    try j.expectSteps(&.{ .@"Git.Skip", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    const model = (try j.top()).view_model.ConflictsDialog;
+    try expectEqual(1, model.conflicts.?.len);
+    try expectEqual(null, model.skipButton);
+}
+
 test "a rebase that applies patches stopped at a commit not applied names the commit, and skips it" {
     const j = try Journey.start(.{});
     defer j.destroy();

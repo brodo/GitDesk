@@ -710,6 +710,20 @@ pub const World = struct {
 
     // ---- what the simulator asks ----
 
+    /// The paths of the files the commits `shas` change, as the history lists them; none where no
+    /// commit is named or one is no commit of the world.
+    fn filesOfCommits(world: *World, a: Allocator, shas: []const []const u8) ![]const []const u8 {
+        if (shas.len == 0) return &.{};
+        for (shas) |sha| if (world.commitOf(sha) == null) return &.{};
+        const files = world.filesBetween(a, shas) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            else => return &.{},
+        };
+        const paths = try a.alloc([]const u8, files.len);
+        for (paths, files) |*p, file| p.* = file.path;
+        return paths;
+    }
+
     /// The values a user could pick for the field `field` at `place`, in the window `window`: what
     /// the working tree it shows holds, that of the window acted in last for the app's.
     pub fn candidates(
@@ -756,6 +770,14 @@ pub const World = struct {
             };
             for (named) |n| if (eql(n, field)) return .{ .bytes = &.{} };
             return null;
+        };
+        // A file of the commits selected in the history is one of the files they change, as the
+        // history lists them, and the gutter of its diff is that of the commit selected.
+        const selected: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
+        if (place == .payload and isCommitFileAction(place.payload)) if (selected) |of_window| {
+            const shas = of_window.selection.commits.get() orelse &.{};
+            if (eql(field, "sha")) return .{ .bytes = try a.dupe([]const u8, shas) };
+            if (eql(field, "path")) return .{ .bytes = try world.filesOfCommits(a, shas) };
         };
         if (eql(field, "path")) {
             var paths: std.ArrayList([]const u8) = .empty;
@@ -1291,6 +1313,14 @@ fn isDate(words: []const u8) bool {
 }
 
 /// Whether `action` names a remote's branch, by its remote and the name the remote gives it.
+/// An action on a file of the commits selected in the history, or on the gutter of its diff.
+fn isCommitFileAction(action: M.Action) bool {
+    return switch (action) {
+        .@"commitFile.select", .@"commitFile.contextMenu", .@"commitDiff.gutter.contextMenu" => true,
+        else => false,
+    };
+}
+
 fn isRemoteBranchAction(action: M.Action) bool {
     return switch (action) {
         .@"remoteBranch.show", .@"remoteBranch.checkout", .@"remoteBranch.contextMenu" => true,
