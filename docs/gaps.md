@@ -142,9 +142,8 @@ in [limits.md](limits.md).
   together reach every point but those no round can reach and those that `unreached` in
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
-  `Form.Invalid` of `Op.Commit`; the comparison's rebase over changes (the first case of
-  `CompareMerge.Route`); and the actions of the menu of the gutter of a commit's diff that need
-  what the commit holds. It accepts as well the copies of a
+  `Form.Invalid` of `Op.Commit`; and the comparison's rebase over changes (the first case of
+  `CompareMerge.Route`). It accepts as well the copies of a
   window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). Some
   are reached by few of the four (`zig build test -Dthin=4` lists them). Which of them a seed
   reaches changes with any change to the app

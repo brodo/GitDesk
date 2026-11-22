@@ -48,16 +48,6 @@ const unreached = [_]Point{
     // changes asks to stash them first, and its merge asks nothing" (test/journey_history.zig)
     // holds it.
     .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
-    // The actions of the menu of the gutter of a commit's diff that need what the commit holds: a
-    // round needs one commit selected in the history, one of the files it changes, the menu of the
-    // gutter of its diff, and a tag on the commit or a branch shown. Half the seeds reach them. The
-    // journey "the menu of the gutter of a commit's diff names the commit, whose tag it copies"
-    // (test/journey_history.zig) holds the copies of the commit, and "a branch shown is checked
-    // out by the menu bar, follows a switch away, a rename and a deletion"
-    // (test/journey_history.zig) the branch shown checked out.
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copySha" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.checkoutSelected" } },
     // A revert that stops at a conflict: a round needs a commit to revert whose lines meet a
     // change of the working tree. Half the seeds reach it. The journey "a revert that stops at a
     // conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
