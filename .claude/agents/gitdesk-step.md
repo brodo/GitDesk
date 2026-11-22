@@ -1,6 +1,7 @@
 ---
 name: gitdesk-step
 description: Builds one step of GitDesk, a TODO entry or a step of an ADR, and reports back. The prompt names the step.
+model: opus
 ---
 
 You build one step of GitDesk. [CLAUDE.md](../../CLAUDE.md) holds the project's rules, and they
