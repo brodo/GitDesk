@@ -87,8 +87,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   the effect names. Like an executor, it reads what to do from the effect's request alone, and
   fails an effect with `Git.Failed`, `Git.PushRejected`, or the error of a cause that lasts.
   Told to stop as an effect begins, by a cancel, a close or a quit, it ends a read and a command
-  that talks to a remote with `Cancelled` before it runs, and runs the others, as the executors
-  do (`killedWhenStopped`, held to `stoppingOf` by a test,
+  that talks to a remote with `Cancelled`, and runs the others, as the executors do: a read
+  before it runs, and a transfer once it left what one killed halfway leaves, which `left`
+  draws as for a call the simulator cancels, and nothing where a cause that lasts fails it
+  before it reaches the remote (`killedWhenStopped`, held to `stoppingOf` by a test,
   [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). The
   simulator fails any step with
   any error an effect can end with, those of a shell's platform among them, holds any in
@@ -222,7 +224,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   the remote is removed, and the repository settings read back the URL, the `.gitignore` and
   the name and email of the repository's own config, which its commits then have. A folder
   moved to the trash is the platform's: nothing the fake holds changes.
-- **What a failure left.** An effect the simulator fails, or whose call it cancels, leaves what
+- **What a failure left.** An effect the simulator fails, or whose call it cancels, and a
+  transfer told to stop, leave what
   the world's `left` draws among its stages
   ([ADR 0159](adr/index.md#0159)): nothing,
   all of it, or what a command that stops halfway leaves. A pull fetched and merged nothing; a

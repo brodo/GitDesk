@@ -171,10 +171,6 @@ in [limits.md](limits.md).
     the untracked file in the way.
 - **The fake git doesn't model `Folder.Trash`,** through which a removed repository's folder
   goes to the trash.
-- **The fake ends an effect told to stop as if git never ran:** a read or a transfer whose job
-  was told to stop, at a close or a quit, ends with `Cancelled` before the fake runs it, also
-  where the executor killed it halfway; what a killed transfer left is drawn (`left`) only where
-  the simulator cancels a call that can be cancelled.
 - **What a quit leaves that is not tried against git:** a kill in the middle of a read of the
   status (it can't be timed), a push or a clone killed in a hook, and whether a task a
   shielded executor starts is shielded with it ([test/stop_git_test.zig](../test/stop_git_test.zig)).

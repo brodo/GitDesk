@@ -427,11 +427,15 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
 
 pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
     const request = @field(job.request.effect.?, @tagName(effect));
-    // Told to stop as it began, a read or a command that talks to a remote is killed before git
-    // runs, as the executors kill it; a command that writes runs to its end
-    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
-    if (job.told_to_stop and killedWhenStopped(effect))
-        return job.fail(.Cancelled, @tagName(effect) ++ " was told to stop");
+    // Told to stop, a read or a command that talks to a remote is killed, as the executors kill it;
+    // a command that writes runs to its end
+    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md). A transfer may
+    // be killed halfway, and leaves what one the simulator cancels leaves (`leaveWork`).
+    if (job.told_to_stop and killedWhenStopped(effect)) {
+        const cause = @tagName(effect) ++ " was told to stop";
+        if (comptime transfers(effect)) try leaveKilled(world, a, effect, job, cause);
+        return job.fail(.Cancelled, cause);
+    }
     world.changing(effect, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") try world.unread(request.repository);
@@ -477,6 +481,32 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         => true,
         else => false,
     };
+}
+
+/// A command that talks to a remote: a clone, a fetch, a pull or a push.
+fn transfers(effect: M.Effect) bool {
+    return switch (effect) {
+        .@"Git.Clone", .@"Git.Fetch", .@"Git.Pull", .@"Git.Push" => true,
+        else => false,
+    };
+}
+
+/// A transfer of `job` told to stop was killed at a stage drawn by the seed, the effect and how far
+/// the session went: it leaves what one the simulator cancels leaves (`leaveWork`), nothing, all
+/// of it or what it did halfway. Where a cause that lasts fails it before it reaches the remote,
+/// as a git that is not there, a folder that is gone, a remote that can't be reached or a full
+/// disk, it leaves nothing.
+fn leaveKilled(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job, cause: []const u8) !void {
+    if (world.git_trouble != null or world.remote_trouble != null or world.disk_full) return;
+    if (job.request.subject) |s| if (s.repository) |path| if (world.find(path)) |repo| {
+        if (repo.away != null) return;
+    };
+    var hasher: std.hash.Wyhash = .init(world.seed);
+    hasher.update(@tagName(effect));
+    hasher.update(std.mem.asBytes(&world.version));
+    hasher.update(std.mem.asBytes(&world.next_sha));
+    var prng: std.Random.DefaultPrng = .init(hasher.final());
+    try world.leaveWork(a, effect, job, .of(.Cancelled, cause), prng.random());
 }
 
 /// What the effect `job` waits for left, which the simulator fails with `failure` or whose call

@@ -145,6 +145,41 @@ test "a change from outside spares the worktree a switch is opening" {
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
 }
 
+test "a fetch told to stop is killed at a stage the seed draws: before it fetched, or after" {
+    const journey = @import("journey.zig");
+    const repo_file = @import("fake_git/repository.zig");
+    const j = try journey.Journey.start(.{});
+    defer j.destroy();
+    var git: world.World = try .init(std.testing.allocator, j.core);
+    defer git.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const repo = git.find("/r/gitdesk-ux-test").?;
+    var prng: std.Random.DefaultPrng = .init(1);
+    try git.pushedElsewhere(git.upstreamRemote(repo).?, "Pushed elsewhere", prng.random());
+    const before = repo_file.trackingOf(repo.git, "main").?;
+    var request: S.Rt.Request = .{
+        .call = undefined,
+        .request = undefined,
+        .cancellable = true,
+        .subject = .{ .repository = repo.path },
+        .effect = .{ .@"Git.Fetch" = .{ .branch = "main" } },
+        .stopping = true,
+    };
+    // Each try is drawn anew, as the session goes on; the first leaves nothing, a later one has
+    // fetched, and each ends as killed.
+    var killed_before: u32 = 0;
+    for (0..64) |n| {
+        git.version = n;
+        var job: S.Job = .{ .request = &request, .told_to_stop = true };
+        try std.testing.expectError(error.OpFailed, git.execute(a, .@"Git.Fetch", &job));
+        try std.testing.expectEqual(.Cancelled, job.failure.?.name);
+        if (std.mem.eql(u8, repo_file.trackingOf(repo.git, "main").?, before)) killed_before += 1 else break;
+    } else return error.NeverFetched;
+    try std.testing.expect(killed_before != 0);
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     // The testing allocator records a stack trace with every allocation, which costs more than the
     // messages do. This one checks the same without the traces.
