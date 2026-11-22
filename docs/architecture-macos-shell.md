@@ -11,7 +11,15 @@ Why: [ADR 0045](adr/index.md#0045).
   `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
   ([ADR 0155](adr/index.md#0155)), and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
-  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it.
+  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it. Swift builds
+  the shell as Zig builds the core: for debugging, or with `-Doptimize=ReleaseSafe` as a
+  release on a core with Zig's safety checks, which is the app that ships. `build.zig` builds
+  no core without them
+  ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)).
+- **A core that ends.** The core runs in the shell's process. Where an assertion of it fails,
+  it writes what failed and where to the standard error and aborts, and the process ends with
+  it: the shell does nothing more, and macOS writes its crash report. The app starts again on
+  its saved state.
 - **Bridge.** `Bridge.swift` owns the `gd_core`. It fills `gd_settings` from
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an

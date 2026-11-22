@@ -9,6 +9,8 @@ in dark mode. What was done once says so.
 ## To look at on a screen
 
 - [ ] Hover states, tooltips, and the popups of the forms
+- [ ] An app started from the Finder whose core ends at a failed assertion: macOS's dialog that
+  GitDesk quit unexpectedly, and the windows that open again at its Reopen
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
 - [ ] The group of worktrees in the sidebar and its "+" button

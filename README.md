@@ -374,7 +374,11 @@ One command builds the core and the shell and runs GitDesk:
 zig build run
 ```
 
-`zig build shell` builds it without running it, as `shells/macos/.build/GitDesk.app`. To try it
+`zig build shell` builds it without running it, as `shells/macos/.build/GitDesk.app`, and
+`zig build shell -Doptimize=ReleaseSafe` builds it as it ships: optimized, with Zig's safety
+checks, so that a failed assertion of the core ends the app
+([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). A core without
+them (`ReleaseFast`, `ReleaseSmall`) is not built. To try it
 without touching the state of an installed GitDesk or your global git config, give it a folder
 for its state and a home of its own, where git keeps the global config:
 

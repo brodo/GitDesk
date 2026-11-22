@@ -5,6 +5,8 @@ const uim_build = @import("uim");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
+    // What ships is built `-Doptimize=ReleaseSafe`: with Zig's safety checks, where a failed
+    // assertion ends the process (ADR 0242).
     const optimize = b.standardOptimizeOption(.{});
     // The thread sanitizer, on the library, the machine, the app core, the journeys, the core with
     // its executors and their tests, and nightwatch, which inherits it from the core: the seeds of
@@ -195,13 +197,20 @@ pub fn build(b: *std.Build) void {
         // A shell is linked by another compiler, which brings no compiler-rt of Zig's.
         lib.bundle_compiler_rt = true;
         lib.installHeader(header, "gitdesk.h");
+        // Without the safety checks a failed assertion is undefined behaviour: no shell links
+        // such a core.
+        if (optimize == .fast or optimize == .small) lib.step.dependOn(&b.addFail(
+            "the core a shell links is built with safety checks: -Doptimize=ReleaseSafe (ADR 0242)",
+        ).step);
         b.installArtifact(lib);
     }
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
 
     // The macOS shell, a Swift package that links the static library and reads the header.
     if (target.result.os.tag == .macos) {
-        const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version });
+        // The shell is built as the core is: for debugging, or as it ships.
+        const configuration = if (optimize == .debug) "debug" else "release";
+        const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version, configuration });
         build_shell.step.dependOn(b.getInstallStep());
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
             .dependOn(&build_shell.step);

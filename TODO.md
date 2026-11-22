@@ -13,9 +13,8 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The core asserts what must hold**
   ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), in steps, of
   which the app core's steps, requests and models, their measurement against the planted
-  faults (`results/` on the branch `mutants`) and the library's runtime and host are built:
-  3. the app that ships built `ReleaseSafe`, by `zig build` and `shells/macos/build.sh`, and
-     what the shell does when the core ends;
+  faults (`results/` on the branch `mutants`), the library's runtime and host and the app
+  that ships built `ReleaseSafe` are built:
   4. a simulation that names its session where an assertion fails.
 - [ ] **The simulation runs through the host alone**
   ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in the steps
