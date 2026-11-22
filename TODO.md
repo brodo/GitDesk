@@ -20,17 +20,30 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
      what the shell does when the core ends;
   4. a simulation that names its session where an assertion fails.
 - [ ] **The simulation runs through the host alone**
-  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in steps:
-  1. a spike in `uim/test/`: a seed replayed to a number of messages and continued with another
-     generator takes the same course twice; the probe's points of a session through the host
-     are those of the same messages on one thread; what a history shortened by dropping
-     messages replays to;
+  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in the steps
+  that follow its spike (`uim/test/hosted_exploration_spike_test.zig`). What is named `Spike`
+  or `spike…` in `uim/src/sim.zig` is the spike's, and goes as each step builds its part:
   2. the points of a session through the host, a session that plays the shell for the effects
-     the machine leaves to it, and its late reports;
+     the machine leaves to it, and its late reports. A session reaches the views, the failures
+     it decides and what the probe tells. It is to count an action, a task started and a
+     notification where the runtime tells its recorder what the message led to, an effect
+     asked for and how it ended where its executor runs it, each so that the replay of its
+     history counts the same, which counts no failure a session decides; a late report needs
+     the effects the session answers as the shell;
   3. the exploration of sessions through the host on the scheduler, and GitDesk's simulation
      test on it, held to the one on one thread by its points, its time and the planted faults
-     (`tools/mutants.sh` on the branch `mutants`);
-  4. a violation shortened on its history;
+     (`tools/mutants.sh` on the branch `mutants`). A prefix is a seed and a number of messages
+     chosen (`Spike.at`, `Spike.then`): the session's generator, its features and the
+     scheduler's generator change where the session comes to choose its next message. A place
+     past the session's end names nothing, and a prefix of a prefix needs a list of seeds and
+     numbers;
+  4. a violation shortened. On its history, `replayHosted` is first to refuse what no session
+     takes, an `execute` no call asked for and an outcome no executor made (`spikeReplay` with
+     `fits`): without it a history is shortened to an `execute` and a check. On the session's
+     choices, run again on the scheduler with choices left out (`Spike.left_out`), each choice
+     draws from a generator of the seed and its number (`Spike.apart`); the result is a
+     session through the host, of 2 choices of 10 where the history keeps 12 entries of 43.
+     Which of the two is a choice of ADR 0243's, which says the history;
   5. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved.
 
 ## To fix

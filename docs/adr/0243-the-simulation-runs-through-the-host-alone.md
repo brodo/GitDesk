@@ -83,7 +83,29 @@ Each is built for the sessions through the host before anything is removed.
   platform, and what differs by platform, the executors and the shells, no simulation runs.
 - A round costs a host and a scheduler. GitDesk's 128 sessions of 400 messages through the host
   take two seconds, about as much a message as the exploration's.
-- What it relies on is tried in `uim/test/` before the exploration is moved: that a session of a seed
-  replayed to a number of messages and continued with another generator takes the same course
-  twice; that the probe's points of a session through the host are those of the same messages on
-  one thread; and what a history shortened by dropping messages still replays to.
+- What it relies on is tried on aarch64, on the machine and the world of `uim/test/hosted_test.zig`,
+  in
+  [uim/test/hosted_exploration_spike_test.zig](../../uim/test/hosted_exploration_spike_test.zig):
+  - a seed and a number of messages name a place: where the session comes to choose its next
+    message with that many chosen. From there its generator, its features and the scheduler's
+    generator are another seed's. 105 places of 40 seeds, each continued with two seeds, take
+    the same course twice, history by history and task by task, and keep the invariants; up to
+    the place the history, the tasks started, the changes of task and the scheduler's time are
+    those of the plain session of the seed; 103 of the 105 pairs of seeds to go on with take
+    two courses;
+  - what the runtime's probe tells in a session through the host, it tells in the replay of its
+    history on one thread: the same points in 64 of 64 sessions;
+  - of the machine's 36 points an exploration on one thread reaches 33 and 64 sessions through
+    the host of as many messages 13: the views, the failures a session decides, and what the
+    probe tells. They reach no action, effect asked for, result, late report, task started or
+    notification, which the simulator counts where it hands a message to the runtime or plays
+    the executor itself;
+  - a history with an entry dropped replays to the same violation for 525 of 729 entries, to
+    another violation, which says that it no longer fits, for 169, and to none for 35; none
+    hangs. As `replayHosted` replays it, a history is shortened to three entries, with an
+    `execute` no call asked for, which is no session; held to an effect a call asked for and an
+    outcome an executor made, to 12 of 43, as an entry names a call by its id and a message its
+    revision;
+  - a session run again on the scheduler with choices left out, each choice drawn from a
+    generator of the seed and its number, finds the same violation with 2 of 10 choices, and
+    its history has 13 entries of 46.
