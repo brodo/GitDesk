@@ -1,0 +1,1080 @@
+MUTANT 3 src/app.zig:106 '= false' -> '= true': diff_shown: bool = false,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28473 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=66477 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=280 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1031 problem=
+END 3
+MUTANT 131 src/app.zig:1244 ' != ' -> ' == ': if (comptime op != .@"Op.OpenWindow") if (last != null) app.handed.clear();
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=true rounds=1008
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=1/3 ms=24594 problem=the status of /r/gitdesk-ux-test is from before it changed, and the core doesn't say so
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67243 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=265 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1007 problem=
+END 131
+MUTANT 259 src/app/diffs.zig:68 ' >= ' -> ' < ': if (at >= offset) must(out.append(a, .{
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27589 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67957 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=274 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1038 problem=
+END 259
+MUTANT 387 src/app/lines.zig:306 '= false' -> '= true': removed.noNewline = false;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27623 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=66308 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=270 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1059 problem=
+END 387
+MUTANT 515 src/app/steps.zig:345 ' != ' -> ' == ': if (found.version.order(core.oldest_git) != .lt) return null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=33961 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=22858 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=200 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=388 problem=
+END 515
+MUTANT 643 src/app/steps.zig:1222 'if (!' -> 'if (': if (!app.showsOther() or asked.offset != 0) return false;
+PROBE crashed        thread 19410 panic: attempt to use null value
+END 643
+MUTANT 83 src/app.zig:878 ' != ' -> ' == ': .optionOn = app.filter.options.count() != 0,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28284 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=72907 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=339 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1032 problem=
+END 83
+MUTANT 211 src/app.zig:2018 '= true' -> '= false': ahead.pushed = true;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27069 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68608 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=268 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1042 problem=
+END 211
+MUTANT 339 src/app/lines.zig:103 ' == ' -> ' != ': if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27805 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68619 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=264 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1045 problem=
+END 339
+MUTANT 467 src/app/steps.zig:174 ' == ' -> ' != ': const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27296 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=65816 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=301 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1009 problem=
+END 467
+MUTANT 595 src/app/steps.zig:734 ' != ' -> ' == ': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=31105 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=56154 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=296 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1011 problem=
+END 595
+MUTANT 723 src/app/view_models.zig:274 ' and ' -> ' or ': if (core.eql(checked_out, branch) and !core.eql(worktree.path, open)) return worktree.path;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25827 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64061 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=276 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1010 problem=
+END 723
+MUTANT 91 src/app.zig:908 ' or ' -> ' and ': const ahead = s.ahead > 0 or s.unpushedTags > 0;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=32775 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63428 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=261 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1057 problem=
+END 91
+MUTANT 219 src/app/check.zig:35 ' == ' -> ' != ': return if (value.len == 0) name ++ " must not be empty" else null;
+PROBE swarm=off seed=2 found=true rounds=1
+PROBE swarm=off seed=3 found=true rounds=1
+PROBE swarm=off seed=4 found=true rounds=1
+PROBE swarm=off killed=3/3 ms=6 problem=Result.Invalid is shown: program must not be empty
+PROBE swarm=on seed=2 found=true rounds=1
+PROBE swarm=on seed=3 found=true rounds=1
+PROBE swarm=on seed=4 found=true rounds=2
+PROBE swarm=on killed=3/3 ms=5 problem=Result.Invalid is shown: program must not be empty
+PROBE hosted swarm=off killed=106/128 first=1 ms=122 problem=Result.Invalid is shown: program must not be empty
+PROBE hosted swarm=on killed=111/128 first=1 ms=111 problem=Result.Invalid is shown: program must not be empty
+END 219
+MUTANT 347 src/app/lines.zig:140 '= false' -> '= true': var any = false;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26071 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64173 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=269 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1059 problem=
+END 347
+MUTANT 475 src/app/steps.zig:198 ' and ' -> ' or ': keeps_oldest = reorder and i > oldest;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26243 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64300 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=280 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1060 problem=
+END 475
+MUTANT 603 src/app/steps.zig:829 'if (!' -> 'if (': if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28740 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=55211 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=266 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1009 problem=
+END 603
+MUTANT 731 src/app/view_models.zig:334 ' and ' -> ' or ': .selectable = kind == .working and app.selectableDiff() != null,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25513 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=62057 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=262 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1022 problem=
+END 731
+MUTANT 99 src/app.zig:976 ' != ' -> ' == ': .hasChanges = s.changes.len != 0,
+PROBE swarm=off seed=2 found=true rounds=17
+PROBE swarm=off seed=3 found=true rounds=33
+PROBE swarm=off seed=4 found=true rounds=17
+PROBE swarm=off killed=3/3 ms=192 problem=IncludedChangesAreChanges: only a changed file can be included in a commit
+PROBE swarm=on seed=2 found=true rounds=17
+PROBE swarm=on seed=3 found=true rounds=9
+PROBE swarm=on seed=4 found=true rounds=16
+PROBE swarm=on killed=3/3 ms=134 problem=IncludedChangesAreChanges: only a changed file can be included in a commit
+PROBE hosted swarm=off killed=32/128 first=1 ms=231 problem=IncludedChangesAreChanges: only a changed file can be included in a commit
+PROBE hosted swarm=on killed=37/128 first=1 ms=465 problem=IncludedChangesAreChanges: only a changed file can be included in a commit
+END 99
+MUTANT 227 src/app/commit_list.zig:40 'if (!' -> 'if (': if (!place.found_existing) place.value_ptr.* = @intCast(i);
+PROBE swarm=off seed=2 found=true rounds=17
+PROBE swarm=off seed=3 found=true rounds=33
+PROBE swarm=off seed=4 found=true rounds=17
+PROBE swarm=off killed=3/3 ms=162 problem=a commit of the history is not found where it is
+PROBE swarm=on seed=2 found=true rounds=17
+PROBE swarm=on seed=3 found=true rounds=9
+PROBE swarm=on seed=4 found=true rounds=16
+PROBE swarm=on killed=3/3 ms=117 problem=a commit of the history is not found where it is
+PROBE hosted swarm=off killed=40/128 first=1 ms=227 problem=a commit of the history is not found where it is
+PROBE hosted swarm=on killed=43/128 first=1 ms=409 problem=a commit of the history is not found where it is
+END 227
+MUTANT 355 src/app/lines.zig:164 ' <= ' -> ' > ': if (row >= at and row <= at + hunk.lines.len) return index;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26075 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64214 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=298 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1015 problem=
+END 355
+MUTANT 483 src/app/steps.zig:237 ' == ' -> ' != ': if (op == .@"Op.LoadCompare") {
+PROBE compile-error src/app/steps.zig:238:25: error: type 'void' does not support field access
+END 483
+MUTANT 611 src/app/steps.zig:932 ' != ' -> ' == ': return if (paths.items.len != 0) paths.items else null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=30607 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67644 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=295 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1018 problem=
+END 611
+MUTANT 739 src/app/view_models.zig:368 ' == ' -> ' != ': const selected: ?[]const u8 = if (selection.file_of == kind) selection.file.get() else null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26103 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67652 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=278 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1003 problem=
+END 739
+MUTANT 107 src/app.zig:1004 ' == ' -> ' != ': .diffOfOneCommit = app.diffShownOf() == .commit and
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28839 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=72438 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=288 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1053 problem=
+END 107
+MUTANT 235 src/app/commit_list.zig:84 '= false' -> '= true': return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27950 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=66882 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=298 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1013 problem=
+END 235
+MUTANT 363 src/app/lines.zig:231 ' == ' -> ' != ': .added => kept == .new,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27956 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=74451 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=288 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1030 problem=
+END 363
+MUTANT 491 src/app/steps.zig:277 ' == ' -> ' != ': if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
+PROBE swarm=off seed=2 found=true rounds=267
+PROBE swarm=off seed=3 found=true rounds=108
+PROBE swarm=off seed=4 found=true rounds=140
+PROBE swarm=off killed=3/3 ms=3341 problem=a window shows /work/new, and the saved state doesn't know it
+PROBE swarm=on seed=2 found=true rounds=43
+PROBE swarm=on seed=3 found=true rounds=35
+PROBE swarm=on seed=4 found=true rounds=61
+PROBE swarm=on killed=3/3 ms=1447 problem=a window shows /work/new, and the saved state doesn't know it
+PROBE hosted swarm=off killed=3/128 first=28 ms=299 problem=the saved state names /r/wt-gone open in /r/gitdesk-ux-test, and the core shows null
+PROBE hosted swarm=on killed=6/128 first=47 ms=979 problem=a window shows ~/Documents/GitDesk/topic, and the saved state doesn't know it
+END 491
+MUTANT 619 src/app/steps.zig:1040 ' != ' -> ' == ': if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
+PROBE swarm=off seed=2 found=true rounds=944
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=1/3 ms=26391 problem=/r/gitdesk-ux-test is open, and the list of repositories doesn't hold it
+PROBE swarm=on seed=2 found=true rounds=240
+PROBE swarm=on seed=3 found=true rounds=836
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=2/3 ms=77480 problem=/r/gitdesk-ux-test is open, and the list of repositories doesn't hold it
+PROBE hosted swarm=off killed=0/128 first=null ms=281 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1030 problem=
+END 619
+MUTANT 747 src/app/view_models.zig:459 ' and ' -> ' or ': const hides_all = s.changes.len != 0 and shown.len == 0;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25888 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=61597 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=275 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1014 problem=
+END 747
+MUTANT 115 src/app.zig:1017 ' != ' -> ' == ': app.history.behind.get().?.len != 0,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28442 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68150 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=264 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1009 problem=
+END 115
+MUTANT 243 src/app/dialogs.zig:214 ' == ' -> ' != ': if (app.aliasOf(repository) == null) break :worded creates;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28801 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=66533 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=263 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1016 problem=
+END 243
+MUTANT 371 src/app/lines.zig:258 ' == ' -> ' != ': patched.newStart = @intCast(if (new_lines == 0) first - 1 else first);
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28569 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63936 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=279 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1108 problem=
+END 371
+MUTANT 499 src/app/steps.zig:289 ' == ' -> ' != ': if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=7591 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=9782 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=217 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=594 problem=
+END 499
+MUTANT 627 src/app/steps.zig:1050 ' and ' -> ' or ': if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26203 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64228 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=279 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1012 problem=
+END 627
+MUTANT 755 src/app/view_models.zig:504 ' != ' -> ' == ': const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26713 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64111 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=318 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=998 problem=
+END 755
+MUTANT 123 src/app.zig:1156 '= false' -> '= true': .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=35820 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=60925 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=281 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=961 problem=
+END 123
+MUTANT 251 src/app/dialogs.zig:291 '= true' -> '= false': return params.publishBranch == true and forms.contains(s.branches, s.branch) and
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28453 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69121 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=301 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1086 problem=
+END 251
+MUTANT 379 src/app/lines.zig:288 ' or ' -> ' and ': if (line.kind != .context or !line.noNewline) continue;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28147 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69450 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=304 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1010 problem=
+END 379
+MUTANT 507 src/app/steps.zig:327 ' == ' -> ' != ': if (kept.failure == null or !kept.stashed or kept.restoring) return false;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=29351 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67041 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=286 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1010 problem=
+END 507
+MUTANT 635 src/app/steps.zig:1115 '= false' -> '= true': app.can_undo_commit = false;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28496 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67608 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=269 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1024 problem=
+END 635
+MUTANT 763 src/app/view_models.zig:550 ' != ' -> ' == ': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25899 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64308 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=262 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=992 problem=
+END 763
+MUTANT 11 src/app.zig:240 '= false' -> '= true': hide_whitespace: bool = false,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28017 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=71212 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=347 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1228 problem=
+END 11
+MUTANT 139 src/app.zig:1253 '= true' -> '= false': .fail => app.shared.start_failed = true,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=44609 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=92255 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=276 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=925 problem=
+END 139
+MUTANT 267 src/app/diffs.zig:111 ' == ' -> ' != ': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27645 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68948 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=308 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1052 problem=
+END 267
+MUTANT 395 src/app/lines.zig:436 '= true' -> '= false': .{ .kind = .removed, .oldLine = 2, .text = "b", .noNewline = true },
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27388 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67316 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=296 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1040 problem=
+END 395
+MUTANT 523 src/app/steps.zig:418 ' and ' -> ' or ': if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
+PROBE compile-error src/app/steps.zig:419:20: error: no field named 'Git.Diff' in union 'compile.UnionOf(compile.EnumOf(&.{ &.{ ... }[0..(...)], &.{ ... }[0..(...)], &.{ ... }[0..(
+END 523
+MUTANT 651 src/app/steps.zig:1258 ' == ' -> ' != ': if (list.placeOf(commit.sha) == null) must(more.append(app.gpa, commit));
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26757 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=52013 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=293 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1027 problem=
+END 651
+MUTANT 19 src/app.zig:382 '= true' -> '= false': app.owns_shared = true;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27175 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67952 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=266 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1147 problem=
+END 19
+MUTANT 147 src/app.zig:1290 'if (!' -> 'if (': if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27094 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68653 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=299 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1051 problem=
+END 147
+MUTANT 275 src/app/diffs.zig:118 ' > ' -> ' <= ': if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27143 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67887 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=266 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1086 problem=
+END 275
+MUTANT 403 src/app/requests.zig:157 ' == ' -> ' != ': .hideWhitespace = if (p.layout == null) !app.shared.hide_whitespace else app.shared.hide_whitespace,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27202 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=66207 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=267 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1011 problem=
+END 403
+MUTANT 531 src/app/steps.zig:442 ' and ' -> ' or ': return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
+PROBE compile-error src/app/steps.zig:436:16: error: no field named 'Git.Log' in union 'compile.UnionOf(compile.EnumOf(&.{ &.{ ... }[0..(...)], &.{ ... }[0..(...)], &.{ ... }[0..(.
+END 531
+MUTANT 659 src/app/steps.zig:1310 ' == ' -> ' != ': if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27313 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=53024 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=297 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1053 problem=
+END 659
+MUTANT 27 src/app.zig:560 ' != ' -> ' == ': return app.commitOf(sha) != null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=30826 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68586 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=337 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1074 problem=
+END 27
+MUTANT 155 src/app.zig:1313 ' == ' -> ' != ': return again and task == .AutoFetch;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27120 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68475 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=347 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1131 problem=
+END 155
+MUTANT 283 src/app/forms.zig:102 ' == ' -> ' != ': return if (@TypeOf(held) == []const u8) blank(held) else false;
+PROBE compile-error src/app/forms.zig:102:51: error: expected type '?[]const u8', found 'bool'
+END 283
+MUTANT 411 src/app/requests.zig:250 ' == ' -> ' != ': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=33171 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63516 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=291 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1028 problem=
+END 411
+MUTANT 539 src/app/steps.zig:529 ' != ' -> ' == ': if (kept.held != null) return .{ .fail = err };
+PROBE swarm=off seed=2 found=true rounds=25
+PROBE swarm=off seed=3 found=true rounds=118
+PROBE swarm=off seed=4 found=true rounds=76
+PROBE swarm=off killed=3/3 ms=1250 problem=an operation ended in Internal: Op.SwitchWorktree asked for Git.Status after State.Open, which ends its call
+PROBE swarm=on seed=2 found=true rounds=82
+PROBE swarm=on seed=3 found=true rounds=82
+PROBE swarm=on seed=4 found=true rounds=525
+PROBE swarm=on killed=3/3 ms=13660 problem=an operation ended in Internal: Op.SwitchWorktree asked for Git.Status after State.Open, which ends its call
+PROBE hosted swarm=off killed=1/128 first=86 ms=311 problem=an operation ended in Internal: Op.SwitchWorktree asked for Git.Status after State.Open, which ends its call
+PROBE hosted swarm=on killed=1/128 first=86 ms=953 problem=an operation ended in Internal: Op.SwitchWorktree asked for Git.Status after State.Open, which ends its call
+END 539
+MUTANT 667 src/app/steps.zig:1347 '= true' -> '= false': .wholeFile => selection.whole_file = true,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26745 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=65714 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=298 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1035 problem=
+END 667
+MUTANT 35 src/app.zig:638 'if (!' -> 'if (': if (!app.rewritable(sha)) return;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28025 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69681 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=301 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1011 problem=
+END 35
+MUTANT 163 src/app.zig:1356 ' == ' -> ' != ': if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27534 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=70017 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=269 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1033 problem=
+END 163
+MUTANT 291 src/app/forms.zig:127 ' == ' -> ' != ': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27871 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69161 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=344 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1178 problem=
+END 291
+MUTANT 419 src/app/requests.zig:342 ' or ' -> ' and ': } else if (had == null or !core.eql(had.?, url)) out.remoteUrl = url;
+PROBE crashed        thread 17099 panic: attempt to use null value
+END 419
+MUTANT 547 src/app/steps.zig:537 ' and ' -> ' or ': (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26435 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64134 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=326 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1020 problem=
+END 547
+MUTANT 675 src/app/steps.zig:1400 ' == ' -> ' != ': const whole = left_out.items.len == excluded.len and app.partialOf(path) == null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25842 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68143 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=262 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1007 problem=
+END 675
+MUTANT 43 src/app.zig:665 ' and ' -> ' or ': if (up and app.placeUp()) app.history.place -= 1;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26337 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67825 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=338 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1051 problem=
+END 43
+MUTANT 171 src/app.zig:1410 ' == ' -> ' != ': if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=32666 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=80621 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=275 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1033 problem=
+END 171
+MUTANT 299 src/app/forms.zig:161 ' == ' -> ' != ': if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=30973 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=89483 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=272 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=887 problem=
+END 299
+MUTANT 427 src/app/requests.zig:352 '= true' -> '= false': const publishes = p.publishBranch == true and url.len != 0 and
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27654 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67067 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=292 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1058 problem=
+END 427
+MUTANT 555 src/app/steps.zig:553 'if (!' -> 'if (': if (!kept.status_retried and !cancelled) {
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=30253 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=52889 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=287 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1054 problem=
+END 555
+MUTANT 683 src/app/steps.zig:1515 'if (!' -> 'if (': if (!eql(known, removed)) must(rest.append(app.gpa, known));
+PROBE swarm=off seed=2 found=true rounds=671
+PROBE swarm=off seed=3 found=true rounds=264
+PROBE swarm=off seed=4 found=true rounds=817
+PROBE swarm=off killed=3/3 ms=11315 problem=/r/gitdesk-ux-test is open, and the list of repositories doesn't hold it
+PROBE swarm=on seed=2 found=true rounds=716
+PROBE swarm=on seed=3 found=true rounds=52
+PROBE swarm=on seed=4 found=true rounds=267
+PROBE swarm=on killed=3/3 ms=22390 problem=/r/gitdesk-ux-test is open, and the list of repositories doesn't hold it
+PROBE hosted swarm=off killed=0/128 first=null ms=272 problem=
+PROBE hosted swarm=on killed=1/128 first=17 ms=930 problem=/r/gitdesk-ux-test is open, and the list of repositories doesn't hold it
+END 683
+MUTANT 51 src/app.zig:728 'if (!' -> 'if (': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28875 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=67995 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=263 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1003 problem=
+END 51
+MUTANT 179 src/app.zig:1443 '= false' -> '= true': app.status_unread = false;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28195 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69020 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=293 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1044 problem=
+END 179
+MUTANT 307 src/app/forms.zig:193 ' or ' -> ' and ': if (errors.source != null or errors.path != null) return;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=41054 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=65273 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=315 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1067 problem=
+END 307
+MUTANT 435 src/app/requests.zig:396 '= true' -> '= false': .@"file.reveal" => .{ .target = .fileManager, .file = true },
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27279 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=65612 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=297 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1012 problem=
+END 435
+MUTANT 563 src/app/steps.zig:573 ' == ' -> ' != ': (effect == .@"Git.Log" and readsBranchAgain(op));
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=27240 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=52794 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=290 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1002 problem=
+END 563
+MUTANT 691 src/app/view_models.zig:129 ' == ' -> ' != ': if (area == .stash and !s.stash) continue;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25743 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=62934 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=262 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1017 problem=
+END 691
+MUTANT 59 src/app.zig:756 'if (!' -> 'if (': if (!app.linesOfFileCanBePicked(path)) return null;
+PROBE swarm=off seed=2 found=true rounds=450
+PROBE swarm=off seed=3 found=true rounds=137
+PROBE swarm=off seed=4 found=true rounds=1028
+PROBE swarm=off killed=3/3 ms=14504 problem=PickedLinesAreChanges: lines are picked in the diff of a change while nothing waits
+PROBE swarm=on seed=2 found=true rounds=279
+PROBE swarm=on seed=3 found=true rounds=565
+PROBE swarm=on seed=4 found=true rounds=677
+PROBE swarm=on killed=3/3 ms=25761 problem=PickedLinesAreChanges: lines are picked in the diff of a change while nothing waits
+PROBE hosted swarm=off killed=0/128 first=null ms=270 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1029 problem=
+END 59
+MUTANT 187 src/app.zig:1519 'if (!' -> 'if (': if (!selection.diff_shown or selection.file.get() == null) return null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26774 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=60991 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=273 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1074 problem=
+END 187
+MUTANT 315 src/app/forms.zig:213 ' == ' -> ' != ': errors.branch = if (at.len == 0)
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26289 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=64124 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=311 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1035 problem=
+END 315
+MUTANT 443 src/app/requests.zig:606 ' > ' -> ' <= ': if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26835 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=60749 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=272 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1023 problem=
+END 443
+MUTANT 571 src/app/steps.zig:626 ' or ' -> ' and ': if (!s.remote or !eql(s.branch, branch)) return null;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26004 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63637 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=299 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1045 problem=
+END 571
+MUTANT 699 src/app/view_models.zig:169 ' and ' -> ' or ': .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25952 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63031 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=284 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1008 problem=
+END 699
+MUTANT 67 src/app.zig:827 ' != ' -> ' == ': .included => app.inclusionOf(change.path) != .none,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=28591 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=68255 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=335 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1029 problem=
+END 67
+MUTANT 195 src/app.zig:1671 ' != ' -> ' == ': .hasRepositories = app.none.repositoryList().len != 0,
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=44258 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=69341 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=330 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1053 problem=
+END 195
+MUTANT 323 src/app/forms.zig:264 ' and ' -> ' or ': } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=30218 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=54574 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=310 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1057 problem=
+END 323
+MUTANT 451 src/app/steps.zig:65 ' == ' -> ' != ': if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
+PROBE compile-error src/app/steps.zig:65:60: error: type '*void' does not support field access
+END 451
+MUTANT 579 src/app/steps.zig:657 ' != ' -> ' == ': if (comptime @TypeOf(call.kept.*) != Kept) return asked;
+PROBE compile-error src/app/steps.zig:409:25: error: type '*void' does not support field access
+END 579
+MUTANT 707 src/app/view_models.zig:232 ' >= ' -> ' < ': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26398 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63626 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=265 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1009 problem=
+END 707
+MUTANT 75 src/app.zig:847 ' or ' -> ' and ': holds = holds or app.optionHolds(option, change);
+PROBE swarm=off seed=2 found=true rounds=478
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=true rounds=111
+PROBE swarm=off killed=2/3 ms=23467 problem=app.js shows: false, and the filter  with 1 says true
+PROBE swarm=on seed=2 found=true rounds=383
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=1/3 ms=66102 problem=notes.txt shows: false, and the filter  with 1 says true
+PROBE hosted swarm=off killed=0/128 first=null ms=345 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1183 problem=
+END 75
+MUTANT 203 src/app.zig:1912 ' == ' -> ' != ': const x = a orelse return b == null;
+PROBE swarm=off seed=2 found=true rounds=17
+PROBE swarm=off seed=3 found=true rounds=33
+PROBE swarm=off seed=4 found=true rounds=17
+PROBE swarm=off killed=3/3 ms=157 problem=the saved state names null open in /r/gitdesk-ux-test, and the core shows null
+PROBE swarm=on seed=2 found=true rounds=35
+PROBE swarm=on seed=3 found=true rounds=9
+PROBE swarm=on seed=4 found=true rounds=16
+PROBE swarm=on killed=3/3 ms=295 problem=the saved state names null open in /work/other, and the core shows null
+PROBE hosted swarm=off killed=23/128 first=1 ms=209 problem=the saved state names null open in /r/gitdesk-ux-test, and the core shows null
+PROBE hosted swarm=on killed=26/128 first=1 ms=367 problem=the saved state names null open in /r/gitdesk-ux-test, and the core shows null
+END 203
+MUTANT 331 src/app/forms.zig:359 '= true' -> '= false': .{ .path = "/r/demo", .branch = "main", .main = true },
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25799 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=62898 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=275 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1037 problem=
+END 331
+MUTANT 459 src/app/steps.zig:101 ' and ' -> ' or ': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=29714 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=59816 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=286 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1014 problem=
+END 459
+MUTANT 587 src/app/steps.zig:689 '= true' -> '= false': kept.status_read = true;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=26561 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=63581 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=276 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1041 problem=
+END 587
+MUTANT 715 src/app/view_models.zig:250 ' == ' -> ' != ': return std.mem.order(u8, x, y) == .lt;
+PROBE swarm=off seed=2 found=false rounds=1500
+PROBE swarm=off seed=3 found=false rounds=1500
+PROBE swarm=off seed=4 found=false rounds=1500
+PROBE swarm=off killed=0/3 ms=25175 problem=
+PROBE swarm=on seed=2 found=false rounds=1500
+PROBE swarm=on seed=3 found=false rounds=1500
+PROBE swarm=on seed=4 found=false rounds=1500
+PROBE swarm=on killed=0/3 ms=62573 problem=
+PROBE hosted swarm=off killed=0/128 first=null ms=262 problem=
+PROBE hosted swarm=on killed=0/128 first=null ms=1008 problem=
+END 715
