@@ -10,6 +10,15 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
+- [ ] **The core asserts what must hold**
+  ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), in steps:
+  1. the app core's steps, requests and models, measured against the planted faults the
+     simulation missed (`tools/mutants.sh` on the branch `mutants`) and by the exploration's
+     time;
+  2. the library's runtime and host;
+  3. the app that ships built `ReleaseSafe`, by `zig build` and `shells/macos/build.sh`, and
+     what the shell does when the core ends;
+  4. a simulation that names its session where an assertion fails.
 
 ## To fix
 
