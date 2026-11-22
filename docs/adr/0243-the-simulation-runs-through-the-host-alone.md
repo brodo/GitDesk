@@ -9,7 +9,7 @@ executors itself: it knows which point of the machine each round reached, starts
 steps that reached something new, and makes a violation shorter. The sessions through the host
 run the core as the app does, with the host, its mailbox and its executors, and on the scheduler
 the same seed takes the same course
-([ADR 0241](../0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md));
+([ADR 0241](0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md));
 they know no points, start from nothing each time, and shorten nothing. What is built for the
 simulation is built twice, as leaving features out was, or for one of them only.
 
@@ -83,7 +83,7 @@ Each is built for the sessions through the host before anything is removed.
   platform, and what differs by platform, the executors and the shells, no simulation runs.
 - A round costs a host and a scheduler. GitDesk's 128 sessions of 400 messages through the host
   take two seconds, about as much a message as the exploration's.
-- What it relies on is tried before it is decided, in `uim/test/`: that a session of a seed
+- What it relies on is tried in `uim/test/` before the exploration is moved: that a session of a seed
   replayed to a number of messages and continued with another generator takes the same course
   twice; that the probe's points of a session through the host are those of the same messages on
   one thread; and what a history shortened by dropping messages still replays to.

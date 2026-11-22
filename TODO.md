@@ -19,6 +19,19 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   3. the app that ships built `ReleaseSafe`, by `zig build` and `shells/macos/build.sh`, and
      what the shell does when the core ends;
   4. a simulation that names its session where an assertion fails.
+- [ ] **The simulation runs through the host alone**
+  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in steps:
+  1. a spike in `uim/test/`: a seed replayed to a number of messages and continued with another
+     generator takes the same course twice; the probe's points of a session through the host
+     are those of the same messages on one thread; what a history shortened by dropping
+     messages replays to;
+  2. the points of a session through the host, a session that plays the shell for the effects
+     the machine leaves to it, and its late reports;
+  3. the exploration of sessions through the host on the scheduler, and GitDesk's simulation
+     test on it, held to the one on one thread by its points, its time and the planted faults
+     (`tools/mutants.sh` on the branch `mutants`);
+  4. a violation shortened on its history;
+  5. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved.
 
 ## To fix
 
