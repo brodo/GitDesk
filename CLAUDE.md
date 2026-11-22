@@ -149,6 +149,8 @@ over 120 characters is named after an edit.
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
   carries the rules a brief would repeat, with the ADR or the entry as its brief, then check
   its diff and run the checks yourself.
+- A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
+  runs on.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
   spike it on a small test machine in `uim/test/` first, and stop and report if it fails.
 - Never wait for a command in a shell loop (`until … do sleep`, `while pgrep …`): a loop that
