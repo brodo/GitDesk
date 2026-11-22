@@ -251,6 +251,11 @@ GitHub Desktop and Tower do where it leaves a choice.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
+- [ ] **A call that waited goes on after another has failed the session.** `beginWaiting` of
+  `uim/src/runtime.zig` begins the next waiting call after one ended in `failed` or `finished`,
+  where `stopCalls` returns: a later call's `then` can quit a session that failed, or start a
+  task again. No test reaches it. To do: a test on a small machine that does, the return, and
+  then the assertions on the status in `quit` and `beginTask` that it holds off.
 - [ ] **The scheduler on Windows.** `uim.sim.Scheduled` runs where the library starts a fiber
   itself, on aarch64 and x86_64 of macOS and Linux. On Windows its tasks are fibers of
   Windows' own (`CreateFiber`, `SwitchToFiber`), which keep the stack bounds of the thread's
