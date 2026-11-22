@@ -38,18 +38,26 @@ no setting and no world changes either way.
   the mailbox by `Io.Mutex` and `Io.Condition`, a query and a run turned off by `Io.Event`, the
   time by `Io.Clock.real.now` and an interval by a wait with a timeout. So the host, the
   runtime and a world run on it as they are.
-- **One task runs at a time, and the scheduler chooses the next where a task could wait:** as
-  a task is started, awaited or cancelled, at a lock that is taken or let go, at a wait for a
-  condition or an event and at its signal, at a sleep, and as a task ends. It chooses among the
-  tasks that can go on, with a generator of its own seed, and nothing else decides an order.
+- **One task runs at a time, and the scheduler chooses the next where a task calls the `Io`:**
+  as a task is started, awaited or cancelled, at a wait for a lock that is held, for a condition
+  or for an event, as one of those wakes a task that waits, at a sleep, and as a task ends. It
+  chooses among the tasks that can go on, with a generator of its own seed, and nothing else
+  decides an order.
+- **A session gives the scheduler a turn at every event it is handed and around every hook of
+  the world.** A lock taken free and a signal no task waits for never reach the `Io`, and the
+  core thread waits for nothing while its mailbox holds a message, which a session sees to: on
+  the `Io`'s points alone it handles message after message while the executors it started wait
+  (5 tasks in a session of 150 messages, where the turns make it 44).
 - **Each task is a fiber, and all of them run on the thread that runs the test.** The host is
   written to wait: its core loop for a message, a run of an interval for its time, so a task is
   left in the middle of a function and needs a stack of its own. The library allocates it and
   changes from one to the next with `std.Io.fiber.contextSwitch`, which std's own evented
   `Io`s use. No task waits at a real futex and no thread is started, so nothing but the seed
   decides an order.
-- **It compiles where std has fibers** (`std.Io.fiber.supported`: aarch64, riscv64 and x86_64),
-  and a test on it is skipped elsewhere.
+- **It compiles on aarch64 and x86_64,** two of the three architectures std has fibers for
+  (`std.Io.fiber.supported`), and a test on it is skipped elsewhere. The first function of a
+  fiber returns to the address 0, where a walk of its stack ends: the allocator that checks
+  for leaks walks the stack at every allocation.
 - **The time is the scheduler's.** `now` answers a time that starts at a fixed instant and
   moves only when no task can go on and one sleeps or waits with a timeout: then it is the time
   the earliest of them wakes at. A session needs no real clock and waits for none.
@@ -58,9 +66,11 @@ no setting and no world changes either way.
 - **It is an `Io` for threading and the time, and for nothing else.** It starts from
   `std.Io.failing`: a file, a process, the network and randomness fail on it. A world reads
   none of them (ADR 0234), and an executor that does is not run in a simulation.
-- **`simulateHosted` takes it as it takes any `Io`.** The session's seed seeds the scheduler
-  too. On `Scheduled`, a session's seed gives its course, the simulator's promise for a session
-  on one thread; the history is kept and replays as before.
+- **`simulateScheduled(gpa, maker, seed, budget)` runs a session through a host on a
+  `Scheduled` it makes of the seed,** so a caller handles no `Io` and the session knows the
+  scheduler it gives turns to. Its seed gives its course, the simulator's promise for a session
+  on one thread; the history is kept and replays as before. `simulateHosted` stays, for an `Io`
+  of real threads.
 - **GitDesk runs its hosted seeds on `Scheduled`,** and a share of them on `std.testing.io`
   as well. `-Dsanitize-thread` runs those on real threads.
 
@@ -71,7 +81,8 @@ the same course twice.
 
 ## What it does not find
 
-The scheduler changes tasks only where a task calls the `Io`. Two tasks that write the same
+The scheduler changes tasks only where a task calls the `Io` or a session gives it a turn. Two
+tasks that write the same
 memory without a lock between them never run at once on it, so it finds no data race: the
 thread sanitizer on real threads does. It finds the orders in which tasks start, take locks,
 queue messages and end, which is what a session through the host is for.
@@ -110,16 +121,24 @@ queue messages and end, which is what a session through the host is for.
   and `sleep`. A new version of Zig that changes the table changes this `Io`, as it changes
   `Io.Threaded`.
 - A session on `Scheduled` takes no time for an interval or a timeout, and uses one core.
-- The first context of a fiber is set up per architecture, in the library, for the three std
-  supports. The thread sanitizer does not follow a change of stack, so a build with it runs no
+- The first context of a fiber is set up per architecture, in the library, for aarch64 and
+  x86_64. The thread sanitizer does not follow a change of stack, so a build with it runs no
   session on `Scheduled`.
-- A world still runs one `execute` at a time, under the session's lock. On `Scheduled` that
-  lock is one more point where the scheduler chooses.
-- What it relies on is not tried yet, and is tried before this is decided, on a small machine
-  in `uim/test/`: that a fiber started and left with `std.Io.fiber.contextSwitch` runs a
-  task to its end on aarch64 and x86_64, under the allocator that checks for leaks; that
-  `Io.Mutex`, `Io.Condition` and `Io.Event` wait only through the futex
-  functions of the table, so the scheduler sees every wait; that a host created on `Scheduled`
-  runs a session to its quit; that one seed gives the same history twice and two seeds give
-  two orders of the same executors; that two tasks which wait for each other end as "every
-  task waits"; and that a run of `every` posts at the scheduler's time without a real wait.
+- A world still runs one `execute` at a time, under the session's lock, around which the
+  session gives the scheduler a turn.
+- What it relies on is tried on aarch64, in
+  [uim/test/scheduled_io_spike_test.zig](../../../uim/test/scheduled_io_spike_test.zig), on the
+  machine of `uim/test/hosted_test.zig`, under the allocator that checks for leaks:
+  - a fiber started and left with `std.Io.fiber.contextSwitch` runs a task to its end and
+    hands its result back;
+  - `Io.Mutex`, `Io.Condition` and `Io.Event` wait only through the futex functions of the
+    table: a queue of two producers and a consumer ends on fifty seeds, with no real futex;
+  - one seed gives the same order twice, and other seeds other orders;
+  - two tasks that wait for each other end as "every task waits";
+  - two hours of sleep take no time, and the clock says they passed;
+  - a host created on it runs sessions to their quit: 40 seeds of 150 messages keep the
+    invariants, each the same course twice, 39 courses among them;
+  - the fault of `hosted_test.zig`, which shows only in some orders, is found by 35 of 64
+    seeds, the same ones each time.
+- Not tried: x86_64, as the machine it was tried on runs no x86_64 binary; and what a run of
+  `every` posts, whose source runs in those sessions with no test of its own.
