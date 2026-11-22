@@ -226,7 +226,19 @@ in [limits.md](limits.md).
   follows from what the rounds before it reached.
 - **A simulator a test makes itself names no session.** `Simulator.init` with `run` or `replay`
   enters none: the sessions named are those of `simulate`, `simulateWith`, `explore`, `replay`,
-  `shrink`, `simulateHosted`, `simulateScheduled`, the courses and `replayHosted`.
+  `shrink`, `simulateHosted`, `simulateScheduled`, the courses, `replayHosted` and those that
+  count the points beside.
+- **A report that is late reaches the runtime through a host only between two effects of the
+  shell's.** A host refuses a shell's report for a call whose effect an executor runs, and
+  drops one for a call that ended. A session through a host reports late for a step it
+  answered as the shell while its call waits at a later effect of the shell's, or for the turn
+  of one: which effects are the shell's is a coin of its seed, so few sessions report late for
+  a given effect, and none for one whose call never waits at another after it.
+- **A session through a host holds a report that is late to its refusal, not to what is
+  shown.** The host hands the shell no event of a report refused as stale, so the session reads
+  the refusal where the runtime tells its recorder what the message led to, and holds that the
+  runtime takes one outcome of a step and no second. The simulator on one thread holds beside
+  that nothing shown changed.
 - **A session of the simulator is read while it may change,** as the process ends on a thread
   that entered none: one on real threads under its lock where that comes free within a short
   time, and without it where not; one whose own thread leaves it at that moment may be read

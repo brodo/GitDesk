@@ -196,6 +196,8 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         for (found.coverage.explorations) |e|
             try w.print("seed {d}: {d} points in {d} rounds\n", .{ e.seed, e.reached, e.rounds });
         try w.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });
+        // What the sessions through the host are read against (test/hosted_simulation_test.zig).
+        for (found.coverage.missed) |p| try w.print("  not reached by the exploration: {f}\n", .{p});
         std.debug.print("{s}", .{out.written()});
     }
 

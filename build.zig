@@ -14,7 +14,11 @@ pub fn build(b: *std.Build) void {
     // sources on threads.
     const sanitize_thread = b.option(bool, "sanitize-thread", "Build the core and its tests with TSan");
     // How thin the exploration's coverage is: the points fewer than this many seeds reached.
-    const thin = b.option(usize, "thin", "Print the points fewer than this many seeds of the exploration reached");
+    const thin = b.option(
+        usize,
+        "thin",
+        "Print the points fewer than this many seeds of the exploration reached, and those the hosted sessions reach",
+    );
 
     const uim_dep = b.dependency("uim", .{
         .target = target,
@@ -143,9 +147,9 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&b.addRunArtifact(app_tests).step);
 
-    // Random sessions of the app core through a host, with the fake git as the executor of every
-    // effect on the host's threads, beside the exploration
-    // (docs/adr/index.md#0201).
+    // Random sessions of the app core through a host, with the fake git as the executor of an
+    // effect on the host's threads, or run by the session as the shell, beside the exploration
+    // (docs/adr/index.md#0201). `-Dthin=N` prints the points they reach.
     const hosted_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/hosted_simulation_test.zig"),
@@ -156,6 +160,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "simulation_options", .module = simulation_options.createModule() },
             },
         }),
     });

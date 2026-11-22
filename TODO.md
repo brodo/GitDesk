@@ -13,21 +13,26 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The simulation runs through the host alone**
   ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in the steps
   that follow its spike (`uim/test/hosted_exploration_spike_test.zig`). What is named `Spike`
-  or `spike…` in `uim/src/sim.zig` is the spike's, and goes as each step builds its part:
-  2. the points of a session through the host, a session that plays the shell for the effects
-     the machine leaves to it, and its late reports. A session reaches the views, the failures
-     it decides and what the probe tells. It is to count an action, a task started and a
-     notification where the runtime tells its recorder what the message led to, an effect
-     asked for and how it ended where its executor runs it, each so that the replay of its
-     history counts the same, which counts no failure a session decides; a late report needs
-     the effects the session answers as the shell;
+  or `spike…` in `uim/src/sim.zig` is the spike's, and goes as each step builds its part. A
+  session through the host counts its points, plays the shell for the effects a coin of its
+  seed leaves without an executor, and reports late for a step it answered as the shell
+  (`uim/test/hosted_points_test.zig`). Left:
   3. the exploration of sessions through the host on the scheduler, and GitDesk's simulation
      test on it, held to the one on one thread by its points, its time and the planted faults
      (`tools/mutants.sh` on the branch `mutants`). A prefix is a seed and a number of messages
      chosen (`Spike.at`, `Spike.then`): the session's generator, its features and the
      scheduler's generator change where the session comes to choose its next message. A place
      past the session's end names nothing, and a prefix of a prefix needs a list of seeds and
-     numbers;
+     numbers. What the sessions reach now, read with `zig build test -Dthin=1`: of GitDesk's
+     1909 points the exploration reaches 1820 in 24000 rounds of 100 messages, and the 128
+     sessions of 400 reach 295, none that the exploration misses: 141 of 1231 actions, 25 of
+     57 views, 21 of 66 effects asked for, 3 of 55 late reports, 7 of 175 error routes, no
+     reason and no task run once more. A
+     session prefers nothing it never did, as a round does an action never sent, an effect
+     never failed and a report never late; it holds no point against its maker's `never`,
+     which a round does; and a report is late through a host only while its call waits at
+     another effect of the shell's, so which effects are the shell's may have to follow what
+     was never late in place of a coin;
   4. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved,
      and with them what the spike has of shortening (`Spike.left_out`, `Spike.apart`,
      `spikeReplay` with `fits`): a violation through the host is not made shorter.

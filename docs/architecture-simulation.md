@@ -62,8 +62,11 @@ without recording a stack trace with every allocation, which would cost more tha
 messages.
 
 Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
-fake git as the executor of every effect
-([ADR 0201](adr/index.md#0201)):
+fake git as the executor of an effect, or run by the session as the shell where a coin of the
+seed leaves the effect without an executor, whichever effect it is: the session then reports
+its outcome and its progress as a shell does, and now and then for a step its call has left
+([ADR 0201](adr/index.md#0201),
+[ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)):
 the seeds 1 to 128, each with a budget of 400 messages, on the same allocator. A session chooses
 on the core thread as the exploration does, and `app.quit` once in `quit_weight` sends of an
 action ([ADR 0202](adr/index.md#0202)): it runs a few
@@ -78,7 +81,11 @@ seed in eight, 16 of them, runs on the host's threads as well (`S.simulateHosted
 the threads hand in the executors' outcomes: for the data races the thread sanitizer sees, and
 for the host's locks as a shell uses them. A build with `-Dsanitize-thread` has no scheduler,
 which the sanitizer does not follow, and runs all 128 on threads. A violation prints
-the session's history, which replays to it on one thread. The fake reads neither the runtime nor
+the session's history, which replays to it on one thread. Each session counts the points of the
+machine it reaches (`S.PointSet`), as the exploration does, and the histories of the seeds 1 to
+8 are replayed and count the same; `zig build test -Dthin=N` prints how many the 128 reach, by
+kind, and each point none of them reached, beside those the exploration missed. The test holds
+them to no number. The fake reads neither the runtime nor
 the app core as it executes: what a switch opens, which a change from outside spares, it reads
 from the calls the simulator hands it. GitDesk's part of it:
 
