@@ -131,6 +131,27 @@ pub fn build(b: *std.Build) void {
     sim_step.dependOn(&b.addRunArtifact(app_tests).step);
     test_step.dependOn(sim_step);
 
+    // The probe for a planted fault (tools/mutants.sh): no part of `zig build test`.
+    const probe_rounds = b.option(usize, "probe-rounds", "How many rounds each seed of the probe runs") orelse 2000;
+    const probe_options = b.addOptions();
+    probe_options.addOption(usize, "rounds", probe_rounds);
+    const probe_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/mutant_probe_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "probe_options", .module = probe_options.createModule() },
+            },
+        }),
+    });
+    b.step("probe", "Explore with swarm testing off and on, for a planted fault").dependOn(
+        &b.addRunArtifact(probe_tests).step,
+    );
+
     // Random sessions of the app core through a host, with the fake git as the executor of an
     // effect on the host's threads, or run by the session as the shell, beside the exploration
     // (docs/adr/index.md#0201). `-Dthin=N` prints the points they reach.

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Plants faults in the app core, one at a time, and explores each with swarm testing off and on.
+#
+#     tools/mutants.sh <out> <rounds> <n>...
+#
+# For each place <n> of `tools/mutate.zig`: plants the fault, runs `zig build probe` with <rounds>
+# rounds a seed, appends what the mutator and the probe print to <out>, and takes the fault back.
+# A fault that doesn't compile is noted as such. Run it in a worktree of its own: it changes src/.
+set -u
+out=$1
+rounds=$2
+shift 2
+cd "$(dirname "$0")/.."
+for n in "$@"; do
+    git checkout -q -- src
+    zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "MUTANT $n none" >>"$out"; continue; }
+    log=$(timeout 1500 zig build probe -Dprobe-rounds="$rounds" 2>&1)
+    status=$?
+    if echo "$log" | grep -q "^PROBE"; then
+        echo "$log" | grep "^PROBE" >>"$out"
+    elif echo "$log" | grep -q "error: "; then
+        echo "PROBE compile-error $(echo "$log" | grep -m1 "error: " | cut -c1-160)" >>"$out"
+    fi
+    if [ "$status" -eq 124 ]; then echo "PROBE timeout" >>"$out"; fi
+    if echo "$log" | grep -qi "panic\|Segmentation\|unreachable"; then
+        echo "PROBE crashed $(echo "$log" | grep -m1 -i "panic\|Segmentation\|unreachable" | cut -c1-160)" >>"$out"
+    fi
+    echo "END $n" >>"$out"
+done
+git checkout -q -- src
