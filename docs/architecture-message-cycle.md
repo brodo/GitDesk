@@ -114,3 +114,35 @@ The cycle is the library's. What GitDesk adds:
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
   refused with `Result.Invalid`, like a failure
   ([ADR 0038](adr/index.md#0038)).
+- **What must hold is asserted, where it holds.** The functions of the app core that change the
+  model say with `std.debug.assert` what they need and what they leave, each from what it has
+  at hand ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), and a
+  function that finds otherwise ends the process:
+  - a call's steps (`inOrder` and the steps, `src/app/steps.zig`): a call asks for its commands
+    in their order, each once, and for no command once the status that ends them is read; it is
+    done only where no command failed; it holds a status only while the saved state is made to
+    name what it opens; it restores a stash only where its own push made one; the status it
+    reads to open a working tree is of the first candidate left, the repository's own folder
+    being the last; a page of the history adds to the commits loaded and takes none away, and a
+    diff shown is no older than the one it replaces;
+  - a window's model between two messages (`Window.consistent`, `src/app.zig`, after every
+    step, status and view opened or closed): a diff is shown with its hunks and the number of
+    its read, and a file is selected by the request kept as asked for last; a comparison is
+    shown with its branch and both its sides; commits moved have a place among the commits
+    loaded; the status held is of the working tree open, and the commits loaded start with its
+    first page; without a status the model holds no commit and no changed path; the commit
+    message is open;
+  - the lines picked (`src/app/lines.zig`, `Window.pickLines`): a pick has a flag for each line
+    of its hunks, a file is included as its picks say, a checkbox leaves no file included in
+    part, and a patch of picked lines has on its kept side the lines the diff has there;
+  - the lists (`src/app/commit_list.zig`, `src/app/path_index.zig`, `src/app/held.zig`, the
+    lists of `Shared`): the place of a sha is the first the list holds it at, a repository
+    forgotten is in the list no more, and a repository has one alias and one worktree open at
+    most.
+
+  An assertion is of what the app core's own code made. What comes from outside, a result of
+  git, a payload, the saved state, is checked where it comes in and refused, as above, and is
+  never asserted: where a list is git's, such as the changed paths of a status, the app core
+  asserts of it only what holds of any. `texts.zig`, `templates.zig`, the view models, the
+  dialogs, the rows of a diff and the checks of a form word, draw and check what a user typed,
+  and assert nothing.

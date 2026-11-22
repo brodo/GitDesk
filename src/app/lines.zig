@@ -8,6 +8,7 @@
 //! flag of a line of context is not read. Nothing here does IO.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -46,12 +47,15 @@ pub fn filled(a: Allocator, hunks: []const t.DiffHunk, picked: bool) []bool {
 
 /// How many of the changed lines of `lines` `picks` picks, out of how many.
 fn counted(lines: []const t.DiffLine, picks: []const bool) struct { usize, usize } {
+    // A pick has a flag for each line.
+    assert(lines.len == picks.len);
     var picked: usize = 0;
     var changes: usize = 0;
     for (lines, picks) |line, pick| if (isChange(line)) {
         changes += 1;
         picked += @intFromBool(pick);
     };
+    assert(picked <= changes and changes <= lines.len);
     return .{ picked, changes };
 }
 
@@ -92,6 +96,8 @@ fn ordinals(a: Allocator, lines: []const t.DiffLine) []u32 {
 /// and another one is `old.default`.
 pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool {
     const before = flat(a, old.hunks);
+    // The file's picks are of the lines of its hunks.
+    assert(old.picks.len == before.len);
     const before_nth = ordinals(a, before);
     const now = flat(a, hunks);
     const now_nth = ordinals(a, now);
@@ -116,6 +122,8 @@ pub fn lineOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
     var at: usize = 1;
     var line: usize = 0;
     for (hunks) |hunk| {
+        // The rows before this hunk are not the row: it is the header, a line of it, or beyond.
+        assert(row >= at);
         if (row == at) return null; // the header
         if (row <= at + hunk.lines.len) return line + (row - at - 1);
         at += 1 + hunk.lines.len;
@@ -137,6 +145,7 @@ pub fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize
 pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, whole_hunk: bool) ?[]bool {
     const out = filled(a, hunks, false);
     const lines = flat(a, hunks);
+    assert(out.len == lines.len);
     var any = false;
     if (whole_hunk) {
         const hunk = hunkOfRow(hunks, from) orelse return null;
@@ -171,6 +180,8 @@ pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
 /// decides, as a drag over the gutter does, and each of them is picked if it was not, or left out
 /// if it was. Returns whether the rows hold a changed line.
 pub fn toggleRows(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.DiffLine, from: u32, to: u32) bool {
+    // `lines` are those of `hunks`, and `picks` has a flag for each.
+    assert(picks.len == lines.len);
     var to_pick: ?bool = null;
     var row = from;
     while (row <= to) : (row += 1) {
@@ -186,12 +197,18 @@ pub fn toggleRows(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.Dif
 /// Toggles the changed lines of the hunk `index` in `picks`: all of them are picked unless all
 /// are, and then none is. Returns whether the hunk holds a changed line.
 pub fn toggleHunk(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.DiffLine, index: usize) bool {
+    // `lines` are those of `hunks`, and `picks` has a flag for each.
+    assert(picks.len == lines.len);
     const span = hunkLines(hunks, index) orelse return false;
+    assert(span.start <= span.end and span.end <= lines.len);
     const all = inclusionOf(lines[span.start..span.end], picks[span.start..span.end]);
     for (span.start..span.end) |i| {
         if (isChange(lines[i])) picks[i] = all != .all;
     }
-    return counted(lines[span.start..span.end], picks[span.start..span.end])[1] != 0;
+    const picked, const changes = counted(lines[span.start..span.end], picks[span.start..span.end]);
+    // The hunk's changed lines are picked alike after it: all of them, or none.
+    assert(picked == 0 or picked == changes);
+    return changes != 0;
 }
 
 // ---- patches ----
@@ -222,7 +239,10 @@ fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: K
         at += hunk.lines.len;
         var lines: std.ArrayList(t.DiffLine) = .empty;
         var changes = false;
+        // How many lines the hunk has on the kept side: the patch has as many there.
+        var kept_side: u32 = 0;
         for (hunk.lines, flags) |line, picked| {
+            kept_side += @intFromBool(line.kind != (if (kept == .old) t.DiffLineKind.added else .removed));
             const on_kept_side = switch (line.kind) {
                 .context => {
                     must(lines.append(a, line));
@@ -247,6 +267,8 @@ fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: K
             old_lines += @intFromBool(line.kind != .added);
             new_lines += @intFromBool(line.kind != .removed);
         }
+        // The kept side is left as it is, so the patch applies to it.
+        assert((if (kept == .old) old_lines else new_lines) == kept_side);
         // A side without lines is named by the line before it, as git does.
         var patched: t.DiffHunk = hunk;
         patched.lines = lines.items;
@@ -269,6 +291,9 @@ fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: K
         }));
         must(out.append(a, patched));
     }
+    // The picks were of the lines of the hunks, each read once.
+    assert(at == picks.len);
+    assert(out.items.len <= hunks.len);
     return out.items;
 }
 

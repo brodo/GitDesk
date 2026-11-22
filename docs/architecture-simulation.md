@@ -288,6 +288,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   of the `World` calls: conflicted files exist only while the status names an operation, lines
   are picked only in the diff of a change while none does, and commits are moved by the keyboard
   only while no comparison is shown, with a place only while they are.
+- **What the app core asserts**
+  ([section 2](architecture-message-cycle.md),
+  [ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)) is checked in every
+  round and every session through the host, in the function that changes the model, before any
+  invariant is: an assertion that fails ends the test's process at its line.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. A changed file shows

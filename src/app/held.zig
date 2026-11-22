@@ -3,6 +3,7 @@
 //! values are valid only during the hook.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
@@ -22,11 +23,18 @@ pub fn Held(comptime T: type) type {
 
         /// Holds a copy of `value`, which may point into what was held before.
         pub fn set(h: *Self, gpa: Allocator, value: T) void {
+            assert(h.paired());
             var arena: ArenaAllocator = .init(gpa);
             const copy = uim.typed.clone(arena.allocator(), value);
             h.clear();
             h.arena = arena;
             h.value = copy;
+            assert(h.value != null and h.paired());
+        }
+
+        /// A value is held in an arena of its own, and no arena is kept without one.
+        fn paired(h: *const Self) bool {
+            return (h.arena == null) == (h.value == null);
         }
 
         pub fn setMaybe(h: *Self, gpa: Allocator, value: ?T) void {
@@ -34,6 +42,7 @@ pub fn Held(comptime T: type) type {
         }
 
         pub fn clear(h: *Self) void {
+            assert(h.paired());
             if (h.arena) |arena| arena.deinit();
             h.arena = null;
             h.value = null;

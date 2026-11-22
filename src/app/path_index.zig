@@ -3,6 +3,7 @@
 //! that value changes, so its keys never outlive what they point into.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
 
@@ -29,6 +30,14 @@ pub const PathIndex = struct {
         index.clear();
         must(index.map.ensureTotalCapacity(gpa, @intCast(paths.len)));
         for (paths) |path| index.map.putAssumeCapacity(path, {});
+        // A path twice among them is held once.
+        assert(index.map.count() <= paths.len);
+        assert((index.map.count() == 0) == (paths.len == 0));
+    }
+
+    /// How many paths the index holds.
+    pub fn count(index: *const PathIndex) usize {
+        return index.map.count();
     }
 
     pub fn contains(index: *const PathIndex, path: []const u8) bool {

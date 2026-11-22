@@ -60,6 +60,14 @@ in [limits.md](limits.md).
   Debug with 50 000 behind; the history alone takes 4 µs and 0.1 ms however many commits are
   loaded. What is left of the history is the check of a tag's name against the tags of every
   commit loaded (`forms.hasTag`).
+- **What the app core asserts of a list that is git's is only what holds of any**
+  ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). A status may name
+  a changed path twice, a page of the history a sha twice, and the saved state a repository
+  twice, and none is refused where it comes in: so the paths left out are not asserted to be
+  without doubles, nor the lists of commits and of repositories. The checkbox of a file leaves
+  out the path its payload names, a change or not, until the next status drops it: the paths
+  left out are not asserted to be changes. A file is selected, and a branch shown, as the call
+  starts, by what its payload names: neither is asserted to be one the status holds.
 
 ## The executors
 

@@ -31,6 +31,7 @@
 //! message.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
@@ -121,6 +122,26 @@ pub const Selection = struct {
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.ChangedFile) = .{},
+
+    /// What holds of a selection between two messages: a diff is shown with its hunks and the
+    /// number of its read, one that is not shown is neither expanded nor read, and a file is
+    /// selected, or a diff shown, by the request the selection keeps as asked for last.
+    pub fn consistent(selection: *const Selection) void {
+        const diff = selection.diff.get();
+        assert(selection.diff_shown == (diff != null));
+        if (diff) |shown| {
+            assert(selection.diff_read != 0);
+            assert(selection.diff_can_expand == shown.canExpand);
+        } else {
+            assert(selection.diff_read == 0);
+            assert(!selection.diff_can_expand and !selection.expanded and !selection.whole_file);
+        }
+        if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
+        // A file selected has a path, and commits selected are some: an empty one is refused
+        // where it comes in (check.zig).
+        if (selection.file.get()) |path| assert(path.len != 0);
+        if (selection.commits.get()) |shas| assert(shas.len != 0);
+    }
 };
 
 /// The filter of the changed files of the working tree open: a text and the options that are on.
@@ -164,6 +185,24 @@ pub const HistoryModel = struct {
     /// while its first page loads.
     branch_commits: CommitList = .{},
     branch_total: u32 = 0,
+
+    /// What holds of the history between two messages: a comparison shown is of a branch and has
+    /// both its sides, and none shown has neither; a remote is that of a branch shown, and no
+    /// branch shown has no commits of its own; the commits moved are some, their place a row of
+    /// the commits loaded, and no move has no place.
+    pub fn consistent(h: *const HistoryModel) void {
+        assert(h.comparing == (h.compare_branch.get() != null));
+        assert(h.comparing == (h.ahead.get() != null));
+        assert(h.comparing == (h.behind.get() != null));
+        if (h.branch.get() == null) {
+            assert(h.remote.get() == null);
+            assert(h.branch_commits.get() == null and h.branch_total == 0);
+        }
+        if (h.moving.get()) |moved| {
+            assert(moved.len != 0);
+            assert(h.place < if (h.commits.get()) |loaded| loaded.len else 0);
+        } else assert(h.place == 0);
+    }
 };
 
 /// A branch the sidebar names: a local one, or with `remote` one of that remote, by the name the
@@ -371,7 +410,37 @@ pub const Window = struct {
         const app = must(gpa.create(Window));
         app.* = .{ .gpa = gpa, .shared = shared, .id = id, .forms = .init(gpa) };
         app.forms.open(.CommitMessageForm);
+        app.consistent();
         return app;
+    }
+
+    /// What holds of the model between two messages, whatever git, the saved state and the shell
+    /// said (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md): the selection and
+    /// the history are consistent; a worktree is open in a repository; the status held is of the
+    /// working tree open, with the commits loaded starting with its first page, and without one
+    /// the model holds no commit and no changed path; no working tree has a status that is
+    /// unread; no diff shown was read after the last one asked for; the index of the paths left
+    /// out holds no other; a filter's text is held only where it has one; and the commit message
+    /// is open.
+    fn consistent(app: *const Window) void {
+        app.selection.consistent();
+        app.history.consistent();
+        assert(app.selection.diff_read <= app.diff_reads);
+        if (app.current.get() == null) assert(app.worktree.get() == null);
+        const loaded = app.history.commits.get();
+        if (app.status.get()) |status| {
+            assert(eql(status.repository.?, app.workTree().?));
+            assert(app.changed_index.count() <= status.changes.len);
+            assert(loaded.?.len >= status.commits.len);
+            if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+        } else {
+            assert(loaded == null and app.history.total == 0);
+            assert(app.changed_index.count() == 0);
+        }
+        if (app.workTree() == null) assert(!app.status_unread);
+        assert(app.excluded_index.count() <= if (app.excluded.get()) |paths| paths.len else 0);
+        if (app.filter.text.get()) |text| assert(text.len != 0);
+        assert(app.forms.get(.CommitMessageForm) != null);
     }
 
     /// A model of a window alone, with what every window shares of its own: for a test.
@@ -504,6 +573,7 @@ pub const Window = struct {
         app.history.branch_total = 0;
         app.clearComparison();
         app.endMove();
+        app.history.consistent();
     }
 
     /// The history shows no branch the sidebar selected: History is selected.
@@ -639,8 +709,12 @@ pub const Window = struct {
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
         const shas = app.reorderedWith(arena.allocator(), sha);
+        // The commits moved are some, the newest of them first, each one a reorder can write again.
+        assert(shas.len != 0 and app.rewritable(shas[0]));
         app.history.moving.set(app.gpa, shas);
         app.history.place = app.commitIndex(shas[0]).?;
+        assert(app.history.place < app.rewritableCount());
+        app.history.consistent();
     }
 
     /// No commits are moved by the keyboard.
@@ -662,8 +736,13 @@ pub const Window = struct {
 
     /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
     pub fn movePlace(app: *Window, up: bool) void {
+        const was = app.history.place;
         if (up and app.placeUp()) app.history.place -= 1;
         if (!up and app.placeDown()) app.history.place += 1;
+        // One row at most, the way asked for, and none while no move goes on.
+        const now = app.history.place;
+        assert(if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1);
+        app.history.consistent();
     }
 
     /// The commit the place is just after, as a drop into the list names it: null at the newest
@@ -726,7 +805,14 @@ pub const Window = struct {
         var rest: std.ArrayList(lines.PartialFile) = .empty;
         defer rest.deinit(app.gpa);
         for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
-        if (file) |f| must(rest.append(app.gpa, f));
+        if (file) |f| {
+            // The file is the one at `path`, with a pick for each line of its hunks, and the next
+            // commit doesn't leave it out.
+            assert(eql(f.path, path));
+            assert(f.picks.len == lines.lineCount(f.hunks));
+            assert(!app.isExcluded(path));
+            must(rest.append(app.gpa, f));
+        }
         app.partial.set(app.gpa, rest.items);
     }
 
@@ -768,11 +854,16 @@ pub const Window = struct {
 
     /// Whether the next commit includes each line of `hunks`, the diff of the file at `path`.
     pub fn picksOf(app: *const Window, a: Allocator, path: []const u8, hunks: []const t.DiffHunk) []bool {
-        if (app.partialOf(path)) |file| {
-            if (lines.lineCount(file.hunks) == lines.lineCount(hunks)) return must(a.dupe(bool, file.picks));
-            return lines.rekeyed(a, file, hunks);
-        }
-        return lines.filled(a, hunks, !app.isExcluded(path));
+        const picks = picks: {
+            if (app.partialOf(path)) |file| {
+                if (lines.lineCount(file.hunks) == lines.lineCount(hunks)) break :picks must(a.dupe(bool, file.picks));
+                break :picks lines.rekeyed(a, file, hunks);
+            }
+            break :picks lines.filled(a, hunks, !app.isExcluded(path));
+        };
+        // A pick for each line of the hunks, whichever way it was made.
+        assert(picks.len == lines.lineCount(hunks));
+        return picks;
     }
 
     /// The next commit includes the lines `picks` picks of `hunks`, the diff of the file at `path`
@@ -785,9 +876,12 @@ pub const Window = struct {
         picks: []const bool,
         default: bool,
     ) void {
+        assert(picks.len == lines.lineCount(hunks));
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
         const all = lines.inclusionOfAll(arena.allocator(), hunks, picks);
+        // The file is included as its picks say, once they are kept.
+        defer assert(app.inclusionOf(path) == all);
         var others: std.ArrayList([]const u8) = .empty;
         defer others.deinit(app.gpa);
         for (app.excluded.get() orelse &.{}) |other| if (!eql(other, path)) must(others.append(app.gpa, other));
@@ -1163,6 +1257,11 @@ pub const Window = struct {
             .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
             else => {},
         }
+        // A view with a form opens with its form open, none of its fields touched.
+        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
+            assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
+        };
+        app.consistent();
     }
 
     pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
@@ -1182,6 +1281,11 @@ pub const Window = struct {
             .StashBeforeRebaseDialog => if (params.stashFor == .reorder and params.dropTarget == null) app.endMove(),
             else => {},
         }
+        // A view with a form closes with its form, but for the commit message, which stays open.
+        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
+            assert(app.forms.get(form) == null);
+        };
+        app.consistent();
     }
 
     // ---- hooks: a call's request, and what it acts on ----
@@ -1266,6 +1370,10 @@ pub const Window = struct {
         // What the step changed may have hidden the file selected: a status, an inclusion, the
         // filter, or a file selected that it hides (ADR 0153).
         app.dropHiddenSelection();
+        // What a call read for the window is let go of by the window's start, and by any call
+        // that took a step after its first.
+        if (op == .@"Op.OpenWindow" or last != null) assert(app.handed.get() == null);
+        app.consistent();
         return asked;
     }
 
@@ -1323,6 +1431,8 @@ pub const Window = struct {
     /// before it, which a notice says until a status is taken
     /// (docs/adr/index.md#0137).
     pub fn statusNotRead(app: *Window, cause: []const u8) void {
+        // The status that is not read is of the working tree open.
+        assert(app.workTree() != null);
         app.status_unread = true;
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
     }
@@ -1332,6 +1442,7 @@ pub const Window = struct {
         if (check.problem(data) != null) return;
         app.takeStatus(data);
         app.dropHiddenSelection();
+        app.consistent();
     }
 
     /// Folds a status snapshot into the model. A snapshot of a repository
@@ -1339,6 +1450,10 @@ pub const Window = struct {
     /// late), and so is one older than the snapshot held (a slow request
     /// that finished after a newer one).
     pub fn takeStatus(app: *Window, status: t.Status) void {
+        defer app.consistent();
+        // The status held is never older after it than before.
+        const held_version = if (app.status.get()) |held| held.version else 0;
+        defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
         const current = app.workTree() orelse return;
         if (!eql(status.repository orelse return, current)) return;
         if (app.status.get()) |held| {
@@ -1420,6 +1535,7 @@ pub const Window = struct {
         app.selection.asked.clear();
         app.selection.expanded = false;
         app.selection.whole_file = false;
+        app.selection.consistent();
     }
 
     /// No comparison is shown, and none is asked for: one that arrives is dropped.
@@ -1435,6 +1551,9 @@ pub const Window = struct {
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own
     /// folder for null. What the model holds of the working tree open before is forgotten.
     pub fn setCurrent(app: *Window, path: ?[]const u8, worktree: ?[]const u8) void {
+        // A worktree is open in a repository.
+        assert(path != null or worktree == null);
+        defer app.consistent();
         const same_repository = optionalEql(app.current.get(), path);
         if (same_repository and optionalEql(app.worktree.get(), worktree)) return;
         app.current.setMaybe(app.gpa, path);
@@ -1612,7 +1731,10 @@ pub const App = struct {
     /// The model of the window `id`, or of no window for null. The runtime hands a hook only a
     /// window it told the app core of.
     pub fn ofId(app: *const App, id: ?u64) *Window {
-        return app.windows.get(id orelse return app.none).?;
+        const w = app.windows.get(id orelse return app.none).?;
+        // A window's model is kept by the window's id, and shares what every window does.
+        assert(w.id == id.? and w.shared == app.shared);
+        return w;
     }
 
     /// The calls of `running` made in the window `id`, in `a`.
@@ -1654,6 +1776,8 @@ pub const App = struct {
     }
 
     fn acted(app: *App, w: *Window) void {
+        // No window was acted in after the last act the app core counted.
+        assert(w.acted <= app.acts);
         app.acts += 1;
         w.acted = app.acts;
     }
@@ -1735,6 +1859,8 @@ pub const App = struct {
 
     /// A window opens: its model, which takes what a call read for it.
     pub fn onOpenWindow(app: *App, window: M.WindowRef) void {
+        // The window is one the app core holds no model of yet, and not the model of no window.
+        assert(window.id != app.none.id and !app.windows.contains(window.id));
         const w = Window.create(app.gpa, app.shared, window.id);
         switch (window.window) {
             .Repository => |params| if (params.repository) |repository| {
@@ -1748,6 +1874,8 @@ pub const App = struct {
         app.shared.handoff.clear();
         must(app.windows.put(app.gpa, window.id, w));
         app.acted(w);
+        // What was read for a window is the window's, of the repository it was opened for.
+        if (w.handed.get()) |handed| assert(eql(handed.open.repository, w.opened_for.get().?));
     }
 
     /// A window closed: its model goes.

@@ -3,6 +3,7 @@
 //! only with what it keeps of it, so they never differ; `agrees` says that they don't.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
 const t = @import("gitdesk_machine").types;
@@ -39,7 +40,15 @@ pub const CommitList = struct {
             const place = list.places.getOrPutAssumeCapacity(commit.sha);
             if (!place.found_existing) place.value_ptr.* = @intCast(i);
             if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
+            // The place of a sha is the first the list holds it at, and a merge is not counted
+            // among the commits before the first one.
+            const first = place.value_ptr.*;
+            assert(first <= i and std.mem.eql(u8, held[first].sha, commit.sha));
+            assert(!commit.merge or list.before_merge <= i);
         }
+        assert(list.places.count() <= held.len);
+        assert((list.places.count() == 0) == (held.len == 0));
+        assert(list.before_merge <= held.len);
     }
 
     /// Holds no commits, and keeps the memory of the places for the next ones.
@@ -47,6 +56,7 @@ pub const CommitList = struct {
         list.places.clearRetainingCapacity();
         list.before_merge = 0;
         list.commits.clear();
+        assert(list.get() == null and list.places.count() == 0);
     }
 
     /// The place of the commit `sha` in the list, the first being 0; null if the list doesn't hold it.
@@ -57,7 +67,9 @@ pub const CommitList = struct {
     /// The commit `sha`, the first the list holds with it; null if it holds none.
     pub fn of(list: *const CommitList, sha: []const u8) ?t.CommitInfo {
         const place = list.placeOf(sha) orelse return null;
-        return list.get().?[place];
+        const commit = list.get().?[place];
+        assert(std.mem.eql(u8, commit.sha, sha));
+        return commit;
     }
 
     /// Whether what the list keeps is of its commits: the place of each sha it holds, the first it
