@@ -182,11 +182,20 @@ in [limits.md](limits.md).
 
 ## The UI machine library (`uim/`)
 
-- **The simulator's scheduler is run on aarch64 alone.** `uim.sim.Scheduled`
-  ([ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md))
-  sets up the first context of a fiber for aarch64 and for x86_64, and the library and its
-  tests compile for both, on macOS and on Linux; no test of it ran on x86_64, as the machine it
-  is built on runs no x86_64 binary. The first run there is `zig build test` in `uim/`.
+- **On x86_64 Linux the library's tests build `ReleaseSafe` alone.** Built for debugging, the
+  compiler of Zig 0.17.1 ends with SIGSEGV on six of the test files (`sim_test`,
+  `projections_test`, `runtime_test`, `stacks_test`, `message_log_test` and one more by the
+  run), at one address, with `--test-no-exec` too, so before any test runs; with `-fllvm` the
+  file compiles and its tests pass. `zig build test -Doptimize=ReleaseSafe` in `uim/` passes
+  there, the scheduler's tests among them
+  ([ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)).
+  On aarch64 macOS both builds pass.
+- **On Linux two tests of GitDesk against git fail,** with git 2.56.1 on ext4, where git 2.54.0
+  on macOS passes them: "a read writes no index, though git would refresh it"
+  (`test/exec_test.zig`) and "a read of the status takes no lock of the index, and leaves a
+  stale index as it is" (`test/stop_git_test.zig`). Whether git's version or the file system
+  parts them is not looked into. With an older git, 2.43, the tests that make a repository of
+  the reftable format fail as well.
 - **On the scheduler a task that needs more than its stack writes past it.** A task's stack is
   16 MiB with no page to guard it: the scheduler looks at the word at the stack's end at each
   change of task and panics where it was written, which catches a stack that grew past its

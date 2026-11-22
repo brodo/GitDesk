@@ -143,5 +143,5 @@ queue messages and end, which is what a session through the host is for.
     seeds, the same ones each time;
   - a run of `every` posts at the scheduler's time: three ticks of a minute, each a minute
     after the one before to the millisecond, with no real wait.
-- Not tried: a run on x86_64, as the machine it was tried on runs no x86_64 binary. The
-  library and its tests compile for it.
+- On x86_64 it is tried on Linux, by the library's tests built `ReleaseSafe`
+  (`tools/cloud-run.sh`).
