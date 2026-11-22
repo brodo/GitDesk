@@ -18,10 +18,11 @@ clock, so a seed is a failure. Loom and Shuttle, for Rust, keep the program's th
 one of them run at a time, chosen by the test at every point where a thread could wait, so a
 seed is an order of the threads.
 
-**Recommended: an `Io` of the library's on which the simulator decides which of the host's
-threads runs next, by the seed, beside the sessions on real threads.** A session on it takes
+**Recommended: an `Io` of the library's that runs the host's tasks on one thread, where the
+simulator decides which goes next, by the seed, beside the sessions on real threads.** A
+session on it takes
 the same course every time its seed is run. A failure is reproduced by its seed, a session in
-which every thread waits ends as a violation that says who waits for what, and a run of an
+which every task waits ends as a violation that says who waits for what, and a run of an
 interval is tested without waiting for it, as the time is the scheduler's. The sessions on real
 threads stay, fewer of them, for what only real threads show: a data race, under the thread
 sanitizer.
@@ -41,10 +42,14 @@ no setting and no world changes either way.
   a task is started, awaited or cancelled, at a lock that is taken or let go, at a wait for a
   condition or an event and at its signal, at a sleep, and as a task ends. It chooses among the
   tasks that can go on, with a generator of its own seed, and nothing else decides an order.
-- **Each task is a thread that runs only while it holds the turn.** A task keeps its own stack
-  with no code of the library's for switching stacks, on every platform, and what a debugger
-  and a stack trace show is a thread. The scheduler hands the turn over with a real futex; the
-  tasks' own waits are the scheduler's and reach no real futex.
+- **Each task is a fiber, and all of them run on the thread that runs the test.** The host is
+  written to wait: its core loop for a message, a run of an interval for its time, so a task is
+  left in the middle of a function and needs a stack of its own. The library allocates it and
+  changes from one to the next with `std.Io.fiber.contextSwitch`, which std's own evented
+  `Io`s use. No task waits at a real futex and no thread is started, so nothing but the seed
+  decides an order.
+- **It compiles where std has fibers** (`std.Io.fiber.supported`: aarch64, riscv64 and x86_64),
+  and a test on it is skipped elsewhere.
 - **The time is the scheduler's.** `now` answers a time that starts at a fixed instant and
   moves only when no task can go on and one sleeps or waits with a timeout: then it is the time
   the earliest of them wakes at. A session needs no real clock and waits for none.
@@ -66,7 +71,7 @@ the same course twice.
 
 ## What it does not find
 
-The scheduler changes tasks only where a task calls the `Io`. Two threads that write the same
+The scheduler changes tasks only where a task calls the `Io`. Two tasks that write the same
 memory without a lock between them never run at once on it, so it finds no data race: the
 thread sanitizer on real threads does. It finds the orders in which tasks start, take locks,
 queue messages and end, which is what a session through the host is for.
@@ -76,10 +81,15 @@ queue messages and end, which is what a session through the host is for.
 - **An `Io` of one thread that runs each task to its end as it is started.** There is one
   order, the one in which the tasks are started, and ADR 0234 refuses it for that: it tests
   nothing of the threads.
-- **Tasks as fibers on one thread.** A change of task costs far less than a thread's, and the
-  library then holds code that switches stacks, or leans on `std.Io.fiber`, which std supports
-  on some targets and keeps to its own `Io`s. A session through the host is a few hundred
-  messages; it is not held back by the turn's futex.
+- **Each task a real thread that runs only while it holds the turn,** as Loom and Shuttle have
+  it. It needs no fibers and runs on every target, and a stack trace shows a thread. The order
+  then rests on the turn being handed over rightly between real threads, each change of task
+  costs a wake of a thread, and the session starts as many threads as it has tasks. It is what
+  is built if the fibers fail their trial.
+- **The host's core loop as a function that handles one message, and each executor run to its
+  end when it is chosen,** which needs no stack per task. The host then has a second way to
+  run for the test's sake, its real loop is not the one tested, and no order inside a task is
+  tried, such as a cancel that arrives between an executor's check and its outcome.
 - **Record the order of a threaded session and force it on a second run,** with no scheduler:
   the history does that already for the core and the world, on one thread. The order inside the
   host, between two history entries, is what a seed can't bring back, and forcing it needs the
@@ -99,12 +109,16 @@ queue messages and end, which is what a session through the host is for.
   `await`, `cancel`, the four of a group, the three of a futex, the cancel protection, `now`
   and `sleep`. A new version of Zig that changes the table changes this `Io`, as it changes
   `Io.Threaded`.
-- A session on `Scheduled` is slower per message than one on real threads by the turns it
-  hands over, and takes no time for an interval or a timeout.
+- A session on `Scheduled` takes no time for an interval or a timeout, and uses one core.
+- The first context of a fiber is set up per architecture, in the library, for the three std
+  supports. The thread sanitizer does not follow a change of stack, so a build with it runs no
+  session on `Scheduled`.
 - A world still runs one `execute` at a time, under the session's lock. On `Scheduled` that
   lock is one more point where the scheduler chooses.
 - What it relies on is not tried yet, and is tried before this is decided, on a small machine
-  in `uim/test/`: that `Io.Mutex`, `Io.Condition` and `Io.Event` wait only through the futex
+  in `uim/test/`: that a fiber started and left with `std.Io.fiber.contextSwitch` runs a
+  task to its end on aarch64 and x86_64, under the allocator that checks for leaks; that
+  `Io.Mutex`, `Io.Condition` and `Io.Event` wait only through the futex
   functions of the table, so the scheduler sees every wait; that a host created on `Scheduled`
   runs a session to its quit; that one seed gives the same history twice and two seeds give
   two orders of the same executors; that two tasks which wait for each other end as "every
