@@ -223,7 +223,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   a prompt turned off by a confirmation's box;
   the remote is removed, and the repository settings read back the URL, the `.gitignore` and
   the name and email of the repository's own config, which its commits then have. A folder
-  moved to the trash is the platform's: nothing the fake holds changes.
+  moved to the trash is gone from the fake's disk, as a repository's folder moved away is, with
+  what a command left there: what reads it afterwards finds no folder, the linked worktrees of a
+  repository in it keep folders that hold no repository, and a linked worktree in it is one the
+  main one still lists, as git does until it is pruned.
 - **What a failure left.** An effect the simulator fails, or whose call it cancels, and a
   transfer told to stop, leave what
   the world's `left` draws among its stages

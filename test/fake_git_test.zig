@@ -544,6 +544,63 @@ test "another git's lock of the index fails what writes it, and a folder that is
     try f.failsWith(.@"Git.Log", missing, .{ .from = f.head(0), .offset = 0, .limit = 1 });
 }
 
+test "a repository's folder in the trash is gone, and its linked worktrees hold no repository" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.world.makeBranch(f.repo, "topic");
+    const fake_tree = "/fake/trees/topic";
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+
+    // The platform moves the folder to the trash: for git it is gone, as one deleted.
+    try s.remove("work");
+    try f.call(.@"Folder.Trash", .{ .path = f.path });
+    const missing: M.Error = .@"Repository.Missing";
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = repo });
+    try f.failsWith(.@"Git.Status", missing, .{ .repository = f.path });
+    // The linked worktree's folder is there, and its git folder went with the repository.
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = tree });
+    try std.testing.expectError(
+        error.Failed,
+        f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree }),
+    );
+    try expectEqual(missing, f.world.failed_with);
+}
+
+test "a linked worktree's folder in the trash is gone, and the main one lists it still" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.world.makeBranch(f.repo, "topic");
+    const fake_tree = "/fake/trees/topic";
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+
+    try s.remove("trees/topic");
+    try f.call(.@"Folder.Trash", .{ .path = fake_tree });
+    const missing: M.Error = .@"Repository.Missing";
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = tree });
+    try std.testing.expectError(
+        error.Failed,
+        f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree }),
+    );
+    try expectEqual(missing, f.world.failed_with);
+    // git lists it, as one to prune, until `git worktree prune`.
+    try expectEqual(2, (try s.status(repo)).worktrees.len);
+    try expectEqual(2, (try f.status()).worktrees.len);
+}
+
 test "the worktree that is open is not removed" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -483,6 +483,22 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
     };
 }
 
+/// The folder at `path` went to the trash: it is gone from the disk, as a repository's folder moved
+/// away is (`Away.gone`), and what reads it finds no folder; what a command left there goes with
+/// it. The linked worktrees of a repository in it keep their folders, which hold no repository any
+/// more, as their git folders were in it; a linked worktree in the trash is one the main one still
+/// lists, as git does until it is pruned (`test/fake_git_test.zig`, "a repository's folder in the
+/// trash is gone, and its linked worktrees hold no repository" and "a linked worktree's folder in
+/// the trash is gone, and the main one lists it still").
+fn trash(world: *World, path: []const u8) void {
+    world.forgetLeftover(path);
+    const repo = world.find(path) orelse return;
+    repo.away = .gone;
+    if (repo.main == null) for (repo.worktrees.items) |linked| {
+        if (world.find(linked)) |tree| tree.away = .not_repository;
+    };
+}
+
 /// A command that talks to a remote: a clone, a fetch, a pull or a push.
 fn transfers(effect: M.Effect) bool {
     return switch (effect) {
@@ -1716,13 +1732,13 @@ pub fn run(
             if (missing) |tag| return world.fail("error: tag '{s}' not found.", .{tag});
         },
 
-        // ---- the platform: nothing the world holds changes ----
-        // A folder in the trash is outside the fake: the repository stays where it was.
+        // ---- the platform ----
+        .@"Folder.Trash" => trash(world, request.path),
+        // Nothing the world holds changes.
         .@"Notifications.RequestPermission",
         .@"Updates.Check",
         .@"CLI.Install",
         .@"Clipboard.Copy",
-        .@"Folder.Trash",
         => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens
         // nothing (docs/adr/index.md#0207).

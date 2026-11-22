@@ -169,8 +169,6 @@ in [limits.md](limits.md).
     the base deleted, one whose next commit doesn't apply either; it continues no series to the
     next patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor
     the untracked file in the way.
-- **The fake git doesn't model `Folder.Trash`,** through which a removed repository's folder
-  goes to the trash.
 - **What a quit leaves that is not tried against git:** a kill in the middle of a read of the
   status (it can't be timed), a push or a clone killed in a hook, and whether a task a
   shielded executor starts is shielded with it ([test/stop_git_test.zig](../test/stop_git_test.zig)).
