@@ -54,7 +54,10 @@ Each is built for the sessions through the host before anything is removed.
   with the points the runtime's probe tells of.
 - **A session plays the shell for the effects the machine leaves to it,** and reports late for
   a step its call has left, as the exploration does.
-- **A violation is shortened on its history.**
+- **A violation of a session through the host is not made shorter.** Its seed runs it again on
+  the scheduler, and its history replays to it. The two ways tried, dropping entries of the
+  history and running the seed again with choices left out, are in the last of the
+  consequences.
 - **`simulate`, `explore`, `replay` and `shrink` go** when the exploration through the host
   reaches every point the one on one thread reaches for GitDesk and for the library's machines,
   with the same budget of time, and finds every planted fault that one finds
@@ -77,7 +80,9 @@ Each is built for the sessions through the host before anything is removed.
 - To undo: the simulation on one thread is written again, or taken from the history of the
   repository and brought up to what changed since; every test that was moved is moved back.
 - Sections of ADR 0234 on what a session through the host promises change: it reaches the
-  points, and its violations are shortened.
+  points.
+- With `shrink` gone, no violation of a simulation is made shorter: one is read from the
+  history of its whole session.
 - On a machine where the scheduler has no fibers, the exploration does not run. What it finds
   on another holds there too: the runtime, the host and the app core are the same code on every
   platform, and what differs by platform, the executors and the shells, no simulation runs.

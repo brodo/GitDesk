@@ -37,14 +37,9 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
      scheduler's generator change where the session comes to choose its next message. A place
      past the session's end names nothing, and a prefix of a prefix needs a list of seeds and
      numbers;
-  4. a violation shortened. On its history, `replayHosted` is first to refuse what no session
-     takes, an `execute` no call asked for and an outcome no executor made (`spikeReplay` with
-     `fits`): without it a history is shortened to an `execute` and a check. On the session's
-     choices, run again on the scheduler with choices left out (`Spike.left_out`), each choice
-     draws from a generator of the seed and its number (`Spike.apart`); the result is a
-     session through the host, of 2 choices of 10 where the history keeps 12 entries of 43.
-     Which of the two is a choice of ADR 0243's, which says the history;
-  5. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved.
+  4. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved,
+     and with them what the spike has of shortening (`Spike.left_out`, `Spike.apart`,
+     `spikeReplay` with `fits`): a violation through the host is not made shorter.
 
 ## To fix
 
