@@ -292,7 +292,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([section 2](architecture-message-cycle.md),
   [ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)) is checked in every
   round and every session through the host, in the function that changes the model, before any
-  invariant is: an assertion that fails ends the test's process at its line.
+  invariant is: an assertion that fails ends the test's process at its line. So is what the
+  library's runtime and host assert of their calls, windows, runs and mailbox
+  ([uim/docs/architecture.md](../uim/docs/architecture.md), section 1).
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. A changed file shows

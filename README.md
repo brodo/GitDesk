@@ -188,7 +188,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0159](docs/adr/index.md#0159)).
   The functions of the app core that change the model assert what they need and what they leave,
   of what its own code made, and every test runs them: a call's steps, a window's model between
-  two messages, the lines picked and the lists
+  two messages, the lines picked and the lists. The library's runtime and host assert theirs:
+  the steps of a call, the slots, the ids, a window's stack and the order of the mailbox
   ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)).
 - **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state with its settings, the identity in git's global config, the status of

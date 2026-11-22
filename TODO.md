@@ -12,10 +12,8 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   its menu, its double click and its sessions of the smoke test.
 - [ ] **The core asserts what must hold**
   ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), in steps, of
-  which the first, the app core's steps, requests and models, is built:
-  1. the app core's assertions measured against the planted faults the simulation missed
-     (`tools/mutants.sh` on the branch `mutants`);
-  2. the library's runtime and host;
+  which the app core's steps, requests and models, their measurement against the planted
+  faults (`results/` on the branch `mutants`) and the library's runtime and host are built:
   3. the app that ships built `ReleaseSafe`, by `zig build` and `shells/macos/build.sh`, and
      what the shell does when the core ends;
   4. a simulation that names its session where an assertion fails.
