@@ -189,7 +189,16 @@ in [limits.md](limits.md).
   file compiles and its tests pass. `zig build test -Doptimize=ReleaseSafe` in `uim/` passes
   there, the scheduler's tests among them
   ([ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)).
-  On aarch64 macOS both builds pass.
+  On aarch64 macOS both builds pass. What the six come down to is in
+  [upstream/zig-x86_64-getoffset](upstream/zig-x86_64-getoffset/README.md): a function that
+  returns a struct with a field of an empty enum, as `runningOf` does for a machine with no
+  operations.
+- **On x86_64 Linux GitDesk's exploration, built for debugging, ends with "integer overflow":**
+  as the app core keeps the settings a repository's read returned (`fold` of
+  `Git.RepositorySettings` in `src/app/steps.zig`), the copy of an optional field of the result
+  asks for a text of a length no text has. Built `ReleaseSafe` there, and built for debugging
+  on aarch64 macOS, the same rounds pass, each with its checks for overflow. Whether Zig's
+  x86_64 backend or a read of memory never written makes it is not looked into.
 - **On Linux two tests of GitDesk against git fail,** with git 2.56.1 on ext4, where git 2.54.0
   on macOS passes them: "a read writes no index, though git would refresh it"
   (`test/exec_test.zig`) and "a read of the status takes no lock of the index, and leaves a
