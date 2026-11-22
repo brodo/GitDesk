@@ -225,6 +225,14 @@ GitHub Desktop and Tower do where it leaves a choice.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
+- [ ] **The scheduler on Windows.** `uim.sim.Scheduled` runs where the library starts a fiber
+  itself, on aarch64 and x86_64 of macOS and Linux. On Windows its tasks are fibers of
+  Windows' own (`CreateFiber`, `SwitchToFiber`), which keep the stack bounds of the thread's
+  block right at each change, as a second way to start and change a task behind what the
+  scheduler has now. To try: the library's tests built for `x86_64-windows` and run under Wine
+  on a Linux server (`tools/cloud-run.sh`), then on Windows itself, which no machine here runs.
+  After the exploration has moved onto the scheduler
+  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)).
 
 ## Library friction
 
