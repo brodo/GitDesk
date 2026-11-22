@@ -12,10 +12,12 @@ const S = world.S;
 const Point = S.Point;
 
 /// The seeds of the exploration `zig build test` runs, each on a thread of its own, and the budget
-/// of each (docs/adr/index.md#0180).
+/// of each (docs/adr/index.md#0180). Each round leaves out features of its own, one in three none
+/// (`uim.sim.Swarm`): such a round runs longer, as it leaves out `app.quit` and the actions that
+/// leave a view, and reaches more in fewer rounds.
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
 const seeds = [_]u64{ 2, 3, 4, 5 };
-const budget: S.Budget = .{ .rounds = 10000, .messages = 100 };
+const budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
 
 /// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
 /// fake git from them, each with what a round needs to reach it and the journey that holds it.
@@ -27,12 +29,6 @@ const budget: S.Budget = .{ .rounds = 10000, .messages = 100 };
 /// (docs/adr/index.md#0204).
 /// Every other point is reached by a seed.
 const unreached = [_]Point{
-    // A round removes a repository other than the current one, so that `State.Forget` is not the
-    // call's last step: the status of the current one is read after it. Once the call went on to
-    // that read, a late result or failure of `State.Forget` comes, which the runtime refuses as
-    // stale. The journey "a report of the forgetting of a repository that comes
-    // once the removal went on is refused as stale" (test/journey_start.zig) holds it.
-    .{ .stale = .@"State.Forget" },
     // A continue ends with a conflict: git refuses it at its own step, by a lock another git holds
     // or with no one to commit as, and the status read after it names a conflicted file or a patch
     // not applied. Continuing is offered only while the model knows of neither, so a change from
@@ -52,36 +48,22 @@ const unreached = [_]Point{
     // changes asks to stash them first, and its merge asks nothing" (test/journey_history.zig)
     // holds it.
     .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
-    // The menu of the gutter of a commit's diff: a round needs a file of the commit selected in the
-    // history, whose path the world draws from the changes of the working tree, so a commit of a
-    // change first, then the commit, then its file. The actions of windows, their opening, closing
-    // and the settings and About among them, spread the budget, and no seed of it reaches the menu.
-    // The journey "the menu of the gutter of a commit's diff names the commit, whose tag it copies"
-    // (test/journey_history.zig) holds the menu and the copies of the commit; the actions every
-    // menu of the window offers are held over other views, an alias removed by "the Repository
-    // menu gives the repository open an alias, and removes it" (test/journey_dialogs.zig), the
-    // branch shown checked out by "a branch shown is checked out by the menu bar, follows a switch
-    // away, a rename and a deletion" (test/journey_history.zig).
-    .{ .action = .{ .view = .HistoryView, .action = .@"commitDiff.gutter.contextMenu" } },
+    // The actions of the menu of the gutter of a commit's diff that need what the commit holds: a
+    // round needs a file of the commit selected in the history, whose path the world draws from
+    // the changes of the working tree, so a commit of a change first, then the commit, then its
+    // file, and a tag on the commit or a branch shown. Half the seeds reach them. The journey "the
+    // menu of the gutter of a commit's diff names the commit, whose tag it copies"
+    // (test/journey_history.zig) holds the copies of the commit, and "a branch shown is checked
+    // out by the menu bar, follows a switch away, a rename and a deletion"
+    // (test/journey_history.zig) the branch shown checked out.
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copySha" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"repository.alias.remove" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.checkoutSelected" } },
-    // A restore of a stash and a revert that stop at a conflict: a round needs a stash, or a commit
-    // to revert, whose lines meet a change of the working tree, which the same thinning leaves to
-    // the journeys "a restored stash that conflicts leaves conflicts, which end with the last one
-    // resolved" and "a revert that stops at a conflict shows its conflicts, and is continued or
-    // aborted" (test/journey_branches.zig).
-    .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
+    // A revert that stops at a conflict: a round needs a commit to revert whose lines meet a
+    // change of the working tree. Half the seeds reach it. The journey "a revert that stops at a
+    // conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
+    // holds it.
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
-    // A clone, a create or an add opens in the window it was made in (ADR 0239), so a round that
-    // makes one leaves the history it built there, and fewer rounds go deep. A rebase confirmed
-    // over a base that went while its warning was open, and a reorder dragged in the history that
-    // stops at a conflict, are left to the journeys "a base edited under the warning about the
-    // force push to one that doesn't exist fails the rebase" (test/journey_branches.zig) and "a
-    // reorder that stops at a conflict shows the conflicts it left" (test/journey_history.zig).
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.ReorderCommits", .@"error" = .@"Git.MergeConflict" } },
 };
 
 const WindowRoute = enum { cancel, any };

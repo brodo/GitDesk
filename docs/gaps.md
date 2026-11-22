@@ -137,13 +137,13 @@ in [limits.md](limits.md).
 
 - **A `Form.Invalid` of `prepare` shows every error of the form,** which no journey reaches:
   no form under a confirmation is invalid through quiet fields alone.
-- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 8000
-  rounds of 80 messages, and together reach every point but those no round can reach and those
-  that `unreached` in `test/simulation_test.zig` accepts, each held by a journey: the stale step
-  of `State.Forget`; `Git.MergeConflict` of `Op.ContinueOperation`, of `Op.StashAndCheckout`, of
-  `Op.RestoreStash` and of `Op.RevertCommit`; the comparison's rebase over changes (the first
-  case of `CompareMerge.Route`); and the menu of the gutter of a commit's diff with its actions,
-  which the actions of the windows thin out of reach. It accepts as well the copies of a
+- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 6000
+  rounds of 100 messages, each round with features of its own left out (swarm testing), and
+  together reach every point but those no round can reach and those that `unreached` in
+  `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
+  `Op.ContinueOperation`, of `Op.StashAndCheckout` and of `Op.RevertCommit`; the comparison's
+  rebase over changes (the first case of `CompareMerge.Route`); and the actions of the menu of
+  the gutter of a commit's diff that need what the commit holds. It accepts as well the copies of a
   window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). Some
   are reached by few of the four (`zig build test -Dthin=4` lists them). Which of them a seed
   reaches changes with any change to the app

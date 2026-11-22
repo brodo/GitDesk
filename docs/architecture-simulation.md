@@ -18,7 +18,7 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
-and each in 8000 rounds of 80 messages (`test/simulation_test.zig`), and takes the time of the
+and each in 6000 rounds of 100 messages (`test/simulation_test.zig`), and takes the time of the
 slowest; a point is reached where a seed reached it, and a violation of any seed fails the
 test, named by its seed. In each exploration, each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
@@ -26,7 +26,11 @@ there, or first ended with values of what a condition reads that no message ende
 as the remote's status or a prompt turned off
 ([ADR 0078](adr/index.md#0078)), and
 goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git. An action whose route has a way no round took, of those it
+with a new seed for the fake git. After its prefix a round leaves out features of its own, as
+swarm testing does: each kind of message but an action, holding effects in flight, and each
+action of the machine, each by a fair coin, and one round in three keeps them all. A round that
+never sends `app.quit`, or never cancels a dialog, goes deeper, and one that sends no outcome of
+an effect piles calls up in flight. An action whose route has a way no round took, of those it
 takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
 asked and removed at once
 ([ADR 0095](adr/index.md#0095)).
