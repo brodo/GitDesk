@@ -1,0 +1,27 @@
+#!/bin/bash
+# Plants faults in the app core, one at a time, and runs the tests that need no simulation:
+#
+#     tools/mutants-fast.sh <out> <n>...
+#
+# For each place <n> of `tools/mutate.zig`: plants the fault, runs `zig build test-fast`, and
+# appends a line to <out>: `FAST <n> passed`, `FAST <n> failed` with the first line that says
+# so, or `FAST <n> timeout`. A fault that doesn't compile fails too: `tools/mutants.sh` tells
+# which those are. Run it in a worktree of its own: it changes src/.
+set -u
+out=$1
+shift
+cd "$(dirname "$0")/.."
+for n in "$@"; do
+    git checkout -q -- src
+    zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "FAST $n none" >>"$out"; continue; }
+    log=$(timeout 900 zig build test-fast 2>&1)
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        echo "FAST $n passed" >>"$out"
+    elif [ "$status" -eq 124 ]; then
+        echo "FAST $n timeout" >>"$out"
+    else
+        echo "FAST $n failed $(echo "$log" | grep -m1 "error: \|FAIL\|panic: " | cut -c1-200)" >>"$out"
+    fi
+done
+git checkout -q -- src

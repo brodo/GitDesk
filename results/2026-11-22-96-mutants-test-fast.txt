@@ -1,0 +1,192 @@
+MUTANT 3 src/app.zig:106 '= false' -> '= true': diff_shown: bool = false,
+FAST 3 passed
+MUTANT 11 src/app.zig:240 '= false' -> '= true': hide_whitespace: bool = false,
+FAST 11 passed
+MUTANT 19 src/app.zig:382 '= true' -> '= false': app.owns_shared = true;
+FAST 19 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' leaked 1 allocations:
+MUTANT 27 src/app.zig:560 ' != ' -> ' == ': return app.commitOf(sha) != null;
+FAST 27 failed error: 'app.test.a commit is found among those loaded first, then those ahead, then those behind, as the hook answers' failed:
+MUTANT 35 src/app.zig:638 'if (!' -> 'if (': if (!app.rewritable(sha)) return;
+FAST 35 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' failed:
+MUTANT 43 src/app.zig:665 ' and ' -> ' or ': if (up and app.placeUp()) app.history.place -= 1;
+FAST 43 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' failed:
+MUTANT 51 src/app.zig:728 'if (!' -> 'if (': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+FAST 51 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' failed:
+MUTANT 59 src/app.zig:756 'if (!' -> 'if (': if (!app.linesOfFileCanBePicked(path)) return null;
+FAST 59 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' failed:
+MUTANT 67 src/app.zig:827 ' != ' -> ' == ': .included => app.inclusionOf(change.path) != .none,
+FAST 67 failed error: 'journey_changes.test.the options of one kind widen, and the kinds narrow' failed:
+MUTANT 75 src/app.zig:847 ' or ' -> ' and ': holds = holds or app.optionHolds(option, change);
+FAST 75 failed error: 'journey_changes.test.the options of one kind widen, and the kinds narrow' failed:
+MUTANT 83 src/app.zig:878 ' != ' -> ' == ': .optionOn = app.filter.options.count() != 0,
+FAST 83 failed error: 'journey_changes.test.the popover offers to clear the filter while an option is on, and clearing empties the text too' failed:
+MUTANT 91 src/app.zig:908 ' or ' -> ' and ': const ahead = s.ahead > 0 or s.unpushedTags > 0;
+FAST 91 failed error: 'journey_start.test.a repository whose folder is gone is kept by Cancel, and the one open stays' failed:
+MUTANT 99 src/app.zig:976 ' != ' -> ' == ': .hasChanges = s.changes.len != 0,
+FAST 99 failed error: 'journey_start.test.starting reads git's version, the saved state, the identity, and the status of the last repository' failed:
+MUTANT 107 src/app.zig:1004 ' == ' -> ' != ': .diffOfOneCommit = app.diffShownOf() == .commit and
+FAST 107 failed error: 'journey_history.test.the menu of the gutter of a commit's diff names the commit, whose tag it copies' failed:
+MUTANT 115 src/app.zig:1017 ' != ' -> ' == ': app.history.behind.get().?.len != 0,
+FAST 115 failed error: 'journey_history.test.comparing a branch, picking a strategy and merging it' failed:
+MUTANT 123 src/app.zig:1156 '= false' -> '= true': .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+FAST 123 failed error: 'journey_start.test.creating the first repository opens its changes' failed:
+MUTANT 131 src/app.zig:1244 ' != ' -> ' == ': if (comptime op != .@"Op.OpenWindow") if (last != null) app.handed.clear();
+FAST 131 failed error: 'journey_changes.test.a fetch that waited for a switch runs before the window opens, which then reads the repository' failed:
+MUTANT 139 src/app.zig:1253 '= true' -> '= false': .fail => app.shared.start_failed = true,
+FAST 139 failed error: 'journey_start.test.a failed start shows the error and can be tried again' failed:
+MUTANT 147 src/app.zig:1290 'if (!' -> 'if (': if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
+FAST 147 passed
+MUTANT 155 src/app.zig:1313 ' == ' -> ' != ': return again and task == .AutoFetch;
+FAST 155 failed error: 'journey_lasting.test.a fetch GitDesk starts by itself says a remote that fails once, until a fetch ends otherwise' failed:
+MUTANT 163 src/app.zig:1356 ' == ' -> ' != ': if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+FAST 163 passed
+MUTANT 171 src/app.zig:1410 ' == ' -> ' != ': if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+FAST 171 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 179 src/app.zig:1443 '= false' -> '= true': app.status_unread = false;
+FAST 179 passed
+MUTANT 187 src/app.zig:1519 'if (!' -> 'if (': if (!selection.diff_shown or selection.file.get() == null) return null;
+FAST 187 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 195 src/app.zig:1671 ' != ' -> ' == ': .hasRepositories = app.none.repositoryList().len != 0,
+FAST 195 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 203 src/app.zig:1912 ' == ' -> ' != ': const x = a orelse return b == null;
+FAST 203 failed error: 'app.test.a worktree can be removed where the status lists it, linked, and it is not the one open' failed:
+MUTANT 211 src/app.zig:2018 '= true' -> '= false': ahead.pushed = true;
+FAST 211 passed
+MUTANT 219 src/app/check.zig:35 ' == ' -> ' != ': return if (value.len == 0) name ++ " must not be empty" else null;
+FAST 219 failed error: 'app.check.test.a value is checked by the names of its fields' failed:
+MUTANT 227 src/app/commit_list.zig:40 'if (!' -> 'if (': if (!place.found_existing) place.value_ptr.* = @intCast(i);
+FAST 227 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' failed:
+MUTANT 235 src/app/commit_list.zig:84 '= false' -> '= true': return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
+FAST 235 passed
+MUTANT 243 src/app/dialogs.zig:214 ' == ' -> ' != ': if (app.aliasOf(repository) == null) break :worded creates;
+FAST 243 failed error: 'journey_dialogs.test.the Repository menu gives the repository open an alias, and removes it' failed:
+MUTANT 251 src/app/dialogs.zig:291 '= true' -> '= false': return params.publishBranch == true and forms.contains(s.branches, s.branch) and
+FAST 251 failed error: 'journey_remote.test.the primary remote button does what the remote needs' failed:
+MUTANT 259 src/app/diffs.zig:68 ' >= ' -> ' < ': if (at >= offset) must(out.append(a, .{
+FAST 259 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 267 src/app/diffs.zig:111 ' == ' -> ' != ': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+FAST 267 failed error: 'app.diffs.test.an expanded hunk shows more lines in the direction asked for' failed:
+MUTANT 275 src/app/diffs.zig:118 ' > ' -> ' <= ': if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
+FAST 275 failed error: 'app.diffs.test.an expanded hunk shows more lines in the direction asked for' failed:
+MUTANT 283 src/app/forms.zig:102 ' == ' -> ' != ': return if (@TypeOf(held) == []const u8) blank(held) else false;
+FAST 283 failed src/app/forms.zig:102:51: error: expected type '?[]const u8', found 'bool'
+MUTANT 291 src/app/forms.zig:127 ' == ' -> ' != ': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+FAST 291 failed error: 'app.forms.test.a ref name is cleaned the way GitHub Desktop does' failed:
+MUTANT 299 src/app/forms.zig:161 ' == ' -> ' != ': if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
+FAST 299 failed error: 'app.forms.test.an empty field that is not touched is quiet: it says nothing, and keeps the form invalid' terminated with signal ABRT with stderr:
+MUTANT 307 src/app/forms.zig:193 ' or ' -> ' and ': if (errors.source != null or errors.path != null) return;
+FAST 307 passed
+MUTANT 315 src/app/forms.zig:213 ' == ' -> ' != ': errors.branch = if (at.len == 0)
+FAST 315 failed error: 'journey_worktrees.test.a worktree is added with a branch no worktree has checked out' failed:
+MUTANT 323 src/app/forms.zig:264 ' and ' -> ' or ': } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
+FAST 323 failed error: 'journey_branches.test.a branch can't be renamed to its own name' failed:
+MUTANT 331 src/app/forms.zig:359 '= true' -> '= false': .{ .path = "/r/demo", .branch = "main", .main = true },
+FAST 331 passed
+MUTANT 339 src/app/lines.zig:103 ' == ' -> ' != ': if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
+FAST 339 failed error: 'app.lines.test.a pick survives a diff read again where its line moved, and a new line takes the default' failed:
+MUTANT 347 src/app/lines.zig:140 '= false' -> '= true': var any = false;
+FAST 347 failed error: 'app.lines.test.the patch of a new file starts after nothing' failed:
+MUTANT 355 src/app/lines.zig:164 ' <= ' -> ' > ': if (row >= at and row <= at + hunk.lines.len) return index;
+FAST 355 failed error: 'app.lines.test.rows name lines, hunks and the header of each' failed:
+MUTANT 363 src/app/lines.zig:231 ' == ' -> ' != ': .added => kept == .new,
+FAST 363 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 371 src/app/lines.zig:258 ' == ' -> ' != ': patched.newStart = @intCast(if (new_lines == 0) first - 1 else first);
+FAST 371 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 379 src/app/lines.zig:288 ' or ' -> ' and ': if (line.kind != .context or !line.noNewline) continue;
+FAST 379 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 387 src/app/lines.zig:306 '= false' -> '= true': removed.noNewline = false;
+FAST 387 passed
+MUTANT 395 src/app/lines.zig:436 '= true' -> '= false': .{ .kind = .removed, .oldLine = 2, .text = "b", .noNewline = true },
+FAST 395 failed error: 'app.lines.test.a last line without a break that lines follow on the other side gets its break there' failed:
+MUTANT 403 src/app/requests.zig:157 ' == ' -> ' != ': .hideWhitespace = if (p.layout == null) !app.shared.hide_whitespace else app.shared.hide_whitespace,
+FAST 403 failed error: 'journey_changes.test.no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden' failed:
+MUTANT 411 src/app/requests.zig:250 ' == ' -> ' != ': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+FAST 411 failed error: 'journey_history.test.the history loads in pages, and a range reads what is loaded' failed:
+MUTANT 419 src/app/requests.zig:342 ' or ' -> ' and ': } else if (had == null or !core.eql(had.?, url)) out.remoteUrl = url;
+FAST 419 failed error: 'journey_remote.test.the primary remote button does what the remote needs' terminated with signal ABRT with stderr:
+MUTANT 427 src/app/requests.zig:352 '= true' -> '= false': const publishes = p.publishBranch == true and url.len != 0 and
+FAST 427 failed error: 'journey_remote.test.the primary remote button does what the remote needs' terminated with signal ABRT with stderr:
+MUTANT 435 src/app/requests.zig:396 '= true' -> '= false': .@"file.reveal" => .{ .target = .fileManager, .file = true },
+FAST 435 failed error: 'journey_dialogs.test.what is opened outside is named, with the path it is at' failed:
+MUTANT 443 src/app/requests.zig:606 ' > ' -> ' <= ': if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+FAST 443 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' terminated with signal ABRT with stderr:
+MUTANT 451 src/app/steps.zig:65 ' == ' -> ' != ': if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
+FAST 451 failed src/app/steps.zig:65:60: error: type '*void' does not support field access
+MUTANT 459 src/app/steps.zig:101 ' and ' -> ' or ': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+FAST 459 failed error: 'journey_start.test.removing the repository of a window leaves it with none, and the other window as it is' failed:
+MUTANT 467 src/app/steps.zig:174 ' == ' -> ' != ': const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
+FAST 467 passed
+MUTANT 475 src/app/steps.zig:198 ' and ' -> ' or ': keeps_oldest = reorder and i > oldest;
+FAST 475 failed error: 'journey_history.test.a reorder or a squash that would write a merge again is not offered, or fails before git is asked' failed:
+MUTANT 483 src/app/steps.zig:237 ' == ' -> ' != ': if (op == .@"Op.LoadCompare") {
+FAST 483 failed src/app/steps.zig:238:25: error: type 'void' does not support field access
+MUTANT 491 src/app/steps.zig:277 ' == ' -> ' != ': if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
+FAST 491 failed error: 'journey_start.test.creating the first repository opens its changes' failed:
+MUTANT 499 src/app/steps.zig:289 ' == ' -> ' != ': if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
+FAST 499 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 507 src/app/steps.zig:327 ' == ' -> ' != ': if (kept.failure == null or !kept.stashed or kept.restoring) return false;
+FAST 507 failed error: 'journey_branches.test.a rebase that fails without stopping restores the stash, and fails with its error' failed:
+MUTANT 515 src/app/steps.zig:345 ' != ' -> ' == ': if (found.version.order(core.oldest_git) != .lt) return null;
+FAST 515 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 523 src/app/steps.zig:418 ' and ' -> ' or ': if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
+FAST 523 failed src/app/steps.zig:419:20: error: no field named 'Git.Diff' in union 'compile.UnionOf(compile.EnumOf(&.{ &.{ ... }[0..(...)], &.{ ... }[0..(...)], &.{ ... }[0..(...)] }[0..3]),&.{ &.{ ... }[0..(...)], 
+MUTANT 531 src/app/steps.zig:442 ' and ' -> ' or ': return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
+FAST 531 failed src/app/steps.zig:436:16: error: no field named 'Git.Log' in union 'compile.UnionOf(compile.EnumOf(&.{ &.{ ... }[0..(...)], &.{ ... }[0..(...)], &.{ ... }[0..(...)] }[0..3]),&.{ &.{ ... }[0..(...)], &
+MUTANT 539 src/app/steps.zig:529 ' != ' -> ' == ': if (kept.held != null) return .{ .fail = err };
+FAST 539 failed error: 'journey_start.test.a window whose repository is gone says it can't find it, and the repository stays in the list' failed:
+MUTANT 547 src/app/steps.zig:537 ' and ' -> ' or ': (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
+FAST 547 failed error: 'journey_start.test.the blank slate opens the list, where a repository whose folder is gone asks to be removed' failed:
+MUTANT 555 src/app/steps.zig:553 'if (!' -> 'if (': if (!kept.status_retried and !cancelled) {
+FAST 555 failed error: 'journey_outside.test.a status that fails after a command is read again' failed:
+MUTANT 563 src/app/steps.zig:573 ' == ' -> ' != ': (effect == .@"Git.Log" and readsBranchAgain(op));
+FAST 563 passed
+MUTANT 571 src/app/steps.zig:626 ' or ' -> ' and ': if (!s.remote or !eql(s.branch, branch)) return null;
+FAST 571 passed
+MUTANT 579 src/app/steps.zig:657 ' != ' -> ' == ': if (comptime @TypeOf(call.kept.*) != Kept) return asked;
+FAST 579 failed src/app/steps.zig:409:25: error: type '*void' does not support field access
+MUTANT 587 src/app/steps.zig:689 '= true' -> '= false': kept.status_read = true;
+FAST 587 passed
+MUTANT 595 src/app/steps.zig:734 ' != ' -> ' == ': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+FAST 595 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 603 src/app/steps.zig:829 'if (!' -> 'if (': if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
+FAST 603 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' failed:
+MUTANT 611 src/app/steps.zig:932 ' != ' -> ' == ': return if (paths.items.len != 0) paths.items else null;
+FAST 611 failed error: 'journey_start.test.creating the first repository opens its changes' failed:
+MUTANT 619 src/app/steps.zig:1040 ' != ' -> ' == ': if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
+FAST 619 failed error: 'journey_start.test.creating the first repository opens its changes' failed:
+MUTANT 627 src/app/steps.zig:1050 ' and ' -> ' or ': if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+FAST 627 passed
+MUTANT 635 src/app/steps.zig:1115 '= false' -> '= true': app.can_undo_commit = false;
+FAST 635 failed error: 'journey_changes.test.undoing a commit puts its message back into the form' failed:
+MUTANT 643 src/app/steps.zig:1222 'if (!' -> 'if (': if (!app.showsOther() or asked.offset != 0) return false;
+FAST 643 failed error: 'journey_history.test.selecting a branch shows its history, read by its full ref, and touches nothing else' terminated with signal ABRT with stderr:
+MUTANT 651 src/app/steps.zig:1258 ' == ' -> ' != ': if (list.placeOf(commit.sha) == null) must(more.append(app.gpa, commit));
+FAST 651 failed error: 'app.steps.test.a page of the history adds the commits it continues with, each at its place' failed:
+MUTANT 659 src/app/steps.zig:1310 ' == ' -> ' != ': if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
+FAST 659 failed error: 'journey_branches.test.changes go to the stash and come back' terminated with signal ABRT with stderr:
+MUTANT 667 src/app/steps.zig:1347 '= true' -> '= false': .wholeFile => selection.whole_file = true,
+FAST 667 passed
+MUTANT 675 src/app/steps.zig:1400 ' == ' -> ' != ': const whole = left_out.items.len == excluded.len and app.partialOf(path) == null;
+FAST 675 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' failed:
+MUTANT 683 src/app/steps.zig:1515 'if (!' -> 'if (': if (!eql(known, removed)) must(rest.append(app.gpa, known));
+FAST 683 failed error: 'journey_start.test.the blank slate opens the list, where a repository whose folder is gone asks to be removed' failed:
+MUTANT 691 src/app/view_models.zig:129 ' == ' -> ' != ': if (area == .stash and !s.stash) continue;
+FAST 691 failed error: 'journey_branches.test.changes go to the stash and come back' failed:
+MUTANT 699 src/app/view_models.zig:169 ' and ' -> ' or ': .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
+FAST 699 failed error: 'journey_history.test.the branch asked for last is shown, and the checked-out one shows HEAD's history' failed:
+MUTANT 707 src/app/view_models.zig:232 ' >= ' -> ' < ': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+FAST 707 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' terminated with signal ABRT with stderr:
+MUTANT 715 src/app/view_models.zig:250 ' == ' -> ' != ': return std.mem.order(u8, x, y) == .lt;
+FAST 715 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' failed:
+MUTANT 723 src/app/view_models.zig:274 ' and ' -> ' or ': if (core.eql(checked_out, branch) and !core.eql(worktree.path, open)) return worktree.path;
+FAST 723 failed error: 'journey_branches.test.the sidebar lists the local branches as a tree, folders before what they hold, in the order of their refs' failed:
+MUTANT 731 src/app/view_models.zig:334 ' and ' -> ' or ': .selectable = kind == .working and app.selectableDiff() != null,
+FAST 731 failed error: 'journey_changes.test.no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden' failed:
+MUTANT 739 src/app/view_models.zig:368 ' == ' -> ' != ': const selected: ?[]const u8 = if (selection.file_of == kind) selection.file.get() else null;
+FAST 739 failed error: 'journey_branches.test.the stash view lists the files of the stash and shows the diff of the one picked' failed:
+MUTANT 747 src/app/view_models.zig:459 ' and ' -> ' or ': const hides_all = s.changes.len != 0 and shown.len == 0;
+FAST 747 failed error: 'journey_changes.test.the filter lists the files whose path holds its text, whatever the case, and counts them against all' failed:
+MUTANT 755 src/app/view_models.zig:504 ' != ' -> ' == ': const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
+FAST 755 failed error: 'journey_changes.test.the diff area says the changes load while the call made for the selected file reads them' failed:
+MUTANT 763 src/app/view_models.zig:550 ' != ' -> ' == ': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+FAST 763 passed
