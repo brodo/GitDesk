@@ -14,7 +14,8 @@ cd "$(dirname "$0")/.."
 here=$(pwd)
 mkdir -p out
 # The first build fills the cache every copy shares.
-zig build probe -Dprobe-rounds=1 >/dev/null 2>&1
+# shellcheck disable=SC2086
+zig build probe -Dprobe-rounds=1 ${MUTANTS_FLAGS:-} >/dev/null 2>&1
 pids=()
 for job in $(seq 0 $((jobs - 1))); do
     mine=()

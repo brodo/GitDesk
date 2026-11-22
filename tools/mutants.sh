@@ -14,7 +14,10 @@ cd "$(dirname "$0")/.."
 for n in "$@"; do
     git checkout -q -- src
     zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "MUTANT $n none" >>"$out"; continue; }
-    log=$(timeout 1500 zig build probe -Dprobe-rounds="$rounds" 2>&1)
+    # MUTANTS_FLAGS: more for `zig build`, as -Doptimize=ReleaseSafe on x86_64 Linux, where a
+    # build for debugging goes wrong (docs/gaps.md).
+    # shellcheck disable=SC2086
+    log=$(timeout 1500 zig build probe -Dprobe-rounds="$rounds" ${MUTANTS_FLAGS:-} 2>&1)
     status=$?
     echo "$log" | grep "^PROBE" >>"$out"
     if [ "$status" -eq 124 ]; then
