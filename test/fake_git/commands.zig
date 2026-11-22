@@ -1853,7 +1853,7 @@ pub fn resetIndex(repo: *Repo) void {
 /// deleted it, which the last commit has not
 /// (docs/adr/index.md#0173,
 /// `test/resolve_undo_test.zig`).
-fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
+pub fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
     const taken = repo.conflicts.orderedRemove(i);
     const path = taken.path;
     try repo.resolved.append(world.w(), taken);

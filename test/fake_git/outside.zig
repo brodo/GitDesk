@@ -42,6 +42,7 @@ const commands_file = @import("commands.zig");
 const over = commands_file.over;
 const giveUp = commands_file.giveUp;
 const stopToEdit = commands_file.stopToEdit;
+const resolveAsIs = commands_file.resolveAsIs;
 const Patch = repo_file.Patch;
 const mailbox_patch = repo_file.mailbox_patch;
 const causes_file = @import("causes.zig");
@@ -214,9 +215,13 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             if (!changed(repo, path)) forget(&repo.edited, path);
             try world.writeFile(repo, path);
         },
+        // While a file is conflicted, one is resolved as `git add` of it does, which takes the lock
+        // of the index in a folder that is there.
         2 => if (resting and repo.changes.items.len != 0) {
             const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
             unchange(repo, taken_back.path);
+        } else if (repo.conflicts.items.len != 0 and !repo.locked and repo.away == null) {
+            try resolveAsIs(world, repo, random.uintLessThan(usize, repo.conflicts.items.len), true);
         },
         // Someone pushes to the remote's branch of the current one, and a fetch in a terminal
         // sees it.

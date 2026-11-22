@@ -253,7 +253,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   updates git, and a start tried again opens: no watcher runs, so the change notifies the core of
   nothing (ADR 0170). A status read that fails for one counts as one the core couldn't make.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
-  them: a file is edited or an edit taken back, someone
+  them: a file is edited or an edit taken back, a conflicted file is resolved as `git add` of
+  it does, while an operation or a stash pop's conflict waits and no other git holds the
+  index, which leaves it added and its conflict kept as resolved, someone
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
   checked out as `git switch` would, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a

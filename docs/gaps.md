@@ -169,8 +169,6 @@ in [limits.md](limits.md).
     the base deleted, one whose next commit doesn't apply either; it continues no series to the
     next patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor
     the untracked file in the way.
-- **The simulation's changes from outside resolve no file:** a file resolved outside GitDesk
-  is held only against git.
 - **The fake git doesn't model `Folder.Trash`,** through which a removed repository's folder
   goes to the trash.
 - **The fake ends an effect told to stop as if git never ran:** a read or a transfer whose job
