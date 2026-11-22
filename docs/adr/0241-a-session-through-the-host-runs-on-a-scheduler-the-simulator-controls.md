@@ -74,7 +74,7 @@ no setting and no world changes either way.
 - **GitDesk runs its hosted seeds on `Scheduled`,** and a share of them on `std.testing.io`
   as well. `-Dsanitize-thread` runs those on real threads.
 
-The sentences of [ADR 0234](../0234-the-simulation-and-what-a-world-implements.md) on a session
+The sentences of [ADR 0234](0234-the-simulation-and-what-a-world-implements.md) on a session
 through the host hold for one on real threads. Two of them say otherwise for one on
 `Scheduled`: a failure is reproduced by its seed as well as its history, and a session takes
 the same course twice.
@@ -127,7 +127,7 @@ queue messages and end, which is what a session through the host is for.
 - A world still runs one `execute` at a time, under the session's lock, around which the
   session gives the scheduler a turn.
 - What it relies on is tried on aarch64, in
-  [uim/test/scheduled_io_spike_test.zig](../../../uim/test/scheduled_io_spike_test.zig), on the
+  [uim/test/scheduled_io_spike_test.zig](../../uim/test/scheduled_io_spike_test.zig), on the
   machine of `uim/test/hosted_test.zig`, under the allocator that checks for leaks:
   - a fiber started and left with `std.Io.fiber.contextSwitch` runs a task to its end and
     hands its result back;

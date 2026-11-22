@@ -10,6 +10,13 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
+- [ ] **A session through the host on a scheduler the simulator controls**
+  ([ADR 0241](docs/adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)):
+  `uim.sim.Scheduled`, the `Io` of fibers; `simulateScheduled`, whose session gives the
+  scheduler a turn at every event and around every hook of the world; "every task waits" as a
+  violation; GitDesk's hosted seeds on it, a share of them on real threads as well. It takes
+  the place of the spike in `uim/test/scheduled_io_spike_test.zig`. To try on the way: x86_64,
+  and what a run of `every` posts.
 
 ## To fix
 
