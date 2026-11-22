@@ -78,7 +78,9 @@ Each is built for the sessions through the host before anything is removed.
   repository and brought up to what changed since; every test that was moved is moved back.
 - Sections of ADR 0234 on what a session through the host promises change: it reaches the
   points, and its violations are shortened.
-- Where the scheduler has no fibers, a project has no exploration.
+- On a machine where the scheduler has no fibers, the exploration does not run. What it finds
+  on another holds there too: the runtime, the host and the app core are the same code on every
+  platform, and what differs by platform, the executors and the shells, no simulation runs.
 - A round costs a host and a scheduler. GitDesk's 128 sessions of 400 messages through the host
   take two seconds, about as much a message as the exploration's.
 - What it relies on is tried before it is decided, in `uim/test/`: that a session of a seed
