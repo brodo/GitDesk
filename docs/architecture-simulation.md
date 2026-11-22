@@ -294,7 +294,18 @@ from the calls the simulator hands it. GitDesk's part of it:
   round and every session through the host, in the function that changes the model, before any
   invariant is: an assertion that fails ends the test's process at its line. So is what the
   library's runtime and host assert of their calls, windows, runs and mailbox
-  ([uim/docs/architecture.md](../uim/docs/architecture.md), section 1).
+  ([uim/docs/architecture.md](../uim/docs/architecture.md), section 1). The test's output then
+  holds Zig's panic line and stack trace, and after them the session it ended in, which the
+  simulator writes as the process aborts (uim/docs/architecture.md, section 5.1, "A process
+  that ends in a session"); the tests install nothing for it. A seed of the exploration names
+  its round, each message the runtime handled in it and the step that began last, and runs
+  again by `zig build test`, which reaches the assertion in the round of that number, or by
+  the call of `S.explore` it prints with its seed alone. A session on the scheduler names its
+  seed and its history, whose last entry is the message that failed, and runs again by the
+  call it prints, `S.courseScheduledWith(gpa, &maker, seed, 400, …)`, every time. A session on
+  the host's threads, which fails on the core thread or an executor's, names its history for
+  reading; every seed runs on the scheduler before any runs on threads, so an assertion that
+  needs no race fails there first.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. A changed file shows

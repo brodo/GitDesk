@@ -190,7 +190,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   of what its own code made, and every test runs them: a call's steps, a window's model between
   two messages, the lines picked and the lists. The library's runtime and host assert theirs:
   the steps of a call, the slots, the ids, a window's stack and the order of the mailbox
-  ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)).
+  ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). A simulation
+  that ends at an assertion names its session after the panic: its seed, the call that runs it
+  again, and its messages or its history up to the one that failed.
 - **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state with its settings, the identity in git's global config, the status of
   a repository, the top of a working tree, a new repository with a `.gitignore` and a

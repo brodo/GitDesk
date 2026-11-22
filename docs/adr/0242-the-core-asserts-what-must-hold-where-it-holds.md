@@ -47,8 +47,14 @@ repository.
 - **What comes from outside is refused, not asserted:** what an executor reads from git, what a
   shell sends, what a saved state holds. It is input, and wrong input is an error of the effect
   or a message refused, as it is now. An assertion is of what the core's own code made.
-- **In a simulation a failed assertion names its session:** the seed, and the steps or the
-  history up to the message that failed, which replay to it.
+- **In a simulation a failed assertion names its session,** on the standard error, after Zig's
+  panic line and stack trace: its kind, its seed, and its messages or its history up to the
+  message that failed. A session on one thread and one on the scheduler print the call that
+  runs them again to the assertion, with the seed and what else it takes. A round of an
+  exploration prints the call of its exploration and its number: it runs again with the rounds
+  before it. A session on real threads prints its history for reading and the call that runs
+  its seed on the scheduler, which takes a course of its own: nothing it prints runs it again
+  ([uim/docs/architecture.md](../../uim/docs/architecture.md), section 5.1).
 
 ## Considered options
 

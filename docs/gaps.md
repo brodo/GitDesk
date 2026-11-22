@@ -212,6 +212,25 @@ in [limits.md](limits.md).
 - **On the scheduler the host's `slice` answers `error.WouldDeadlock` to every task** once the
   core thread runs: the host tells its core thread by a variable of the thread, and every task
   of the scheduler runs on one. A session of the simulator asks for no range.
+- **On Windows a test that ends in a session of the simulator names none.** The simulator
+  writes the sessions that run from a handler of `SIGABRT`, which Windows' abort does not
+  raise (`uim.sim.sessions.signalled`). A program whose root declares `uim.sim.panic` names
+  them there too; a test's root is its runner.
+- **A session on real threads that ends at an assertion can't be run again from what it
+  prints.** Its history is printed for reading: `replayHosted` takes the entries as values,
+  and no form of a history that a later process reads back exists. Its seed runs on the
+  scheduler, where it takes a course of its own. GitDesk runs every seed on the scheduler
+  before any on threads, so a fault that needs no race ends there first, by its seed.
+- **A round of an exploration that ends at an assertion runs again only with its whole
+  exploration,** by its seed and budget up to the round of its number: what a round chooses
+  follows from what the rounds before it reached.
+- **A simulator a test makes itself names no session.** `Simulator.init` with `run` or `replay`
+  enters none: the sessions named are those of `simulate`, `simulateWith`, `explore`, `replay`,
+  `shrink`, `simulateHosted`, `simulateScheduled`, the courses and `replayHosted`.
+- **A session of the simulator is read while it may change,** as the process ends on a thread
+  that entered none: one on real threads under its lock where that comes free within a short
+  time, and without it where not; one whose own thread leaves it at that moment may be read
+  after it is gone.
 
 - **The digest names the machine, not the code that runs on it.** `M.digest` hashes the
   machine's names, types and tables
