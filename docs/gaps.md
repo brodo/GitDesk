@@ -264,10 +264,9 @@ in [limits.md](limits.md).
   own with schedulers of its own, are held sound by what they share, the table of sessions,
   which they enter by a compare and swap, and by the host's variable of the thread, and not by
   the sanitizer. The sessions on the host's threads run under it.
-- **The exploration through the host is not held by planted faults.** The faults
-  `tools/mutants.sh` plants were not run against it (ADR 0243): at 9000 rounds a seed it
-  reached 1819 of the 1820 points of GitDesk's machine the exploration on one thread reached,
-  and what the library's test machines reach.
+- **The exploration through the host is not held by planted faults.** The planted faults were
+  not run against it (ADR 0243). The tool that plants them, `tools/mutants.sh`, is on the
+  branch `mutants`.
 - **A prefix that takes another course is not found by the exploration.** A round goes on from
   the place of an earlier session and does not check that it comes there as that session did,
   so an app core or a world that draws from elsewhere than its seed, or answers the same
