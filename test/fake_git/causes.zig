@@ -130,7 +130,9 @@ pub fn lasting(
         .@"Git.Add", .@"Git.ResetIndex", .@"Git.Commit", .@"Git.ResetHard" => true,
         // Lines staged are applied to the index; lines discarded to the working tree alone.
         .@"Git.Apply" => request.action == .stage,
-        .@"Git.RestoreFile", .@"Git.StashPush", .@"Git.StashPop", .@"Git.ResolveFile" => true,
+        .@"Git.RestoreFile", .@"Git.StashPush", .@"Git.StashPop" => true,
+        // An undo of a file git holds no conflict of changes nothing, and takes no lock.
+        .@"Git.ResolveFile" => request.choice != .undo,
         else => false,
     };
     if (writes_index) if (repo) |r| if (r.locked) return try locked(a, r);

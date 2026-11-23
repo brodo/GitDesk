@@ -306,6 +306,13 @@ pub fn identified(world: *World, repo: *Repo) Failed!void {
         return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
 }
 
+/// Fails where a `git am` waits in `repo` and git knows no one to write a commit as: each run of
+/// `git am`, a continue, a skip or an abort too, asks for a committer first (`cmd_am` of git's
+/// builtin/am.c).
+fn amIdentified(world: *World, repo: *Repo) Failed!void {
+    if (repo.operation == .am) try world.identified(repo);
+}
+
 /// Fails where a command that changes the files `paths` of `repo` would overwrite a change of
 /// one: git refuses, and changes nothing. `command` is the word git says it with.
 pub fn untouched(world: *World, repo: *const Repo, paths: []const []const u8, command: []const u8) Failed!void {
@@ -1169,7 +1176,7 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
                 return world.refuse("the repository has no remote", .{});
-            try world.reachRemote(link.url);
+            try world.reachFetching(repo, link);
             try world.fetchNow(repo, link);
         },
         // As the executor pulls, in two commands: the fetch, and then the merge of the upstream of
@@ -1180,7 +1187,7 @@ pub fn run(
                 return world.refuse("the repository has no remote", .{});
             const upstream = if (eql(repo.branch, detached)) null else upstreamIn(repo.git, repo.branch);
             const on_link = if (upstream) |up| eql(up.remote, link.name) else false;
-            try world.reachRemote(link.url);
+            try world.reachFetching(repo, link);
             try world.fetchNow(repo, link);
             if (!on_link) {
                 if (eql(repo.branch, detached)) return world.refuse("HEAD is on no branch", .{});
@@ -1417,9 +1424,12 @@ pub fn run(
             else if (kept) |i|
                 repo.resolved.items[i]
             else if (request.choice == .undo)
-                return world.fail("git holds no conflict of {s} to make again", .{request.path})
+                return world.refuse("git holds no conflict of {s} to make again", .{request.path})
             else
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
+            // An undo writes the index only where there is a conflict to make again: the lock of
+            // another git fails it there (`lasting` checks it first for a side taken).
+            if (request.choice == .undo) try world.indexFree(a, repo);
             const removes = switch (request.choice) {
                 .ours => sides.ours == .deleted,
                 .theirs => sides.theirs == .deleted,
@@ -1468,6 +1478,7 @@ pub fn run(
                 "the patch {s} stopped at is not applied: there is nothing to continue with",
                 .{if (operation == .am) "git am" else "the rebase"},
             );
+            try amIdentified(world, repo);
             try world.indexFree(a, repo);
             try world.merged(repo);
             // At an `edit` step, git refuses a change it tracks that is not added, in words of a
@@ -1530,6 +1541,7 @@ pub fn run(
                 "the patch {s} stopped at is applied, or a change was added: a skip would drop it",
                 .{if (repo.operation == .am) "git am" else "the rebase"},
             );
+            try amIdentified(world, repo);
             try world.indexFree(a, repo);
             repo.resolved.clearRetainingCapacity();
             repo.applied.clearRetainingCapacity();
@@ -1540,6 +1552,7 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             if (repo.operation == null and repo.conflicts.items.len == 0)
                 return world.refuse("nothing is in progress", .{});
+            try amIdentified(world, repo);
             try world.indexFree(a, repo);
             if (repo.operation != null) return over(repo);
             giveUp(repo);
@@ -1579,6 +1592,8 @@ pub fn run(
             const chain = try world.firstParents(a, tipOf(repo));
             _ = try world.rewritable(chain, named, request.onto);
             try world.indexFree(a, repo);
+            // The executor runs a rebase whatever moves, which refuses while another waits.
+            try world.noRebase(repo);
             try world.noTrackedChanges(repo, "rebase");
             var at_moved: std.ArrayList(usize) = .empty;
             for (request.shas) |wanted| {
@@ -1604,7 +1619,6 @@ pub fn run(
                 if (x != y) break false;
             } else true;
             if (same) return;
-            try world.noRebase(repo);
             try world.identified(repo);
             const steps = try a.alloc(Rewrite, after.items.len);
             for (steps, after.items) |*step, c| step.* = .{ .commit = c };
@@ -1686,7 +1700,12 @@ pub fn run(
                 repo.applied.clearRetainingCapacity();
             }
             for (stash.files.items) |file| {
-                if (if (file.kind == .new) in_way != null else overwritten != null) continue;
+                // A file git doesn't track comes back where nothing is in its way, though another
+                // is in the way of one; the others where no change of the working tree would be
+                // overwritten.
+                if (file.kind == .new) {
+                    if (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)) continue;
+                } else if (overwritten != null) continue;
                 const conflicting = world.popConflicts(repo, since, file);
                 if (conflicting and conflictAt(repo.conflicts.items, file.path) == null)
                     try repo.conflicts.append(world.w(), popConflict(repo, since, file));
@@ -1807,6 +1826,16 @@ fn switchTrack(world: *World, a: Allocator, repo: *Repo, name: []const u8, track
 
 /// `repo` fetches from the remote `link` now: what git knows of its branches is what it has,
 /// its tags come along, and `FETCH_HEAD` is written.
+/// A fetch of `repo` from the remote `link` reaches it, or fails as `reachRemote` says. git empties
+/// `FETCH_HEAD` before it asks the remote (`cmd_fetch` of builtin/fetch.c), so the time of the last
+/// fetch, which the status reads from the file, is now also where it fails.
+pub fn reachFetching(world: *World, repo: *Repo, link: *const Link) Failed!void {
+    world.reachRemote(link.url) catch |e| {
+        repo.fetched = world.seconds();
+        return e;
+    };
+}
+
 pub fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {
     try world.fetchFrom(repo, link);
     repo.fetched = world.seconds();

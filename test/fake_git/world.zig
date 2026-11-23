@@ -234,6 +234,7 @@ pub const World = struct {
     pub const run = commands_file.run;
     pub const switchTo = commands_file.switchTo;
     pub const fetchNow = commands_file.fetchNow;
+    pub const reachFetching = commands_file.reachFetching;
     pub const fetchFrom = commands_file.fetchFrom;
     pub const sendTags = commands_file.sendTags;
     pub const push = commands_file.push;
