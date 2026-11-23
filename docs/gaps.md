@@ -171,13 +171,28 @@ in [limits.md](limits.md).
   reaches changes with any change to the app
   core, the machine, the simulator or the fake git; a point every seed misses fails the test,
   to be looked into and added to `unreached` with what a round needs to reach it.
-- **The fake git and real git differ** (`test/fake_git/`). The random test names what it
-  finds: a command stops at a conflict by the seed, not by what the files hold; the diff of a
-  change has lines of the fake's own; lines of `.gitignore` discarded leave the fake's
-  `.gitignore` with the text it had, since it holds which lines changed and not what they say.
-  Since the fake stops at a conflict by the seed, and in a file of its own, the two sides part
-  at each conflict, and the random test takes no step while a file is conflicted: what is done
-  to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
+- **The fake git and real git differ** (`test/fake_git/`).
+  - The random test (`test/fake_git_random_test.zig`) names what it finds: a command stops at a
+    conflict by the seed, not by what the files hold; the diff of a change has lines of the
+    fake's own, so a patch of some of its lines leaves out other lines than git's; lines of
+    `.gitignore` discarded leave the fake's `.gitignore` with the text it had, since it holds
+    which lines changed and not what they say; a command that needs a repository at rest, run
+    while a rebase or a `git am` waits, is refused by the fake, where git refuses some and runs
+    others, such as a merge; an abort of a `git am` while another git holds the lock of the
+    index fails in the fake, where git leaves the index as it is once HEAD moved since the am
+    stopped, as the fake keeps no HEAD it started at.
+  - Since the fake stops at a conflict by the seed, and in a file of its own, the two sides part
+    at each conflict, and the random test takes no step while a file is conflicted: what is done
+    to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
+  - What the random test compares of neither side: the shas and times of commits, the time of
+    the last fetch but whether there was one, and the progress a transfer reports. It draws no
+    `Folder.Trash`, which moves a folder to the user's Trash, no `Git.Version`, which names the
+    git installed, and no effect that is not git's, of the saved state, the platform or the
+    shell. It clones only from the remote of its repository, as the fake makes a remote with a
+    first commit of a URL it holds none at; it names no folder within a working tree, as the
+    fake holds none, where git finds the top of the working tree around it; and it makes or clones
+    none in the folder of its repository while that is moved away, which `fake_git_test.zig`
+    holds.
 - **A patch that is not applied.**
   - The random test runs no rebase that applies patches, so nothing holds the fake's to git:
     the fake keeps the branch named while it waits, where git detaches HEAD, and the fake's own

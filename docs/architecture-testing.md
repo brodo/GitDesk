@@ -98,6 +98,31 @@ The levels are the library's. GitDesk's tests at each level:
     beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it
     replaced, a page of the history during a push
   - Uses: The journeys; the runtime's order is the library's and tested there
+- The fake git against git
+  - What: The fake git of the simulation answers each effect as git through the executors does
+    ([ADR 0159](adr/index.md#0159)): after every effect, a repository of the fake and one of git
+    have the same result, or an error of the same name, and the same status, but for shas and
+    times
+  - Uses: `test/fake_git_test.zig`, each test a difference someone thought of, and
+    `test/fake_git_random_test.zig`, which takes both sides through its fixed cases, each a
+    sequence the two once parted at, and then through the sequences of the seeds 0x159, 2 and 7,
+    300 effects each, about a minute in all. It draws each effect a session asks of an open
+    repository: the changes, commits, branches, merges and rebases, what waits and its conflicts,
+    the stash, tags, worktrees, the remote, fetch, pull and push, the repository's settings and
+    git's global identity, and a new repository, a clone or the top of a working tree in a folder
+    beside the repository, in it or in a linked worktree of it, with now and then a cause that
+    lasts begun or ended and a `git am` from a terminal. It compares the result as the app reads
+    it: a diff by its hunks and changed lines, a page of the log and a comparison by their
+    commits, the repository settings, the identity, and where a repository was made, cloned or
+    found with that repository's status. The status it compares is the branch and the default
+    one, the branches, which are published, the remote, ahead and behind, whether a fetch was
+    made, the remotes' branches with their HEAD and who tracks each, the changes by kind, the
+    stash and its files, what waits, at an `edit` or a patch not applied, the conflicts with what
+    each side did, the files resolved, the commits of the first page with their summary, merge,
+    pushed and tags, and the worktrees. A difference the fake keeps is named in the test with
+    why, and ends its sequence; one not named fails it with the seed, the sequence and the step,
+    and the steps that still part the two, written as a case. What it leaves out is in
+    [gaps.md](gaps.md)
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads

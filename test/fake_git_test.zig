@@ -573,6 +573,51 @@ test "a repository's folder in the trash is gone, and its linked worktrees hold 
     try expectEqual(missing, f.world.failed_with);
 }
 
+test "a new repository and a clone are made in the folder of a repository in the trash, not added from it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "remote.git" });
+    const url = try s.path("remote.git");
+    const cloned = try s.init("cloned");
+    const f = try Fake.create();
+    defer f.destroy();
+    _ = try f.world.makeRemote("/fake/remote.git");
+    const fake_cloned = (try f.world.addRepository("/fake/cloned")).path;
+
+    try s.remove("work");
+    try f.call(.@"Folder.Trash", .{ .path = f.path });
+    try s.remove("cloned");
+    try f.call(.@"Folder.Trash", .{ .path = fake_cloned });
+    // A folder that is gone is none git finds the top of.
+    _ = try s.expectFailure(.@"Git.TopLevel", repo, .{ .path = repo });
+    try std.testing.expectError(
+        error.Failed,
+        f.world.performFor(f.arena(), .@"Git.TopLevel", .{ .repository = f.path }, .{ .path = f.path }),
+    );
+    try expectEqual(.@"Git.Failed", f.world.failed_with);
+    // A new repository is made there, on a branch without a commit, and a clone of an empty remote.
+    for ([_][2][]const u8{ .{ repo, f.path }, .{ cloned, fake_cloned } }, 0..) |paths, i| {
+        const real, const faked = paths;
+        const subject: t.Subject = .{ .repository = faked };
+        if (i == 0) {
+            _ = try s.call(.@"Git.Init", real, .{ .path = real });
+            _ = try f.world.performFor(f.arena(), .@"Git.Init", subject, .{ .path = faked });
+        } else {
+            try s.call(.@"Git.Clone", real, .{ .source = url, .path = real });
+            try f.world.performFor(f.arena(), .@"Git.Clone", subject, .{ .source = "/fake/remote.git", .path = faked });
+        }
+        const read = try s.status(real);
+        const fake_read = try f.world.performFor(f.arena(), .@"Git.Status", subject, .{ .repository = faked });
+        for ([_]t.Status{ read, fake_read }) |made| {
+            try std.testing.expectEqualStrings("main", made.branch);
+            try expectEqual(0, made.totalCommits);
+            try expectEqual(i == 1, made.remote);
+        }
+    }
+}
+
 test "a linked worktree's folder in the trash is gone, and the main one lists it still" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -355,7 +355,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `tools/`: The replay of a recorded session
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
-  simulation with a fake git, and the executors, the host and the C ABI against real git
+  simulation with a fake git, and the fake git, the executors, the host and the C ABI against
+  real git
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing

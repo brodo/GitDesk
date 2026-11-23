@@ -692,15 +692,27 @@ pub const World = struct {
         path: []const u8,
         request: M.RequestOf(effect),
     ) Error!M.ResultOf(effect) {
-        if (try world.lasting(a, effect, request, .{ .repository = path }, null)) |lasted| {
+        return world.performFor(a, effect, .{ .repository = path }, request);
+    }
+
+    /// Runs `effect` with `request` for `subject`, as the app core names it: the folder a clone, a
+    /// new repository or the top of a working tree is about, or git's global config.
+    pub fn performFor(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        subject: M.Subject,
+        request: M.RequestOf(effect),
+    ) Error!M.ResultOf(effect) {
+        if (try world.lasting(a, effect, request, subject, null)) |lasted| {
             world.cause = lasted.cause;
             world.failed_with = lasted.name;
             return error.Failed;
         }
-        const ran = world.run(a, effect, request, .{ .repository = path });
-        try world.settleSubject(.{ .repository = path });
+        const ran = world.run(a, effect, request, subject);
+        try world.settleSubject(subject);
         return ran catch |e| {
-            if (e == error.Failed) world.failed_with = world.lockedAfter(path);
+            if (e == error.Failed) world.failed_with = world.lockedAfter(subject.repository);
             return e;
         };
     }

@@ -11,7 +11,9 @@
 //!
 //! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
 //! repositories part there, and the next starts afresh. One that is not named fails the test,
-//! which prints the sequence shortened to the steps that still part them.
+//! which prints the seed, the sequence and the step, and the sequence shortened to the steps that
+//! still part them, written as `cases` holds them: a difference fixed keeps its sequence there,
+//! taken before the seeds, which draw other sequences once the effects drawn change.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -23,8 +25,8 @@ const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 
-/// The seed the sequences are drawn from, and how many effects they take in all.
-const seed = 0x159;
+/// The seeds the sequences are drawn from, and how many effects the sequences of each take in all.
+const seeds = [_]u64{ 0x159, 2, 7 };
 const budget = 300;
 /// The most effects of one sequence.
 const longest = 40;
@@ -74,6 +76,14 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.Pull", 1 },
     .{ .@"Git.Push", 2 },
     .{ .@"Git.SetLocalConfig", 1 },
+    .{ .@"Git.RepositorySettings", 1 },
+    // A repository made, cloned or added from a folder beside the repository, in it or in a
+    // linked worktree of it, and git's global config, which none of them has of its own.
+    .{ .@"Git.Init", 1 },
+    .{ .@"Git.Clone", 1 },
+    .{ .@"Git.TopLevel", 1 },
+    .{ .@"Git.Identity", 1 },
+    .{ .@"Git.SetGlobalConfig", 1 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -139,11 +149,26 @@ const View = struct {
     branches: []const []const u8,
     /// The changes, by path.
     changes: []const t.Change,
-    /// Where its worktrees and its remote are.
+    /// The repository, and where its worktrees, the folders beside it and its remote are.
+    path: []const u8,
     root: []const u8,
     url: []const u8,
     /// The diff of the change `pick` names, for a patch of lines.
     diff: ?t.LoadedDiff = null,
+
+    /// A folder where a repository is made, cloned or found, by `n`: one of two beside the
+    /// repository, which a step before may have made one in, the repository's own, or a linked
+    /// worktree's.
+    fn folder(view: *const View, a: Allocator, n: u8) ![]const u8 {
+        switch (n % 4) {
+            0, 1 => return std.fs.path.join(a, &.{ view.root, try a.print("new-{d}", .{n / 4 % 2}) }),
+            2 => return view.path,
+            else => {
+                for (view.status.worktrees) |wt| if (!wt.main) return wt.path;
+                return view.path;
+            },
+        }
+    }
 
     fn sha(view: *const View, step: Step, n: u8, within: usize) []const u8 {
         if (step.other()) return missing_sha;
@@ -266,6 +291,12 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.SetLocalConfig" => .{
             .identity = if (s.a % 3 == 0) null else .{ .name = "Ada at work", .email = "ada@work.example.com" },
         },
+        .@"Git.Init", .@"Git.TopLevel" => .{ .path = try view.folder(a, s.b) },
+        .@"Git.Clone" => .{ .source = view.url, .path = try view.folder(a, s.b) },
+        .@"Git.SetGlobalConfig" => if (s.a % 2 == 0)
+            .{ .key = .userName, .value = "Grace Hopper" }
+        else
+            .{ .key = .userEmail, .value = "grace@example.com" },
         .@"Git.Fetch", .@"Git.Pull" => .{ .branch = view.status.branch },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 3))) },
         .@"Git.ResetHard",
@@ -277,9 +308,28 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.StashPop",
         .@"Git.StashDrop",
         .@"Git.RemoveRemote",
+        .@"Git.RepositorySettings",
+        .@"Git.Identity",
         => {},
         else => @compileError("not drawn: " ++ @tagName(effect)),
     };
+}
+
+/// What the call of `effect` is about, as the app core names it: the folder a new repository, a
+/// clone or the top of a working tree is sought in, git's global config, or the repository at
+/// `path`.
+fn subjectOf(comptime effect: M.Effect, request: M.RequestOf(effect), path: []const u8) t.Subject {
+    return switch (effect) {
+        .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel" => .{ .repository = request.path },
+        .@"Git.Identity", .@"Git.SetGlobalConfig" => .{ .globalConfig = true },
+        else => .{ .repository = path },
+    };
+}
+
+/// `path` with `root`, where each side keeps its folders, said as `<root>`.
+fn underRoot(a: Allocator, root: []const u8, path: []const u8) ![]const u8 {
+    if (!std.mem.startsWith(u8, path, root)) return path;
+    return std.mem.concat(a, u8, &.{ "<root>", path[root.len..] });
 }
 
 /// The patch of the `n`-th changed line of `diff`, of the file at `path`, as the app core builds
@@ -394,11 +444,22 @@ fn withoutUrl(a: Allocator, summary: []const u8) ![]const u8 {
     return std.mem.concat(a, u8, &.{ summary[0..start], "<remote>", summary[start + end ..] });
 }
 
-/// The result of `effect` in words, as far as the fake models it.
-fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(effect)) ![]const u8 {
+/// The result of `effect` in words, as far as the fake models it, with the paths under `root`
+/// said from there.
+fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(effect), root: []const u8) ![]const u8 {
     var out: std.Io.Writer.Allocating = .init(a);
     const w = &out.writer;
     switch (effect) {
+        .@"Git.Init", .@"Git.TopLevel" => try w.print("at {s}", .{try underRoot(a, root, result.path)}),
+        .@"Git.RepositorySettings" => {
+            const url = if (result.remoteUrl) |url| try underRoot(a, root, url) else null;
+            try w.print("origin {?s}, ignored \"{s}\", ", .{ url, result.ignored });
+            if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
+        },
+        .@"Git.Identity" => if (result.identity) |who|
+            try w.print("{s} <{s}>", .{ who.name, who.email })
+        else
+            try w.writeAll("no one"),
         .@"Git.Diff" => {
             var added: usize = 0;
             var removed: usize = 0;
@@ -459,6 +520,8 @@ const Parted = struct {
     real_before: []const u8,
     /// A step before discarded lines of `.gitignore`.
     ignore_lines_discarded: bool = false,
+    /// A step before applied a patch of lines picked from diffs whose changed lines differ.
+    own_lines_patched: bool = false,
 };
 
 /// A difference the fake keeps, and why.
@@ -493,6 +556,44 @@ const named = [_]Named{
         }.holds,
     },
     .{
+        .why = "a command run while a rebase or a `git am` waits: git refuses some, and runs others, " ++
+            "where the fake refuses each that needs a repository at rest",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                const waits = lineOf(p.fake_before, "operation rebase").len != 0 or
+                    lineOf(p.fake_before, "operation am").len != 0;
+                const refused = switch (p.fake.ended) {
+                    .failed => |failed| std.mem.endsWith(u8, failed.cause, " is in progress"),
+                    .result => false,
+                };
+                return waits and refused and p.real.ended == .result;
+            }
+        }.holds,
+    },
+    .{
+        .why = "an abort of a `git am` while another git holds the lock of the index: git leaves the " ++
+            "index where HEAD moved since the am stopped, and the fake keeps no HEAD it started at",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                const locked = switch (p.fake.ended) {
+                    .failed => |failed| failed.name == .@"Repository.Locked",
+                    .result => false,
+                };
+                return p.step.effect == .@"Git.Abort" and lineOf(p.fake_before, "operation am").len != 0 and
+                    locked and p.real.ended == .result;
+            }
+        }.holds,
+    },
+    .{
+        .why = "a patch of lines picked from the diff of a change, which has lines of the fake's own: " ++
+            "the lines it leaves out are others than git's",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                return p.own_lines_patched;
+            }
+        }.holds,
+    },
+    .{
         .why = "the diff of a change: the fake has a number of changed lines of its own for a file",
         .holds = struct {
             fn holds(p: *const Parted) bool {
@@ -523,6 +624,11 @@ const Pair = struct {
     fake_path: []const u8,
     real_path: []const u8,
     real_url: []const u8,
+    /// Where git's side keeps the repository, its remote and the folders beside them.
+    real_root: []const u8,
+
+    const fake_root = "/fake";
+    const fake_url = "/fake/remote.git";
 
     fn init(pair: *Pair, s: *Sandbox, app: *gitdesk_app.App, number: usize) !void {
         const a = s.arena();
@@ -533,19 +639,23 @@ const Pair = struct {
             .fake_path = "/fake/work",
             .real_path = undefined,
             .real_url = undefined,
+            .real_root = try s.path(try a.print("seq-{d}", .{number})),
         };
         errdefer pair.world.deinit();
         // Each repository has an identity of its own, and git's global config has none. git
         // takes one only from its config, as the fake does: it would guess one from the system.
         pair.world.identity = null;
+        try s.write(sandbox.global_config, "[init]\n\tdefaultBranch = main\n");
         const repo = try pair.world.addRepository(pair.fake_path);
         repo.local_identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" };
-        const name = try a.print("seq-{d}", .{number});
+        const name = try a.print("seq-{d}/work", .{number});
         pair.real_path = try s.init(name);
         _ = try s.git(name, &.{ "config", "user.useConfigOnly", "true" });
         _ = try s.git(name, &.{ "commit", "--quiet", "--allow-empty", "-m", "Initial commit" });
-        const remote = try a.print("seq-{d}.git", .{number});
+        // The remote is there, empty, before a step names it.
+        const remote = try a.print("seq-{d}/remote.git", .{number});
         _ = try s.git("", &.{ "init", "--quiet", "--bare", remote });
+        _ = try pair.world.makeRemote(fake_url);
         pair.real_url = try s.path(remote);
     }
 
@@ -553,31 +663,40 @@ const Pair = struct {
         pair.world.deinit();
     }
 
-    fn fakeView(_: *Pair, a: Allocator, st: t.Status) !View {
-        return view(a, st, "/fake", "/fake/remote.git");
+    fn fakeView(pair: *Pair, a: Allocator, st: t.Status) !View {
+        return view(a, st, pair.fake_path, fake_root, fake_url);
     }
 
     fn realView(pair: *Pair, a: Allocator, st: t.Status) !View {
-        return view(a, st, std.fs.path.dirname(pair.real_path).?, pair.real_url);
+        return view(a, st, pair.real_path, pair.real_root, pair.real_url);
     }
 
-    /// The status of the fake's repository, as `Git.Status` reads it.
-    fn readFake(pair: *Pair, a: Allocator) !Read {
-        const request: M.RequestOf(.@"Git.Status") = .{ .repository = pair.fake_path };
-        const st = pair.world.perform(a, .@"Git.Status", pair.fake_path, request) catch |e| switch (e) {
+    /// The status of the repository at `path` on the fake's side, as `Git.Status` reads it.
+    fn readFakeAt(pair: *Pair, a: Allocator, path: []const u8) !Read {
+        const st = pair.world.perform(a, .@"Git.Status", path, .{ .repository = path }) catch |e| switch (e) {
             error.Failed => return .{ .failed = pair.world.failed_with },
             else => |other| return other,
         };
         return .{ .status = st };
     }
 
-    /// The status of git's repository, as `Git.Status` reads it.
-    fn readReal(pair: *Pair) !Read {
-        const st = pair.s.status(pair.real_path) catch |e| switch (e) {
+    /// The status of the repository at `path` on git's side, as `Git.Status` reads it.
+    fn readRealAt(pair: *Pair, path: []const u8) !Read {
+        const st = pair.s.status(path) catch |e| switch (e) {
             error.OpFailed => return .{ .failed = pair.s.failure.?.name },
             else => |other| return other,
         };
         return .{ .status = st };
+    }
+
+    /// The status of the fake's repository, as `Git.Status` reads it.
+    fn readFake(pair: *Pair, a: Allocator) !Read {
+        return pair.readFakeAt(a, pair.fake_path);
+    }
+
+    /// The status of git's repository, as `Git.Status` reads it.
+    fn readReal(pair: *Pair) !Read {
+        return pair.readRealAt(pair.real_path);
     }
 
     /// Begins `cause` on both sides where it is not on, and ends it where it is: an empty
@@ -598,8 +717,13 @@ const Pair = struct {
                 else
                     try cwd.deleteFile(io, lock);
             },
+            // The linked worktrees keep their folders, whose git folders went with the repository's,
+            // as after it went to the trash.
             .folder => {
                 repo.away = if (repo.away == null) .gone else null;
+                for (repo.worktrees.items) |linked| if (pair.world.find(linked)) |tree| {
+                    tree.away = if (repo.away == null) null else .not_repository;
+                };
                 const away = try std.mem.concat(a, u8, &.{ pair.real_path, ".away" });
                 if (repo.away != null)
                     try cwd.rename(pair.real_path, cwd, away, io)
@@ -665,11 +789,12 @@ const Pair = struct {
         return true;
     }
 
-    fn view(a: Allocator, st: t.Status, root: []const u8, url: []const u8) !View {
+    fn view(a: Allocator, st: t.Status, path: []const u8, root: []const u8, url: []const u8) !View {
         return .{
             .status = st,
             .branches = try sorted(a, st.branches),
             .changes = try sortedChanges(a, st.changes),
+            .path = path,
             .root = root,
             .url = url,
         };
@@ -686,8 +811,16 @@ const Pair = struct {
             }
             const fake_request = try requestOf(a, effect, fake_view, step, at) orelse return null;
             const real_request = try requestOf(a, effect, real_view, step, at) orelse return null;
-            const fake_ended: Ended = if (pair.world.perform(a, effect, pair.fake_path, fake_request)) |result|
-                .{ .result = try describeResult(a, effect, result) }
+            // A repository made in the folder of the sequence's while it is moved away would leave
+            // the folder no place to come back to: `fake_git_test.zig` holds that one.
+            const makes = effect == .@"Git.Init" or effect == .@"Git.Clone";
+            if (makes) if (std.mem.eql(u8, fake_request.path, pair.fake_path)) {
+                if (pair.world.find(pair.fake_path).?.away != null) return null;
+            };
+            const fake_subject = subjectOf(effect, fake_request, pair.fake_path);
+            const real_subject = subjectOf(effect, real_request, pair.real_path);
+            var fake_ended: Ended = if (pair.world.performFor(a, effect, fake_subject, fake_request)) |result|
+                .{ .result = try describeResult(a, effect, result, fake_root) }
             else |e| switch (e) {
                 error.Failed => .{ .failed = .{
                     .name = pair.world.failed_with,
@@ -696,8 +829,8 @@ const Pair = struct {
                 error.Rejected => .{ .failed = .{ .name = .@"Git.PushRejected", .cause = "" } },
                 else => |other| return other,
             };
-            const real_ended: Ended = if (pair.s.call(effect, pair.real_path, real_request)) |result|
-                .{ .result = try describeResult(a, effect, result) }
+            var real_ended: Ended = if (pair.s.call(effect, real_subject.repository, real_request)) |result|
+                .{ .result = try describeResult(a, effect, result, pair.real_root) }
             else |e| switch (e) {
                 error.OpFailed => .{ .failed = .{
                     .name = pair.s.failure.?.name,
@@ -705,6 +838,17 @@ const Pair = struct {
                 } },
                 else => |other| return other,
             };
+            // What a new repository, a clone or the top of a working tree left in the folder it
+            // names: the status of the repository there, or the error its read fails with.
+            switch (effect) {
+                .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel" => if (fake_ended == .result and real_ended == .result) {
+                    const fake_there = try (try pair.readFakeAt(a, fake_request.path)).describe(a);
+                    const real_there = try (try pair.readRealAt(real_request.path)).describe(a);
+                    fake_ended.result = try std.mem.concat(a, u8, &.{ fake_ended.result, "\nthere:\n", fake_there });
+                    real_ended.result = try std.mem.concat(a, u8, &.{ real_ended.result, "\nthere:\n", real_there });
+                },
+                else => {},
+            }
             return .{ fake_ended, real_ended };
         };
         unreachable;
@@ -781,6 +925,7 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
     var fake_view = try pair.fakeView(a, fake_read.status);
     var real_view = try pair.realView(a, real_read.status);
     var ignore_lines_discarded = false;
+    var own_lines_patched = false;
     for (steps, 0..) |step, at| {
         if (step.cause) |cause| {
             try pair.toggle(cause);
@@ -797,6 +942,9 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             break :ended .{ .{ .result = "" }, .{ .result = "" } };
         } else try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
         taken.* += 1;
+        if (step.effect == .@"Git.Apply") if (fake_view.diff) |fake_diff| if (real_view.diff) |real_diff| {
+            if (!std.mem.eql(u8, try shapeOf(a, fake_diff), try shapeOf(a, real_diff))) own_lines_patched = true;
+        };
         const fake_before = try fake_read.describe(a);
         const real_before = try real_read.describe(a);
         fake_read = try pair.readFake(a);
@@ -811,12 +959,24 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             .fake_before = fake_before,
             .real_before = real_before,
             .ignore_lines_discarded = ignore_lines_discarded,
+            .own_lines_patched = own_lines_patched,
         };
         if (agree(&parted)) continue;
         if (nameOf(&parted)) |n| return .{ .named = n };
         return .{ .parted = parted };
     }
     return .agreed;
+}
+
+/// The kinds of the lines of `diff`, one letter each, which a patch of lines is picked from.
+fn shapeOf(a: Allocator, diff: t.LoadedDiff) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (diff.hunks) |hunk| for (hunk.lines) |line| try out.append(a, switch (line.kind) {
+        .context => 'c',
+        .added => 'a',
+        .removed => 'r',
+    });
+    return out.items;
 }
 
 fn agree(p: *const Parted) bool {
@@ -846,53 +1006,129 @@ test "the fake and git agree on random sequences of effects, but where a differe
     const app = gitdesk_app.App.create(std.testing.allocator, .every);
     defer app.destroy();
 
-    var prng: std.Random.DefaultPrng = .init(seed);
-    const r = prng.random();
-    var taken: usize = 0;
     var number: usize = 0;
-    var steps: std.ArrayList(Step) = .empty;
-    defer steps.deinit(std.testing.allocator);
-    while (taken < budget) : (number += 1) {
-        steps.clearRetainingCapacity();
-        for (0..longest) |_| try steps.append(std.testing.allocator, Step.draw(r));
-        const course = try run(s, app, number, steps.items, &taken);
-        switch (course) {
+    for (cases, 0..) |case, i| {
+        number += 1;
+        var taken: usize = 0;
+        switch (try run(s, app, number, case, &taken)) {
             .agreed, .named => {},
             .parted => |first| {
-                // Shortened: each step left out whose leaving out still parts them where no
-                // difference is named.
-                var short = try s.arena().dupe(Step, steps.items[0 .. first.at + 1]);
-                var last = first;
-                var i = short.len;
-                while (i > 0) {
-                    i -= 1;
-                    const without = try std.mem.concat(s.arena(), Step, &.{ short[0..i], short[i + 1 ..] });
-                    number += 1;
-                    var ignored: usize = 0;
-                    switch (try run(s, app, number, without, &ignored)) {
-                        .parted => |p| {
-                            short = try s.arena().dupe(Step, without[0 .. p.at + 1]);
-                            last = p;
-                            i = @min(i, short.len);
-                        },
-                        else => {},
-                    }
-                }
-                std.debug.print("the fake and git part, where no difference is named, after:\n", .{});
-                for (short) |step| if (step.cause) |cause|
-                    std.debug.print("  the cause {t}\n", .{cause})
-                else if (step.mail) |mail|
-                    std.debug.print("  a git am, {t}\n", .{mail})
-                else
-                    std.debug.print("  {t} {d} {d} {d}\n", .{ step.effect, step.a, step.b, step.c });
-                std.debug.print("the fake: ", .{});
-                printEnded(last.fake.ended);
-                std.debug.print("git: ", .{});
-                printEnded(last.real.ended);
-                std.debug.print("the fake before:\n{s}git before:\n{s}", .{ last.fake_before, last.real_before });
-                std.debug.print("the fake after:\n{s}git after:\n{s}", .{ last.fake.status, last.real.status });
-                return error.TestFakeAndGitPart;
+                std.debug.print("the case {d}, step {d}:\n", .{ i, first.at });
+                return shorten(s, app, &number, case, first);
             },
         }
     }
+    var steps: std.ArrayList(Step) = .empty;
+    defer steps.deinit(std.testing.allocator);
+    for (seeds) |seed| try runSeed(s, app, seed, &number, &steps);
+}
+
+/// Sequences in which the fake answered otherwise than git, each taken before the seeds, which
+/// draw other sequences when the effects drawn change.
+const cases = [_][]const Step{
+    // The top of a working tree in a folder that holds no repository, and is not there.
+    &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},
+    // A stash pop with an untracked file of the stash in the way brings back the other one.
+    &.{
+        .{ .effect = .@"File.Write", .a = 233, .b = 135, .c = 247 },
+        .{ .effect = .@"File.Write", .a = 61, .b = 26, .c = 98 },
+        .{ .effect = .@"Git.StashPush", .a = 68, .b = 190, .c = 241 },
+        .{ .effect = .@"File.Write", .a = 53, .b = 157, .c = 63 },
+        .{ .effect = .@"Git.StashPop", .a = 132, .b = 200, .c = 87 },
+    },
+    // The top of a working tree in the folder of a repository that is gone.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 0, .cause = .folder },
+        .{ .effect = .@"Git.TopLevel", .a = 35, .b = 231, .c = 20 },
+    },
+    // The top of a linked worktree whose repository's folder is gone.
+    &.{
+        .{ .effect = .@"Git.Branch", .a = 85, .b = 4, .c = 66 },
+        .{ .effect = .@"Git.WorktreeAdd", .a = 149, .b = 144, .c = 102 },
+        .{ .effect = .@"Git.Add", .a = 74, .b = 134, .c = 15, .cause = .folder },
+        .{ .effect = .@"Git.TopLevel", .a = 51, .b = 227, .c = 222 },
+    },
+    // An abort of a `git am` where git knows no one to commit as.
+    &.{
+        .{ .effect = .@"Git.Apply", .a = 143, .b = 109, .c = 8, .mail = .then_not_applied },
+        .{ .effect = .@"Git.SetLocalConfig", .a = 171, .b = 228, .c = 208 },
+        .{ .effect = .@"Git.Abort", .a = 24, .b = 247, .c = 223 },
+    },
+    // A pull from a remote that is not there.
+    &.{
+        .{ .effect = .@"Git.ResetSoft", .a = 76, .b = 77, .c = 177, .cause = .remote },
+        .{ .effect = .@"Git.SetRemote", .a = 225, .b = 160, .c = 94 },
+        .{ .effect = .@"Git.Pull", .a = 119, .b = 247, .c = 218 },
+    },
+    // A reorder that keeps the order, while a `git am` waits.
+    &.{
+        .{ .effect = .@"File.Write", .a = 35, .b = 18, .c = 86, .mail = .alone },
+        .{ .effect = .@"Git.Reorder", .a = 243, .b = 246, .c = 228 },
+    },
+    // An undo of a file git holds no conflict of, while another git holds the lock of the index.
+    &.{
+        .{ .effect = .@"Git.Continue", .a = 128, .b = 225, .c = 180, .cause = .lock },
+        .{ .effect = .@"Git.ResolveFile", .a = 39, .b = 236, .c = 112 },
+    },
+};
+
+/// Takes pairs through the sequences `seed` draws, until they took `budget` effects. `number`
+/// counts the pairs made, each in a folder of its own.
+fn runSeed(s: *Sandbox, app: *gitdesk_app.App, seed: u64, number: *usize, steps: *std.ArrayList(Step)) !void {
+    var prng: std.Random.DefaultPrng = .init(seed);
+    const r = prng.random();
+    var taken: usize = 0;
+    var sequence: usize = 0;
+    while (taken < budget) : (sequence += 1) {
+        steps.clearRetainingCapacity();
+        for (0..longest) |_| try steps.append(std.testing.allocator, Step.draw(r));
+        number.* += 1;
+        const course = try run(s, app, number.*, steps.items, &taken);
+        switch (course) {
+            .agreed, .named => {},
+            .parted => |first| {
+                std.debug.print("seed 0x{x}, its sequence {d}, step {d}:\n", .{ seed, sequence, first.at });
+                return shorten(s, app, number, steps.items, first);
+            },
+        }
+    }
+}
+
+/// Fails with the sequence `steps`, which parted the two sides at `first`, shortened: each step
+/// left out whose leaving out still parts them where no difference is named. It prints the steps
+/// as `cases` holds them.
+fn shorten(s: *Sandbox, app: *gitdesk_app.App, number: *usize, steps: []const Step, first: Parted) !void {
+    var short = try s.arena().dupe(Step, steps[0 .. first.at + 1]);
+    var last = first;
+    var i = short.len;
+    while (i > 0) {
+        i -= 1;
+        const without = try std.mem.concat(s.arena(), Step, &.{ short[0..i], short[i + 1 ..] });
+        number.* += 1;
+        var ignored: usize = 0;
+        switch (try run(s, app, number.*, without, &ignored)) {
+            .parted => |p| {
+                short = try s.arena().dupe(Step, without[0 .. p.at + 1]);
+                last = p;
+                i = @min(i, short.len);
+            },
+            else => {},
+        }
+    }
+    std.debug.print("the fake and git part, where no difference is named, after:\n", .{});
+    for (short) |step| {
+        std.debug.print("    .{{ .effect = .@\"{t}\", .a = {d}, .b = {d}, .c = {d}", .{
+            step.effect, step.a, step.b, step.c,
+        });
+        if (step.cause) |cause| std.debug.print(", .cause = .{t}", .{cause});
+        if (step.mail) |mail| std.debug.print(", .mail = .{t}", .{mail});
+        std.debug.print(" }},\n", .{});
+    }
+    std.debug.print("the fake: ", .{});
+    printEnded(last.fake.ended);
+    std.debug.print("git: ", .{});
+    printEnded(last.real.ended);
+    std.debug.print("the fake before:\n{s}git before:\n{s}", .{ last.fake_before, last.real_before });
+    std.debug.print("the fake after:\n{s}git after:\n{s}", .{ last.fake.status, last.real.status });
+    return error.TestFakeAndGitPart;
 }
