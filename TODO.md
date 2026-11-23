@@ -18,23 +18,26 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   seed leaves without an executor, and reports late for a step it answered as the shell
   (`uim/test/hosted_points_test.zig`), and an exploration of such sessions on the scheduler
   (`exploreScheduled`, `uim/test/hosted_exploration_test.zig`) explores GitDesk beside the one
-  on one thread in `test/simulation_test.zig`. Left:
-  4. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved,
-     and with them what the spike has of shortening (`Spike.left_out`, `Spike.apart`,
-     `spikeReplay` with `fits`): a violation through the host is not made shorter. Before
-     that, the planted faults are run with `tools/mutants.sh` on the branch `mutants`, its probe
-     calling `S.exploreScheduled(gpa, io, &maker, &seeds, .{ .rounds = n, .messages = 100,
-     .swarm = … })`. With the same seeds 2 to 5 and 6000 rounds of 100 messages each, the
-     exploration through the host reaches 1815 of GitDesk's 1909 points in 328 s and 949 s of
-     CPU, the one on one thread 1820 in 403 s and 1217 s, in Debug on 8 cores; a seed through
-     the host reaches 1740 to 1794, one on one thread 1786 to 1799. Through the host none
-     reaches a cherry-pick that ends without a conflict, and four reports late fewer (50 of 55
-     against 54): a report is late through a host only while its call waits at another effect
-     of the shell's, a coin of the session's first seed, which could follow what was never late
-     in place of a coin. With the one on one thread gone the root suite takes about 6 minutes
-     less, and 9000 rounds a seed through the host bring it to about 11; what
-     `unreached_through_host` accepts is looked into then. `uim/src/sim.zig` keeps `Coverage`
-     and `ScheduledCoverage`, and `Explorer.Round`'s two cases, apart until then.
+  on one thread in `test/simulation_test.zig`, in 9000 rounds a seed. One session in two of an
+  exploration plays the shell beside for an effect no report was late for yet and those a call
+  was seen to ask for after it (`Known.shells`), and a session waits for an executor's outcome
+  as likely as an effect of the shell's is answered at once. Left:
+  4. Through the host GitDesk's exploration reaches every point the one on one thread reaches
+     but one: a report late for `State.ShowDiffs`, the write of the diff settings, which
+     `unreached_through_host` accepts. A host can reach it (a seed of 6000 rounds that played
+     the shell by a coin alone did); with the seeds 2 to 5 and 9000, 12000 or 15000 rounds none
+     does, as which effects are the shell's is fixed by a round's first turn, and a round that
+     goes on from a prefix aims a late report where the prefix's round aimed. The ADR removes
+     the one on one thread only once the one through the host reaches what it reaches. With
+     6000 rounds of 100 messages, through the host 1814 of 1909 points, a seed 1747 to 1769; on
+     one thread 1820, a seed 1786 to 1799; through the host 9000 rounds reach 1819, a seed 1775
+     to 1789, 12000 reach 1820, 15000 reach 1821. In Debug on 8 cores 6000 rounds on one
+     thread take 427 s and 1240 s of CPU, 9000 through the host 458 s and 1422 s, and 15000
+     through the host about 1.6 times those. Then `simulate`, `explore`, `replay`
+     and `shrink` removed, and the tests that call them moved, with what the spike has of
+     shortening: a violation through the host is not made shorter. The planted faults of
+     `tools/mutants.sh` were not run. `uim/src/sim.zig` keeps `Coverage` and
+     `ScheduledCoverage`, and `Explorer.Round`'s two cases, apart until then.
 
 ## To fix
 

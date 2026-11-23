@@ -24,7 +24,10 @@ const budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
 
 /// The budget of the exploration through the host, of the same seeds: rounds of sessions through
 /// `uim.Host` on a scheduler (`S.exploreScheduled`, docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
-const scheduled_budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
+/// A round of it reaches less than one on one thread: 6000 rounds a seed reach 1814 points where
+/// the exploration on one thread reaches 1820, and 9000 reach 1819, in about the time of 6000 on
+/// one thread (458 s and 1422 s of CPU against 427 s and 1240 s, in Debug on 8 cores).
+const scheduled_budget: S.Budget = .{ .rounds = 9000, .messages = 100 };
 
 /// What the exploration on one thread reached, and how long it took, which `-Dthin` prints beside
 /// what the exploration through the host reached: the test of the one runs before the other's.
@@ -338,18 +341,12 @@ test "an exploration through the host keeps GitDesk's invariants and reaches wha
 /// Points the exploration through the host may miss in its budget beside those `unreached` and
 /// `windowRoute` accept, each reached by the exploration on one thread, with why.
 const unreached_through_host = [_]Point{
-    // A cherry-pick that ends without a conflict: two of the four seeds on one thread reach it,
-    // none through the host. The journey "a dragged commit is squashed, cherry-picked or
-    // reordered by where it lands" (test/journey_history.zig) holds it.
-    .{ .result = .@"Git.CherryPick" },
-    .{ .ended = .@"Op.CherryPick" },
-    // A report late for a step of these: through a host a report reaches the runtime as stale
-    // only while its call waits at a later effect of the shell's, and which effects are the
-    // shell's is a coin of the session's first seed (docs/gaps.md).
-    .{ .stale = .@"State.Forget" },
-    .{ .stale = .@"Git.ResetMixed" },
-    .{ .stale = .@"Git.TagDelete" },
-    .{ .stale = .@"Git.SetLocalConfig" },
+    // A report late for the write of the diff settings: a round needs the settings saved while
+    // their write and the step after it are the shell's, and the report while that step is held.
+    // A host can reach it: one seed of an exploration through the host that played the shell by
+    // a coin alone reached it in 6000 rounds; with this budget none does, nor with 15000. The
+    // exploration on one thread reaches it.
+    .{ .stale = .@"State.ShowDiffs" },
 };
 
 fn missedThroughHost(p: Point) bool {

@@ -409,6 +409,9 @@ pub fn keepsStatus(effect: M.Effect) bool {
 /// call's subject: the status read since is no longer its.
 pub fn changing(world: *World, effect: M.Effect, subject: ?M.Subject) void {
     if (keepsStatus(effect)) return;
+    // A clone and a new repository make one where none is: in a folder that holds one, git refuses
+    // them, and the repository stays as it was, its status read since with it.
+    if (effect == .@"Git.Clone" or effect == .@"Git.Init") return;
     const path = (subject orelse return).repository orelse return;
     if (world.find(path)) |repo| world.sharersChanged(repo, false);
 }
