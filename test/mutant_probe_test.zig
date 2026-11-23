@@ -45,6 +45,30 @@ test "probe" {
         });
     }
     if (!uim.sim.Scheduled.supported) return;
+    // The exploration of sessions through a host on the scheduler, with the same seeds and rounds.
+    for (setups) |setup| {
+        const began = std.Io.Timestamp.now(io, .awake);
+        const found = try S.exploreScheduled(gpa, io, &maker, &seeds, .{
+            .rounds = options.rounds,
+            .messages = 100,
+            .swarm = setup.swarm,
+        });
+        defer found.deinit();
+        const ms = @divTrunc(began.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds, std.time.ns_per_ms);
+        var killed: usize = 0;
+        for (found.coverage.explorations) |e| {
+            const stopped = e.rounds < options.rounds;
+            killed += @intFromBool(stopped);
+            std.debug.print("PROBE through swarm={s} seed={d} found={} rounds={d}\n", .{
+                setup.name, e.seed, stopped, e.rounds,
+            });
+        }
+        const problem = if (found.violation) |v| v.problem else "";
+        const line = std.mem.sliceTo(problem, '\n');
+        std.debug.print("PROBE through swarm={s} killed={d}/{d} ms={d} problem={s}\n", .{
+            setup.name, killed, seeds.len, ms, line[0..@min(line.len, 160)],
+        });
+    }
     // Sessions through a host on the scheduler, as test/hosted_simulation_test.zig runs them.
     for (setups) |setup| {
         const began = std.Io.Timestamp.now(io, .awake);
