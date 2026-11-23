@@ -18,22 +18,22 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   seed leaves without an executor, and reports late for a step it answered as the shell
   (`uim/test/hosted_points_test.zig`), and an exploration of such sessions on the scheduler
   (`exploreScheduled`, `uim/test/hosted_exploration_test.zig`) explores GitDesk beside the one
-  on one thread in `test/simulation_test.zig`, in 9000 rounds a seed. One session in two of an
-  exploration plays the shell beside for an effect no report was late for yet and those a call
-  was seen to ask for after it (`Known.shells`), and a session waits for an executor's outcome
-  as likely as an effect of the shell's is answered at once. Left:
+  on one thread in `test/simulation_test.zig`, in 9000 rounds a seed. The host of an
+  exploration's session hands it every effect, and it plays the executor of those its coin
+  leaves to one on a task of its own (`Session.emulates`), so a report can be late for any
+  step; a session waits for such an outcome as likely as an effect of the shell's is answered
+  at once. Left:
   4. Through the host GitDesk's exploration reaches every point the one on one thread reaches
-     but one: a report late for `State.ShowDiffs`, the write of the diff settings, which
-     `unreached_through_host` accepts. A host can reach it (a seed of 6000 rounds that played
-     the shell by a coin alone did); with the seeds 2 to 5 and 9000, 12000 or 15000 rounds none
-     does, as which effects are the shell's is fixed by a round's first turn, and a round that
-     goes on from a prefix aims a late report where the prefix's round aimed. The ADR removes
-     the one on one thread only once the one through the host reaches what it reaches. With
-     6000 rounds of 100 messages, through the host 1814 of 1909 points, a seed 1747 to 1769; on
-     one thread 1820, a seed 1786 to 1799; through the host 9000 rounds reach 1819, a seed 1775
-     to 1789, 12000 reach 1820, 15000 reach 1821. In Debug on 8 cores 6000 rounds on one
-     thread take 427 s and 1240 s of CPU, 9000 through the host 458 s and 1422 s, and 15000
-     through the host about 1.6 times those. Then `simulate`, `explore`, `replay`
+     but two, which `unreached_through_host` accepts: `repository.alias.remove` from the menu
+     bar in `DiffGutterContextMenu` and in `DiffSettingsPopover`. A host can reach both; with
+     the seeds 2 to 5, 9000 and 12000 rounds reach neither, 15000 and 18000 the popover's
+     alone. The ADR removes the one on one thread only once the one through the host reaches
+     what it reaches. With 100 messages a round, in ReleaseSafe on 8 cores: on one thread 6000
+     rounds reach 1820 of 1909 points in 43 s and 139 s of CPU; through the host 6000 reach
+     1816, 9000 reach 1819 in 93 s and 254 s, 12000 reach 1820 in 117 s and 319 s, 15000
+     reach 1821 in 139 s and 379 s, 18000 reach 1822 in 160 s and 439 s. In Debug, as the
+     suite runs them, 6000 rounds on one thread take 456 s and 1247 s of CPU, 9000 through the
+     host 442 s and 1508 s. Then `simulate`, `explore`, `replay`
      and `shrink` removed, and the tests that call them moved, with what the spike has of
      shortening: a violation through the host is not made shorter. The planted faults of
      `tools/mutants.sh` were not run. `uim/src/sim.zig` keeps `Coverage` and
