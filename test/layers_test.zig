@@ -1,5 +1,5 @@
 //! GitDesk's layers, checked from the source, by the rules of `gitdesk_layers`
-//! (test/layers.zig). The build copies the `.zig` files of `src/` and the
+//! (tools/layers.zig). The build copies the `.zig` files of `src/` and the
 //! library's `src/`, as `uim/`, beside this file, so `@embedFile` reads them and
 //! the check reads their folders by the path `sources` gives it. It checks the
 //! machine by type, whose root makes its namespaces public; the app core checks

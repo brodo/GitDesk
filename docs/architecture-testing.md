@@ -9,7 +9,7 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
     reads the process ([ADR 0059](adr/index.md#0059))
-  - Uses: the rules of each layer, in the module `gitdesk_layers` (`test/layers.zig`), which
+  - Uses: the rules of each layer, in the module `gitdesk_layers` (`tools/layers.zig`), which
     `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
     at the top of `src/` with their layer, reads the folders `src/app/` (the app core),
     `src/exec/` (the executors) and the library's `src/` (so that a path through `uim` is

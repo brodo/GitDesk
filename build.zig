@@ -90,7 +90,7 @@ pub fn build(b: *std.Build) void {
 
     // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
     const layers = b.createModule(.{
-        .root_source_file = b.path("test/layers.zig"),
+        .root_source_file = b.path("tools/layers.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "uim", .module = uim }},

@@ -352,7 +352,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   ([ADR 0155](docs/adr/index.md#0155)), which
   `THIRD_PARTY_NOTICES.md` names with its license; the macOS app carries that file among its
   resources
-- `tools/`: The replay of a recorded session
+- `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
+  core's test and the test of the layers read, the script that runs a suite in a slot, and those
+  that run a command on a rented server
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
