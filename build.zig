@@ -146,7 +146,10 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(app_tests).step);
+    // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
+    const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");
+    sim_step.dependOn(&b.addRunArtifact(app_tests).step);
+    test_step.dependOn(sim_step);
 
     // Random sessions of the app core through a host, with the fake git as the executor of an
     // effect on the host's threads, or run by the session as the shell, beside the exploration
@@ -165,7 +168,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(hosted_tests).step);
+    sim_step.dependOn(&b.addRunArtifact(hosted_tests).step);
 
     // What the view models cost with a long history or many changed files. It runs only when
     // asked for, in the mode `-Doptimize` names.

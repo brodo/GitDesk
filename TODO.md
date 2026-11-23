@@ -32,12 +32,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
-- [ ] **Fourteen lines of the app core can be wrong and nothing fails:** neither `zig build
-  test-fast` nor the simulation notices the change named for each. Each wants a journey that
-  fails on it, or an invariant, or an assertion (ADR 0242):
-  - `src/app.zig`, the field `hide_whitespace: bool = false` of the shared settings: `true`.
-  - `src/app.zig`, `failed`: `if (!from_dialog) app.created_branch.clear()` without the `!`.
-  - `src/app/view_models.zig`, `historyTitle`: `s.commits.len != 0` as `==`.
 
 ## Worked out, to build as recommended
 

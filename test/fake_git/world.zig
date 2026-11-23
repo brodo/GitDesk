@@ -869,6 +869,36 @@ pub const World = struct {
             try problems.add("the toolbar names {s} {s}, and the saved state names it {s}", .{ open, named, saved });
     }
 
+    /// With nothing in flight, diffs are shown as the saved state keeps it: the core's settings,
+    /// the diff settings' popover and a diff shown. A start that couldn't read the saved state
+    /// holds the defaults, which a saved state nothing wrote holds too.
+    fn checkDiffSettings(world: *const World, shown: *const Rt.OpenWindow, problems: *uim.sim.Problems) !void {
+        const shared = world.app.shared;
+        const saved = world.diff;
+        if (shared.layout != saved.layout or shared.hide_whitespace != saved.hideWhitespace)
+            try problems.add("diffs are shown {t}, hiding white space {}, and the saved state says {t}, {}", .{
+                shared.layout, shared.hide_whitespace, saved.layout, saved.hideWhitespace,
+            });
+        for (shown.stack) |*open| switch (open.view_model) {
+            .DiffSettingsPopover => |popover| {
+                for (popover.layouts) |choice| if (choice.selected != (choice.layout == saved.layout))
+                    try problems.add("the diff settings mark {t} {}, and diffs are shown {t}", .{
+                        choice.layout, choice.selected, saved.layout,
+                    });
+                if (popover.hideWhitespace != saved.hideWhitespace)
+                    try problems.add("the diff settings say white space is hidden: {}", .{popover.hideWhitespace});
+            },
+            inline .ChangesView, .HistoryView, .StashView => |main| switch (main.diff) {
+                .lines => |diff| if (diff.layout != saved.layout or diff.hideWhitespace != saved.hideWhitespace)
+                    try problems.add("a diff is shown {t}, hiding white space {}, and the saved state says {t}, {}", .{
+                        diff.layout, diff.hideWhitespace, saved.layout, saved.hideWhitespace,
+                    }),
+                else => {},
+            },
+            else => {},
+        };
+    }
+
     /// The filter of the changed files (docs/adr/index.md#0153): a
     /// conflicted file shows; any other shows where it passes each kind of options, none of whose
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
@@ -977,8 +1007,12 @@ pub const World = struct {
         if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending)
             try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending, changes.amending });
 
+        if (!ending) try checkCreatedBranch(app, shown, calls, problems);
+
+        if (!quiet) return;
+        try world.checkDiffSettings(shown, problems);
         // Until the app's state has loaded, the core knows no repository.
-        if (!quiet or shown.stack[0].view == .StartErrorView) return;
+        if (shown.stack[0].view == .StartErrorView) return;
         // A window that is going shows what it showed, whatever a call that stops saved.
         if (!ending) {
             try world.checkSaved(problems);
@@ -1000,17 +1034,16 @@ pub const World = struct {
             return;
         }
         const fresh = try world.status(problems.arena, theirs);
-        const converged = .{
-            "branch",  "branches",        "changes", "stash",     "stashFiles", "operation",
-            "editing", "patchNotApplied", "patch",   "conflicts", "resolved",   "ahead",
-            "behind",  "lastFetched",
-        };
-        inline for (converged) |field| {
+        // Every field of the status but its number: one read is all of it.
+        inline for (@typeInfo(t.Status).@"struct".field_names) |field| {
+            if (comptime eql(field, "version")) continue;
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
                 "nothing is in flight, but the core's status differs from the repository in " ++ field,
                 .{},
             );
         }
+        // What the views draw of the repository is what it holds (docs/architecture-simulation.md).
+        try checkViews(app, shown, fresh, problems);
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
         // (docs/adr/index.md#0173).
@@ -1019,6 +1052,206 @@ pub const World = struct {
         try checkPatchNotApplied(shown, fresh, problems);
     }
 };
+
+/// A branch just created is held for the checkout that follows it, and no longer: while a checkout
+/// of the window `app` is held by the runtime, or the dialog that asks how a checkout treats the
+/// changes is open, whose checkout may be tried again. Held after, Branch › Check Out would check
+/// it out in place of the branch the history shows. `calls` are the calls the runtime holds.
+fn checkCreatedBranch(
+    app: *const Window,
+    shown: *const Rt.OpenWindow,
+    calls: []const Rt.InTurn,
+    problems: *uim.sim.Problems,
+) !void {
+    const created = app.created_branch.get() orelse return;
+    for (shown.stack) |*open| if (open.view == .SwitchBranchDialog) return;
+    for (calls) |held| {
+        const of = held.request.call.window orelse continue;
+        if (of.id != app.id) continue;
+        switch (held.request.request) {
+            .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => return,
+            else => {},
+        }
+    }
+    try problems.add("{s} is held as the branch just created, and no checkout of it runs", .{created});
+}
+
+/// What the main view draws of the repository, whose status as git reads it now is `fresh`, is what
+/// it holds, once nothing is in flight and the core read its status since it last changed. `app`
+/// is the model of the window, which decides what is shown: the area, the branch the history shows,
+/// a comparison, the filter. Of a main view under a dialog, a menu or a popover as of one on top.
+fn checkViews(app: *const Window, shown: *const Rt.OpenWindow, fresh: t.Status, problems: *uim.sim.Problems) !void {
+    const a = problems.arena;
+    switch (shown.stack[0].view_model) {
+        inline .ChangesView, .HistoryView, .StashView => |model, view| {
+            // The toolbar: the branch, and the remote's button.
+            if (!optionalEql(model.branch, fresh.branch))
+                try problems.add("the toolbar names the branch {?s}, and {s} is checked out", .{
+                    model.branch, fresh.branch,
+                });
+            if (model.remote.ahead != fresh.ahead or model.remote.behind != fresh.behind)
+                try problems.add("the remote's button says {d} ahead, {d} behind, and git {d}, {d}", .{
+                    model.remote.ahead, model.remote.behind, fresh.ahead, fresh.behind,
+                });
+            if (model.remote.hasMenu != fresh.remote)
+                try problems.add("the remote's button has a menu: {}, and a remote: {}", .{
+                    model.remote.hasMenu, fresh.remote,
+                });
+            try checkSidebar(app, model.sidebar, fresh, problems);
+            switch (view) {
+                .ChangesView => try checkChangesView(app, model, fresh, problems),
+                .HistoryView => try checkHistoryView(app, a, model, fresh, problems),
+                .StashView => {
+                    if (model.hasStash != null and model.hasStash.? != fresh.stash)
+                        try problems.add("the stash view says there is a stash: {?}, and git {}", .{
+                            model.hasStash, fresh.stash,
+                        });
+                    const files = model.files orelse &.{};
+                    if (files.len != fresh.stashFiles.len)
+                        return problems.add("the stash view lists {d} files, and the stash holds {d}", .{
+                            files.len, fresh.stashFiles.len,
+                        });
+                    for (files, fresh.stashFiles) |row, file| if (!eql(row.path, file.path) or row.kind != file.kind)
+                        try problems.add("the stash view lists {s} {t}, and the stash holds {s} {t}", .{
+                            row.path, row.kind, file.path, file.kind,
+                        });
+                },
+                else => comptime unreachable,
+            }
+        },
+        else => {},
+    }
+}
+
+fn optionalEql(a: ?[]const u8, b: []const u8) bool {
+    return if (a) |x| eql(x, b) else false;
+}
+
+/// The sidebar: an area for the changes, counting them, and for the history, and one for the stash
+/// while there is one; a row for each local branch, the one checked out marked current and the
+/// default one default, each published as git says; a row for each branch of a remote, as the last
+/// fetch saw them; and the worktrees, while there are more than one.
+fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {
+    var areas: std.EnumSet(t.Area) = .empty;
+    for (sidebar.areas) |row| {
+        areas.insert(row.area);
+        if (row.area != .changes) continue;
+        const count = if (row.badge) |badge| std.fmt.parseInt(usize, badge, 10) catch null else 0;
+        if (count != fresh.changes.len)
+            try problems.add("the changes' area counts {?s}, and {d} files changed", .{ row.badge, fresh.changes.len });
+    }
+    var expected: std.EnumSet(t.Area) = .initMany(&.{ .changes, .history });
+    if (fresh.stash) expected.insert(.stash);
+    if (!areas.eql(expected))
+        try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
+
+    var local: usize = 0;
+    for (sidebar.branches) |row| {
+        const name = row.branch orelse continue;
+        local += 1;
+        if (!has(fresh.branches, name)) try problems.add("the sidebar lists the branch {s}, which git hasn't", .{name});
+        if (row.current != eql(name, fresh.branch))
+            try problems.add("the branch {s} is marked current: {}, and {s} is checked out", .{
+                name, row.current, fresh.branch,
+            });
+        if (row.isDefault != eql(name, fresh.defaultBranch))
+            try problems.add("the branch {s} is marked default: {}", .{ name, row.isDefault });
+        if (row.published != has(fresh.published, name))
+            try problems.add("the branch {s} is marked published: {}", .{ name, row.published });
+    }
+    if (local != fresh.branches.len)
+        try problems.add("the sidebar lists {d} branches, and git has {d}", .{ local, fresh.branches.len });
+
+    var of_remotes: usize = 0;
+    for (sidebar.remoteBranches) |row| {
+        const name = row.branch orelse continue;
+        of_remotes += 1;
+        const known = for (fresh.remoteBranches) |ref| {
+            if (eql(ref.remote, row.remote orelse "") and eql(ref.branch, name)) break ref;
+        } else {
+            try problems.add("the sidebar lists {?s}/{s}, which the last fetch didn't see", .{ row.remote, name });
+            continue;
+        };
+        if (row.isDefault != known.head)
+            try problems.add("{?s}/{s} is marked default: {}", .{ row.remote, name, row.isDefault });
+    }
+    if (of_remotes != fresh.remoteBranches.len)
+        try problems.add("the sidebar lists {d} branches of remotes, and git {d}", .{
+            of_remotes, fresh.remoteBranches.len,
+        });
+
+    const worktrees: []const t.WorktreeInfo = if (fresh.worktrees.len > 1) fresh.worktrees else &.{};
+    if (sidebar.worktrees.len != worktrees.len)
+        return problems.add("the sidebar lists {d} worktrees, and git {d}", .{
+            sidebar.worktrees.len, fresh.worktrees.len,
+        });
+    const open = app.workTree() orelse "";
+    for (sidebar.worktrees, worktrees) |row, worktree| {
+        if (!eql(row.path, worktree.path) or row.current != eql(worktree.path, open) or row.main != worktree.main)
+            try problems.add("the sidebar lists the worktree {s}, and git {s}", .{ row.path, worktree.path });
+    }
+}
+
+/// The changes view lists the changes git sees that the filter shows, in git's order, each of the
+/// kind git says, and a banner while an operation waits or conflicts are left.
+fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, problems: *uim.sim.Problems) !void {
+    const files = model.files orelse &.{};
+    var i: usize = 0;
+    for (fresh.changes) |change| {
+        if (!app.shows(change)) continue;
+        if (i == files.len or !eql(files[i].path, change.path) or files[i].kind != change.kind.seen())
+            return problems.add("the changes view lists {d} files, and git's change {s} {t} isn't the next", .{
+                files.len, change.path, change.kind,
+            });
+        i += 1;
+    }
+    if (i != files.len) try problems.add("the changes view lists {d} files, and {d} of git's show", .{ files.len, i });
+    const banner = model.banner orelse {
+        if (fresh.operation) |operation|
+            try problems.add("{t} waits, and the changes view has no banner", .{operation});
+        return;
+    };
+    if (fresh.operation != banner.operation or banner.conflicts != fresh.conflicts.len)
+        try problems.add("the banner says {t} with {d} conflicts, and git {?t} with {d}", .{
+            banner.operation, banner.conflicts, fresh.operation, fresh.conflicts.len,
+        });
+}
+
+/// The history is titled by the branch it shows, else the current one, or for a detached HEAD by
+/// the commit it is at; listing the current branch's history, its first page is git's, each commit
+/// with its summary, its tags and whether a remote has it, and it counts git's commits.
+fn checkHistoryView(
+    app: *const Window,
+    a: Allocator,
+    model: t.HistoryModel,
+    fresh: t.Status,
+    problems: *uim.sim.Problems,
+) !void {
+    const title = if (app.shownBranch()) |branch|
+        branch.name(a)
+    else if (!eql(fresh.branch, t.detached_head))
+        fresh.branch
+    else
+        gitdesk_app.texts.checkedOut(a, null, if (fresh.commits.len != 0) fresh.commits[0].sha else null);
+    if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
+    if (app.history.comparing or app.showsOther()) return;
+    const list = model.commits orelse return problems.add("the history of the current branch lists nothing", .{});
+    if (list.total != fresh.totalCommits)
+        try problems.add("the history counts {d} commits, and git {d}", .{ list.total, fresh.totalCommits });
+    if (list.items.len < fresh.commits.len)
+        return problems.add("the history lists {d} commits, and git's first page {d}", .{
+            list.items.len, fresh.commits.len,
+        });
+    for (list.items[0..fresh.commits.len], fresh.commits) |row, commit| {
+        if (!eql(row.sha, commit.sha) or !eql(row.summary, commit.summary) or row.pushed != commit.pushed or
+            !uim.typed.eql(row.tags, commit.tags))
+            try problems.add("the history lists {s} {s}, pushed {}, and git {s} {s}, pushed {}", .{
+                row.sha, row.summary, row.pushed, commit.sha, commit.summary, commit.pushed,
+            });
+        if (row.unpushed != (fresh.remote and !commit.pushed))
+            try problems.add("{s} is marked not pushed: {}", .{ row.sha, row.unpushed });
+    }
+}
 
 /// While the repository, whose status is `status`, is a `git am` or a rebase that applies patches
 /// stopped at a patch that is not applied, and only then: the banner says so, the conflicts dialog

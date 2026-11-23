@@ -149,6 +149,15 @@ in [limits.md](limits.md).
   time a run of `Clock.Minute` posts reaches the core after the world gave it, or never, so the
   world's check takes any time it gave since the one it last saw (`holdTime` of
   `test/fake_git/outside.zig`). The journeys of the time hold the minute.
+- **What a view draws that the world's check doesn't hold to the repository**
+  ([architecture-simulation.md](architecture-simulation.md), "Invariants needing the world").
+  - The lines of a diff and the files of a commit or of a diff: the fake holds a file's content
+    as a number and which of its lines changed, not what they say, so a check of the rows would
+    need the fake to hold the text of files.
+  - The history of a branch not checked out, and a comparison: a read of either that fails after
+    a command leaves them as they were, which the world can't tell from a core that kept them
+    wrongly; the journeys hold them.
+  - The details of a commit, and the commits of the history after its first page.
 - **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 9000
   rounds of 100 messages, each round with features of its own left out (swarm testing), and
   together reach every point but those no round can reach and those that `unreached` in

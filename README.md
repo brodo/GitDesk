@@ -178,6 +178,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0205](docs/adr/index.md#0205)), and a violation names its round and the turns that run
   its session again to it
   ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)).
+  Once nothing is in flight, the world holds the core's status and what each window's main view
+  draws of it, the branches, the changes, the stash, the history's title and first page and the
+  remote's ahead and behind, to what the fake git holds, and the diff settings to the saved state.
   Random sessions run through `uim.Host` too, with the fake git as the executor of an effect, or
   run by the session as the shell where its seed leaves the effect to it, check the same
   invariants and count the points they reach
@@ -370,7 +373,8 @@ cd uim; zig build test
 ```
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys and the layers
-alone, in half a minute: no simulation, no host and no git.
+alone, in half a minute: no simulation, no host and no git. `zig build test-sim` runs the
+simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`).
 
 ### Running the app on macOS
 
