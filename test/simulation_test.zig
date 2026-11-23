@@ -101,6 +101,14 @@ const unreached = [_]Point{
     // message emptied under the confirmation fails the commit, which closes over the message"
     // (test/journey_changes.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    // A cherry-pick that applies, and its call that ends with it: a round needs a commit of the
+    // history picked onto another branch, from its menu, by a drag or from the dialog, that branch
+    // without the commit's changes, no change of the working tree in the way, and the seed not to
+    // stop the pick at a conflict. Three seeds of four submit the dialog; with this budget none has
+    // a pick applied. The journey "a dragged commit is squashed, cherry-picked or reordered by where
+    // it lands" (test/journey_history.zig) holds it.
+    .{ .result = .@"Git.CherryPick" },
+    .{ .ended = .@"Op.CherryPick" },
     // A report late for the write of the diff settings: a round needs the settings saved while
     // their write and the step after it are the shell's, and the report while that step is held.
     // A host can reach it: one seed of an exploration that played the shell by a coin alone reached
