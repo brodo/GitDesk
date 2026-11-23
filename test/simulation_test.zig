@@ -24,10 +24,9 @@ const budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
 
 /// The budget of the exploration through the host, of the same seeds: rounds of sessions through
 /// `uim.Host` on a scheduler (`S.exploreScheduled`, docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
-/// A round of it reaches less than one on one thread: 6000 rounds a seed reach 1816 points where
-/// the exploration on one thread reaches 1820, 9000 reach 1819, 12000 reach 1820, 15000 reach 1821.
-/// 9000 take about the time of 6000 on one thread (442 s and 1508 s of CPU against 456 s and 1247
-/// s, in Debug on 8 cores).
+/// A round of it reaches less than one on one thread: 6000 rounds a seed reach 1814 points where
+/// the exploration on one thread reaches 1820, and 9000 reach 1819, in about the time of 6000 on
+/// one thread (458 s and 1422 s of CPU against 427 s and 1240 s, in Debug on 8 cores).
 const scheduled_budget: S.Budget = .{ .rounds = 9000, .messages = 100 };
 
 /// What the exploration on one thread reached, and how long it took, which `-Dthin` prints beside
@@ -342,13 +341,12 @@ test "an exploration through the host keeps GitDesk's invariants and reaches wha
 /// Points the exploration through the host may miss in its budget beside those `unreached` and
 /// `windowRoute` accept, each reached by the exploration on one thread, with why.
 const unreached_through_host = [_]Point{
-    // The removal of the open repository's alias from the menu bar, while the menu of a diff's
-    // gutter or the popover of the diff settings is open: a round needs an alias given to the
-    // open repository, a diff shown, and that menu or popover opened over it. A host can reach
-    // both: with this budget and with 12000 rounds a seed none does, with 15000 and 18000 the
-    // popover's is reached and the menu's is not. The exploration on one thread reaches them.
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"repository.alias.remove" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"repository.alias.remove" } },
+    // A report late for the write of the diff settings: a round needs the settings saved while
+    // their write and the step after it are the shell's, and the report while that step is held.
+    // A host can reach it: one seed of an exploration through the host that played the shell by
+    // a coin alone reached it in 6000 rounds; with this budget none does, nor with 15000. The
+    // exploration on one thread reaches it.
+    .{ .stale = .@"State.ShowDiffs" },
 };
 
 fn missedThroughHost(p: Point) bool {

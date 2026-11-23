@@ -64,21 +64,20 @@ messages.
 The same test explores GitDesk through `uim.Host` too (`S.exploreScheduled`,
 [ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), with the same seeds, each
 on a thread of its own, in `scheduled_budget`, 9000 rounds of 100 messages each: each round a
-session through the host on a scheduler of the simulator's. The host hands the session every
-effect: it plays the shell for those a coin of its first seed leaves to the shell, and the
-executor of the others, which it runs with the fake git on a task of its own on the scheduler,
-so that a report can be late for any step whose call goes on. A round goes on from the place of
-an earlier session where it reached something new, with a seed of its own from there, and
-prefers what no round had reached as its round began: an action never sent in its view, an
-error an effect never ended with, a report late for a step whose effect none was late for. At
-an event where a call waits for an effect it plays the executor of, it chooses nothing as
-likely as an effect does not stay in flight, and chooses at the event its outcome leads to. It holds the maker's `never` as the
+session through the host on a scheduler of the simulator's, with the fake git as the executor
+of an effect, or run by the session as the shell where a coin of its first seed leaves the
+effect to it. A round goes on from the place of an earlier session where it reached something
+new, with a seed of its own from there, and prefers what no round had reached as its round
+began: an action never sent in its view, an error an effect never ended with, a report late for
+a step whose effect none was late for, for which one session in two plays the shell beside for
+such an effect and those a call was seen to ask for right after it. At an event where a call
+waits for an effect an executor runs, it chooses nothing as likely as an effect does not stay
+in flight, and chooses at the event its outcome leads to. It holds the maker's `never` as the
 exploration on one thread does. A violation names its round and the turns of its session, which
 take the same course to it on a scheduler, and its history, which replays to it. The test fails
 on a violation and on any point no round reached but those the test of the exploration on one
-thread accepts and those its own list (`unreached_through_host`) names with why: the removal of
-an alias from the menu bar while the menu of a diff's gutter or the diff settings' popover is
-open, which a host can reach and this budget does not.
+thread accepts and the one its own list (`unreached_through_host`) names with why: a report
+late for the write of the diff settings, which a host can reach and this budget does not.
 `zig build test -Dthin=N` prints, beside
 what fewer than N of its seeds reached, the points each exploration reached by kind, those one
 reached and the other not, and the wall and CPU time each took.

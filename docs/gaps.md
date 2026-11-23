@@ -153,9 +153,8 @@ in [limits.md](limits.md).
   `Form.Invalid` of `Op.Commit`; and the comparison's rebase over changes (the first case of
   `CompareMerge.Route`). It accepts as well the copies of a
   window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). The
-  exploration through the host, 9000 rounds a seed, accepts beside them the removal of an
-  alias from the menu bar while the menu of a diff's gutter or the diff settings' popover is
-  open (`unreached_through_host`), which a host can reach. Some
+  exploration through the host, 9000 rounds a seed, accepts beside them a report late for the
+  write of the diff settings (`unreached_through_host`), which a host can reach. Some
   are reached by few of the four (`zig build test -Dthin=4` lists them). Which of them a seed
   reaches changes with any change to the app
   core, the machine, the simulator or the fake git; a point every seed misses fails the test,
@@ -245,10 +244,11 @@ in [limits.md](limits.md).
   answered as the shell while its call waits at a later effect of the shell's, or for the turn
   of one: which effects are the shell's is a coin of its seed, so few random sessions report
   late for a given effect, and none for one whose call never waits at another after it. In an
-  exploration the host hands every effect to the session, which plays the executor of those
-  the coin leaves to one on a task of its own: the exploration reaches every late report, and
-  runs no effect through the host's executors, which the random sessions through the host and
-  the host's own tests do.
+  exploration one session in two plays the shell beside for an effect no report was late for
+  yet and the effects a call was seen to ask for right after it; which are the shell's is fixed
+  by a round's first turn, so a round that goes on from a prefix aims where the prefix's round
+  aimed, and a report late for an effect a round seldom comes to, as the write of the diff
+  settings, is seldom reached.
 - **A session through a host holds a report that is late to its refusal, not to what is
   shown.** The host hands the shell no event of a report refused as stale, so the session reads
   the refusal where the runtime tells its recorder what the message led to, and holds that the
