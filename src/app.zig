@@ -439,6 +439,8 @@ pub const Window = struct {
             assert(app.changed_index.count() == 0);
         }
         if (app.workTree() == null) assert(!app.status_unread);
+        // A notice that the status after a command couldn't be read goes once a status is taken.
+        if (app.notice.get()) |failure| if (failure.unread) assert(app.status_unread);
         assert(app.excluded_index.count() <= if (app.excluded.get()) |paths| paths.len else 0);
         if (app.filter.text.get()) |text| assert(text.len != 0);
         assert(app.forms.get(.CommitMessageForm) != null);
