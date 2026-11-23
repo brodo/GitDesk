@@ -1339,7 +1339,7 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     const h = &app.history;
     if (branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
-        if (startsWith(loaded, page.commits)) {
+        if (core.startsWith(loaded, page.commits)) {
             const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ page.commits, loaded[page.commits.len..] }));
             defer app.gpa.free(merged);
             h.branch_commits.set(app.gpa, merged);
@@ -1366,13 +1366,6 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     const now = list.get().?;
     assert(now.len >= before and now.len <= before + page.commits.len);
     assert(eql(now[0].sha, asked.from));
-}
-
-/// Whether the commits `list` start with those of `start`, by their shas.
-fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
-    if (list.len < start.len) return false;
-    for (start, list[0..start.len]) |first_one, other| if (!eql(first_one.sha, other.sha)) return false;
-    return true;
 }
 
 /// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can

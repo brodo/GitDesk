@@ -920,11 +920,6 @@ pub const Window = struct {
         return app.filter.text.get() orelse "";
     }
 
-    /// The filter holds something: a text, or an option that is on.
-    pub fn filtering(app: *const Window) bool {
-        return app.filterText().len != 0 or app.filter.options.count() != 0;
-    }
-
     /// Whether `option` holds for the changed file `change`, whatever the filter. The options of
     /// a kind read the kind a person sees.
     pub fn optionHolds(app: *const Window, option: t.FilterOption, change: t.Change) bool {
@@ -2041,7 +2036,7 @@ pub fn isRepositoryOp(op: M.Operation) bool {
 }
 
 /// Whether the commits `list` start with those of `start`, by their shas.
-fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
+pub fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
     if (list.len < start.len) return false;
     for (start, list[0..start.len]) |first, other| if (!eql(first.sha, other.sha)) return false;
     return true;
