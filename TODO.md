@@ -38,10 +38,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
   one kept: a weight that holds the share replayed level, or a prefix made shorter where a
   shorter one reaches the same, would give it rounds of its own.
-- [ ] **The exploration also runs in `ReleaseSafe`, with seeds of the day:** it is five to ten
-  times as fast there as in Debug, and the app ships so (ADR 0242). The seeds of `zig build test`
-  stay, so that it repeats; a run of its own takes its seeds from the date and says them, and
-  finds what the four fixed seeds never reach.
 - [ ] **Two public functions of the library are tested and documented nowhere:** `appWhenOf`
   (`uim/src/compile.zig`) and `Runtime.windowOf` (`uim/src/runtime.zig`).
 

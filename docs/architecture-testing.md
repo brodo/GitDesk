@@ -134,6 +134,22 @@ and a test is skipped if there is none. A test of one executor runs it on the li
 it. The tests through the C functions fill `gd_settings`, and set nothing in the environment
 of the process.
 
+`zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
+day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
+It builds the test, the library, the machine and the app core `ReleaseSafe` whatever `-Doptimize`
+says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), where the exploration is five to ten
+times as fast as in Debug. The seeds of a day are four, its number of days since 1970-01-01, in
+UTC, and a digit: 2026-11-23, day 20780, has 207800 to 207803. The test reads the day from its
+clock, and `-Ddate=2026-11-24` names another; the build script reads no clock, as a configuration
+of the build is cached and would keep the seeds of the day it was made, so the run is one with
+side effects, run each time. It prints its seeds first, with the command that runs them again,
+`zig build test-sim-daily -Dseeds=207800,207801,207802,207803`. With other seeds than the fixed
+ones a point not reached fails nothing, since `unreached` is the list of the fixed seeds: the
+run fails on a violation alone, and prints how many points it reached, the points of
+`unreached` it reached, how many routes of a window an operation takes it reached, and the
+points it missed that the fixed seeds reach. `-Dthin=N` prints what it prints for the fixed
+seeds. It runs in a slot, as the suite does: `tools/slot.sh test zig build test-sim-daily`.
+
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the
 core, under the thread sanitizer, which fails a test on a data race it sees: in the random

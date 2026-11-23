@@ -173,6 +173,8 @@ in [limits.md](limits.md).
   reaches changes with any change to the app
   core, the machine, the simulator or the fake git; a point every seed misses fails the test,
   to be looked into and added to `unreached` with what a round needs to reach it.
+  `zig build test-sim-daily` explores four other seeds each day, and says which of these it
+  reached.
 - **The fake git and real git differ** (`test/fake_git/`).
   - The random test (`test/fake_git_random_test.zig`) names what it finds: a command stops at a
     conflict by the seed, not by what the files hold; the diff of a change has lines of the

@@ -20,13 +20,6 @@ pub fn build(b: *std.Build) void {
         "Print the points fewer than this many seeds of the exploration reached, and those the hosted sessions reach",
     );
 
-    const uim_dep = b.dependency("uim", .{
-        .target = target,
-        .optimize = optimize,
-        .@"sanitize-thread" = sanitize_thread orelse false,
-    });
-    const uim = uim_dep.module("uim");
-
     // The file watcher of the executors. On macOS it watches with FSEvents, one stream for a
     // whole tree (docs/adr/index.md#0136).
     const nightwatch_dep = if (target.result.os.tag == .macos)
@@ -46,16 +39,13 @@ pub fn build(b: *std.Build) void {
         .{ .name = "gitdesk_options", .module = options.createModule() },
     };
 
-    // GitDesk's machine, written in Zig.
+    const modules = addModules(b, target, optimize, sanitize_thread, machine_imports);
+    const uim_dep = modules.uim_dep;
+    const uim = modules.uim;
+    const machine = modules.machine;
+    const layers = modules.layers;
+    const app = modules.app;
     const machine_file = b.path("src/machine.zig");
-    const machine = b.createModule(.{
-        .root_source_file = machine_file,
-        .target = target,
-        .optimize = optimize,
-        .sanitize_thread = sanitize_thread,
-        .imports = &.{.{ .name = "uim", .module = uim }},
-    });
-    for (machine_imports) |import| machine.addImport(import.name, import.module);
 
     // The C header of the core's ABI, for the shells. It isn't checked in.
     const header = uim_build.addMachineHeader(b, uim_dep, "gitdesk.h", machine_file, machine_imports, "gd");
@@ -88,28 +78,6 @@ pub fn build(b: *std.Build) void {
     });
     fast_step.dependOn(&b.addRunArtifact(machine_tests).step);
 
-    // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
-    const layers = b.createModule(.{
-        .root_source_file = b.path("tools/layers.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "uim", .module = uim }},
-    });
-
-    // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
-    // test reaches `gitdesk_layers`, from the check of its files by type
-    // (docs/adr/index.md#0197).
-    const app = b.createModule(.{
-        .root_source_file = b.path("src/app.zig"),
-        .target = target,
-        .optimize = optimize,
-        .sanitize_thread = sanitize_thread,
-        .imports = &.{
-            .{ .name = "uim", .module = uim },
-            .{ .name = "gitdesk_machine", .module = machine },
-            .{ .name = "gitdesk_layers", .module = layers },
-        },
-    });
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
 
     // The journeys through the app core, with no host and no executor.
@@ -130,22 +98,14 @@ pub fn build(b: *std.Build) void {
 
     // The simulation of the app core: the exploration of its seeds, sessions through a host on the
     // simulator's scheduler, with the fake git as the executor of an effect.
+    // Its seeds are fixed, so that a run repeats.
     const simulation_options = b.addOptions();
     simulation_options.addOption(?usize, "thin", thin);
-    const app_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/simulation_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .sanitize_thread = sanitize_thread,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
-                .{ .name = "simulation_options", .module = simulation_options.createModule() },
-            },
-        }),
-    });
+    simulation_options.addOption(bool, "daily", false);
+    simulation_options.addOption(?[]const u8, "date", null);
+    simulation_options.addOption(?[]const u8, "seeds", null);
+    const simulation = simulation_options.createModule();
+    const app_tests = addSimulationTest(b, "test/simulation_test.zig", optimize, sanitize_thread, modules, simulation);
     // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
     const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");
     sim_step.dependOn(&b.addRunArtifact(app_tests).step);
@@ -154,21 +114,48 @@ pub fn build(b: *std.Build) void {
     // Random sessions of the app core through a host, with the fake git as the executor of an
     // effect on the host's threads, or run by the session as the shell, beside the exploration
     // (docs/adr/index.md#0201). `-Dthin=N` prints the points they reach.
-    const hosted_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/hosted_simulation_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .sanitize_thread = sanitize_thread,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
-                .{ .name = "simulation_options", .module = simulation_options.createModule() },
-            },
-        }),
-    });
+    const hosted_tests = addSimulationTest(
+        b,
+        "test/hosted_simulation_test.zig",
+        optimize,
+        sanitize_thread,
+        modules,
+        simulation,
+    );
     sim_step.dependOn(&b.addRunArtifact(hosted_tests).step);
+
+    // The exploration with seeds of the day, built `ReleaseSafe` whatever `-Doptimize` says, as
+    // the app ships (ADR 0242), where it runs five to ten times as fast as in Debug. The test
+    // draws its seeds from the day its clock says, or from the day `-Ddate` names, or takes
+    // those `-Dseeds` gives, prints them first, and fails on a violation alone. The day is read
+    // by the test, not here: the configuration of a build is cached, and one read here would
+    // keep the seeds of the day it was made. So the run is one with side effects, run each time.
+    const daily_options = b.addOptions();
+    daily_options.addOption(?usize, "thin", thin);
+    daily_options.addOption(bool, "daily", true);
+    daily_options.addOption(?[]const u8, "date", b.option(
+        []const u8,
+        "date",
+        "The day test-sim-daily draws its seeds from, as 2026-11-23; today, in UTC, by default",
+    ));
+    daily_options.addOption(?[]const u8, "seeds", b.option(
+        []const u8,
+        "seeds",
+        "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
+    ));
+    const daily_modules = addModules(b, target, .ReleaseSafe, null, machine_imports);
+    const daily_tests = addSimulationTest(
+        b,
+        "test/simulation_test.zig",
+        .ReleaseSafe,
+        null,
+        daily_modules,
+        daily_options.createModule(),
+    );
+    const daily_run = b.addRunArtifact(daily_tests);
+    daily_run.has_side_effects = true;
+    b.step("test-sim-daily", "Run the exploration in ReleaseSafe with seeds of the day, or of -Ddate or -Dseeds")
+        .dependOn(&daily_run.step);
 
     // What the view models cost with a long history or many changed files. It runs only when
     // asked for, in the mode `-Doptimize` names.
@@ -292,4 +279,89 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
+}
+
+/// The library, GitDesk's machine, its layers and its app core, for `target`, built `optimize`.
+const Modules = struct {
+    target: std.Build.ResolvedTarget,
+    uim_dep: *std.Build.Dependency,
+    uim: *std.Build.Module,
+    machine: *std.Build.Module,
+    layers: *std.Build.Module,
+    app: *std.Build.Module,
+};
+
+fn addModules(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    sanitize_thread: ?bool,
+    machine_imports: []const std.Build.Module.Import,
+) Modules {
+    const uim_dep = b.dependency("uim", .{
+        .target = target,
+        .optimize = optimize,
+        .@"sanitize-thread" = sanitize_thread orelse false,
+    });
+    const uim = uim_dep.module("uim");
+
+    // GitDesk's machine, written in Zig.
+    const machine = b.createModule(.{
+        .root_source_file = b.path("src/machine.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .imports = &.{.{ .name = "uim", .module = uim }},
+    });
+    for (machine_imports) |import| machine.addImport(import.name, import.module);
+
+    // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
+    const layers = b.createModule(.{
+        .root_source_file = b.path("tools/layers.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "uim", .module = uim }},
+    });
+
+    // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
+    // test reaches `gitdesk_layers`, from the check of its files by type
+    // (docs/adr/index.md#0197).
+    const app = b.createModule(.{
+        .root_source_file = b.path("src/app.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_layers", .module = layers },
+        },
+    });
+    return .{ .target = target, .uim_dep = uim_dep, .uim = uim, .machine = machine, .layers = layers, .app = app };
+}
+
+/// The test of the simulation in the file `path`, built `optimize` on `modules`, which reads
+/// `simulation_options`.
+fn addSimulationTest(
+    b: *std.Build,
+    path: []const u8,
+    optimize: std.builtin.OptimizeMode,
+    sanitize_thread: ?bool,
+    modules: Modules,
+    simulation_options: *std.Build.Module,
+) *std.Build.Step.Compile {
+    return b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(path),
+            .target = modules.target,
+            .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
+            .imports = &.{
+                .{ .name = "uim", .module = modules.uim },
+                .{ .name = "gitdesk_machine", .module = modules.machine },
+                .{ .name = "gitdesk_app", .module = modules.app },
+                .{ .name = "simulation_options", .module = simulation_options },
+            },
+        }),
+    });
 }

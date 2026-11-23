@@ -74,7 +74,9 @@ point no seed reached; one that only the budget leaves out may be reached. `zig 
 messages, the points
 by kind, and the wall and CPU time the exploration took. `zig build test-sim` runs the
 exploration and the sessions through the host alone, in a slot as the suite is, and with
-`-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. The exploration runs
+`-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. `zig build test-sim-daily`
+explores seeds of the day in `ReleaseSafe`, and fails on a violation alone
+([architecture-testing.md](architecture-testing.md)). The exploration runs
 where the scheduler does, so not under the thread sanitizer, and its test skips there. It runs on an
 allocator that checks for leaks without recording a stack trace with every allocation, which
 would cost more than the messages.

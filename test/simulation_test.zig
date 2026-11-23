@@ -3,7 +3,8 @@
 //! of a session that reached something new, with the invariants checked after every event
 //! (docs/architecture-simulation.md). The test fails on a violation, a point the maker names as
 //! one no round can reach and a round reached among them, and on a point no round reached that it
-//! does not accept.
+//! does not accept. Built by `zig build test-sim-daily`, it explores seeds of the day in place of
+//! the fixed ones, says them first, and fails on a violation alone (docs/architecture-testing.md).
 
 const std = @import("std");
 const uim = @import("uim");
@@ -26,6 +27,89 @@ const Point = S.Point;
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = 900_000 };
+
+/// A day, as the days since 1970-01-01 in UTC: the seeds of the run of the day are drawn from it.
+const Day = struct {
+    days: u47,
+
+    const epoch = std.time.epoch;
+
+    /// Today, by the clock of the test's process.
+    fn today(io: std.Io) Day {
+        const now = std.Io.Clock.real.now(io).nanoseconds;
+        return .{ .days = @intCast(@divFloor(now, std.time.ns_per_day)) };
+    }
+
+    /// The day `text` names as YYYY-MM-DD, or null for text that names none.
+    fn parse(text: []const u8) ?Day {
+        var parts = std.mem.splitScalar(u8, text, '-');
+        const year = std.fmt.parseInt(epoch.Year, parts.next() orelse return null, 10) catch return null;
+        const month = std.fmt.parseInt(u4, parts.next() orelse return null, 10) catch return null;
+        const day = std.fmt.parseInt(u5, parts.next() orelse return null, 10) catch return null;
+        if (parts.next() != null or year < epoch.epoch_year or month < 1 or month > 12 or day < 1) return null;
+        if (day > epoch.getDaysInMonth(year, @fromBackingInt(month))) return null;
+        var days: u47 = day - 1;
+        for (epoch.epoch_year..year) |y| days += epoch.getDaysInYear(@intCast(y));
+        for (1..month) |before| days += epoch.getDaysInMonth(year, @fromBackingInt(@as(u4, @intCast(before))));
+        return .{ .days = days };
+    }
+
+    pub fn format(d: Day, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        const year_day = (epoch.EpochDay{ .day = d.days }).calculateYearDay();
+        const month_day = year_day.calculateMonthDay();
+        try w.print("{d}-{d:0>2}-{d:0>2}", .{ year_day.year, month_day.month.numeric(), month_day.day_index + 1 });
+    }
+
+    /// The seeds of the day: four, each its number of days and a digit, as 2026-11-23, day
+    /// 20780, has 207800 to 207803.
+    fn seeds(d: Day) [4]u64 {
+        var out: [4]u64 = undefined;
+        for (&out, 0..) |*s, i| s.* = @as(u64, d.days) * 10 + i;
+        return out;
+    }
+};
+
+/// The seeds of the run of the day, in `a`: those `-Dseeds` gives, or those of the day `-Ddate`
+/// names, or of today, which it prints first. Null in `zig build test`, which explores `seeds`.
+fn seedsOfDay(a: std.mem.Allocator, io: std.Io) !?[]const u64 {
+    if (!options.daily) return null;
+    var list: std.ArrayList(u64) = .empty;
+    errdefer list.deinit(a);
+    if (options.seeds) |given| {
+        var it = std.mem.tokenizeAny(u8, given, ", ");
+        while (it.next()) |each| try list.append(a, std.fmt.parseInt(u64, each, 10) catch {
+            std.debug.print("-Dseeds={s}: {s} is no seed\n", .{ given, each });
+            return error.NoSeed;
+        });
+        if (list.items.len == 0) return error.NoSeed;
+        std.debug.print("the seeds given:", .{});
+    } else {
+        const day = if (options.date) |text| Day.parse(text) orelse {
+            std.debug.print("-Ddate={s} names no day, as 2026-11-23 does\n", .{text});
+            return error.NoDay;
+        } else Day.today(io);
+        try list.appendSlice(a, &day.seeds());
+        std.debug.print("the seeds of {f}:", .{day});
+    }
+    for (list.items) |s| std.debug.print(" {d}", .{s});
+    std.debug.print("; again by zig build test-sim-daily -Dseeds=", .{});
+    for (list.items, 0..) |s, i| std.debug.print("{s}{d}", .{ if (i == 0) "" else ",", s });
+    std.debug.print("\n", .{});
+    return try list.toOwnedSlice(a);
+}
+
+test "a day names its seeds, and its date names it" {
+    const day = Day.parse("2026-11-23").?;
+    try std.testing.expectEqual(20780, day.days);
+    try std.testing.expectEqual([4]u64{ 207800, 207801, 207802, 207803 }, day.seeds());
+    var buf: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("2026-11-23", try std.fmt.bufPrint(&buf, "{f}", .{day}));
+    try std.testing.expectEqual(0, Day.parse("1970-01-01").?.days);
+    try std.testing.expectEqual(20513, Day.parse("2026-03-01").?.days);
+    for ([_][]const u8{ "2026-02-29", "2026-13-01", "2026-11", "2026-11-23-1", "1969-12-31", "today" }) |text| {
+        try std.testing.expectEqual(null, Day.parse(text));
+    }
+}
 
 /// The points an exploration reached, and its wall and CPU time in milliseconds.
 const Ran = struct {
@@ -227,8 +311,11 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("the exploration leaked");
     const gpa = safe.allocator();
     const maker: world.Maker = .{};
+    const of_day = try seedsOfDay(gpa, std.testing.io);
+    defer if (of_day) |list| gpa.free(list);
+    const explored = of_day orelse &seeds;
     const since: Since = .now();
-    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, &seeds, budget);
+    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, explored, budget);
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
     if (found.violation) |v| {
@@ -243,7 +330,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         var out: std.Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         const w = &out.writer;
-        try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, seeds.len });
+        try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, explored.len });
         try found.coverage.writeThin(w, fewer_than);
         for (found.coverage.explorations) |e| try w.print(
             "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
@@ -260,6 +347,30 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         // What the sessions through the host are read against (test/hosted_simulation_test.zig).
         for (found.coverage.missed) |p| try w.print("  not reached by the exploration: {f}\n", .{p});
         std.debug.print("{s}", .{out.written()});
+    }
+
+    // Seeds other than the fixed ones are held to the invariants alone: `unreached` is the list
+    // of the fixed seeds. What they reached of the points the fixed seeds may miss, and what
+    // they missed of those the fixed seeds reach, is printed.
+    if (of_day != null) {
+        std.debug.print("{d} of {d} points reached, in {d} rounds; {d} ms, {d} ms of CPU\n", .{
+            found.coverage.reached.len,
+            S.points.len,
+            ran.rounds,
+            ran.wall,
+            ran.cpu,
+        });
+        var routes: usize = 0;
+        std.debug.print("reached of `unreached`, which the fixed seeds may miss:\n", .{});
+        for (found.coverage.reached) |r| {
+            if (windowRoute(r.point) != null) {
+                routes += 1;
+            } else if (isAccepted(r.point)) std.debug.print("    {f},\n", .{r.point});
+        }
+        std.debug.print("routes of a window an operation takes: {d} reached\n", .{routes});
+        std.debug.print("missed, which the fixed seeds reach:\n", .{});
+        for (found.coverage.missed) |p| if (!isAccepted(p)) std.debug.print("    {f},\n", .{p});
+        return;
     }
 
     var wrong = false;

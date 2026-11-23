@@ -377,7 +377,9 @@ cd uim; zig build test
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys and the layers
 alone, in half a minute: no simulation, no host and no git. `zig build test-sim` runs the
-simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`).
+simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
+`zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
+first and `-Dseeds=…` runs again.
 
 ### Running the app on macOS
 
