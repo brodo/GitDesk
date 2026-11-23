@@ -1157,17 +1157,20 @@ fn optionalEql(a: ?[]const u8, b: []const u8) bool {
 /// default one default, each published as git says; a row for each branch of a remote, as the last
 /// fetch saw them; and the worktrees, while there are more than one.
 fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {
-    var areas: std.EnumSet(t.Area) = .empty;
+    // A row for each area, and none twice.
+    var areas: std.EnumArray(t.Area, usize) = .initFill(0);
     for (sidebar.areas) |row| {
-        areas.insert(row.area);
+        areas.getPtr(row.area).* += 1;
         if (row.area != .changes) continue;
         const count = if (row.badge) |badge| std.fmt.parseInt(usize, badge, 10) catch null else 0;
         if (count != fresh.changes.len)
             try problems.add("the changes' area counts {?s}, and {d} files changed", .{ row.badge, fresh.changes.len });
     }
-    var expected: std.EnumSet(t.Area) = .initMany(&.{ .changes, .history });
-    if (fresh.stash) expected.insert(.stash);
-    if (!areas.eql(expected))
+    var expected: std.EnumArray(t.Area, usize) = .initFill(0);
+    expected.set(.changes, 1);
+    expected.set(.history, 1);
+    if (fresh.stash) expected.set(.stash, 1);
+    if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
 
     var local: usize = 0;
@@ -1207,8 +1210,8 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
 
     const worktrees: []const t.WorktreeInfo = if (fresh.worktrees.len > 1) fresh.worktrees else &.{};
     if (sidebar.worktrees.len != worktrees.len)
-        return problems.add("the sidebar lists {d} worktrees, and git {d}", .{
-            sidebar.worktrees.len, fresh.worktrees.len,
+        return problems.add("the sidebar lists {d} worktrees, and {d} of git's are listed", .{
+            sidebar.worktrees.len, worktrees.len,
         });
     const open = app.workTree() orelse "";
     for (sidebar.worktrees, worktrees) |row, worktree| {
