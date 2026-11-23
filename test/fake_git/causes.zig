@@ -48,14 +48,6 @@ pub fn version(world: *const World) t.GitVersion {
     return .{ .program = git_program, .version = if (old) old_git_version else git_version };
 }
 
-/// Why every command in a repository's folder fails, while it does.
-pub const Away = enum {
-    /// The folder is gone.
-    gone,
-    /// The folder is there, and is no repository.
-    not_repository,
-};
-
 /// How many causes that last there are, which `toggleCause` numbers.
 pub const causes = 8;
 

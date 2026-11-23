@@ -12,10 +12,6 @@ const world_file = @import("world.zig");
 const World = world_file.World;
 const Failed = World.Failed;
 const Error = World.Error;
-const commands_file = @import("commands.zig");
-const operationOf = commands_file.operationOf;
-const causes_file = @import("causes.zig");
-const Away = causes_file.Away;
 
 /// Which content a file has, by a number: two files of one number hold the same content. The fake
 /// holds the text of a `.gitignore` alone (`World.texts`).
@@ -228,6 +224,20 @@ pub const Repo = struct {
     /// outside it; a clone and a push don't.
     fetched: ?i64 = null,
 };
+
+/// Why every command in a repository's folder fails, while it does.
+pub const Away = enum {
+    /// The folder is gone.
+    gone,
+    /// The folder is there, and is no repository.
+    not_repository,
+};
+
+/// Why `repo` has conflicted files, as the status executor says it: the operation git keeps,
+/// else the conflicts a command left that is over.
+pub fn operationOf(repo: *const Repo) ?t.Operation {
+    return repo.operation orelse if (repo.conflicts.items.len != 0) .conflictsLeft else null;
+}
 
 /// What became of the status of a working tree since a command of git in it last changed it.
 pub const AfterCommand = enum {

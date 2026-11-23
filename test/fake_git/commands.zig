@@ -326,12 +326,6 @@ pub fn untouched(world: *World, repo: *const Repo, paths: []const []const u8, co
     };
 }
 
-/// Why `repo` has conflicted files, as the status executor says it: the operation git keeps,
-/// else the conflicts a command left that is over.
-pub fn operationOf(repo: *const Repo) ?t.Operation {
-    return repo.operation orelse if (repo.conflicts.items.len != 0) .conflictsLeft else null;
-}
-
 /// Fails while `repo` has conflicted files: git leaves no index that holds them.
 pub fn merged(world: *World, repo: *const Repo) Failed!void {
     if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0].path});
