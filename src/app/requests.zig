@@ -264,7 +264,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // The first page of a branch, by its full ref, so a tag of its name is not read
         // (docs/adr/index.md#0215).
         .@"Op.ShowBranch" => page: {
-            const shown = shownBy(call.action);
+            const shown = core.BranchOf.shownBy(call.action);
             const known = if (shown.remote) |remote|
                 app.remoteBranchOf(remote, shown.branch) != null
             else
@@ -278,14 +278,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         else => {},
     };
     return .{ .request = request };
-}
-
-/// The branch an action of `Op.ShowBranch` names: a local one, or a remote's.
-pub fn shownBy(action: M.CallAction(.@"Op.ShowBranch")) core.BranchOf {
-    return switch (action) {
-        .@"branch.show" => |shown| .{ .branch = shown.branch },
-        .@"remoteBranch.show" => |shown| .{ .branch = shown.branch, .remote = shown.remote },
-    };
 }
 
 /// The cause of a call that names no repository while none is open.

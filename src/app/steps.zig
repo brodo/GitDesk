@@ -26,7 +26,6 @@ const check = @import("check.zig");
 const texts = @import("texts.zig");
 const lines = @import("lines.zig");
 const dialogs = @import("dialogs.zig");
-const requests = @import("requests.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const App = core.Window;
 const M = core.M;
@@ -147,7 +146,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
-        .@"Op.ShowBranch" => app.showBranch(requests.shownBy(call.action)),
+        .@"Op.ShowBranch" => app.showBranch(core.BranchOf.shownBy(call.action)),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;

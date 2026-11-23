@@ -210,6 +210,14 @@ pub const BranchOf = struct {
     branch: []const u8,
     remote: ?[]const u8 = null,
 
+    /// The branch an action of `Op.ShowBranch` names: a local one, or a remote's.
+    pub fn shownBy(action: M.CallAction(.@"Op.ShowBranch")) BranchOf {
+        return switch (action) {
+            .@"branch.show" => |shown| .{ .branch = shown.branch },
+            .@"remoteBranch.show" => |shown| .{ .branch = shown.branch, .remote = shown.remote },
+        };
+    }
+
     /// Its full ref: `refs/heads/<branch>`, or `refs/remotes/<remote>/<branch>`.
     pub fn ref(b: BranchOf, a: Allocator) []const u8 {
         if (b.remote) |remote| return must(a.print("refs/remotes/{s}/{s}", .{ remote, b.branch }));
