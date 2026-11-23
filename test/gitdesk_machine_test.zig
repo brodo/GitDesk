@@ -528,18 +528,40 @@ test "the C ABI runs the machine: the shell is asked for git's version" {
     try std.testing.expectEqual(@backingInt(g.Effect.@"Git.Version"), first.effect_id.load(.acquire));
 }
 
+/// The empty app core and its world, as the simulator makes a core.
+const EmptyCore = struct {
+    const S = uim.sim.Simulation(g);
+
+    gpa: std.mem.Allocator,
+    app: EmptyApp = .{},
+    inner: World,
+    runtime: *EmptyApp.R,
+    world: S.World,
+
+    pub fn destroy(c: *EmptyCore) void {
+        c.runtime.destroy();
+        c.gpa.destroy(c);
+    }
+
+    const Make = struct {
+        pub fn make(_: *const Make, a: std.mem.Allocator) !*EmptyCore {
+            const c = try a.create(EmptyCore);
+            c.* = .{ .gpa = a, .inner = undefined, .runtime = undefined, .world = undefined };
+            c.inner = .{ .app = &c.app };
+            c.world = .of(&c.inner);
+            c.runtime = EmptyApp.R.create(a, .of(&c.app));
+            return c;
+        }
+    };
+};
+
 test "the simulator makes values of every type of the machine" {
     @setEvalBranchQuota(1_000_000);
-    const S = uim.sim.Simulation(g);
-    var app: EmptyApp = .{};
-    var world: World = .{ .app = &app };
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    const mk: EmptyCore.Make = .{};
     for (0..3) |seed| {
-        const rt = EmptyApp.R.create(std.testing.allocator, .of(&app));
-        defer rt.destroy();
-        var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&world), seed, .{});
-        defer simulator.deinit();
-        // An app core that does nothing may break an invariant; the run must only get that far.
-        if (try simulator.run(80)) |violation| violation.deinit();
+        // An app core that does nothing may break an invariant; the session must only get that far.
+        if (try EmptyCore.S.simulateScheduled(std.testing.allocator, &mk, seed, 80)) |violation| violation.deinit();
     }
 }
 

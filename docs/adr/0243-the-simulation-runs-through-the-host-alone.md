@@ -64,7 +64,10 @@ Each is built for the sessions through the host before anything is removed.
 - **`simulate`, `explore`, `replay` and `shrink` go** when the exploration through the host
   reaches every point the one on one thread reaches for GitDesk and for the library's machines,
   with the same budget of time, and finds every planted fault that one finds
-  (`tools/mutants.sh` on the branch `mutants`).
+  (`tools/mutants.sh` on the branch `mutants`). At 9000 rounds a seed the exploration through
+  the host reached 1819 of the 1820 points of GitDesk's machine the one on one thread reached in
+  6000, in about its time, all but the report late for the write of the diff settings; the
+  planted faults were not run against it. The user accepted both, and the two went.
 - **A session on real threads stays** (`simulateHosted`), for the thread sanitizer, with
   `replayHosted` for its history.
 
@@ -92,8 +95,8 @@ Each is built for the sessions through the host before anything is removed.
 - A round costs a host and a scheduler. GitDesk's 128 sessions of 400 messages through the host
   take two seconds, about as much a message as the exploration's.
 - What it relies on is tried on aarch64, on the machine and the world of `uim/test/hosted_test.zig`,
-  in
-  [uim/test/hosted_exploration_spike_test.zig](../../uim/test/hosted_exploration_spike_test.zig),
+  in `uim/test/hosted_exploration_spike_test.zig`, which went with the shortening it tried and is
+  in the history of the repository (commit 4d825a2),
   and on those of `uim/test/hosted_points_test.zig` in
   [uim/test/hosted_exploration_test.zig](../../uim/test/hosted_exploration_test.zig):
   - a seed and a number of messages name a place: where the session comes to choose its next

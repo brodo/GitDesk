@@ -451,13 +451,11 @@ pub fn tick(world: *World, random: std.Random) Allocator.Error!void {
     try world.given_times.append(world.w(), world.now);
 }
 
-/// Is `now`, the model's time, one the core may hold in `session`: on one thread the last time
-/// the world gave, none before it gave one, and through a host also the time the model held when
-/// the check last saw it or any the world gave since (`world_file.Session`)? Then the model holds
+/// Is `now`, the model's time, one the core may hold: the time the model held when the check last
+/// saw it, or any the world gave since? A time given may never reach the core: the post waits in
+/// the host's mailbox, and a message queued before it may turn the run off. Then the model holds
 /// it, and the times given before it are let go of: they can't reach the core after it.
-pub fn holdTime(world: *World, session: world_file.Session, now: ?i64) bool {
-    const last: ?i64 = if (world.given_times.getLastOrNull()) |time| time else world.held_time;
-    if (session == .one_thread and now != last) return false;
+pub fn holdTime(world: *World, now: ?i64) bool {
     if (now == world.held_time) return true;
     const time = now orelse return false;
     const at = std.mem.findScalar(i64, world.given_times.items, time) orelse return false;

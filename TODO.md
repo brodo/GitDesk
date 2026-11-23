@@ -10,34 +10,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
-- [ ] **The simulation runs through the host alone**
-  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)), in the steps
-  that follow its spike (`uim/test/hosted_exploration_spike_test.zig`). What is named `Spike`
-  or `spike…` in `uim/src/sim.zig` is the spike's, and goes as each step builds its part. A
-  session through the host counts its points, plays the shell for the effects a coin of its
-  seed leaves without an executor, and reports late for a step it answered as the shell
-  (`uim/test/hosted_points_test.zig`), and an exploration of such sessions on the scheduler
-  (`exploreScheduled`, `uim/test/hosted_exploration_test.zig`) explores GitDesk beside the one
-  on one thread in `test/simulation_test.zig`, in 9000 rounds a seed. One session in two of an
-  exploration plays the shell beside for an effect no report was late for yet and those a call
-  was seen to ask for after it (`Known.shells`), and a session waits for an executor's outcome
-  as likely as an effect of the shell's is answered at once. Left:
-  4. Through the host GitDesk's exploration reaches every point the one on one thread reaches
-     but one: a report late for `State.ShowDiffs`, the write of the diff settings, which
-     `unreached_through_host` accepts. A host can reach it (a seed of 6000 rounds that played
-     the shell by a coin alone did); with the seeds 2 to 5 and 9000, 12000 or 15000 rounds none
-     does, as which effects are the shell's is fixed by a round's first turn, and a round that
-     goes on from a prefix aims a late report where the prefix's round aimed. The ADR removes
-     the one on one thread only once the one through the host reaches what it reaches. With
-     6000 rounds of 100 messages, through the host 1814 of 1909 points, a seed 1747 to 1769; on
-     one thread 1820, a seed 1786 to 1799; through the host 9000 rounds reach 1819, a seed 1775
-     to 1789, 12000 reach 1820, 15000 reach 1821. In Debug on 8 cores 6000 rounds on one
-     thread take 427 s and 1240 s of CPU, 9000 through the host 458 s and 1422 s, and 15000
-     through the host about 1.6 times those. Then `simulate`, `explore`, `replay`
-     and `shrink` removed, and the tests that call them moved, with what the spike has of
-     shortening: a violation through the host is not made shorter. The planted faults of
-     `tools/mutants.sh` were not run. `uim/src/sim.zig` keeps `Coverage` and
-     `ScheduledCoverage`, and `Explorer.Round`'s two cases, apart until then.
 
 ## To fix
 

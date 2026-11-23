@@ -18,21 +18,27 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
-and each in 6000 rounds of 100 messages (`test/simulation_test.zig`), and takes the time of the
+and each in 9000 rounds of 100 messages (`test/simulation_test.zig`, `S.exploreScheduled`,
+[ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), and takes the time of the
 slowest; a point is reached where a seed reached it, and a violation of any seed fails the
-test, named by its seed. In each exploration, each round replays a prefix,
-the steps that first reached a point, first made an action available that was never sent
+test, named by its seed and its round. Each round is a session through `uim.Host` on a
+scheduler of the simulator's, with the fake git as the executor of an effect, or run by the
+session as the shell where a coin of its first seed leaves the effect to it. A round goes on
+from the place of an earlier session where it reached something new, with a seed of its own
+from there: where it first reached a point, first had an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
 as the remote's status or a prompt turned off
-([ADR 0078](adr/index.md#0078)), and
-goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git. After its prefix a round leaves out features of its own, as
+([ADR 0078](adr/index.md#0078)); one round in sixteen starts from nothing,
+with a new seed for the fake git. From its place a round leaves out features of its own, as
 swarm testing does: each kind of message but an action, holding effects in flight, and each
 action of the machine, each by a fair coin, and one round in three keeps them all. A round that
 never sends `app.quit`, or never cancels a dialog, goes deeper, and one that sends no outcome of
-an effect piles calls up in flight. An action whose route has a way no round took, of those it
-takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
-asked and removed at once
+an effect piles calls up in flight. It prefers what no round had reached as its round began: an
+action never sent in its view, an error an effect never ended with, a report late for a step
+whose effect none was late for, for which one session in two plays the shell beside for such an
+effect and those a call was seen to ask for right after it. An action whose route has a way no
+round took, of those it takes from its view, counts as never sent: `worktree.remove` is sent
+again until it has both asked and removed at once
 ([ADR 0095](adr/index.md#0095)).
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place
@@ -52,35 +58,17 @@ The world's maker names the points no round can reach, by what the app core does
 of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
 exploration takes them as settled and ends once it reached every other point, and a round that
 reaches one is a violation. The test lists the points no round of this budget reached, as values
-of `Point`, each with why. The simulator sends a
-result, a failure or progress of a step a call has left now and then, which must be refused as
-stale and change nothing. It fails on a violation, with the shortest steps that still violate,
-and on any other point no seed reached; one that only the budget leaves out may be reached. `zig build test -Dthin=N` prints the points
-fewer than N seeds reached, and `-Dsanitize-thread` runs the seeds under the thread
-sanitizer. It runs the exploration on an allocator that checks for leaks
-without recording a stack trace with every allocation, which would cost more than the
-messages.
-
-The same test explores GitDesk through `uim.Host` too (`S.exploreScheduled`,
-[ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), with the same seeds, each
-on a thread of its own, in `scheduled_budget`, 9000 rounds of 100 messages each: each round a
-session through the host on a scheduler of the simulator's, with the fake git as the executor
-of an effect, or run by the session as the shell where a coin of its first seed leaves the
-effect to it. A round goes on from the place of an earlier session where it reached something
-new, with a seed of its own from there, and prefers what no round had reached as its round
-began: an action never sent in its view, an error an effect never ended with, a report late for
-a step whose effect none was late for, for which one session in two plays the shell beside for
-such an effect and those a call was seen to ask for right after it. At an event where a call
-waits for an effect an executor runs, it chooses nothing as likely as an effect does not stay
-in flight, and chooses at the event its outcome leads to. It holds the maker's `never` as the
-exploration on one thread does. A violation names its round and the turns of its session, which
-take the same course to it on a scheduler, and its history, which replays to it. The test fails
-on a violation and on any point no round reached but those the test of the exploration on one
-thread accepts and the one its own list (`unreached_through_host`) names with why: a report
-late for the write of the diff settings, which a host can reach and this budget does not.
-`zig build test -Dthin=N` prints, beside
-what fewer than N of its seeds reached, the points each exploration reached by kind, those one
-reached and the other not, and the wall and CPU time each took.
+of `Point`, each with why: among them a report late for the write of the diff settings, which a
+host can reach and this budget does not. The session sends a result, a failure or progress of a step its call
+has left now and then, as the shell, which must be refused as stale. A violation names its round
+and the turns of its session, which take the same course to it on a scheduler, and its history,
+which replays to it; it is not made shorter. The test fails on a violation and on any other
+point no seed reached; one that only the budget leaves out may be reached. `zig build test
+-Dthin=N` prints the points fewer than N seeds reached, how many each seed reached, the points
+by kind, and the wall and CPU time the exploration took. The exploration runs where the
+scheduler does, so not under the thread sanitizer, and its test skips there. It runs on an
+allocator that checks for leaks without recording a stack trace with every allocation, which
+would cost more than the messages.
 
 Beside them, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
 fake git as the executor of an effect, or run by the session as the shell where a coin of the
@@ -326,9 +314,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   holds Zig's panic line and stack trace, and after them the session it ended in, which the
   simulator writes as the process aborts (uim/docs/architecture.md, section 5.1, "A process
   that ends in a session"); the tests install nothing for it. A seed of the exploration names
-  its round, each message the runtime handled in it and the step that began last, and runs
-  again by `zig build test`, which reaches the assertion in the round of that number, or by
-  the call of `S.explore` it prints with its seed alone. A session on the scheduler names its
+  its round, the places and seeds of its session's turns and its history, whose last entry is
+  the message that failed, and runs again by `zig build test`, which reaches the assertion in
+  the round of that number, or by the call of `S.exploreScheduled` it prints with its seed
+  alone. A session on the scheduler names its
   seed and its history, whose last entry is the message that failed, and runs again by the
   call it prints, `S.courseScheduledWith(gpa, &maker, seed, 400, …)`, every time. A session on
   the host's threads, which fails on the core thread or an executor's, names its history for
@@ -353,12 +342,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused. Once the core got every message the simulator sent (`settled`), the model's time is
-  the one the world gave last, and none before it gave one. Through a host it may also be the one
-  the check last saw or any the world gave since, and those given before it are let go of: there
-  the time a run of `Clock.Minute` posts reaches the core after the world gave it, or never, where
-  a message queued before the post turned the run off and the runtime refuses the post. So in a
-  session through a host only, the check does not catch a core that ignores a minute it got.
+  refused. Once the core got every message the session sent (`settled`), the model's time is
+  the one the world gave last, the one the check last saw or any the world gave since, and none
+  before the world gave one; those given before it are let go of: the time a run of
+  `Clock.Minute` posts reaches the core after the world gave it, or never, where a message queued
+  before the post turned the run off and the runtime refuses the post. So the check does not
+  catch a core that ignores a minute it got.
   A row
   of the history shown says how long before the model's time its commit was written, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a

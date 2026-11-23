@@ -9,9 +9,9 @@ pub fn build(b: *std.Build) void {
     // assertion ends the process (ADR 0242).
     const optimize = b.standardOptimizeOption(.{});
     // The thread sanitizer, on the library, the machine, the app core, the journeys, the core with
-    // its executors and their tests, and nightwatch, which inherits it from the core: the seeds of
-    // the exploration run each on a thread of its own, and a host runs its executors and its
-    // sources on threads.
+    // its executors and their tests, and nightwatch, which inherits it from the core: a host runs
+    // its executors and its sources on threads. The exploration, whose sessions run on the
+    // simulator's scheduler, skips under it.
     const sanitize_thread = b.option(bool, "sanitize-thread", "Build the core and its tests with TSan");
     // How thin the exploration's coverage is: the points fewer than this many seeds reached.
     const thin = b.option(
@@ -128,7 +128,8 @@ pub fn build(b: *std.Build) void {
     });
     fast_step.dependOn(&b.addRunArtifact(journeys_tests).step);
 
-    // The simulation of the app core: the exploration of its seeds, with no host and no executor.
+    // The simulation of the app core: the exploration of its seeds, sessions through a host on the
+    // simulator's scheduler, with the fake git as the executor of an effect.
     const simulation_options = b.addOptions();
     simulation_options.addOption(?usize, "thin", thin);
     const app_tests = b.addTest(.{

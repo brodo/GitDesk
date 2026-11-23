@@ -22,9 +22,9 @@ inside, and is not decided here.
   and the checker verifies the variables they read. Those that need the world are code, the
   world's `check`. Generic ones alone say nothing of the project; all in the machine file turns
   its condition language into an expression language; all in code hides them from the machine.
-- **Every message of a session is a step that replays without the seed.** A step names what it
-  answers by its place among the things held, not by an id, so it keeps its meaning when earlier
-  steps are dropped. That is what lets a violation be shrunk to a short session.
+- **Every message of a session, and every hook of the world, is an entry of its history, which
+  replays without the seed** to the same violation; a violation is not made shorter
+  ([ADR 0243](0243-the-simulation-runs-through-the-host-alone.md)).
 
 ### What a world implements
 
@@ -66,11 +66,11 @@ inside, and is not decided here.
 
 ### A session through the host
 
-- **The simulator runs random sessions through a host, with the world's `execute` as the
-  executor of every effect, on the host's threads.** It chooses its messages on the core
-  thread, in the host's event callback, with the same payloads, edits and changes from outside
-  as a session on one thread, and keeps its generic invariants. A driver of a project's own
-  writes the simulator again and checks less; an `Io` of one thread tests nothing of the threads.
+- **The simulator runs sessions through a host, with the world's `execute` as the executor of
+  an effect, or as what the shell runs for it, on the host's threads or on a scheduler of the
+  simulator's.** It chooses its messages on the core thread, in the host's event callback, and
+  keeps its generic invariants. A driver of a project's own writes the simulator again and
+  checks less; an `Io` of one thread tests nothing of the threads.
 - **A world's `execute` reads the effect's request, the call's subject and the world, and
   nothing else:** not the runtime, not the app core, as a host's executor does. What it needs to
   know of the calls in flight the world copies from `calls(held)`, which the simulator hands it.
@@ -88,10 +88,12 @@ inside, and is not decided here.
   by the scheduler, and the log of a session
   ([ADR 0233](0233-the-log-of-a-session-and-its-replay.md)) replays the app core without the
   world, where a project's invariants look.
-- **A session through the host promises less than one on one thread:** the invariants that hold
-  in any order, the world's `check` (told whether the runtime is settled), no `failed` event, a
-  quit that finishes, no leak and no data race under the thread sanitizer. It promises no same
-  course twice, reaches no point of an exploration and shrinks nothing.
+- **A session through the host promises** the invariants that hold in any order, the world's
+  `check` (told whether the runtime is settled), no `failed` event, a quit that finishes, no
+  leak and no data race under the thread sanitizer, and reaches the points of the machine as an
+  exploration counts them; it is the exploration's round
+  ([ADR 0243](0243-the-simulation-runs-through-the-host-alone.md)). On real threads it promises
+  no same course twice, and it shrinks nothing.
 
 ## Consequences
 

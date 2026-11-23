@@ -145,16 +145,19 @@ in [limits.md](limits.md).
 
 - **A `Form.Invalid` of `prepare` shows every error of the form,** which no journey reaches:
   no form under a confirmation is invalid through quiet fields alone.
-- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 6000
+- **The simulation does not catch an app core that ignores a minute it got:** through a host the
+  time a run of `Clock.Minute` posts reaches the core after the world gave it, or never, so the
+  world's check takes any time it gave since the one it last saw (`holdTime` of
+  `test/fake_git/outside.zig`). The journeys of the time hold the minute.
+- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 9000
   rounds of 100 messages, each round with features of its own left out (swarm testing), and
   together reach every point but those no round can reach and those that `unreached` in
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
   `Form.Invalid` of `Op.Commit`; and the comparison's rebase over changes (the first case of
-  `CompareMerge.Route`). It accepts as well the copies of a
-  window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). The
-  exploration through the host, 9000 rounds a seed, accepts beside them a report late for the
-  write of the diff settings (`unreached_through_host`), which a host can reach. Some
+  `CompareMerge.Route`); and a report late for the write of the diff settings, which a host can
+  reach and these rounds do not (below). It accepts as well the copies of a
+  window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). Some
   are reached by few of the four (`zig build test -Dthin=4` lists them). Which of them a seed
   reaches changes with any change to the app
   core, the machine, the simulator or the fake git; a point every seed misses fails the test,
@@ -225,19 +228,28 @@ in [limits.md](limits.md).
   before any on threads, so a fault that needs no race ends there first, by its seed.
 - **A round of an exploration that ends at an assertion runs again only with its whole
   exploration,** by its seed and budget up to the round of its number: what a round chooses
-  follows from what the rounds before it reached. A round of the exploration through a host
-  that ends at a violation runs again by the turns its violation holds (`courseTurns`); one
-  that ends at an assertion writes its turns' places and seeds, and not what each turn knew of
-  the exploration, which no form a later process reads back holds.
-- **A simulator a test makes itself names no session.** `Simulator.init` with `run` or `replay`
-  enters none: the sessions named are those of `simulate`, `simulateWith`, `explore`, `replay`,
-  `shrink`, `simulateHosted`, `simulateScheduled`, the courses, the rounds of
-  `exploreScheduled`, `replayHosted` and those that count the points beside.
-- **The exploration through a host does not run under the thread sanitizer,** which does not
-  follow the scheduler's fibers: the seeds of an exploration through a host, each on a thread
-  of its own with schedulers of its own, are held sound by what they share, the table of
-  sessions, which they enter by a compare and swap, and by the host's variable of the thread,
-  and not by the sanitizer. `explore` and the sessions on the host's threads run under it.
+  follows from what the rounds before it reached. A round that ends at a violation runs again
+  by the turns its violation holds (`courseTurns`); one that ends at an assertion writes its
+  turns' places and seeds, and not what each turn knew of the exploration, which no form a
+  later process reads back holds.
+- **No violation of a simulation is made shorter:** it is read from the history of its whole
+  session, which replays to it (ADR 0243).
+- **The exploration does not run under the thread sanitizer,** which does not follow the
+  scheduler's fibers, nor where the scheduler has no fibers (`uim.sim.Scheduled.supported`):
+  there the tests of an exploration skip. The seeds of an exploration, each on a thread of its
+  own with schedulers of its own, are held sound by what they share, the table of sessions,
+  which they enter by a compare and swap, and by the host's variable of the thread, and not by
+  the sanitizer. The sessions on the host's threads run under it.
+- **The exploration through the host is not held by planted faults.** The faults
+  `tools/mutants.sh` plants were not run against it (ADR 0243): at 9000 rounds a seed it
+  reached 1819 of the 1820 points of GitDesk's machine the exploration on one thread reached,
+  and what the library's test machines reach.
+- **A prefix that takes another course is not found by the exploration.** A round goes on from
+  the place of an earlier session and does not check that it comes there as that session did,
+  so an app core or a world that draws from elsewhere than its seed, or answers the same
+  messages otherwise the second time, explores what it explores and fails nothing. A session
+  run twice holds it (`Course.eql`): the seeds 1 to 8 of `test/hosted_simulation_test.zig` and
+  the tests of the library that run a seed twice.
 - **A report that is late reaches the runtime through a host only between two effects of the
   shell's.** A host refuses a shell's report for a call whose effect an executor runs, and
   drops one for a call that ended. A session through a host reports late for a step it
@@ -248,12 +260,15 @@ in [limits.md](limits.md).
   yet and the effects a call was seen to ask for right after it; which are the shell's is fixed
   by a round's first turn, so a round that goes on from a prefix aims where the prefix's round
   aimed, and a report late for an effect a round seldom comes to, as the write of the diff
-  settings, is seldom reached.
+  settings, is seldom reached: GitDesk's exploration does not reach that one
+  (`unreached` of `test/simulation_test.zig`).
 - **A session through a host holds a report that is late to its refusal, not to what is
   shown.** The host hands the shell no event of a report refused as stale, so the session reads
   the refusal where the runtime tells its recorder what the message led to, and holds that the
-  runtime takes one outcome of a step and no second. The simulator on one thread holds beside
-  that nothing shown changed.
+  runtime takes one outcome of a step and no second, not that nothing shown changed.
+- **A message a correct shell would not send is held to its refusal, not to what is shown:** a
+  session through a host holds that the runtime refuses it as it must where no other event came
+  between, and not that what every window shows stayed as it was.
 - **A session of the simulator is read while it may change,** as the process ends on a thread
   that entered none: one on real threads under its lock where that comes free within a short
   time, and without it where not; one whose own thread leaves it at that moment may be read
