@@ -12,6 +12,8 @@
 //!   holds.
 //! - A pull told to stop is killed in its fetch, stops between its fetch and its merge, and runs its
 //!   merge or its rebase to the end.
+//! - A deletion of the current branch and of its branch on the remote, told to stop, runs to its
+//!   end: its switch, the deletion on the remote and the local one.
 //!
 //! A command is held where the test stops it by a hook, by the program that serves the fetch, or by
 //! a git that waits before one command: each says it began in the file `began` of the sandbox, and
@@ -607,4 +609,45 @@ test "a pull told to stop in its rebase runs the rebase to its end" {
     try expectEqual(.{ 1, 0 }, .{ status.ahead, status.behind });
     try expectEqual(null, status.operation);
     try expectEqual(0, status.changes.len);
+}
+
+// ---- 4. a deletion of a branch told to stop ----
+
+fn runDelete(tj: *Host.TestJob(.@"Git.BranchDelete"), executor: Host.Executor) error{OpFailed}!void {
+    return tj.run(executor);
+}
+
+test "a deletion of the current branch and its remote branch told to stop in its switch runs to its end" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try diverged(s);
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "topic" });
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "topic" });
+    // The switch to the default branch, which goes first, is held in its hook.
+    try holdingHook(s, "work", "post-checkout");
+
+    var arena: std.heap.ArenaAllocator = .init(s.gpa);
+    defer arena.deinit();
+    const go_path = try s.path(go);
+    defer letGo(s.io, go_path);
+    const executor = try s.executor(.@"Git.BranchDelete");
+    const tj = Host.TestJob(.@"Git.BranchDelete").create(arena.allocator(), s.io, .{
+        .branch = "topic",
+        .deleteRemote = true,
+    }, .{ .repository = repo });
+    var deleting = try s.io.concurrent(runDelete, .{ tj, executor });
+    defer deleting.cancel(s.io) catch {};
+    try awaitFile(s.io, try s.path(began));
+    tj.cancel(executor);
+    var letting = try s.io.concurrent(letGoAfter, .{ s.io, go_path, 200 });
+    defer letting.await(s.io);
+    deleting.await(s.io) catch {
+        std.debug.print("the deletion ended with {t}: {s}\n", .{ tj.job.failure.?.name, tj.job.failure.?.cause });
+        return error.TestUnexpectedResult;
+    };
+
+    try expectEqualStrings("refs/heads/main\n", try s.git("work", &.{ "symbolic-ref", "HEAD" }));
+    try expectEqualStrings("", try s.git("work", &.{ "branch", "--list", "topic" }));
+    try expectEqualStrings("", try s.git("origin.git", &.{ "branch", "--list", "topic" }));
+    try expect(!try s.exists("work/.git/index.lock"));
 }

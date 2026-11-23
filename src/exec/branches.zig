@@ -76,9 +76,11 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
 /// leaves the local branch with its upstream, and the deletion can be tried
 /// again; it fails as `Remote.Failed`. A branch without an upstream has nothing on the remote to delete,
 /// and neither has one whose branch the remote lost since the last fetch.
+///
+/// Told to stop, it runs to its end, the deletion on the remote too: killed after its switch or
+/// after the remote's branch went, it would leave a deletion half done (`executors.stoppingOf`).
 pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
-    work.watch();
     const r = &work.run;
     const branch = request.branch;
     const current = try currentBranch(work);
