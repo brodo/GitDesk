@@ -45,7 +45,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         case GD_EVENT_FAILED:
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = "GitDesk stopped working"
+            alert.messageText = GD_TEXT_core_failed_title
             alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
             alert.runModal()
             end()

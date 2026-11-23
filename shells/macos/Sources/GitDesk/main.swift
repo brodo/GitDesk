@@ -2,6 +2,7 @@
 // reports what the user does; it holds no rule and runs no git.
 
 import AppKit
+import CGitDesk
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var session: Session?
@@ -13,10 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var asked = false
 
     func applicationDidFinishLaunching(_: Notification) {
+        // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
         guard let session = Session() else {
             let alert = NSAlert()
-            alert.messageText = "GitDesk can't start"
-            alert.informativeText = "The core could not be created."
+            alert.messageText = GD_TEXT_core_not_created_title
+            alert.informativeText = GD_TEXT_core_not_created_explanation
             alert.runModal()
             NSApp.terminate(nil)
             return

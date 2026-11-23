@@ -25,6 +25,13 @@ pub const add_local_repository_ellipsis = "Add Local Repository\u{2026}";
 pub const start_failed_title = "GitDesk couldn't start";
 pub const try_again = "Try Again";
 
+// The alerts of a shell that has no core: one that can't be created, and one that has ended with
+// `failed`, whose message is the failure's `cause`. A shell reads them as the header's constants,
+// with no core. Their button is the platform's OK (docs/adr/index.md#0189).
+pub const core_not_created_title = "GitDesk can't start";
+pub const core_not_created_explanation = "The core could not be created.";
+pub const core_failed_title = "GitDesk stopped working";
+
 // A repository that can't be found, as GitHub Desktop words its buttons on macOS.
 pub const check_again = "Check Again";
 pub const remove = "Remove";

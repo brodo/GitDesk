@@ -91,9 +91,10 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Words** ([ADR 0058](adr/index.md#0058)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
-  labels, placeholders and buttons of the views but the labels of the fields of a form, the tabs, the items of the menu of a changed
-  file that are the app's own, the diff settings, and the controls that open a dialog. The menus
-  Repository and Branch of the menu bar are the app's, and so are their names and items
+  labels, placeholders and buttons of the views but the labels of the fields of a form, the
+  tabs, the items of the menu of a changed file that are the app's own, the diff settings, and
+  the controls that open a dialog. The menus Repository and Branch of the menu bar are the
+  app's, and so are their names and items
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
@@ -110,8 +111,9 @@ Why: [ADR 0045](adr/index.md#0045).
   diff's gutter: what it says and what a click on it does
   ([ADR 0141](adr/index.md#0141)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an operation that waits ("Resolve 2 conflicted files to
-  continue the merge"), what each side did to a conflicted file and the choices of a side in its
+  commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an
+  operation that waits ("Resolve 2 conflicted files to continue the merge"), what each side did
+  to a conflicted file and the choices of a side in its
   row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the
   file, as the merged branch did"; one choice, "Delete the file", where both deleted it,
   [ADR 0167](adr/index.md#0167)), the item of
@@ -184,8 +186,9 @@ Why: [ADR 0045](adr/index.md#0045).
   which the build hands the machine, and the header's generator, in the module of options
   `gitdesk_options`
   ([ADR 0183](adr/index.md#0183)); its
-  button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
-  the three sections their `FormDialogModel` lists for it, Integrations, Git and Prompts, titled by
+  button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for
+  this shell, and the settings have the three sections their `FormDialogModel` lists for it,
+  Integrations, Git and Prompts, titled by
   `gd_SettingsSection_text`
   ([ADR 0175](adr/index.md#0175)).
   Integrations has a popup each for the editor and the terminal, of the choices the model lists
@@ -197,10 +200,15 @@ Why: [ADR 0045](adr/index.md#0045).
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
   search), Finder and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, the standard buttons
-  (OK, Cancel, Choose…) and its alerts when the core can't start or stops. The button that closes
+  (OK, Cancel, Choose…). The button that closes
   a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the
   sentence it shows on a view it doesn't draw, beside the name of its id
-  (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). An effect
+  (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). The alerts the shell shows with no
+  core are worded by the core too, as the header's constants, which need none: "GitDesk can't
+  start" when the core can't be created (`GD_TEXT_core_not_created_title`,
+  `GD_TEXT_core_not_created_explanation`), and "GitDesk stopped working" when the session ends
+  with `failed` (`GD_TEXT_core_failed_title`), whose message is the failure's `cause`; their
+  button is AppKit's OK. An effect
   that failed it reports with an error of the machine and what the platform said, and writes no
   sentence of its own.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an

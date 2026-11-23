@@ -46,9 +46,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   against the points 128 sessions of 400 messages reach with one set each (`-Dthin`).
 - [ ] **Two public functions of the library are tested and documented nowhere:** `appWhenOf`
   (`uim/src/compile.zig`) and `Runtime.windowOf` (`uim/src/runtime.zig`).
-- [ ] **The shell words its own alerts for a core that can't be created or has ended,**
-  "GitDesk can't start" (`main.swift`) and "GitDesk stopped working" (`Windows.swift`): whether
-  they are texts of the machine, which a shell reads before it has a core, is to be decided.
 
 ## Worked out, to build as recommended
 
