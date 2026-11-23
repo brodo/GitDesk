@@ -32,11 +32,12 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
-- [ ] **The exploration's slowest seed takes longer than the others:** with prefixes weighed by
-  how rare what they reached is, seed 3 replays about three times the messages of seed 5 in its
-  prefixes (1.2 million to 0.4 million, beside the 0.9 million each chooses), so the wall
-  time of the exploration grew more than its CPU time. A budget of messages per seed, in place of
-  rounds, or a weight that holds the messages replayed per seed level, would even them out.
+- [ ] **A seed of the exploration replays most of its messages:** with the same 900000
+  messages, seed 3 runs 3241 rounds and replays 85% of its messages in its prefixes, where seed
+  5 runs 10405 and replays 51%, and seed 3 reaches 1740 points to the others' 1790 to 1798
+  (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
+  one kept: a weight that holds the share replayed level, or a prefix made shorter where a
+  shorter one reaches the same, would give it rounds of its own.
 - [ ] **The simulator does work it needn't,** in `uim/src/sim.zig`, each to be measured by the
   time of `zig build test-sim -Doptimize=ReleaseSafe`:
   - `shownNow` copies every view model of every window at each call, several times for a message

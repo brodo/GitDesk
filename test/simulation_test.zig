@@ -17,12 +17,15 @@ const Point = S.Point;
 /// of each (docs/adr/index.md#0180). Each round leaves out features of its own, one in three none
 /// (`uim.sim.Swarm`): such a round runs longer, as it leaves out `app.quit` and the actions that
 /// leave a view, and reaches more in fewer rounds.
-/// `zig build test -Dthin=N` prints the points fewer than N seeds reached. 9000 rounds a seed reach
-/// 1790 to 1802 of the 1909 points, 1820 together, 1747 of them by every seed, in 708 s and 1663 s
-/// of CPU in Debug on 8 cores, and in 104 s and 236 s with `-Doptimize=ReleaseSafe`
+/// The budget is in messages, those a round replays up to its last turn too, so each seed takes
+/// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
+/// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
+/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 3241 to 10405
+/// rounds, reach 1740 to 1798 of the 1909 points, 1820 together, in 401 s and 1284 s of CPU in
+/// Debug on 8 cores, and in 75 s and 203 s with `-Doptimize=ReleaseSafe`
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
-const budget: S.Budget = .{ .rounds = 9000, .messages = 100 };
+const budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = 900_000 };
 
 /// The points an exploration reached, and its wall and CPU time in milliseconds.
 const Ran = struct {
@@ -92,9 +95,9 @@ const unreached = [_]Point{
     // A skip of a patch not applied whose next patch stops at a conflict: a round needs a `git am`
     // or a rebase that applies patches stopped at a patch not applied, which only a session's start
     // and a change from outside make, with a next patch to apply, and a skip that the seed stops
-    // at a conflict. Half the seeds reach it. The journey "a patch not applied skipped, whose next
-    // patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig) holds
-    // it.
+    // at a conflict. One seed of four reaches it. The journey "a patch not applied skipped, whose
+    // next patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig)
+    // holds it.
     .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
     // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
     // round needs a summary typed, a filter that hides a change, the commit submitted, and the
@@ -242,8 +245,10 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         const w = &out.writer;
         try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, seeds.len });
         try found.coverage.writeThin(w, fewer_than);
-        for (found.coverage.explorations) |e|
-            try w.print("seed {d}: {d} points in {d} rounds\n", .{ e.seed, e.reached, e.rounds });
+        for (found.coverage.explorations) |e| try w.print(
+            "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
+            .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
+        );
         var all: S.PointSet = .{};
         for (S.points) |p| all.put(p);
         try w.print("points by kind: of the machine / reached\n", .{});

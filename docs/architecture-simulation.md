@@ -18,13 +18,14 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
-and each in 9000 rounds of 100 messages (`test/simulation_test.zig`, `S.exploreScheduled`,
+and each in rounds of 100 messages until its rounds chose 900000, those a round replays up to
+its own too (`test/simulation_test.zig`, `S.exploreScheduled`,
 [ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), and takes the time of the
-slowest; a point is reached where a seed reached it, and a violation of any seed fails the
-test, named by its seed and its round. Each round is a session through `uim.Host` on a
-scheduler of the simulator's, with the fake git as the executor of an effect, or run by the
-session as the shell where a coin of its first seed, or the aim of a turn (below), leaves the
-effect to it. A round goes on
+slowest, which a budget of messages keeps close to the others; a point is reached where a seed
+reached it, and a violation of any seed fails the test, named by its seed and its round. Each
+round is a session through `uim.Host` on a scheduler of the simulator's, with the fake git as
+the executor of an effect, or run by the session as the shell where a coin of its first seed,
+or the aim of a turn (below), leaves the effect to it. A round goes on
 from the place of an earlier session where it reached something new, with a seed of its own
 from there: where it first reached a point, first had an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
@@ -69,7 +70,8 @@ has left now and then, as the shell, which must be refused as stale. A violation
 and the turns of its session, which take the same course to it on a scheduler, and its history,
 which replays to it; it is not made shorter. The test fails on a violation and on any other
 point no seed reached; one that only the budget leaves out may be reached. `zig build test
--Dthin=N` prints the points fewer than N seeds reached, how many each seed reached, the points
+-Dthin=N` prints the points fewer than N seeds reached, how many each seed reached in how many rounds and
+messages, the points
 by kind, and the wall and CPU time the exploration took. `zig build test-sim` runs the
 exploration and the sessions through the host alone, in a slot as the suite is, and with
 `-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. The exploration runs

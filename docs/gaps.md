@@ -158,8 +158,9 @@ in [limits.md](limits.md).
     a command leaves them as they were, which the world can't tell from a core that kept them
     wrongly; the journeys hold them.
   - The details of a commit, and the commits of the history after its first page.
-- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 9000
-  rounds of 100 messages, each round with features of its own left out (swarm testing), and
+- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run
+  rounds of 100 messages until they chose 900000, those their prefixes replay too, each round
+  with features of its own left out (swarm testing), and
   together reach every point but those no round can reach and those that `unreached` in
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
