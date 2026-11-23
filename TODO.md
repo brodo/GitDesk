@@ -41,10 +41,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   power is (`Explorer.weight`), evens the seeds out and reaches no more: tried on twelve seeds,
   the fewest points of one rose by 36, those of all together stayed within one, and seeds 2 to
   5 missed three points they reach without it.
-- [ ] **A repository forgotten while another window opens it stays open there.** Remove of a
-  repository not found brings forward the window that opened it since
-  (`RemoveMissing.Route`); one a window opens while the removal's `State.Forget` runs is
-  forgotten, and its window shows a repository the list doesn't hold.
 
 ## Worked out, to build as recommended
 

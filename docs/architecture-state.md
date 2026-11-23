@@ -33,7 +33,9 @@ The library's rule, applied to GitDesk:
     ([ADR 0239](adr/0239-a-window-takes-the-params-a-call-found.md)). One GitDesk knows already
     opens as it is, as one picked from the list, with nothing handed over or saved again
     (`madeKnown`): open in another window, that window comes forward and the dialog it was made in
-    closes (`notMade`). A linked worktree
+    closes (`notMade`). A window that opens a repository while a removal of it runs waits for the
+    removal, as a call of its repository, and then opens one the list doesn't hold: it saves it
+    first (`State.Open`), and the list holds it again. A linked worktree
     opens in its repository's window. The model of a window reads only the calls of its window
     (`running` as the app core hands it on)
 - Repository facts (status, branches, commits, stash, operation in progress)

@@ -99,6 +99,41 @@ test "Remove of a repository not found that another window opened since brings t
     try expect(topOf(j, first).? != .RemoveMissingRepositoryDialog);
 }
 
+test "a window that opens a repository while its removal runs opens it after, and GitDesk lists it again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    const second = j.window.?;
+    // The first window removes one whose folder is gone, and its removal runs.
+    j.ev = j.eventOf(j.rt.send(first, .@"repository.select", .{ .repository = "/r/gone" }, null));
+    _ = try j.step(.@"Op.SwitchRepository", .@"Git.Status");
+    try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.ev = j.eventOf(j.rt.send(first, .@"dialog.submit", {}, null));
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"State.Forget")).repository);
+    // Its folder is there again, and the second window opens it in a window of its own meanwhile:
+    // a call of the repository, which waits for the removal.
+    j.ev = j.eventOf(j.rt.send(second, .@"repositoryList.toggle", {}, null));
+    j.ev = j.eventOf(j.rt.send(second, .@"repository.openInNewWindow", .{ .repository = "/r/gone" }, null));
+    try expectEqual(3, j.windows().len);
+    const third = j.windows()[2].id;
+    try expect(!j.rt.awaits(try j.idOf(.@"Op.OpenWindow")));
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expect(!listed(j, "/r/gone"));
+    try j.finishWith(.@"Op.RemoveRepository", j.status(.{}));
+    // The window reads it, and saves it as one GitDesk knows before it opens it.
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/gone" }) });
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"State.Open")).repository);
+    try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
+    try expectEqual(0, j.unresolved());
+    try expect(listed(j, "/r/gone"));
+    try expectEqualStrings("/r/gone", j.core.ofId(third).current.get().?);
+    try expectEqualStrings(demo, j.core.ofId(first).current.get().?);
+    try expectEqualStrings("/r/other", j.core.ofId(second).current.get().?);
+}
+
 // ---- what a clone, a create or an add made (ADR 0239) ----
 // It opens in the window it was made in, which keeps its id and takes it for its own, with the
 // status the call read, as a repository picked from the list does: the window of no repository,

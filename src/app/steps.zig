@@ -1140,8 +1140,9 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.S
             if (madeKnown(app, op, open)) return if (!call.stopping) openedAgain(app);
             return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
         }
-        const add = op != .@"Op.OpenWindow" and op != .@"Op.RemoveRepository";
-        opened(app, open, add);
+        // A window that opens one the list doesn't hold, as a removal that ran before its start
+        // forgot it, saved it first: the list holds it again, as the saved state does.
+        opened(app, open, op != .@"Op.RemoveRepository");
     };
     // The branch the history shows, renamed, is shown by its new name (ADR 0215).
     if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownLocal()) |shown| {
