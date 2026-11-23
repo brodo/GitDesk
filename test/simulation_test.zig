@@ -21,8 +21,8 @@ const Point = S.Point;
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
 /// reached, and the rounds and messages of each seed. 900000 messages a seed, in 3241 to 10405
-/// rounds, reach 1740 to 1798 of the 1909 points, 1820 together, in 401 s and 1284 s of CPU in
-/// Debug on 8 cores, and in 75 s and 203 s with `-Doptimize=ReleaseSafe`
+/// rounds, reach 1740 to 1798 of the 1909 points, 1820 together, in 362 s and 1154 s of CPU in
+/// Debug on 8 cores, and in 67 s and 180 s with `-Doptimize=ReleaseSafe`
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = 900_000 };

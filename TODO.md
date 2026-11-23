@@ -38,21 +38,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
   one kept: a weight that holds the share replayed level, or a prefix made shorter where a
   shorter one reaches the same, would give it rounds of its own.
-- [ ] **The simulator does work it needn't,** in `uim/src/sim.zig`, each to be measured by the
-  time of `zig build test-sim -Doptimize=ReleaseSafe`:
-  - `shownNow` copies every view model of every window at each call, several times for a message
-    chosen, where the session's last `Shown` is its own copy: it is returned, and only the
-    actions `pickSend` shuffles are copied.
-  - `holdPending` frees and copies every held request at every event: the held ones are kept by
-    id and step, the new ones added and those no longer awaited dropped.
-  - `Coverage.find` scans the points for each lookup: an index by point.
-  - `Owned` keeps every allocation of every round in a hash map by address, for the rare session
-    whose tasks all wait: the blocks are kept only from where the scheduler reports waiting, or a
-    round has an arena for what it doesn't free piece by piece.
-  - `Explorer.choose` allocates and counts the worth of every point at each round: the worth is
-    kept, and changes where `keep` reaches something new.
-  - `Turned` and `World.of` are nine wrappers each, alike: made with `inline for` over the fields
-    of `World.VTable`.
 - [ ] **The exploration also runs in `ReleaseSafe`, with seeds of the day:** it is five to ten
   times as fast there as in Debug, and the app ships so (ADR 0242). The seeds of `zig build test`
   stay, so that it repeats; a run of its own takes its seeds from the date and says them, and
