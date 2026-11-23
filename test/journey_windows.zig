@@ -471,6 +471,37 @@ test "a rename whose window closes keeps the alias saved, and reads no status" {
     try expectEqualStrings("Demo app", j.core.shared.aliases.get().?[0].alias);
 }
 
+test "a save of the diff settings whose window closes shows diffs as it saved, and reads no status" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
+    _ = try close(j);
+    j.asked.clearRetainingCapacity();
+    // The write runs to its end, and the call hears it: diffs are shown as the saved state says.
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(0, j.windows().len);
+    try expectEqual(.split, j.core.shared.layout);
+}
+
+test "a save of the diff settings under a quit shows diffs as it saved" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.hideWhitespace.toggle", {});
+    j.ev = j.eventOf(j.rt.send(null, .@"app.quit", {}, null));
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
+    try expect(j.core.shared.hide_whitespace);
+}
+
 test "a save of the settings whose window closes saves them to the end" {
     const j = try Journey.start(.{});
     defer j.destroy();

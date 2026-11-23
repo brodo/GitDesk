@@ -884,7 +884,10 @@ pub const World = struct {
 
     /// With nothing in flight, diffs are shown as the saved state keeps it: the core's settings,
     /// the diff settings' popover and a diff shown. A start that couldn't read the saved state
-    /// holds the defaults, which a saved state nothing wrote holds too.
+    /// holds the defaults, which a saved state nothing wrote holds too. It holds while a window
+    /// closes or the app quits too: a save of the diff settings whose write ran hears it, which it
+    /// takes into the core (test/journey_windows.zig, "a save of the diff settings whose window
+    /// closes shows diffs as it saved, and reads no status").
     fn checkDiffSettings(world: *const World, shown: *const Rt.OpenWindow, problems: *uim.sim.Problems) !void {
         const shared = world.app.shared;
         const saved = world.diff;
