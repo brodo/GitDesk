@@ -668,7 +668,10 @@ fn repositoryButton(app: *const App) ?[]const u8 {
 fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     const paths = app.repositoryList();
     const out = must(a.alloc(t.RepositoryItem, paths.len));
-    for (out, paths) |*item, path| item.* = .{ .path = path, .name = app.repositoryName(path) };
+    for (out, paths) |*item, path| {
+        const name = app.repositoryName(path);
+        item.* = .{ .path = path, .name = name, .inNewWindow = texts.inNewWindow(a, name) };
+    }
     return out;
 }
 

@@ -1785,6 +1785,9 @@ pub const StashModel = struct {
 pub const RepositoryItem = struct {
     path: []const u8,
     name: []const u8,
+    /// The row's alternate, with Option held, which opens it in a window of its own: "demo in New
+    /// Window".
+    inNewWindow: []const u8,
 };
 
 /// The view model of the list of repositories, which the toolbar's repository button opens

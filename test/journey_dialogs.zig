@@ -50,6 +50,8 @@ test "a repository is shown under its alias" {
     list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("Demo app", list.repositories.?[0].name);
     try expectEqualStrings(journey.demo, list.repositories.?[0].path);
+    // Its alternate, with Option held, names it as the row does.
+    try expectEqualStrings("Demo app in New Window", list.repositories.?[0].inNewWindow);
     try expectEqual(2, j.app.shared.aliases.get().?.len); // the alias loaded at start is kept
     j.send(.@"repository.copyName", {});
     try expectEqualStrings("Demo app", try copied(j));

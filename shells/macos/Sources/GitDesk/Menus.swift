@@ -144,7 +144,7 @@ enum Menus {
                     core.send(repository: path, gd_send_repository_select)
                 }
                 // With Option held, the row opens the repository in a window of its own.
-                open.addAlternate("\(text(repository.name)) in New Window", id: "repository.newWindow:\(path)",
+                open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
                                   action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
                     core.send(repository: path, gd_send_repository_openInNewWindow)
                 }

@@ -520,6 +520,12 @@ pub fn checkOut(a: Allocator, branch: ?[]const u8) []const u8 {
     return must(a.print("Check Out {s}", .{branch orelse "Branch"}));
 }
 
+/// The alternate of a repository's row of the list, which opens it in a window of its own, by the
+/// repository's name.
+pub fn inNewWindow(a: Allocator, repository: []const u8) []const u8 {
+    return must(a.print("{s} in New Window", .{repository}));
+}
+
 /// The mark of a row of a branch another worktree has checked out, by the worktree's name.
 pub fn inWorktree(a: Allocator, worktree: []const u8) []const u8 {
     return must(a.print("In {s}", .{worktree}));
