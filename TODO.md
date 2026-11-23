@@ -38,10 +38,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
   one kept: a weight that holds the share replayed level, or a prefix made shorter where a
   shorter one reaches the same, would give it rounds of its own.
-- [ ] **The library's host test "a run turned on by a message queued before destroy is turned on
-  and off" fails now and then under load:** in a `uim` suite run beside the root suite, the last
-  message answered was number 3, not the notify's 2 (`uim/test/host_test.zig`, line 1209); 200
-  runs of it alone all passed.
 
 ## Worked out, to build as recommended
 
