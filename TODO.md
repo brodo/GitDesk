@@ -49,7 +49,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The shell words its own alerts for a core that can't be created or has ended,**
   "GitDesk can't start" (`main.swift`) and "GitDesk stopped working" (`Windows.swift`): whether
   they are texts of the machine, which a shell reads before it has a core, is to be decided.
-- [ ] **`shells/macos/Sources/GitDesk/Menus.swift` has a line over 120 characters** (377).
 
 ## Worked out, to build as recommended
 

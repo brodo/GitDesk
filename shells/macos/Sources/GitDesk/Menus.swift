@@ -374,7 +374,8 @@ enum MainMenu {
         let view = NSMenu(title: "View")
         // Showing and hiding the sidebar is the window's, in the platform's words, which the window
         // gives as the sidebar is (`WindowContent`): the key of the Finder and Mail.
-        let sidebar = view.addItem(withTitle: "Hide Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)),
+        let sidebar = view.addItem(withTitle: "Hide Sidebar",
+                                   action: #selector(NSSplitViewController.toggleSidebar(_:)),
                                    keyEquivalent: "s")
         sidebar.keyEquivalentModifierMask = [.control, .command]
         sidebar.identifier = NSUserInterfaceItemIdentifier("menubar.view.sidebar")

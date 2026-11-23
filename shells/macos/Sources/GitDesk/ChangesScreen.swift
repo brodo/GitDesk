@@ -1,9 +1,10 @@
 // `ChangesView`: the filter of the changed files, the files it shows with what the next commit
-// includes under a header that names the branch they are on, the diff of the selected file and the commit form, with what amend mode amends and
-// the button that leaves it, and by the commit button the button of the options of the next
-// commit, which counts those on. Everything shown is of the last event, which the screen keeps and
-// reads as the C structs it holds; a click or a keystroke sends an action and changes nothing
-// here. Which files show is the core's: the screen lists those of the model.
+// includes under a header that names the branch they are on, the diff of the selected file and
+// the commit form, with what amend mode amends and the button that leaves it, and by the commit
+// button the button of the options of the next commit, which counts those on. Everything shown
+// is of the last event, which the screen keeps and reads as the C structs it holds; a click or a
+// keystroke sends an action and changes nothing here. Which files show is the core's: the screen
+// lists those of the model.
 
 import AppKit
 import CGitDesk
