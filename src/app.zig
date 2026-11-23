@@ -231,6 +231,9 @@ pub const Failure = struct {
     err: OpError,
     /// What failed and why, in the app's words: the `text` of the notice.
     text: []const u8,
+    /// It says that the status after a command couldn't be read (`statusNotRead`), which holds
+    /// until a status is taken.
+    unread: bool = false,
 };
 
 /// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
@@ -1433,6 +1436,7 @@ pub const Window = struct {
         assert(app.workTree() != null);
         app.status_unread = true;
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
+        app.notice.value.?.unread = true;
     }
 
     /// A status from outside: the window takes it if it is of its working tree.
@@ -1556,6 +1560,8 @@ pub const Window = struct {
         app.worktree.setMaybe(app.gpa, worktree);
         app.status.clear();
         app.status_unread = false;
+        // A notice that the status before couldn't be read was of the working tree open before.
+        if (app.notice.get()) |failure| if (failure.unread) app.notice.clear();
         app.changed_index.clear();
         app.clearExcluded();
         app.clearFileSelection();

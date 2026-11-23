@@ -189,6 +189,29 @@ test "a status that fails twice after a command is said, with a way to read it a
     try expectEqual(null, j.app.notice.get());
 }
 
+test "a notice that the changes couldn't be read goes with the working tree it was of" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const listed = [_]t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = "/r/wt-2", .head = "b2" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
+    j.send(.@"changes.stashAll", {});
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
+    try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("Couldn't read the changes: index.lock exists", j.app.notice.get().?.text);
+    // Another worktree opens in the window: its changes are read, and nothing says otherwise.
+    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try expectEqualStrings("/r/wt-2", j.app.workTree().?);
+    try expect(!j.state().repo.statusUnread);
+    try expectEqual(null, j.app.notice.get());
+}
+
 test "an error after which the status was read offers no reading again" {
     const j = try Journey.start(.{});
     defer j.destroy();
