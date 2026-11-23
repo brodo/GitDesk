@@ -18,7 +18,8 @@ const Point = S.Point;
 /// (`uim.sim.Swarm`): such a round runs longer, as it leaves out `app.quit` and the actions that
 /// leave a view, and reaches more in fewer rounds.
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached. 9000 rounds a seed reach
-/// 1816 of the 1909 points, in 458 s and 1422 s of CPU in Debug on 8 cores
+/// 1790 to 1802 of the 1909 points, 1820 together, 1747 of them by every seed, in 708 s and 1663 s
+/// of CPU in Debug on 8 cores, and in 104 s and 236 s with `-Doptimize=ReleaseSafe`
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 9000, .messages = 100 };
@@ -84,8 +85,8 @@ const unreached = [_]Point{
     // holds it.
     .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
     // A revert that stops at a conflict: a round needs a commit to revert whose lines meet a
-    // change of the working tree. Half the seeds reach it. The journey "a revert that stops at a
-    // conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
+    // change of the working tree. Three seeds of four reach it. The journey "a revert that stops at
+    // a conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
     // holds it.
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
     // A skip of a patch not applied whose next patch stops at a conflict: a round needs a `git am`
@@ -97,34 +98,10 @@ const unreached = [_]Point{
     .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
     // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
     // round needs a summary typed, a filter that hides a change, the commit submitted, and the
-    // summary emptied while the confirmation is up. One seed in four reaches it. The journey "a
+    // summary emptied while the confirmation is up. A seed reaches it now and then. The journey "a
     // message emptied under the confirmation fails the commit, which closes over the message"
     // (test/journey_changes.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
-    // A cherry-pick that applies, and its call that ends with it: a round needs a commit of the
-    // history picked onto another branch, from its menu, by a drag or from the dialog, that branch
-    // without the commit's changes, no change of the working tree in the way, and the seed not to
-    // stop the pick at a conflict. Three seeds of four submit the dialog; with this budget none has
-    // a pick applied. The journey "a dragged commit is squashed, cherry-picked or reordered by where
-    // it lands" (test/journey_history.zig) holds it.
-    .{ .result = .@"Git.CherryPick" },
-    .{ .ended = .@"Op.CherryPick" },
-    // A report late for the write of the diff settings: a round needs the settings saved while
-    // their write and the step after it are the shell's, and the report while that step is held.
-    // A host can reach it: one seed of an exploration that played the shell by a coin alone reached
-    // it in 6000 rounds; with this budget none does, nor with 12000 or 15000 (docs/gaps.md).
-    .{ .stale = .@"State.ShowDiffs" },
-    // A patch of picked lines that git refuses, and a report late for one: a round needs lines
-    // picked in a diff and staged, unstaged or discarded, and the seed to fail that step, or the
-    // step to be the shell's with the one after it and the report to come while that one is held.
-    // With 12000 rounds a seed the failure is reached and the late report is not. The refusal of a
-    // late report is the runtime's, the same for every effect (uim/test/runtime_test.zig).
-    .{ .failed = .@"Git.Apply" },
-    .{ .stale = .@"Git.Apply" },
-    // A report late for the deletion of a tag: a round needs a tag deleted from a commit's menu
-    // while its deletion and the step after it are the shell's. Neither this budget nor 12000
-    // rounds a seed reach it.
-    .{ .stale = .@"Git.TagDelete" },
 };
 
 const WindowRoute = enum { cancel, any };

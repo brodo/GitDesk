@@ -23,7 +23,8 @@ and each in 9000 rounds of 100 messages (`test/simulation_test.zig`, `S.exploreS
 slowest; a point is reached where a seed reached it, and a violation of any seed fails the
 test, named by its seed and its round. Each round is a session through `uim.Host` on a
 scheduler of the simulator's, with the fake git as the executor of an effect, or run by the
-session as the shell where a coin of its first seed leaves the effect to it. A round goes on
+session as the shell where a coin of its first seed, or the aim of a turn (below), leaves the
+effect to it. A round goes on
 from the place of an earlier session where it reached something new, with a seed of its own
 from there: where it first reached a point, first had an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
@@ -35,9 +36,13 @@ action of the machine, each by a fair coin, and one round in three keeps them al
 never sends `app.quit`, or never cancels a dialog, goes deeper, and one that sends no outcome of
 an effect piles calls up in flight. It prefers what no round had reached as its round began: an
 action never sent in its view, an error an effect never ended with, a report late for a step
-whose effect none was late for, for which one session in two plays the shell beside for such an
-effect and those a call was seen to ask for right after it. An action whose route has a way no
-round took, of those it takes from its view, counts as never sent: `worktree.remove` is sent
+whose effect none was late for, for which a round plays the shell beside for such an effect and
+those a call was seen to ask for right after it: one a call of the round it goes on from asked
+for after its place, where there is one. A round goes on from a prefix the more often the fewer
+rounds reached what the prefix is kept for, as a fuzzer's power schedule weighs an input, and
+the less the longer the prefix is, so the rounds go to rare places by what they cost. An action
+whose route has a way no round took, of those it takes from its view, counts as never sent:
+`worktree.remove` is sent
 again until it has both asked and removed at once
 ([ADR 0095](adr/index.md#0095)).
 The library tries the ways of each route from each place it is reached from, and a way no place
@@ -58,8 +63,8 @@ The world's maker names the points no round can reach, by what the app core does
 of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
 exploration takes them as settled and ends once it reached every other point, and a round that
 reaches one is a violation. The test lists the points no round of this budget reached, as values
-of `Point`, each with why: among them a report late for the write of the diff settings, which a
-host can reach and this budget does not. The session sends a result, a failure or progress of a step its call
+of `Point`, each with why and the journey that holds it. The session sends a result, a failure or
+progress of a step its call
 has left now and then, as the shell, which must be refused as stale. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
 which replays to it; it is not made shorter. The test fails on a violation and on any other

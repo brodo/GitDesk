@@ -164,8 +164,9 @@ in [limits.md](limits.md).
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
   `Form.Invalid` of `Op.Commit`; and the comparison's rebase over changes (the first case of
-  `CompareMerge.Route`); and a report late for the write of the diff settings, which a host can
-  reach and these rounds do not (below). It accepts as well the copies of a
+  `CompareMerge.Route`). A round goes on from a prefix the more often the fewer rounds reached
+  what it is kept for, so a point one round reached is reached again from there. It accepts as
+  well the copies of a
   window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). Some
   are reached by few of the four (`zig build test -Dthin=4` lists them). Which of them a seed
   reaches changes with any change to the app
@@ -279,12 +280,12 @@ in [limits.md](limits.md).
   answered as the shell while its call waits at a later effect of the shell's, or for the turn
   of one: which effects are the shell's is a coin of its seed, so few random sessions report
   late for a given effect, and none for one whose call never waits at another after it. In an
-  exploration one session in two plays the shell beside for an effect no report was late for
-  yet and the effects a call was seen to ask for right after it; which are the shell's is fixed
-  by a round's first turn, so a round that goes on from a prefix aims where the prefix's round
-  aimed, and a report late for an effect a round seldom comes to, as the write of the diff
-  settings, is seldom reached: GitDesk's exploration does not reach that one
-  (`unreached` of `test/simulation_test.zig`).
+  exploration a round's last turn aims at an effect no report was late for yet, and the session
+  plays the shell for it and the effects a call was seen to ask for right after it. The host's
+  routes are made once, so the session plays the shell for them from its start, and a turn can't
+  aim at an effect a call of its prefix asked for before its place: a report late for an effect
+  that every session asks for early, and seldom while its call waits at a later one, is reached
+  only from a round that aimed at it from nothing.
 - **A session through a host holds a report that is late to its refusal, not to what is
   shown.** The host hands the shell no event of a report refused as stale, so the session reads
   the refusal where the runtime tells its recorder what the message led to, and holds that the

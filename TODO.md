@@ -32,11 +32,19 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
-- [ ] **The exploration starts more rounds from the prefixes that reached rare points:** which
-  rare points its budget reaches moves with every change to the fake git, and more rounds don't
-  settle it. Four reports late for an effect, a failed `Git.Apply` and a cherry-pick applied are
-  on the list `unreached` of `test/simulation_test.zig` for that alone; with a weight by how few
-  rounds reached a point they come off it.
+- [ ] **An exploration that weighs a prefix by the square of what its round costs found a
+  violation:** "nothing is in flight, but the core's status differs from the repository in
+  unpushedTags", seed 4, round 4207, of `Explorer.power` with `own * own / ((own + at) * (own +
+  at))`. Its session clones `topic` from one window, then submits a clone of `topic` to the same
+  folder from another, which fails with `Git.Failed`, and the status of that folder read after it
+  differs from the fake's in `unpushedTags`. The weighing of the suite takes another course and
+  does not reach it; the change above and `zig build test-sim -Doptimize=ReleaseSafe` do, and the
+  violation's history replays to it.
+- [ ] **The exploration's slowest seed takes longer than the others:** with prefixes weighed by
+  how rare what they reached is, seed 3 replays about three times the messages of seed 5 in its
+  prefixes (1.2 million to 0.4 million, beside the 0.9 million each chooses), so the wall
+  time of the exploration grew more than its CPU time. A budget of messages per seed, in place of
+  rounds, or a weight that holds the messages replayed per seed level, would even them out.
 - [ ] **The simulator does work it needn't,** in `uim/src/sim.zig`, each to be measured by the
   time of `zig build test-sim -Doptimize=ReleaseSafe`:
   - `shownNow` copies every view model of every window at each call, several times for a message
