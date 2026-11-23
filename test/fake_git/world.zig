@@ -93,9 +93,6 @@ pub const World = struct {
     next_blob: Blob = 1,
     /// The folders a clone, a new repository or a worktree that failed left.
     leftovers: std.ArrayList(LeftFolder) = .empty,
-    /// The working trees whose last status read failed: the core can't tell them from one whose
-    /// folder is gone.
-    unreadable: std.ArrayList([]const u8) = .empty,
     /// The causes that make the effects they touch fail each time, until `disturb` ends them
     /// (docs/adr/index.md#0159); those of one
     /// repository it holds itself.
@@ -1041,8 +1038,17 @@ pub const World = struct {
         const mine = shown_status orelse return;
         // The core holds a status from before the repository last changed only where the status
         // after a command couldn't be read, which it says
-        // (docs/adr/index.md#0137).
-        if (mine.version < theirs.read_at orelse return) {
+        // (docs/adr/index.md#0137). Where no status was read since the last change, the core holds
+        // an older one, and says it is unread where the read after a command in it failed: no
+        // read may come after one the user stopped, nor after a change it has no call of.
+        const read_at = theirs.read_at orelse {
+            if (theirs.after_command == .failed and !app.status_unread) try problems.add(
+                "the status of {s} couldn't be read after a command, and the core doesn't say so",
+                .{mine_path},
+            );
+            return;
+        };
+        if (mine.version < read_at) {
             if (!app.status_unread) try problems.add(
                 "the status of {s} is from before it changed, and the core doesn't say so",
                 .{mine_path},

@@ -431,6 +431,8 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
     for (world.repos.items) |other| if (other.git == repo.git) {
         if (outside and other == repo) continue;
         other.read_at = null;
+        // A command's own call reads the status of its working tree after it (ADR 0137).
+        other.after_command = if (!outside and other == repo) .changed else .read;
         if (outside) other.changed_outside = true;
     };
 }
@@ -448,7 +450,7 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     }
     world.changing(effect, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
-        if (effect == .@"Git.Status") try world.unread(request.repository);
+        if (effect == .@"Git.Status") world.unread(request.repository);
         return job.fail(lasted.name, lasted.cause);
     }
     world.in_flight = true;
@@ -552,7 +554,8 @@ pub fn leaveWork(
     world.changing(effect, subject);
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     switch (effect) {
-        .@"Git.Status" => try world.unread(request.repository),
+        // A read cancelled is one the user stopped, not one that failed.
+        .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.repository),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
@@ -675,9 +678,11 @@ pub fn allOf(
     };
 }
 
-/// The last status read of the working tree at `path` failed.
-pub fn unread(world: *World, path: []const u8) !void {
-    if (!has(world.unreadable.items, path)) try world.unreadable.append(world.w(), try world.keep(path));
+/// A status read of the working tree at `path` failed: after a command that changed it, its
+/// status is unread (`AfterCommand`).
+pub fn unread(world: *World, path: []const u8) void {
+    const repo = world.find(path) orelse return;
+    if (repo.after_command == .changed) repo.after_command = .failed;
 }
 
 /// A folder at `path` holds no repository, but what a command left there.
@@ -811,15 +816,11 @@ pub fn run(
             // A folder the world has no repository at is gone: git can't be started in it, which the
             // executor finds as `Repository.Missing` (test/exec_test.zig, "a repository whose folder
             // is gone, or holds no repository, is Repository.Missing").
-            const repo = world.find(request.repository) orelse {
-                try world.unread(request.repository);
-                return world.failAs(
-                    .@"Repository.Missing",
-                    "git could not be started in {s}: it doesn't exist",
-                    .{request.repository},
-                );
-            };
-            remove(&world.unreadable, request.repository);
+            const repo = world.find(request.repository) orelse return world.failAs(
+                .@"Repository.Missing",
+                "git could not be started in {s}: it doesn't exist",
+                .{request.repository},
+            );
             return world.status(a, repo);
         },
         .@"Git.TopLevel" => {

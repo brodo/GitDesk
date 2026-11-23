@@ -342,16 +342,19 @@ from the calls the simulator hands it. GitDesk's part of it:
   couldn't read it. With nothing in flight, the core keeps nothing of a call, and its status
   equals the repository's, every field of it but its number, unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
-  unread (ADR 0137). Then the main view draws what the repository holds, under a dialog, a menu
-  or a popover as on top: the toolbar the branch checked out and the remote's ahead and behind;
-  the sidebar an area for the changes, counting them, one for the history and one for the stash
-  while there is one, a row for each local branch, marked current, default and published as git
-  says, one for each branch of a remote the last fetch saw, and the worktrees while there are
-  more than one; the changes view the changes git sees that the filter shows, in git's order and
-  of git's kind, with a banner of the operation that waits and its conflicts; the history its
-  title, the branch shown, else the current one, or the commit of a detached HEAD, and of the
-  current branch git's first page and count, each commit's summary, tags and whether a remote has
-  it; the stash view the files of the stash. What the view leaves out: the history of a branch
+  unread (ADR 0137); where no status was read since a command of git in its working tree changed
+  it, and a read of it failed since, the core says so too. A read the user stopped, and a change
+  by a command of another worktree or from outside, ask nothing of it. Then the main view draws
+  what the repository holds, under a dialog, a menu or a popover as on top: the toolbar the
+  branch checked out and the remote's ahead and behind; the sidebar an area for the changes,
+  counting them, one for the history and one for the stash while there is one, a row for each
+  local branch, marked current, default and published as git says, one for each branch of a
+  remote the last fetch saw, and the worktrees while there are more than one; the changes view
+  the changes git sees that the filter shows, in git's order and of git's kind, with a banner of
+  the operation that waits and its conflicts; the history its title, the branch shown, else the
+  current one, or the commit of a detached HEAD, and of the current branch git's first page and
+  count, each commit's summary, tags and whether a remote has it; the stash view the files of the
+  stash. What the view leaves out: the history of a branch
   not checked out and a comparison, which a read that failed after a command leaves as they were
   (ADR 0215); the lines of a diff, and the files of commits, which the fake holds by number and
   not by content; what is included in the next commit, which is the core's and not git's. The
@@ -360,10 +363,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly
   while the repository is a rebase stopped at an `edit` step with a change of a tracked file
   and no conflicted file (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;
-  the saved state names the current repository and the worktree open in it,
-  or, while the core shows none, none, one that is gone, or one whose last status read failed,
-  which the core can't tell from one that is gone (ADR 0138). No notice and no error view
-  reports `Internal` or a result that was refused. Once the core got every message the session
+  the saved state knows the current repository and names the worktree open in it (ADR 0138). No
+  notice and no error view reports `Internal` or a result that was refused. Once the core got every message the session
   sent (`settled`), the model's time is
   the one the world gave last, the one the check last saw or any the world gave since, and none
   before the world gave one; those given before it are let go of: the time a run of

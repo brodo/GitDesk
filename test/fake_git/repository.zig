@@ -213,6 +213,10 @@ pub const Repo = struct {
     /// one is read. A core whose status is older has not seen the change: the read failed, or
     /// the core dropped what it read.
     read_at: ?u64 = 0,
+    /// What became of the status of it since a command of git last changed it, while none was read
+    /// since (`read_at` null); `read` once one is
+    /// (docs/adr/index.md#0137).
+    after_command: AfterCommand = .read,
     /// `disturb` changed it since a run of `Folder.Watch` on it last started `ReadChanges`.
     changed_outside: bool = false,
     /// Another git holds its index: what writes the index fails on `index.lock`.
@@ -223,6 +227,18 @@ pub const Repo = struct {
     /// since 1970-01-01 00:00 UTC; null for never. A fetch and a pull write it, in the app or
     /// outside it; a clone and a push don't.
     fetched: ?i64 = null,
+};
+
+/// What became of the status of a working tree since a command of git in it last changed it.
+pub const AfterCommand = enum {
+    /// A status of it was read since, or nothing changed it since one was; or what changed it was
+    /// a command in another worktree, or something outside.
+    read,
+    /// A command in it changed it, and no status read of it ended since.
+    changed,
+    /// A command in it changed it, and a status read of it failed since, which ended with no
+    /// status: the core says its status is unread.
+    failed,
 };
 
 /// A patch of a mailbox a `git am` has left, and what it does when it comes.
@@ -496,6 +512,7 @@ pub fn cloneOf(world: *World, path: []const u8, url: []const u8) !*Repo {
 pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
     world.version += 1;
     if (repo.read_at == null) repo.read_at = world.version;
+    repo.after_command = .read;
     // A file that is no change has no changed lines: one changed again has its own number.
     var i: usize = 0;
     while (i < repo.edited.items.len) {
