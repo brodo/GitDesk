@@ -450,8 +450,10 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     }
     world.in_flight = true;
     defer world.in_flight = false;
-    // Something outside may change the repository once the command started.
-    if (comptime !keepsStatus(effect)) if (job.request.subject) |s| if (s.repository) |path| {
+    // Something outside may change the repository once the command started. A clone and a new
+    // repository run in no repository: one their folder holds stays as it was (`changing`).
+    const makes = effect == .@"Git.Clone" or effect == .@"Git.Init";
+    if (comptime !keepsStatus(effect) and !makes) if (job.request.subject) |s| if (s.repository) |path| {
         if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
     };
     const ran = world.run(a, effect, request, job.request.subject);
