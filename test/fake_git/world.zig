@@ -28,6 +28,7 @@ const other_author = repo_file.other_author;
 const committed_at_start = repo_file.committed_at_start;
 const tracked_odd = repo_file.tracked_odd;
 const folders = repo_file.folders;
+const unknown_folder = repo_file.unknown_folder;
 const outside_branch = repo_file.outside_branch;
 const detached = repo_file.detached;
 const gone = repo_file.gone;
@@ -350,6 +351,8 @@ pub const World = struct {
         const other = try world.add("/work/other", plain);
         try world.published(other, "origin", "https://example.com/ada/other.git", "main");
         try world.known.appendSlice(a, &.{ first.path, other.path });
+        // A repository on the disk that GitDesk doesn't know, with no remote, which a user adds.
+        _ = try world.add(unknown_folder, plain);
         try world.windows.append(a, first.path);
         // Two linked worktrees, each at the newest commit without a branch.
         for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);

@@ -824,11 +824,14 @@ pub fn run(
         },
         .@"Git.TopLevel" => {
             if (request.path.len == 0) return world.fail("no folder is named", .{});
-            // A folder a clone or a worktree left half filled is no repository git reads.
-            if (world.leftAt(request.path) == .half)
-                return world.fail("fatal: not a git repository: {s}", .{request.path});
-            world.forgetLeftover(request.path);
-            const repo = world.find(request.path) orelse try world.add(request.path, &.{});
+            // A folder the world holds no repository at is none git finds: one that is not there,
+            // or one a clone, a new repository or a worktree left, empty or half filled.
+            const not_repository = "fatal: not a git repository (or any of the parent directories): .git";
+            const repo = world.find(request.path) orelse return world.fail(not_repository, .{});
+            if (repo.away) |away| return switch (away) {
+                .gone => world.fail("git could not be started in {s}: it doesn't exist", .{request.path}),
+                .not_repository => world.fail(not_repository, .{}),
+            };
             return .{ .path = repo.path };
         },
         .@"Git.Diff" => {

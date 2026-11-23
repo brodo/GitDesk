@@ -106,8 +106,14 @@ pub fn lasting(
         .too_old => if (effect != .@"Git.Version")
             return .{ .name = .@"Git.Failed", .cause = "error: unknown option `end-of-options'" },
     };
-    // The repository the effect runs in: the subject's, or the one a status reads.
-    const in: ?*Repo = if (effect == .@"Git.Status") world.find(request.repository) else repo;
+    // The repository the effect runs in: the subject's, or the one a status reads. A clone, a new
+    // repository and the top of a working tree are about a folder, which need hold none: what is
+    // there decides how they go (`run`), as the executors find no working tree of theirs.
+    const in: ?*Repo = switch (effect) {
+        .@"Git.Status" => world.find(request.repository),
+        .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel" => null,
+        else => repo,
+    };
     const in_folder = of_git or comptime std.mem.startsWith(u8, name, "File.");
     if (in_folder) if (in) |r| if (r.away) |away| {
         if (away == .gone) return .{

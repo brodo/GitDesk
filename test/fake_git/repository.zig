@@ -291,8 +291,12 @@ pub const tracked_odd = [_][]const u8{ "logo.png", "run.sh", "vendor/lib" };
 /// `notes.txt`, which is new.
 pub const committed_at_start = [_][]const u8{ "app.js", "README.md", "src/main.zig" };
 
-/// Where a user could make or find a repository: one the world holds, a new one, and none.
-pub const folders = [_][]const u8{ "/r/gitdesk-ux-test", "/work/new", "" };
+/// Where a user could make or find a repository: one GitDesk knows, one it doesn't, a folder that
+/// holds none, and none. The top of a working tree is found only in a folder that holds one.
+pub const folders = [_][]const u8{ "/r/gitdesk-ux-test", unknown_folder, "/work/new", "" };
+
+/// The folder of a repository of the ordinary state that GitDesk doesn't know, without a remote.
+pub const unknown_folder = "/work/plain";
 
 /// A branch someone makes outside the app.
 pub const outside_branch = "side";
@@ -425,14 +429,21 @@ pub fn find(world: *World, path: []const u8) ?*Repo {
 /// A new repository at `path`, where there must be none yet: a clone of `source`, or one with
 /// a first commit.
 pub fn addNew(world: *World, path: []const u8, source: ?[]const u8) !*Repo {
-    if (path.len == 0) return world.fail("no folder is named", .{});
-    if (world.find(path) != null) return world.fail("{s} already holds a repository", .{path});
+    // The executors refuse a folder that holds files before git is asked.
+    if (path.len == 0) return world.refuse("no folder is named", .{});
+    const full = "{s} already exists, and is no empty folder";
+    if (world.find(path)) |found| {
+        // A folder that is gone, with its repository, is made again.
+        if (found.away != .gone) return world.refuse("{s} already holds a repository", .{path});
+        for (world.repos.items, 0..) |repo, i| if (repo == found) {
+            _ = world.repos.orderedRemove(i);
+            break;
+        };
+    }
     // A linked worktree's folder holds its files, and a `.git` file that names the repository.
-    for (world.repos.items) |repo| if (has(repo.worktrees.items, path))
-        return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
+    for (world.repos.items) |repo| if (has(repo.worktrees.items, path)) return world.refuse(full, .{path});
     // A clone refuses a folder a command left files in; `git init` makes a repository of any.
-    if (source != null and world.leftAt(path) == .half)
-        return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
+    if (source != null and world.leftAt(path) == .half) return world.refuse(full, .{path});
     world.forgetLeftover(path);
     const url = source orelse return world.addEmpty(path);
     try world.reachRemote(url);
