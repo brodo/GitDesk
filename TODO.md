@@ -42,8 +42,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   times as fast there as in Debug, and the app ships so (ADR 0242). The seeds of `zig build test`
   stay, so that it repeats; a run of its own takes its seeds from the date and says them, and
   finds what the four fixed seeds never reach.
-- [ ] **The plain sessions through the host draw their features again every N messages,** tried
-  against the points 128 sessions of 400 messages reach with one set each (`-Dthin`).
 - [ ] **Two public functions of the library are tested and documented nowhere:** `appWhenOf`
   (`uim/src/compile.zig`) and `Runtime.windowOf` (`uim/src/runtime.zig`).
 
