@@ -18,7 +18,7 @@ const Point = S.Point;
 /// (`uim.sim.Swarm`): such a round runs longer, as it leaves out `app.quit` and the actions that
 /// leave a view, and reaches more in fewer rounds.
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached. 9000 rounds a seed reach
-/// 1819 of the 1909 points, in 458 s and 1422 s of CPU in Debug on 8 cores
+/// 1816 of the 1909 points, in 458 s and 1422 s of CPU in Debug on 8 cores
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 9000, .messages = 100 };
@@ -106,6 +106,17 @@ const unreached = [_]Point{
     // A host can reach it: one seed of an exploration that played the shell by a coin alone reached
     // it in 6000 rounds; with this budget none does, nor with 12000 or 15000 (docs/gaps.md).
     .{ .stale = .@"State.ShowDiffs" },
+    // A patch of picked lines that git refuses, and a report late for one: a round needs lines
+    // picked in a diff and staged, unstaged or discarded, and the seed to fail that step, or the
+    // step to be the shell's with the one after it and the report to come while that one is held.
+    // With 12000 rounds a seed the failure is reached and the late report is not. The refusal of a
+    // late report is the runtime's, the same for every effect (uim/test/runtime_test.zig).
+    .{ .failed = .@"Git.Apply" },
+    .{ .stale = .@"Git.Apply" },
+    // A report late for the deletion of a tag: a round needs a tag deleted from a commit's menu
+    // while its deletion and the step after it are the shell's. Neither this budget nor 12000
+    // rounds a seed reach it.
+    .{ .stale = .@"Git.TagDelete" },
 };
 
 const WindowRoute = enum { cancel, any };

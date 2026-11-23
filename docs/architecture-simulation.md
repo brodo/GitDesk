@@ -160,8 +160,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0118](adr/index.md#0118)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`
-  draws sequences of effects from a fixed seed, three hundred effects in all, as a session asks
-  for them, from what the repository holds and now and then from what it doesn't, and takes a
+  runs its fixed cases and then draws sequences of effects from three fixed seeds, three hundred
+  effects each ([the fake git against git](architecture-testing.md)), as a session asks for them,
+  from what the repository holds and now and then from what it doesn't, and takes a
   repository of the fake and one of git through each: after every effect both must end alike,
   with a result or an error of the same name, and have the same status but for the shas and
   the times, or fail to read it with the same error. One step in twelve begins or ends a cause
@@ -184,7 +185,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   starts. One session in three starts in the ordinary state: two repositories, both known, each
   with a remote of its own, the first on `main` with `feature-x` a commit ahead of it, both
   published, two changed files, two linked worktrees without a branch and a history of two
-  pages with a tag `v1.0`, the welcome finished, an identity in git's config, and git 2.54.0 at
+  pages with a tag `v1.0`, a third repository GitDesk doesn't know, `/work/plain`, with no
+  remote, which the add dialog offers beside a folder that holds none, the welcome finished,
+  an identity in git's config, and git 2.54.0 at
   `/usr/bin/git`. The others change
   it by the seed: the welcome is pending, git knows no identity, GitDesk knows no repository or
   has none current, or knows one whose folder is gone, which may be the current one,

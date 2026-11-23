@@ -32,6 +32,11 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
+- [ ] **The exploration starts more rounds from the prefixes that reached rare points:** which
+  rare points its budget reaches moves with every change to the fake git, and more rounds don't
+  settle it. Four reports late for an effect and a failed `Git.Apply` are on the list `unreached`
+  of `test/simulation_test.zig` for that alone; with a weight by how few rounds reached a point
+  they come off it.
 
 ## Worked out, to build as recommended
 
