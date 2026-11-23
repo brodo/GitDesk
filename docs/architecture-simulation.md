@@ -354,10 +354,13 @@ from the calls the simulator hands it. GitDesk's part of it:
   the operation that waits and its conflicts; the history its title, the branch shown, else the
   current one, or the commit of a detached HEAD, and of the current branch git's first page and
   count, each commit's summary, tags and whether a remote has it; the stash view the files of the
-  stash. What the view leaves out: the history of a branch
-  not checked out and a comparison, which a read that failed after a command leaves as they were
-  (ADR 0215); the lines of a diff, and the files of commits, which the fake holds by number and
-  not by content; what is included in the next commit, which is the core's and not git's. The
+  stash. The branch checked out, whether there is a remote, the history's title and which commits
+  a branch of a remote reaches are held to the repository itself; the rest is held to its status,
+  which the core's equals by then, and so holds the view models to the status alone. What the
+  view leaves out: the history of a branch not checked out and a comparison, which a read that
+  failed after a command leaves as they were (ADR 0215); the lines of a diff, and the files of
+  commits, which the fake holds by number and not by content; what is included in the next
+  commit, which is the core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), and
   continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly

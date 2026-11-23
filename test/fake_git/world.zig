@@ -153,10 +153,12 @@ pub const World = struct {
     seen_at: u64 = 0,
     seen_arena: std.heap.ArenaAllocator,
 
-    /// A status `check` took of a repository.
+    /// A status `check` took of a repository, with the commits the branches of its remotes reach,
+    /// as the last fetch saw them.
     pub const Seen = struct {
         repo: *const Repo,
         status: t.Status,
+        pushed: repo_file.Reached,
     };
 
     pub const Failed = error{ Failed, Rejected };
@@ -877,7 +879,11 @@ pub const World = struct {
         }
         for (world.seen.items) |seen| if (seen.repo == repo) return seen;
         const a = world.seen_arena.allocator();
-        const seen: Seen = .{ .repo = repo, .status = try world.snapshot(a, repo, world.version) };
+        const seen: Seen = .{
+            .repo = repo,
+            .status = try world.snapshot(a, repo, world.version),
+            .pushed = try world.reach(a, try world.trackingTips(a, repo.git)),
+        };
         try world.seen.append(a, seen);
         return seen;
     }
@@ -1093,7 +1099,8 @@ pub const World = struct {
             );
             return;
         }
-        const fresh = (try world.seenStatus(theirs)).status;
+        const seen = try world.seenStatus(theirs);
+        const fresh = seen.status;
         // Every field of the status but its number: one read is all of it.
         inline for (@typeInfo(t.Status).@"struct".field_names) |field| {
             if (comptime eql(field, "version")) continue;
@@ -1103,7 +1110,7 @@ pub const World = struct {
             );
         }
         // What the views draw of the repository is what it holds (docs/architecture-simulation.md).
-        try checkViews(app, shown, fresh, problems);
+        try checkViews(world, shown, seen, problems);
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
         // (docs/adr/index.md#0173).
@@ -1136,31 +1143,37 @@ fn checkCreatedBranch(
     try problems.add("{s} is held as the branch just created, and no checkout of it runs", .{created});
 }
 
-/// What the main view draws of the repository, whose status as git reads it now is `fresh`, is what
-/// it holds, once nothing is in flight and the core read its status since it last changed. `app`
-/// is the model of the window, which decides what is shown: the area, the branch the history shows,
-/// a comparison, the filter. Of a main view under a dialog, a menu or a popover as of one on top.
-fn checkViews(app: *const Window, shown: *const Rt.OpenWindow, fresh: t.Status, problems: *uim.sim.Problems) !void {
-    const a = problems.arena;
+/// What the main view draws of the repository is what it holds, once nothing is in flight and the
+/// core read its status since it last changed. `seen` is the repository as git reads it now, and
+/// the model of the window decides what is shown: the area, the branch the history shows, a
+/// comparison, the filter. Of a main view under a dialog, a menu or a popover as of one on top.
+/// The core's status was held equal to `seen.status` before: what a view draws is held to the
+/// repository itself where the world can say it apart from the status, as the branch checked out,
+/// the history's title and which commits a remote has; the rest, as the sidebar, the stash and
+/// ahead and behind, is held to the status, which holds the view models to it alone.
+fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen, problems: *uim.sim.Problems) !void {
+    const app = world.app;
+    const fresh = seen.status;
     switch (shown.stack[0].view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model, view| {
-            // The toolbar: the branch, and the remote's button.
-            if (!optionalEql(model.branch, fresh.branch))
+            // The toolbar: the branch HEAD names, and the remote's button.
+            if (!optionalEql(model.branch, seen.repo.branch))
                 try problems.add("the toolbar names the branch {?s}, and {s} is checked out", .{
-                    model.branch, fresh.branch,
+                    model.branch, seen.repo.branch,
                 });
             if (model.remote.ahead != fresh.ahead or model.remote.behind != fresh.behind)
                 try problems.add("the remote's button says {d} ahead, {d} behind, and git {d}, {d}", .{
                     model.remote.ahead, model.remote.behind, fresh.ahead, fresh.behind,
                 });
-            if (model.remote.hasMenu != fresh.remote)
+            const has_remote = seen.repo.git.remotes.items.len != 0;
+            if (model.remote.hasMenu != has_remote)
                 try problems.add("the remote's button has a menu: {}, and a remote: {}", .{
-                    model.remote.hasMenu, fresh.remote,
+                    model.remote.hasMenu, has_remote,
                 });
             try checkSidebar(app, model.sidebar, fresh, problems);
             switch (view) {
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
-                .HistoryView => try checkHistoryView(app, a, model, fresh, problems),
+                .HistoryView => try checkHistoryView(world, model, seen, problems),
                 .StashView => {
                     if (model.hasStash != null and model.hasStash.? != fresh.stash)
                         try problems.add("the stash view says there is a stash: {?}, and git {}", .{
@@ -1190,7 +1203,8 @@ fn optionalEql(a: ?[]const u8, b: []const u8) bool {
 /// The sidebar: an area for the changes, counting them, and for the history, and one for the stash
 /// while there is one; a row for each local branch, the one checked out marked current and the
 /// default one default, each published as git says; a row for each branch of a remote, as the last
-/// fetch saw them; and the worktrees, while there are more than one.
+/// fetch saw them; and the worktrees, while there are more than one. Held to the status `fresh`,
+/// which equals the core's: it holds the sidebar's model to it.
 fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {
     // A row for each area, and none twice.
     var areas: std.EnumArray(t.Area, usize) = .initFill(0);
@@ -1256,7 +1270,9 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
 }
 
 /// The changes view lists the changes git sees that the filter shows, in git's order, each of the
-/// kind git says, and a banner while an operation waits or conflicts are left.
+/// kind git says, and a banner while an operation waits or conflicts are left. Held to the status
+/// `fresh`, which equals the core's, and filtered by the model's `shows`, which `checkFilter` holds
+/// to a rule of its own.
 fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, problems: *uim.sim.Problems) !void {
     const files = model.files orelse &.{};
     var i: usize = 0;
@@ -1283,19 +1299,30 @@ fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, 
 /// The history is titled by the branch it shows, else the current one, or for a detached HEAD by
 /// the commit it is at; listing the current branch's history, its first page is git's, each commit
 /// with its summary, its tags and whether a remote has it, and it counts git's commits.
-fn checkHistoryView(
-    app: *const Window,
-    a: Allocator,
-    model: t.HistoryModel,
-    fresh: t.Status,
-    problems: *uim.sim.Problems,
-) !void {
-    const title = if (app.shownBranch()) |branch|
-        branch.name(a)
-    else if (!eql(fresh.branch, t.detached_head))
-        fresh.branch
+/// The title and which commits a remote has are the repository's, the rest the status's; a remote's
+/// branch is named by its remote and its name, and a commit is marked as not pushed where the
+/// repository has a remote and no branch of one, as the last fetch saw it, reaches the commit
+/// (docs/adr/index.md#0147).
+fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen, problems: *uim.sim.Problems) !void {
+    const a = problems.arena;
+    const app = world.app;
+    const repo = seen.repo;
+    const fresh = seen.status;
+    const title = if (app.shownBranch()) |branch| title: {
+        // The branch shown is one the repository has: a ref, or the branch HEAD names that has no
+        // commit yet, as after the one checked out was deleted outside.
+        const there = if (branch.remote) |remote| for (repo.git.remotes.items) |link| {
+            if (eql(link.name, remote)) break refIn(link.tracking.items, branch.branch) != null;
+        } else false else refIn(repo.git.branches.items, branch.branch) != null or eql(repo.branch, branch.branch);
+        if (!there) try problems.add("the history shows {?s} {s}, which the repository hasn't", .{
+            branch.remote, branch.branch,
+        });
+        break :title if (branch.remote) |remote| try a.print("{s}/{s}", .{ remote, branch.branch }) else branch.branch;
+    } else if (!eql(repo.branch, detached))
+        repo.branch
     else
-        gitdesk_app.texts.checkedOut(a, null, if (fresh.commits.len != 0) fresh.commits[0].sha else null);
+        // HEAD names a commit: the wording is the app's, the commit the repository's.
+        gitdesk_app.texts.checkedOut(a, null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
     if (app.history.comparing or app.showsOther()) return;
     const list = model.commits orelse return problems.add("the history of the current branch lists nothing", .{});
@@ -1305,14 +1332,18 @@ fn checkHistoryView(
         return problems.add("the history lists {d} commits, and git's first page {d}", .{
             list.items.len, fresh.commits.len,
         });
+    const has_remote = repo.git.remotes.items.len != 0;
     for (list.items[0..fresh.commits.len], fresh.commits) |row, commit| {
-        if (!eql(row.sha, commit.sha) or !eql(row.summary, commit.summary) or row.pushed != commit.pushed or
-            !uim.typed.eql(row.tags, commit.tags))
-            try problems.add("the history lists {s} {s}, pushed {}, and git {s} {s}, pushed {}", .{
-                row.sha, row.summary, row.pushed, commit.sha, commit.summary, commit.pushed,
+        if (!eql(row.sha, commit.sha) or !eql(row.summary, commit.summary) or !uim.typed.eql(row.tags, commit.tags))
+            try problems.add("the history lists {s} {s}, and git {s} {s}", .{
+                row.sha, row.summary, commit.sha, commit.summary,
             });
-        if (row.unpushed != (fresh.remote and !commit.pushed))
-            try problems.add("{s} is marked not pushed: {}", .{ row.sha, row.unpushed });
+        const pushed = if (world.commitOf(row.sha)) |c| seen.pushed.has(c) else false;
+        if (row.pushed != pushed) try problems.add("{s} is said pushed: {}, and a remote has it: {}", .{
+            row.sha, row.pushed, pushed,
+        });
+        if (row.unpushed != (has_remote and !pushed))
+            try problems.add("{s} is marked not pushed: {}, a remote has it: {}", .{ row.sha, row.unpushed, pushed });
     }
 }
 
