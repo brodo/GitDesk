@@ -34,9 +34,36 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
 - [ ] **The exploration starts more rounds from the prefixes that reached rare points:** which
   rare points its budget reaches moves with every change to the fake git, and more rounds don't
-  settle it. Four reports late for an effect and a failed `Git.Apply` are on the list `unreached`
-  of `test/simulation_test.zig` for that alone; with a weight by how few rounds reached a point
-  they come off it.
+  settle it. Four reports late for an effect, a failed `Git.Apply` and a cherry-pick applied are
+  on the list `unreached` of `test/simulation_test.zig` for that alone; with a weight by how few
+  rounds reached a point they come off it.
+- [ ] **The simulator does work it needn't,** in `uim/src/sim.zig`, each to be measured by the
+  time of `zig build test-sim -Doptimize=ReleaseSafe`:
+  - `shownNow` copies every view model of every window at each call, several times for a message
+    chosen, where the session's last `Shown` is its own copy: it is returned, and only the
+    actions `pickSend` shuffles are copied.
+  - `holdPending` frees and copies every held request at every event: the held ones are kept by
+    id and step, the new ones added and those no longer awaited dropped.
+  - `Coverage.find` scans the points for each lookup: an index by point.
+  - `Owned` keeps every allocation of every round in a hash map by address, for the rare session
+    whose tasks all wait: the blocks are kept only from where the scheduler reports waiting, or a
+    round has an arena for what it doesn't free piece by piece.
+  - `Explorer.choose` allocates and counts the worth of every point at each round: the worth is
+    kept, and changes where `keep` reaches something new.
+  - `Turned` and `World.of` are nine wrappers each, alike: made with `inline for` over the fields
+    of `World.VTable`.
+- [ ] **The exploration also runs in `ReleaseSafe`, with seeds of the day:** it is five to ten
+  times as fast there as in Debug, and the app ships so (ADR 0242). The seeds of `zig build test`
+  stay, so that it repeats; a run of its own takes its seeds from the date and says them, and
+  finds what the four fixed seeds never reach.
+- [ ] **The plain sessions through the host draw their features again every N messages,** tried
+  against the points 128 sessions of 400 messages reach with one set each (`-Dthin`).
+- [ ] **Two public functions of the library are tested and documented nowhere:** `appWhenOf`
+  (`uim/src/compile.zig`) and `Runtime.windowOf` (`uim/src/runtime.zig`).
+- [ ] **The shell words its own alerts for a core that can't be created or has ended,**
+  "GitDesk can't start" (`main.swift`) and "GitDesk stopped working" (`Windows.swift`): whether
+  they are texts of the machine, which a shell reads before it has a core, is to be decided.
+- [ ] **`shells/macos/Sources/GitDesk/Menus.swift` has a line over 120 characters** (377).
 
 ## Worked out, to build as recommended
 
