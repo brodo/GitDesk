@@ -39,13 +39,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   - `src/app.zig`, `failed`: `if (!from_dialog) app.created_branch.clear()` without the `!`.
   - `src/app.zig`, `takeStatus`: `failure.op == .@"Op.RefreshStatus"` as `!=`, before
     `app.notice.clear()`.
-  - `src/app.zig`, `projectIn`: `ahead.pushed = true` as `false`.
-  - `src/app/commit_list.zig`, `named`: `.pushed = false` as `true`.
-  - `src/app/forms.zig`, `check`: `errors.source != null or errors.path != null` with `and`.
-  - `src/app/steps.zig`, `refusal`: `op == .@"Op.StashAndReorder"` as `!=`, in `stashes`.
-  - `src/app/steps.zig`, `stepFailed`: `effect == .@"Git.Log"` as `!=`, beside
-    `readsBranchAgain(op)`.
-  - `src/app/steps.zig`, `shownRemote`: `!s.remote or !eql(s.branch, branch)` with `and`.
   - `src/app/steps.zig`, `takeStatus`: `eql(shown, r.branch) and forms.contains(…)` with `or`,
     before `app.history.branch.set`.
   - `src/app/view_models.zig`, `historyTitle`: `s.commits.len != 0` as `==`.

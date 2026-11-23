@@ -418,3 +418,20 @@ test "a form is valid when no field has an error" {
     const on_it = validate(a, .RebaseDialog, no_facts, .{ .branch = "main" });
     try std.testing.expectEqualStrings("Already on main", on_it.errors.branch.?);
 }
+
+test "a clone needs its source and its folder, each saying so, before the folder it makes is checked" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "https://example.com/ada/demo";
+    const no_path = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = source, .path = "" });
+    try std.testing.expect(!no_path.valid());
+    try std.testing.expectEqualStrings("Required", no_path.errors.path.?);
+    const no_source = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = "", .path = "/r" });
+    try std.testing.expect(!no_source.valid());
+    try std.testing.expectEqualStrings("Required", no_source.errors.source.?);
+    try std.testing.expectEqual(null, no_source.errors.path);
+    // The folder a clone makes is named by the last part of its source.
+    const here = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = source, .path = "/r" });
+    try std.testing.expectEqualStrings("/r/demo already holds a repository", here.errors.path.?);
+}

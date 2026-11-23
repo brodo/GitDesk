@@ -1302,6 +1302,41 @@ test "a reorder refused once the changes are stashed restores them, and fails wi
     try expect(j.state().repo.hasChanges);
 }
 
+test "a reorder over changes restores them once it rewrote, whatever the history read beside it says" {
+    // docs/adr/index.md#0210
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const merged: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    _ = try j.step(.@"Op.StashAndReorder", .@"Git.Reorder");
+    // While the reorder runs, a read beside it finds the history it wrote: c3 is gone, and a
+    // reorder of d4 after it would write the merge again. The pop that restores the changes is no
+    // rewrite, and runs.
+    const rewritten: []const t.CommitInfo = &.{
+        .{ .sha = "c5", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "d5", .summary = "Work", .pushed = false, .tags = &.{} },
+        merged[2],
+        merged[3],
+    };
+    const after = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = rewritten, .changes = no_changes });
+    j.notify(.{ .status = after });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
+    _ = try j.step(.@"Op.StashAndReorder", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = rewritten }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(j.state().repo.hasChanges);
+}
+
 test "a cherry-pick over changes is not asked about them" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -1901,6 +1936,25 @@ test "a remote's branch shown is read again after a fetch, and pruned, History i
     try expectEqualStrings("main", model.title);
     try expect(!j.state().history.showsBranch);
     for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+}
+
+test "a branch shown that can't be read again after a fetch leaves the fetch done, and its history as it was" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    try showTopic(j);
+    const before = (try j.modelOf(.HistoryView)).commits.?.items.len;
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
+    _ = try j.step(.@"Op.Fetch", .@"Git.Log");
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(null, j.app.notice.get());
+    const model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("origin/topic", model.title);
+    try expectEqual(before, model.commits.?.items.len);
 }
 
 test "a commit of a remote's branch offers what leaves the current branch, and picks onto any local branch" {
