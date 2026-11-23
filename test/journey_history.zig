@@ -1799,6 +1799,24 @@ test "a branch shown is checked out by the menu bar, follows a switch away, a re
     try expect(!try j.can(.@"branch.checkoutSelected"));
 }
 
+test "another branch renamed leaves the branch shown as it is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try showFeature(j);
+    j.send(.@"branch.contextMenu", .{ .branch = "main" });
+    j.send(.@"branch.rename.open", {});
+    j.edit(.{ .RenameBranchDialog = .{ .name = "trunk" } });
+    j.send(.@"dialog.submit", {});
+    const renamed = j.status(.{ .branch = "trunk", .branches = &.{ "trunk", "feature-x" }, .changes = no_changes });
+    try j.finishWith(.@"Op.RenameBranch", renamed);
+    const model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("feature-x", model.title);
+    try expect((try branchRow(model, "feature-x")).selected);
+    try expect(!(try branchRow(model, "trunk")).selected);
+    try expect(j.state().history.showsOther);
+}
+
 test "History, and Compare to Branch, go back from a branch shown to the history checked out" {
     const j = try Journey.start(.{});
     defer j.destroy();

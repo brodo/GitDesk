@@ -37,8 +37,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   fails on it, or an invariant, or an assertion (ADR 0242):
   - `src/app.zig`, the field `hide_whitespace: bool = false` of the shared settings: `true`.
   - `src/app.zig`, `failed`: `if (!from_dialog) app.created_branch.clear()` without the `!`.
-  - `src/app/steps.zig`, `takeStatus`: `eql(shown, r.branch) and forms.contains(…)` with `or`,
-    before `app.history.branch.set`.
   - `src/app/view_models.zig`, `historyTitle`: `s.commits.len != 0` as `==`.
 
 ## Worked out, to build as recommended
