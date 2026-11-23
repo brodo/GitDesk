@@ -937,14 +937,15 @@ pub const machine: uim.Machine = .{
         },
         // A repository picked from the list that can't be opened, as its folder is gone or holds no
         // repository, asks whether to remove it from GitDesk (params: repository). Remove forgets
-        // it, Cancel keeps it (docs/adr/index.md#0223).
+        // it, Cancel keeps it (docs/adr/index.md#0223). One that another window opened since is
+        // not forgotten: Remove brings its window forward (`RemoveMissing.Route`).
         .{
             .name = .RemoveMissingRepositoryDialog,
             .kind = .dialog,
             .params = t.Repository,
             .view_model = t.ConfirmModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveRepository") },
+                .{ .name = .@"dialog.submit", .do = .to(.@"RemoveMissing.Route") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -1334,6 +1335,12 @@ pub const machine: uim.Machine = .{
             .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
+        // Remove of a repository that couldn't be opened: one another window opened since, its
+        // folder there again, is no longer one to forget, and its window comes to the front, as
+        // when it is picked from the list. The dialog closes.
+        .{ .name = .@"RemoveMissing.Route", .cases = &.{
+            .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
+        }, .otherwise = .to(.@"Op.RemoveRepository") },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).

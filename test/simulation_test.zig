@@ -21,8 +21,8 @@ const Point = S.Point;
 /// The budget is in messages, those a round replays up to its last turn too, so each seed takes
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
-/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 3241 to 10405
-/// rounds, reach 1740 to 1798 of the 1909 points, 1820 together, in 362 s and 1154 s of CPU in
+/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 3061 to 10489
+/// rounds, reach 1643 to 1801 of the 1911 points, 1821 together, in 362 s and 1154 s of CPU in
 /// Debug on 8 cores, and in 67 s and 180 s with `-Doptimize=ReleaseSafe`
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
@@ -189,6 +189,12 @@ const unreached = [_]Point{
     // message emptied under the confirmation fails the commit, which closes over the message"
     // (test/journey_changes.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    // Remove of a repository not found that another window opened since: a round needs a
+    // repository picked whose folder is gone, the folder made again from outside, another window
+    // that opens it in a window of its own, and Remove in the dialog of the first. The journey
+    // "Remove of a repository not found that another window opened since brings that window
+    // forward" (test/journey_windows.zig) holds it.
+    .{ .case = .{ .route = .@"RemoveMissing.Route", .case = 0 } },
 };
 
 const WindowRoute = enum { cancel, any };

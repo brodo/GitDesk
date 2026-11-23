@@ -89,7 +89,8 @@ The cycle is the library's. What GitDesk adds:
   with `Repository.Missing`, whose quiet error route goes to `RemoveMissingRepositoryDialog`, so
   the event carries no error beside it: a `ConfirmModel` that names the folder, whose Remove
   runs `Op.RemoveRepository` for it, with no folder to move to the trash, and whose Cancel keeps
-  it
+  it. One that another window opened since, its folder there again, is not forgotten: Remove
+  brings that window forward and closes the dialog (`RemoveMissing.Route`)
   ([ADR 0223](adr/index.md#0223)).
 - **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
   for the working tree open, and the executors watch it and its git folders

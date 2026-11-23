@@ -33,11 +33,18 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
 - [ ] **A seed of the exploration replays most of its messages:** with the same 900000
-  messages, seed 3 runs 3241 rounds and replays 85% of its messages in its prefixes, where seed
-  5 runs 10405 and replays 51%, and seed 3 reaches 1740 points to the others' 1790 to 1798
+  messages, seed 3 runs 3061 rounds and replays 85% of its messages in its prefixes, where seed
+  5 runs 10489 and replays 52%, and seed 3 reaches 1643 points to the others' 1787 to 1801
   (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
-  one kept: a weight that holds the share replayed level, or a prefix made shorter where a
-  shorter one reaches the same, would give it rounds of its own.
+  one kept: a prefix made shorter where a shorter one reaches the same would give it rounds of
+  its own. The worth of the actions a prefix offers shared by what its round replays, as its
+  power is (`Explorer.weight`), evens the seeds out and reaches no more: tried on twelve seeds,
+  the fewest points of one rose by 36, those of all together stayed within one, and seeds 2 to
+  5 missed three points they reach without it.
+- [ ] **A repository forgotten while another window opens it stays open there.** Remove of a
+  repository not found brings forward the window that opened it since
+  (`RemoveMissing.Route`); one a window opens while the removal's `State.Forget` runs is
+  forgotten, and its window shows a repository the list doesn't hold.
 
 ## Worked out, to build as recommended
 

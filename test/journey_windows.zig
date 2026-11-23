@@ -19,6 +19,12 @@ fn repositoryOf(j: *const Journey, id: u64) ?[]const u8 {
     return null;
 }
 
+/// The top view of the window `id` of the last event, which the journey need not follow.
+fn topOf(j: *const Journey, id: u64) ?M.View {
+    for (j.windows()) |w| if (w.id == id) return w.stack[w.stack.len - 1].view;
+    return null;
+}
+
 test "a repository picked from the list opens in the window, which keeps its id and takes it for its own" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -61,6 +67,36 @@ test "a repository open in another window comes to the front, and is not opened 
     j.ev = j.eventOf(j.rt.send(first, .@"repository.openInNewWindow", .{ .repository = "/r/other" }, null));
     try expectEqual(2, j.windows().len);
     try expectEqual(second, j.window.?);
+}
+
+test "Remove of a repository not found that another window opened since brings that window forward" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    const second = j.window.?;
+    // The first window picks one whose folder is gone, and asks whether to remove it.
+    j.ev = j.eventOf(j.rt.send(first, .@"repository.select", .{ .repository = "/r/gone" }, null));
+    _ = try j.step(.@"Op.SwitchRepository", .@"Git.Status");
+    try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try expectEqual(.RemoveMissingRepositoryDialog, topOf(j, first).?);
+    // Its folder is there again, and the second window opens it in a window of its own.
+    j.ev = j.eventOf(j.rt.send(second, .@"repositoryList.toggle", {}, null));
+    j.ev = j.eventOf(j.rt.send(second, .@"repository.openInNewWindow", .{ .repository = "/r/gone" }, null));
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/gone" }));
+    try expectEqual(3, j.windows().len);
+    const third = j.window.?;
+    const known = j.core.none.repositoryList().len;
+    // Remove forgets nothing: the window that shows it comes to the front, and the dialog closes.
+    j.ev = j.eventOf(j.rt.send(first, .@"dialog.submit", {}, null));
+    try expectEqual(0, j.unresolved());
+    try expectEqual(3, j.windows().len);
+    try expectEqual(third, j.window.?);
+    try expectEqual(known, j.core.none.repositoryList().len);
+    try expectEqualStrings("/r/gone", j.core.ofId(third).current.get().?);
+    try expect(topOf(j, first).? != .RemoveMissingRepositoryDialog);
 }
 
 // ---- what a clone, a create or an add made (ADR 0239) ----

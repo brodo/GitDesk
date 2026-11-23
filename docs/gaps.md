@@ -164,8 +164,9 @@ in [limits.md](limits.md).
   together reach every point but those no round can reach and those that `unreached` in
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
-  `Form.Invalid` of `Op.Commit`; and the comparison's rebase over changes (the first case of
-  `CompareMerge.Route`). A round goes on from a prefix the more often the fewer rounds reached
+  `Form.Invalid` of `Op.Commit`; the comparison's rebase over changes (the first case of
+  `CompareMerge.Route`); and Remove of a repository not found that another window opened since
+  (the first case of `RemoveMissing.Route`). A round goes on from a prefix the more often the fewer rounds reached
   what it is kept for, so a point one round reached is reached again from there. It accepts as
   well the copies of a
   window's error routes an operation misses (`windowRoute`, TODO.md "Library friction"). Some
