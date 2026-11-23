@@ -79,8 +79,13 @@ final class WindowContent: NSSplitViewController {
         splitViewItems = [detailItem]
         // The list gets its frame after the split view was laid out with the panes.
         listHost.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: listHost,
-                                               queue: nil) { [unowned self] _ in place() }
+        // By selector: the observer goes with the content.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(listFramed), name: NSView.frameDidChangeNotification, object: listHost)
+    }
+
+    @objc private func listFramed() {
+        place()
     }
 
     @available(*, unavailable)
