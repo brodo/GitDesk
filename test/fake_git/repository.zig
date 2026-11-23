@@ -518,7 +518,8 @@ pub fn cloneOf(world: *World, path: []const u8, url: []const u8) !*Repo {
     return repo;
 }
 
-/// A fresh status snapshot of `repo`, in `a`.
+/// A status read of `repo`, in `a`: a fresh snapshot, numbered after every one read before, after
+/// which the reader has seen what changed it.
 pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
     world.version += 1;
     if (repo.read_at == null) repo.read_at = world.version;
@@ -528,6 +529,12 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
     while (i < repo.edited.items.len) {
         if (changed(repo, repo.edited.items[i].path)) i += 1 else _ = repo.edited.orderedRemove(i);
     }
+    return world.snapshot(a, repo, world.version);
+}
+
+/// The status of `repo` as git reads it now, numbered `version`, in `a`, with nothing read: the
+/// world stays as it is, as a check of it needs.
+pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Status {
     const tip = tipOf(repo);
     const tips: []const []const u8 = if (tip) |s| try a.dupe([]const u8, &.{s}) else &.{};
     const page = try world.walk(a, tips, 0, t.page_size);
@@ -546,7 +553,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         behind = countNotIn(theirs, mine);
     };
     return .{
-        .version = world.version,
+        .version = version,
         .repository = repo.path,
         .branch = repo.branch,
         .defaultBranch = try world.defaultOf(a, repo),

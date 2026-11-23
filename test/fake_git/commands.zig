@@ -433,6 +433,7 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
 
 pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
     const request = @field(job.request.effect.?, @tagName(effect));
+    world.changes += 1;
     // Told to stop, a read or a command that talks to a remote is killed, as the executors kill it;
     // a command that writes runs to its end
     // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md). A transfer may
@@ -545,6 +546,7 @@ pub fn leaveWork(
 ) !void {
     const request = @field(job.request.effect.?, @tagName(effect));
     const subject = job.request.subject;
+    world.changes += 1;
     world.changing(effect, subject);
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     switch (effect) {

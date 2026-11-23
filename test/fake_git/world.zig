@@ -144,6 +144,20 @@ pub const World = struct {
     /// none where no runtime runs, as in a test that holds the fake to git.
     opening_trees: std.ArrayList([]const u8) = .empty,
     opening_arena: std.heap.ArenaAllocator,
+    /// How many hooks that may change a repository the simulator handed the world: `execute`,
+    /// `leaveWork` and `disturb`.
+    changes: u64 = 0,
+    /// The statuses `check` took of the repositories since `changes` was last `seen_at`, in
+    /// `seen_arena`: the check runs after every event, and most events change no repository.
+    seen: std.ArrayList(Seen) = .empty,
+    seen_at: u64 = 0,
+    seen_arena: std.heap.ArenaAllocator,
+
+    /// A status `check` took of a repository.
+    pub const Seen = struct {
+        repo: *const Repo,
+        status: t.Status,
+    };
 
     pub const Failed = error{ Failed, Rejected };
     pub const Error = Failed || Allocator.Error;
@@ -162,6 +176,7 @@ pub const World = struct {
     pub const addEmpty = repo_file.addEmpty;
     pub const cloneOf = repo_file.cloneOf;
     pub const status = repo_file.status;
+    pub const snapshot = repo_file.snapshot;
     pub const defaultOf = repo_file.defaultOf;
     pub const unpushedTags = repo_file.unpushedTags;
     pub const worktreesOf = repo_file.worktreesOf;
@@ -268,6 +283,7 @@ pub const World = struct {
         var world: World = .{
             .arena = .init(gpa),
             .opening_arena = .init(gpa),
+            .seen_arena = .init(gpa),
             .core = app,
             .app = app.none,
             .now = author.time * std.time.ms_per_s,
@@ -282,13 +298,16 @@ pub const World = struct {
     pub fn begin(world: *World, seed: u64) !void {
         var arena = world.arena;
         var opening_arena = world.opening_arena;
+        var seen_arena = world.seen_arena;
         const core = world.core;
         _ = arena.reset(.free_all);
         _ = opening_arena.reset(.free_all);
+        _ = seen_arena.reset(.free_all);
         // The commits of the state it starts in were made when Ada wrote hers.
         world.* = .{
             .arena = arena,
             .opening_arena = opening_arena,
+            .seen_arena = seen_arena,
             .core = core,
             .app = core.none,
             .seed = seed,
@@ -550,6 +569,7 @@ pub const World = struct {
     }
 
     pub fn deinit(world: *World) void {
+        world.seen_arena.deinit();
         world.opening_arena.deinit();
         world.arena.deinit();
         world.* = undefined;
@@ -847,6 +867,21 @@ pub const World = struct {
         return null;
     }
 
+    /// The status of `repo` as git reads it now, for a check: the world stays as it is, and a status
+    /// taken since no hook changed a repository is taken once.
+    fn seenStatus(world: *World, repo: *Repo) !Seen {
+        if (world.seen_at != world.changes) {
+            world.seen = .empty;
+            _ = world.seen_arena.reset(.retain_capacity);
+            world.seen_at = world.changes;
+        }
+        for (world.seen.items) |seen| if (seen.repo == repo) return seen;
+        const a = world.seen_arena.allocator();
+        const seen: Seen = .{ .repo = repo, .status = try world.snapshot(a, repo, world.version) };
+        try world.seen.append(a, seen);
+        return seen;
+    }
+
     /// GitDesk's invariants: those about the live state, and those that need the world.
     /// The saved state names the working tree the window checked shows, with nothing in flight:
     /// its repository, which it knows, and the worktree open in it
@@ -1058,7 +1093,7 @@ pub const World = struct {
             );
             return;
         }
-        const fresh = try world.status(problems.arena, theirs);
+        const fresh = (try world.seenStatus(theirs)).status;
         // Every field of the status but its number: one read is all of it.
         inline for (@typeInfo(t.Status).@"struct".field_names) |field| {
             if (comptime eql(field, "version")) continue;

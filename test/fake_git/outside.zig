@@ -163,6 +163,7 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
 /// Changes the world the way a terminal `git` or the settings of another
 /// window would, and returns what the file watcher reports.
 pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
+    world.changes += 1;
     const repo = world.shownRepo() orelse return world.gitUpdated();
     try world.changeOutside(a, repo, random);
     repo.changed_outside = true;
