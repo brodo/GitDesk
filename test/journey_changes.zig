@@ -351,7 +351,7 @@ test "a refresh made while an expansion loads asks for the diff as it is expande
     // The expansion's own diff arrives after it, older: it is dropped, and the diff stays expanded.
     try showDiff(j, two_hunks);
     try expectEqual(9, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
-    try expect(j.app.selection.expanded);
+    try expectEqual(.expanded, std.meta.activeTag(j.app.selection.asked.get().?));
 }
 
 /// The remote has a commit the branch lacks, and the user pulls it.

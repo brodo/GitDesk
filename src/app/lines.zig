@@ -259,7 +259,7 @@ fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: K
             }
         }
         if (!changes) continue;
-        endsWithoutNewline(a, &lines, kept);
+        if (kept == .old) endsWithoutNewline(a, &lines);
 
         var old_lines: u32 = 0;
         var new_lines: u32 = 0;
@@ -304,35 +304,25 @@ fn asContext(line: t.DiffLine) t.DiffLine {
     return context;
 }
 
-/// The last line of the file on the kept side, without a line break, made context while lines of
-/// the other side follow it: on that side it is no longer the last line, and needs its break. It
-/// becomes a removed and an added line, the one of the kept side without the break.
-fn endsWithoutNewline(a: Allocator, lines: *std.ArrayList(t.DiffLine), kept: Kept) void {
-    const other: t.DiffLineKind = if (kept == .old) .added else .removed;
+/// The last line of the old file, without a line break, made context while added lines follow it:
+/// on the new side it is no longer the last line, and needs its break. It becomes a removed line
+/// without the break and an added one with it. A patch that keeps the new side needs none of this:
+/// git lists the removed lines of a change before its added ones, so no line of the old side
+/// follows the last line of the new one.
+fn endsWithoutNewline(a: Allocator, lines: *std.ArrayList(t.DiffLine)) void {
     for (lines.items, 0..) |line, i| {
         if (line.kind != .context or !line.noNewline) continue;
         const followed = for (lines.items[i + 1 ..]) |after| {
-            if (after.kind == other or after.kind == .context) break true;
+            if (after.kind == .added or after.kind == .context) break true;
         } else false;
         if (!followed) return;
         var removed = line;
         removed.kind = .removed;
         var added = line;
         added.kind = .added;
-        switch (kept) {
-            // The old side ends with it; the new side goes on after it.
-            .old => {
-                added.noNewline = false;
-                lines.items[i] = removed;
-                must(lines.insert(a, i + 1, added));
-            },
-            // The new side ends with it; the old side goes on after it.
-            .new => {
-                removed.noNewline = false;
-                lines.items[i] = removed;
-                must(lines.append(a, added));
-            },
-        }
+        added.noNewline = false;
+        lines.items[i] = removed;
+        must(lines.insert(a, i + 1, added));
         return;
     }
 }

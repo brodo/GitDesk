@@ -42,15 +42,12 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   - `src/app.zig`, `projectIn`: `ahead.pushed = true` as `false`.
   - `src/app/commit_list.zig`, `named`: `.pushed = false` as `true`.
   - `src/app/forms.zig`, `check`: `errors.source != null or errors.path != null` with `and`.
-  - `src/app/lines.zig`, `endsWithoutNewline`: `removed.noNewline = false` as `true`.
   - `src/app/steps.zig`, `refusal`: `op == .@"Op.StashAndReorder"` as `!=`, in `stashes`.
   - `src/app/steps.zig`, `stepFailed`: `effect == .@"Git.Log"` as `!=`, beside
     `readsBranchAgain(op)`.
   - `src/app/steps.zig`, `shownRemote`: `!s.remote or !eql(s.branch, branch)` with `and`.
-  - `src/app/steps.zig`, `recordOf`: `kept.status_read = true` as `false`.
   - `src/app/steps.zig`, `takeStatus`: `eql(shown, r.branch) and forms.contains(…)` with `or`,
     before `app.history.branch.set`.
-  - `src/app/steps.zig`, `shows`: `selection.whole_file = true` as `false`.
   - `src/app/view_models.zig`, `historyTitle`: `s.commits.len != 0` as `==`.
 
 ## Worked out, to build as recommended

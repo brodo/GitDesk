@@ -112,19 +112,17 @@ pub const Selection = struct {
     /// diff asked for before it is older than what is shown.
     diff_read: u64 = 0,
     /// The diff of the selection as it was asked for last: the file, and how
-    /// far it is expanded. A call that reads the diff that is shown again
-    /// asks for this.
+    /// far it is expanded, hunk by hunk or to the whole file. A call that reads
+    /// the diff that is shown again asks for this, so a diff that was expanded
+    /// stays so until another is selected.
     asked: Held(t.DiffRequest) = .{},
-    /// The diff that is shown was expanded: hunk by hunk, or to the whole file.
-    expanded: bool = false,
-    whole_file: bool = false,
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.ChangedFile) = .{},
 
     /// What holds of a selection between two messages: a diff is shown with its hunks and the
-    /// number of its read, one that is not shown is neither expanded nor read, and a file is
+    /// number of its read, one that is not shown can't be expanded and is not read, and a file is
     /// selected, or a diff shown, by the request the selection keeps as asked for last.
     pub fn consistent(selection: *const Selection) void {
         const diff = selection.diff.get();
@@ -134,7 +132,7 @@ pub const Selection = struct {
             assert(selection.diff_can_expand == shown.canExpand);
         } else {
             assert(selection.diff_read == 0);
-            assert(!selection.diff_can_expand and !selection.expanded and !selection.whole_file);
+            assert(!selection.diff_can_expand);
         }
         if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
         // A file selected has a path, and commits selected are some: an empty one is refused
@@ -1533,8 +1531,6 @@ pub const Window = struct {
         app.selection.diff.clear();
         app.selection.diff_read = 0;
         app.selection.asked.clear();
-        app.selection.expanded = false;
-        app.selection.whole_file = false;
         app.selection.consistent();
     }
 

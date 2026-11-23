@@ -755,8 +755,10 @@ fn readsOnly(comptime name: []const u8) bool {
 
 /// What records what a call that stops did, where the status would have come first: the saved
 /// state names a repository a clone, a new repository or one added made, once its git ended
-/// with no error, which the list then holds and no window opens, and forgets the repository of the
-/// window a removal took to the trash. Null where nothing is to be recorded, or it was. A switch
+/// with no error, which the list then holds and no window opens. Null where nothing is to be
+/// recorded, or it was. A removal reads a status only where it removes another repository than
+/// the window's, which it forgot among its commands; it forgets the window's own with no status
+/// read (`noneOpened`). A switch
 /// of repository or worktree records nothing here: it runs no command and knows what opens from
 /// its status alone, so one stopped before the status showed nothing and wrote nothing, and the
 /// saved state names what is shown (ADR 0138); one that read it asks `State.Open`, which is no
@@ -766,10 +768,10 @@ fn recordOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M
     const kept = call.kept;
     if (kept.status_read or kept.held != null or kept.failure != null) return null;
     if (comptime op == .@"Op.RemoveRepository") {
-        // Another than the current one was forgotten among the commands.
-        if (kept.saved != null) return null;
-        kept.status_read = true;
-        return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
+        // The status read is of the window's repository, which a removal of another reads: the
+        // one removed was forgotten among the commands.
+        assert(kept.saved != null);
+        return null;
     }
     if (comptime !@hasField(M.Next(op), "State.Open")) return null;
     const made: []const u8 = switch (op) {
@@ -1445,8 +1447,8 @@ fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff)
     shows(app, read, asked, diff);
 }
 
-/// `diff`, the read numbered `read` of what `asked` names, is shown. A diff
-/// that was expanded stays so until another is selected.
+/// `diff`, the read numbered `read` of what `asked` names, is shown. A diff that was expanded
+/// stays so until another is selected: the selection asks for it as it was asked for last.
 fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     // The read was numbered when it was asked for, and no diff asked for after it is shown.
@@ -1457,11 +1459,6 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);
     selection.diff_read = read;
-    switch (asked) {
-        .plain => {},
-        .expanded => selection.expanded = true,
-        .wholeFile => selection.whole_file = true,
-    }
     if (asked.of() == .working) linesReadAgain(app, asked.of().path().?, diff);
 }
 
