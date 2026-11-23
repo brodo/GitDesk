@@ -223,11 +223,19 @@ in [limits.md](limits.md).
   before any on threads, so a fault that needs no race ends there first, by its seed.
 - **A round of an exploration that ends at an assertion runs again only with its whole
   exploration,** by its seed and budget up to the round of its number: what a round chooses
-  follows from what the rounds before it reached.
+  follows from what the rounds before it reached. A round of the exploration through a host
+  that ends at a violation runs again by the turns its violation holds (`courseTurns`); one
+  that ends at an assertion writes its turns' places and seeds, and not what each turn knew of
+  the exploration, which no form a later process reads back holds.
 - **A simulator a test makes itself names no session.** `Simulator.init` with `run` or `replay`
   enters none: the sessions named are those of `simulate`, `simulateWith`, `explore`, `replay`,
-  `shrink`, `simulateHosted`, `simulateScheduled`, the courses, `replayHosted` and those that
-  count the points beside.
+  `shrink`, `simulateHosted`, `simulateScheduled`, the courses, the rounds of
+  `exploreScheduled`, `replayHosted` and those that count the points beside.
+- **The exploration through a host does not run under the thread sanitizer,** which does not
+  follow the scheduler's fibers: the seeds of an exploration through a host, each on a thread
+  of its own with schedulers of its own, are held sound by what they share, the table of
+  sessions, which they enter by a compare and swap, and by the host's variable of the thread,
+  and not by the sanitizer. `explore` and the sessions on the host's threads run under it.
 - **A report that is late reaches the runtime through a host only between two effects of the
   shell's.** A host refuses a shell's report for a call whose effect an executor runs, and
   drops one for a call that ended. A session through a host reports late for a step it

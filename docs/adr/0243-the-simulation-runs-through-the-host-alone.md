@@ -34,7 +34,9 @@ Each is built for the sessions through the host before anything is removed.
   the host hears none.
 - **Rounds that start from a prefix.** On the scheduler a seed and a number of messages name a
   place a session reached: the same seed replays to it, and another generator goes on from
-  there.
+  there. A session that prefers what the exploration never reached also needs what the
+  exploration had reached as its round began: with that, a list of seeds and numbers names a
+  place.
 - **A violation made shorter.** The exploration drops steps that the violation doesn't need. A
   history of a session through the host replays, and is not shortened.
 - **The outcomes of an effect, chosen.** The exploration finishes an effect, reports its
@@ -50,7 +52,8 @@ Each is built for the sessions through the host before anything is removed.
 ## Decision
 
 - **The exploration is of sessions through the host on the scheduler:** each round a fresh core
-  and host, a prefix that is a seed and a number of messages, and messages chosen from there,
+  and host, a prefix that is a list of turns, each a seed, a number of messages and what the
+  exploration had reached as the round that made it began, and messages chosen from there,
   with the points the runtime's probe tells of.
 - **A session plays the shell for the effects the machine leaves to it,** and reports late for
   a step its call has left, as the exploration does.
@@ -90,14 +93,17 @@ Each is built for the sessions through the host before anything is removed.
   take two seconds, about as much a message as the exploration's.
 - What it relies on is tried on aarch64, on the machine and the world of `uim/test/hosted_test.zig`,
   in
-  [uim/test/hosted_exploration_spike_test.zig](../../uim/test/hosted_exploration_spike_test.zig):
+  [uim/test/hosted_exploration_spike_test.zig](../../uim/test/hosted_exploration_spike_test.zig),
+  and on those of `uim/test/hosted_points_test.zig` in
+  [uim/test/hosted_exploration_test.zig](../../uim/test/hosted_exploration_test.zig):
   - a seed and a number of messages name a place: where the session comes to choose its next
     message with that many chosen. From there its generator, its features and the scheduler's
-    generator are another seed's. 105 places of 40 seeds, each continued with two seeds, take
-    the same course twice, history by history and task by task, and keep the invariants; up to
-    the place the history, the tasks started, the changes of task and the scheduler's time are
-    those of the plain session of the seed; 103 of the 105 pairs of seeds to go on with take
-    two courses;
+    generator are another seed's. Places of 40 seeds, each continued with two seeds, take the
+    same course twice, history by history and task by task, and keep the invariants; up to the
+    place the session is the plain session of the seed; 105 of 120 pairs of seeds to go on with
+    take two courses. A session of an exploration prefers what the exploration had not reached,
+    which changes from round to round, so each turn holds what the exploration had reached as
+    its round began; with it, each point's prefix runs again to the point;
   - what a session through the host reaches, the replay of its history on one thread reaches:
     the same points in 64 of 64 sessions
     ([uim/test/hosted_points_test.zig](../../uim/test/hosted_points_test.zig));

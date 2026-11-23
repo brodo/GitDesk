@@ -61,7 +61,25 @@ sanitizer. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the
 messages.
 
-Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
+The same test explores GitDesk through `uim.Host` too (`S.exploreScheduled`,
+[ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), with the same seeds, each
+on a thread of its own, in `scheduled_budget`: each round a session through the host on a
+scheduler of the simulator's, with the fake git as the executor of an effect, or run by the
+session as the shell where a coin of its first seed leaves the effect to it. A round goes on
+from the place of an earlier session where it reached something new, with a seed of its own
+from there, and prefers what no round had reached as its round began: an action never sent in
+its view, an error an effect never ended with, a report late for a step whose effect none was
+late for. It holds the maker's `never` as the exploration on one thread does. A violation names
+its round and the turns of its session, which take the same course to it on a scheduler, and
+its history, which replays to it. The test fails on a violation and on any point no round reached
+but those the test of the exploration on one thread accepts and the few its own list
+(`unreached_through_host`) names with why: a cherry-pick that ends without a conflict, and four
+reports late, which reach the runtime through a host only while their call waits at another
+effect of the shell's. `zig build test -Dthin=N` prints, beside
+what fewer than N of its seeds reached, the points each exploration reached by kind, those one
+reached and the other not, and the wall and CPU time each took.
+
+Beside them, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
 fake git as the executor of an effect, or run by the session as the shell where a coin of the
 seed leaves the effect without an executor, whichever effect it is: the session then reports
 its outcome and its progress as a shell does, and now and then for a step its call has left

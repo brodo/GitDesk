@@ -114,7 +114,8 @@ its executors and the copy of nightwatch they import, and the journeys and the t
 core, under the thread sanitizer, which fails a test on a data race it sees: among the seeds of
 the exploration, each on a thread of its own, in the random sessions through a host with the
 fake git on its threads, all of which run on threads in such a build and none on the
-simulator's scheduler, and in a host with the real executors and the
+simulator's scheduler, which the sanitizer doesn't follow, so the exploration through the host
+is skipped there, and in a host with the real executors and the
 runs of its sources on their threads, in the integration, C ABI, watcher and replay tests. It
 doesn't see into git, a process of its own, into the system's FSEvents beyond what it
 intercepts of its dispatch queues, or into a shell.

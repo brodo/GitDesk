@@ -2,9 +2,12 @@
 //! prefix that reached something new, with the invariants checked after every
 //! message (docs/architecture-simulation.md). The test fails on a violation,
 //! a point the maker names as one no round can reach and a round reached among
-//! them, and on a point no round reached that it does not accept.
+//! them, and on a point no round reached that it does not accept. The same seeds
+//! explore it through `uim.Host` too, each round a session on a scheduler of the
+//! simulator's (`S.exploreScheduled`), held the same way.
 
 const std = @import("std");
+const uim = @import("uim");
 const options = @import("simulation_options");
 const machine = @import("gitdesk_machine");
 const world = @import("gitdesk_world.zig");
@@ -18,6 +21,45 @@ const Point = S.Point;
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
+
+/// The budget of the exploration through the host, of the same seeds: rounds of sessions through
+/// `uim.Host` on a scheduler (`S.exploreScheduled`, docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
+const scheduled_budget: S.Budget = .{ .rounds = 6000, .messages = 100 };
+
+/// What the exploration on one thread reached, and how long it took, which `-Dthin` prints beside
+/// what the exploration through the host reached: the test of the one runs before the other's.
+var on_one_thread: ?Ran = null;
+
+/// The points an exploration reached, and its wall and CPU time in milliseconds.
+const Ran = struct {
+    reached: S.PointSet = .{},
+    rounds: usize = 0,
+    wall: i64 = 0,
+    cpu: i64 = 0,
+
+    fn of(coverage: anytype, since: Since) Ran {
+        var ran: Ran = .{ .rounds = coverage.rounds };
+        for (coverage.reached) |r| ran.reached.put(r.point);
+        const now: Since = .now();
+        ran.wall = @intCast(@divTrunc(now.wall - since.wall, std.time.ns_per_ms));
+        ran.cpu = @intCast(@divTrunc(now.cpu - since.cpu, std.time.ns_per_ms));
+        return ran;
+    }
+};
+
+/// The wall time and the process's CPU time, in nanoseconds.
+const Since = struct {
+    wall: i96,
+    cpu: i96,
+
+    fn now() Since {
+        const io = std.testing.io;
+        return .{
+            .wall = std.Io.Clock.awake.now(io).nanoseconds,
+            .cpu = std.Io.Clock.cpu_process.now(io).nanoseconds,
+        };
+    }
+};
 
 /// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
 /// fake git from them, each with what a round needs to reach it and the journey that holds it.
@@ -99,6 +141,13 @@ test "the points the budget leaves out are points of the machine, each once" {
         try std.testing.expect(known);
         for (unreached[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
     }
+    for (unreached_through_host, 0..) |a, i| {
+        const known = for (S.points) |p| {
+            if (std.meta.eql(a, p)) break true;
+        } else false;
+        try std.testing.expect(known and !isAccepted(a));
+        for (unreached_through_host[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
+    }
 }
 
 test "a change from outside spares the worktree a switch is opening" {
@@ -177,8 +226,10 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("the exploration leaked");
     const gpa = safe.allocator();
     const maker: world.Maker = .{};
+    const since: Since = .now();
     const found = try S.explore(gpa, std.testing.io, &maker, &seeds, budget);
     defer found.coverage.deinit();
+    on_one_thread = .of(found.coverage, since);
     if (found.violation) |v| {
         const short = try S.shrink(gpa, &maker, v, 400);
         defer short.deinit();
@@ -217,4 +268,91 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         std.debug.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });
         return error.TestUnexpectedCoverage;
     }
+}
+
+const Kind = std.meta.Tag(Point);
+const kinds = std.enums.values(Kind);
+
+/// How many points of each kind `reached` holds.
+fn countKinds(reached: *const S.PointSet) [kinds.len]usize {
+    var out: [kinds.len]usize = @splat(0);
+    for (S.points, reached.at) |p, yes| out[@backingInt(std.meta.activeTag(p))] += @intFromBool(yes);
+    return out;
+}
+
+test "an exploration through the host keeps GitDesk's invariants and reaches what the one on one thread reaches" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var safe: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{ .stack_trace_frames = 0 });
+    defer std.testing.expectEqual(0, safe.deinit()) catch @panic("the exploration through the host leaked");
+    const gpa = safe.allocator();
+    const maker: world.Maker = .{};
+    const since: Since = .now();
+    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, &seeds, scheduled_budget);
+    defer found.deinit();
+    const ran: Ran = .of(found.coverage, since);
+    if (found.violation) |v| {
+        std.debug.print("{f}\n", .{v});
+        const again = try S.replayHosted(gpa, &maker, v.history);
+        defer if (again) |each| each.deinit();
+        std.debug.print("replayed: {s}\n", .{if (again) |each| each.problem else "no violation"});
+        return error.TestUnexpectedViolation;
+    }
+
+    if (options.thin) |fewer_than| {
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        const w = &out.writer;
+        try w.print("through the host, points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, seeds.len });
+        try found.coverage.writeThin(w, fewer_than);
+        for (found.coverage.explorations) |e|
+            try w.print("seed {d} through the host: {d} points in {d} rounds\n", .{ e.seed, e.reached, e.rounds });
+        var all: S.PointSet = .{};
+        for (S.points) |p| all.put(p);
+        const one: Ran = on_one_thread orelse .{};
+        try w.print("points by kind: of the machine / on one thread / through the host\n", .{});
+        for (kinds, countKinds(&all), countKinds(&one.reached), countKinds(&ran.reached)) |kind, has, a, b| {
+            if (has != 0) try w.print("  {t}: {d} / {d} / {d}\n", .{ kind, has, a, b });
+        }
+        try w.print("  all: {d} / {d} / {d}\n", .{ S.points.len, one.reached.count(), ran.reached.count() });
+        try w.print("rounds: {d} / {d}; wall: {d} ms / {d} ms; CPU: {d} ms / {d} ms\n", .{
+            one.rounds, ran.rounds, one.wall, ran.wall, one.cpu, ran.cpu,
+        });
+        for (S.points, one.reached.at, ran.reached.at) |p, a, b| if (a != b) {
+            try w.print("  {s} alone: {f}\n", .{ if (a) "on one thread" else "through the host", p });
+        };
+        std.debug.print("{s}", .{out.written()});
+    }
+
+    var wrong = false;
+    for (found.coverage.missed) |p| if (!isAccepted(p) and !missedThroughHost(p)) {
+        if (!wrong) std.debug.print("points no round through the host reached, which the test doesn't accept:\n", .{});
+        wrong = true;
+        std.debug.print("    {f},\n", .{p});
+    };
+    if (wrong) {
+        std.debug.print("{d} points, {d} reached through the host\n", .{ S.points.len, found.coverage.reached.len });
+        return error.TestUnexpectedCoverage;
+    }
+}
+
+/// Points the exploration through the host may miss in its budget beside those `unreached` and
+/// `windowRoute` accept, each reached by the exploration on one thread, with why.
+const unreached_through_host = [_]Point{
+    // A cherry-pick that ends without a conflict: two of the four seeds on one thread reach it,
+    // none through the host. The journey "a dragged commit is squashed, cherry-picked or
+    // reordered by where it lands" (test/journey_history.zig) holds it.
+    .{ .result = .@"Git.CherryPick" },
+    .{ .ended = .@"Op.CherryPick" },
+    // A report late for a step of these: through a host a report reaches the runtime as stale
+    // only while its call waits at a later effect of the shell's, and which effects are the
+    // shell's is a coin of the session's first seed (docs/gaps.md).
+    .{ .stale = .@"State.Forget" },
+    .{ .stale = .@"Git.ResetMixed" },
+    .{ .stale = .@"Git.TagDelete" },
+    .{ .stale = .@"Git.SetLocalConfig" },
+};
+
+fn missedThroughHost(p: Point) bool {
+    for (unreached_through_host) |a| if (std.meta.eql(a, p)) return true;
+    return false;
 }

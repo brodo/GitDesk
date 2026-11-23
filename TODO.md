@@ -16,26 +16,25 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   or `spike…` in `uim/src/sim.zig` is the spike's, and goes as each step builds its part. A
   session through the host counts its points, plays the shell for the effects a coin of its
   seed leaves without an executor, and reports late for a step it answered as the shell
-  (`uim/test/hosted_points_test.zig`). Left:
-  3. the exploration of sessions through the host on the scheduler, and GitDesk's simulation
-     test on it, held to the one on one thread by its points, its time and the planted faults
-     (`tools/mutants.sh` on the branch `mutants`). A prefix is a seed and a number of messages
-     chosen (`Spike.at`, `Spike.then`): the session's generator, its features and the
-     scheduler's generator change where the session comes to choose its next message. A place
-     past the session's end names nothing, and a prefix of a prefix needs a list of seeds and
-     numbers. What the sessions reach now, read with `zig build test -Dthin=1`: of GitDesk's
-     1909 points the exploration reaches 1820 in 24000 rounds of 100 messages, and the 128
-     sessions of 400 reach 295, none that the exploration misses: 141 of 1231 actions, 25 of
-     57 views, 21 of 66 effects asked for, 3 of 55 late reports, 7 of 175 error routes, no
-     reason and no task run once more. A
-     session prefers nothing it never did, as a round does an action never sent, an effect
-     never failed and a report never late; it holds no point against its maker's `never`,
-     which a round does; and a report is late through a host only while its call waits at
-     another effect of the shell's, so which effects are the shell's may have to follow what
-     was never late in place of a coin;
+  (`uim/test/hosted_points_test.zig`), and an exploration of such sessions on the scheduler
+  (`exploreScheduled`, `uim/test/hosted_exploration_test.zig`) explores GitDesk beside the one
+  on one thread in `test/simulation_test.zig`. Left:
   4. `simulate`, `explore`, `replay` and `shrink` removed, and the tests that call them moved,
      and with them what the spike has of shortening (`Spike.left_out`, `Spike.apart`,
-     `spikeReplay` with `fits`): a violation through the host is not made shorter.
+     `spikeReplay` with `fits`): a violation through the host is not made shorter. Before
+     that, the planted faults are run with `tools/mutants.sh` on the branch `mutants`, its probe
+     calling `S.exploreScheduled(gpa, io, &maker, &seeds, .{ .rounds = n, .messages = 100,
+     .swarm = … })`. With the same seeds 2 to 5 and 6000 rounds of 100 messages each, the
+     exploration through the host reaches 1815 of GitDesk's 1909 points in 328 s and 949 s of
+     CPU, the one on one thread 1820 in 403 s and 1217 s, in Debug on 8 cores; a seed through
+     the host reaches 1740 to 1794, one on one thread 1786 to 1799. Through the host none
+     reaches a cherry-pick that ends without a conflict, and four reports late fewer (50 of 55
+     against 54): a report is late through a host only while its call waits at another effect
+     of the shell's, a coin of the session's first seed, which could follow what was never late
+     in place of a coin. With the one on one thread gone the root suite takes about 6 minutes
+     less, and 9000 rounds a seed through the host bring it to about 11; what
+     `unreached_through_host` accepts is looked into then. `uim/src/sim.zig` keeps `Coverage`
+     and `ScheduledCoverage`, and `Explorer.Round`'s two cases, apart until then.
 
 ## To fix
 

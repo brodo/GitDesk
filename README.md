@@ -174,6 +174,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0180](docs/adr/index.md#0180)),
   and on a round that reaches a point the world's maker names as one no round can reach
   ([ADR 0205](docs/adr/index.md#0205)).
+  The same seeds explore it through `uim.Host` as well, each round a session on a scheduler of
+  the simulator's that goes on from the place where an earlier session reached something new
+  and prefers what no round had reached, and a violation names its round and the turns that
+  run its session again to it
+  ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)).
   Random sessions run through `uim.Host` too, with the fake git as the executor of an effect, or
   run by the session as the shell where its seed leaves the effect to it, check the same
   invariants and count the points they reach
