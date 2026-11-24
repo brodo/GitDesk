@@ -39,10 +39,6 @@ where the entry says so, and holds where it differs.
   repository is offered in the next. GitHub Desktop keeps the message per repository in its
   app state (`IChangesState.commitMessage` in `app/src/lib/app-state.ts`); nothing found says
   it saves it across a restart, so GitDesk saves none.
-- [ ] **A simulated run of a source ends by itself now and then**
-  (`a-simulated-run-of-a-source-ends-by-itself-now-and-then.md`): the simulator sends no
-  `end_run`, so `onSourceEnded` is reached by tests alone. The world's hook for the data of an
-  error has a default, so that no world must implement it.
 
 ## The macOS shell against its conventions
 

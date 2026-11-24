@@ -915,6 +915,31 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
 }
 
+test "a report of the removal of the remote that comes once the save went on is refused as stale" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.settings.open", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    // The URL emptied removes the remote, and a name of its own writes the local identity after.
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "", .name = "Ada" } });
+    j.send(.@"dialog.submit", {});
+    const id = try j.idOf(.@"Op.SaveRepositorySettings");
+    _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.RemoveRemote");
+    const removing = j.stepOf(id);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.RemoveRemote" = {} });
+    // The save writes the local identity after it; a second report of the removal comes late, as
+    // a shell's may, and changes nothing.
+    _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalConfig");
+    j.resolveAt(id, removing, .{ .result = .{ .@"Git.RemoveRemote" = {} } });
+    try j.expectRejected(.stale);
+    j.resolveAt(id, removing, .{ .failure = .{ .name = .@"Git.Failed", .cause = "late" } });
+    try j.expectRejected(.stale);
+    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{ .remote = false, .published = &.{} }));
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(0, j.unresolved());
+    try expectEqual(.noRemote, j.state().repo.remoteStatus);
+}
+
 test "the app settings hold the prompts and the branch switch, and save them with the core's state" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .undoCommit = false } } });
     defer j.destroy();

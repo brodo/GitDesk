@@ -414,4 +414,10 @@ from the calls the simulator hands it. GitDesk's part of it:
 - **Sources.** A run of `Folder.Watch` starts `ReadChanges` once `disturb` changed its working
   tree since a run on it last started it, and else posts nothing; `disturb` reports the status
   it left with `notify` as well. A run of `Clock.Minute` posts the world's time. `Fetch.Due`
-  starts `AutoFetch` when the exploration says it is due (ADR 0157).
+  starts `AutoFetch` when the exploration says it is due (ADR 0157). The simulator ends a run of
+  `Folder.Watch` by itself now and then, as `Watcher.run` ends one where it can't watch its folder
+  (`src/exec/watcher.zig`), with `Git.Failed`, any other error an effect can end with, or none;
+  the world implements no `ended`, as GitDesk's one error with data, `Git.TooOld`, is the core's.
+  The app core has no `onSourceEnded`, so the model doesn't change, and the watcher stays off
+  while the same working tree is open: the invariants are held while it is. `Fetch.Due` and
+  `Clock.Minute` run by `uim.host.every`, whose runs the simulator never ends.

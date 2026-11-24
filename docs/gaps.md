@@ -6,6 +6,12 @@ in [limits.md](limits.md).
 
 ## The app core
 
+- **A watcher of the working tree that ends by itself** stays off while the same working tree is
+  open: the app core has no `onSourceEnded` for `Folder.Watch`, and nothing tells the user that
+  changes made outside are no longer seen. The simulator ends such a run now and then
+  (`uim/src/sim.zig`). Whether the fake git, once a run is on again, posts a change made while
+  none watched (`changed_outside` of `test/fake_git/outside.zig`), which the real watcher, armed
+  after it, doesn't see, goes with that decision.
 - **The windows**
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   - A removal of a window's repository leaves the window with none, its params naming the

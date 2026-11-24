@@ -208,6 +208,21 @@ const unreached = [_]Point{
     // "Remove of a repository not found that another window opened since brings that window
     // forward" (test/journey_windows.zig) holds it.
     .{ .case = .{ .route = .@"RemoveMissing.Route", .case = 0 } },
+    // A rebase whose base is no valid branch once the warning about the force push is confirmed: a
+    // round needs a published branch, the rebase dialog with a base picked, the warning confirmed,
+    // and the base deleted from outside or edited under the warning before it is. The journeys "a
+    // base edited under the warning about the force push to one that doesn't exist fails the
+    // rebase" and "a base deleted while the warning about the force push is open fails the rebase"
+    // (test/journey_branches.zig) hold it.
+    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
+    // A report late for the removal of the remote: a round needs a save of the repository settings
+    // that empties the URL and goes on to another effect the session answers as the shell, the
+    // local identity or the ignored files, and a second report of the removal while the call waits
+    // there; most saves go from the removal to the status alone. The thinnest of the late reports,
+    // which the ends of the runs of `Folder.Watch` move the seeds' courses away from. The journey
+    // "a report of the removal of the remote that comes once the save went on is refused as stale"
+    // (test/journey_dialogs.zig) holds it.
+    .{ .stale = .@"Git.RemoveRemote" },
 };
 
 const WindowRoute = enum { cancel, any };
