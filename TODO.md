@@ -18,15 +18,40 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   null for a remote's), and holds for a drop on it. Built and tested once, it moved the fixed
   seeds of the exploration off `Git.Revert` and then off `Op.RestoreStash`'s
   `Git.MergeConflict`, so it waits for the exploration's seeds to settle.
-- [ ] **A seed of the exploration replays most of its messages:** with the same 900000
-  messages, seed 3 runs 3061 rounds and replays 85% of its messages in its prefixes, where seed
-  5 runs 10489 and replays 52%, and seed 3 reaches 1643 points to the others' 1787 to 1801
-  (`-Dthin=4`). Its rounds go on from ever longer prefixes, each a place a round from an earlier
-  one kept: a prefix made shorter where a shorter one reaches the same would give it rounds of
-  its own. The worth of the actions a prefix offers shared by what its round replays, as its
-  power is (`Explorer.weight`), evens the seeds out and reaches no more: tried on twelve seeds,
-  the fewest points of one rose by 36, those of all together stayed within one, and seeds 2 to
-  5 missed three points they reach without it.
+- [ ] **A switch to a missing repository leaves the worktree's status stale:** an exploration of
+  seed 8 with the trimming below ended at "the status of /r/wt-2 is from before it changed, and
+  the core doesn't say so", and its history replayed to it; the explorer as it is doesn't reach
+  it. The session, on the fake git's world: Open in Terminal, a new window, a checkout of
+  `origin/main`, a new window, Cancel, the History area, then `worktree.select` of `/r/wt-2`;
+  its `Op.SwitchWorktree` runs `State.Open` as the shell, a change from outside comes while it
+  waits, and the status is notified after it finished. Then `repositoryList.open` and
+  `repository.select` of `/r/gitdesk-ux-test`, whose `Op.SwitchRepository` reads the status and
+  fails at `State.Open` with `Repository.Missing`; at the next message, a new window, the check
+  finds `/r/wt-2` shown with the status read before the change. A journey of these steps comes
+  first.
+- [ ] **A seed of the exploration replays most of its messages:** with the 900000 messages of
+  the suite, seed 3 runs 4779 rounds, replays 78% of its messages in its prefixes and reaches
+  1749 points, where seed 4 runs 11258, replays 50% and reaches 1797; of seeds 2 to 13 the
+  others reach 1755 (seed 12, 69%) to 1799, and all twelve together 1819; of seeds 14 to 25,
+  seed 25 reaches 1751 (83%), the others 1763 to 1798, together 1820. Measured in `ReleaseSafe`
+  by `zig build test-sim-daily -Dseeds=2,3,… -Dthin=1`, which reaches the same as `zig build
+  test`; which points a seed reaches needs a print of `ex.prefixes()` at the end of
+  `exploreScheduledSeed`. The worth of the actions a prefix offers shared by what its round
+  replays (`Explorer.weight`) evens the seeds and reaches no more; a round's own messages grown
+  to half its prefix (`@max(messages, at / 2)`) takes seed 3 to 1658.
+  Trimming was tried as well: a round from a prefix of at least `budget.messages` that reached
+  something new is run again with its last turn (seed and `known`) at the place of the prefix's
+  last turn, after the turns before it, and again a turn earlier while `keep` keeps a shorter
+  prefix for a point. It reaches more: seed 3 1779 (71% replayed), the fewest of seeds 2 to 13
+  1772 and of 14 to 25 1778, all 24 together 1820 as now, seeds 2 to 5 together 1819 where they
+  reach 1817; it found the violation above. But it lengthens the suite's simulation: 549 s to
+  806 s of wall time in Debug, 98 s to 117 s in `ReleaseSafe`, because seed 3's trimmed rounds
+  cost 1.4 to 1.7 times as much per message as its other rounds, for a reason not found (not the
+  aims of `Known.shells`: a trim that aims at nothing costs as much). With 750000 messages, as
+  long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
+  1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
+  Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
+  fewest by 13 or 8. Next: why a trimmed round's messages cost more.
 
 ## Worked out, to build as recommended
 
