@@ -132,9 +132,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(sim_step);
 
     // The probe for a planted fault (tools/mutants.sh): no part of `zig build test`.
-    const probe_rounds = b.option(usize, "probe-rounds", "How many rounds each seed of the probe runs") orelse 2000;
+    const probe_messages = b.option(usize, "probe-messages", "How many messages each seed of the probe's " ++
+        "exploration chooses") orelse 100_000;
     const probe_options = b.addOptions();
-    probe_options.addOption(usize, "rounds", probe_rounds);
+    probe_options.addOption(usize, "messages", probe_messages);
     const probe_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/mutant_probe_test.zig"),
@@ -148,7 +149,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.step("probe", "Explore with swarm testing off and on, for a planted fault").dependOn(
+    b.step("probe", "Explore, and run sessions through a host, for a planted fault").dependOn(
         &b.addRunArtifact(probe_tests).step,
     );
 

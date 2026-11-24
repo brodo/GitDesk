@@ -1,0 +1,115 @@
+MUTANT 3 src/app.zig:107 '= false' -> '= true': diff_shown: bool = false,
+MUTANT 18 src/app.zig:192 ' != ' -> ' == ': assert(h.comparing == (h.compare_branch.get() != null));
+MUTANT 35 src/app.zig:288 '= false' -> '= true': hide_whitespace: bool = false,
+MUTANT 53 src/app.zig:451 ' == ' -> ' != ': if (app.workTree() == null) assert(!app.status_unread);
+MUTANT 91 src/app.zig:765 ' <= ' -> ' > ': assert(if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1);
+MUTANT 129 src/app.zig:981 '= false' -> '= true': var hides_included = false;
+MUTANT 168 src/app.zig:1227 ' != ' -> ' == ': if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
+MUTANT 205 src/app.zig:1426 'if (!' -> 'if (': if (call.request) |request| if (!steps.wanted(app, op, request)) return;
+MUTANT 207 src/app.zig:1428 'if (!' -> 'if (': if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
+MUTANT 226 src/app.zig:1501 '= false' -> '= true': app.status_unread = false;
+MUTANT 227 src/app.zig:1502 ' == ' -> ' != ': if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+MUTANT 244 src/app.zig:1591 '= false' -> '= true': app.status_unread = false;
+MUTANT 281 src/app.zig:2145 '= true' -> '= false': app.history.comparing = true;
+MUTANT 282 src/app.zig:2177 '= true' -> '= false': ahead.pushed = true;
+MUTANT 318 src/app/commit_list.zig:96 '= false' -> '= true': return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
+MUTANT 320 src/app/dialogs.zig:38 ' == ' -> ' != ': if (params.wholeHunk == true) {
+MUTANT 359 src/app/diffs.zig:118 ' - 1' -> ' + 1': if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
+MUTANT 390 src/app/forms.zig:193 ' or ' -> ' and ': if (errors.source != null or errors.path != null) return;
+MUTANT 397 src/app/forms.zig:212 ' == ' -> ' != ': if (errors.branch == null) if (checkedOutIn(facts.worktrees, facts.branch, trimmed(v.branch))) |at| {
+MUTANT 414 src/app/forms.zig:359 '= true' -> '= false': .{ .path = "/r/demo", .branch = "main", .main = true },
+MUTANT 435 src/app/lines.zig:121 ' == ' -> ' != ': if (row == 0) return null;
+MUTANT 472 src/app/lines.zig:262 ' == ' -> ' != ': if (kept == .old) endsWithoutNewline(a, &lines);
+MUTANT 509 src/app/path_index.zig:34 ' <= ' -> ' > ': assert(index.map.count() <= paths.len);
+MUTANT 547 src/app/requests.zig:398 '= true' -> '= false': .@"file.openInEditor" => .{ .target = .editor, .file = true },
+MUTANT 583 src/app/steps.zig:93 ' and ' -> ' or ': assert(kept.taken == 0 and !kept.status_read and kept.failure == null and kept.held == null);
+MUTANT 613 src/app/steps.zig:227 ' == ' -> ' != ': const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
+MUTANT 620 src/app/steps.zig:246 '= false' -> '= true': if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+MUTANT 659 src/app/steps.zig:400 ' or ' -> ' and ': if (kept.failure == null or !kept.stashed or kept.restoring) return false;
+MUTANT 697 src/app/steps.zig:624 ' > ' -> ' <= ': (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
+MUTANT 712 src/app/steps.zig:660 ' == ' -> ' != ': (effect == .@"Git.Log" and readsBranchAgain(op));
+MUTANT 720 src/app/steps.zig:722 ' or ' -> ' and ': if (!s.remote or !eql(s.branch, branch)) return null;
+MUTANT 735 src/app/steps.zig:787 ' != ' -> ' == ': assert(kept.saved != null);
+MUTANT 737 src/app/steps.zig:797 '= true' -> '= false': kept.status_read = true;
+MUTANT 773 src/app/steps.zig:1096 ' and ' -> ' or ': if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
+MUTANT 785 src/app/steps.zig:1180 ' and ' -> ' or ': if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+MUTANT 812 src/app/steps.zig:1398 ' <= ' -> ' > ': assert(now.len >= before and now.len <= before + page.commits.len);
+MUTANT 848 src/app/steps.zig:1594 ' - 1' -> ' + 1': assert(now.len == known.len + 1 and eql(now[now.len - 1], open.repository));
+MUTANT 887 src/app/view_models.zig:259 ' != ' -> ' == ': if (remotes != .eq) return remotes == .lt;
+MUTANT 926 src/app/view_models.zig:506 ' and ' -> ' or ': const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
+MUTANT 933 src/app/view_models.zig:552 ' != ' -> ' == ': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+MUTANT 949 src/app.zig:197 ' == 0' -> ' <= 1': assert(h.branch_commits.get() == null and h.branch_total == 0);
+MUTANT 957 src/app.zig:455 ' != 0' -> ' > 1': if (app.filter.text.get()) |text| assert(text.len != 0);
+MUTANT 966 src/app.zig:988 ' != 0' -> ' > 1': .optionOn = app.filter.options.count() != 0,
+MUTANT 975 src/app.zig:1128 ' != 0' -> ' > 1': app.history.behind.get().?.len != 0,
+MUTANT 983 src/app.zig:1850 ' == 0' -> ' <= 1': if (repositories.len == 0) return must(a.dupe(t.RepositoryWindow, &.{.{}}));
+MUTANT 992 src/app/dialogs.zig:53 '[0]' -> '[1]': .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+MUTANT 1000 src/app/diffs.zig:118 '@max(' -> '@min(': if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
+MUTANT 1009 src/app/forms.zig:109 ' != 0' -> ' > 1': if (out.items.len != 0) must(out.appendSlice(a, "; "));
+MUTANT 1018 src/app/forms.zig:317 ' == 0' -> ' <= 1': return trimmed(text).len == 0;
+MUTANT 1026 src/app/lines.zig:160 ' continue;' -> ' break;': const i = lineOfRow(hunks, row) orelse continue;
+MUTANT 1035 src/app/lines.zig:280 ' == 0' -> ' <= 1': patched.newStart = @intCast(if (new_lines == 0) first - 1 else first);
+MUTANT 1043 src/app/lines.zig:419 '[0]' -> '[1]': try expectEqualStrings("two", staged[0].lines[1].text);
+MUTANT 1052 src/app/lines.zig:488 '[0]' -> '[1]': try expect(rows[0] and rows[1] and !rows[2]);
+MUTANT 1061 src/app/requests.zig:190 ' == 0' -> ' <= 1': if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+MUTANT 1069 src/app/requests.zig:364 ' != 0' -> ' > 1': return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
+MUTANT 1078 src/app/steps.zig:140 '.len - 1]' -> '.len - 2]': call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
+MUTANT 1086 src/app/steps.zig:342 '[0]' -> '[1]': const candidate = kept.candidates[0];
+MUTANT 1095 src/app/steps.zig:829 ' != 0' -> ' > 1': .lines => |file| assert(file.hunks.len != 0),
+MUTANT 1104 src/app/steps.zig:1033 ' != 0' -> ' > 1': assert(worktree.len != 0 and of.repository.len != 0);
+MUTANT 1112 src/app/steps.zig:1345 '[0]' -> '[1]': return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
+MUTANT 1121 src/app/templates.zig:194 'mem.endsWith(' -> 'mem.startsWith(': try std.testing.expect(std.mem.endsWith(u8, text, "\n"));
+MUTANT 1129 src/app/view_models.zig:252 ' .lt' -> ' .gt': return std.mem.order(u8, x, y) == .lt;
+MUTANT 1138 src/app/view_models.zig:426 ' != 0' -> ' > 1': .label = if (on.items.len != 0) texts.commitOptionsOn(a, on.items.len) else null,
+MUTANT 1147 src/app/view_models.zig:485 '[0]' -> '[1]': texts.lastCommit(a, s.commits[0].summary)
+MUTANT 1155 src/app/view_models.zig:585 ' == 0' -> ' <= 1': .behind => behind.len == 0,
+MUTANT 1167 src/app.zig:317 'drop' -> '{}': shared.programs.clear();
+MUTANT 1183 src/app.zig:474 'drop' -> '{}': app.status.clear();
+MUTANT 1198 src/app.zig:489 'drop' -> '{}': app.history.behind.deinit(app.gpa);
+MUTANT 1214 src/app.zig:591 'drop' -> '{}': app.history.branch.set(app.gpa, shown.branch);
+MUTANT 1229 src/app.zig:622 'drop' -> '{}': if (app.shownBranch()) |shown| return app.switchTo(shown);
+MUTANT 1244 src/app.zig:744 'drop' -> '{}': app.history.place = 0;
+MUTANT 1260 src/app.zig:851 'drop' -> '{}': if (s.operation != null or s.conflicted(path)) return false;
+MUTANT 1275 src/app.zig:974 'drop' -> '{}': for (app.st().changes) |change| if (app.shows(change)) must(out.append(a, change));
+MUTANT 1291 src/app.zig:1195 'drop' -> '{}': forms.quietUntouched(form, &checked, app.touched.get(form));
+MUTANT 1306 src/app.zig:1315 'drop' -> '{}': if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
+MUTANT 1322 src/app.zig:1428 'drop' -> '{}': if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
+MUTANT 1337 src/app.zig:1495 'drop' -> '{}': app.clearComparison();
+MUTANT 1353 src/app.zig:1551 'drop' -> '{}': app.partial.set(app.gpa, partly.items);
+MUTANT 1368 src/app.zig:1577 'drop' -> '{}': history.behind.clear();
+MUTANT 1383 src/app.zig:1602 'drop' -> '{}': app.clearComparison();
+MUTANT 1399 src/app.zig:1749 'drop' -> '{}': app.windows.deinit(app.gpa);
+MUTANT 1414 src/app.zig:1852 'drop' -> '{}': for (out, repositories) |*o, repository| o.* = .{ .repository = must(a.dupe(u8, repository)) };
+MUTANT 1430 src/app.zig:2004 'drop' -> '{}': app.of(call.window).applyError(op, call, err);
+MUTANT 1445 src/app.zig:2150 'drop' -> '{}': app.clearComparison();
+MUTANT 1461 src/app.zig:2222 'drop' -> '{}': app.setCurrent("/r", "/r-open");
+MUTANT 1476 src/app/commit_list.zig:24 'drop' -> '{}': list.* = undefined;
+MUTANT 1491 src/app/commit_list.zig:111 'drop' -> '{}': list.set(gpa, list.get().?[1..]);
+MUTANT 1507 src/app/commit_list.zig:171 'drop' -> '{}': list.set(gpa, &.{named("a")});
+MUTANT 1522 src/app/diffs.zig:77 'drop' -> '{}': if (out.items.len == limit) break;
+MUTANT 1538 src/app/forms.zig:159 'drop' -> '{}': errors.name = required(v.name);
+MUTANT 1553 src/app/forms.zig:200 'drop' -> '{}': if (v.gitConfig != .local) return;
+MUTANT 1569 src/app/forms.zig:277 'drop' -> '{}': if (branch.len == 0) return "Choose a branch";
+MUTANT 1584 src/app/held.zig:41 'drop' -> '{}': if (value) |v| h.set(gpa, v) else h.clear();
+MUTANT 1600 src/app/lines.zig:107 'drop' -> '{}': if (!isChange(line)) continue;
+MUTANT 1615 src/app/lines.zig:174 'drop' -> '{}': at += 1 + hunk.lines.len;
+MUTANT 1630 src/app/lines.zig:274 'drop' -> '{}': patched.lines = lines.items;
+MUTANT 1646 src/app/lines.zig:325 'drop' -> '{}': must(lines.insert(a, i + 1, added));
+MUTANT 1661 src/app/path_index.zig:57 'drop' -> '{}': index.add(gpa, "e");
+MUTANT 1677 src/app/requests.zig:569 'drop' -> '{}': if (app.commit_options.contains(.bypassHooks)) must(options.append(a, .bypassHooks));
+MUTANT 1692 src/app/steps.zig:113 'drop' -> '{}': if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
+MUTANT 1708 src/app/steps.zig:205 'drop' -> '{}': call.kept.saved = open;
+MUTANT 1723 src/app/steps.zig:295 'drop' -> '{}': if (call.request.branch == null) return .done;
+MUTANT 1739 src/app/steps.zig:383 'drop' -> '{}': kept.status_read = true;
+MUTANT 1754 src/app/steps.zig:506 'drop' -> '{}': if (comptime after != .@"Git.Log") if (branchAgain(op, call, app)) |next_read| return next_read;
+MUTANT 1769 src/app/steps.zig:722 'drop' -> '{}': if (!s.remote or !eql(s.branch, branch)) return null;
+MUTANT 1785 src/app/steps.zig:1045 'drop' -> '{}': if (eql(open.worktree, tree)) return .{ .repository = open.repository, .worktree = tree };
+MUTANT 1800 src/app/steps.zig:1105 'drop' -> '{}': kept.top = keep(op, call, result.path);
+MUTANT 1816 src/app/steps.zig:1215 'drop' -> '{}': app.amending = true;
+MUTANT 1831 src/app/steps.zig:1258 'drop' -> '{}': app.shared.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
+MUTANT 1847 src/app/steps.zig:1428 'drop' -> '{}': if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
+MUTANT 1862 src/app/steps.zig:1484 'drop' -> '{}': selection.diff_read = read;
+MUTANT 1877 src/app/steps.zig:1579 'drop' -> '{}': listed(app, open, add);
+MUTANT 1893 src/app/steps.zig:1688 'drop' -> '{}': historyLoaded(app, .{ .from = "x", .offset = 4, .limit = t.page_size }, .{ .commits = &.{c("y")}, .total = 6 });
+MUTANT 1908 src/app/view_models.zig:259 'drop' -> '{}': if (remotes != .eq) return remotes == .lt;
+MUTANT 1924 src/app/view_models.zig:551 'drop' -> '{}': if (!core.eql(s.branch, t.detached_head)) return s.branch;
