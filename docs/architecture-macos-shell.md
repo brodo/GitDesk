@@ -47,7 +47,13 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
-  [ADR 0213](adr/index.md#0213)), drawn
+  [ADR 0213](adr/index.md#0213)). The folders open in the sidebar's tree are kept in the user
+  defaults, `sidebar.folders.<path>`, by the path of the repository the model's `sidebar.repository`
+  names, so that each repository opens with those it had, and not at all under a UI script
+  ([ADR 0215](adr/index.md#0215), [ADR 0154](adr/index.md#0154)). They are kept by the
+  sidebar, not by `NSOutlineView.autosaveExpandedItems`, which keeps one set for the outline and
+  restores it as it reloads, beside the folders the sidebar opens itself for the branch checked
+  out or selected. The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
   ([ADR 0169](adr/index.md#0169)), its controls

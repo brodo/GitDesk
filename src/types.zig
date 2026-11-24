@@ -1421,6 +1421,10 @@ pub const AreaItem = struct {
 /// Changes while the current branch has a stash, and none while no repository is open.
 pub const Sidebar = struct {
     areas: []const AreaItem,
+    /// The repository open, by its path as the list of repositories holds it, whichever of its
+    /// worktrees is open: what a shell keeps of the rows, the folders open, it keeps for it
+    /// (docs/adr/index.md#0215). Null while none is open.
+    repository: ?[]const u8 = null,
     /// The section Branches (`texts.branches`): the local branches as a tree, a name split at each
     /// `/` into folders; empty while no repository is open
     /// (docs/adr/index.md#0215).

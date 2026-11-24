@@ -13,9 +13,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **The folders open in the sidebar's tree are kept across launches,** with
-  `autosaveExpandedItems` for each repository: the main views' models name the repository by
-  its alias or the last part of its path, which is no key for it.
 - [ ] **The build fails with a large diff not committed:** the `build.zig` of the copy of
   nightwatch reads `git diff --stat --patch HEAD` whole. A change to the copy is an ADR.
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the

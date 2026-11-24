@@ -137,6 +137,7 @@ fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     const more = s.worktrees.len > 1;
     return .{
         .areas = areas.items,
+        .repository = app.current.get(),
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},

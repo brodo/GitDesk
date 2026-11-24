@@ -249,6 +249,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var worktreeNodes: [String: WorktreeNode] = [:]
     private let group = Group()
     private let worktreeGroup = Group()
+    /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
+    /// across launches (docs/adr/index.md#0215).
+    private var repository: String?
     /// The folders that are open, by their id.
     private var expanded: Set<String> = []
     /// The branch checked out and the one selected when they were last drawn: a folder that
@@ -409,7 +412,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let given = sidebar.map { Array(list($0.areas, $0.areas_len)) } ?? []
         let givenBranches = sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? []
         let givenWorktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
-        let same = given.map { ($0.area, optional($0.has_badge, $0.badge)) }
+        // Another repository: its folders open are those it had.
+        let givenRepository: String? = sidebar.flatMap { optional($0.has_repository, $0.repository) }
+        let sameRepository = givenRepository == repository
+        if !sameRepository {
+            repository = givenRepository
+            expanded = Set(Self.key(repository).flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? [])
+            marked = []
+        }
+        let same = sameRepository && given.map { ($0.area, optional($0.has_badge, $0.badge)) }
             .elementsEqual(areas.map { ($0.area, optional($0.has_badge, $0.badge)) }) { $0 == $1 }
             && givenBranches == branches && givenWorktrees == worktrees
         areas = given
@@ -420,6 +431,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if !same {
             outline.reloadData()
             open()
+            keep()
         }
         select()
         applying = false
@@ -612,11 +624,27 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        if !applying, let node = notification.userInfo?["NSObject"] as? Node { expanded.insert(node.id) }
+        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
+        expanded.insert(node.id)
+        keep()
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
-        if !applying, let node = notification.userInfo?["NSObject"] as? Node { expanded.remove(node.id) }
+        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
+        expanded.remove(node.id)
+        keep()
+    }
+
+    /// Where the user defaults keep the folders open of the repository `repository`; none while a
+    /// UI script drives the app, whose sessions start with every folder closed (ADR 0154).
+    private static func key(_ repository: String?) -> String? {
+        guard let repository, ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] == nil else { return nil }
+        return "sidebar.folders." + repository
+    }
+
+    /// Writes the folders open of the repository drawn.
+    private func keep() {
+        if let key = Self.key(repository) { UserDefaults.standard.set(Array(expanded).sorted(), forKey: key) }
     }
 
     /// A click on a folder's row, not on its triangle, which opens or closes it by itself: opens or

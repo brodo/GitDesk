@@ -104,6 +104,9 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try j.expectStack(&.{.ChangesView});
     const switched = (try j.modelOf(.ChangesView)).sidebar.worktrees;
     try expect(!switched[0].current and switched[1].current);
+    // The sidebar names the repository by its path in the list, whichever worktree is open: the
+    // shell keeps the folders open by it (docs/adr/index.md#0215).
+    try expectEqualStrings(journey.demo, (try j.modelOf(.ChangesView)).sidebar.repository.?);
 
     // A double click on the row of the worktree open changes nothing, as the area shown stays.
     j.asked.clearRetainingCapacity();
@@ -131,8 +134,7 @@ test "the sidebar shows no worktrees while the repository has only its own, nor 
 
     const blank = try Journey.start(.{ .blank = true });
     defer blank.destroy();
-    try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));
-}
+    try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));}
 
 test "a repository without a linked worktree names no worktree open" {
     const j = try Journey.start(.{});
