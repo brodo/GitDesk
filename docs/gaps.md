@@ -91,6 +91,12 @@ in [limits.md](limits.md).
   sandbox needs 2.28 (`init.defaultBranch`).
 - **A rebase stopped at an `edit` step.** The status tells it by `amend` in `rebase-merge` and
   an `edit` as the last step of `done`, as git 2.54 writes them; no older git was tried.
+- **A revert of several whose next commit a hook refuses.** git's `prepare-commit-msg` refuses
+  a commit the sequencer reverts cleanly; git leaves its changes added and writes no
+  `REVERT_HEAD`, so the continue fails with git's words. The revert then waits with nothing
+  conflicted, and the banner offers to continue, which `git revert --continue` refuses each
+  time, as the changes added would be overwritten; Abort gives it up, and a commit in a
+  terminal goes on (`test/exec_test.zig`, "a next commit a hook refuses").
 - **A patch that is not applied.** The conflicts dialog of a rebase's commit not applied names
   "the base", not the branch rebased onto: the status of a rebase names no branch, as HEAD is
   detached, and `rebase-apply` keeps the base by its commit only.
@@ -189,6 +195,9 @@ in [limits.md](limits.md).
   - Since the fake stops at a conflict by the seed, and in a file of its own, the two sides part
     at each conflict, and the random test takes no step while a file is conflicted: what is done
     to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
+  - The fake runs no hook on a commit a continue picks after its step: its next commit stops at
+    a conflict, where git's `prepare-commit-msg` may stop a cherry-pick or a revert at a commit
+    with its changes added and nothing conflicted, which `test/exec_test.zig` holds.
   - What the random test compares of neither side: the shas and times of commits, the time of
     the last fetch but whether there was one, and the progress a transfer reports. It draws no
     `Folder.Trash`, which moves a folder to the user's Trash, no `Git.Version`, which names the

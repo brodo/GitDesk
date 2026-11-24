@@ -82,9 +82,6 @@ where the entry says so, and holds where it differs.
   (`a-simulated-run-of-a-source-ends-by-itself-now-and-then.md`): the simulator sends no
   `end_run`, so `onSourceEnded` is reached by tests alone. The world's hook for the data of an
   error has a default, so that no world must implement it.
-- [ ] **A continue whose next commit a hook refuses is tried against git,** in
-  `test/exec_test.zig` (`a-continue-with-no-commit-picked-is-done-where-one-is-picked-after.md`):
-  where git's state says nothing of the stop, the continue fails with git's words.
 
 ## The macOS shell against its conventions
 

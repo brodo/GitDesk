@@ -7,6 +7,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const sandbox = @import("sandbox.zig");
 const app_lines = @import("gitdesk_app").lines;
+const app_texts = @import("gitdesk_app").texts;
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
@@ -2794,15 +2795,18 @@ fn resolvedInSeries(s: *Sandbox, series: Series, resolution: []const u8, hindran
     switch (hindrance) {
         .none => {},
         .index_lock => try s.write("work/.git/index.lock", ""),
-        else => {
-            const file = try s.arena().print("work/.git/hooks/{t}", .{hindrance});
-            try s.write(file, "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
-            var hook = try std.Io.Dir.cwd().openFile(s.io, try s.path(file), .{ .mode = .read_write });
-            defer hook.close(s.io);
-            try hook.setPermissions(s.io, .executable_file);
-        },
+        else => try writeHook(s, @tagName(hindrance), "echo 'the hook says no' >&2\nexit 1\n"),
     }
     return repo;
+}
+
+/// The hook `name` of `work`, a shell script that runs `body`.
+fn writeHook(s: *Sandbox, name: []const u8, body: []const u8) !void {
+    const file = try s.arena().print("work/.git/hooks/{s}", .{name});
+    try s.write(file, try s.arena().print("#!/bin/sh\n{s}", .{body}));
+    var hook = try std.Io.Dir.cwd().openFile(s.io, try s.path(file), .{ .mode = .read_write });
+    defer hook.close(s.io);
+    try hook.setPermissions(s.io, .executable_file);
 }
 
 test "a continue that commits its step and stops at the next one's conflict exits non-zero, at the next place" {
@@ -2941,6 +2945,117 @@ test "a continue is done where it goes past its step, and fails with git's words
         _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
         try s.call(.@"Git.Continue", repo, {});
         try expectEqualStrings("b.txt", (try s.status(repo)).conflicts[0].path);
+    }
+}
+
+/// The repository `work` whose cherry-pick or revert, `series`, of two commits stopped at the
+/// conflict of the first, in `a.txt`, with the second, of `b.txt`, to apply cleanly after it;
+/// its path. The stop is resolved and added where `resolved`, and thrown away by a hard reset,
+/// which leaves none picked, where not.
+fn stopBeforeCleanStep(s: *Sandbox, series: Series, resolved: bool) ![]const u8 {
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "base\n");
+    try s.write("work/b.txt", "base\n");
+    _ = try s.git("work", &.{ "add", "." });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
+    switch (series) {
+        .cherry_pick => {
+            _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+            try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+            try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
+            _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+            try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+            try s.gitFails("work", &.{ "cherry-pick", "topic~1", "topic" });
+        },
+        .revert => {
+            try s.commitFile("work", "a.txt", "reverted\n", "Change a");
+            try s.commitFile("work", "b.txt", "reverted\n", "Change b");
+            try s.commitFile("work", "a.txt", "ours\n", "Change a again");
+            try s.gitFails("work", &.{ "revert", "--no-edit", "HEAD~2", "HEAD~1" });
+        },
+        else => unreachable,
+    }
+    if (resolved) {
+        try s.write("work/a.txt", "resolved\n");
+        _ = try s.git("work", &.{ "add", "--", "a.txt" });
+    } else {
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+        try expect(try s.exists("work/.git/sequencer"));
+    }
+    return repo;
+}
+
+/// A hook that refuses the message of a commit that changes b, and lets the others through.
+const refuses_change_b = "grep -q 'Change b' \"$1\" && { echo 'the hook says no' >&2; exit 1; }\nexit 0\n";
+
+test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not of a revert" {
+    // git's sequencer commits a commit that applies cleanly without `pre-commit` and
+    // `commit-msg`; it runs `prepare-commit-msg`, which may refuse it. git then exits 128 with the
+    // commit's changes added and nothing conflicted. A cherry-pick names that commit by
+    // `CHERRY_PICK_HEAD`: the place moved on from the commit that stopped first, or from none
+    // picked after a hard reset. A revert writes no `REVERT_HEAD`: the place reads as none, which
+    // is past neither.
+    const cases = [_]struct { Series, bool, []const u8 }{
+        .{ .cherry_pick, true, "Change a on topic -> exit:128 Change b on topic unmerged:- head:Change a on topic" },
+        .{ .cherry_pick, false, "- -> exit:128 Change b on topic unmerged:- head:Change a on main" },
+        .{ .revert, true, "Change a -> exit:128 - unmerged:- head:Revert \"Change a\"" },
+        .{ .revert, false, "- -> exit:128 - unmerged:- head:Change a again" },
+    };
+    for (cases) |case| {
+        const series, const resolved, const expected = case;
+        errdefer std.debug.print("{t} resolved:{}\n", .{ series, resolved });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        _ = try stopBeforeCleanStep(s, series, resolved);
+        try writeHook(s, "pre-commit", refuses_change_b);
+        try writeHook(s, "commit-msg", refuses_change_b);
+        try writeHook(s, "prepare-commit-msg", refuses_change_b);
+        try expectEqualStrings(expected, try goOnInSeries(s, series, "--continue"));
+        try expect(try s.exists("work/.git/sequencer"));
+    }
+    // Each waits with nothing conflicted and the refused commit's change added, and the banner
+    // says to continue it.
+    for (cases) |case| {
+        const series, const resolved, _ = case;
+        errdefer std.debug.print("{t} resolved:{}\n", .{ series, resolved });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try stopBeforeCleanStep(s, series, resolved);
+        try writeHook(s, "prepare-commit-msg", refuses_change_b);
+        switch (series) {
+            // Past its step, the continue is done (ADR 0187). Continued again, git commits the
+            // commit by `git commit`, whose hook refuses it at that place: the continue fails
+            // with git's words.
+            .cherry_pick => try s.call(.@"Git.Continue", repo, {}),
+            // git's state says nothing of the stop: the continue fails with git's words.
+            .revert => {
+                const refused = try s.expectFailure(.@"Git.Continue", repo, {});
+                try expect(std.mem.find(u8, refused, "the hook says no") != null);
+            },
+            else => unreachable,
+        }
+        const stopped = try s.status(repo);
+        const operation: t.Operation = if (series == .cherry_pick) .cherryPick else .revert;
+        try expectEqual(operation, stopped.operation.?);
+        try expectEqual(0, stopped.conflicts.len);
+        try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, stopped.changes);
+        const banner = app_texts.banner(s.arena(), operation, 0, stopped.editing);
+        const waits = if (series == .cherry_pick) "the cherry-pick" else "the revert";
+        try expectEqualStrings(try s.arena().print("All conflicts are resolved: continue {s}", .{waits}), banner);
+        const place = try placeIn(s, series);
+        const refused = try s.expectFailure(.@"Git.Continue", repo, {});
+        // A revert with commits left and none picked refuses the change added
+        // (docs/gaps.md, "The executors").
+        const words = if (series == .cherry_pick) "the hook says no" else "would be overwritten";
+        try expect(std.mem.find(u8, refused, words) != null);
+        try expectEqualStrings(place, try placeIn(s, series));
+        // Given up, the branch is where the operation started.
+        try s.call(.@"Git.Abort", repo, {});
+        const over = try s.status(repo);
+        try expectEqual(null, over.operation);
+        try expectEqual(0, over.changes.len);
+        const start = if (series == .cherry_pick) "Change a on main" else "Change a again";
+        try expectEqualStrings(start, std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s" }), "\n"));
     }
 }
 

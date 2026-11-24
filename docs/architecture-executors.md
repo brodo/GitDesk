@@ -289,8 +289,14 @@ How an executor works:
   read the place of what waits before their command, and again after one that fails, and return
   where it moved on. The place is `rebase-apply/next` for a `git am` and a rebase that applies
   patches, `rebase-merge/msgnum` for a rebase by the sequencer, and the commit `CHERRY_PICK_HEAD`
-  or `REVERT_HEAD` names for a cherry-pick or a revert, none while commits are left after one
-  committed by hand; a merge and a squash merge have none. Where the place is the same, as at a
+  or `REVERT_HEAD` names for a cherry-pick or a revert, none while commits are left with none
+  picked, after one committed by hand or a hard reset; a merge and a squash merge have none. A
+  place of none is before any commit picked: a continue that leaves a commit picked is past it.
+  git's sequencer picks a commit that applies cleanly without `pre-commit` and `commit-msg`,
+  and stops where `prepare-commit-msg` refuses it, with its changes added: a cherry-pick names
+  that commit by `CHERRY_PICK_HEAD`, and a continue that stops there is past its step; a
+  revert writes no `REVERT_HEAD`, its place reads as none, and the continue fails with git's
+  words (`test/exec_test.zig`). Where the place is the same, as at a
   hook or a lock that refuses the step itself, the command fails with git's words. After either,
   the route `Stopped.Route` keeps the conflicts dialog with the next stop where a file is
   conflicted or a patch is not applied (`stoppedAtConflict`), and goes home otherwise

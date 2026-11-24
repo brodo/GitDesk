@@ -722,7 +722,8 @@ pub const Place = union(enum) {
     step: u32,
     /// The commit a cherry-pick or a revert picks, as `CHERRY_PICK_HEAD` or `REVERT_HEAD` names it.
     commit: []const u8,
-    /// A cherry-pick or a revert with commits left after one committed by hand picks none.
+    /// A cherry-pick or a revert with commits left after one committed by hand, or after a hard
+    /// reset, picks none: the place is before any commit picked.
     none,
 
     /// Whether `now`, read once a command failed, is past `then`, read before it: a greater step,
