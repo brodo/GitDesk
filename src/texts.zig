@@ -176,10 +176,10 @@ pub const copy_branch_name = "Copy Branch Name";
 // item that shows its folder names the platform's file manager (`repository.showInFinder`).
 pub const copy_repository_name = "Copy Repository Name";
 pub const copy_repository_path = "Copy Repository Path";
-// View › … (`repositoryList.open`, `diffSettings.open`, and `area.select` with the stash).
+// View › … (`repositoryList.open`, `diffSettings.open`). Its items of the areas are worded as the
+// sidebar's rows are (`gd_Area_text`).
 pub const show_repository_list = "Show Repository List";
 pub const diff_settings_ellipsis = "Diff Settings\u{2026}";
-pub const show_stashed_changes = "Show Stashed Changes";
 
 // The menu of a commit. The item that deletes its tags names them and is its model's, and so is
 // the one that moves commits (`commit.reorder`), which counts them; `reorder_commit` words it
