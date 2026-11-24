@@ -44,6 +44,11 @@
 //   gutter <id> <row>    a mouse click at the left edge of the row of the diff's table, in its gutter
 //   rightgutter <id> <row>  a right click there
 //   drag <id> <from> <to>  a drag at the left edge of the diff's table from one row to another
+//   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
+//                        beside it, and drops it on the row of the outline that holds <target>,
+//                        through the data sources of the two as a drag of a hand goes; it fails
+//                        where the outline refuses the drop
+//   nodrop <id> <target>  until the outline refuses that drop, which is not made
 //   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -205,6 +210,13 @@ final class UIScript {
             if let frame = frameView(of: window), let found = search(frame) { return found }
         }
         return nil
+    }
+
+    /// The table or the outline that holds `view`.
+    private func enclosing(_ view: NSView) -> NSTableView? {
+        var table = view.superview
+        while table != nil, !(table is NSTableView) { table = table?.superview }
+        return table as? NSTableView
     }
 
     /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window. The event is made
@@ -454,6 +466,32 @@ final class UIScript {
                 post([.leftMouseDown] + over.map { _ in .leftMouseDragged } + [.leftMouseUp], at: [first] + over,
                      in: table)
             }
+        case "drop", "nodrop":
+            guard let view = find(argument), let onto = find(rest) else {
+                return retry("no view \(argument) or \(rest)")
+            }
+            guard let table = enclosing(view), let outline = enclosing(onto) as? NSOutlineView else {
+                fail("\(argument) is in no table, or \(rest) in no outline")
+            }
+            let row = table.row(for: view)
+            let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
+            let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+            if writers.isEmpty { fail("\(argument) is not dragged") }
+            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
+            board.clearContents()
+            board.writeObjects(writers)
+            let drag = ScriptedDrag(board, from: table, over: outline)
+            let item = outline.item(atRow: outline.row(for: onto))
+            let index = NSOutlineViewDropOnItemIndex
+            let taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
+                                                         proposedChildIndex: index) ?? []
+            if command[0] == "nodrop" {
+                if !taken.isEmpty { return retry("\(rest) takes the drop") }
+            } else {
+                if taken.isEmpty { fail("\(rest) refuses the drop") }
+                let took = outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index)
+                if took != true { fail("\(rest) did not take the drop") }
+            }
         case "mark":
             let parts = rest.split(separator: " ").map(String.init)
             guard parts.count == 2, let row = Int(parts[0]) else { fail("mark needs a row and a state") }
@@ -525,4 +563,38 @@ final class UIScript {
         commands.removeFirst()
         after(pause) { self.step() }
     }
+}
+
+/// A drag of `drop`: what it carries, where it comes from and where it is, over the middle of the
+/// view it is dropped on.
+private final class ScriptedDrag: NSObject, NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard
+    let draggingSource: Any?
+    let draggingDestinationWindow: NSWindow?
+    let draggingLocation: NSPoint
+    let draggingSourceOperationMask: NSDragOperation = [.move, .copy]
+    let draggedImageLocation: NSPoint
+    let draggedImage: NSImage? = nil
+    let draggingSequenceNumber = 0
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 0
+    let springLoadingHighlight: NSSpringLoadingHighlight = .none
+
+    init(_ board: NSPasteboard, from source: NSView, over view: NSView) {
+        draggingPasteboard = board
+        draggingSource = source
+        draggingDestinationWindow = view.window
+        draggingLocation = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        draggedImageLocation = draggingLocation
+        numberOfValidItemsForDrop = board.pasteboardItems?.count ?? 0
+    }
+
+    func slideDraggedImage(to _: NSPoint) {}
+
+    func enumerateDraggingItems(options _: NSDraggingItemEnumerationOptions = [], for _: NSView?,
+                                classes _: [AnyClass], searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+
+    func resetSpringLoading() {}
 }

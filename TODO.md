@@ -7,12 +7,17 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## Decided, not built
 
-- [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
-  on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
-  its menu, its double click and its sessions of the smoke test.
-
 ## To fix
 
+- [ ] **Commits dropped on the row of the branch the history lists cherry-pick them onto it:**
+  in History a drop on the current branch's row, from a branch's history a drop on that branch's
+  row, runs `Op.CherryPick` of commits the branch has, which git stops on as empty. GitHub
+  Desktop does nothing there (`onDropOntoCurrentBranch` of
+  `app/src/ui/branches/branches-container.tsx`). The fix: `droppedOnItself` reads a new state
+  `history.branch`, the local branch the list shows (the branch shown, else the current one;
+  null for a remote's), and holds for a drop on it. Built and tested once, it moved the fixed
+  seeds of the exploration off `Git.Revert` and then off `Op.RestoreStash`'s
+  `Git.MergeConflict`, so it waits for the exploration's seeds to settle.
 - [ ] **A seed of the exploration replays most of its messages:** with the same 900000
   messages, seed 3 runs 3061 rounds and replays 85% of its messages in its prefixes, where seed
   5 runs 10489 and replays 52%, and seed 3 reaches 1643 points to the others' 1787 to 1801

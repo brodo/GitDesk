@@ -134,7 +134,8 @@ test "the sidebar shows no worktrees while the repository has only its own, nor 
 
     const blank = try Journey.start(.{ .blank = true });
     defer blank.destroy();
-    try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));}
+    try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));
+}
 
 test "a repository without a linked worktree names no worktree open" {
     const j = try Journey.start(.{});

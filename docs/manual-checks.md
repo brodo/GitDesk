@@ -34,6 +34,9 @@ in dark mode. What was done once says so.
 - [ ] A program picked in the section Integrations of the settings
 - [ ] Commits dragged in the history, between rows and onto one, which the UI script can't do:
   done once, with no file changed
+- [ ] Commits dragged from the history onto a local branch's row of the sidebar: the row
+  highlighted as the target and the pointer's copy badge, none on a remote's branch, a remote or a
+  folder; the UI script drops through the data sources and sees neither
 - [ ] Lines picked by a drag in the diff's gutter, and its menu opened by a right click: done
   once
 - [ ] The items that copy: a file's path and relative path, a branch's name and a commit's sha

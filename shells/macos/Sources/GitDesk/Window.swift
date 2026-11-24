@@ -220,12 +220,16 @@ private final class DraggedSplitView: NSSplitView {
 
 /// The sidebar: a row for each area of the repository the model of the main view lists, with its
 /// symbol, its title and its badge; then the group Branches, the local branches as the core's
-/// tree, its folders with disclosure triangles; then the group Worktrees while the model lists
+/// tree, its folders with disclosure triangles; then the group Remote Branches, a row for each
+/// remote holding its branches as the same tree; then the group Worktrees while the model lists
 /// worktrees. The area shown or the branch shown is selected. Selecting an area's row sends
-/// `area.select`, a branch's `branch.show`; a double click on a branch sends `branch.checkout`, a
-/// right click `branch.contextMenu`, each with the branch the core names the row by. A click on a
-/// folder opens or closes it, with Option everything under it; which folders are open is the
-/// sidebar's own, kept by the row's id
+/// `area.select`, a branch's `branch.show`, a remote's branch's `remoteBranch.show`; a double click
+/// on a branch sends `branch.checkout` or `remoteBranch.checkout`, a right click
+/// `branch.contextMenu` or `remoteBranch.contextMenu`, each with the branch the core names the row
+/// by. Commits dragged from the history and dropped on a local branch's row send `commit.drag`
+/// onto that branch; a remote's branch takes no drop. A click on a remote's or a folder's row opens
+/// or closes it, with Option everything under it; which are open is the sidebar's own, kept by the
+/// row's id
 /// (docs/adr/index.md#0215).
 /// A worktree's row is not selected: a double click sends `worktree.select`, a right click
 /// `worktree.contextMenu`, each with its folder, and the button of the group's header
@@ -237,22 +241,23 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var shown: Shown?
     private var areas: [gd_AreaItem] = []
     /// The rows of the group Branches, as the model lists them.
-    private var branches: [BranchEntry] = []
+    private var branches = Tree()
+    /// The rows of the group Remote Branches, as the model lists them.
+    private var remoteBranches = Tree()
     /// The rows of the group Worktrees, as the model lists them.
     private var worktrees: [WorktreeEntry] = []
-    /// The rows each row holds, by its index in `branches`, and those at the top under nil.
-    private var held: [Int?: [Int]] = [:]
-    /// A row's item, one object per area, per branch or folder by its id, per worktree by its
-    /// folder, and one for each group, kept between events as an outline view needs.
+    /// A row's item, one object per area, per remote, branch or folder by its id, per worktree by
+    /// its folder, and one for each group, kept between events as an outline view needs.
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
     private var worktreeNodes: [String: WorktreeNode] = [:]
     private let group = Group()
+    private let remoteGroup = Group()
     private let worktreeGroup = Group()
     /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
     /// across launches (docs/adr/index.md#0215).
     private var repository: String?
-    /// The folders that are open, by their id.
+    /// The remotes and the folders that are open, by their id.
     private var expanded: Set<String> = []
     /// The branch checked out and the one selected when they were last drawn: a folder that
     /// holds either opens as it comes into the tree.
@@ -312,10 +317,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let name: String
         let parent: Int?
         let branch: String?
+        /// The remote of a remote's row and of its branches; nil for a local branch's row.
+        let remote: String?
         let current: Bool
         let isDefault: Bool
         let published: Bool
         let worktree: String?
+        let trackedBy: String?
         let selected: Bool
 
         init(_ row: gd_BranchRow) {
@@ -324,11 +332,41 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             name = text(row.name)
             parent = optional(row.has_parent, row.parent).map(Int.init)
             branch = optional(row.has_branch, row.branch)
+            remote = optional(row.has_remote, row.remote)
             current = row.current != 0
             isDefault = row.isDefault != 0
             published = row.published != 0
             worktree = optional(row.has_worktree, row.worktree)
+            trackedBy = optional(row.has_trackedBy, row.trackedBy)
             selected = row.selected != 0
+        }
+
+        /// A remote's row or a folder: it holds rows, opens and closes, and is never selected.
+        var holds: Bool {
+            kind == GD_BranchRowKind_remote || kind == GD_BranchRowKind_folder
+        }
+    }
+
+    /// The rows of a group of branches, as the model lists them, each with its parent by its index.
+    private struct Tree: Equatable {
+        var rows: [BranchEntry] = []
+        /// The rows each row holds, by its index in `rows`, and those at the top under nil.
+        private(set) var held: [Int?: [Int]] = [:]
+
+        init(_ rows: [BranchEntry] = []) {
+            self.rows = rows
+            held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+        }
+
+        /// The ids of the rows that hold `row`, the nearest first.
+        func holders(of row: BranchEntry) -> [String] {
+            var ids: [String] = []
+            var parent = row.parent
+            while let index = parent {
+                ids.append(rows[index].id)
+                parent = rows[index].parent
+            }
+            return ids
         }
     }
 
@@ -369,6 +407,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outline.action = #selector(clicked)
         outline.doubleAction = #selector(doubleClicked)
         outline.asked = { [unowned self] row in contextMenu(row) }
+        outline.registerForDraggedTypes([HistoryScreen.commitType])
         outline.setAccessibilityIdentifier("sidebar")
         let scroll = NSScrollView()
         scroll.documentView = outline
@@ -410,7 +449,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let sidebar = gd_model_ChangesView(entry)?.pointee.sidebar ?? gd_model_HistoryView(entry)?.pointee.sidebar
             ?? gd_model_StashView(entry)?.pointee.sidebar
         let given = sidebar.map { Array(list($0.areas, $0.areas_len)) } ?? []
-        let givenBranches = sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? []
+        let givenBranches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
+        let givenRemoteBranches = Tree(
+            sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
         let givenWorktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
         // Another repository: its folders open are those it had.
         let givenRepository: String? = sidebar.flatMap { optional($0.has_repository, $0.repository) }
@@ -422,11 +463,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         let same = sameRepository && given.map { ($0.area, optional($0.has_badge, $0.badge)) }
             .elementsEqual(areas.map { ($0.area, optional($0.has_badge, $0.badge)) }) { $0 == $1 }
-            && givenBranches == branches && givenWorktrees == worktrees
+            && givenBranches == branches && givenRemoteBranches == remoteBranches && givenWorktrees == worktrees
         areas = given
         branches = givenBranches
+        remoteBranches = givenRemoteBranches
         worktrees = givenWorktrees
-        held = Dictionary(grouping: branches.indices, by: { branches[$0].parent })
         applying = true
         if !same {
             outline.reloadData()
@@ -443,37 +484,37 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// Opens the groups, the folders the user left open, and those that hold the branch checked out
-    /// or the one selected where it is new in the tree.
+    /// Opens the groups, the remotes and folders the user left open, and those that hold the branch
+    /// checked out or the one selected where it is new in the tree.
     private func open() {
         if !worktrees.isEmpty { outline.expandItem(worktreeGroup) }
-        guard !branches.isEmpty else { return }
-        outline.expandItem(group)
-        for row in branches where (row.current || row.selected) && !marked.contains(row.id) {
-            var parent = row.parent
-            while let folder = parent {
-                expanded.insert(branches[folder].id)
-                parent = branches[folder].parent
+        if !branches.rows.isEmpty { outline.expandItem(group) }
+        if !remoteBranches.rows.isEmpty { outline.expandItem(remoteGroup) }
+        let trees = [branches, remoteBranches]
+        for tree in trees {
+            for row in tree.rows where (row.current || row.selected) && !marked.contains(row.id) {
+                expanded.formUnion(tree.holders(of: row))
             }
         }
-        marked = branches.filter { $0.current || $0.selected }.map(\.id)
-        let folders = branches.filter { $0.kind == GD_BranchRowKind_folder }
-        expanded.formIntersection(folders.map(\.id))
-        // A folder before what it holds, as the model lists them, where the folders over it are open.
-        var opened: Set<String> = []
-        for row in folders where expanded.contains(row.id) {
-            if let parent = row.parent, !opened.contains(branches[parent].id) { continue }
-            outline.expandItem(node(row.id))
-            opened.insert(row.id)
+        marked = trees.flatMap { $0.rows.filter { $0.current || $0.selected }.map(\.id) }
+        expanded.formIntersection(trees.flatMap { $0.rows.filter(\.holds).map(\.id) })
+        // A row before what it holds, as the model lists them, where the rows over it are open.
+        for tree in trees {
+            var opened: Set<String> = []
+            for row in tree.rows where row.holds && expanded.contains(row.id) {
+                if let parent = row.parent, !opened.contains(tree.rows[parent].id) { continue }
+                outline.expandItem(node(row.id))
+                opened.insert(row.id)
+            }
         }
     }
 
     /// Selects the row of the area shown or of the branch shown, as the model says.
     private func select() {
+        let branch = branches.rows.first(where: \.selected) ?? remoteBranches.rows.first(where: \.selected)
         if let area = areas.first(where: { $0.selected != 0 }), let row = rows[area.area.rawValue] {
             outline.selectRowIndexes([outline.row(forItem: row)], byExtendingSelection: false)
-        } else if let branch = branches.first(where: { $0.selected }), let node = nodes[branch.id],
-                  outline.row(forItem: node) >= 0 {
+        } else if let branch, let node = nodes[branch.id], outline.row(forItem: node) >= 0 {
             outline.selectRowIndexes([outline.row(forItem: node)], byExtendingSelection: false)
         } else {
             outline.deselectAll(nil)
@@ -487,9 +528,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return node
     }
 
+    /// The row of `item`, of either group of branches: their ids, full refs, never meet.
     private func entry(of item: Any?) -> BranchEntry? {
         guard let node = item as? Node else { return nil }
-        return branches.first { $0.id == node.id }
+        return branches.rows.first { $0.id == node.id } ?? remoteBranches.rows.first { $0.id == node.id }
     }
 
     private func worktreeNode(_ path: String) -> WorktreeNode {
@@ -504,8 +546,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return worktrees.first { $0.path == node.path }
     }
 
-    /// The rows under `item`: the areas and the groups at the top, the rows of the group Branches
-    /// at the top of the tree, a folder's own, and the worktrees.
+    /// The rows under `item`: the areas and the groups at the top, the rows at the top of a group
+    /// of branches, a remote's or a folder's own, and the worktrees.
     private func rowsUnder(_ item: Any?) -> [Any] {
         if item == nil {
             let areaRows: [Any] = areas.map { area in
@@ -514,20 +556,24 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 rows[area.area.rawValue] = row
                 return row
             }
-            return areaRows + (branches.isEmpty ? [] : [group]) + (worktrees.isEmpty ? [] : [worktreeGroup])
+            return areaRows + (branches.rows.isEmpty ? [] : [group])
+                + (remoteBranches.rows.isEmpty ? [] : [remoteGroup]) + (worktrees.isEmpty ? [] : [worktreeGroup])
         }
         if (item as? Group) === worktreeGroup {
             return worktrees.map { worktreeNode($0.path) }
         }
-        let under: [Int]
-        if item is Group {
-            under = held[nil] ?? []
-        } else if let node = item as? Node, let index = branches.firstIndex(where: { $0.id == node.id }) {
-            under = held[index] ?? []
-        } else {
-            under = []
+        for (header, tree) in [(group, branches), (remoteGroup, remoteBranches)] {
+            let under: [Int]?
+            if let asked = item as? Group {
+                under = asked === header ? tree.held[nil] ?? [] : nil
+            } else if let node = item as? Node, let index = tree.rows.firstIndex(where: { $0.id == node.id }) {
+                under = tree.held[index] ?? []
+            } else {
+                under = nil
+            }
+            if let under { return under.map { node(tree.rows[$0].id) } }
         }
-        return under.map { node(branches[$0].id) }
+        return []
     }
 
     func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
@@ -539,7 +585,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        item is Group || entry(of: item)?.kind == GD_BranchRowKind_folder
+        item is Group || entry(of: item)?.holds == true
     }
 
     func outlineView(_: NSOutlineView, isGroupItem item: Any) -> Bool {
@@ -555,7 +601,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         !(item is Group)
     }
 
-    /// An area and a branch are selected; a group, a folder and a worktree are not.
+    /// An area and a branch are selected; a group, a remote, a folder and a worktree are not.
     func outlineView(_: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         item is Row || entry(of: item)?.kind == GD_BranchRowKind_branch
     }
@@ -572,6 +618,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 ?? GroupCell(core: core)
             if header === worktreeGroup {
                 cell.show(GD_TEXT_worktrees, identifier: "sidebar.worktrees", adds: true)
+            } else if header === remoteGroup {
+                cell.show(GD_TEXT_remote_branches, identifier: "sidebar.remoteBranches", adds: false)
             } else {
                 cell.show(GD_TEXT_branches, identifier: "sidebar.branches", adds: false)
             }
@@ -590,11 +638,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         if let entry = entry(of: item) {
             let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
-            cell.show(entry.kind == GD_BranchRowKind_folder ? "folder" : "arrow.triangle.branch", title: entry.name,
-                      help: entry.branch, current: entry.current,
+            let symbol = switch entry.kind {
+            case GD_BranchRowKind_remote: "network"
+            case GD_BranchRowKind_folder: "folder"
+            default: "arrow.triangle.branch"
+            }
+            cell.show(symbol, title: entry.name, help: entry.branch, current: entry.current,
                       marks: [entry.isDefault ? ("default", GD_TEXT_default_branch) : nil,
                               entry.published ? nil : ("notPublished", GD_TEXT_not_published),
-                              entry.worktree.map { ("worktree", $0) }].compactMap { $0 },
+                              entry.worktree.map { ("worktree", $0) },
+                              entry.trackedBy.map { ("trackedBy", $0) }].compactMap { $0 },
                       identifier: "sidebar.\(entry.id)")
             return cell
         }
@@ -613,8 +666,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
            shown?.can(GD_ACTION_area_select) == true {
             core.select(area: picked.area)
         } else if let picked = entry(of: item), let branch = picked.branch, !picked.selected,
-                  shown?.can(GD_ACTION_branch_show) == true {
-            core.send(branch: branch, gd_send_branch_show)
+                  shown?.can(picked.remote == nil ? GD_ACTION_branch_show : GD_ACTION_remoteBranch_show) == true {
+            if let remote = picked.remote {
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_show)
+            } else {
+                core.send(branch: branch, gd_send_branch_show)
+            }
         } else {
             // What is shown stays selected until an event says otherwise.
             applying = true
@@ -647,13 +704,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let key = Self.key(repository) { UserDefaults.standard.set(Array(expanded).sorted(), forKey: key) }
     }
 
-    /// A click on a folder's row, not on its triangle, which opens or closes it by itself: opens or
-    /// closes the folder, and with Option everything under it.
+    /// A click on a remote's or a folder's row, not on its triangle, which opens or closes it by
+    /// itself: opens or closes the row, and with Option everything under it.
     @objc private func clicked() {
         let row = outline.clickedRow
-        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.kind == GD_BranchRowKind_folder else {
-            return
-        }
+        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.holds == true else { return }
         if let event = NSApp.currentEvent,
            outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
             return
@@ -675,9 +730,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             }
             return
         }
-        guard let picked = entry(of: item), let branch = picked.branch,
-              shown?.can(GD_ACTION_branch_checkout) == true else { return }
-        core.send(branch: branch, gd_send_branch_checkout)
+        guard let picked = entry(of: item), let branch = picked.branch else { return }
+        if let remote = picked.remote {
+            if shown?.can(GD_ACTION_remoteBranch_checkout) == true {
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_checkout)
+            }
+        } else if shown?.can(GD_ACTION_branch_checkout) == true {
+            core.send(branch: branch, gd_send_branch_checkout)
+        }
     }
 
     /// A right click on a branch or a worktree asks for its menu, which opens where the pointer is.
@@ -690,9 +750,40 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             }
             return
         }
-        guard let picked = entry(of: item), let branch = picked.branch,
-              shown?.can(GD_ACTION_branch_contextMenu) == true else { return }
-        core.send(branch: branch, gd_send_branch_contextMenu)
+        guard let picked = entry(of: item), let branch = picked.branch else { return }
+        if let remote = picked.remote {
+            if shown?.can(GD_ACTION_remoteBranch_contextMenu) == true {
+                core.send(remote: remote, branch: branch, gd_send_remoteBranch_contextMenu)
+            }
+        } else if shown?.can(GD_ACTION_branch_contextMenu) == true {
+            core.send(branch: branch, gd_send_branch_contextMenu)
+        }
+    }
+
+    // ---- commits dropped on a branch: the history's drag cherry-picks them onto it ----
+
+    /// The local branch of the row `item` that commits dragged from the history drop on, where the
+    /// view offers the drag: a remote's branch, a remote and a folder take none. A drop on the
+    /// branch the history lists is the core's to leave.
+    private func dropBranch(_ info: any NSDraggingInfo, on item: Any?, child index: Int) -> String? {
+        guard index == NSOutlineViewDropOnItemIndex, shown?.can(GD_ACTION_commit_drag) == true,
+              info.draggingPasteboard.canReadItem(withDataConformingToTypes: [HistoryScreen.commitType.rawValue]),
+              let picked = entry(of: item), picked.kind == GD_BranchRowKind_branch, picked.remote == nil
+        else { return nil }
+        return picked.branch
+    }
+
+    func outlineView(_: NSOutlineView, validateDrop info: any NSDraggingInfo, proposedItem item: Any?,
+                     proposedChildIndex index: Int) -> NSDragOperation {
+        dropBranch(info, on: item, child: index) == nil ? [] : .copy
+    }
+
+    /// Sends `commit.drag` of the commits dropped onto the branch of the row.
+    func outlineView(_: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        let shas = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: HistoryScreen.commitType) }
+        guard let branch = dropBranch(info, on: item, child: index), let shas, !shas.isEmpty else { return false }
+        core.drag(commits: shas, onto: branch)
+        return true
     }
 }
 

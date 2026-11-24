@@ -297,6 +297,16 @@ extension Core {
         }
     }
 
+    /// An action whose payload is a `gd_RemoteBranch`: the remote, and the name it gives the branch.
+    func send(remote: String, branch: String,
+              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_RemoteBranch>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        CText.lend { text in
+            var payload = gd_RemoteBranch(remote: text(remote), branch: text(branch))
+            _ = send(core, window, revision, &payload)
+        }
+    }
+
     /// An action whose payload is a `gd_Repository`.
     func send(repository: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Repository>?) -> UInt64) {
         guard case let (window, revision)? = shown else { return }
@@ -358,6 +368,23 @@ extension Core {
                             shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
                         gd_send_commit_drag(core, window, revision, &payload)
                     }
+                }
+            }
+        }
+    }
+
+    /// `commit.drag` of the commits `shas` dropped on the row of the local branch `branch`, which
+    /// picks them onto it.
+    func drag(commits shas: [String], onto branch: String) {
+        guard case let (window, revision)? = shown else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
+            let target = gd_Branch(branch: text(branch))
+            withUnsafePointer(to: target) { target in
+                pointers.withUnsafeBufferPointer { buffer in
+                    let drop = gd_DropTarget(tag: GD_DropTarget_branch, commitList: nil, commit: nil, branch: target)
+                    var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: drop)
+                    gd_send_commit_drag(core, window, revision, &payload)
                 }
             }
         }

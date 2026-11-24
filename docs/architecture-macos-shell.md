@@ -47,13 +47,20 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
-  [ADR 0213](adr/index.md#0213)). The folders open in the sidebar's tree are kept in the user
+  [ADR 0213](adr/index.md#0213)). The sidebar's groups Branches and Remote Branches draw the
+  rows of `Sidebar.branches` and `Sidebar.remoteBranches`, an item made once per row's id; a row
+  of a remote's branch, which carries its `remote`, sends `remoteBranch.show`, `.checkout` and
+  `.contextMenu` where a local branch's sends `branch.*`. Commits dragged from the history carry
+  their shas on the pasteboard (`HistoryScreen.commitType`) with whether each can be written
+  again, which the list's own drop reads; a local branch's row takes them and sends `commit.drag`
+  with the branch as its drop target.
+  The remotes and folders open in the sidebar's trees are kept in the user
   defaults, `sidebar.folders.<path>`, by the path of the repository the model's `sidebar.repository`
   names, so that each repository opens with those it had, and not at all under a UI script
   ([ADR 0215](adr/index.md#0215), [ADR 0154](adr/index.md#0154)). They are kept by the
   sidebar, not by `NSOutlineView.autosaveExpandedItems`, which keeps one set for the outline and
-  restores it as it reloads, beside the folders the sidebar opens itself for the branch checked
-  out or selected. The view is drawn
+  restores it as it reloads, beside the remotes and folders the sidebar opens itself for the
+  branch checked out or selected. The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
   ([ADR 0169](adr/index.md#0169)), its controls
@@ -110,7 +117,8 @@ Why: [ADR 0045](adr/index.md#0045).
   texts too, each shown where the row's bool says so: "Default" (`GD_TEXT_default_branch`) where
   `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
   `BranchRow.published` is false; a row can have both, and a published branch has no mark
-  ([ADR 0192](adr/index.md#0192)).
+  ([ADR 0192](adr/index.md#0192)); the worktree that has it and, on a remote's branch, the local
+  branch that tracks it are the core's words of `BranchRow.worktree` and `BranchRow.trackedBy`.
   A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
   settings), and the text of an `Inclusion` is the help of a mark of the

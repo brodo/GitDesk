@@ -77,8 +77,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var syncPending = false
     /// How many commits are read at once.
     private static let chunk = 200
-    /// The sha of a dragged commit, one per row dragged.
-    private static let commitType = NSPasteboard.PasteboardType("org.gitdesk.commit")
+    /// The sha of a dragged commit, one per row dragged, which the sidebar's branches take too.
+    static let commitType = NSPasteboard.PasteboardType("org.gitdesk.commit")
+    /// Beside its sha, whether the model says a reorder or a squash can write the commit again.
+    private static let rewritableType = NSPasteboard.PasteboardType("org.gitdesk.commit.rewritable")
 
     init(core: Core) {
         self.core = core
@@ -126,7 +128,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         placeLine.autoresizingMask = [.width]
         table.addSubview(placeLine)
         table.registerForDraggedTypes([HistoryScreen.commitType])
-        table.setDraggingSourceOperationMask(.move, forLocal: true)
+        // Moved within the list, copied onto a branch of the sidebar.
+        table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -307,24 +310,27 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if !shas.isEmpty { core.select(commits: shas) }
     }
 
-    // ---- dragging commits: a drop between two rows moves them, a drop on a row squashes them ----
+    // ---- dragging commits: a drop between two rows moves them, a drop on a row squashes them, a
+    // drop on a branch of the sidebar picks them onto it ----
 
-    /// The commit of `row`, dragged with the other selected rows if it is selected. Only commits the
-    /// model says a reorder or a squash can write again are dragged (`rewritable`).
+    /// The commit of `row`, dragged with the other selected rows if it is selected, and whether the
+    /// model says a reorder or a squash can write it again (`rewritable`).
     func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
         guard let shown, shown.can(GD_ACTION_commit_drag), let dragged = commit(row) else { return nil }
-        let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
-        guard rows.allSatisfy({ commit($0)?.rewritable == 1 }) else { return nil }
         let item = NSPasteboardItem()
         item.setString(text(dragged.sha), forType: HistoryScreen.commitType)
+        item.setString(dragged.rewritable != 0 ? "1" : "0", forType: HistoryScreen.rewritableType)
         return item
     }
 
-    /// A drop of commits of this list just above a loaded row, or on one that can be written again.
+    /// A drop of commits of this list, each of which can be written again, just above a loaded row,
+    /// or on one that can be written again too.
     func tableView(_: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
         guard (info.draggingSource as? NSTableView) === table, let shown, shown.can(GD_ACTION_commit_drag),
               row < loaded, let target = commit(row) else { return [] }
+        let items = info.draggingPasteboard.pasteboardItems ?? []
+        guard items.allSatisfy({ $0.string(forType: HistoryScreen.rewritableType) == "1" }) else { return [] }
         if operation == .on, target.rewritable == 0 { return [] }
         return .move
     }

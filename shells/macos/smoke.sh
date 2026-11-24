@@ -47,7 +47,10 @@
 # from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
 # the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, which
 # goes once it is restored, the badge of the changed files, and a file in a
-# folder, its folder and its name apart; then one that copies a changed file's paths, a branch's
+# folder, its folder and its name apart; then one with the remote's branches in the sidebar: their
+# marks, one fetched and its history, its menu, its commit dropped on a local branch's row, and
+# checkouts by a double click and the menu, one of which git refuses; then one that copies a
+# changed file's paths, a branch's
 # name, a commit's sha and tag and a committed file's paths from their menus (onto the user's
 # clipboard), reads the help of a few controls and that of continuing a merge stopped on two
 # conflicts, then on one, presses ⌘T, ⇧⌘O and ⌘⌫, the last also while the summary is typed, and
@@ -1479,6 +1482,107 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
+test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+
+# ---- the remote's branches of the sidebar ----
+# The remote's branches under its row: their marks, a branch pushed from another clone and
+# fetched, its history, its menu, and its commit dropped on a local branch, which picks it there;
+# then checkouts by a double click, of a branch a local one tracks and of one none does, which
+# makes one, and by the menu; and a local branch of the remote's name that tracks nothing, which
+# git refuses to make again. The changes wait in a stash meanwhile.
+git stash push -q -u -m smoke-remote-branches
+git branch -q pick main
+git branch -q lonely main
+git clone -q "$tmp/remote.git" "$tmp/other"
+echo remote > "$tmp/other/remote-topic.txt"
+git -C "$tmp/other" add remote-topic.txt
+git -C "$tmp/other" commit -qm "Add topic"
+git -C "$tmp/other" push -q origin HEAD:refs/heads/topic/x HEAD~1:refs/heads/lonely
+topic="$(git -C "$tmp/other" rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 0
+expect sidebar.remoteBranches Remote Branches
+wait sidebar.refs/remotes/origin/
+gone sidebar.refs/remotes/origin/main
+click sidebar.refs/remotes/origin/
+wait sidebar.refs/remotes/origin/main
+rowunselected sidebar.refs/remotes/origin/
+sidebarwidth 280
+expect sidebar.refs/remotes/origin/main.default Default
+expect sidebar.refs/remotes/origin/main.trackedBy Tracked by main
+expect sidebar.refs/remotes/origin/feature.trackedBy Tracked by feature
+help sidebar.refs/remotes/origin/feature feature
+gone sidebar.refs/remotes/origin/topic/
+# A fetch brings the branches pushed from the other clone, in a folder of their own.
+click toolbar.remoteMenu
+pick menu.fetch
+wait sidebar.refs/remotes/origin/topic/
+wait sidebar.refs/remotes/origin/lonely
+gone sidebar.refs/remotes/origin/lonely.trackedBy
+click sidebar.refs/remotes/origin/topic/
+wait sidebar.refs/remotes/origin/topic/x
+gone sidebar.refs/remotes/origin/topic/x.trackedBy
+# Selecting a remote's branch shows its history, and leaves the checkout as it is.
+click sidebar.refs/remotes/origin/topic/x
+rowselected sidebar.refs/remotes/origin/topic/x
+expect history.title origin/topic/x
+expect commit:$topic Add topic
+wait sidebar.refs/heads/feature.current
+menubartitle menubar.branch.checkoutSelected Check Out origin/topic/x
+sleep 600
+snapshot $tmp/26a-remote-branches.png
+# Its menu checks it out and copies its name, the remote's before it.
+rightclick sidebar.refs/remotes/origin/topic/x
+item menu.checkOut Check Out
+item menu.copyBranchName Copy Branch Name
+menu 3
+snapshot $tmp/26b-remote-branch-menu
+pick menu.copyBranchName
+sleep 300
+run test "\$(pbpaste)" = origin/topic/x
+# Its commit dropped on a local branch's row is picked onto that branch, which git checks out
+# for it; a remote's branch takes no drop.
+click commit:$topic
+nodrop commit:$topic sidebar.refs/remotes/origin/main
+drop commit:$topic sidebar.refs/heads/pick
+wait sidebar.refs/heads/pick.current
+run test "\$(git -C $tmp/repo log -1 --format=%s pick)" = "Add topic"
+click sidebar.refs/heads/pick
+expect history.title pick
+wait history.count
+sleep 600
+snapshot $tmp/26c-dropped-on-branch.png
+# A double click on a branch a local one tracks checks that one out.
+doubleclick sidebar.refs/remotes/origin/feature
+wait sidebar.refs/heads/feature.current
+# On one no local branch tracks, it makes one of its name that tracks it.
+doubleclick sidebar.refs/remotes/origin/topic/x
+wait sidebar.refs/heads/topic/x.current
+expect sidebar.refs/remotes/origin/topic/x.trackedBy Tracked by topic/x
+# The menu's Check Out of the default branch checks main out.
+rightclick sidebar.refs/remotes/origin/main
+pick menu.checkOut
+wait sidebar.refs/heads/main.current
+# A local branch of the name that tracks nothing: git refuses, in its words, and nothing changes.
+doubleclick sidebar.refs/remotes/origin/lonely
+expect dialog.title Error
+expect error.cause already exists
+snapshot $tmp/26d-remote-branch-refused
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/main.current
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git branch --show-current)" = "main"
+test "$(git rev-parse --abbrev-ref topic/x@{upstream})" = "origin/topic/x"
+test "$(git log -1 --format=%s pick)" = "Add topic"
+test -z "$(git rev-parse --abbrev-ref lonely@{upstream} 2>/dev/null)"
+git checkout -q feature
+git stash pop -q
+git branch -q -D pick lonely topic/x
+git push -q origin --delete topic/x lonely
+rm -rf "$tmp/other"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 
 # ---- copying, Update from main, the shortcuts and the help ----

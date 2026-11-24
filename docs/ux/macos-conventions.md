@@ -107,7 +107,10 @@ the commits of and its folders are the user's own hierarchy, which disclosure tr
 ([ADR 0215](../adr/index.md#0215)).
 The group is always open, and is shown while the repository has a branch. Selecting a
 branch's row shows its history in the list; the row of the area shown or of the branch shown is
-selected, never both. Under the branches, the group "Worktrees" lists the worktrees of the
+selected, never both. Under it, the group "Remote Branches" lists a row for each remote with a
+branch known, titled by the remote's name with the symbol `network`, which holds that remote's
+branches as the same tree; the group is always open and shown while a remote has a branch, and a
+remote's row opens and closes as a folder does. Under the branches, the group "Worktrees" lists the worktrees of the
 repository while it has more than the one it was opened in, always open; a worktree's row is a
 place the whole window changes to, so it is never selected, and a double click switches to it
 ([ADR 0225](../adr/index.md#0225)). The group's header has a "+" at its
@@ -167,16 +170,20 @@ points tall, one selected at most; the rows of commits 44 points, several select
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
 right click on a row asks the core for the row's menu. The sidebar is an outline view in the
 sidebar style (`Window.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
-areas, then the group Branches, whose folders have disclosure triangles. A folder starts
-closed; one that holds the branch checked out or the branch shown opens as that row shows. A
-click on a folder's triangle or on its row opens or closes it, and Option opens or closes
-everything under it; a folder is never selected and has no menu. The folders open are the
-shell's, kept by the row's id between events while the app runs. A click on a branch shows its
-history, a double click checks it out, and a right click asks the core for the menu of the row
-clicked, whatever is selected; typing selects the row whose title starts with what is typed.
+areas, then the groups Branches and Remote Branches, whose remotes and folders have disclosure
+triangles. A remote or a folder starts closed; one that holds the branch checked out or the
+branch shown opens as that row shows. A click on its triangle or on its row opens or closes it,
+and Option opens or closes everything under it; a remote or a folder is never selected and has
+no menu. Those open are the shell's, kept by the row's id, for each repository, across
+launches. A click on a branch, local or a remote's, shows its history, a double click checks it
+out, and a right click asks the core for the menu of the row clicked, whatever is selected;
+typing selects the row whose title starts with what is typed. Commits dragged from the history
+and dropped on a local branch's row are cherry-picked onto it, the row highlighted as the drop
+target and the pointer showing a copy; a remote's branch, a remote and a folder take no drop.
 A branch's row has a symbol, its title, the last part of its name, with the whole name as its
-help, the marks of the core, "Default", "Not published" and the worktree that has it, in
-secondary text, and a checkmark where it is checked out. The title comes first: a mark shows only
+help, the marks of the core, "Default", "Not published" and the worktree that has it, or on a
+remote's branch "Default" and "Tracked by" the local branch, in secondary text, and a checkmark
+where it is checked out. The title comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
 one by one, the last first; the checkmark stays. Only once no mark is left is the title cut, in
 the middle, as the page advises over clipping. A worktree's row is drawn so too: a tree's
@@ -212,7 +219,10 @@ commit's menu has up to four groups: what changes the branch, making a branch or
 picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
-is absent for the branch checked out. A worktree's menu, from its row in the sidebar, has two
+is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
+Check Out, which checks out the local branch that tracks it or makes one, and Copy Branch Name,
+which copies the remote's name before the branch's; it has no Delete…. A worktree's menu, from
+its row in the sidebar, has two
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
 the one open, and Show in Finder. The list of repositories of the toolbar is a menu too, whose
 rows have no menu

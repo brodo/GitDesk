@@ -8,11 +8,13 @@ import CGitDesk
 
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
-    /// branch, a worktree and the gutter of a diff, the remote's menu, the strategies of the merge
-    /// of a comparison, the options of the next commit, and the list of repositories.
+    /// branch, a remote's branch, a worktree and the gutter of a diff, the remote's menu, the
+    /// strategies of the merge of a comparison, the options of the next commit, and the list of
+    /// repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
-         GD_VIEW_BranchContextMenu, GD_VIEW_WorktreeContextMenu, GD_VIEW_DiffGutterContextMenu,
+         GD_VIEW_BranchContextMenu, GD_VIEW_RemoteBranchContextMenu, GD_VIEW_WorktreeContextMenu,
+         GD_VIEW_DiffGutterContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_RepositoryListFoldout].contains(view)
     }
@@ -122,6 +124,16 @@ enum Menus {
             open.separate()
             open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
+            open.trim()
+        } else if gd_model_RemoteBranchContextMenu(top) != nil {
+            // Checking out the local branch that tracks it, or one made for it; copying its name, the
+            // remote's before it. The global actions act on the branch of the menu while it is open.
+            open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
+                core.send(gd_send_branch_checkoutSelected)
+            }
+            open.separate()
+            open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
+                     in: shown) { core.send(gd_send_branch_copyName) }
             open.trim()
         } else if let model = gd_model_RemoteActionMenu(top)?.pointee {
             open.add(text(model.fetch.title), id: "menu.fetch", action: GD_ACTION_remote_fetch, in: shown,
