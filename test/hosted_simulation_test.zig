@@ -77,7 +77,9 @@ test "sessions through the host on a scheduler keep GitDesk's invariants, a seed
     var safe = allocator();
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("a session through the host leaked");
     const gpa = safe.allocator();
-    const maker: world.Maker = .{};
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
     var reached: S.PointSet = .{};
     for (1..sessions + 1) |seed| {
         const course = try S.courseScheduled(gpa, &maker, seed, budget);
@@ -128,7 +130,9 @@ test "sessions through the host on its threads keep GitDesk's invariants" {
     var safe = allocator();
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("a session through the host leaked");
     const gpa = safe.allocator();
-    const maker: world.Maker = .{};
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
     var reached: S.PointSet = .{};
     for (1..sessions + 1) |seed| {
         if (seed % on_threads_one_in != 0) continue;

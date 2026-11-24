@@ -221,6 +221,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   not installed fails with `Program.Missing`, and the settings' form picks among the programs
   installed and the one gone
   ([ADR 0207](adr/index.md#0207)).
+  The worlds of a maker share the commits of the ordinary history, of each length and with or
+  without a `.gitignore` (`Histories` of `test/fake_git/world.zig`): a commit never changes, so
+  the first world that makes a history keeps it, and those after take it in place of making it.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and the commit HEAD names, so the same command

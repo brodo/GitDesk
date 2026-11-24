@@ -42,6 +42,7 @@ const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
+pub const Histories = world_file.Histories;
 pub const Repo = repo_file.Repo;
 pub const Commit = repo_file.Commit;
 pub const Remote = repo_file.Remote;
@@ -56,12 +57,18 @@ pub const Core = struct {
     world: S.World,
 
     pub fn create(gpa: Allocator) !*Core {
+        return createSharing(gpa, null);
+    }
+
+    /// A core whose world takes the ordinary history from `histories`, and keeps it there.
+    pub fn createSharing(gpa: Allocator, histories: ?*world_file.Histories) !*Core {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
         // A shell that can do every case, so every action is explored (ADR 0175).
         const app = App.create(gpa, .every);
         errdefer app.destroy();
-        core.* = .{ .gpa = gpa, .app = app, .git = try .init(gpa, app), .runtime = undefined, .world = .of(core) };
+        const git: World = try .init(gpa, app, histories);
+        core.* = .{ .gpa = gpa, .app = app, .git = git, .runtime = undefined, .world = .of(core) };
         core.runtime = Rt.create(gpa, .of(app));
         return core;
     }
@@ -173,7 +180,11 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
     };
 
-    pub fn make(_: *const Maker, gpa: Allocator) !*Core {
-        return Core.create(gpa);
+    /// The histories of the ordinary state its cores share, if they share them: each core then
+    /// makes a history no core of the maker made before.
+    histories: ?*world_file.Histories = null,
+
+    pub fn make(maker: *const Maker, gpa: Allocator) !*Core {
+        return Core.createSharing(gpa, maker.histories);
     }
 };

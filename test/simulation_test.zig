@@ -239,7 +239,7 @@ test "a change from outside spares the worktree a switch is opening" {
     const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core);
+    var git: world.World = try .init(std.testing.allocator, j.core, null);
     defer git.deinit();
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -274,7 +274,7 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
     const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core);
+    var git: world.World = try .init(std.testing.allocator, j.core, null);
     defer git.deinit();
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -321,7 +321,9 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     var safe: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{ .stack_trace_frames = 0 });
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("the exploration leaked");
     const gpa = safe.allocator();
-    const maker: world.Maker = .{};
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
     const of_day = try seedsOfDay(gpa, std.testing.io);
     defer if (of_day) |list| gpa.free(list);
     const explored = of_day orelse &seeds;

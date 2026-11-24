@@ -35,12 +35,10 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
   1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
   Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
-  fewest by 13 or 8. Next: rounds made cheaper, which give every seed more of them within the
-  same time, each step checked to reach the same points in the same rounds: the stacks of the
-  scheduler's tasks kept in a pool, where `Scheduled.yield` unmaps each (5% of the samples of a
-  profile by `sample`); then, measured again, the ordinary history of `World.ordinary`, of 70
-  commits or, one session in 36, of 3000, built once per count and ignore file, where each round
-  makes it anew. Seeds that even out would
+  fewest by 13 or 8. A round costs a third less than it did when these were measured: seed 3
+  explores in 30 s of CPU where it took 46 s. Next: the budget of messages raised until the
+  suite's simulation takes as long as it did, and the seeds measured again, with and without
+  trimming. Seeds that even out would
   give back to `zig build test` a point its seeds 2 to 5 miss by their paths alone, which
   `unreached` accepts: a restore of the stash that stops at a conflict, which 3 of the 4 reach
   where commits dropped on the current branch's row are picked, none where they stay, and 4 of

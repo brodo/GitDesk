@@ -69,6 +69,106 @@ const program_ids = [_][]const u8{
     installed_terminals[0].id,
 };
 
+/// The tag of the release of the ordinary state, a few commits back.
+const release = "v1.0";
+
+/// The commits of the ordinary history (`World.ordinary`), of each of its lengths and of a
+/// repository with or without a `.gitignore`, made once and shared by the worlds of a maker: a
+/// commit never changes once it is made, and every world comes to that history in the same
+/// state. The first world that makes one keeps a copy here, and the worlds after it take it as
+/// it is. The worlds of several threads share it: a history is kept once, by the first world
+/// that made it, and never changes after.
+pub const Histories = struct {
+    slots: [2][2]std.atomic.Value(?*History) = @splat(@splat(.init(null))),
+
+    pub fn deinit(h: *Histories) void {
+        for (&h.slots) |*row| for (row) |*each| if (each.load(.acquire)) |history| history.free();
+        h.* = undefined;
+    }
+
+    /// Where the history of `count` commits is kept, of a repository that ignores files or not.
+    fn slot(h: *Histories, ignoring: bool, count: usize) *std.atomic.Value(?*History) {
+        std.debug.assert(count == short_history or count == long_history);
+        return &h.slots[@intFromBool(ignoring)][@intFromBool(count == long_history)];
+    }
+
+    /// Keeps a copy of `made`, the commits of the history of `count` that a world made from
+    /// `from` to `to`, where none is kept yet.
+    fn keep(h: *Histories, ignoring: bool, count: usize, from: Counters, to: Counters, made: []const *Commit) !void {
+        const kept = h.slot(ignoring, count);
+        if (kept.load(.acquire) != null) return;
+        // Not the world's allocator, which another thread's world may use at once.
+        var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const commits = try a.alloc(*Commit, made.len);
+        for (commits, made) |*c, each| c.* = try copyCommit(a, each);
+        const history = try a.create(History);
+        history.* = .{ .arena = arena, .from = from, .to = to, .commits = commits };
+        // Another thread's world may have kept one first: they are the same.
+        if (kept.cmpxchgStrong(null, history, .acq_rel, .acquire) != null) history.free();
+    }
+};
+
+/// The lengths of the ordinary history: one session in 36 has the long one (`World.begin`).
+const short_history = 70;
+const long_history = 3000;
+
+/// A history kept in `Histories`, in an arena of its own, which holds the history too.
+const History = struct {
+    arena: std.heap.ArenaAllocator,
+    /// The world where the history began and where it ended.
+    from: Counters,
+    to: Counters,
+    commits: []const *Commit,
+
+    fn free(history: *History) void {
+        var arena = history.arena;
+        arena.deinit();
+    }
+};
+
+/// What makes a commit of a world: the commits made before it, the sha and the content it is
+/// given next, and the time.
+const Counters = struct {
+    made: usize,
+    next_sha: u32,
+    next_blob: Blob,
+    now: i64,
+
+    fn of(world: *const World) Counters {
+        return .{
+            .made = world.made.items.len,
+            .next_sha = world.next_sha,
+            .next_blob = world.next_blob,
+            .now = world.now,
+        };
+    }
+};
+
+/// A copy of `c` in `a`, with nothing of the world's.
+fn copyCommit(a: Allocator, c: *const Commit) !*Commit {
+    const copy = try a.create(Commit);
+    copy.* = c.*;
+    copy.sha = try a.dupe(u8, c.sha);
+    copy.parent_ids = try a.dupe(u32, c.parent_ids);
+    copy.ancestry = try c.ancestry.clone(a);
+    copy.summary = try a.dupe(u8, c.summary);
+    copy.description = try a.dupe(u8, c.description);
+    copy.author.name = try a.dupe(u8, c.author.name);
+    copy.author.email = try a.dupe(u8, c.author.email);
+    const parents = try a.alloc([]const u8, c.parents.len);
+    for (parents, c.parents) |*p, sha| p.* = try a.dupe(u8, sha);
+    copy.parents = parents;
+    const tree = try a.dupe(Entry, c.tree);
+    for (tree) |*e| e.path = try a.dupe(u8, e.path);
+    copy.tree = tree;
+    const files = try a.dupe(t.ChangedFile, c.files);
+    for (files) |*f| f.path = try a.dupe(u8, f.path);
+    copy.files = files;
+    return copy;
+}
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -152,6 +252,8 @@ pub const World = struct {
     seen: std.ArrayList(Seen) = .empty,
     seen_at: u64 = 0,
     seen_arena: std.heap.ArenaAllocator,
+    /// The histories of the ordinary state the worlds of a maker share, if they share them.
+    histories: ?*Histories = null,
 
     /// A status `check` took of a repository, with the commits the branches of its remotes reach,
     /// as the last fetch saw them.
@@ -280,8 +382,9 @@ pub const World = struct {
     pub const holdTime = outside_file.holdTime;
 
     /// The ordinary state: two repositories, both known, the first with a
-    /// history long enough to page. `begin` replaces it with the state of a seed.
-    pub fn init(gpa: Allocator, app: *App) !World {
+    /// history long enough to page. `begin` replaces it with the state of a seed. The world
+    /// takes the ordinary history from `histories`, and keeps it there, where it is given one.
+    pub fn init(gpa: Allocator, app: *App, histories: ?*Histories) !World {
         var world: World = .{
             .arena = .init(gpa),
             .opening_arena = .init(gpa),
@@ -289,9 +392,10 @@ pub const World = struct {
             .core = app,
             .app = app.none,
             .now = author.time * std.time.ms_per_s,
+            .histories = histories,
         };
         errdefer world.deinit();
-        _ = try world.ordinary(false, 70);
+        _ = try world.ordinary(false, short_history);
         return world;
     }
 
@@ -302,6 +406,7 @@ pub const World = struct {
         var opening_arena = world.opening_arena;
         var seen_arena = world.seen_arena;
         const core = world.core;
+        const histories = world.histories;
         _ = arena.reset(.free_all);
         _ = opening_arena.reset(.free_all);
         _ = seen_arena.reset(.free_all);
@@ -314,6 +419,7 @@ pub const World = struct {
             .app = core.none,
             .seed = seed,
             .now = author.time * std.time.ms_per_s,
+            .histories = histories,
         };
         // One session in three starts in the ordinary state.
         var prng: std.Random.DefaultPrng = .init(seed);
@@ -322,7 +428,7 @@ pub const World = struct {
         // A repository that ignores files has its `.gitignore` from its first commit on.
         const ignoring = varied and one(r, 3);
         // Now and then a history of thousands of commits.
-        const commits: usize = if (varied and one(r, 24)) 3000 else 70;
+        const commits: usize = if (varied and one(r, 24)) long_history else short_history;
         const first = try world.ordinary(ignoring, commits);
         if (varied) try world.vary(first, r);
     }
@@ -341,17 +447,23 @@ pub const World = struct {
         std.mem.sort(Entry, start.items, {}, entryByPath);
         const first = try world.add("/r/gitdesk-ux-test", start.items);
         if (ignoring) first.ignored = "*.log\n";
-        for (0..count) |n| {
-            const summary = try a.print("Commit {d}", .{n + 1});
-            // Each changed one of the files the first commit added; the newest leave `app.js`, which
-            // the working tree changes, so a commit among them is checked out with the change.
-            const path = if (n + 10 < count)
-                committed_at_start[n % committed_at_start.len]
-            else
-                committed_at_start[1 + n % 2];
-            const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
-            // A release a few commits back.
-            if (n + 4 == count) try setRef(a, &first.git.tags, "v1.0", made.sha);
+        const kept = if (world.histories) |h| h.slot(ignoring, count).load(.acquire) else null;
+        if (kept) |history| try world.takeHistory(first, history) else {
+            const from: Counters = .of(world);
+            for (0..count) |n| {
+                const summary = try a.print("Commit {d}", .{n + 1});
+                // Each changed one of the files the first commit added; the newest leave `app.js`,
+                // which the working tree changes, so a commit among them is checked out with the
+                // change.
+                const path = if (n + 10 < count)
+                    committed_at_start[n % committed_at_start.len]
+                else
+                    committed_at_start[1 + n % 2];
+                const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
+                // A release a few commits back.
+                if (n + 4 == count) try setRef(a, &first.git.tags, release, made.sha);
+            }
+            if (world.histories) |h| try h.keep(ignoring, count, from, .of(world), world.made.items[from.made..]);
         }
         const tip = tipOf(first).?;
         try setRef(a, &first.git.branches, "feature-x", tip);
@@ -388,6 +500,21 @@ pub const World = struct {
         try setRef(a, &link.tracking, branch, sha);
         if (link.head == null) link.head = remote.head;
         try world.setUpstream(repo, branch, name, branch);
+    }
+
+    /// The commits of `history` follow on the first commit of `repo`, as the loop of `ordinary`
+    /// that made them left the world: the world is as it was where that loop began.
+    fn takeHistory(world: *World, repo: *Repo, history: *const History) !void {
+        const a = world.w();
+        std.debug.assert(std.meta.eql(Counters.of(world), history.from));
+        try world.made.appendSlice(a, history.commits);
+        for (history.commits) |c| try world.commits.put(a, c.sha, c);
+        world.next_sha = history.to.next_sha;
+        world.next_blob = history.to.next_blob;
+        const count = history.commits.len;
+        try setRef(a, &repo.git.tags, release, history.commits[count - 4].sha);
+        try world.setTip(repo, history.commits[count - 1].sha);
+        std.debug.assert(std.meta.eql(Counters.of(world), history.to));
     }
 
     /// Changes the ordinary state by the seed: the welcome and the identity,

@@ -35,7 +35,7 @@ const Fake = struct {
         errdefer gpa.destroy(f);
         f.app = gitdesk_app.App.create(gpa, .every);
         errdefer f.app.destroy();
-        f.world = try .init(gpa, f.app);
+        f.world = try .init(gpa, f.app, null);
         errdefer f.world.deinit();
         f.path = "/fake/work";
         f.repo = try f.world.addRepository(f.path);
