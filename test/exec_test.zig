@@ -3112,6 +3112,54 @@ test "a squash merge's message left from outside with nothing to commit waits as
     }
 }
 
+test "a squash merge stopped at a conflict from outside keeps SQUASH_MSG and no MERGE_HEAD, and waits as a merge" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const before = try revParse(s, "work", "HEAD");
+
+    // Each way a terminal ends it: a commit, the resets, and a stash once the file is added.
+    const Ending = enum { commit, reset_merge, reset, reset_hard, stash };
+    for (std.enums.values(Ending)) |ending| {
+        try s.gitFails("work", &.{ "merge", "--quiet", "--squash", "topic" });
+        try expect(try s.exists("work/.git/SQUASH_MSG"));
+        try expect(try s.exists("work/.git/MERGE_MSG"));
+        try expect(try s.exists("work/.git/AUTO_MERGE"));
+        try expect(!try s.exists("work/.git/MERGE_HEAD"));
+        const stopped = try s.status(repo);
+        try expectEqual(.merge, stopped.operation.?);
+        try expectEqual(1, stopped.conflicts.len);
+        try expectEqualStrings("a.txt", stopped.conflicts[0].path);
+        switch (ending) {
+            .commit => {
+                _ = try s.git("work", &.{ "add", "a.txt" });
+                try expectEqual(.merge, (try s.status(repo)).operation.?);
+                _ = try s.git("work", &.{ "commit", "--quiet", "--no-edit" });
+            },
+            .reset_merge => _ = try s.git("work", &.{ "reset", "--quiet", "--merge" }),
+            .reset => _ = try s.git("work", &.{ "reset", "--quiet" }),
+            .reset_hard => _ = try s.git("work", &.{ "reset", "--quiet", "--hard" }),
+            .stash => {
+                // A stash of a conflicted file fails, and the squash merge still waits.
+                try s.gitFails("work", &.{ "stash", "push", "--quiet" });
+                try expect(try s.exists("work/.git/SQUASH_MSG"));
+                try expectEqual(.merge, (try s.status(repo)).operation.?);
+                _ = try s.git("work", &.{ "add", "a.txt" });
+                _ = try s.git("work", &.{ "stash", "push", "--quiet" });
+            },
+        }
+        try expect(!try s.exists("work/.git/SQUASH_MSG"));
+        try expectEqual(null, (try s.status(repo)).operation);
+        // Back to where it started, for the next.
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard", before });
+        if (ending == .stash) _ = try s.git("work", &.{ "stash", "drop", "--quiet" });
+    }
+}
+
 test "after a hard reset in a pick of several commits, git's sequencer waits: continued, it picks the commits left" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -15,10 +15,6 @@ Each was a proposal, worked out with what git does, the texts and the files to c
 is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
 where the entry says so, and holds where it differs.
 
-- [ ] **A squash merge that waits is named as one**
-  (`a-squash-merge-that-waits-is-named-as-one.md`): `Operation.squash`, so that the banner, the
-  conflicts dialog and the abort say squash merge, and the abort says what `git reset --merge`
-  does. The words are GitHub Desktop's for it, looked up.
 - [ ] **The sides of a conflict are named by what they are**
   (`the-sides-of-a-conflict-are-named-by-what-they-are.md`): `head` and `incoming` in place of
   ours and theirs, worded by the operation that waits, so that a rebase names the commit
