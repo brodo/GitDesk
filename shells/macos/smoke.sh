@@ -12,7 +12,8 @@
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes by the sidebar, and the window,
 # titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
-# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window; then one with the
+# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window, the toolbar hidden
+# and shown by the View menu and ⌥⌘T, and the app, Edit, View and Branch menus; then one with the
 # sidebar's branches in folders, their marks, a branch's history shown by selecting its row and
 # History again, and checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu; then one with a
 # linked worktree: the sidebar's group of worktrees and their marks, switching to one by a double
@@ -29,7 +30,8 @@
 # the ignored files and a local identity, read-only while the global config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
 # the cherry-pick dialog offers, and amend mode entered and left; then one that moves a commit by
-# the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
+# the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a
+# patch that is not applied, which it skips, and at
 # the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
 # commit not applied, which it skips, and at the next, which it skips too; then a
@@ -57,7 +59,8 @@
 # updates the branch from main from the Branch menu and by ⇧⌘U; then one that cancels a clone a
 # hook holds from the overlay's Cancel, back to its dialog with no error, and fails to move a
 # repository to the Trash from a folder that can't be written; then a last one with two
-# repositories more: the filter with a selected file, the box that includes all and a commit of a file it hides, an option
+# repositories more: the filter with a selected file, the box that includes all and a commit of a
+# file it hides, an option
 # ticked with its popover open, and switching between the repositories from their list, which the
 # toolbar's repository button, naming the one open, and the View menu open, and an alias the
 # Repository menu gives the one open and removes, which the toolbar names it by. It runs
@@ -101,6 +104,9 @@ wait blank.settings
 wait blank.about
 wait blank.quit
 snapshot $tmp/1a-blank.png
+# With no repository, Branch › Update from Default Branch shows, disabled.
+menubartitle menubar.branch.updateFromDefault Update from Default Branch
+menubardisabled menubar.branch.updateFromDefault
 click blank.clone
 expect dialog.title Clone a Repository
 wait field:source
@@ -412,6 +418,39 @@ sleep 600
 snapshot $tmp/8h-window-changes-800-shown.png
 width 1100
 wait sidebar.changes
+# View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
+menubartitle menubar.view.toolbar Hide Toolbar
+menubar menubar.view.toolbar
+menubartitle menubar.view.toolbar Show Toolbar
+sleep 600
+snapshot $tmp/8k-window-changes-1100-no-toolbar.png
+key alt+cmd+t
+menubartitle menubar.view.toolbar Hide Toolbar
+sleep 600
+# The menus of the menu bar, looked at before a change of them: the app menu with Services and
+# the items that hide apps, Edit with Delete and Find, View with the toolbar's item, and Branch
+# with Update from main.
+menubarmenu GitDesk
+item menubar.app.services Services
+item menubar.app.hide Hide GitDesk
+item menubar.app.hideOthers Hide Others
+item menubar.app.showAll Show All
+snapshot $tmp/8l-menubar-app
+closemenu
+menubarmenu Edit
+item menubar.edit.delete Delete
+item menubar.edit.findMenu Find
+snapshot $tmp/8m-menubar-edit
+closemenu
+menubarmenu View
+item menubar.view.toolbar Hide Toolbar
+item menubar.view.sidebar Hide Sidebar
+snapshot $tmp/8n-menubar-view
+closemenu
+menubarmenu Branch
+item menubar.branch.updateFromDefault Update from main
+snapshot $tmp/8o-menubar-branch
+closemenu
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -419,7 +458,8 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 # ---- the branches of the sidebar ----
 # Branches with slashes, in folders of the tree: the folders start closed and open by a click,
 # the branch checked out is marked, a row's marks give way in a narrow sidebar, and selecting a
-# branch shows its history, titled by it, until History is selected again. The changed file comes along each checkout: by a double click, by
+# branch shows its history, titled by it, until History is selected again. The changed file comes
+# along each checkout: by a double click, by
 # the row's menu, by ⇧⌘K and by Branch › Check Out, the last back to main.
 git branch -q feature/a HEAD~2
 git branch -q feature/b/c HEAD~1
@@ -1785,9 +1825,9 @@ expect dialog.title Remove
 state dialog.box off
 press dialog.submit
 gone dialog.title
-# Its window shows none; closed by File › Close, the window of the other is in front.
+# Its window shows none; closed by File › Close's ⌘W, the window of the other is in front.
 wait blank.addLocal
-menubar menubar.window.close
+key cmd+w
 expect toolbar.repository.name repo
 rows changes.files 2
 quit

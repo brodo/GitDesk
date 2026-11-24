@@ -91,11 +91,6 @@ where the entry says so, and holds where it differs.
 Each is settled by [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md), and by what
 GitHub Desktop and Tower do where it leaves a choice.
 
-- [ ] **The menu bar** ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)): the App
-  menu has no Services, Hide GitDesk, Hide Others or Show All; the File menu has no Close, and
-  ⌘W closes nothing; the Edit menu has no Delete and no Find; the View menu has no Show/Hide
-  Toolbar; the Help menu has no GitDesk Help; Update from {default} is hidden in the Branch
-  menu until a model words it, where an item that is unavailable is disabled.
 - [ ] **Create Branch from Commit and View Conflicts open a dialog without an ellipsis,** in the
   menus and on the banner's button
   ([buttons](docs/ux/macos-conventions.md#buttons-text-fields-pop-up-buttons-and-toggles)).
@@ -169,6 +164,11 @@ GitHub Desktop and Tower do where it leaves a choice.
   `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`. `diff.copy` takes no payload
   and nothing sets `CopyParams.text`, the core has no text for the menu's items, and the rows
   of a diff can't be selected.
+- [ ] **Find in the diff,** as GitHub Desktop's Edit › Find ⌘F opens a search of the text diff
+  that shows (`showSearch` of `app/src/ui/diff/side-by-side-diff.tsx` in `desktop/desktop`).
+  Edit › Find is AppKit's and disabled in every view of GitDesk: the diff is the rows of a
+  table, with no text finder, and the core has no search of a diff, its text, its matches and
+  the match shown.
 - [ ] **The help of a withheld action, beyond a button.** An `ActionButton` that stands for an
   action, and a dialog's primary button whose `stands` is set, show the event's `why`; the
   conflicts dialog's continue button is the one so set. The other controls enabled from the
@@ -193,7 +193,9 @@ GitHub Desktop and Tower do where it leaves a choice.
   - Help › Keyboard Shortcuts opens a view of the app that lists the actions with their keys.
     The core words the actions; the keys are the shell's, so how the view gets them is worked
     out with the view.
-  - Help › GitDesk Help opens `https://github.com/brodo/GitDesk` in the browser, and Help ›
+  - Help › GitDesk Help, the item the guidelines give the Help menu
+    ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)), which it lacks until then,
+    opens `https://github.com/brodo/GitDesk` in the browser, and Help ›
     Report an Issue its issues. The core holds the addresses and words the items, and the
     request of `help.open` carries the address: a shell holds no table of topics.
   - `HelpTopic` has these three and no `contactSupport` and no `logs`. The shell fails

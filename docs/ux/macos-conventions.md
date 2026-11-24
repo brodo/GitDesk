@@ -263,21 +263,30 @@ rows have no menu
   An item with Option as an alternate is never the only way to do something.
 
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
-⌘, and Quit GitDesk ⌘Q), File (New Window ⌥⌘N, New Repository…, Add Local Repository…, Clone
-Repository…, Close ⌘W), Edit
-(Undo, Redo, Cut, Copy, Paste, Select All), View (Show Sidebar or Hide Sidebar ⌃⌘S, as the
-sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Diff
-Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
-Front, and the windows AppKit lists) and Help, which AppKit gives its search. Branch begins
+⌘,, Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H, Show All and Quit GitDesk ⌘Q), File (New
+Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…, Close ⌘W), Edit (Undo,
+Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
+⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
+⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
+⌘3; Show Repository List ⌘T, Diff Settings…; View Conflicts), Repository, Branch, Window
+(Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help, which AppKit gives
+its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit, and Show Tab
+Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
+gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the responder that
+takes their action: Find acts on no view of GitDesk, as the diff has no search yet
+(`TODO.md`), and is disabled. Help has no GitDesk
+Help until the help is built (`TODO.md`). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
-does. An item that sends an action sends it to the key window, and is disabled while that
-window's event doesn't offer it; with no window open, the app's items send to the app and the
-others are disabled. Every item shows so, but Branch › Update from {default}, which is hidden
-until a model words it. An item of an area is enabled while the sidebar lists the area, and
+does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
+Default Branch" while none does, as GitHub Desktop words it with no repository. An item that
+sends an action sends it to the key window, and is disabled while that window's event doesn't
+offer it; with no window open, the app's items send to the app and the others are disabled.
+Every item shows so. An item of an area is enabled while the sidebar lists the area, and
 stays enabled on the area shown; Show Sidebar is disabled while no repository is
-open. Branch › New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window:
-the sidebar has none for them
+open; Show Toolbar while the key window has none, as the settings and About have none. Branch ›
+New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window: the sidebar
+has none for them
 ([ADR 0215](../adr/index.md#0215)).
 
 ## Windows
@@ -442,13 +451,14 @@ repository
 | ⌘\` | Next window of the app | system | — |
 | ⌘N | New document | app | File › New Repository… |
 | ⌘O | Open a document | app | File › Add Local Repository… |
-| ⌘W | Close the window | app | — |
+| ⌘W | Close the window | app | File › Close |
 | ⇧⌘W | Close a file and its windows | app | — |
 | ⌥⌘W | Close all windows | app | — |
 | ⌘T | Fonts window | app | View › Show Repository List |
 | ⌘, | Settings | app | GitDesk › Settings… |
 | ⌘Q | Quit | app | GitDesk › Quit GitDesk |
-| ⌘H, ⌥⌘H | Hide the app, hide the others | app | — |
+| ⌘H, ⌥⌘H | Hide the app, hide the others | app | GitDesk › Hide GitDesk, Hide Others |
+| ⌥⌘T | Show or hide a toolbar | app | View › Show Toolbar or Hide Toolbar |
 | ⌘M | Minimize | app | Window › Minimize |
 | ⌃⌘F | Full screen | app | — |
 | ⌘P | Print | app | Repository › Push |
@@ -459,7 +469,10 @@ repository
 | ⇧⌘A | Deselect all | app | Repository › Open in Editor |
 | ⌘Z, ⇧⌘Z | Undo, Redo | text | Edit › Undo, Redo |
 | ⌘X, ⌘C, ⌘V | Cut, Copy, Paste | text | Edit › Cut, Copy, Paste |
-| ⌘F | Find window | app | — |
+| ⌘F | Find window | app | Edit › Find › Find… |
+| ⌘G, ⇧⌘G | Find the next, the previous | app | Edit › Find › Find Next, Find Previous |
+| ⌘E | Use the selection to find | app | Edit › Find › Use Selection for Find |
+| ⌘J | Scroll to the selection | app | Edit › Find › Jump to Selection |
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 

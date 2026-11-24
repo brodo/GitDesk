@@ -23,7 +23,12 @@
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
 //                        title contains the text
-//   closemenu            closes the open menu without a choice, until the view under it shows
+//   menubardisabled <id>  until the item of the menu bar with this identifier is shown and disabled
+//   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
+//                        GitDesk) in the main window, as the open menu, for its snapshot; its
+//                        items are enabled and worded as in the menu bar, where AppKit adds no
+//                        items of its own to the copy, such as the Help menu's search
+//   closemenu           closes the open menu without a choice, until the view under it shows
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
@@ -94,9 +99,12 @@ final class UIScript {
         self.windows = windows
     }
 
+    /// A menu of the menu bar `menubarmenu` opened in the window, while it is open.
+    private var menuBarMenu: NSMenu?
+
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
-        shell?.openedMenu
+        menuBarMenu ?? shell?.openedMenu
     }
 
     /// The item of `menu` or of a menu under it with the identifier `id`.
@@ -339,6 +347,21 @@ final class UIScript {
             if item.isHidden || !item.title.contains(rest) {
                 return retry("\(argument) says \"\(item.title)\"\(item.isHidden ? ", hidden" : ""), not \"\(rest)\"")
             }
+        case "menubardisabled":
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            if item.isHidden { fail("\(argument) is hidden") }
+            if validate(item) { return retry("\(argument) is enabled") }
+        case "menubarmenu":
+            // A copy of the menu, as one without the menu bar over it can pop up; its items keep
+            // their actions and targets, and are enabled as the menu bar's are.
+            guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == argument }),
+                  let open = menu.copy() as? NSMenu, let view = mainWindow?.contentView
+            else { fail("the menu bar has no menu \(argument)") }
+            menuBarMenu = open
+            RunLoop.main.perform {
+                open.popUp(positioning: nil, at: NSPoint(x: 40, y: view.bounds.height - 8), in: view)
+                if self.menuBarMenu === open { self.menuBarMenu = nil }
+            }
         case "press":
             guard let button = find(argument) as? NSButton else { fail("no button \(argument)") }
             if !button.isEnabled { fail("\(argument) is disabled") }
@@ -346,10 +369,11 @@ final class UIScript {
         case "closemenu":
             if closing == nil {
                 guard let open = menu() else { fail("no menu is open") }
-                closing = (open, shell?.shown?.view)
+                closing = (open, open === menuBarMenu ? nil : shell?.shown?.view)
                 open.cancelTracking()
             }
-            if let left = closing, menu() === left.menu || shell?.shown?.view == left.view {
+            // A menu of the menu bar leaves the view under it as it was: it names none.
+            if let left = closing, menu() === left.menu || (left.view != nil && shell?.shown?.view == left.view) {
                 return retry("the menu did not close")
             }
             closing = nil

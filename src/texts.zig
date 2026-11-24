@@ -137,6 +137,9 @@ pub const remove_alias = "Remove Alias";
 // checking it out in a new worktree (`branch.checkoutInWorktree`)
 // (docs/adr/index.md#0215).
 pub const check_out = "Check Out";
+// Branch › Update from {default} while no main view's model words it (`updateFromDefault`), as
+// GitHub Desktop words it with no repository.
+pub const update_from_default_branch = "Update from Default Branch";
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
 // The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the

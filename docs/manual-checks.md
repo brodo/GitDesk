@@ -22,6 +22,11 @@ in dark mode. What was done once says so.
   own, dimmed minimize and zoom, closed by their buttons, ⌘W and Escape; the app with no window
   after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
   at the next start, the one used last in front
+- [ ] The menu bar opened by a real click: the services the system lists under GitDesk ›
+  Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H and Show All, Edit › Delete in a text field, View ›
+  Enter Full Screen, Show Toolbar in the settings' window disabled, and the Help menu's search
+  (the smoke test's snapshots show a copy of each menu popped up in the window, which has no
+  Help search)
 
 ## To do with a real mouse
 

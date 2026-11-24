@@ -158,7 +158,8 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0097](adr/index.md#0097))
   and, for a commit with several, the item that deletes each one, and *Update from {default}*
   of the Branch menu, which the main views' models carry
-  ([ADR 0123](adr/index.md#0123)), the button
+  ([ADR 0123](adr/index.md#0123)), and which is the machine's "Update from Default Branch"
+  while no main view is shown (`GD_TEXT_update_from_default_branch`), the button
   under the branch list that opens the merge dialog ("Choose a branch to merge into main"), the
   item of the gutter's menu that counts the lines it discards (ADR 0141), what each strategy of
   a comparison's merge does with its branches
@@ -211,8 +212,10 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0207](adr/index.md#0207)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
-  Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
-  search), Finder and the default program in the file menu, Finder in the Repository menu and
+  app menu's Services, Hide GitDesk, Hide Others and Show All; File › Close; Edit's Delete and
+  Find; View's Show Toolbar or Hide Toolbar, which the window words; the Window menu's
+  Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its search), Finder
+  and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, the standard buttons
   (OK, Cancel, Choose…). The button that closes
   a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the

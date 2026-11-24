@@ -142,7 +142,7 @@ final class Windows: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let entry = MainMenu.entry(of: item) else { return true }
         if Windows.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
-        if let window = key, let shown = window.shown { MainMenu.render(shown) }
+        MainMenu.render(key?.shown)
         return target(of: entry) != nil
     }
 

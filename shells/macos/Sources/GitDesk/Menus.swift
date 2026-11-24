@@ -293,21 +293,21 @@ enum MainMenu {
     private static var checkOut: NSMenuItem?
 
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
-    /// entry, under a view over it too. A main view without them hides Update from {default}, and
-    /// leaves Check Out the core's word alone.
-    static func render(_ shown: Shown) {
-        let main = shown.main
+    /// entry, under a view over it too. With no such main view, as with no window, the items have
+    /// the core's words alone: "Update from Default Branch" and "Check Out".
+    static func render(_ shown: Shown?) {
+        let main = shown?.main
         if let item = updateFromDefault {
-            let title = gd_model_ChangesView(main).map { text($0.pointee.updateFromDefault) }
-                ?? gd_model_HistoryView(main).map { text($0.pointee.updateFromDefault) }
-                ?? gd_model_StashView(main).map { text($0.pointee.updateFromDefault) } ?? ""
-            item.title = title
-            item.isHidden = title.isEmpty
+            let title = main.flatMap { gd_model_ChangesView($0) }.map { text($0.pointee.updateFromDefault) }
+                ?? main.flatMap { gd_model_HistoryView($0) }.map { text($0.pointee.updateFromDefault) }
+                ?? main.flatMap { gd_model_StashView($0) }.map { text($0.pointee.updateFromDefault) }
+            item.title = title.flatMap { $0.isEmpty ? nil : $0 } ?? GD_TEXT_update_from_default_branch
         }
         if let item = checkOut {
-            item.title = gd_model_ChangesView(main).map { text($0.pointee.checkoutSelected) }
-                ?? gd_model_HistoryView(main).map { text($0.pointee.checkoutSelected) }
-                ?? gd_model_StashView(main).map { text($0.pointee.checkoutSelected) } ?? GD_TEXT_check_out
+            item.title = main.flatMap { gd_model_ChangesView($0) }.map { text($0.pointee.checkoutSelected) }
+                ?? main.flatMap { gd_model_HistoryView($0) }.map { text($0.pointee.checkoutSelected) }
+                ?? main.flatMap { gd_model_StashView($0) }.map { text($0.pointee.checkoutSelected) }
+                ?? GD_TEXT_check_out
         }
     }
 
@@ -347,10 +347,27 @@ enum MainMenu {
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
 
         let main = NSMenu()
-        let app = NSMenu()
+        let app = NSMenu(title: "GitDesk")
         app.addItem(item(GD_TEXT_about_title, GD_ACTION_app_about_open, gd_send_app_about_open))
         app.addItem(.separator())
         app.addItem(item("Settings…", GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
+        app.addItem(.separator())
+        // The platform's Services, which the system fills, and its items that hide and show apps.
+        let services = NSMenu(title: "Services")
+        let servicesItem = app.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
+        servicesItem.submenu = services
+        servicesItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.services")
+        NSApp.servicesMenu = services
+        app.addItem(.separator())
+        let hide = app.addItem(withTitle: "Hide GitDesk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hide.identifier = NSUserInterfaceItemIdentifier("menubar.app.hide")
+        let hideOthers = app.addItem(withTitle: "Hide Others",
+                                     action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        hideOthers.identifier = NSUserInterfaceItemIdentifier("menubar.app.hideOthers")
+        let showAll = app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)),
+                                  keyEquivalent: "")
+        showAll.identifier = NSUserInterfaceItemIdentifier("menubar.app.showAll")
         app.addItem(.separator())
         // Quit asks the core, which takes it on every view and ends the session once the calls
         // that run have ended; the item's word is the platform's.
@@ -381,9 +398,40 @@ enum MainMenu {
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let delete = edit.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        delete.identifier = NSUserInterfaceItemIdentifier("menubar.edit.delete")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        // The platform's Find, which acts on the text finder of the responder that has one, and
+        // is disabled where none has: the diff has no search (TODO.md).
+        let find = NSMenu(title: "Find")
+        let finds: [(String, NSTextFinder.Action, String, NSEvent.ModifierFlags, String)] = [
+            ("Find…", .showFindInterface, "f", .command, "find"),
+            ("Find Next", .nextMatch, "g", .command, "findNext"),
+            ("Find Previous", .previousMatch, "g", shifted, "findPrevious"),
+            ("Use Selection for Find", .setSearchString, "e", .command, "useSelectionForFind"),
+        ]
+        for (title, action, key, modifiers, id) in finds {
+            let item = find.addItem(withTitle: title, action: #selector(NSTextView.performTextFinderAction(_:)),
+                                    keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.tag = action.rawValue
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.edit.\(id)")
+        }
+        let jump = find.addItem(withTitle: "Jump to Selection",
+                                action: #selector(NSTextView.centerSelectionInVisibleArea(_:)), keyEquivalent: "j")
+        jump.identifier = NSUserInterfaceItemIdentifier("menubar.edit.jumpToSelection")
+        let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
+        findItem.submenu = find
+        findItem.identifier = NSUserInterfaceItemIdentifier("menubar.edit.findMenu")
 
         let view = NSMenu(title: "View")
+        // Showing and hiding the toolbar is the window's, which words the item as the toolbar is,
+        // with the platform's key; a window without one, the settings and About, disables it.
+        let toolbar = view.addItem(withTitle: "Hide Toolbar", action: #selector(NSWindow.toggleToolbarShown(_:)),
+                                   keyEquivalent: "t")
+        toolbar.keyEquivalentModifierMask = [.command, .option]
+        toolbar.identifier = NSUserInterfaceItemIdentifier("menubar.view.toolbar")
         // Showing and hiding the sidebar is the window's, in the platform's words, which the window
         // gives as the sidebar is (`WindowContent`): the key of the Finder and Mail.
         let sidebar = view.addItem(withTitle: "Hide Sidebar",
@@ -458,10 +506,9 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
         branch.addItem(.separator())
-        // Worded by the model of a main view: hidden until one words it.
-        let update = item("", GD_ACTION_branch_updateFromDefault, gd_send_branch_updateFromDefault, key: "u",
-                          modifiers: shifted)
-        update.isHidden = true
+        // Worded by the model of a main view, and by the core's words while none is.
+        let update = item(GD_TEXT_update_from_default_branch, GD_ACTION_branch_updateFromDefault,
+                          gd_send_branch_updateFromDefault, key: "u", modifiers: shifted)
         updateFromDefault = update
         branch.addItem(update)
         branch.addItem(item(GD_TEXT_compare_to_branch, GD_ACTION_branch_compare, gd_send_branch_compare,
