@@ -103,8 +103,8 @@ in [limits.md](limits.md).
     resolved at a patch before it, whose undo would make that older conflict again; the dialog
     of a patch that is not applied has no rows, so nothing offers it there, nor the undo of a
     conflict of that patch resolved to the branch's side by mistake.
-- **The watcher of the working tree.** The patch of the copy of nightwatch
-  ([ADR 0228](adr/0228-the-core-is-pure-and-executors-do-its-io.md)) is not in nightwatch
+- **The watcher of the working tree.** The patches of the copy of nightwatch
+  ([ADR 0228](adr/0228-the-core-is-pure-and-executors-do-its-io.md)) are not in nightwatch
   itself. An ignored file that changes costs a status read.
 - **Picked lines.** A discard confirmed in its dialog names rows of the diff shown when it is
   confirmed. A new file whose patch fails keeps its intent-to-add entry until the commit's

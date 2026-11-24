@@ -102,9 +102,12 @@ fn gen_version(b: *std.Build, writer: *std.Io.Writer) !void {
     var code: u8 = 0;
 
     const describe = try b.runAllowFail(&[_][]const u8{ "git", "describe", "--always", "--tags" }, &code, .ignore);
-    const diff_ = try b.runAllowFail(&[_][]const u8{ "git", "diff", "--stat", "--patch", "HEAD" }, &code, .ignore);
-    const diff = std.mem.trimEnd(u8, diff_, "\r\n ");
     const version = std.mem.trimEnd(u8, describe, "\r\n ");
+    // GitDesk: `--quiet` prints nothing, and exits with 1 where the working tree differs from
+    // HEAD; a diff read whole fails the build past a megabyte (GitDesk's ADR 0245).
+    const dirty = if (b.runAllowFail(&[_][]const u8{ "git", "diff", "--quiet", "HEAD" }, &code, .ignore)) |_|
+        false
+    else |e| if (e == error.ExitCodeFailure and code == 1) true else return e;
 
-    try writer.print("{s}{s}", .{ version, if (diff.len > 0) "-dirty" else "" });
+    try writer.print("{s}{s}", .{ version, if (dirty) "-dirty" else "" });
 }

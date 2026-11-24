@@ -106,10 +106,13 @@ the copy of nightwatch the watcher is built on. The format of what is saved is i
   of its commit `421667358e907be504918f339f3d09a42fc1c90a`, with its license, and
   `build.zig.zon` names it by its path. On macOS it runs FSEvents: one stream covers a tree,
   where kqueue holds a descriptor per file and exhausts the limit of a GUI app.
-- **The copy has one patch**, in `src/backend/FSEvents.zig`: `stop_stream` runs an empty block
+- **The copy has two patches**, in `src/backend/FSEvents.zig`: `stop_stream` runs an empty block
   on its serial queue and waits for it before it frees what a callback reads, so a watcher
-  ended while a change is reported doesn't crash. A fork on a host keeps a repository for one
-  function. A change to the copy is a patch too, and is listed here.
+  ended while a change is reported doesn't crash; and in `build.zig`, `gen_version` asks
+  `git diff --quiet HEAD` whether the tree differs, where a diff read whole fails the build
+  past a megabyte ([ADR 0245](0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
+  A fork on a host keeps a repository for one function. A change to the copy is a patch too,
+  and is listed here.
 
 ## Consequences
 

@@ -350,8 +350,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, and `src/exec/` its executors
 - `shells/macos/`: The macOS shell, a Swift package
-- `third_party/`: nightwatch, with a patch
-  ([ADR 0155](docs/adr/index.md#0155)), which
+- `third_party/`: nightwatch, with two patches
+  ([ADR 0155](docs/adr/index.md#0155),
+  [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)), which
   `THIRD_PARTY_NOTICES.md` names with its license; the macOS app carries that file among its
   resources
 - `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
