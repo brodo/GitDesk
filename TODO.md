@@ -26,13 +26,21 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   1772 and of 14 to 25 1778, all 24 together 1820 as now, seeds 2 to 5 together 1819 where they
   reach 1817; it reaches a switch whose save fails after the worktree shown changed (seed 8).
   But it lengthens the suite's simulation: 549 s to 806 s of wall time in Debug, 98 s to 117 s
-  in `ReleaseSafe`, because seed 3's trimmed rounds cost 1.4 to 1.7 times as much per message
-  as its other rounds, for a reason not found (not the
-  aims of `Known.shells`: a trim that aims at nothing costs as much). With 750000 messages, as
+  in `ReleaseSafe`. Its rounds cost no more; its messages do more. Timed per round on seed 3,
+  without trimming and with it: a prefix replays 117 messages and 65, which start 10.0 and 11.2
+  effects that an executor runs, in 5.0 ms and 4.4 ms; a round costs 6.9 ms and 6.3 ms. A
+  shorter prefix leaves out messages that ran nothing, so the 900000 messages buy 8716 rounds
+  where they bought 5970, and the exploration of seed 3 takes 55 s where it took 41 s. The
+  probe that measured it is not kept. With 750000 messages, as
   long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
   1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
   Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
-  fewest by 13 or 8. Next: why a trimmed round's messages cost more. Seeds that even out would
+  fewest by 13 or 8. What a round costs is spread wide: of seed 3's 41 s, 6.5 s go to making
+  its core, world and scheduler, and a seventh of the samples of a profile (`sample`) to
+  `repository.reach` of the fake world, which a status of a session takes three or four times
+  and which walks every commit the world made, 1790 on average per call, as a world of 3000
+  commits (one session in 36, `World.begin`) costs forty times one of 70. Next: rounds made
+  cheaper, which give every seed more of them within the same time. Seeds that even out would
   give back to `zig build test` a point its seeds 2 to 5 miss by their paths alone, which
   `unreached` accepts: a restore of the stash that stops at a conflict, which 3 of the 4 reach
   where commits dropped on the current branch's row are picked, none where they stay, and 4 of
