@@ -18,17 +18,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   null for a remote's), and holds for a drop on it. Built and tested once, it moved the fixed
   seeds of the exploration off `Git.Revert` and then off `Op.RestoreStash`'s
   `Git.MergeConflict`, so it waits for the exploration's seeds to settle.
-- [ ] **A switch to a missing repository leaves the worktree's status stale:** an exploration of
-  seed 8 with the trimming below ended at "the status of /r/wt-2 is from before it changed, and
-  the core doesn't say so", and its history replayed to it; the explorer as it is doesn't reach
-  it. The session, on the fake git's world: Open in Terminal, a new window, a checkout of
-  `origin/main`, a new window, Cancel, the History area, then `worktree.select` of `/r/wt-2`;
-  its `Op.SwitchWorktree` runs `State.Open` as the shell, a change from outside comes while it
-  waits, and the status is notified after it finished. Then `repositoryList.open` and
-  `repository.select` of `/r/gitdesk-ux-test`, whose `Op.SwitchRepository` reads the status and
-  fails at `State.Open` with `Repository.Missing`; at the next message, a new window, the check
-  finds `/r/wt-2` shown with the status read before the change. A journey of these steps comes
-  first.
 - [ ] **A seed of the exploration replays most of its messages:** with the 900000 messages of
   the suite, seed 3 runs 4779 rounds, replays 78% of its messages in its prefixes and reaches
   1749 points, where seed 4 runs 11258, replays 50% and reaches 1797; of seeds 2 to 13 the
@@ -44,9 +33,10 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   last turn, after the turns before it, and again a turn earlier while `keep` keeps a shorter
   prefix for a point. It reaches more: seed 3 1779 (71% replayed), the fewest of seeds 2 to 13
   1772 and of 14 to 25 1778, all 24 together 1820 as now, seeds 2 to 5 together 1819 where they
-  reach 1817; it found the violation above. But it lengthens the suite's simulation: 549 s to
-  806 s of wall time in Debug, 98 s to 117 s in `ReleaseSafe`, because seed 3's trimmed rounds
-  cost 1.4 to 1.7 times as much per message as its other rounds, for a reason not found (not the
+  reach 1817; it reaches a switch whose save fails after the worktree shown changed (seed 8).
+  But it lengthens the suite's simulation: 549 s to 806 s of wall time in Debug, 98 s to 117 s
+  in `ReleaseSafe`, because seed 3's trimmed rounds cost 1.4 to 1.7 times as much per message
+  as its other rounds, for a reason not found (not the
   aims of `Known.shells`: a trim that aims at nothing costs as much). With 750000 messages, as
   long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
   1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale

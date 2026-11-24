@@ -592,7 +592,7 @@ fn programName(app: *const App, request: M.Request) ?[]const u8 {
 /// `Git.Failed`, `Repository.Missing` or `Repository.Locked` skips a
 /// repository that is gone; only `Git.Failed` becomes a conflict.
 fn stepFailed(
-    app: *const App,
+    app: *App,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     comptime effect: M.Effect,
@@ -607,8 +607,13 @@ fn stepFailed(
         .name = failed.name,
         .cause = texts.lastingFailure(call.keep, failed.name, lastingOf(app, op, call), failed.cause),
     } else failed;
-    // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138).
-    if (kept.held != null) return .{ .fail = err };
+    // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138). The
+    // status read for it is taken where it is of the working tree the window shows, as of the
+    // repository open picked again: it is newer than the one the window holds.
+    if (kept.held) |held| {
+        app.takeStatus(held);
+        return .{ .fail = err };
+    }
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         // So it is at the start, and once the current one was removed and none is current yet.

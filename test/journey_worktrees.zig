@@ -210,6 +210,35 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqual(null, j.app.openWorktreeOf(journey.demo));
 }
 
+test "a switch whose save fails leaves the window the status it read of the worktree it shows" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
+    // A change from outside comes while the saved state is made to name the worktree: the
+    // status the watcher read is of the folder still open, and the worktree's changed too.
+    const outside = j.status(.{ .worktrees = &worktrees });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    j.notify(.{ .status = outside });
+    try expectEqualStrings(review, j.app.workTree().?);
+    const before = j.app.status.get().?.version;
+
+    // The repository picked again from the list reads the worktree it keeps open, which is the
+    // one shown, and the saved state can't be made to name it.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = journey.demo });
+    try expectEqualStrings(review, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
+    const read = j.status(.{ .repository = review, .branch = "feature-x", .ahead = 2, .worktrees = &worktrees });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = read });
+    _ = try j.step(.@"Op.SwitchRepository", .@"State.Open");
+    try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Repository.Missing", .cause = "/r/demo is gone" });
+    // The window shows the worktree it showed, with the status read of it since.
+    try expectEqualStrings(review, j.app.workTree().?);
+    try expect(j.app.status.get().?.version > before);
+    try expectEqual(read.version, j.app.status.get().?.version);
+    try expectEqual(.ahead, j.state().repo.remoteStatus);
+}
+
 test "the row of the main worktree, read in a linked one, opens the repository itself" {
     const j = try withWorktrees();
     defer j.destroy();

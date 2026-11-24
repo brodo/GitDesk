@@ -62,7 +62,9 @@ The cycle is the library's. What GitDesk adds:
   `ErrorDialog` offers `status.readAgain`, which runs `Op.RefreshStatus`
   ([ADR 0137](adr/index.md#0137)).
 - **The saved state names the worktree each repository has open.** An operation that opens one
-  reads its status first, then saves it, and the model takes the status after that; a window
+  reads its status first, then saves it, and the model takes the status after that; where the
+  save fails, nothing opens, and the window takes the status read only where it is of the working
+  tree it shows, as of the repository open picked again from the list; a window
   that opens saves the working tree that opened where the saved state named another, its own
   folder where the worktree is gone, and a removal of a window's repository forgets it, and the
   window shows none
