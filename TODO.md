@@ -15,9 +15,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 - [ ] **The build fails with a large diff not committed:** the `build.zig` of the copy of
   nightwatch reads `git diff --stat --patch HEAD` whole. A change to the copy is an ADR.
-- [ ] **The smoke test's sessions that discard a line and remove a repository click the
-  sheet's button,** as the session of a merge that stops does, now that the test runs only with
-  the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
 - [ ] **A seed of the exploration replays most of its messages:** with the same 900000
   messages, seed 3 runs 3061 rounds and replays 85% of its messages in its prefixes, where seed
   5 runs 10489 and replays 52%, and seed 3 reaches 1643 points to the others' 1787 to 1801

@@ -24,11 +24,9 @@
 # finds the settings kept; then one that opens File › Clone Repository… and cancels it, finds the
 # Repository menu's items of the repository open and copies its name and path (onto the user's
 # clipboard), and creates a repository from File › New Repository… with a
-# .gitignore and a license and
-# removes it, its folder moved to the Trash (which leaves one folder gitdesk-smoke-trash-<random>
-# in the Trash of the user per run); then one with the repository settings: publishing without a
-# remote, the URL of the remote, the ignored files and a local identity, read-only while the global
-# config is picked; then one that deletes one
+# .gitignore and a license and removes it, its folder moved to the Trash of a disk image of its
+# own; then one with the repository settings: publishing without a remote, the URL of the remote,
+# the ignored files and a local identity, read-only while the global config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
 # the cherry-pick dialog offers, and amend mode entered and left; then one that moves a commit by
 # the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
@@ -272,9 +270,7 @@ item menu.discardHunk Discard Hunk
 pick menu.discardLines
 expect dialog.title Discard Changes
 snapshot $tmp/5c-discard-line
-# A click the script posts on a button with a destructive action does nothing on the system the
-# test was written on, so the script sends what the button sends.
-send dialog.submit
+click dialog.submit
 gone dialog.title
 rows diff.lines 9
 quit
@@ -603,9 +599,7 @@ menu 4
 pick menu.removeWorktree
 expect dialog.title Remove Worktree
 snapshot $tmp/9c-remove-worktree
-# A click the script posts on a button with a destructive action may do nothing, so the script
-# sends what the button sends.
-send dialog.submit
+click dialog.submit
 gone dialog.title
 gone sidebar.worktree:$tmp/spare-tree
 # Switch to Worktree, first in the menu of a worktree not open, goes back.
@@ -714,9 +708,7 @@ state dialog.dontShowAgain off
 click dialog.dontShowAgain
 state dialog.dontShowAgain on
 snapshot $tmp/14a-dont-show-again
-# A click the script posts on a button with a destructive action may do nothing, so the script
-# sends what the button sends.
-send dialog.submit
+click dialog.submit
 rows changes.files 1
 gone dialog.title
 run grep -Eq '"discardingChanges": ?false' $tmp/state/state.json
@@ -786,10 +778,19 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
 
 # ---- a new repository, and removing it to the Trash ----
-# A repository made with a .gitignore and a license, in a folder of the test's own, which is then
-# removed and moved to the Trash. The folder lands in the Trash of the user who runs the test:
-# its name says where it came from.
-trash="gitdesk-smoke-trash-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
+# A repository made with a .gitignore and a license, on a disk image of the test's own, which is
+# then removed and moved to the Trash. A folder of a volume goes to that volume's Trash, which goes
+# with the image: the run leaves nothing in the Trash of the user. The volume's name is random, as
+# macOS names a second volume of the same name otherwise.
+hdiutil create -quiet -size 32m -fs APFS \
+  -volname "gitdesk-smoke-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')" "$tmp/trash.dmg"
+volume="$(diskutil image attach --mountOptions nobrowse "$tmp/trash.dmg" |
+  awk -F'\t' '$NF ~ /^\/Volumes\// {print $NF}')"
+test -d "$volume"
+# A run that fails leaves the image detached.
+trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2
+  hdiutil detach -quiet -force "$volume"' ERR
+trash=gitdesk-smoke-trash
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 # File › Clone Repository… opens its dialog. The Repository menu has the items of the repository
@@ -817,7 +818,7 @@ wait blank.addLocal
 key cmd+n
 expect dialog.title Create a New Repository
 type field:name $trash
-type field:path $tmp
+type field:path $volume
 options field:gitIgnore 6
 choose field:gitIgnore Zig
 expect field:gitIgnore Zig
@@ -842,12 +843,12 @@ gone dialog.title
 rows changes.files 0
 wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
-run grep -qx zig-out/ $tmp/$trash/.gitignore
-run grep -q 'MIT License' $tmp/$trash/LICENSE
-run grep -q '2026 Ada Lovelace' $tmp/$trash/LICENSE
-run git -C $tmp/$trash ls-files --error-unmatch .gitignore LICENSE > /dev/null
-run test "\$(git -C $tmp/$trash rev-list --count HEAD)" = 1
-run test -z "\$(git -C $tmp/$trash status --porcelain)"
+run grep -qx zig-out/ $volume/$trash/.gitignore
+run grep -q 'MIT License' $volume/$trash/LICENSE
+run grep -q '2026 Ada Lovelace' $volume/$trash/LICENSE
+run git -C $volume/$trash ls-files --error-unmatch .gitignore LICENSE > /dev/null
+run test "\$(git -C $volume/$trash rev-list --count HEAD)" = 1
+run test -z "\$(git -C $volume/$trash status --porcelain)"
 menubar menubar.repository.remove.open
 expect dialog.title Remove
 expect dialog.box Also move this repository to the Trash
@@ -855,16 +856,18 @@ expect dialog.dontShowAgain Do not show this message again
 click dialog.box
 state dialog.box on
 snapshot $tmp/14d-remove
-# The button's own click: a click the script posts on a destructive button may do nothing.
-press dialog.submit
+click dialog.submit
 gone dialog.title
-run test ! -e $tmp/$trash
+run test ! -e $volume/$trash
 # The window of the repository removed shows none.
 wait blank.addLocal
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
-test ! -e "$tmp/$trash"
+test ! -e "$volume/$trash"
+hdiutil detach -quiet "$volume"
+trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2' ERR
+rm "$tmp/trash.dmg"
 test "$(git status --porcelain)" = "?? new.txt"
 
 # ---- the repository settings ----

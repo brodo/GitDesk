@@ -213,14 +213,13 @@ pub fn build(b: *std.Build) void {
         const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
-        // Not a part of `test`: the app draws on the screen, so the display must be awake, and
-        // each run leaves a folder `gitdesk-smoke-trash-*` in the user's Trash.
+        // Not a part of `test`: the app draws on the screen, so the display must be awake.
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
         b.step(
             "smoke",
-            "Build the macOS shell and run its smoke test: needs an awake display, and leaves a folder in the Trash",
+            "Build the macOS shell and run its smoke test: needs an awake display",
         ).dependOn(&smoke.step);
     }
 
