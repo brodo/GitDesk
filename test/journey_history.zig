@@ -1732,8 +1732,31 @@ test "a commit of a branch not checked out offers what leaves the current branch
     j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.HistoryView});
-    // A drag on a branch's row cherry-picks, as in History.
+    // A drag on a branch's row cherry-picks, as in History, but on the row of the branch shown.
+    j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
+    try expectEqual(0, j.unresolved());
     j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .branch = .{ .branch = "main" } } });
+    try expectEqualStrings("main", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
+}
+
+test "commits dropped on the row of the branch the history lists stay where they are" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .history });
+    // History lists the current branch's: a drop on its row does nothing, as in GitHub Desktop.
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "main" } } });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.HistoryView});
+    // The current branch's row shows what History shows.
+    j.send(.@"branch.show", .{ .branch = "main" });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "main" } } });
+    try expectEqual(0, j.unresolved());
+    // A remote's branch is no local one: a drop on any local branch picks onto it.
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "main" });
+    _ = try j.step(.@"Op.ShowBranch", .@"Git.Log");
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{"b2"}), .total = 2 } });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "main" } } });
     try expectEqualStrings("main", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
 }
 

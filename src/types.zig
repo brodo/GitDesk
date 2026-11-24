@@ -988,6 +988,11 @@ pub const History = struct {
     /// History is not the one shown, and `area.select` of it goes back to it
     /// (docs/adr/index.md#0222).
     showsBranch: bool = false,
+    /// The local branch the history is of: the branch the sidebar selected, else the current one,
+    /// in a comparison too; null for a remote's branch. Commits dropped on its row stay where they
+    /// are, those of the compared branch among them, as in GitHub Desktop (docs/decisions.md,
+    /// docs/adr/index.md#0215).
+    branch: ?[]const u8 = null,
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,

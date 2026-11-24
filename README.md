@@ -293,11 +293,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0192](docs/adr/index.md#0192)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its
-  branch, and Branch › Check Out ⇧⌘K checks out the branch shown; then the remotes' branches,
-  under a row of each remote that opens and closes, marked by the remote's HEAD and the local
-  branch that tracks each, where a click shows a branch's history, a double click or Check Out of
-  its menu checks out the local branch that tracks it or makes one, and Copy Branch Name copies
-  `origin/<name>`
+  branch, but for the row of the branch the history lists, where they stay
+  ([decisions](docs/decisions.md)), and Branch › Check Out ⇧⌘K checks out the branch shown;
+  then the remotes' branches, under a row of each remote that opens and closes, marked by the
+  remote's HEAD and the local branch that tracks each, where a click shows a branch's history,
+  a double click or Check Out of its menu checks out the local branch that tracks it or makes
+  one, and Copy Branch Name copies `origin/<name>`
   ([ADR 0215](docs/adr/index.md#0215));
   under them the worktrees with their marks, where a double click or Switch to Worktree of a
   row's menu switches to one and the group's button adds one

@@ -9,15 +9,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **Commits dropped on the row of the branch the history lists cherry-pick them onto it:**
-  in History a drop on the current branch's row, from a branch's history a drop on that branch's
-  row, runs `Op.CherryPick` of commits the branch has, which git stops on as empty. GitHub
-  Desktop does nothing there (`onDropOntoCurrentBranch` of
-  `app/src/ui/branches/branches-container.tsx`). The fix: `droppedOnItself` reads a new state
-  `history.branch`, the local branch the list shows (the branch shown, else the current one;
-  null for a remote's), and holds for a drop on it. Built and tested once, it moved the fixed
-  seeds of the exploration off `Git.Revert` and then off `Op.RestoreStash`'s
-  `Git.MergeConflict`, so it waits for the exploration's seeds to settle.
 - [ ] **A seed of the exploration replays most of its messages:** with the 900000 messages of
   the suite, seed 3 runs 4779 rounds, replays 78% of its messages in its prefixes and reaches
   1749 points, where seed 4 runs 11258, replays 50% and reaches 1797; of seeds 2 to 13 the
@@ -41,7 +32,11 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
   1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
   Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
-  fewest by 13 or 8. Next: why a trimmed round's messages cost more.
+  fewest by 13 or 8. Next: why a trimmed round's messages cost more. Seeds that even out would
+  give back to `zig build test` a point its seeds 2 to 5 miss by their paths alone, which
+  `unreached` accepts: a restore of the stash that stops at a conflict, which 3 of the 4 reach
+  where commits dropped on the current branch's row are picked, none where they stay, and 4 of
+  seeds 6 to 13 reach.
 
 ## Worked out, to build as recommended
 

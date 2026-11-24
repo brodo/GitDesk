@@ -219,7 +219,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .filterOptionOn, .reads = &.{.window(.@"filter.optionOn")} },
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
-        .{ .name = .droppedOnItself, .reads = &.{.payload} },
+        .{ .name = .droppedOnItself, .reads = &.{ .payload, .window(.@"history.branch") } },
         .{ .name = .commitReorderable, .reads = &.{
             .projection(.commitRewritable),
             .window(.@"history.comparing"),
@@ -1372,8 +1372,9 @@ pub const machine: uim.Machine = .{
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
         }, .otherwise = .to(.@"Op.Commit") },
         // † Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
-        // a branch. Commits dropped next to or onto themselves stay where they are (ADR 0108), and
-        // so do those of a branch not checked out dropped into the list or on a commit (ADR 0215).
+        // a branch. Commits dropped next to or onto themselves, or on the row of the branch the
+        // history lists, stay where they are (ADR 0108), and so do those of a branch not checked
+        // out dropped into the list or on a commit (ADR 0215).
         .{ .name = .@"Drag.Route", .cases = &.{
             .{ .when = .droppedInOtherBranch, .do = .stay },
             .{ .when = .droppedOnItself, .do = .stay },
@@ -2864,16 +2865,18 @@ pub const conditions = struct {
         });
     }
 
-    /// The dragged commits were dropped into the list just after one of themselves, or onto the
-    /// one commit dragged: nothing moves (docs/adr/index.md#0108).
-    pub fn droppedOnItself(payload: Payload) bool {
+    /// The dragged commits were dropped into the list just after one of themselves, onto the one
+    /// commit dragged (docs/adr/index.md#0108), or on the row of the branch the history is of
+    /// (`history.branch`): the current one in History and in a comparison, where GitHub Desktop
+    /// does nothing either (docs/decisions.md, docs/adr/index.md#0215). Nothing moves.
+    pub fn droppedOnItself(payload: Payload, listed: ?[]const u8) bool {
         return switch (payload) {
             .CommitDrag => |p| switch (p.dropTarget) {
                 .commitList => |place| if (place.sha) |sha| contains(p.shas, sha) else false,
                 .commit => |target| for (p.shas) |sha| {
                     if (!eql(sha, target.sha)) break false;
                 } else true,
-                .branch => false,
+                .branch => |target| if (listed) |branch| eql(target.branch, branch) else false,
             },
             else => false,
         };

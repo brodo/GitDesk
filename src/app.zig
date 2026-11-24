@@ -577,6 +577,14 @@ pub const Window = struct {
         return shown.remote != null or !eql(shown.branch, app.st().branch);
     }
 
+    /// The local branch the history is of: the branch shown, else the current one, in a
+    /// comparison too; null for a remote's branch. Commits dropped on its row stay where they are,
+    /// those of the compared branch among them, as GitHub Desktop's drop on the current branch.
+    pub fn listedBranch(app: *const Window) ?[]const u8 {
+        const shown = app.shownBranch() orelse return app.st().branch;
+        return if (shown.remote == null) shown.branch else null;
+    }
+
     /// The branch the history shows is `shown`, whose history is asked for: none of its commits
     /// is loaded yet. A comparison shown ends, and so does a move of commits by the keyboard.
     pub fn showBranch(app: *Window, shown: BranchOf) void {
@@ -1115,6 +1123,7 @@ pub const Window = struct {
                     app.pagedList().get().?.len < app.pagedTotal(),
                 .showsOther = app.showsOther(),
                 .showsBranch = app.shownBranch() != null,
+                .branch = app.listedBranch(),
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
                 .mergeStrategy = app.merge_strategy,

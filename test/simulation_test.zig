@@ -183,6 +183,11 @@ const unreached = [_]Point{
     // next patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig)
     // holds it.
     .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
+    // A restore of the stash that stops at a conflict: a round needs a stash, a file of it that
+    // the index or a commit since the stash changed too, and a pop the seed stops at a conflict.
+    // Half of the seeds 6 to 13 reach it. The journey "a restored stash that conflicts leaves
+    // conflicts, which end with the last one resolved" (test/journey_branches.zig) holds it.
+    .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
     // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
     // round needs a summary typed, a filter that hides a change, the commit submitted, and the
     // summary emptied while the confirmation is up. A seed reaches it now and then. The journey "a
