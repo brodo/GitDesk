@@ -150,6 +150,12 @@ run fails on a violation alone, and prints how many points it reached, the point
 points it missed that the fixed seeds reach. `-Dthin=N` prints what it prints for the fixed
 seeds. It runs in a slot, as the suite does: `tools/slot.sh test zig build test-sim-daily`.
 
+`zig build test-fast` runs the exploration in brief beside the machine, the app core, the
+journeys and the layers: seeds 2 and 3, 25000 messages each, in Debug, held to the invariants
+alone. It takes seconds and needs no slot. A violation a change brings shows in the first
+messages of a seed most often; what the exploration reaches, and the points it misses, are the
+suite's to check.
+
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the
 core, under the thread sanitizer, which fails a test on a data race it sees: in the random

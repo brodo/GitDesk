@@ -19,8 +19,8 @@ hold for you; what follows is what a brief would otherwise repeat.
 ## While you work
 
 - Edit with the Edit and Write tools. Hooks refuse `sed -i`, `perl -i` and python that writes.
-- Run `zig build test-fast` as often as you like: the machine, the app core, its journeys and
-  the layers, in half a minute, with no slot.
+- Run `zig build test-fast` as often as you like, and before each suite: the machine, the app
+  core, its journeys, the layers and a brief exploration, in half a minute, with no slot.
 - Run a suite and the smoke test in a slot, in the background, and wait for the notification:
   `tools/slot.sh test zig build test`, in `uim/` `../tools/slot.sh test zig build test`,
   `tools/slot.sh smoke zig build smoke`. A locked screen is the user's to unlock: say so and
@@ -50,4 +50,5 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Commit on your branch: one commit, a subject of 72 characters at most, the rest in the body.
   Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result
-  of each check with its last lines, and what you left.
+  of each check with its last lines and the commit it ran on, and what you left. The main
+  session runs a suite again only where the tree differs from that commit.

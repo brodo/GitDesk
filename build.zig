@@ -59,9 +59,9 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }).createModule();
 
-    // `test-fast` is what a step in the making runs: the machine, the app core, its journeys and
-    // the layers, with no simulation, no host and no git. `test` runs it and the rest.
-    const fast_step = b.step("test-fast", "Run the tests that need no simulation, no host and no git");
+    // `test-fast` is what a step in the making runs: the machine, the app core, its journeys, the
+    // layers and the exploration in brief, with no git. `test` runs it and the rest.
+    const fast_step = b.step("test-fast", "Run the machine, the app core, the layers and a brief exploration");
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(fast_step);
     const machine_tests = b.addTest(.{
@@ -104,8 +104,28 @@ pub fn build(b: *std.Build) void {
     simulation_options.addOption(bool, "daily", false);
     simulation_options.addOption(?[]const u8, "date", null);
     simulation_options.addOption(?[]const u8, "seeds", null);
+    simulation_options.addOption(bool, "brief", false);
     const simulation = simulation_options.createModule();
     const app_tests = addSimulationTest(b, "test/simulation_test.zig", optimize, sanitize_thread, modules, simulation);
+
+    // The exploration in brief, in `test-fast`: two seeds and a small budget, held to the
+    // invariants alone, where most violations a step brings show in seconds.
+    const brief_options = b.addOptions();
+    brief_options.addOption(?usize, "thin", null);
+    brief_options.addOption(bool, "daily", false);
+    brief_options.addOption(?[]const u8, "date", null);
+    brief_options.addOption(?[]const u8, "seeds", null);
+    brief_options.addOption(bool, "brief", true);
+    const brief_tests = addSimulationTest(
+        b,
+        "test/simulation_test.zig",
+        optimize,
+        sanitize_thread,
+        modules,
+        brief_options.createModule(),
+    );
+    brief_tests.filters = &.{"an exploration keeps GitDesk's invariants"};
+    fast_step.dependOn(&b.addRunArtifact(brief_tests).step);
     // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
     const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");
     sim_step.dependOn(&b.addRunArtifact(app_tests).step);
@@ -133,6 +153,7 @@ pub fn build(b: *std.Build) void {
     const daily_options = b.addOptions();
     daily_options.addOption(?usize, "thin", thin);
     daily_options.addOption(bool, "daily", true);
+    daily_options.addOption(bool, "brief", false);
     daily_options.addOption(?[]const u8, "date", b.option(
         []const u8,
         "date",

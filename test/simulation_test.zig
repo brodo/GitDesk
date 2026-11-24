@@ -5,6 +5,8 @@
 //! one no round can reach and a round reached among them, and on a point no round reached that it
 //! does not accept. Built by `zig build test-sim-daily`, it explores seeds of the day in place of
 //! the fixed ones, says them first, and fails on a violation alone (docs/architecture-testing.md).
+//! Built by `zig build test-fast`, it explores two of the fixed seeds in brief, and fails on a
+//! violation alone.
 
 const std = @import("std");
 const uim = @import("uim");
@@ -27,6 +29,12 @@ const Point = S.Point;
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = 900_000 };
+
+/// The brief exploration of `zig build test-fast`: two of the fixed seeds, a small part of their
+/// budget, held to the invariants alone. A violation a step brings shows in the first messages
+/// of a seed most often; what the exploration reaches is the whole run's to check.
+const brief_seeds = [_]u64{ 2, 3 };
+const brief_budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = 25_000 };
 
 /// A day, as the days since 1970-01-01 in UTC: the seeds of the run of the day are drawn from it.
 const Day = struct {
@@ -326,9 +334,12 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const maker: world.Maker = .{ .histories = &histories };
     const of_day = try seedsOfDay(gpa, std.testing.io);
     defer if (of_day) |list| gpa.free(list);
-    const explored = of_day orelse &seeds;
+    const explored = of_day orelse if (options.brief) &brief_seeds else &seeds;
     const since: Since = .now();
-    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, explored, budget);
+    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, explored, if (options.brief)
+        brief_budget
+    else
+        budget);
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
     if (found.violation) |v| {
@@ -338,6 +349,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         std.debug.print("replayed: {s}\n", .{if (again) |each| each.problem else "no violation"});
         return error.TestUnexpectedViolation;
     }
+    if (options.brief) return;
 
     if (options.thin) |fewer_than| {
         var out: std.Io.Writer.Allocating = .init(gpa);

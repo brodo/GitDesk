@@ -44,7 +44,8 @@ cd uim; zig build test
 ```
 
 While a step is in the making, `zig build test-fast` runs the tests of the machine, the app
-core, its journeys and the layers in half a minute, with no simulation, no host and no git.
+core, its journeys, the layers and a brief exploration in half a minute, with no slot and no
+git. Run it before a suite: the exploration in brief finds most violations a step brings.
 
 `zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
 runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
@@ -148,7 +149,9 @@ over 120 characters is named after an edit.
 - For an ADR or a TODO section of some size, keep the main session as the orchestrator: hand
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
   carries the rules a brief would repeat, with the ADR or the entry as its brief, then check
-  its diff and run the checks yourself.
+  its diff. Its suites and smoke test are not run again where it reports them passing on the
+  commit it made: run `zig build test-fast`, `zig fmt --check` on what it changed, and a suite
+  only after a rebase onto a `main` that moved, or a change of your own.
 - A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
   runs on.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
