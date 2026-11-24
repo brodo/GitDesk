@@ -1199,7 +1199,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .ErrorDialog,
             .kind = .dialog,
-            .view_model = t.ViewModel,
+            .view_model = t.ErrorModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .back },
                 .{ .name = .@"dialog.cancel", .do = .back },

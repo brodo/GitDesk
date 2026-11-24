@@ -98,10 +98,6 @@ GitHub Desktop and Tower do where it leaves a choice.
   most of their items are in no menu of the menu bar, those of a changed file, a commit, a
   worktree and the diff's gutter among them; a commit's menu has four groups, where the
   guidelines give about three.
-- [ ] **A confirmation of a destructive action makes Cancel its default button** and the action's
-  title red, where the guidelines of an alert never make Cancel the default; and the error
-  dialog is titled "Error", with the button OK
-  ([the conventions](docs/ux/macos-conventions.md#sheets-popovers-and-alerts)).
 - [ ] **⌘P pushes,** a key Apple's table gives Print, and Open in Terminal is ⌃\`, with Control
   ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **The repository's button** draws a book for every repository, and its two lines make it
@@ -243,6 +239,11 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   shell then ends the app at once. The simulator finds an action that quits by looking through
   every view, without a quota of its own: with none, `uim/src/sim.zig` exceeds the compiler's
   default of branches on GitDesk's machine, which `StartErrorView`'s `start.quit` avoids.
+
+- **The view model of a view an error route opens can't read the error.** `viewModel` is handed
+  no error, so the title of `ErrorDialog`, which says what failed, is worded from `failed_op`, the
+  operation whose call the window last heard fail in `step` and `applyError`, a copy of what the
+  runtime already holds as the error of the top view.
 
 - **The header exports an enum's `text` and no other of its words.** `Area.help` words the help
   of a row of the sidebar, and the header has `gd_Area_text` but no `gd_Area_help`: a shell

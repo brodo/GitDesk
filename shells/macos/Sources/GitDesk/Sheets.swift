@@ -112,8 +112,10 @@ class DialogFrame: NSObject, Sheet {
     func render(_: Shown) {}
 
     /// Shows the words of a dialog and enables its buttons; the primary one, where it stands for an
-    /// action, says in its help why the event withholds it. A `destructive` primary button has
-    /// the secondary style with a red title, and Cancel is the default button.
+    /// action, says in its help why the event withholds it. The primary button is the default, but
+    /// for a `destructive` one: then no button is, so people read before they confirm, and Cancel
+    /// never is. A confirmation asks before what people chose, so its button is not styled
+    /// destructive (docs/ux/macos-conventions.md, "Sheets, popovers and alerts").
     func show(_ shown: Shown, title: String, message: String?, notice: gd_Notice?, primary: String?,
               destructive: Bool = false, canSubmit: Bool) {
         self.title.stringValue = title
@@ -126,19 +128,12 @@ class DialogFrame: NSObject, Sheet {
         self.notice.isHidden = notice == nil
         error.stringValue = shown.error?.cause ?? ""
         errorBox.isHidden = shown.error == nil
-        if destructive {
-            self.primary.attributedTitle = NSAttributedString(string: primary ?? "", attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.systemRed,
-            ])
-        } else {
-            self.primary.title = primary ?? ""
-        }
+        self.primary.title = primary ?? ""
         self.primary.isHidden = primary == nil
         self.primary.isEnabled = canSubmit
         self.primary.explain(shown)
-        self.primary.hasDestructiveAction = destructive
         self.primary.keyEquivalent = destructive ? "" : "\r"
-        cancel.keyEquivalent = destructive ? "\r" : ""
+        cancel.keyEquivalent = ""
         cancel.isEnabled = shown.can(GD_ACTION_dialog_cancel)
         fit()
     }
@@ -601,7 +596,8 @@ final class ErrorSheet: DialogFrame {
     override func render(_ shown: Shown) {
         terminal.isHidden = !shown.can(GD_ACTION_error_openInTerminal)
         readAgain.isHidden = !shown.can(GD_ACTION_status_readAgain)
-        show(shown, title: GD_TEXT_error_title, message: shown.error?.cause, notice: nil, primary: "OK",
+        let title = gd_model_ErrorDialog(shown.top).map { text($0.pointee.title) } ?? ""
+        show(shown, title: title, message: shown.error?.cause, notice: nil, primary: GD_TEXT_close,
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true

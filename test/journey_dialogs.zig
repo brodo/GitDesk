@@ -756,12 +756,17 @@ test "what is opened outside is named, with the path it is at" {
     try j.expectStack(&.{.AppSettingsDialog});
 }
 
-/// Expects the error dialog to show `name`, with `cause` the app core worded, and closes it.
-fn expectFailure(j: *Journey, name: M.Error, cause: []const u8) !void {
+/// The title of the error dialog after a program, a file or a folder couldn't be opened or shown.
+const open_failed = "Couldn't Open It";
+
+/// Expects the error dialog titled `title` to show `name`, with `cause` the app core worded, and
+/// closes it.
+fn expectFailure(j: *Journey, title: []const u8, name: M.Error, cause: []const u8) !void {
     const shown = (try j.shown()).@"error".?;
     try expectEqual(name, shown.name);
     try expectEqualStrings(cause, shown.cause);
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings(title, (try j.modelOf(.ErrorDialog)).title);
     try expectEqual(0, j.unresolved()); // the platform's effects are the whole call: no status is read
     j.send(.@"dialog.submit", {});
 }
@@ -772,7 +777,9 @@ test "a shell fails an effect of the platform with an error, and the core words 
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.reveal", {});
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Path.Missing" });
-    try expectFailure(j, .@"Path.Missing", "Couldn't show /r/demo/notes.txt: it is not there any more.");
+    // The dialog's title says what failed.
+    const not_there = "Couldn't show /r/demo/notes.txt: it is not there any more.";
+    try expectFailure(j, open_failed, .@"Path.Missing", not_there);
 
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.openDefault", {});
@@ -780,6 +787,7 @@ test "a shell fails an effect of the platform with an error, and the core words 
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Refused", .cause = "The application can't be opened." });
     try expectFailure(
         j,
+        open_failed,
         .@"Shell.Refused",
         "Couldn't open /r/demo/notes.txt: the system didn't do it. The application can't be opened.",
     );
@@ -788,21 +796,23 @@ test "a shell fails an effect of the platform with an error, and the core words 
     j.send(.@"repository.openWith", {});
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Unsupported" });
     const unsupported = "Couldn't open /r/demo with another program: this version of GitDesk can't do it.";
-    try expectFailure(j, .@"Shell.Unsupported", unsupported);
+    try expectFailure(j, open_failed, .@"Shell.Unsupported", unsupported);
 
     j.send(.@"repository.copyPath", {});
     try j.fail(.@"Op.CopyToClipboard", .{ .name = .@"Shell.Refused" });
-    try expectFailure(j, .@"Shell.Refused", "Couldn't copy to the clipboard: the system didn't do it.");
+    const refused = "Couldn't copy to the clipboard: the system didn't do it.";
+    try expectFailure(j, "Couldn't Copy", .@"Shell.Refused", refused);
 
     j.send(.@"repository.copyName", {});
     try j.fail(.@"Op.CopyToClipboard", .{ .name = .@"Shell.Unsupported", .cause = "No pasteboard." });
     const no_pasteboard = "Couldn't copy to the clipboard: this version of GitDesk can't do it. No pasteboard.";
-    try expectFailure(j, .@"Shell.Unsupported", no_pasteboard);
+    try expectFailure(j, "Couldn't Copy", .@"Shell.Unsupported", no_pasteboard);
 
     j.send(.@"repository.openInEditor", {});
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Path.Missing", .cause = "The folder doesn't exist." });
     try expectFailure(
         j,
+        open_failed,
         .@"Path.Missing",
         "Couldn't open /r/demo in an editor: it is not there any more. The folder doesn't exist.",
     );
@@ -823,6 +833,8 @@ test "a command of git the shell doesn't run reads the status after it, and is n
     try expectEqual(.@"Shell.Unsupported", shown.name);
     try expectEqualStrings("Couldn't do this: this version of GitDesk can't do it.", shown.cause);
     try j.expectStack(&.{ .ChangesView, .MergeDialog, .ErrorDialog });
+    // A failed step titles the dialog by its operation.
+    try expectEqualStrings("Couldn't Merge", (try j.modelOf(.ErrorDialog)).title);
 }
 
 /// What the repository settings of `demo` start with in the journeys below.
@@ -997,6 +1009,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Program.Missing" });
     try expectFailure(
         j,
+        open_failed,
         .@"Program.Missing",
         "Couldn't open /r/demo/notes.txt in Code: Code is not there any more. " ++
             "Choose another editor in the settings.",

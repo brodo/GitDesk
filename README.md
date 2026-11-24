@@ -281,7 +281,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0207](docs/adr/index.md#0207)), a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
-  (confirmations, forms, the pick of a branch, conflicts, errors), a window of three panes titled
+  (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
+  conflicts, errors titled by what failed), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
   changed files, History and Stashed Changes while there is a stash, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and

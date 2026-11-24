@@ -378,10 +378,12 @@ Repository › Repository Settings….
 GitDesk: every dialog is a sheet of the window (`Sheets.swift`), 480 points wide or 640 with a
 list of files, as tall as what it holds, not resizable; a new dialog closes the one before.
 Escape sends Cancel. Its buttons are at the trailing end, Cancel then the primary one, any other
-at the leading end. The primary button is the default; where the action is destructive, its
-title is red and Cancel is the default. A confirmation is such a sheet, with "Do not show this
-message again" where a setting turns it off; an error is one titled "Error", with git's words
-and OK. The diff settings and the options of the filter of the files are transient popovers
+at the leading end. The primary button is the default; where the action destroys what can't be
+got back, no button is, so Return confirms nothing, and Cancel never is. A confirmation asks
+before what people chose, so its button has no destructive style. A confirmation is such a
+sheet, with "Do not show this message again" where a setting turns it off; an error is one
+titled by what failed, "Couldn't Push", with git's words and Close, as GitHub Desktop's
+([decisions](../decisions.md)). The diff settings and the options of the filter of the files are transient popovers
 under their control (`Shell.swift`); a click outside closes them, and each change in them is
 sent as it is made.
 

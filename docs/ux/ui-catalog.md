@@ -924,15 +924,15 @@ the model section 7.4 names.
 
 ### 7.4 Confirmation prompts
 
-These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show this message again". The
-safe button (Cancel) is the default; the destructive button has the secondary style.
+These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show this message again". No
+button of a destructive one is the default, so Return confirms nothing; Cancel never is.
 
 Every dialog that asks before it acts and whose submit carries no choice the core words, these and
 `ConfirmRebaseForcePushDialog`, `StashBeforeRebaseDialog`, `AmendRequiresForcePushDialog`,
 `ConfirmAbortOperationDialog`, `PushRejectedDialog` and `RemoveMissingRepositoryDialog`, has the
 view model `ConfirmModel`. Its `confirmation` holds the
 title, the message, the text of the primary button and `destructive`: whether the primary
-button has the secondary style and Cancel is the default. The message names what the dialog
+button destroys what can't be got back, so that no button is the default. The message names what the dialog
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to
 a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?"
 ([ADR 0075](../adr/index.md#0075)). A confirmation
@@ -1028,7 +1028,9 @@ repository, [ADR 0191](../adr/index.md#0191)),
 of the machine, and the version is the core's; its model, `AboutModel`, words the button where
 the shell can check for updates, and has no line about them where it can't),
 `InstallCLIResultDialog`,
-`ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
+`ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
+the operation whose call failed last; message; *Close*; optional *Open in Terminal* / *Try
+Again*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too
 ([ADR 0109](../adr/index.md#0109))), and

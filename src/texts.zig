@@ -42,8 +42,7 @@ pub const local_path = "Local path";
 pub const repository_path = "Repository path";
 pub const add_repository = "Add Repository";
 
-// The error dialog.
-pub const error_title = "Error";
+// The error dialog, whose title its model words by what failed.
 pub const open_in_terminal = "Open in Terminal";
 
 // Any dialog: the button of one with nothing to cancel, which closes it (`dialog.cancel`), and what

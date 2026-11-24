@@ -218,7 +218,8 @@ Why: [ADR 0045](adr/index.md#0045).
   and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, the standard buttons
   (OK, Cancel, Choose…). The button that closes
-  a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the
+  a dialog with nothing to cancel and the error dialog's, "Close", is the core's (`GD_TEXT_close`),
+  as is the error dialog's title, which its model words by what failed, and so is the
   sentence it shows on a view it doesn't draw, beside the name of its id
   (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). The alerts the shell shows with no
   core are worded by the core too, as the header's constants, which need none: "GitDesk can't

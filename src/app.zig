@@ -404,6 +404,8 @@ pub const Window = struct {
     /// that fails the same way says nothing new
     /// (docs/adr/index.md#0165).
     fetch_failed: Held(FetchedRemote) = .{},
+    /// The operation whose call last failed in a way the error dialog can show, which titles it.
+    failed_op: ?M.Operation = null,
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -1372,6 +1374,7 @@ pub const Window = struct {
             }
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
+            app.noteFailed(op, call.mode, asked.fail);
         }
         // What the step changed may have hidden the file selected: a status, an inclusion, the
         // filter, or a file selected that it hides (ADR 0153).
@@ -1391,6 +1394,18 @@ pub const Window = struct {
             .Busy, .Superseded => app.failed(op, call, err),
             .@"Form.Invalid" => if (submits(op, call.form)) |form| app.touchAll(form),
             else => {},
+        }
+        app.noteFailed(op, call.mode, err);
+    }
+
+    /// The error dialog says which operation failed: `op`, unless its error shows no dialog. A
+    /// cancel shows none, a form not valid is answered with the form, and no dialog shows the
+    /// failure of a concurrent call.
+    fn noteFailed(app: *Window, op: M.Operation, mode: uim.def.Mode, err: OpError) void {
+        if (mode == .concurrent) return;
+        switch (err.name) {
+            .Cancelled, .Busy, .Superseded, .@"Form.Invalid" => {},
+            else => app.failed_op = op,
         }
     }
 

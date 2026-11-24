@@ -1321,6 +1321,10 @@ rightclick file:new.txt
 pick menu.discard
 expect dialog.title Discard Changes
 snapshot $tmp/14-discard
+# No button of a destructive confirmation is the default: Return discards nothing.
+key return
+sleep 300
+expect dialog.title Discard Changes
 click dialog.cancel
 gone dialog.title
 # The diff settings: side by side, and hiding white space.
@@ -1605,8 +1609,9 @@ pick menu.checkOut
 wait sidebar.refs/heads/main.current
 # A local branch of the name that tracks nothing: git refuses, in its words, and nothing changes.
 doubleclick sidebar.refs/remotes/origin/lonely
-expect dialog.title Error
+expect dialog.title Couldn't Switch Branch
 expect error.cause already exists
+expect dialog.submit Close
 snapshot $tmp/26d-remote-branch-refused
 click dialog.submit
 gone dialog.title
@@ -1804,7 +1809,7 @@ click dialog.box
 state dialog.box on
 press dialog.submit
 # The error dialog's other button opens Terminal, and is not clicked.
-expect dialog.title Error
+expect dialog.title Couldn't Remove the Repository
 expect error.cause Couldn't remove the folder $kept: the system didn't do it.
 snapshot $tmp/32-trash-refused
 # The error goes back to the dialog that led to it.
