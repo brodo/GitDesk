@@ -9,48 +9,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **A seed of the exploration replays most of its messages:** with the 900000 messages of
-  the suite, seed 3 runs 4779 rounds, replays 78% of its messages in its prefixes and reaches
-  1749 points, where seed 4 runs 11258, replays 50% and reaches 1797; of seeds 2 to 13 the
-  others reach 1755 (seed 12, 69%) to 1799, and all twelve together 1819; of seeds 14 to 25,
-  seed 25 reaches 1751 (83%), the others 1763 to 1798, together 1820. Measured in `ReleaseSafe`
-  by `zig build test-sim-daily -Dseeds=2,3,… -Dthin=1`, which reaches the same as `zig build
-  test`; which points a seed reaches needs a print of `ex.prefixes()` at the end of
-  `exploreScheduledSeed`. The worth of the actions a prefix offers shared by what its round
-  replays (`Explorer.weight`) evens the seeds and reaches no more; a round's own messages grown
-  to half its prefix (`@max(messages, at / 2)`) takes seed 3 to 1658.
-  Trimming was tried as well: a round from a prefix of at least `budget.messages` that reached
-  something new is run again with its last turn (seed and `known`) at the place of the prefix's
-  last turn, after the turns before it, and again a turn earlier while `keep` keeps a shorter
-  prefix for a point. It reaches more: seed 3 1779 (71% replayed), the fewest of seeds 2 to 13
-  1772 and of 14 to 25 1778, all 24 together 1820 as now, seeds 2 to 5 together 1819 where they
-  reach 1817; it reaches a switch whose save fails after the worktree shown changed (seed 8).
-  But it lengthens the suite's simulation: 549 s to 806 s of wall time in Debug, 98 s to 117 s
-  in `ReleaseSafe`. Its rounds cost no more; its messages do more. Timed per round on seed 3,
-  without trimming and with it: a prefix replays 117 messages and 65, which start 10.0 and 11.2
-  effects that an executor runs, in 5.0 ms and 4.4 ms; a round costs 6.9 ms and 6.3 ms. A
-  shorter prefix leaves out messages that ran nothing, so the 900000 messages buy 8716 rounds
-  where they bought 5970, and the exploration of seed 3 takes 55 s where it took 41 s. The
-  probe that measured it is not kept. With 750000 messages, as
-  long as now, the fewest rose by 8 only. Trimming from any prefix reaches more yet (the fewest
-  1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
-  Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
-  fewest by 13 or 8. A round costs a third less than it did when these were measured: seed 3
-  explores in 30 s of CPU where it took 46 s, and the budget stays at 900000 messages, so the
-  suite is that much shorter. Measured again at that budget, trimming reaches no more. Of seeds
-  2 to 13 the fewest reach 1762 without it and 1759 with it, of 14 to 25 1771 and 1756; the
-  means fall by 2, each 24 together reach 1820 and 1821, and a seed moves by up to 35 points
-  either way (seed 9 gains 32, seed 8 loses 34), as its path changes. Seeds 2 to 5 together
-  reach 1817 both ways in 64 s and 75 s of wall time: with it they reach the restore of the
-  stash that stops at a conflict, a continue and a skip of a patch that stop at one, and miss
-  case 0 of `CompareMerge.Route`, a revert that stops at a conflict and `stale
-  Git.RemoveRemote`. Next: a choice between leaving the seeds uneven, as a known gap in
-  docs/gaps.md, and another way to even them. Seeds that even out would
-  give back to `zig build test` a point its seeds 2 to 5 miss by their paths alone, which
-  `unreached` accepts: a restore of the stash that stops at a conflict, which 3 of the 4 reach
-  where commits dropped on the current branch's row are picked, none where they stay, and 4 of
-  seeds 6 to 13 reach.
-
 ## Worked out, to build as recommended
 
 Each was a proposal, worked out with what git does, the texts and the files to change; its file

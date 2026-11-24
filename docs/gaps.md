@@ -169,7 +169,8 @@ in [limits.md](limits.md).
   with features of its own left out (swarm testing), and
   together reach every point but those no round can reach and those that `unreached` in
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
-  `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit` and of `Op.SkipPatch`;
+  `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit`, of `Op.SkipPatch` and
+  of `Op.RestoreStash`;
   `Form.Invalid` of `Op.Commit`; the comparison's rebase over changes (the first case of
   `CompareMerge.Route`); and Remove of a repository not found that another window opened since
   (the first case of `RemoveMissing.Route`). A round goes on from a prefix the more often the fewer rounds reached
@@ -182,6 +183,18 @@ in [limits.md](limits.md).
   to be looked into and added to `unreached` with what a round needs to reach it.
   `zig build test-sim-daily` explores four other seeds each day, and says which of these it
   reached.
+- **Seeds of the exploration reach uneven numbers of points.** With the suite's budget of
+  900000 messages, seeds 2 to 25 each reach from 1762 (seed 9, 69% of its messages replayed in
+  its prefixes) to 1801 (seed 11, 52%), and all of them together 1820 of 1907
+  (`zig build test-sim-daily -Dseeds=2,3,… -Dthin=1`). A seed whose rounds replay more runs
+  fewer of them, but the share replayed doesn't decide the points: seed 25 replays 78% and
+  reaches 1780. Weighing the actions a prefix offers by what its round replays evens the seeds
+  but reaches no more with all of them; a seed's own messages grown to half its prefix take seed
+  3 to fewer points; running a round that reached something new again from shorter prefixes of
+  its turns (trimming) moves a seed by up to 35 points either way and all of them by one, and
+  lengthens the run by a sixth. Seeds that reached as many would give `zig build test` a point
+  its seeds 2 to 5 miss by their paths alone: the restore of the stash that stops at a
+  conflict.
 - **The fake git and real git differ** (`test/fake_git/`).
   - The random test (`test/fake_git_random_test.zig`) names what it finds: a command stops at a
     conflict by the seed, not by what the files hold; the diff of a change has lines of the
