@@ -1011,12 +1011,13 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "new-name@{upstream}" });
 
     // A remote that refuses: the local branch stays, with its upstream, to be tried again. The
-    // deletion on the remote failed (ADR 0165).
+    // deletion on the remote failed (ADR 0165), the remote reached, and git's words say why.
     _ = try s.git("work", &.{ "branch", "refused" });
     _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "refused" });
     _ = try s.git("origin.git", &.{ "config", "receive.denyDeletes", "true" });
     const deletion: t.DeleteBranchRequest = .{ .branch = "refused", .deleteRemote = true };
-    _ = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);
+    const declined = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);
+    try expect(std.mem.find(u8, declined, "deletion prohibited") != null);
     try expect(try hasBranch(s, "work", "refused"));
     try expect(try hasBranch(s, "origin.git", "refused"));
     try expectEqual(2, (try s.status(repo)).published.len);
@@ -4027,6 +4028,12 @@ test "a clone makes its folder and the folders on the way, reports progress, and
     const nowhere = try s.path("clones/nowhere");
     const missing: t.CloneRequest = .{ .source = try s.path("missing"), .path = nowhere };
     _ = try s.expectError(.@"Git.Clone", .@"Remote.Failed", nowhere, missing);
+    try expect(!try s.exists("clones/nowhere"));
+    // So does a folder that holds no repository, and git's words say so.
+    try s.write("nota/keep.txt", "keep\n");
+    const not_a_repository: t.CloneRequest = .{ .source = try s.path("nota"), .path = nowhere };
+    const said = try s.expectError(.@"Git.Clone", .@"Remote.Failed", nowhere, not_a_repository);
+    try expect(std.mem.find(u8, said, "does not exist") != null);
     try expect(!try s.exists("clones/nowhere"));
     _ = try s.expectFailure(.@"Git.Clone", null, .{ .source = source, .path = "relative/work" });
 

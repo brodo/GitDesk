@@ -77,8 +77,10 @@ in [limits.md](limits.md).
   git does the same (`World.lockedAfter`), and refuses with `Git.Failed` only what the executor
   refuses before git is asked (`World.refuse`).
 - **A remote's refusal is known by the command, not by git's words:** a clone and a deletion on
-  the remote fail as `Remote.Failed` whatever git said. The executors refuse before git is
-  asked only a branch without a commit to push and a folder to clone into that holds something.
+  the remote fail as `Remote.Failed` whatever git said, worded as the command that failed with
+  git's words as its cause. The executors refuse before git is asked only a branch without a
+  commit to push and a folder to clone into that holds something. A deletion on the remote
+  that fails says "its remote": the model knows the remote of the current branch alone.
 - **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
   ([ADR 0227](adr/0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)):
   the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash

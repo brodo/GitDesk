@@ -680,21 +680,30 @@ fn stepFailed(
 }
 
 /// What a failure whose cause lasts is about, as the call knows it (ADR 0165): the working tree the
-/// step ran in, and the remote it talked to, the URL a clone names, or the remote of the branch the
-/// model shows where a fetch, a pull or a push is of that branch.
+/// step ran in; the command that talks to a remote, with the branch a push or a deletion on the
+/// remote is of; and the remote it talked to, the URL a clone names, or the remote of the branch
+/// the model shows where a fetch, a pull or a push is of that branch.
 fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
     const request = M.requestOf(op, call.step.?);
     const of_subject = if (call.subject) |subject| subject.repository else null;
     return switch (request) {
         .@"Git.Status" => |read| .{ .repository = read.worktree },
-        .@"Git.Clone" => |clone| .{ .remote = .{ .url = clone.source } },
+        .@"Git.Clone" => |clone| .{ .remote = .{ .url = clone.source }, .command = .clone },
         .@"Git.Fetch", .@"Git.Pull" => |of| .{
             .repository = of_subject,
             .remote = shownRemote(app, op, call, of.branch),
+            .command = .fetch,
         },
         .@"Git.Push" => |push| .{
             .repository = of_subject,
             .remote = shownRemote(app, op, call, push.branch),
+            .command = .push,
+            .branch = push.branch,
+        },
+        .@"Git.BranchDelete" => |deletion| .{
+            .repository = of_subject,
+            .command = if (deletion.deleteRemote) .deletion else null,
+            .branch = deletion.branch,
         },
         else => .{ .repository = of_subject },
     };

@@ -250,8 +250,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0178](docs/adr/index.md#0178)).
   A failure whose cause lasts is an error of its own, which they find by what is there and
   the app core words with what ends it: git that can't be started, a repository whose folder
-  is gone or holds none, another git's lock of the index, and a remote that can't be reached or
-  refuses, which a fetch GitDesk starts by itself says once; a pull is a fetch and then a merge
+  is gone or holds none, another git's lock of the index, and a command that talks to a remote
+  and fails, which says which command failed with git's words as its cause, and which a fetch
+  GitDesk starts by itself says once; a pull is a fetch and then a merge
   ([ADR 0165](docs/adr/index.md#0165)).
   They are tested against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes

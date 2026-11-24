@@ -1,8 +1,9 @@
 //! Journeys: a failure whose cause lasts
 //! (docs/adr/index.md#0165). Each is an error of its
 //! own, which the app core words: what is wrong, what ends it, and that the same happens until
-//! then, with what git said after it. It is shown where `Git.Failed` is, and a fetch GitDesk
-//! starts by itself says a remote that fails once.
+//! then, with what git said after it; a command that talks to a remote says which failed, and
+//! git's words as its cause. It is shown where `Git.Failed` is, and a fetch GitDesk starts by
+//! itself says a remote that fails once.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -66,15 +67,36 @@ test "a status that fails after a command keeps the error of a cause that lasts"
     try expect(j.app.status_unread);
 }
 
-test "a fetch whose remote fails names the remote, and says it may be out of reach or refuse who asks" {
+test "a fetch whose remote fails says that fetching from the remote failed, and git's words as its cause" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     const refused = "fatal: unable to access 'https://example.com/r/demo.git/': The requested URL returned error: 403";
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = refused }, j.status(.{}));
-    try expectDialog(j, .@"Remote.Failed", "The remote origin can't be reached, or it refuses access to you: git " ++
-        "doesn't tell which. Check your connection and your access to it, then try again. Until then, this fails " ++
-        "each time. " ++ refused);
+    try expectDialog(j, .@"Remote.Failed", "Fetching from the remote origin failed. Git said: " ++ refused);
+}
+
+test "a push whose remote fails names the branch and the remote" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    try j.failWith(.@"Op.Push", .{ .name = .@"Remote.Failed" }, j.status(.{ .ahead = 1 }));
+    try expectDialog(j, .@"Remote.Failed", "Pushing main to the remote origin failed, and git said nothing of why.");
+}
+
+test "a deletion the remote declines names the branch, and says git's words" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.delete.open", {});
+    j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
+    const declined = "! [remote rejected] feature-x (deletion prohibited)";
+    try j.failWith(.@"Op.DeleteBranch", .{ .name = .@"Remote.Failed", .cause = declined }, j.status(.{}));
+    const shown = (try j.shown()).@"error".?;
+    try expectEqual(.@"Remote.Failed", shown.name);
+    try expectEqualStrings("Deleting feature-x on its remote failed. Git said: " ++ declined, shown.cause);
+    try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .ErrorDialog });
 }
 
 test "a clone whose remote fails names its URL, and the dialog keeps its input" {
@@ -89,9 +111,8 @@ test "a clone whose remote fails names its URL, and the dialog keeps its input" 
     for (0..2) |_| try j.fail(.@"Op.CloneRepository", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     const shown = (try j.shown()).@"error".?;
     try expectEqual(.@"Remote.Failed", shown.name);
-    try expectEqualStrings("The remote at https://example.com/ada/engine.git can't be reached, or it refuses " ++
-        "access to you: git doesn't tell which. Check your connection and your access to it, then try again. " ++
-        "Until then, this fails each time. " ++ unreachable_words, shown.cause);
+    try expectEqualStrings("Cloning the remote at https://example.com/ada/engine.git failed. Git said: " ++
+        unreachable_words, shown.cause);
     try j.expectStack(&.{ .ChangesView, .CloneRepositoryDialog, .ErrorDialog });
     j.send(.@"dialog.submit", {});
     const form = try j.form(.CloneRepositoryDialog);
@@ -106,7 +127,10 @@ test "a fetch GitDesk starts by itself says a remote that fails once, until a fe
     try j.failWith(.@"Op.Fetch", failed, j.status(.{}));
     const said = j.app.notice.get().?;
     try expectEqual(.@"Remote.Failed", said.err.name);
-    try expect(std.mem.startsWith(u8, said.text, "Couldn't fetch: The remote origin can't be reached"));
+    try expectEqualStrings(
+        "Couldn't fetch: Fetching from the remote origin failed. Git said: Could not resolve host",
+        said.text,
+    );
     try expectEqual(null, (try j.shown()).@"error");
 
     // Another notice takes its place; the next automatic fetch that fails the same way says
@@ -152,7 +176,7 @@ test "a failure whose remote the model doesn't name says the remote" {
     j.notify(.{ .status = j.status(.{ .remoteName = null }) });
     j.send(.@"remote.fetch", {});
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Remote.Failed" }, j.status(.{ .remoteName = null }));
-    try expect(std.mem.startsWith(u8, (try j.shown()).@"error".?.cause, "The remote can't be reached, or it refuses"));
+    try expect(std.mem.startsWith(u8, (try j.shown()).@"error".?.cause, "Fetching from the remote failed"));
 }
 
 test "a fetch of a branch that is no longer the current one names no remote the model can't tell" {
@@ -165,7 +189,7 @@ test "a fetch of a branch that is no longer the current one names no remote the 
     const switched = j.status(.{ .branch = "feature-x", .remoteName = "upstream" });
     j.notify(.{ .status = switched });
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Remote.Failed" }, switched);
-    try expect(std.mem.startsWith(u8, (try j.shown()).@"error".?.cause, "The remote can't be reached, or it refuses"));
+    try expect(std.mem.startsWith(u8, (try j.shown()).@"error".?.cause, "Fetching from the remote failed"));
 }
 
 test "git that goes missing in a session says so where a command fails" {

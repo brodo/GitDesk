@@ -1284,15 +1284,23 @@ pub const Lasting = struct {
     repository: ?[]const u8 = null,
     /// The remote it talked to: its name, or the URL a clone names.
     remote: ?Remote = null,
+    /// The command that talked to the remote, where it is one.
+    command: ?RemoteCommand = null,
+    /// The branch a push or a deletion on the remote is of.
+    branch: ?[]const u8 = null,
 
     pub const Remote = union(enum) { name: []const u8, url: []const u8 };
+
+    /// A command that talks to a remote, which `Remote.Failed` is known by.
+    pub const RemoteCommand = enum { fetch, push, clone, deletion };
 };
 
 /// Why an effect failed with `err`, one that `lasts` names: what is wrong, what ends it, and that
 /// the same happens until then; then what git said, if `said` is not empty. `Remote.Failed` says
-/// both that the remote may be out of reach and that it may refuse who asks, which git doesn't
-/// tell apart. The text is allocated in `a`.
+/// which command failed, with the remote and the branch it was of, and git's words as its cause:
+/// why it failed is git's to say. The text is allocated in `a`.
 pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const u8) []const u8 {
+    if (err == .@"Remote.Failed") return remoteFailure(a, about, said);
     const at = if (about.repository) |path| must(a.print(" at {s}", .{path})) else "";
     const why = switch (err) {
         .@"Git.Missing" => "Git can't be started: GitDesk finds no git it can run. Install git, then try " ++
@@ -1308,23 +1316,33 @@ pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const 
                 "back, or remove it from GitDesk. Until then, everything in it fails this way.",
             .{at},
         )),
-        .@"Remote.Failed" => must(a.print(
-            "{s} can't be reached, or it refuses access to you: git doesn't tell which. Check your " ++
-                "connection and your access to it, then try again. Until then, this fails each time.",
-            .{remoteName(a, about.remote)},
-        )),
         else => unreachable,
     };
     if (said.len == 0) return must(a.dupe(u8, why));
     return must(a.print("{s} {s}", .{ why, said }));
 }
 
-/// The remote a failure names, as a sentence starts with it.
+/// Why a command that talks to a remote failed: the command, and the remote it talked to as far as
+/// `about` knows it, then "Git said:" and `said`, or that git said nothing of why.
+fn remoteFailure(a: Allocator, about: Lasting, said: []const u8) []const u8 {
+    const remote = remoteName(a, about.remote);
+    const branch = about.branch orelse "the branch";
+    const what = if (about.command) |command| switch (command) {
+        .fetch => must(a.print("Fetching from {s}", .{remote})),
+        .push => must(a.print("Pushing {s} to {s}", .{ branch, remote })),
+        .clone => must(a.print("Cloning {s}", .{remote})),
+        .deletion => must(a.print("Deleting {s} on its remote", .{branch})),
+    } else must(a.print("Talking to {s}", .{remote}));
+    if (said.len == 0) return must(a.print("{s} failed, and git said nothing of why.", .{what}));
+    return must(a.print("{s} failed. Git said: {s}", .{ what, said }));
+}
+
+/// The remote a failure names, within a sentence.
 fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
-    const known = remote orelse return "The remote";
+    const known = remote orelse return "the remote";
     return switch (known) {
-        .name => |name| must(a.print("The remote {s}", .{name})),
-        .url => |url| must(a.print("The remote at {s}", .{url})),
+        .name => |name| must(a.print("the remote {s}", .{name})),
+        .url => |url| must(a.print("the remote at {s}", .{url})),
     };
 }
 
@@ -1613,6 +1631,42 @@ test "a move by the keyboard words its item by the commits it moves, and its hin
     try std.testing.expectEqualStrings("Moving: Fix it", moving(a, 1, "Fix it"));
     try std.testing.expectEqualStrings("Moving 1 commit", moving(a, 1, null));
     try std.testing.expectEqualStrings("Moving 2 commits", moving(a, 2, null));
+}
+
+test "a command that talks to a remote and fails says which, and gives git's words as its cause" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const failed: M.Error = .@"Remote.Failed";
+    const origin: Lasting.Remote = .{ .name = "origin" };
+    try expectEqualStrings(
+        "Fetching from the remote origin failed. Git said: fatal: Could not resolve host",
+        lastingFailure(a, failed, .{ .remote = origin, .command = .fetch }, "fatal: Could not resolve host"),
+    );
+    try expectEqualStrings(
+        "Pushing feature to the remote origin failed. Git said: denied",
+        lastingFailure(a, failed, .{ .remote = origin, .command = .push, .branch = "feature" }, "denied"),
+    );
+    try expectEqualStrings(
+        "Pushing feature to the remote failed. Git said: denied",
+        lastingFailure(a, failed, .{ .command = .push, .branch = "feature" }, "denied"),
+    );
+    const url: Lasting.Remote = .{ .url = "https://example.com/ada/engine.git" };
+    try expectEqualStrings(
+        "Cloning the remote at https://example.com/ada/engine.git failed. Git said: fatal: repository " ++
+            "'nota' does not exist",
+        lastingFailure(a, failed, .{ .remote = url, .command = .clone }, "fatal: repository 'nota' does not exist"),
+    );
+    try expectEqualStrings(
+        "Deleting feature on its remote failed. Git said: ! [remote rejected] feature (deletion prohibited)",
+        lastingFailure(a, failed, .{ .command = .deletion, .branch = "feature" }, "! [remote rejected] feature " ++
+            "(deletion prohibited)"),
+    );
+    try expectEqualStrings(
+        "Fetching from the remote failed, and git said nothing of why.",
+        lastingFailure(a, failed, .{ .command = .fetch }, ""),
+    );
 }
 
 test "the remote's button and menu name the remote where it is known" {

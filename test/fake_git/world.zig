@@ -1149,16 +1149,20 @@ pub const World = struct {
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
-        // A failure whose cause lasts is said in the app core's words, which say what ends it, in
-        // a dialog and in a notice alike
-        // (docs/adr/index.md#0165).
+        // A failure whose cause lasts is said in the app core's words, in a dialog and in a notice
+        // alike (docs/adr/index.md#0165): they say what ends it, or, of a command that talks to a
+        // remote, that it failed and what git said of why.
         const Told = struct { name: M.Error, cause: []const u8 };
         const told: [2]?Told = .{
             if (shown.@"error") |err| .{ .name = err.name, .cause = err.cause } else null,
             if (app.notice.get()) |failure| .{ .name = failure.err.name, .cause = failure.err.cause } else null,
         };
         for (told) |maybe| if (maybe) |err| if (gitdesk_app.texts.lasts(err.name)) {
-            if (std.mem.find(u8, err.cause, "Until ") == null)
+            if (err.name == .@"Remote.Failed") {
+                const said = std.mem.find(u8, err.cause, " failed. Git said: ") != null or
+                    std.mem.find(u8, err.cause, " failed, and git said nothing of why.") != null;
+                if (!said) try problems.add("{t} is said without git's words: {s}", .{ err.name, err.cause });
+            } else if (std.mem.find(u8, err.cause, "Until ") == null)
                 try problems.add("{t} is said without what ends it: {s}", .{ err.name, err.cause });
         };
         // A file the next commit includes in part is a change whose lines can be picked, is not left

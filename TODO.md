@@ -15,11 +15,6 @@ Each was a proposal, worked out with what git does, the texts and the files to c
 is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
 where the entry says so, and holds where it differs.
 
-- [ ] **`Remote.Failed` says that the command failed, and shows git's words as its cause**
-  (`remote-failed-says-that-the-command-failed-and-shows-gits-words.md`): "Fetching from the
-  remote origin failed. Git said: …" in place of "can't be reached, or it refuses access to
-  you", which a clone of a folder that is no repository and a deletion the remote declines are
-  worded as. A deletion names the remote of the branch deleted.
 - [ ] **A squash merge that waits is named as one**
   (`a-squash-merge-that-waits-is-named-as-one.md`): `Operation.squash`, so that the banner, the
   conflicts dialog and the abort say squash merge, and the abort says what `git reset --merge`

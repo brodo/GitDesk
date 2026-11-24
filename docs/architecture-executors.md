@@ -203,11 +203,13 @@ How an executor works:
 
   `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
   `src/app/texts.zig`): what is wrong, what ends it, and that the same happens until then, and what
-  git said after it, as "The remote origin can't be reached, or it refuses access to you: git
-  doesn't tell which. Check your connection and your access to it, then try again. Until then,
-  this fails each time." `Remote.Failed` names the remote of the branch the model shows, where
-  the call is of it, the URL of a clone, or else "The remote"; `Repository.Missing` and
-  `Repository.Locked` name the working tree. Each is shown where `Git.Failed` is: in the error
+  git said after it. `Remote.Failed` says which command failed and nothing of why, which is git's
+  to say: "Fetching from the remote origin failed. Git said: …", for a fetch and a pull's fetch;
+  "Pushing feature to the remote origin failed." for a push of any kind; "Cloning the remote at
+  https://example.com/ada/engine.git failed."; "Deleting feature on its remote failed."; and "…
+  failed, and git said nothing of why." where git said nothing. It names the remote of the branch
+  the model shows, where the call is of it, the URL of a clone, or else "the remote";
+  `Repository.Missing` and `Repository.Locked` name the working tree. Each is shown where `Git.Failed` is: in the error
   dialog, as a notice, on `StartErrorView` at the start. A full disk stays `Git.Failed`: nothing
   but git's words tells it from another failure. Whatever else failed is `Git.Failed`.
 - **A failure of the platform** is one of three errors without data, which a shell fails an
