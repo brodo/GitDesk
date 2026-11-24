@@ -14,7 +14,9 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 ## To fix
 
 - [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git
-  names it can differ from the path of the list.
+  names it can differ from the path of the list. The fix changes the request of `Git.Status`,
+  and waits for its proposal
+  ([docs/adr/proposed/the-main-worktree-is-named-as-the-list-names-it.md](docs/adr/proposed/the-main-worktree-is-named-as-the-list-names-it.md)).
 - [ ] **The folders open in the sidebar's tree are kept across launches,** with
   `autosaveExpandedItems` for each repository: the main views' models name the repository by
   its alias or the last part of its path, which is no key for it.
