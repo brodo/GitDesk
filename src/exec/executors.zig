@@ -272,7 +272,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Version" => repositories.readVersion(work),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
-        .@"Git.Status" => repositories.readStatus(work, request.repository),
+        .@"Git.Status" => repositories.readStatus(work, request),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),
         .@"Git.Init" => repositories.initialize(work, request.path),
         .@"Git.Clone" => remote.clone(work, request),

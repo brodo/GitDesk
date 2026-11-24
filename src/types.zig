@@ -1803,6 +1803,16 @@ pub const Repository = struct {
     repository: []const u8,
 };
 
+/// What a read of the status is asked: the working tree it reads in, the repository's own folder
+/// or a worktree open in it, and the repository as the list names it, which is `worktree` where
+/// the repository itself is read. The status names the worktree read in by `worktree`, and the
+/// folder of `repository` by `repository`, which git names by its path without the links on the
+/// way to it (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
+pub const StatusRead = struct {
+    worktree: []const u8,
+    repository: []const u8,
+};
+
 /// The repository a view or a call is about, or none for the current one.
 pub const MaybeRepository = struct {
     repository: ?[]const u8 = null,

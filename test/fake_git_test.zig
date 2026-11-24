@@ -530,7 +530,7 @@ test "another git's lock of the index fails what writes it, and a folder that is
     _ = try s.expectError(.@"Git.StashPush", locked, repo, {});
     try f.failsWith(.@"Git.StashPush", locked, {});
     // A status reads on beside the lock, and finds the change where it was.
-    for ([_]t.Status{ try s.status(repo), try f.call(.@"Git.Status", .{ .repository = f.path }) }) |read| {
+    for ([_]t.Status{ try s.status(repo), try f.call(.@"Git.Status", sandbox.readIn(f.path)) }) |read| {
         try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, read.changes);
         try expect(!read.stash);
     }
@@ -538,8 +538,8 @@ test "another git's lock of the index fails what writes it, and a folder that is
     try s.remove("work/.git");
     f.repo.away = .not_repository;
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = repo });
-    try f.failsWith(.@"Git.Status", missing, .{ .repository = f.path });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = repo, .repository = repo });
+    try f.failsWith(.@"Git.Status", missing, .{ .worktree = f.path, .repository = f.path });
     _ = try s.expectError(.@"Git.Log", missing, repo, .{ .from = "HEAD", .offset = 0, .limit = 1 });
     try f.failsWith(.@"Git.Log", missing, .{ .from = f.head(0), .offset = 0, .limit = 1 });
 }
@@ -562,13 +562,13 @@ test "a repository's folder in the trash is gone, and its linked worktrees hold 
     try s.remove("work");
     try f.call(.@"Folder.Trash", .{ .path = f.path });
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = repo });
-    try f.failsWith(.@"Git.Status", missing, .{ .repository = f.path });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = repo, .repository = repo });
+    try f.failsWith(.@"Git.Status", missing, .{ .worktree = f.path, .repository = f.path });
     // The linked worktree's folder is there, and its git folder went with the repository.
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = tree });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = tree, .repository = tree });
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree }),
+        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
     );
     try expectEqual(missing, f.world.failed_with);
 }
@@ -609,7 +609,7 @@ test "a new repository and a clone are made in the folder of a repository in the
             try f.world.performFor(f.arena(), .@"Git.Clone", subject, .{ .source = "/fake/remote.git", .path = faked });
         }
         const read = try s.status(real);
-        const fake_read = try f.world.performFor(f.arena(), .@"Git.Status", subject, .{ .repository = faked });
+        const fake_read = try f.world.performFor(f.arena(), .@"Git.Status", subject, sandbox.readIn(faked));
         for ([_]t.Status{ read, fake_read }) |made| {
             try std.testing.expectEqualStrings("main", made.branch);
             try expectEqual(0, made.totalCommits);
@@ -635,10 +635,10 @@ test "a linked worktree's folder in the trash is gone, and the main one lists it
     try s.remove("trees/topic");
     try f.call(.@"Folder.Trash", .{ .path = fake_tree });
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = tree });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = tree, .repository = tree });
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree }),
+        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
     );
     try expectEqual(missing, f.world.failed_with);
     // git lists it, as one to prune, until `git worktree prune`.
@@ -673,7 +673,7 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
     // Read in the linked worktree, the status lists both, the main one first, with their branches.
     const real = try s.status(tree);
-    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree });
+    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree));
     for ([_]t.Status{ real, faked }) |listed| {
         try expectEqual(2, listed.worktrees.len);
         try expect(listed.worktrees[0].main and !listed.worktrees[1].main);
@@ -735,7 +735,7 @@ test "worktrees share commits, branches and the stash, and a branch another has 
         try std.testing.expectEqualStrings("Add a", main.commits[0].summary);
     }
     const real_topic = try revParse(s, "topic");
-    const fake_topic = (try inTree(f, .@"Git.Status", .{ .repository = fake_tree })).commits[0].sha;
+    const fake_topic = (try inTree(f, .@"Git.Status", sandbox.readIn(fake_tree))).commits[0].sha;
     const real_log = try s.call(.@"Git.Log", repo, .{ .from = real_topic, .offset = 0, .limit = 1 });
     const fake_log = try f.call(.@"Git.Log", .{ .from = fake_topic, .offset = 0, .limit = 1 });
     for ([_]t.HistoryResult{ real_log, fake_log }) |log| {

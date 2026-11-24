@@ -445,7 +445,7 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     }
     world.changing(effect, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
-        if (effect == .@"Git.Status") world.unread(request.repository);
+        if (effect == .@"Git.Status") world.unread(request.worktree);
         return job.fail(lasted.name, lasted.cause);
     }
     world.in_flight = true;
@@ -553,7 +553,7 @@ pub fn leaveWork(
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     switch (effect) {
         // A read cancelled is one the user stopped, not one that failed.
-        .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.repository),
+        .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
@@ -814,10 +814,12 @@ pub fn run(
             // A folder the world has no repository at is gone: git can't be started in it, which the
             // executor finds as `Repository.Missing` (test/exec_test.zig, "a repository whose folder
             // is gone, or holds no repository, is Repository.Missing").
-            const repo = world.find(request.repository) orelse return world.failAs(
+            // Its folders have no links on the way to them, so git's names of the worktrees are the
+            // list's, and `request.repository` names none otherwise.
+            const repo = world.find(request.worktree) orelse return world.failAs(
                 .@"Repository.Missing",
                 "git could not be started in {s}: it doesn't exist",
-                .{request.repository},
+                .{request.worktree},
             );
             return world.status(a, repo);
         },

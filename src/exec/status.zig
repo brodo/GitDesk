@@ -45,9 +45,18 @@ const stash_files_args = [_][]const u8{
     "stash@{0}",     "^stash@{0}^1", "^stash@{0}^2",               "--",
 };
 
+/// A folder git names `git`, which the status names `named`: null where git's name of it isn't
+/// known.
+pub const Named = struct {
+    git: ?[]const u8,
+    named: []const u8,
+};
+
 /// A fresh snapshot of the repository `r` runs in, numbered `version`, with
-/// the first `first_page` commits. `repository` is the path that identifies it.
-pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) git.Error!t.Status {
+/// the first `first_page` commits. `repository` is the path that identifies the working tree read
+/// in, and the worktree `listed.git`, the repository's own folder, is named `listed.named`
+/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
+pub fn snapshot(r: *Run, version: u64, repository: []const u8, listed: Named, first_page: u32) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
     // Every command is awaited before a failure returns: each uses the arena of the work.
@@ -75,7 +84,8 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     var lines = std.mem.splitBackwardsScalar(u8, std.mem.trimEnd(u8, paths, "\r\n"), '\n');
     const top = std.mem.trimEnd(u8, lines.first(), "\r");
     const fetched = try lastFetched(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
-    const worktrees = try parseWorktrees(a, try worktrees_out.take(r), top, repository);
+    const names = [_]Named{ .{ .git = top, .named = repository }, listed };
+    const worktrees = try parseWorktrees(a, try worktrees_out.take(r), &names);
     const in_progress: ?t.Operation = if (kept) |w|
         w.operation()
     else if (tree.conflicts.len != 0) .conflictsLeft else null;
@@ -144,14 +154,9 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
 /// Reads the output of `git worktree list --porcelain -z`: a record per worktree of NUL-ended
 /// lines, `worktree <path>`, `HEAD <sha>`, `branch refs/heads/<name>` or `detached`, and `locked`
 /// and `prunable` with a reason or without, which an empty line ends. The main worktree is the
-/// first; a bare repository is no worktree. The path `top` is named `named`. A HEAD of zeros is a
-/// branch without a commit.
-pub fn parseWorktrees(
-    a: Allocator,
-    text: []const u8,
-    top: []const u8,
-    named: []const u8,
-) Allocator.Error![]const t.WorktreeInfo {
+/// first; a bare repository is no worktree. A worktree of `names` is named as the first that names
+/// it does, any other by git's path. A HEAD of zeros is a branch without a commit.
+pub fn parseWorktrees(a: Allocator, text: []const u8, names: []const Named) Allocator.Error![]const t.WorktreeInfo {
     var out: std.ArrayList(t.WorktreeInfo) = .empty;
     var record: ?t.WorktreeInfo = null;
     var bare = false;
@@ -168,7 +173,7 @@ pub fn parseWorktrees(
             if (record) |done| if (!bare) try out.append(a, done);
             bare = false;
             records += 1;
-            record = .{ .path = if (std.mem.eql(u8, path, top)) named else path, .main = records == 1 };
+            record = .{ .path = nameOf(names, path), .main = records == 1 };
             continue;
         }
         const w = if (record) |*held| held else continue;
@@ -568,6 +573,12 @@ pub fn kindOfStatus(letter: u8) t.ChangeKind {
         'D' => .deleted,
         else => .modified,
     };
+}
+
+/// The name of the worktree git names `path`: the first of `names` that is of it, else `path`.
+fn nameOf(names: []const Named, path: []const u8) []const u8 {
+    for (names) |name| if (name.git) |of| if (std.mem.eql(u8, of, path)) return name.named;
+    return path;
 }
 
 fn cut(text: []const u8, prefix: []const u8) ?[]const u8 {
@@ -1179,9 +1190,15 @@ test "the worktrees are the main one, then the linked ones, with what each has c
     const text = "worktree /private/r/m\x00HEAD c7d07562eb\x00branch refs/heads/main\x00\x00" ++
         "worktree /private/r/d\x00HEAD c7d07562eb\x00detached\x00locked x y\x00\x00" ++
         "worktree /private/r/w\x00HEAD 0000000000\x00branch refs/heads/new\x00prunable gone\x00\x00";
-    const listed = try parseWorktrees(a, text, "/private/r/w", "/r/w");
+    const listed = try parseWorktrees(a, text, &.{ .{ .git = "/private/r/w", .named = "/r/w" }, .{
+        .git = "/elsewhere/m",
+        .named = "/m",
+    } });
     try std.testing.expectEqual(3, listed.len);
     try std.testing.expect(listed[0].main and !listed[1].main and !listed[2].main);
+    // A folder no name is of is named by git's path.
+    try std.testing.expectEqualStrings("/private/r/m", listed[0].path);
+    try std.testing.expectEqualStrings("/private/r/d", listed[1].path);
     try std.testing.expectEqualStrings("main", listed[0].branch.?);
     try std.testing.expectEqualStrings("c7d07562eb", listed[0].head.?);
     try std.testing.expectEqual(null, listed[1].branch);
@@ -1191,9 +1208,39 @@ test "the worktrees are the main one, then the linked ones, with what each has c
     try std.testing.expectEqual(null, listed[2].head);
     try std.testing.expect(listed[2].prunable);
     // A bare repository is no worktree, and the first one is still the main one.
-    const bare = try parseWorktrees(a, "worktree /r/b.git\x00bare\x00\x00worktree /r/x\x00detached\x00\x00", "", "");
+    const bare = try parseWorktrees(a, "worktree /r/b.git\x00bare\x00\x00worktree /r/x\x00detached\x00\x00", &.{});
     try std.testing.expectEqual(1, bare.len);
     try std.testing.expect(!bare[0].main);
+}
+
+test "the main worktree reached through a link is named as the list names the repository" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // git names both by their real paths; the status is read in the linked one.
+    const text = "worktree /private/tmp/repo\x00HEAD c7d07562eb\x00branch refs/heads/main\x00\x00" ++
+        "worktree /private/tmp/wt\x00HEAD c7d07562eb\x00branch refs/heads/other\x00\x00";
+    const listed = try parseWorktrees(a, text, &.{
+        .{ .git = "/private/tmp/wt", .named = "/tmp/wt" },
+        .{ .git = "/private/tmp/repo", .named = "/tmp/repo" },
+    });
+    try std.testing.expectEqual(2, listed.len);
+    try std.testing.expect(listed[0].main);
+    try std.testing.expectEqualStrings("/tmp/repo", listed[0].path);
+    try std.testing.expectEqualStrings("/tmp/wt", listed[1].path);
+    // Where the repository itself is read, its folder is the one read in, named as it was asked.
+    const own = try parseWorktrees(a, text, &.{
+        .{ .git = "/private/tmp/repo", .named = "/tmp/repo" },
+        .{ .git = "/private/tmp/repo", .named = "/tmp/repo" },
+    });
+    try std.testing.expectEqualStrings("/tmp/repo", own[0].path);
+    try std.testing.expectEqualStrings("/private/tmp/wt", own[1].path);
+    // A repository whose folder can't be resolved is named by git's path.
+    const gone = try parseWorktrees(a, text, &.{
+        .{ .git = "/private/tmp/wt", .named = "/tmp/wt" },
+        .{ .git = null, .named = "/tmp/repo" },
+    });
+    try std.testing.expectEqualStrings("/private/tmp/repo", gone[0].path);
 }
 
 test "a date that is not raw has no author" {

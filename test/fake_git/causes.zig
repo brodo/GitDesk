@@ -102,7 +102,7 @@ pub fn lasting(
     // repository and the top of a working tree are about a folder, which need hold none: what is
     // there decides how they go (`run`), as the executors find no working tree of theirs.
     const in: ?*Repo = switch (effect) {
-        .@"Git.Status" => world.find(request.repository),
+        .@"Git.Status" => world.find(request.worktree),
         .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel" => null,
         else => repo,
     };

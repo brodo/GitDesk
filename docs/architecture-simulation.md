@@ -166,7 +166,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
   stashes and remotes, which they share: a branch another worktree has checked out is not
   switched to and not deleted
-  ([ADR 0118](adr/index.md#0118)).
+  ([ADR 0118](adr/index.md#0118)). Its folders have no links on the way to them, so a status
+  names each worktree by the path the list has of it, and `Git.Status` reads in the folder its
+  request names `worktree`.
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`
   runs its fixed cases and then draws sequences of effects from three fixed seeds, three hundred

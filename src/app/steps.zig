@@ -101,7 +101,7 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // A start that failed loaded no windows: a quit saves none over those saved.
         if (op == .@"Op.SaveWindows" and app.shared.start_failed) return .done;
-        return first(op, call);
+        return first(app, op, call);
     };
     switch (ended) {
         inline else => |outcome, tag| {
@@ -284,7 +284,7 @@ fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
 }
 
 /// The first step: the first command, or the status, or nothing at all.
-fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
+fn first(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (comptime @typeInfo(M.EffectOf(op)).@"enum".field_names.len == 0) return .done;
     if (comptime actsOnCurrent(op)) {
         const subject = call.subject orelse return noRepository(op);
@@ -294,7 +294,7 @@ fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (op == .@"Op.LoadCompare") {
         if (call.request.branch == null) return .done;
     }
-    return command(op, call, 0) orelse status(op, call) orelse noneOpened(op, call);
+    return command(op, call, 0) orelse status(app, op, call) orelse noneOpened(op, call);
 }
 
 /// `text`, copied to live as long as the call.
@@ -340,8 +340,9 @@ fn succeeded(
         // The status read is of the first of the working trees left that may open.
         if (comptime looksAmongCandidates(op)) {
             const candidate = kept.candidates[0];
-            const read = call.step.?.@"Git.Status".repository;
-            assert(eql(read, candidate.worktree orelse candidate.repository));
+            const read = call.step.?.@"Git.Status";
+            assert(eql(read.worktree, candidate.worktree orelse candidate.repository));
+            assert(eql(read.repository, candidate.repository));
         }
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
@@ -356,18 +357,18 @@ fn succeeded(
     if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
     // A prompt turned off is the app's, whatever repository is shown.
     if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
-    if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
+    if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
     // The index was set back after a command failed: the status follows.
-    if (kept.failure != null) return status(op, call) orelse end(op, call);
-    const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse noneOpened(op, call);
+    if (kept.failure != null) return status(app, op, call) orelse end(op, call);
+    const next_command = command(op, call, kept.taken) orelse return status(app, op, call) orelse noneOpened(op, call);
     // What the model learned since the call started, from a call that reads beside it, can make git
     // refuse the next command: the call fails as if it had, once the status is read.
     if (refusal(app, op, call)) |why| {
         kept.failure = .{ .name = .@"Git.Failed", .cause = why };
         if (kept.taken > 1) if (indexSetBack(op, call)) |reset| return reset;
-        return status(op, call) orelse .{ .fail = kept.failure.? };
+        return status(app, op, call) orelse .{ .fail = kept.failure.? };
     }
     return next_command;
 }
@@ -622,7 +623,7 @@ fn stepFailed(
         };
         if (looks_for_one and skips and kept.candidates.len != 0) {
             kept.candidates = kept.candidates[1..];
-            return status(op, call) orelse noneOpened(op, call);
+            return status(app, op, call) orelse noneOpened(op, call);
         }
         // After a command that happened, the status is read once more, and then the call says it
         // is not read: what is shown is from before the command
@@ -633,11 +634,11 @@ fn stepFailed(
             const cancelled = if (kept.failure) |failure| failure.name == .Cancelled else false;
             if (!kept.status_retried and !cancelled) {
                 kept.status_retried = true;
-                if (status(op, call)) |again| return again;
+                if (status(app, op, call)) |again| return again;
             }
             // Of the working tree shown, the model says so; one a call makes or opens isn't shown.
             const shown = app.workTree() orelse "";
-            if (eql(call.step.?.@"Git.Status".repository, shown)) kept.status_unread = keep(op, call, err.cause);
+            if (eql(call.step.?.@"Git.Status".worktree, shown)) kept.status_unread = keep(op, call, err.cause);
             return .{ .fail = kept.failure orelse .{
                 .name = if (texts.lasts(err.name)) err.name else .@"Git.Failed",
                 .cause = texts.statusUnread(call.keep, err.cause),
@@ -666,11 +667,11 @@ fn stepFailed(
     if (kept.restoring) if (kept.failure) |command_failed| {
         const both = must(call.keep.print("{s}\n{s}", .{ command_failed.cause, err.cause }));
         kept.failure = .{ .name = command_failed.name, .cause = both };
-        return status(op, call) orelse .{ .fail = kept.failure.? };
+        return status(app, op, call) orelse .{ .fail = kept.failure.? };
     };
     if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
-    return status(op, call) orelse .{ .fail = kept.failure.? };
+    return status(app, op, call) orelse .{ .fail = kept.failure.? };
 }
 
 /// What a failure whose cause lasts is about, as the call knows it (ADR 0165): the working tree the
@@ -680,7 +681,7 @@ fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) t
     const request = M.requestOf(op, call.step.?);
     const of_subject = if (call.subject) |subject| subject.repository else null;
     return switch (request) {
-        .@"Git.Status" => |read| .{ .repository = read.repository },
+        .@"Git.Status" => |read| .{ .repository = read.worktree },
         .@"Git.Clone" => |clone| .{ .remote = .{ .url = clone.source } },
         .@"Git.Fetch", .@"Git.Pull" => |of| .{
             .repository = of_subject,
@@ -997,24 +998,39 @@ fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
 /// The status that ends a call of `op`, once its commands ended: of the
 /// repository it acts on or makes current. Null for an operation without one,
 /// and once it was read.
-fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+fn status(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
     const kept = call.kept;
     if (kept.status_read) return null;
-    const repository: ?[]const u8 = switch (op) {
+    // The working tree read in, and the repository of the list it is of (ADR 0244).
+    const read: ?t.OpenRepository = switch (op) {
         .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
-            kept.candidates[0].worktree orelse kept.candidates[0].repository
+            kept.candidates[0]
         else
             null,
-        .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top,
-        .@"Op.CloneRepository" => call.request.path,
-        .@"Op.SwitchWorktree" => call.request.worktree orelse call.request.repository,
-        else => (call.subject orelse return null).repository,
+        .@"Op.CreateRepository", .@"Op.AddLocalRepository" => if (kept.top) |top| .{ .repository = top } else null,
+        .@"Op.CloneRepository" => .{ .repository = call.request.path },
+        .@"Op.SwitchWorktree" => call.request,
+        else => if ((call.subject orelse return null).repository) |tree| listedOf(app, tree) else null,
     };
-    const of = repository orelse return null;
+    const of = read orelse return null;
+    const worktree = of.worktree orelse of.repository;
     // A path that came in empty was refused where it came in (check.zig).
-    assert(of.len != 0);
-    return .{ .@"Git.Status" = .{ .repository = of } };
+    assert(worktree.len != 0 and of.repository.len != 0);
+    return .{ .@"Git.Status" = .{ .worktree = worktree, .repository = of.repository } };
+}
+
+/// The working tree `tree` with the repository of the list it is of: the current repository where
+/// `tree` is the one open, else the repository a window has it open in, else `tree` itself.
+fn listedOf(app: *const App, tree: []const u8) t.OpenRepository {
+    if (app.workTree()) |shown| if (eql(shown, tree)) {
+        const current = app.current.get().?;
+        return .{ .repository = current, .worktree = if (eql(current, tree)) null else tree };
+    };
+    for (app.shared.open_worktrees.get() orelse &.{}) |open| {
+        if (eql(open.worktree, tree)) return .{ .repository = open.repository, .worktree = tree };
+    }
+    return .{ .repository = tree };
 }
 
 /// The files the first commit of a new repository takes, in the order they are written; null for

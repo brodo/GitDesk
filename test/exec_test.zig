@@ -67,7 +67,8 @@ test "a folder that is no repository has no top and no status" {
     const gone = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
     try expect(gone.len != 0);
     // A status is of a repository GitDesk knows: one whose folder holds none is missing (ADR 0165).
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = try s.path("plain") });
+    const plain = try s.path("plain");
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = plain, .repository = plain });
     const state = try s.call(.@"State.Read", null, {});
     try expectEqual(0, state.repositories.len);
 }
@@ -797,7 +798,7 @@ test "an executor acts on the repository of its subject, and on no repository ar
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
     _ = try s.expectError(.@"Git.Clean", missing, inner, .{});
     try expect(try s.exists("outer/inner/file.txt"));
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = inner });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = inner, .repository = inner });
     var empty = message("x");
     empty.allowEmpty = true;
     _ = try s.expectError(.@"Git.Commit", missing, try s.path("nowhere"), empty);
@@ -3669,7 +3670,7 @@ test "a git that is not at the path the settings name is not found" {
     var options = s.options();
     options.git = try s.path("nowhere/git");
     s.executors = try sandbox.exec.Executors.create(s.gpa, options);
-    const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .repository = repo });
+    const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .worktree = repo, .repository = repo });
     try expect(std.mem.find(u8, cause, "nowhere") != null);
 }
 
@@ -4048,6 +4049,34 @@ test "a worktree is added with a branch checked out, and removed with its change
     try expect(!try s.exists("trees/other"));
     // The branch of a removed worktree can be checked out again.
     try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+}
+
+test "a repository listed through a link names its main worktree as the list does, read in a linked one" {
+    // A link to a folder needs rights of its own on Windows.
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("real/work");
+    try s.commitFile("real/work", "a.txt", "a\n", "Add a");
+    _ = try s.git("real/work", &.{ "branch", "topic" });
+    try std.Io.Dir.symLinkAbsolute(s.io, try s.path("real"), try s.path("link"), .{ .is_directory = true });
+    // The list names the repository through the link, and the worktree is added there.
+    const listed = try s.path("link/work");
+    const tree = try s.path("link/topic");
+    try s.call(.@"Git.WorktreeAdd", listed, .{ .path = tree, .branch = "topic" });
+
+    // git names both by their real paths; the status names the one read in as it was asked, and
+    // the main one as the list names the repository (ADR 0244).
+    const read = try s.call(.@"Git.Status", tree, .{ .worktree = tree, .repository = listed });
+    try expectEqualStrings(tree, read.repository.?);
+    try expectEqual(2, read.worktrees.len);
+    try expect(read.worktrees[0].main);
+    try expectEqualStrings(listed, read.worktrees[0].path);
+    try expectEqualStrings(tree, read.worktrees[1].path);
+    // Read in the repository itself, the linked one is named as git names it.
+    const own = try s.status(listed);
+    try expectEqualStrings(listed, own.worktrees[0].path);
+    try expectEqualStrings(try s.path("real/topic"), own.worktrees[1].path);
 }
 
 // ---- comparing, and writing commits again ----
@@ -4538,7 +4567,7 @@ test "a git that can't be started is Git.Missing: a file that doesn't run, or a 
     s.git_program = try s.path("plain/git");
     try s.restart();
     _ = try s.expectError(.@"Git.Version", .@"Git.Missing", null, {});
-    _ = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .worktree = repo, .repository = repo });
     try std.Io.Dir.cwd().createDirPath(s.io, try s.path("folder/git"));
     s.git_program = try s.path("folder/git");
     try s.restart();
@@ -4590,10 +4619,10 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "First");
     try s.remove("work/.git");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = repo, .repository = repo });
     _ = try s.expectError(.@"Git.Add", .@"Repository.Missing", repo, .{ .paths = &.{"a.txt"} });
     try s.remove("work");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = repo, .repository = repo });
     _ = try s.expectError(.@"Git.Commit", .@"Repository.Missing", repo, message("Second"));
     _ = try s.expectError(.@"File.Write", .@"Repository.Missing", repo, .{ .path = "b.txt", .text = "b\n" });
     // A linked worktree whose repository is gone holds none either.
@@ -4603,7 +4632,7 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
     const tree = try s.path("trees/topic");
     try s.call(.@"Git.WorktreeAdd", main, .{ .path = tree, .branch = "topic" });
     try s.remove("main");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = tree });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = tree, .repository = tree });
 }
 
 test "a command that talks to a remote whose folder is gone is Remote.Failed" {

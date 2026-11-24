@@ -152,7 +152,10 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqualStrings(review, to.worktree.?);
     // It acts on the worktree it opens, which the saved state names with the repository.
     try expectEqualStrings(review, request.subject.?.repository.?);
-    try expectEqualStrings(review, (try j.step(.@"Op.SwitchWorktree", .@"Git.Status")).repository);
+    // The status is read in the worktree, of the repository of the list (ADR 0244).
+    const read = try j.step(.@"Op.SwitchWorktree", .@"Git.Status");
+    try expectEqualStrings(review, read.worktree);
+    try expectEqualStrings(journey.demo, read.repository);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
     try expectEqualStrings(review, (try j.step(.@"Op.SwitchWorktree", .@"State.Open")).worktree.?);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
@@ -166,6 +169,10 @@ test "a worktree opens in place of the repository's folder, and the repository k
     j.send(.dismiss, {});
     j.send(.@"remote.fetch", {});
     try expectEqualStrings(review, (try j.request(.@"Op.Fetch")).subject.?.repository.?);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    const fetched = try j.step(.@"Op.Fetch", .@"Git.Status");
+    try expectEqualStrings(review, fetched.worktree);
+    try expectEqualStrings(journey.demo, fetched.repository);
     try j.finishWith(.@"Op.Fetch", reviewStatus(j));
     j.send(.@"repository.showInFinder", {});
     try expectEqualStrings(review, (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal".fileManager);
@@ -184,7 +191,9 @@ test "a worktree opens in place of the repository's folder, and the repository k
     j.send(.@"repository.select", .{ .repository = journey.demo });
     const back = (try j.request(.@"Op.SwitchRepository")).request.@"Op.SwitchRepository";
     try expectEqualStrings(review, back.worktree.?);
-    try expectEqualStrings(review, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    const again = try j.step(.@"Op.SwitchRepository", .@"Git.Status");
+    try expectEqualStrings(review, again.worktree);
+    try expectEqualStrings(journey.demo, again.repository);
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = reviewStatus(j) });
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try expectEqualStrings(review, j.app.workTree().?);
@@ -196,6 +205,34 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .worktrees = &worktrees }));
     try expectEqualStrings(journey.demo, j.app.workTree().?);
     try expectEqual(null, j.app.openWorktreeOf(journey.demo));
+}
+
+test "the row of the main worktree, read in a linked one, opens the repository itself" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    try expectEqualStrings(review, j.app.workTree().?);
+    // The status read in the worktree names the main one as the list names the repository
+    // (ADR 0244), and its row is that of the repository's own folder.
+    const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    try expect(items[0].main and !items[0].current);
+    j.send(.@"worktree.select", .{ .worktree = items[0].path });
+    const home = try j.request(.@"Op.SwitchWorktree");
+    try expectEqualStrings(journey.demo, home.request.@"Op.SwitchWorktree".repository);
+    try expectEqual(null, home.request.@"Op.SwitchWorktree".worktree);
+    const read = try j.step(.@"Op.SwitchWorktree", .@"Git.Status");
+    try expectEqualStrings(journey.demo, read.worktree);
+    try expectEqualStrings(journey.demo, read.repository);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) });
+    const saved = try j.step(.@"Op.SwitchWorktree", .@"State.Open");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqual(null, saved.worktree);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try expectEqualStrings(journey.demo, j.app.workTree().?);
+    try expectEqual(null, j.app.worktree.get());
+    try expectEqual(null, j.app.openWorktreeOf(journey.demo));
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.worktree.?);
 }
 
 test "a read of the worktree left behind is dropped" {
@@ -220,7 +257,7 @@ test "the next start opens the worktree the repository had open, or its own fold
         .worktrees = &.{.{ .repository = journey.demo, .worktree = review }},
     }) });
     try kept.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings(review, (try kept.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings(review, (try kept.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try kept.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = reviewStatus(kept) });
     try expectEqualStrings(journey.demo, kept.app.current.get().?);
     try expectEqualStrings(review, kept.app.workTree().?);
@@ -232,9 +269,9 @@ test "the next start opens the worktree the repository had open, or its own fold
         .worktrees = &.{.{ .repository = journey.demo, .worktree = "/r/gone" }},
     }) });
     try gone.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/gone", (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try gone.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
-    try expectEqualStrings(journey.demo, (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings(journey.demo, (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try gone.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = gone.status(.{}) });
     // The saved state names its own folder from now on, so no start tries the worktree again
     // (docs/adr/index.md#0138).
@@ -252,9 +289,9 @@ test "a switch to a repository whose worktree is gone opens its own folder" {
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
     try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
     // The saved state names its own folder from now on, so no start tries the worktree again
     // (docs/adr/index.md#0138).

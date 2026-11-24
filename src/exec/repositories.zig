@@ -67,13 +67,25 @@ pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
     _ = try work.run.out(&.{ "config", "--global", key, value.value });
 }
 
-/// A fresh status of the repository whose working tree is `path`. A folder
-/// that is not the top of a working tree has none.
-pub fn readStatus(work: *Work, path: []const u8) !t.Status {
+/// A fresh status of the working tree `read.worktree`. A folder that is not the top of a working
+/// tree has none. The folder of `read.repository`, as git names it, is named as the list names it
+/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
+pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
+    const path = read.worktree;
     try work.in(path);
     // What a run watching this working tree saw so far is in this read.
     work.x.watcher.reading(work.io, path);
-    return status_of.snapshot(&work.run, work.x.nextVersion(), path, t.page_size);
+    const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
+    return status_of.snapshot(&work.run, work.x.nextVersion(), path, listed, t.page_size);
+}
+
+/// `path` without the links on the way to it, as git names a folder; null where it can't be
+/// resolved, as where it is gone.
+fn realPath(work: *Work, path: []const u8) std.mem.Allocator.Error!?[]const u8 {
+    if (!std.fs.path.isAbsolute(path)) return null;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const len = Io.Dir.realPathFileAbsolute(work.io, path, &buffer) catch return null;
+    return try work.arena.dupe(u8, buffer[0..len]);
 }
 
 /// The top of the working tree that holds the folder `path`.

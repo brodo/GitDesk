@@ -10,10 +10,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
-- [ ] **The main worktree is named as the list names its repository**
-  ([ADR 0244](docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)): the request of
-  `Git.Status` carries the list's path, so that the row "Main Worktree" of a repository listed
-  through a link opens the repository itself.
 
 ## To fix
 

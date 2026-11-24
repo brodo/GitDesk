@@ -90,7 +90,7 @@ test "a window whose repository is gone says it can't find it, and the repositor
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     // The executor finds the folder gone (ADR 0165): the window says it can't find it, as GitHub
     // Desktop does, and saves nothing.
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
@@ -256,7 +256,7 @@ test "git missing as a window reads its repository leaves the window with none, 
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings(demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
     try expectEqual(0, j.unresolved());
     try j.expectView(.NoRepositoriesView);
@@ -355,7 +355,7 @@ test "creating the first repository opens its changes" {
     try expectEqualStrings("Initial commit", (try j.step(.@"Op.CreateRepository", .@"Git.Commit")).summary);
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Commit" = {} });
     // Its status is read, and the saved state names it once that worked (ADR 0138).
-    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"Git.Status")).worktree);
     const created = j.status(.{ .repository = "/r/notes", .remote = false, .changes = &.{}, .published = &.{} });
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Status" = created });
     try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
@@ -494,7 +494,7 @@ test "removing the repository of a window leaves it with none, and the other win
     // git says where the top of the working tree around the folder is.
     try expectEqualStrings("/r/other/src", (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"Git.Status")).worktree);
     const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
@@ -596,7 +596,7 @@ test "a start whose saved window doesn't open shows the blank slate" {
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.MissingRepositoryView});
@@ -611,7 +611,7 @@ test "a start whose saved window doesn't open shows the blank slate" {
 /// (docs/adr/index.md#0223).
 fn pickGone(j: *Journey, path: []const u8) !void {
     j.send(.@"repository.select", .{ .repository = path });
-    try expectEqualStrings(path, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    try expectEqualStrings(path, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
     try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try j.expectView(.RemoveMissingRepositoryDialog);
     // The route is quiet: the dialog says what failed, and the event carries no error (ADR 0208).

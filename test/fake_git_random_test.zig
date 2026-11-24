@@ -673,7 +673,7 @@ const Pair = struct {
 
     /// The status of the repository at `path` on the fake's side, as `Git.Status` reads it.
     fn readFakeAt(pair: *Pair, a: Allocator, path: []const u8) !Read {
-        const st = pair.world.perform(a, .@"Git.Status", path, .{ .repository = path }) catch |e| switch (e) {
+        const st = pair.world.perform(a, .@"Git.Status", path, sandbox.readIn(path)) catch |e| switch (e) {
             error.Failed => return .{ .failed = pair.world.failed_with },
             else => |other| return other,
         };

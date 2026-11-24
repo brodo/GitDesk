@@ -667,7 +667,7 @@ test "leaving a file out needs no request and shapes the commit" {
     try expectEqualStrings("Update app.js", message.summary);
     try expect(!message.amend);
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
-    try expectEqualStrings(journey.demo, (try j.step(.@"Op.Commit", .@"Git.Status")).repository);
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.Commit", .@"Git.Status")).worktree);
     try expectEqualStrings("Reading the changes\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{
         .ahead = 1,
@@ -1399,7 +1399,7 @@ test "a fetch that waited for a switch runs before the window opens, which then 
     // The fetch runs first, and the window that opens waits for it.
     try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 2 }));
     // The status the switch read is from before the fetch: the window reads the repository.
-    try expectEqualStrings(journey.demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .behind = 2 }) });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings(journey.demo, j.app.workTree().?);

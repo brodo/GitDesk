@@ -91,10 +91,11 @@ How an executor works:
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
-  the subject names, and in no repository around it. `Git.Status` names the repository it
-  reads, `Git.TopLevel` the folder whose working tree it looks for, and `Git.Init` the folder it
-  makes a repository, and `Git.Clone` the folder it clones into; the commands of git's global
-  config run in no repository.
+  the subject names, and in no repository around it. `Git.Status` names the working tree it
+  reads in and the repository of the list it is of (`StatusRead`), `Git.TopLevel` the folder
+  whose working tree it looks for, and `Git.Init` the folder it makes a repository, and
+  `Git.Clone` the folder it clones into; the commands of git's global config run in no
+  repository.
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
@@ -102,7 +103,10 @@ How an executor works:
   the worktrees of the repository, the main one first, each with its branch or commit and
   whether git keeps it locked or finds its folder gone, the one it is read in named by the path
   the status names
-  ([ADR 0117](adr/index.md#0117)).
+  ([ADR 0117](adr/index.md#0117)). git names each worktree by its real path, without the links on
+  the way to it; the repository's own folder, which the executor finds by resolving the list's
+  path of it, is named by the list's path, so that its row opens the repository itself
+  ([ADR 0244](adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)).
   It holds the branch, the default
   branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
   have an upstream, the remote the branch's fetch, pull and push use (the one

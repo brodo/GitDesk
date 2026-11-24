@@ -175,7 +175,7 @@ test "a quit during a switch whose status is killed records nothing, and the rep
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
     try quit(j, &.{journey.demo});
     try expect((try j.shown()).quitting);
     // The switch wrote nothing and showed nothing: the saved state names what was shown.

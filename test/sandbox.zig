@@ -326,7 +326,7 @@ pub const Sandbox = struct {
 
     /// The status of the repository `repository`, as `Git.Status` reads it.
     pub fn status(s: *Sandbox, repository: []const u8) !t.Status {
-        return s.call(.@"Git.Status", null, .{ .repository = repository });
+        return s.call(.@"Git.Status", null, readIn(repository));
     }
 
     /// The steps of a commit of `paths` with `summary`, as the app core asks for them, and the status after.
@@ -337,6 +337,11 @@ pub const Sandbox = struct {
         return s.status(repository);
     }
 };
+
+/// The read of the status of the working tree `path`, which the list names as its repository.
+pub fn readIn(path: []const u8) t.StatusRead {
+    return .{ .worktree = path, .repository = path };
+}
 
 /// The paths of `changes`, in the order git lists them.
 /// The changes of a status are `expected`.

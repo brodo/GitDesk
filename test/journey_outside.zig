@@ -30,7 +30,7 @@ test "a change from outside is read as a refresh reads it" {
     const request = try j.request(.@"Op.RefreshStatus");
     try expectEqual(.ReadChanges, request.call.task.?);
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
-    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).repository);
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).worktree);
     try expectEqualStrings("Reading the changes\u{2026}", (try j.shown()).running[0].doing);
     // A change while it reads is taken, and starts no second read beside it; a third changes
     // nothing.
@@ -160,7 +160,7 @@ test "a status that fails after a command is read again" {
     j.send(.@"changes.stashAll", {});
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
-    try expectEqualStrings(journey.demo, (try j.step(.@"Op.StashAll", .@"Git.Status")).repository);
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.StashAll", .@"Git.Status")).worktree);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stash = true }) });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).@"error");

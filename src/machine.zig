@@ -2327,7 +2327,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
         .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },
         // ---- reads; the status names its repository, the others read the subject's ----
-        .{ .name = .@"Git.Status", .request = t.Repository, .result = t.Status },
+        .{ .name = .@"Git.Status", .request = t.StatusRead, .result = t.Status },
         .{ .name = .@"Git.TopLevel", .request = t.Path, .result = t.Path },
         .{ .name = .@"Git.Diff", .request = t.DiffRequest, .result = t.LoadedDiff },
         .{ .name = .@"Git.Log", .request = t.HistoryPage, .result = t.HistoryResult },
