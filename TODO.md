@@ -13,11 +13,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **The menu of a remote's branch offers what takes a local branch.** While
-  `RemoteBranchContextMenu` is open, the global `branch.rename.open`, `branch.delete.open` and
-  `branch.new.open` take its `branch`, the remote's name of the branch, as a local branch's,
-  and `branch.checkout` keeps its `remote` beside the payload's `branch`. The machine offers
-  none of them there.
 - [ ] **A clone cancelled in its `post-checkout` hook leaves the hook's process running:** the
   executor kills git, not the hook git waits for ([test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git

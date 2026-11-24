@@ -672,6 +672,28 @@ test "a remote's branch is checked out and its name copied from its row's menu" 
     try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
 }
 
+test "the menu of a remote's branch offers nothing that takes a local branch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
+    try j.expectView(.RemoteBranchContextMenu);
+    try expect(!try j.can(.@"branch.new.open"));
+    try expect(!try j.can(.@"branch.rename.open"));
+    try expect(!try j.can(.@"branch.delete.open"));
+    try expect(!try j.can(.@"branch.checkout"));
+    // Sent all the same, they are refused.
+    j.send(.@"branch.rename.open", {});
+    try j.expectRejected(.not_available);
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    try j.expectRejected(.not_available);
+    // Closed, the menu leaves them offered again.
+    j.send(.dismiss, {});
+    try j.expectView(.ChangesView);
+    try expect(try j.can(.@"branch.rename.open"));
+    try expect(try j.can(.@"branch.checkout"));
+}
+
 test "the menu bar checks out the remote's branch shown, and the dialog over changes names the local one" {
     const j = try Journey.start(.{});
     defer j.destroy();

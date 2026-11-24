@@ -118,7 +118,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .canPush, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        // What takes a local branch, the one of a row's menu, else the current one, is not offered
+        // over a remote's branch's menu, whose branch is the remote's name of it.
+        .{ .name = .actsOnLocalBranch, .reads = &.{ .view, .window(.repositoryOpen) } },
         .{ .name = .actsOnNonDefaultBranch, .reads = &.{
+            .view,
             .window(.@"repo.actsOnDefaultBranch"),
             .window(.repositoryOpen),
         } },
@@ -334,7 +338,12 @@ pub const machine: uim.Machine = .{
         // menu and Branch › Check Out check out the branch of the menu, else the one the history
         // shows (docs/adr/index.md#0215).
         .{ .name = .@"branch.show", .do = .to(.@"Op.ShowBranch"), .when = .repositoryOpen, .payload = t.Branch },
-        .{ .name = .@"branch.checkout", .do = .to(.@"Checkout.Route"), .when = .repositoryOpen, .payload = t.Branch },
+        .{
+            .name = .@"branch.checkout",
+            .do = .to(.@"Checkout.Route"),
+            .when = .actsOnLocalBranch,
+            .payload = t.Branch,
+        },
         .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
         .{
             .name = .@"branch.contextMenu",
@@ -383,8 +392,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
         .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
-        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .repositoryOpen },
-        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .repositoryOpen },
+        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .actsOnLocalBranch },
+        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .actsOnLocalBranch },
         // The default branch can't be deleted.
         .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .actsOnNonDefaultBranch },
         .{
@@ -2584,8 +2593,12 @@ pub const conditions = struct {
         return open and remoteStatus == .unpublishedBranch;
     }
 
-    pub fn actsOnNonDefaultBranch(actsOnDefaultBranch: bool, open: bool) bool {
-        return open and !actsOnDefaultBranch;
+    pub fn actsOnLocalBranch(view: View, open: bool) bool {
+        return open and view != .RemoteBranchContextMenu;
+    }
+
+    pub fn actsOnNonDefaultBranch(view: View, actsOnDefaultBranch: bool, open: bool) bool {
+        return actsOnLocalBranch(view, open) and !actsOnDefaultBranch;
     }
 
     pub fn branchIsNotDefault(branchIsDefault: bool, open: bool) bool {
