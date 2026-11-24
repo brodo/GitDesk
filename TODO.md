@@ -10,13 +10,13 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
+- [ ] **The main worktree is named as the list names its repository**
+  ([ADR 0244](docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)): the request of
+  `Git.Status` carries the list's path, so that the row "Main Worktree" of a repository listed
+  through a link opens the repository itself.
 
 ## To fix
 
-- [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git
-  names it can differ from the path of the list. The fix changes the request of `Git.Status`,
-  and waits for its proposal
-  ([docs/adr/proposed/the-main-worktree-is-named-as-the-list-names-it.md](docs/adr/proposed/the-main-worktree-is-named-as-the-list-names-it.md)).
 - [ ] **The folders open in the sidebar's tree are kept across launches,** with
   `autosaveExpandedItems` for each repository: the main views' models name the repository by
   its alias or the last part of its path, which is no key for it.
