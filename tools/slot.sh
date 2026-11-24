@@ -10,6 +10,10 @@
 # when it ends or dies. A command that finds no slot free waits for one, about
 # GITDESK_SLOT_WAIT seconds at most (an hour), and then fails with 75. The command's own
 # status is passed on.
+#
+# Each run appends a line to GITDESK_SLOT_LOG (slots.tsv beside the slots), with tabs between:
+# when it was asked for (UTC), the kind, the seconds it waited for a slot, the seconds it ran
+# ("-" where it got none), its status, the directory it ran in, and the command.
 set -eu
 
 usage() {
@@ -20,11 +24,39 @@ usage() {
 [ $# -ge 2 ] || usage
 kind=$1
 shift
+case $kind in test | smoke) ;; *) usage ;; esac
 
 slots=${GITDESK_SLOTS:-$HOME/Library/Caches/GitDesk/slots}
 wait=${GITDESK_SLOT_WAIT:-3600}
 busy=75 # what lockf answers where the lock is not its within the time
-mkdir -p "$slots"
+log=${GITDESK_SLOT_LOG:-$(dirname "$slots")/slots.tsv}
+mkdir -p "$slots" "$(dirname "$log")"
+
+# The command writes the time it got its slot here, first thing; what is in it when the
+# command ends parts the wait from the run.
+asked=$(date +%s)
+command="$*"
+taken=$(mktemp "${TMPDIR:-/tmp}/slot.XXXXXX")
+export GITDESK_SLOT_TAKEN="$taken"
+
+finish() {
+    ended=$(date +%s)
+    got=$(cat "$taken" 2>/dev/null || true)
+    rm -f "$taken"
+    if [ -n "$got" ]; then
+        waited=$((got - asked))
+        ran=$((ended - got))
+    else
+        waited=$((ended - asked))
+        ran=-
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u -r "$asked" +%Y-%m-%dT%H:%M:%SZ)" "$kind" \
+        "$waited" "$ran" "$1" "$PWD" "$command" >>"$log" || true
+    exit "$1"
+}
+trap 'finish 130' INT
+trap 'finish 143' TERM
+trap 'finish 129' HUP
 
 case $kind in
 test)
@@ -36,10 +68,11 @@ test)
     while :; do
         for slot in 1 2; do
             status=0
-            lockf -k -s -t "$patience" "$slots/test-$slot" "$@" || status=$?
-            [ "$status" -eq "$busy" ] || exit "$status"
+            lockf -k -s -t "$patience" "$slots/test-$slot" \
+                sh -c 'date +%s >"$GITDESK_SLOT_TAKEN"; exec "$@"' sh "$@" || status=$?
+            [ "$status" -eq "$busy" ] || finish "$status"
         done
-        [ "$(date +%s)" -lt "$deadline" ] || exit "$busy"
+        [ "$(date +%s)" -lt "$deadline" ] || finish "$busy"
         [ "$patience" -ne 0 ] || echo "slot.sh: both test slots are taken, waiting for one" >&2
         patience=5
     done
@@ -52,7 +85,9 @@ smoke)
     # command is not run where it stays there: 69. The display is kept awake for as long as the
     # command runs, by a caffeinate that holds none of its output: one that kept a pipe open
     # would keep whatever reads the command's output waiting after the command has ended.
-    exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
+    status=0
+    lockf -k -s -t "$wait" "$slots/smoke" sh -c '
+        date +%s >"$GITDESK_SLOT_TAKEN"
         caffeinate -d -u -w $$ >/dev/null 2>&1 &
         awake=$!
         tries=0
@@ -68,7 +103,8 @@ smoke)
         done
         kill "$awake"
         echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
-        exit 69' sh "$@"
+        exit 69' sh "$@" || status=$?
+    finish "$status"
     ;;
 *)
     usage
