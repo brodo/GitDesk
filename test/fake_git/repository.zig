@@ -37,6 +37,9 @@ pub const Commit = struct {
     id: u32 = 0,
     /// The places of its parents.
     parent_ids: []const u32 = &.{},
+    /// The places of the commits it descends from, its own among them, as bits: what `reach`
+    /// reads. A commit never changes, so they are worked out once, as it is made.
+    ancestry: std.DynamicBitSetUnmanaged = .{},
     summary: []const u8,
     /// The message after the summary.
     description: []const u8 = "",
@@ -776,10 +779,15 @@ pub fn makeCommit(world: *World, made: Made) !*Commit {
     const commit = try a.create(Commit);
     const parent_ids = try a.alloc(u32, made.parents.len);
     for (parent_ids, made.parents) |*id, p| id.* = world.commitOf(p).?.id;
+    const id: u32 = @intCast(world.made.items.len);
+    var ancestry: std.DynamicBitSetUnmanaged = try .initEmpty(a, id + 1);
+    ancestry.set(id);
+    for (parent_ids) |p| addBits(&ancestry, world.made.items[p].ancestry);
     commit.* = .{
         .sha = try world.newSha(),
-        .id = @intCast(world.made.items.len),
+        .id = id,
         .parent_ids = parent_ids,
+        .ancestry = ancestry,
         .summary = try world.keep(made.summary),
         .description = try world.keep(made.description),
         .author = made.author,
@@ -867,14 +875,16 @@ pub fn record(
 /// The commits reachable from `tips`.
 pub fn reach(world: *const World, a: Allocator, tips: []const []const u8) !Reached {
     var seen: std.DynamicBitSetUnmanaged = try .initEmpty(a, world.made.items.len);
-    var stack: std.ArrayList(u32) = .empty;
-    for (tips) |tip| if (world.commitOf(tip)) |c| try stack.append(a, c.id);
-    while (stack.pop()) |next| {
-        if (seen.isSet(next)) continue;
-        seen.set(next);
-        for (world.made.items[next].parent_ids) |p| if (!seen.isSet(p)) try stack.append(a, p);
-    }
+    for (tips) |tip| if (world.commitOf(tip)) |c| addBits(&seen, c.ancestry);
     return .{ .bits = seen };
+}
+
+/// Sets in `set` the bits set in `bits`, which holds no more of them.
+fn addBits(set: *std.DynamicBitSetUnmanaged, bits: std.DynamicBitSetUnmanaged) void {
+    std.debug.assert(bits.bit_length <= set.bit_length);
+    const Mask = std.DynamicBitSetUnmanaged.MaskInt;
+    const masks = (bits.bit_length + @bitSizeOf(Mask) - 1) / @bitSizeOf(Mask);
+    for (set.masks[0..masks], bits.masks[0..masks]) |*m, b| m.* |= b;
 }
 
 /// The commits reachable from some tips.
