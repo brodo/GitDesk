@@ -575,6 +575,8 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .editing = repo.editing and repo.operation == .rebase,
         .patchNotApplied = patchNotApplied(repo),
         .patch = if (patchesWait(repo)) repo.patch else null,
+        .rebasedBranch = rebasedBranchOf(repo),
+        .mergedBranch = mergedBranchOf(repo),
         .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
         .resolved = try resolvedOf(a, repo),
         .commits = commits,
@@ -634,6 +636,29 @@ fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const 
         .deleted => .deleted,
     } };
     return changes;
+}
+
+/// The branch the rebase of `repo` that waits rebases, as git keeps it in `head-name`: the fake
+/// keeps HEAD on the branch while it rebases. Null while none waits, and for one started on a
+/// detached HEAD
+/// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+fn rebasedBranchOf(repo: *const Repo) ?[]const u8 {
+    if (repo.operation != .rebase or eql(repo.branch, detached)) return null;
+    return repo.branch;
+}
+
+/// The one local branch of `repo` whose tip is the commit the merge that waits brings, as
+/// `git for-each-ref --points-at MERGE_HEAD refs/heads/` lists it; null while no merge waits, for
+/// a squash merge, which keeps no `MERGE_HEAD`, and where none or several are at that commit.
+fn mergedBranchOf(repo: *const Repo) ?[]const u8 {
+    if (repo.operation != .merge) return null;
+    const brought = repo.merge_head orelse return null;
+    var one: ?[]const u8 = null;
+    for (repo.git.branches.items) |ref| if (eql(ref.sha, brought)) {
+        if (one != null) return null;
+        one = ref.name;
+    };
+    return one;
 }
 
 /// A `git am` of `repo` waits, or a rebase that applies patches: each stops at a patch, and goes on

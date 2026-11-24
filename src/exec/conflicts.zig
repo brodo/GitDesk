@@ -40,13 +40,15 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
     const r = &work.run;
     const path = request.path;
     switch (request.choice) {
-        .ours, .theirs => {
-            const ours = request.choice == .ours;
+        // The head side is git's ours, stage 2, and the incoming side git's theirs, stage 3
+        // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+        .head, .incoming => {
+            const head = request.choice == .head;
             const stages = try stagesOf(r, path);
-            if (stages.conflicted() and !stages.has(if (ours) 2 else 3)) {
+            if (stages.conflicted() and !stages.has(if (head) 2 else 3)) {
                 _ = try r.out(&.{ literal, "rm", "--quiet", "--", path });
             } else {
-                _ = try r.out(&.{ literal, "checkout", "--quiet", if (ours) "--ours" else "--theirs", "--", path });
+                _ = try r.out(&.{ literal, "checkout", "--quiet", if (head) "--ours" else "--theirs", "--", path });
                 _ = try r.out(&.{ literal, "add", "--", path });
             }
         },
@@ -66,7 +68,8 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
     }
 }
 
-/// The stages of a file the index holds while it is conflicted: of 1 the base, 2 ours, 3 theirs.
+/// The stages of a file the index holds while it is conflicted: of 1 the base, 2 the head side
+/// (git's ours), 3 the incoming side (git's theirs).
 const Stages = struct {
     held: [4]bool = @splat(false),
 

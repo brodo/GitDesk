@@ -179,7 +179,8 @@ pub const Operation = enum {
     rebase,
     cherryPick,
     revert,
-    /// A `git am` that stopped at a patch: ours is the current branch, theirs the patch
+    /// A `git am` that stopped at a patch: the head side is the current branch, the incoming
+    /// side the patch
     /// (docs/adr/index.md#0168).
     am,
     /// Conflicted files a command left that is over, such as a stash pop:
@@ -258,6 +259,17 @@ pub const Status = struct {
     /// would commit it with, for a rebase the subject of the commit picked: the first line of
     /// `rebase-apply/final-commit`. Null while neither waits, and where it can't be read.
     patch: ?[]const u8 = null,
+    /// The branch a rebase that waits rebases, as git keeps it in `head-name` of `rebase-merge`
+    /// or `rebase-apply`, without `refs/heads/`: what the conflicts dialog names its incoming side
+    /// by. Null while no rebase waits, where it started on a detached HEAD, and where it can't be
+    /// read
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    rebasedBranch: ?[]const u8 = null,
+    /// The one local branch whose tip is the commit a merge that waits brings, `MERGE_HEAD`: what
+    /// the conflicts dialog names its incoming side by. Null while no merge waits, for a squash
+    /// merge, which keeps no `MERGE_HEAD`, and where no branch or several are at that commit
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    mergedBranch: ?[]const u8 = null,
     /// The conflicted files, each with what each side did to it.
     conflicts: []const Conflict,
     /// The files whose conflict was resolved and git still holds, by path, which undoing makes
@@ -292,12 +304,14 @@ pub const Status = struct {
 /// no version of the file deleted it: taking it removes the file.
 pub const SideChange = enum { modified, added, deleted };
 
-/// A conflicted file of a status: its path, and what ours and theirs did to it, the sides git
-/// names (in a rebase, ours is the branch rebased onto).
+/// A conflicted file of a status: its path, and what each side did to it
+/// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
 pub const Conflict = struct {
     path: []const u8,
-    ours: SideChange,
-    theirs: SideChange,
+    /// What HEAD holds, git's ours, stage 2: in a rebase, the base.
+    head: SideChange,
+    /// What the operation brings in, git's theirs, stage 3: in a rebase, the commit applied.
+    incoming: SideChange,
 };
 
 /// A working tree of a repository, as git keeps it: the main one, whose folder holds the
@@ -2196,13 +2210,14 @@ pub const ConflictedFile = struct {
     name: []const u8,
     /// What each side did to it: "Modified on main, deleted on the merged branch".
     conflict: []const u8,
-    /// The choice that takes ours (`conflict.useOurs`): "Use the modified file from main",
-    /// "Use the added file from main", "Delete the file, as main did". Where both sides deleted
-    /// the file, the one choice the row offers: "Delete the file".
-    useOurs: []const u8,
-    /// The choice that takes theirs (`conflict.useTheirs`), worded as `useOurs`; null where
-    /// both sides deleted the file, and `useOurs` is the one choice.
-    useTheirs: ?[]const u8 = null,
+    /// The choice that takes the head side (`conflict.useHead`): "Use the modified file from
+    /// main", "Use the added file from main", "Delete the file, as main did". Where both sides
+    /// deleted the file, the one choice the row offers: "Delete the file"
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    useHead: []const u8,
+    /// The choice that takes the incoming side (`conflict.useIncoming`), worded as `useHead`;
+    /// null where both sides deleted the file, and `useHead` is the one choice.
+    useIncoming: ?[]const u8 = null,
 };
 
 /// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the
@@ -2438,7 +2453,10 @@ pub const CherryPickParams = struct {
     shas: ?[]const []const u8 = null,
 };
 
-pub const ConflictChoice = enum { ours, theirs, undo };
+/// The side a conflicted file is resolved to, `head` (git's ours) or `incoming` (git's theirs),
+/// or the undo of that
+/// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+pub const ConflictChoice = enum { head, incoming, undo };
 
 pub const ResolveConflictRequest = struct {
     path: []const u8,

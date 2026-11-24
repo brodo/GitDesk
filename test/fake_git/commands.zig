@@ -105,14 +105,14 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
     // Each kind of conflict git names, by the seed: modified by both, added by both, deleted by
     // one side, or by both, as after a rename on each.
     const kind = world.chance(repo, .@"Git.Status", @tagName(operation)) / 7 % 6;
-    const ours: t.SideChange, const theirs: t.SideChange = switch (kind) {
+    const head: t.SideChange, const incoming: t.SideChange = switch (kind) {
         0 => .{ .deleted, .modified },
         1 => .{ .modified, .deleted },
         2 => .{ .added, .added },
         3 => .{ .deleted, .deleted },
         else => .{ .modified, .modified },
     };
-    try repo.conflicts.append(a, .{ .path = conflicted, .ours = ours, .theirs = theirs });
+    try repo.conflicts.append(a, .{ .path = conflicted, .head = head, .incoming = incoming });
     // The status names a conflicted file as modified, whichever side deleted it.
     if (!changed(repo, conflicted)) {
         try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
@@ -211,17 +211,17 @@ pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Cha
 }
 
 /// The conflict a pop of the stash leaves in its `file`, which the index of `repo` or the
-/// commits since the stash, which changed `since`, changed too: ours is what they did, theirs
-/// what the stash did, each a deletion or a change.
+/// commits since the stash, which changed `since`, changed too: the head side is what they did,
+/// the incoming side what the stash did, each a deletion or a change.
 fn popConflict(repo: *const Repo, since: []const t.ChangedFile, file: t.ChangedFile) t.Conflict {
     const index_change = if (has(repo.staged.items, file.path)) changeOf(repo, file.path) else null;
-    const ours = index_change orelse for (since) |c| {
+    const head = index_change orelse for (since) |c| {
         if (eql(c.path, file.path)) break c;
     } else t.ChangedFile{ .path = file.path, .kind = .modified };
     return .{
         .path = file.path,
-        .ours = if (ours.kind == .deleted) .deleted else .modified,
-        .theirs = if (file.kind == .deleted) .deleted else .modified,
+        .head = if (head.kind == .deleted) .deleted else .modified,
+        .incoming = if (file.kind == .deleted) .deleted else .modified,
     };
 }
 
@@ -1435,12 +1435,12 @@ pub fn run(
             // another git fails it there (`lasting` checks it first for a side taken).
             if (request.choice == .undo) try world.indexFree(a, repo);
             const removes = switch (request.choice) {
-                .ours => sides.ours == .deleted,
-                .theirs => sides.theirs == .deleted,
+                .head => sides.head == .deleted,
+                .incoming => sides.incoming == .deleted,
                 .undo => false,
             };
             switch (request.choice) {
-                .ours, .theirs => if (conflictAt(repo.conflicts.items, request.path)) |i| {
+                .head, .incoming => if (conflictAt(repo.conflicts.items, request.path)) |i| {
                     const taken = repo.conflicts.orderedRemove(i);
                     const path = taken.path;
                     try repo.resolved.append(world.w(), taken);
@@ -1451,7 +1451,7 @@ pub fn run(
                             try repo.changes.append(world.w(), .{ .path = path, .kind = .deleted });
                             try repo.staged.append(world.w(), path);
                         }
-                    } else if (request.choice == .ours) {
+                    } else if (request.choice == .head) {
                         unchange(repo, path);
                     } else if (!has(repo.staged.items, path)) try repo.staged.append(world.w(), path);
                 },
@@ -1930,18 +1930,18 @@ pub fn resetIndex(repo: *Repo) void {
 /// The conflicted file `conflicts[i]` of `repo` leaves the conflict as the working tree has it,
 /// added to the index (`git add`) or with its entry set to the last commit's (`git reset --`):
 /// either way it is no longer conflicted, and git keeps its conflict as resolved. The working
-/// tree holds what the conflict left there: our side where theirs deleted the file, which is the
-/// last commit's; no file where both deleted it; else the markers, or their side where ours
-/// deleted it, which the last commit has not
+/// tree holds what the conflict left there: the head side where the incoming side deleted the
+/// file, which is the last commit's; no file where both deleted it; else the markers, or the
+/// incoming side where the head side deleted it, which the last commit has not
 /// (docs/adr/index.md#0173,
 /// `test/resolve_undo_test.zig`).
 pub fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
     const taken = repo.conflicts.orderedRemove(i);
     const path = taken.path;
     try repo.resolved.append(world.w(), taken);
-    if (taken.theirs == .deleted) {
+    if (taken.incoming == .deleted) {
         unchange(repo, path);
-        if (taken.ours == .deleted and world.inHead(repo, path)) {
+        if (taken.head == .deleted and world.inHead(repo, path)) {
             try repo.changes.append(world.w(), .{ .path = path, .kind = .deleted });
             if (added) try repo.staged.append(world.w(), path);
         }
@@ -1949,9 +1949,9 @@ pub fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
     }
     remove(&repo.staged, path);
     forget(&repo.partly, path);
-    // The status names a conflicted file as modified; their side, where ours deleted the file, is
-    // a file of its own.
-    if (taken.ours == .deleted) for (repo.changes.items) |*change| {
+    // The status names a conflicted file as modified; the incoming side, where the head side
+    // deleted the file, is a file of its own.
+    if (taken.head == .deleted) for (repo.changes.items) |*change| {
         if (eql(change.path, path)) change.kind = world.written(repo, path);
     };
     if (added) try repo.staged.append(world.w(), path);

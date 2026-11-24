@@ -143,6 +143,13 @@ How an executor works:
   apply or each conflict was resolved to the branch's side
   ([ADR 0177](adr/index.md#0177),
   [ADR 0181](adr/index.md#0181)).
+  While a rebase waits, `rebasedBranch` is the branch it rebases, `head-name` in `rebase-merge` or
+  `rebase-apply` without `refs/heads/`, null for one started on a detached HEAD; while a merge
+  waits, `mergedBranch` is the one local branch that
+  `git for-each-ref --points-at MERGE_HEAD refs/heads/`, run beside the history, lists, null
+  where it lists none or several, and for a squash merge, which keeps no `MERGE_HEAD`. The
+  conflicts dialog names a side by them
+  ([ADR 0246](adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)).
   Else it is `conflictsLeft` while a file is conflicted: the
   conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
   always names why
@@ -257,13 +264,17 @@ How an executor works:
   conflicted, and a commit that starts, or goes on, once the model knows of one fails before
   git is asked ([ADR 0107](adr/index.md#0107)).
 - **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
-  the status after them has the conflicted files, each with what ours and theirs did to it,
-  `modified`, `added` or `deleted`, by the two letters of its unmerged entry. A side that has
+  the status after them has the conflicted files, each with what each side did to it,
+  `modified`, `added` or `deleted`, by the two letters of its unmerged entry: `head`, what HEAD
+  holds, git's ours, and `incoming`, what the operation brings in, git's theirs, in a rebase too.
+  A side that has
   no version of the file deleted it: `DU`, `UD` and `DD` name deletions, and where one side
   added the file (`AU`, `UA`), as after a rename on that side, the other has no version of it
-  ([ADR 0167](adr/index.md#0167)). Resolving
-  a file checks out ours or theirs and adds it, or removes it with `git rm` where the side taken
-  has no version of it. Undoing that puts back the stages git holds of it with
+  ([ADR 0167](adr/index.md#0167),
+  [ADR 0246](adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)).
+  Resolving a file checks out its side, `--ours` for `head` and `--theirs` for `incoming`, and
+  adds it, or removes it with `git rm` where the side taken has no version of it. Undoing that
+  puts back the stages git holds of it with
   `git update-index --unresolve`, whatever the kind of conflict, and where both sides have the
   file writes it again with its markers with `git checkout -m`; where a side deleted it, the file
   stays as the resolution left it. A git older than 2.43 can't make the conflict of a removed

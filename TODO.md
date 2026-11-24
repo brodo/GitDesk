@@ -15,11 +15,6 @@ Each was a proposal, worked out with what git does, the texts and the files to c
 is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
 where the entry says so, and holds where it differs.
 
-- [ ] **The sides of a conflict are named by what they are**
-  (`the-sides-of-a-conflict-are-named-by-what-they-are.md`): `head` and `incoming` in place of
-  ours and theirs, worded by the operation that waits, so that a rebase names the commit
-  applied and no side is `HEAD`. The words are checked against GitHub Desktop's menu of a
-  conflicted file.
 - [ ] **A stash is of the branch it was made on**
   (`a-stash-is-of-the-branch-it-was-made-on.md`): the stash view shows the current branch's
   stash, where it speaks of the branch and counts the repository's. How GitHub Desktop marks

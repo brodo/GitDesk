@@ -226,7 +226,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   A status names why files are conflicted
   ([ADR 0071](docs/adr/index.md#0071)) and what each side
   did to each, modified, added or deleted, by which the conflicts dialog words its choices
-  ([ADR 0167](docs/adr/index.md#0167)), and
+  ([ADR 0167](docs/adr/index.md#0167)), with the branches the sides are named by, the one a
+  rebase rebases and the one local branch at the commit a merge brings
+  ([ADR 0246](docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)), and
   while something waits the files resolved, whose conflict git still holds, which the dialog
   lists under the conflicted ones and makes conflicted again on undo, a file resolved outside
   GitDesk too

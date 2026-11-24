@@ -883,19 +883,22 @@ the model section 7.4 names.
     [ADR 0187](../adr/index.md#0187))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
-    added file from {side}", "Delete the file, as {side} did". A side is named by the operation:
-    the current branch and "the merged branch" for a merge, "the base" and the current branch
-    for a rebase, "the picked commit", "the revert", "the patch", and "the incoming changes" for
-    `conflictsLeft`. Where both sides deleted the file, the row offers one choice, "Delete the
-    file"
-    ([ADR 0167](../adr/index.md#0167))
+    added file from {side}", "Delete the file, as {side} did". A side is named by the operation,
+    by a branch where GitHub Desktop names one: the current branch and the one local branch at
+    the commit merged, else "the merged branch", for a merge; "the base" and the branch rebased,
+    else "the commit applied", for a rebase; the current branch and "the picked commit", "the
+    revert", "the patch", or "the incoming changes" for `conflictsLeft`. No side is named
+    `HEAD`. Where both sides deleted the file, the row offers one choice, "Delete the file"
+    ([ADR 0167](../adr/index.md#0167),
+    [ADR 0246](../adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md))
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
     them: `title`, `summary` ("1 conflicted file"), null where no file was conflicted and no
     patch is not applied, `elsewhere`, the footer note, null where no file is conflicted,
     `abortButton`, `continueButton`, which is null where nothing waits to be continued. A row
     (`ConflictedFile`) has `conflict`, what each side did, and
-    `useOurs` and `useTheirs`, the words of its choices; `useTheirs` is null where both sides
-    deleted the file and `useOurs` is the one choice. `resolved` are the rows of the files
+    `useHead` and `useIncoming`, the words of its choices, of what HEAD holds (git's ours) and
+    of what the operation brings in (git's theirs); `useIncoming` is null where both sides
+    deleted the file and `useHead` is the one choice. `resolved` are the rows of the files
     resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".
     *Undo* and *Open in command line* are texts of the machine
 - `ConflictedFileMenu`
@@ -1049,7 +1052,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint),
   which opens `CreateRepositoryDialog` in its place
 - `CherryPickDialog`: `branch.new.open`
-- `ConflictsDialog`: `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`,
+- `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `notifications.grantPermission`, `git.config.edit`

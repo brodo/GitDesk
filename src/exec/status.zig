@@ -109,13 +109,19 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, listed: Named, fi
     const patches_wait = kept == .am or kept == .rebase_apply;
     const asks_index = patches_wait and tree.conflicts.len == 0;
     var index_read = if (asks_index) io.async(succeedsAlone, .{ r.*, &index_is_head_args }) else null;
+    // While a merge waits, the local branches at the commit it brings, which name its side
+    // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    var merged_read = if (kept == .merge) io.async(Run.outAlone, .{ r.*, &merged_branches_args }) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?Run.Alone = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?Answer = if (index_read) |*f| f.await(io) else null;
+    const merged_out: ?Run.Alone = if (merged_read) |*f| f.await(io) else null;
     const history = try history_read;
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
     const patch = if (patches_wait) try patchSubject(r, paths) else null;
+    const merged = if (merged_out) |out| onlyBranch(try out.take(r)) else null;
+    const rebased = if (kept) |w| try rebasedBranch(r, paths, w) else null;
     const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
     const resolved = if (resolved_out) |out| try parseResolved(a, try out.take(r), tree.conflicts) else &.{};
     const remote_name = remoteNameOf(branch_remotes, if (is_detached) null else branch, remotes);
@@ -140,6 +146,8 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, listed: Named, fi
         .editing = kept == .rebase_edit,
         .patchNotApplied = not_applied,
         .patch = patch,
+        .rebasedBranch = rebased,
+        .mergedBranch = merged,
         .conflicts = tree.conflicts,
         .resolved = resolved,
         .commits = history.commits,
@@ -277,6 +285,51 @@ fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
     return if (first.len == 0) null else first;
 }
 
+// ---- the branches the sides of a conflict are named by ----
+
+/// The local branches whose tip is the commit a merge that waits brings, a full ref a line.
+const merged_branches_args = [_][]const u8{
+    "for-each-ref", "--format=%(refname)", "--points-at", "MERGE_HEAD", "refs/heads/",
+};
+
+/// The branch of the one ref `refs` lists, a full ref a line, as `merged_branches_args` prints
+/// them; null where it lists none or several.
+pub fn onlyBranch(refs: []const u8) ?[]const u8 {
+    var lines = std.mem.tokenizeAny(u8, refs, "\r\n");
+    const first = lines.next() orelse return null;
+    if (lines.next() != null) return null;
+    return cut(first, "refs/heads/");
+}
+
+/// The branch a rebase that waits, `w`, rebases: `head-name` in its folder, whose path is the
+/// first of `paths` for a rebase by the sequencer and the second for one that applies patches,
+/// what `operation_args` printed. git writes the branch's full ref there, and `detached HEAD`
+/// for a rebase started on a detached HEAD, which names no branch. Null for that, for what is no
+/// rebase, and where it can't be read.
+fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) Allocator.Error!?[]const u8 {
+    const line: usize = switch (w) {
+        .rebase_merge, .rebase_edit => 0,
+        .rebase_apply => 1,
+        else => return null,
+    };
+    var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
+    for (0..line) |_| _ = lines.next();
+    const folder = try absoluteIn(r, lines.next() orelse return null);
+    const file = try std.fs.path.join(r.arena, &.{ folder, "head-name" });
+    const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    return cut(std.mem.trim(u8, text, " \t\r\n"), "refs/heads/");
+}
+
+test "the one branch at the commit a merge brings names its side, and none where several are" {
+    try std.testing.expectEqualStrings("topic", onlyBranch("refs/heads/topic\n").?);
+    try std.testing.expectEqualStrings("a/b", onlyBranch("refs/heads/a/b\n").?);
+    try std.testing.expectEqual(null, onlyBranch(""));
+    try std.testing.expectEqual(null, onlyBranch("refs/heads/other\nrefs/heads/topic\n"));
+}
+
 // ---- the files resolved: git ls-files --resolve-undo -z ----
 
 /// The conflicts git holds of the files resolved, which `git update-index --unresolve` makes again
@@ -367,8 +420,8 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
             // A file with a conflict: `u XY sub m1 m2 m3 mW h1 h2 h3 path`.
             'u' => {
                 const path = after(entry, 10) orelse continue;
-                const ours, const theirs = sidesOf(entry[2..4]) orelse continue;
-                try conflicts.append(a, .{ .path = path, .ours = ours, .theirs = theirs });
+                const head, const incoming = sidesOf(entry[2..4]) orelse continue;
+                try conflicts.append(a, .{ .path = path, .head = head, .incoming = incoming });
                 try changes.append(a, .{ .path = path, .kind = .modified });
             },
             '?' => try changes.append(a, .{ .path = entry[2..], .kind = .untracked }),
@@ -380,7 +433,8 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     return tree;
 }
 
-/// What ours and theirs did to a conflicted file, by the two letters `xy` of its unmerged entry
+/// What the head side (git's ours, the first letter) and the incoming side (git's theirs, the
+/// second) did to a conflicted file, by the two letters `xy` of its unmerged entry
 /// (docs/adr/index.md#0167); null for letters
 /// git doesn't write. Where one side added the file (`AU`, `UA`), the other has no version of it,
 /// as after a rename on one side: taking that side removes the file, so it deleted it.
@@ -988,7 +1042,7 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
     }
     try expectEqual(1, tree.conflicts.len);
     try expectEqualStrings("both.txt", tree.conflicts[0].path);
-    try expectEqual(.{ .modified, .modified }, .{ tree.conflicts[0].ours, tree.conflicts[0].theirs });
+    try expectEqual(.{ .modified, .modified }, .{ tree.conflicts[0].head, tree.conflicts[0].incoming });
 }
 
 test "a conflicted file has what each side did to it, by the two letters of its entry" {
@@ -1002,17 +1056,17 @@ test "a conflicted file has what each side did to it, by the two letters of its 
         "u UA N... 000000 000000 100644 100644 000 000 ccc theirs renamed.txt\x00";
     const tree = try parseStatus(arena.allocator(), text);
     const expected = [_]t.Conflict{
-        .{ .path = "added.txt", .ours = .added, .theirs = .added },
-        .{ .path = "ours gone.txt", .ours = .deleted, .theirs = .modified },
-        .{ .path = "theirs gone.txt", .ours = .modified, .theirs = .deleted },
-        .{ .path = "both gone.txt", .ours = .deleted, .theirs = .deleted },
-        .{ .path = "ours renamed.txt", .ours = .added, .theirs = .deleted },
-        .{ .path = "theirs renamed.txt", .ours = .deleted, .theirs = .added },
+        .{ .path = "added.txt", .head = .added, .incoming = .added },
+        .{ .path = "ours gone.txt", .head = .deleted, .incoming = .modified },
+        .{ .path = "theirs gone.txt", .head = .modified, .incoming = .deleted },
+        .{ .path = "both gone.txt", .head = .deleted, .incoming = .deleted },
+        .{ .path = "ours renamed.txt", .head = .added, .incoming = .deleted },
+        .{ .path = "theirs renamed.txt", .head = .deleted, .incoming = .added },
     };
     try expectEqual(expected.len, tree.conflicts.len);
     for (expected, tree.conflicts) |want, got| {
         try expectEqualStrings(want.path, got.path);
-        try expectEqual(.{ want.ours, want.theirs }, .{ got.ours, got.theirs });
+        try expectEqual(.{ want.head, want.incoming }, .{ got.head, got.incoming });
     }
 }
 
@@ -1024,7 +1078,7 @@ test "the files resolved are listed once each, but those conflicted again" {
         "100644 " ++ object ++ " 3\ta b.txt\x00100644 " ++ object ++ " 1\tagain.txt\x00" ++
         "100644 " ++ object ++ " 2\tagain.txt\x00100644 " ++ object ++ " 1\tsrc/gone.txt\x00" ++
         "100644 " ++ object ++ " 3\tsrc/gone.txt\x00";
-    const conflicted: []const t.Conflict = &.{.{ .path = "again.txt", .ours = .modified, .theirs = .deleted }};
+    const conflicted: []const t.Conflict = &.{.{ .path = "again.txt", .head = .modified, .incoming = .deleted }};
     const paths = try parseResolved(arena.allocator(), text, conflicted);
     try expectEqual(2, paths.len);
     try expectEqualStrings("a b.txt", paths[0]);

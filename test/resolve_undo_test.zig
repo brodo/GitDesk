@@ -16,8 +16,8 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 
 pub const Operation = enum { merge, rebase, cherry_pick, revert, stash_pop };
 
-/// The kind of conflict, by what each side did to `f.txt`; ours is the side the status calls
-/// ours (stage 2), in a rebase the branch rebased onto.
+/// The kind of conflict, by what each side did to `f.txt`, in git's words: ours is the side the
+/// status calls `head` (stage 2), in a rebase the branch rebased onto, and theirs `incoming`.
 pub const Kind = enum {
     both_modified,
     both_added,
@@ -45,9 +45,9 @@ pub const Kind = enum {
     }
 };
 
-/// How the conflict is resolved: a side taken by GitDesk's executor, or the file edited and
-/// added in a terminal.
-const Way = enum { ours, theirs, edit_add };
+/// How the conflict is resolved: a side taken by GitDesk's executor, the head side (git's ours)
+/// or the incoming side (git's theirs), or the file edited and added in a terminal.
+const Way = enum { head, incoming, edit_add };
 
 /// The command that is tried to make the conflict again.
 const Remake = enum { checkout_merge, unresolve };
@@ -140,8 +140,8 @@ pub fn makeConflict(s: *Sandbox, operation: Operation, kind: Kind) ![]const u8 {
 /// Resolves `f.txt` the way `way`, and checks that it is no longer conflicted.
 fn resolve(s: *Sandbox, repo: []const u8, way: Way) !void {
     switch (way) {
-        .ours => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .ours }),
-        .theirs => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs }),
+        .head => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .head }),
+        .incoming => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .incoming }),
         .edit_add => {
             try s.write(repo_name ++ "/f.txt", "edited\n");
             _ = try s.git(repo_name, &.{ "add", "--", "f.txt" });
@@ -234,33 +234,33 @@ const seen = [_]Case{
     // Each way of resolving keeps the stages the conflict had, and both commands make it again.
     // `checkout -m` writes the file with conflict markers again; `update-index --unresolve` puts
     // the stages back into the index and leaves the file as the resolution wrote it.
-    .{ .both_modified, .ours, .checkout_merge, "123 ok UU markers -" },
-    .{ .both_modified, .ours, .unresolve, "123 ok UU ours -" },
-    .{ .both_modified, .theirs, .checkout_merge, "123 ok UU markers -" },
-    .{ .both_modified, .theirs, .unresolve, "123 ok UU theirs -" },
+    .{ .both_modified, .head, .checkout_merge, "123 ok UU markers -" },
+    .{ .both_modified, .head, .unresolve, "123 ok UU ours -" },
+    .{ .both_modified, .incoming, .checkout_merge, "123 ok UU markers -" },
+    .{ .both_modified, .incoming, .unresolve, "123 ok UU theirs -" },
     .{ .both_modified, .edit_add, .checkout_merge, "123 ok UU markers -" },
     .{ .both_modified, .edit_add, .unresolve, "123 ok UU edited -" },
     // No base: stages 2 and 3 only, and `checkout -m` merges from an empty one.
-    .{ .both_added, .ours, .checkout_merge, "23 ok AA markers -" },
-    .{ .both_added, .ours, .unresolve, "23 ok AA ours -" },
-    .{ .both_added, .theirs, .checkout_merge, "23 ok AA markers -" },
-    .{ .both_added, .theirs, .unresolve, "23 ok AA theirs -" },
+    .{ .both_added, .head, .checkout_merge, "23 ok AA markers -" },
+    .{ .both_added, .head, .unresolve, "23 ok AA ours -" },
+    .{ .both_added, .incoming, .checkout_merge, "23 ok AA markers -" },
+    .{ .both_added, .incoming, .unresolve, "23 ok AA theirs -" },
     .{ .both_added, .edit_add, .checkout_merge, "23 ok AA markers -" },
     .{ .both_added, .edit_add, .unresolve, "23 ok AA edited -" },
     // Deleted by us: stages 1 and 3. Surprising: git keeps the conflict, also after `git rm`,
     // but `checkout -m` can't make it again (it has no stage 2 to merge) and fails, changing
     // nothing; `update-index --unresolve` does, and leaves the file as it was.
-    .{ .deleted_by_us, .ours, .checkout_merge, "13 fails - absent 13" },
-    .{ .deleted_by_us, .ours, .unresolve, "13 ok DU absent -" },
-    .{ .deleted_by_us, .theirs, .checkout_merge, "13 fails A  theirs 13" },
-    .{ .deleted_by_us, .theirs, .unresolve, "13 ok DU theirs -" },
+    .{ .deleted_by_us, .head, .checkout_merge, "13 fails - absent 13" },
+    .{ .deleted_by_us, .head, .unresolve, "13 ok DU absent -" },
+    .{ .deleted_by_us, .incoming, .checkout_merge, "13 fails A  theirs 13" },
+    .{ .deleted_by_us, .incoming, .unresolve, "13 ok DU theirs -" },
     .{ .deleted_by_us, .edit_add, .checkout_merge, "13 fails A  edited 13" },
     .{ .deleted_by_us, .edit_add, .unresolve, "13 ok DU edited -" },
     // Deleted by them: stages 1 and 2; the same.
-    .{ .deleted_by_them, .ours, .checkout_merge, "12 fails - ours 12" },
-    .{ .deleted_by_them, .ours, .unresolve, "12 ok UD ours -" },
-    .{ .deleted_by_them, .theirs, .checkout_merge, "12 fails D  absent 12" },
-    .{ .deleted_by_them, .theirs, .unresolve, "12 ok UD absent -" },
+    .{ .deleted_by_them, .head, .checkout_merge, "12 fails - ours 12" },
+    .{ .deleted_by_them, .head, .unresolve, "12 ok UD ours -" },
+    .{ .deleted_by_them, .incoming, .checkout_merge, "12 fails D  absent 12" },
+    .{ .deleted_by_them, .incoming, .unresolve, "12 ok UD absent -" },
     .{ .deleted_by_them, .edit_add, .checkout_merge, "12 fails M  edited 12" },
     .{ .deleted_by_them, .edit_add, .unresolve, "12 ok UD edited -" },
 };
@@ -282,7 +282,7 @@ test "git keeps the conflict of a file resolved in each way, and makes it again"
 }
 
 test "GitDesk's undo makes each kind of conflict again, the file with markers where both sides have it" {
-    for (std.enums.values(Kind)) |kind| for ([_]Way{ .ours, .theirs }) |way| {
+    for (std.enums.values(Kind)) |kind| for ([_]Way{ .head, .incoming }) |way| {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, .merge, kind);
@@ -323,12 +323,12 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
         try commitAll(s, "Ours");
         _ = try s.git(repo_name, &.{ "switch", "--quiet", "theirs" });
         try s.gitFails(repo_name, &.{ "rebase", "main" });
-        try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs });
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .incoming });
         try result.print(a, "resolved:{s}", .{try resolvedPaths(s)});
         // Continued, git stops at the next commit's conflict: the continue is done (ADR 0187).
         try s.call(.@"Git.Continue", repo, {});
         try result.print(a, " next:{s}", .{try resolvedPaths(s)});
-        try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .theirs });
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .incoming });
         try result.print(a, " next-resolved:{s}", .{try resolvedPaths(s)});
     }
     for ([_][]const u8{ "merge", "pop", "cherry-pick", "commit-in-rebase" }) |then| {
@@ -337,7 +337,7 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, .merge, .both_modified);
-        try resolve(s, repo, .theirs);
+        try resolve(s, repo, .incoming);
         try s.call(.@"Git.Continue", repo, {});
         try s.commitFile(repo_name, "g.txt", "base\n", "G");
         if (std.mem.eql(u8, then, "pop")) {
@@ -357,7 +357,7 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
             } else {
                 _ = try s.git(repo_name, &.{ "switch", "--quiet", "second" });
                 try s.gitFails(repo_name, &.{ "rebase", "main" });
-                try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .theirs });
+                try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .incoming });
                 _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "By hand" });
                 try expectEqual(.rebase, (try s.status(repo)).operation.?);
             }
@@ -386,7 +386,7 @@ fn forgetting(operation: Operation) ![]const u8 {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, operation, .both_modified);
-        try resolve(s, repo, .theirs);
+        try resolve(s, repo, .incoming);
         try s.write(repo_name ++ "/other.txt", "other, edited\n");
         _ = try s.git(repo_name, &.{ "add", "--", "other.txt" });
         try result.print(gpa, "add:{s}", .{dash(try resolveUndo(s))});
@@ -405,7 +405,7 @@ fn forgetting(operation: Operation) ![]const u8 {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, operation, .both_modified);
-        try resolve(s, repo, .theirs);
+        try resolve(s, repo, .incoming);
         if (operation == .stash_pop) {
             _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "Resolved" });
         } else {
@@ -427,7 +427,7 @@ fn forgetting(operation: Operation) ![]const u8 {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, operation, .both_modified);
-        try resolve(s, repo, .theirs);
+        try resolve(s, repo, .incoming);
         if (std.mem.eql(u8, how, "abort")) {
             if (operation == .stash_pop) {
                 // Once its last conflict is resolved, nothing of a stash pop waits to be given up.

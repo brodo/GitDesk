@@ -406,16 +406,19 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     try w.print("\nstash {any}:", .{s.stash});
     for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
+    // The branches the sides are named by, on a line of their own: the line of the operation is
+    // what a named difference reads.
+    try w.print("\nrebased {?s}, merged {?s}", .{ s.rebasedBranch, s.mergedBranch });
     try w.print("\noperation {?t}{s}{s}, patch {?s}, conflicts:", .{
         s.operation,
         if (s.editing) " at an edit" else "",
         if (s.patchNotApplied) " at a patch not applied" else "",
         s.patch,
     });
-    // Each with what ours and theirs did to it.
+    // Each with what the head side and the incoming side did to it.
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
     std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
-    for (conflicts) |c| try w.print(" {s} ({t} by ours, {t} by theirs)", .{ c.path, c.ours, c.theirs });
+    for (conflicts) |c| try w.print(" {s} ({t} by head, {t} incoming)", .{ c.path, c.head, c.incoming });
     // The files resolved that git holds the conflict of, in git's order.
     try w.writeAll("\nresolved:");
     for (s.resolved) |path| try w.print(" {s},", .{path});

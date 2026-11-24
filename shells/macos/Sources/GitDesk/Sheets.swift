@@ -483,7 +483,7 @@ final class ConflictsSheet: DialogFrame {
         let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
         let resolved = list(model.resolved, model.resolved_len)
         let drawn = conflicts.map { file -> [String?] in
-            [text(file.path), text(file.conflict), text(file.useOurs), optional(file.has_useTheirs, file.useTheirs)]
+            [text(file.path), text(file.conflict), text(file.useHead), optional(file.has_useIncoming, file.useIncoming)]
         } + resolved.map { file -> [String?] in [text(file.path), text(file.resolution)] }
         if drawn != rows {
             rows = drawn
@@ -522,17 +522,17 @@ final class ConflictsSheet: DialogFrame {
         conflict.textColor = .secondaryLabelColor
         conflict.setAccessibilityIdentifier("conflict.sides:\(path)")
         let core = self.core
-        let ours = ActionButton(text(file.useOurs), identifier: "conflict.ours:\(path)") {
-            core.send(path: path, gd_send_conflict_useOurs)
+        let head = ActionButton(text(file.useHead), identifier: "conflict.head:\(path)") {
+            core.send(path: path, gd_send_conflict_useHead)
         }
-        ours.stands = GD_ACTION_conflict_useOurs
-        var sides = [ours]
-        if let words = optional(file.has_useTheirs, file.useTheirs) {
-            let theirs = ActionButton(words, identifier: "conflict.theirs:\(path)") {
-                core.send(path: path, gd_send_conflict_useTheirs)
+        head.stands = GD_ACTION_conflict_useHead
+        var sides = [head]
+        if let words = optional(file.has_useIncoming, file.useIncoming) {
+            let incoming = ActionButton(words, identifier: "conflict.incoming:\(path)") {
+                core.send(path: path, gd_send_conflict_useIncoming)
             }
-            theirs.stands = GD_ACTION_conflict_useTheirs
-            sides.append(theirs)
+            incoming.stands = GD_ACTION_conflict_useIncoming
+            sides.append(incoming)
         }
         let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)") {
             core.send(path: path, gd_send_conflict_openInEditor)

@@ -1134,8 +1134,8 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .view_model = t.ConflictsModel,
             .actions = &.{
-                .{ .name = .@"conflict.useOurs", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
-                .{ .name = .@"conflict.useTheirs", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
+                .{ .name = .@"conflict.useHead", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
+                .{ .name = .@"conflict.useIncoming", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
                 .{ .name = .@"conflict.undo", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
                 .{ .name = .@"conflict.openInEditor", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
@@ -1952,7 +1952,7 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Take ours/theirs for a file, or undo that choice.
+        // Take the head or the incoming side of a file, or undo that choice.
         .{
             .name = .@"Op.ResolveConflictedFile",
             .effects = &.{ .@"Git.ResolveFile", .@"Git.Status", .@"Git.Diff" },

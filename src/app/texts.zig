@@ -620,6 +620,17 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     const resolved = s.resolved;
     const left = conflicted.len;
     const current: SideName = .{ .where = "on", .name = branch };
+    // A side is named by a branch where GitHub Desktop names one, and by GitDesk's words where
+    // git keeps none
+    // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    const merged: SideName = if (s.mergedBranch) |name|
+        .{ .where = "on", .name = name }
+    else
+        .{ .where = "on", .name = "the merged branch" };
+    const rebased: SideName = if (s.rebasedBranch) |name|
+        .{ .where = "on", .name = name }
+    else
+        .{ .where = "in", .name = "the commit applied" };
     // Nothing is said of resolving where no file was conflicted: at an `edit` step, and at a pick
     // that brings nothing
     // (docs/adr/index.md#0188).
@@ -634,15 +645,16 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
             .merge => .{
                 "Resolve conflicts before Merge",
                 current,
-                .{ .where = "on", .name = "the merged branch" },
+                merged,
                 "Abort Merge",
                 "Continue Merge",
             },
-            // A rebase replays the commits of the branch on the base: ours is the base.
+            // A rebase replays the commits of the branch on the base: HEAD is the base, and the
+            // commit applied is of the branch rebased.
             .rebase => .{
                 "Resolve conflicts before Rebase",
                 .{ .where = "on", .name = "the base" },
-                current,
+                rebased,
                 "Abort Rebase",
                 "Continue Rebase",
             },
@@ -676,18 +688,18 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
                 null,
             },
         };
-    const ours, const theirs = .{ words[1], words[2] };
+    const head, const incoming = .{ words[1], words[2] };
     const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
     for (rows, conflicted) |*row, c| {
         const file: t.Path = .{ .path = c.path };
-        const both_deleted = c.ours == .deleted and c.theirs == .deleted;
+        const both_deleted = c.head == .deleted and c.incoming == .deleted;
         row.* = .{
             .path = c.path,
             .folder = file.folder(),
             .name = file.name(),
-            .conflict = conflictOf(a, c, ours, theirs),
-            .useOurs = if (both_deleted) "Delete the file" else useSide(a, c.ours, ours),
-            .useTheirs = if (both_deleted) null else useSide(a, c.theirs, theirs),
+            .conflict = conflictOf(a, c, head, incoming),
+            .useHead = if (both_deleted) "Delete the file" else useSide(a, c.head, head),
+            .useIncoming = if (both_deleted) null else useSide(a, c.incoming, incoming),
         };
     }
     // The files resolved, under the conflicted ones
@@ -723,24 +735,24 @@ fn notAppliedSummary(a: Allocator, subject: ?[]const u8, what: []const u8, branc
     ));
 }
 
-/// What each side did to the conflicted file `c`, the sides named `ours` and `theirs`:
+/// What each side did to the conflicted file `c`, the sides named `head` and `incoming`:
 /// "Modified on main, deleted on the merged branch", "Added on main and on the merged branch".
-fn conflictOf(a: Allocator, c: t.Conflict, ours: SideName, theirs: SideName) []const u8 {
-    const did: []const u8 = switch (c.ours) {
+fn conflictOf(a: Allocator, c: t.Conflict, head: SideName, incoming: SideName) []const u8 {
+    const did: []const u8 = switch (c.head) {
         .modified => "Modified",
         .added => "Added",
         .deleted => "Deleted",
     };
-    if (c.ours == c.theirs) return must(a.print("{s} {s} {s} and {s} {s}", .{
-        did, ours.where, ours.name, theirs.where, theirs.name,
+    if (c.head == c.incoming) return must(a.print("{s} {s} {s} and {s} {s}", .{
+        did, head.where, head.name, incoming.where, incoming.name,
     }));
-    const they_did: []const u8 = switch (c.theirs) {
+    const it_did: []const u8 = switch (c.incoming) {
         .modified => "modified",
         .added => "added",
         .deleted => "deleted",
     };
     return must(a.print("{s} {s} {s}, {s} {s} {s}", .{
-        did, ours.where, ours.name, they_did, theirs.where, theirs.name,
+        did, head.where, head.name, it_did, incoming.where, incoming.name,
     }));
 }
 
@@ -1768,7 +1780,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     );
     // A `git am` with a conflict continues, and skips nothing.
     s.patchNotApplied = false;
-    s.conflicts = &.{.{ .path = "a.txt", .ours = .modified, .theirs = .modified }};
+    s.conflicts = &.{.{ .path = "a.txt", .head = .modified, .incoming = .modified }};
     const conflicted = conflictsDialog(a, s);
     try expectEqualStrings("Continue Applying Patches", conflicted.continueButton.?);
     try std.testing.expectEqual(null, conflicted.skipButton);
@@ -1794,7 +1806,7 @@ test "the conflicts dialog speaks of resolving only where a file was conflicted"
         .changes = &.{},
         .stash = false,
         .operation = .cherryPick,
-        .conflicts = &.{.{ .path = "a.txt", .ours = .modified, .theirs = .modified }},
+        .conflicts = &.{.{ .path = "a.txt", .head = .modified, .incoming = .modified }},
         .resolved = &.{"b.txt"},
         .commits = &.{},
         .totalCommits = 0,

@@ -140,8 +140,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         .@"Op.ResolveConflictedFile" => .{
             .path = dupe(a, p.path),
             .choice = switch (call.action) {
-                .@"conflict.useOurs" => .ours,
-                .@"conflict.useTheirs" => .theirs,
+                .@"conflict.useHead" => .head,
+                .@"conflict.useIncoming" => .incoming,
                 .@"conflict.undo" => .undo,
             },
         },

@@ -33,7 +33,7 @@ pub const State = struct {
 pub const demo = "/r/demo";
 
 /// The conflict of a status where both sides modified `app.js`.
-pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .ours = .modified, .theirs = .modified }};
+pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
 
 /// The git the journeys run, and a version of it new enough.
 pub const git_program = "/usr/bin/git";
@@ -88,6 +88,8 @@ pub const Over = struct {
     editing: bool = false,
     patchNotApplied: bool = false,
     patch: ?[]const u8 = null,
+    rebasedBranch: ?[]const u8 = null,
+    mergedBranch: ?[]const u8 = null,
     conflicts: []const t.Conflict = &.{},
     resolved: []const []const u8 = &.{},
     commits: []const t.CommitInfo = &.{

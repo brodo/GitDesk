@@ -48,8 +48,9 @@ in [limits.md](limits.md).
     confirmed call waits, since such a call blocks and a force push needs the remote idle.
   - The local git config that `RepositorySettingsDialog` writes is shared by the linked
     worktrees of the repository.
-  - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
-    ours doesn't name the branch merged: the status carries neither.
+  - `ConflictsDialog` has no count of conflicts per file: the status carries none. A merged
+    side whose commit no local branch's tip is, or several are, is "the merged branch", and a
+    cherry-pick's side "the picked commit": git keeps no branch it came from.
   - The status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
     happen and counts no commits: no request counts them for a branch not compared.
 - **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a

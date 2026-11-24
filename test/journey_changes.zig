@@ -995,8 +995,8 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     const model = (try j.top()).view_model.ConflictsDialog;
     try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
     try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
-    try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useOurs);
-    try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useTheirs.?);
+    try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useHead);
+    try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useIncoming.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!try j.can(.@"operation.continue"));

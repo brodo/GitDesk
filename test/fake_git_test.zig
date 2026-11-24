@@ -155,7 +155,7 @@ test "a revert makes a commit where it doesn't stop at a conflict, also after a 
     // A conflict resolved and committed: git keeps it as resolved, and nothing waits.
     try f.world.stopAt(f.repo, .merge, 0);
     const path = f.repo.conflicts.items[0].path;
-    try f.call(.@"Git.ResolveFile", .{ .path = path, .choice = .ours });
+    try f.call(.@"Git.ResolveFile", .{ .path = path, .choice = .head });
     try f.call(.@"Git.Commit", message("Merge"));
     try expectEqual(1, f.repo.resolved.items.len);
     try expectEqual(0, (try f.status()).resolved.len);
@@ -1077,7 +1077,7 @@ test "a series continued past a conflict resolved keeps it resolved where the ne
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try stopAtFirstPatch(s, series, next);
-        try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .incoming });
         // The continue commits the first patch, and is done wherever the next stops (ADR 0187).
         try s.call(.@"Git.Continue", repo, {});
         const real = try seriesState(s.arena(), try s.status(repo));
@@ -1102,9 +1102,9 @@ test "a series continued past a conflict resolved keeps it resolved where the ne
         try f.world.stopNotApplied(f.repo, if (series == .am) .am else .rebase, "Skipped", &left);
         try f.call(.@"Git.Skip", {});
         const conflict = f.repo.conflicts.items[0].path;
-        f.repo.conflicts.items[0].ours = .modified;
-        f.repo.conflicts.items[0].theirs = .modified;
-        try f.call(.@"Git.ResolveFile", .{ .path = conflict, .choice = .theirs });
+        f.repo.conflicts.items[0].head = .modified;
+        f.repo.conflicts.items[0].incoming = .modified;
+        try f.call(.@"Git.ResolveFile", .{ .path = conflict, .choice = .incoming });
         try f.call(.@"Git.Continue", {});
         try std.testing.expectEqualStrings(real, try seriesState(f.arena(), try f.status()));
     }
@@ -1129,8 +1129,8 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
         f.repo.operation = .merge;
         try f.repo.conflicts.append(f.arena(), .{
             .path = "f.txt",
-            .ours = side(sides.base, sides.ours),
-            .theirs = side(sides.base, sides.theirs),
+            .head = side(sides.base, sides.ours),
+            .incoming = side(sides.base, sides.theirs),
         });
         try f.change(&.{.{ .path = "f.txt", .kind = .modified }});
         try std.testing.expectEqualStrings(

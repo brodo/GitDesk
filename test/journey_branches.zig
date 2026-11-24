@@ -293,15 +293,15 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     );
     const row = model.conflicts.?[0];
     try expectEqualStrings("Modified on main and on the merged branch", row.conflict);
-    try expectEqualStrings("Use the modified file from main", row.useOurs);
-    try expectEqualStrings("Use the modified file from the merged branch", row.useTheirs.?);
+    try expectEqualStrings("Use the modified file from main", row.useHead);
+    try expectEqualStrings("Use the modified file from the merged branch", row.useIncoming.?);
     try expectEqualStrings("Abort Merge", model.abortButton);
     try expectEqualStrings("Continue Merge", model.continueButton.?);
 
-    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     const resolve = (try j.request(.@"Op.ResolveConflictedFile")).request.@"Op.ResolveConflictedFile";
     try expectEqualStrings("app.js", resolve.path);
-    try expectEqual(.theirs, resolve.choice);
+    try expectEqual(.incoming, resolve.choice);
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge, .resolved = &.{"app.js"} }));
     try expect(try j.can(.@"operation.continue"));
     // Every file resolved: the summary says so, and nothing is left to resolve elsewhere.
@@ -327,11 +327,11 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
     // docs/adr/index.md#0187
     const j = try Journey.start(.{});
     defer j.destroy();
-    const first: t.Conflict = .{ .path = "app.js", .ours = .modified, .theirs = .modified };
-    const second: t.Conflict = .{ .path = "README.md", .ours = .modified, .theirs = .modified };
+    const first: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
+    const second: t.Conflict = .{ .path = "README.md", .head = .modified, .incoming = .modified };
     j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{first} }) });
     j.send(.@"conflicts.view", {});
-    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
         .branch = "HEAD",
         .operation = .rebase,
@@ -354,7 +354,7 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
     try expect(!try j.can(.@"operation.continue"));
 
     // Resolved and continued once more, the rebase is over, and everything closes.
-    j.send(.@"conflict.useOurs", .{ .path = "README.md" });
+    j.send(.@"conflict.useHead", .{ .path = "README.md" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .branch = "HEAD", .operation = .rebase }));
     j.send(.@"operation.continue", {});
     try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .ahead = 2 }));
@@ -365,10 +365,10 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
 test "a continue git refuses at its own step, over a file conflicted again, shows the conflict it left" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const conflicted: t.Conflict = .{ .path = "app.js", .ours = .modified, .theirs = .modified };
+    const conflicted: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
     j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{conflicted} }) });
     j.send(.@"conflicts.view", {});
-    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
         .branch = "HEAD",
         .operation = .rebase,
@@ -396,70 +396,91 @@ test "a continue git refuses at its own step, over a file conflicted again, show
 }
 
 test "a row of the conflicts dialog says what each side did, and words its choices by it" {
-    // docs/adr/index.md#0167
-    // An operation, what ours and theirs did, and the row's words: what the conflict is, the
-    // choice of ours and that of theirs.
-    const Case = struct { t.Operation, t.SideChange, t.SideChange, [3]?[]const u8 };
+    // docs/adr/index.md#0167,
+    // docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md
+    // An operation, the branch the status names its incoming side by, what the head side and the
+    // incoming side did, and the row's words: what the conflict is, the choice of the head side
+    // and that of the incoming side.
+    const Case = struct { t.Operation, ?[]const u8, t.SideChange, t.SideChange, [3]?[]const u8 };
     const cases = [_]Case{
-        .{ .merge, .modified, .deleted, .{
+        .{ .merge, null, .modified, .deleted, .{
             "Modified on main, deleted on the merged branch",
             "Use the modified file from main",
             "Delete the file, as the merged branch did",
         } },
-        .{ .merge, .added, .added, .{
+        .{ .merge, null, .added, .added, .{
             "Added on main and on the merged branch",
             "Use the added file from main",
             "Use the added file from the merged branch",
         } },
-        .{ .merge, .deleted, .modified, .{
+        .{ .merge, null, .deleted, .modified, .{
             "Deleted on main, modified on the merged branch",
             "Delete the file, as main did",
             "Use the modified file from the merged branch",
         } },
-        // Both deleted it: the row offers one choice.
-        .{ .merge, .deleted, .deleted, .{ "Deleted on main and on the merged branch", "Delete the file", null } },
-        // In a rebase, ours is the base.
-        .{ .rebase, .deleted, .modified, .{
-            "Deleted on the base, modified on main",
-            "Delete the file, as the base did",
+        // The one branch at the commit the merge brings names its side.
+        .{ .merge, "feature-x", .modified, .modified, .{
+            "Modified on main and on feature-x",
             "Use the modified file from main",
+            "Use the modified file from feature-x",
         } },
-        .{ .cherryPick, .modified, .deleted, .{
+        // Both deleted it: the row offers one choice.
+        .{ .merge, null, .deleted, .deleted, .{ "Deleted on main and on the merged branch", "Delete the file", null } },
+        // In a rebase, HEAD is the base, and the commit applied is of the branch rebased; no side
+        // is the current branch, which is `HEAD`.
+        .{ .rebase, "feature-x", .deleted, .modified, .{
+            "Deleted on the base, modified on feature-x",
+            "Delete the file, as the base did",
+            "Use the modified file from feature-x",
+        } },
+        // A rebase started on a detached HEAD rebases no branch.
+        .{ .rebase, null, .modified, .modified, .{
+            "Modified on the base and in the commit applied",
+            "Use the modified file from the base",
+            "Use the modified file from the commit applied",
+        } },
+        .{ .cherryPick, null, .modified, .deleted, .{
             "Modified on main, deleted in the picked commit",
             "Use the modified file from main",
             "Delete the file, as the picked commit did",
         } },
-        .{ .revert, .added, .deleted, .{
+        .{ .revert, null, .added, .deleted, .{
             "Added on main, deleted by the revert",
             "Use the added file from main",
             "Delete the file, as the revert did",
         } },
-        .{ .am, .modified, .added, .{
+        .{ .am, null, .modified, .added, .{
             "Modified on main, added in the patch",
             "Use the modified file from main",
             "Use the added file from the patch",
         } },
-        .{ .conflictsLeft, .modified, .modified, .{
+        .{ .conflictsLeft, null, .modified, .modified, .{
             "Modified on main and in the incoming changes",
             "Use the modified file from main",
             "Use the modified file from the incoming changes",
         } },
     };
     for (cases) |case| {
-        const operation, const ours, const theirs, const words = case;
+        const operation, const branch, const head, const incoming, const words = case;
         const j = try Journey.start(.{});
         defer j.destroy();
-        const conflicts: []const t.Conflict = &.{.{ .path = "src/app.js", .ours = ours, .theirs = theirs }};
-        j.notify(.{ .status = j.status(.{ .operation = operation, .conflicts = conflicts }) });
+        const conflicts: []const t.Conflict = &.{.{ .path = "src/app.js", .head = head, .incoming = incoming }};
+        j.notify(.{ .status = j.status(.{
+            .branch = if (operation == .rebase) t.detached_head else "main",
+            .operation = operation,
+            .rebasedBranch = if (operation == .rebase) branch else null,
+            .mergedBranch = if (operation == .merge) branch else null,
+            .conflicts = conflicts,
+        }) });
         j.send(.@"conflicts.view", {});
         const row = (try j.shown()).top().view_model.ConflictsDialog.conflicts.?[0];
         try expectEqualStrings("src/", row.folder.?);
         try expectEqualStrings("app.js", row.name);
         try expectEqualStrings(words[0].?, row.conflict);
-        try expectEqualStrings(words[1].?, row.useOurs);
-        if (words[2]) |use_theirs| {
-            try expectEqualStrings(use_theirs, row.useTheirs.?);
-        } else try expectEqual(null, row.useTheirs);
+        try expectEqualStrings(words[1].?, row.useHead);
+        if (words[2]) |use_incoming| {
+            try expectEqualStrings(use_incoming, row.useIncoming.?);
+        } else try expectEqual(null, row.useIncoming);
     }
 }
 
@@ -495,7 +516,7 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
 test "the conflicts dialog lists the files resolved under the conflicted ones, and undoes one" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const notes_conflicted: t.Conflict = .{ .path = "src/notes.txt", .ours = .deleted, .theirs = .modified };
+    const notes_conflicted: t.Conflict = .{ .path = "src/notes.txt", .head = .deleted, .incoming = .modified };
     j.notify(.{ .status = j.status(.{
         .operation = .merge,
         .conflicts = journey.app_js_conflicted,
@@ -528,7 +549,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     try expectEqualStrings("2 conflicted files", model.summary.?);
 
     // Both resolved: the dialog lists them under no conflicted file, and offers to continue.
-    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
         .operation = .merge,
         .resolved = &.{ "app.js", "src/notes.txt" },
@@ -955,7 +976,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
 
-    j.send(.@"conflict.useOurs", .{ .path = "app.js" });
+    j.send(.@"conflict.useHead", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .revert }));
     try expect(try j.can(.@"operation.continue"));
     j.send(.@"operation.continue", {});
@@ -1002,7 +1023,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
 
-    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .stash = true }));
     // With the last file resolved, nothing is left: no operation, nothing to continue or give up,
     // and no row of a file resolved, since the status names none while nothing waits.

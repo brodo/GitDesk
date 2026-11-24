@@ -1241,9 +1241,9 @@ snapshot $tmp/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
-expect conflict.sides:numbers.txt Modified on main and on the merged branch
-expect conflict.ours:numbers.txt Use the modified file from main
-expect conflict.theirs:numbers.txt Use the modified file from the merged branch
+expect conflict.sides:numbers.txt Modified on main and on other
+expect conflict.head:numbers.txt Use the modified file from main
+expect conflict.incoming:numbers.txt Use the modified file from other
 expect conflicts.elsewhere Resolve the files with your tool of choice
 # Continuing is withheld while the file is conflicted, and its button's help says why.
 help dialog.submit Resolve 1 conflicted file first
@@ -1252,17 +1252,17 @@ wait conflict.reveal:numbers.txt
 snapshot $tmp/11-conflicts
 # A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
 # conflicted again.
-click conflict.ours:numbers.txt
+click conflict.head:numbers.txt
 wait resolved:numbers.txt
 expect resolved.state:numbers.txt Resolved
 expect resolved.undo:numbers.txt Undo
-gone conflict.ours:numbers.txt
+gone conflict.head:numbers.txt
 expect dialog.message All conflicted files have been resolved
 gone conflicts.elsewhere
 snapshot $tmp/11b-resolved
 click resolved.undo:numbers.txt
-wait conflict.ours:numbers.txt
-expect conflict.sides:numbers.txt Modified on main and on the merged branch
+wait conflict.head:numbers.txt
+expect conflict.sides:numbers.txt Modified on main and on other
 gone resolved:numbers.txt
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
@@ -1284,16 +1284,16 @@ expect dialog.title Merge into main
 click branch:gone
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
-expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
-expect conflict.ours:numbers.txt Use the modified file from main
-expect conflict.theirs:numbers.txt Delete the file, as the merged branch did
+expect conflict.sides:numbers.txt Modified on main, deleted on gone
+expect conflict.head:numbers.txt Use the modified file from main
+expect conflict.incoming:numbers.txt Delete the file, as gone did
 snapshot $tmp/11a-conflict-deleted
 # The side that deleted the file taken, and undone: the conflict is made again.
-click conflict.theirs:numbers.txt
+click conflict.incoming:numbers.txt
 wait resolved.undo:numbers.txt
 click resolved.undo:numbers.txt
-wait conflict.theirs:numbers.txt
-expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
+wait conflict.incoming:numbers.txt
+expect conflict.sides:numbers.txt Modified on main, deleted on gone
 click conflicts.abort
 expect dialog.title Abort merge
 click dialog.submit
@@ -1740,7 +1740,7 @@ expect changes.banner Resolve 2 conflicted files to continue the merge
 click banner.conflicts
 expect dialog.title Resolve conflicts before Merge
 help dialog.submit Resolve 2 conflicted files first
-click conflict.ours:clash-a.txt
+click conflict.head:clash-a.txt
 wait resolved:clash-a.txt
 help dialog.submit Resolve 1 conflicted file first
 snapshot $tmp/30-withheld

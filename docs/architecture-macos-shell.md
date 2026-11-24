@@ -130,7 +130,8 @@ Why: [ADR 0045](adr/index.md#0045).
   to a conflicted file and the choices of a side in its
   row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the
   file, as the merged branch did"; one choice, "Delete the file", where both deleted it,
-  [ADR 0167](adr/index.md#0167)), the item of
+  [ADR 0167](adr/index.md#0167); a side by a branch where GitHub Desktop names one,
+  [ADR 0246](adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)), the item of
   a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
