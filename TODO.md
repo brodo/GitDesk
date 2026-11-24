@@ -13,8 +13,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **A clone cancelled in its `post-checkout` hook leaves the hook's process running:** the
-  executor kills git, not the hook git waits for ([test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git
   names it can differ from the path of the list.
 - [ ] **The folders open in the sidebar's tree are kept across launches,** with

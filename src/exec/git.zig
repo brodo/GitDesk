@@ -271,6 +271,9 @@ pub const Run = struct {
             .stdout = .pipe,
             .stderr = .pipe,
             .create_no_window = true,
+            // A group of its own, which a kill ends whole: git and what it waits for, a hook or
+            // the program that serves a fetch.
+            .pgid = if (builtin.os.tag == .windows) null else 0,
         }) catch |e| switch (e) {
             error.Canceled => return error.Canceled,
             error.OutOfMemory => return error.OutOfMemory,
@@ -286,7 +289,7 @@ pub const Run = struct {
                 return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e });
             },
         };
-        defer child.kill(r.io);
+        defer killGroup(r.io, &child);
 
         var buffer: Io.File.MultiReader.Buffer(2) = undefined;
         var reader: Io.File.MultiReader = undefined;
@@ -322,6 +325,16 @@ pub const Run = struct {
                 else => 255,
             },
         };
+    }
+
+    /// Ends `child` where it has not been waited for, and its group with it, with `SIGTERM`, as
+    /// `Child.kill` ends the child alone: a hook git waits for ends with git. A child that was
+    /// waited for leaves its group as it is, so that what git started to outlive it lives on.
+    fn killGroup(io: Io, child: *std.process.Child) void {
+        if (builtin.os.tag != .windows) if (child.id) |pid| {
+            std.posix.kill(-pid, .TERM) catch {};
+        };
+        child.kill(io);
     }
 
     /// Runs `git <args>` and returns its stdout. An exit code other than 0

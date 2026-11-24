@@ -9,7 +9,8 @@
 //!   shielded from the cancel of its task, and `destroy` waits for it.
 //! - A read of the status takes no lock of the index (`GIT_OPTIONAL_LOCKS=0`), so a read killed
 //!   halfway leaves none; and git killed as the executors kill it, with `SIGTERM`, removes a lock it
-//!   holds.
+//!   holds. Git runs in a process group of its own, which the kill ends whole: a clone killed in
+//!   its `post-checkout` hook ends the hook too.
 //! - A pull told to stop is killed in its fetch, stops between its fetch and its merge, and runs its
 //!   merge or its rebase to the end.
 //! - A deletion of the current branch and of its branch on the remote, told to stop, runs to its
@@ -496,6 +497,31 @@ test "git killed as the executors kill a command removes the lock of the index i
     try expect(try s.exists("lock-held"));
     try expect(!try s.exists("work/.git/index.lock"));
     try expectEqualStrings("Add a\n", try s.git("work", &.{ "log", "--format=%s" }));
+}
+
+test "a clone killed in its post-checkout hook ends the hook with git" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("origin");
+    try s.commitFile("origin", "a.txt", "a\n", "Add a");
+    try writeScript(s, "template/hooks/post-checkout", try holdLine(s));
+    const go_path = try s.path(go);
+    defer letGo(s.io, go_path);
+    var began_path = try s.path(began);
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path(""),
+        .env = &s.harness_env,
+        .stop = .{ .ctx = @ptrCast(&began_path), .ask = heldBegan },
+    };
+    const template = try s.arena().print("--template={s}", .{try s.path("template")});
+    try std.testing.expectError(error.Canceled, run.out(&.{ "clone", "--quiet", template, "origin", "work" }));
+    // A hook that lived on would go on once let go, and say so.
+    letGo(s.io, go_path);
+    try s.io.sleep(.fromMilliseconds(300), .awake);
+    try expect(!try s.exists(ended));
 }
 
 // ---- 3. a pull told to stop ----

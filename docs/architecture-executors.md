@@ -419,7 +419,9 @@ How an executor works:
   history never stops halfway (`executors.stoppingOf`,
   [ADR 0200](adr/index.md#0200)). A pull
   kills its fetch, stops between the fetch and the merge, leaving what a fetch leaves, and runs
-  its merge or rebase to its end once git begins it.
+  its merge or rebase to its end once git begins it. Git runs in a process group of its own, on
+  every platform but Windows, and a kill sends `SIGTERM` to the group: what git waits for, a hook
+  or the program that serves a fetch, ends with it. A command that ended leaves its group as it is.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
   the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes its folder and the folders on the way

@@ -246,6 +246,9 @@ in [limits.md](limits.md).
 - **On the scheduler the host's `slice` answers `error.WouldDeadlock` to every task** once the
   core thread runs: the host tells its core thread by a variable of the thread, and every task
   of the scheduler runs on one. A session of the simulator asks for no range.
+- **On Windows a kill of git ends git alone:** a hook it waits for, or the program that serves
+  a fetch, lives on. Elsewhere git runs in a process group of its own, which the kill ends
+  whole; a job object would do so on Windows.
 - **On Windows a test that ends in a session of the simulator names none.** The simulator
   writes the sessions that run from a handler of `SIGABRT`, which Windows' abort does not
   raise (`uim.sim.sessions.signalled`). A program whose root declares `uim.sim.panic` names
