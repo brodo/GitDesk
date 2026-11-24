@@ -36,9 +36,11 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   1786) but seeds 2 to 5 miss `stale Git.ResetMixed`; from 50 messages they miss `stale
   Git.Apply`; from 200 seed 12 falls to 1670; a single trim per round, no repeat, raises the
   fewest by 13 or 8. A round costs a third less than it did when these were measured: seed 3
-  explores in 30 s of CPU where it took 46 s. Next: the budget of messages raised until the
-  suite's simulation takes as long as it did, and the seeds measured again, with and without
-  trimming. Seeds that even out would
+  explores in 30 s of CPU where it took 46 s, and the budget stays at 900000 messages, so the
+  suite is that much shorter. Next: trimming measured at that budget on seeds 2 to 25, the
+  points each seed reaches and the suite's time, to decide whether to spend the time saved on
+  it: at seed 3's cost per round now, its 46% more rounds take about the 46 s it took before.
+  Seeds that even out would
   give back to `zig build test` a point its seeds 2 to 5 miss by their paths alone, which
   `unreached` accepts: a restore of the stash that stops at a conflict, which 3 of the 4 reach
   where commits dropped on the current branch's row are picked, none where they stay, and 4 of
