@@ -732,7 +732,9 @@ pub fn infoOfWorktree(repo: *const Repo) t.WorktreeInfo {
 pub fn infoOf(a: Allocator, git: *const GitDir, commit: *const Commit, pushed: bool) !t.CommitInfo {
     var tags: std.ArrayList([]const u8) = .empty;
     for (git.tags.items) |tag| if (eql(tag.sha, commit.sha)) try tags.append(a, tag.name);
-    std.mem.sort([]const u8, tags.items, {}, lessThan);
+    // Names, paths and ids are unique where an unstable sort is used here: it orders them as a
+    // stable one does, without the buffer of 512 items a stable sort fills in a safe build.
+    std.mem.sortUnstable([]const u8, tags.items, {}, lessThan);
     return .{
         .sha = commit.sha,
         .summary = commit.summary,
@@ -1423,7 +1425,7 @@ pub fn edited(a: Allocator, tree: []const Entry, edits: []const Edit) ![]const E
             if (found) |i| out.items[i].blob = b else try out.append(a, .{ .path = e.path, .blob = b });
         } else if (found) |i| _ = out.orderedRemove(i);
     }
-    std.mem.sort(Entry, out.items, {}, entryByPath);
+    std.mem.sortUnstable(Entry, out.items, {}, entryByPath);
     return out.items;
 }
 
@@ -1465,7 +1467,7 @@ pub fn diffTrees(a: Allocator, from: []const Entry, to: []const Entry) ![]const 
         if (b != entry.blob) try out.append(a, .{ .path = entry.path, .kind = .modified });
     } else try out.append(a, .{ .path = entry.path, .kind = .deleted });
     for (to) |entry| if (blobIn(from, entry.path) == null) try out.append(a, .{ .path = entry.path, .kind = .new });
-    std.mem.sort(t.ChangedFile, out.items, {}, byPath);
+    std.mem.sortUnstable(t.ChangedFile, out.items, {}, byPath);
     return out.items;
 }
 
