@@ -59,6 +59,8 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 2. **Where the typed secret goes** (below): through the machine as the library's secret text,
    which no log holds, as the user chose on 2026-11-25.
 3. **Three dialogs, or the password alone.** All three come through one mechanism.
+4. **How a command asks** (below): its call asks and waits, as the user chose on 2026-11-25
+   ([ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)).
 
 ## Decision
 
@@ -75,16 +77,22 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   the program in the app's bundle, or null. With null git runs as now and nothing asks, which
   is what the tests of everything else pass. A test of the dialogs runs git without its system
   config ([ADR 0250](../0250-a-setting-turns-gits-system-config-off.md)).
-- **The question reaches the app core as progress of the effect in flight,** as a `Prompt`:
-  `credentials` with the host and the username, `passphrase` with the key's path, or `host` with
-  the host, the key's type and the fingerprint. The executor reads these from git's and ssh's
-  question; ssh names no more than the first 100 characters of a key's path. One it can't read
-  is `other` with the question's text, shown as it is with one field. The app core keeps the
-  question from `on_progress`, and the dialog of the kind, with its words, opens over the view
-  on top by that view's `requires`: the library opens no view from progress (issue 423cac9).
+- **The command's effect ends with the question, and its call asks**
+  ([ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The effect that
+  runs the clone, the fetch, the pull or the push ends with a `Prompt` where git or ssh asks,
+  and git stays waiting in the executor, kept by the id of the call: `credentials` with the
+  host and the username, `passphrase` with the key's path, or `host` with the host, the key's
+  type and the fingerprint. The executor reads the key's type and fingerprint from ssh's
+  second line and the host from the command; ssh names no more than the first 100 characters
+  of a key's path. A question it can't read is `other` with its text, shown as it is with one
+  field. `step` answers with `ask` and the dialog of the kind, which opens over the window
+  with the core's words, over a clone that blocks as over a fetch that runs beside the views.
 - **git asks for a username and then for a password, and the dialog asks for both at once:** the
   executor keeps the password for the second question of the same command and host.
-- **A command a task started gets no helper.** `AutoFetch` fails as it does now.
+- **ssh asks again for a passphrase that was wrong, three times in all, and so does the
+  dialog:** the effect that carried the answer ends with the question again.
+- **A command that can't ask gets no helper:** one a task started, such as `AutoFetch`, and one
+  of a concurrent call. It fails as it does now.
 
 ### The secret
 
@@ -95,22 +103,24 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   other.
 - **The core validates them:** Sign In and Unlock are withheld while the field is empty, with
   the core's words.
-- **Sign In and Unlock ask for an effect, `Prompt.Answer`, with the call that waits and the
-  secret,** which the executors hand to the helper of that call and overwrite. Trust answers
-  "yes" by the same effect, and Cancel cancels the call.
+- **Sign In, Unlock and Trust answer the call** (`.answer`): `step` reads the form and asks
+  for the effect that hands the answer to the helper of its call, the secret or "yes", which
+  the executor overwrites once git has it. That effect ends as the command ends: with its
+  result, its failure, or the next question.
 - **[ADR 0227](../0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)
   changes in two sentences.** "A remote that asks for credentials is answered by git's
   credential helper or SSH agent" becomes "…, and where neither answers, by the person in a
   dialog." "No request, result, view model or saved state holds a secret" becomes "No result,
   saved state or log holds a secret; a form and the request that answers git hold one until
   git has it." The machine still declares no error for authentication.
-- **A replay asks nothing:** it runs no effect, and the log holds the progress that opened the
-  dialog and the action that closed it.
+- **A replay asks nothing:** it runs no effect, and the log holds the result that asked and the
+  action that answered.
 
 ### Ending
 
-- **Cancel cancels the call,** as the Cancel of its progress does: the helper exits with 1 and
-  git gives up.
+- **Cancel cancels the call** (`.cancel`), as the Cancel of its progress does: `step` is handed
+  `Cancelled` and asks for the effect that gives the command up, the helper exits with 1, git
+  ends, and the call ends by its quiet route with no error shown.
 - **A refusal is `Remote.Failed` with git's words,** as now. git tells the helper that stored a
   refused password to forget it, and the next try asks again. Telling a wrong password from
   another refusal is gap bc84047's.
@@ -163,22 +173,11 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
     fails with `Host key verification failed.` or `Permission denied (publickey).` and the
     program is never started, and with `DISPLAY=:0` it is asked as above. This was tried by
     hand, on OpenSSH 10.3 with the variable unset; no shell's system has an older ssh to try.
-- **A dialog from the progress of a call that runs,**
-  [uim/test/question_spike_test.zig](../../../uim/test/question_spike_test.zig):
-  - The app core keeps the question from `on_progress`, with the call. The library opens no
-    view from progress: the dialog opens because the view on top `requires` that nothing is
-    asked and names the dialog as where it goes otherwise. Over a view without that `requires`,
-    such as another dialog, the question waits until that view closes (issue 423cac9).
-  - The dialog's form has a `?uim.Secret` field. Its submit reaches the app core while the call
-    runs, and asks, from a concurrent operation, for an effect that names the call and carries
-    the secret.
-  - The dialog `requires` that the question is asked, so the call's result, or its failure,
-    closes it. No action cancels a call (issue 12d30b7): the dialog's Cancel asks for the effect
-    with no secret, for the executor to refuse the question, and a shell's `cancel` of the call
-    while the dialog is open ends the call as `Cancelled` and closes the dialog.
-  - A call a task started is told by its `task`, and opens no dialog.
-  - A session with a question answered records and replays with every check agreeing, its log
-    holding the question and no part of the secret.
+- **A call that asks,** what
+  [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md) tried: a blocking and
+  a detached call ask in a dialog with a `?uim.Secret` field, are answered, asked again and
+  cancelled with one more effect after the cancel; a task's call asks nothing; and a session
+  with a question answered replays, its log holding no part of the secret.
 
 ## Considered options
 
@@ -193,16 +192,25 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 - **The shell answers the helper itself, and the core knows of no question.** The words of the
   dialogs, which question is which, and that a task's fetch asks nothing would be written once
   per shell ([ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md)).
+- **The question as progress of the effect in flight, and the answer by a second call,**
+  [uim/test/question_spike_test.zig](../../../uim/test/question_spike_test.zig). Nothing opens
+  and no action is taken while a clone blocks, a question waits unseen under another dialog,
+  and Cancel fails the command with git's "terminal prompts disabled".
+- **Set `DISPLAY` too, for an ssh before 8.4,** which knows no `SSH_ASKPASS_REQUIRE`. No macOS
+  the shell runs on has one; a shell of another platform decides for its own.
 - **One dialog with git's question as its only words.** It asks twice for one sign-in, and
   shows ssh's seven lines on a new host as a label.
 
 ## Consequences
 
-- To undo: the dialogs, the helper program, `Prompt.Answer` and `CoreSettings.askpass` are
-  removed from the core, the header and each shell, and a log recorded with the setting no
-  longer replays. Nothing is left on the person's disk or in their keychain.
+- To undo: the dialogs, the helper program, the effects that answer and give up, and
+  `CoreSettings.askpass` are removed from the core, the header and each shell, and a log
+  recorded with the setting no longer replays. Nothing is left on the person's disk or in
+  their keychain.
 - The helper is a program per platform, signed with the app (issues 49fdc3d, 9a2801c).
 - A secret is in the core's memory from the first key typed until git has it.
-- Every world of the simulation answers remote effects with a `Prompt` in some of its sessions.
+- The executors keep a command of git alive between two effects of one call, and end it where
+  the call ends without an answer: by the effect that gives up, and when the core is destroyed.
+- GitDesk's world of the simulation ends remote effects with a `Prompt` in some of its sessions.
 - A person without a credential helper types the password at each command, and one whose SSH
   config keeps no passphrase types that each time.
