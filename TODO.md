@@ -22,10 +22,6 @@ Each was a proposal, worked out with what git does, the texts and the files to c
 is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
 where the entry says so, and holds where it differs.
 
-- [ ] **After a rejected publish, the fetch makes the remote's branch the upstream**
-  (`after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md`): the branch
-  then offers Pull and Push, where publishing is rejected again and again. What GitHub Desktop
-  does after a publish it rejects is looked up first.
 - [ ] **The commit form is of the working tree it commits in**
   (`the-commit-form-is-of-the-working-tree-it-commits-in.md`): a draft per working tree of the
   message, the options and amend mode, kept while the app runs, where a message written in one
