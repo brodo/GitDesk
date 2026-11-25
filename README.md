@@ -195,7 +195,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0241](docs/adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)),
   and one seed in eight on the host's threads as well, in the orders the threads take; a
   violation prints the session's history, which replays to it
-  ([ADR 0201](docs/adr/index.md#0201)).
+  ([ADR 0201](docs/adr/index.md#0201)). Each such session, and one round in four of the
+  exploration, is replayed through its message log on a fresh app core, a password as the log
+  holds it, and a message whose check differs is a violation
+  ([ADR 0249](docs/adr/0249-a-value-says-what-a-log-holds-of-it.md)).
   A session of a few hundred messages quits now and then, with calls in flight or none
   ([ADR 0202](docs/adr/index.md#0202)).
   Random sequences of effects hold the fake against real git, and fail on a difference the test

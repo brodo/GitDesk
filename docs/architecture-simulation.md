@@ -66,7 +66,14 @@ exploration takes them as settled and ends once it reached every other point, an
 reaches one is a violation. The test lists the points no round of this budget reached, as values
 of `Point`, each with why and the journey that holds it. The session sends a result, a failure or
 progress of a step its call
-has left now and then, as the shell, which must be refused as stale. A violation names its round
+has left now and then, as the shell, which must be refused as stale. One round in four, of the
+exploration and of the brief one, is replayed through its message log once it kept every
+invariant (`budget.replay_every`,
+[ADR 0249](adr/0249-a-value-says-what-a-log-holds-of-it.md)): its messages, as a log holds
+them, a password as `"•"`, are handed to a fresh app core with no fake git, and a message whose
+check differs is a violation that holds its line, as an app core that decides by a password's
+letters would be. A replay costs about what its round does: the brief exploration takes 14 s
+with none, 17 s with one round in four and 27 s to 30 s with every round. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
 which replays to it; it is not made shorter. The test fails on a violation and on any other
 point no seed reached; one that only the budget leaves out may be reached. `zig build test
@@ -92,7 +99,8 @@ on the core thread as the exploration does, and `app.quit` once in `quit_weight`
 action ([ADR 0202](adr/index.md#0202)): it runs a few
 hundred messages, and ends at a quit of its choosing, with calls in flight or none, or at its own
 once its budget is sent; it checks the simulator's invariants and GitDesk's
-after every event. Every seed runs on a scheduler of the simulator's (`S.courseScheduled`,
+after every event, and is replayed through its message log at its end, as a round of the
+exploration is. Every seed runs on a scheduler of the simulator's (`S.courseScheduled`,
 [ADR 0241](adr/0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md)):
 the host's tasks run on the thread of the test in an order the seed gives, so a seed that
 fails fails every time, a session in which every task waits ends as a violation that says who
