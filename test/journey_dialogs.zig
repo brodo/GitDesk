@@ -429,6 +429,11 @@ test "every confirmation says what it asks, names what it acts on and whether it
         .{ .ConfirmDiscardStashDialog, asks(.ConfirmDiscardStashDialog, {}, .{
             "Discard Stash", discard ++ "the stash of main? Its changes are lost.", "Discard",
         }, true) },
+        .{ .ConfirmOverwriteStashDialog, asks(.ConfirmOverwriteStashDialog, .{ .stashFor = .stash }, .{
+            "Overwrite Stash?",
+            "Are you sure you want to proceed? This will overwrite the stash of main with your current changes.",
+            "Overwrite",
+        }, true) },
         .{ .ConfirmCheckoutCommitDialog, asks(.ConfirmCheckoutCommitDialog, .{ .sha = "a1" }, .{
             "Checkout Commit",
             "Checking out a1 \u{201c}Initial commit\u{201d} leaves you on no branch. Commits you make there " ++

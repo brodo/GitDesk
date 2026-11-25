@@ -601,9 +601,11 @@ pub const World = struct {
             };
         }
         if (one(r, 2)) {
-            // Now and then an older stash lies below it.
-            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }});
-            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }});
+            // The branch's stash; now and then an older one below it, made in a terminal without
+            // GitHub Desktop's marker, which is no branch's (ADR 0247).
+            const branch: ?[]const u8 = if (eql(repo.branch, repo_file.detached)) null else repo.branch;
+            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }}, null);
+            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }}, branch);
             // A commit since the stash changed the file the stash holds.
             if (one(r, 2)) _ = try world.commitOn(repo, "Edit the README", &.{"README.md"}, world.madeBy(repo));
         }
@@ -1294,8 +1296,9 @@ pub const World = struct {
 
 /// A branch just created is held for the checkout that follows it, and no longer: while a checkout
 /// of the window `app` is held by the runtime, or the dialog that asks how a checkout treats the
-/// changes is open, whose checkout may be tried again. Held after, Branch › Check Out would check
-/// it out in place of the branch the history shows. `calls` are the calls the runtime holds.
+/// changes is open, whose checkout may be tried again, or the one that asks to overwrite the
+/// branch's stash for it (ADR 0247). Held after, Branch › Check Out would check it out in place of
+/// the branch the history shows. `calls` are the calls the runtime holds.
 fn checkCreatedBranch(
     app: *const Window,
     shown: *const Rt.OpenWindow,
@@ -1303,7 +1306,10 @@ fn checkCreatedBranch(
     problems: *uim.sim.Problems,
 ) !void {
     const created = app.created_branch.get() orelse return;
-    for (shown.stack) |*open| if (open.view == .SwitchBranchDialog) return;
+    for (shown.stack) |*open| switch (open.view) {
+        .SwitchBranchDialog, .ConfirmOverwriteStashDialog => return,
+        else => {},
+    };
     for (calls) |held| {
         const of = held.request.call.window orelse continue;
         if (of.id != app.id) continue;

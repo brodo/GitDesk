@@ -156,8 +156,11 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
         repo.patch = mailbox_patch;
         repo.patches.clearRetainingCapacity();
     }
-    if (operation == .conflictsLeft and repo.git.stashes.items.len == 0)
-        try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }});
+    // The stash a pop that conflicted keeps, of the current branch (ADR 0247).
+    if (operation == .conflictsLeft and repo_file.branchStash(repo) == null) {
+        const branch: ?[]const u8 = if (eql(repo.branch, detached)) null else repo.branch;
+        try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, branch);
+    }
 }
 
 /// Changes the world the way a terminal `git` or the settings of another
@@ -257,11 +260,14 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
                 else => |other| return other,
             };
         },
-        // The changes are stashed, or the newest stash is dropped.
+        // The changes are stashed, or the newest stash is dropped. A stash made in a terminal is now
+        // and then the user's own, without GitHub Desktop's marker, which GitDesk leaves out; else
+        // it names the branch, as GitHub Desktop makes it (ADR 0247).
         7 => if (repo.git.stashes.items.len != 0 and random.boolean()) {
             world.dropStash(repo) catch unreachable;
         } else if (repo.conflicts.items.len == 0 and tipOf(repo) != null) {
-            try world.stashChanges(repo);
+            const marked = !eql(repo.branch, detached) and random.boolean();
+            try world.stashChanges(repo, if (marked) repo.branch else null);
         },
         // A commit is made, or the newest ones get the tags of a release.
         8 => if (resting) {

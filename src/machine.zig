@@ -181,6 +181,15 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
+        // Only a branch with a commit has a stash: changes are stashed there alone, and a switch
+        // from a detached HEAD brings them along (ADR 0247).
+        .{ .name = .changesOnBranch, .reads = &.{
+            .window(.@"repo.hasChanges"),
+            .window(.@"repo.onBranch"),
+            .window(.repositoryOpen),
+        } },
+        .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.onBranch")} },
+        .{ .name = .leavesChangesOverStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
         // (ADR 0215).
         .{ .name = .commitIsHead, .reads = &.{ .projection(.commitIsHead), .window(.@"history.showsOther") } },
@@ -236,9 +245,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .rebasesOverChanges, .reads = &.{
             .window(.@"history.mergeStrategy"),
             .window(.@"repo.hasChanges"),
+            .window(.@"repo.onBranch"),
         } },
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
         .{ .name = .remoteAhead, .reads = &.{.window(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.window(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -415,7 +427,7 @@ pub const machine: uim.Machine = .{
             .when = .branchIsNotDefault,
         },
         .{ .name = .@"changes.discardAll", .do = .to(.ConfirmDiscardAllChangesDialog), .when = .hasChanges },
-        .{ .name = .@"changes.stashAll", .do = .to(.@"Op.StashAll"), .when = .hasChanges },
+        .{ .name = .@"changes.stashAll", .do = .to(.@"StashAll.Route"), .when = .changesOnBranch },
         .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog), .when = .repositoryOpen },
         .{ .name = .@"conflicts.view", .do = .to(.ConflictsDialog), .when = .operationInProgress },
         .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
@@ -623,7 +635,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"reorder.cancel", .do = .to(.@"Op.StopReorder"), .when = .moving },
             },
         },
-        // StashView: stashed changes of the current branch.
+        // StashView: stashed changes of the current branch, the newest stash GitDesk or GitHub
+        // Desktop made on it (ADR 0247).
         .{
             .name = .StashView,
             .kind = .main,
@@ -1247,6 +1260,19 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
+        // † A branch has one stash: stashing where it has one asks first, and overwrites it (params:
+        // what the stash is made for, the branch a switch goes to, a drag's drop), as GitHub Desktop
+        // does (ADR 0247).
+        .{
+            .name = .ConfirmOverwriteStashDialog,
+            .kind = .dialog,
+            .params = t.OverwriteStashParams,
+            .view_model = t.ConfirmModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .to(.@"OverwriteStash.Route") },
+                .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
         // † Checking out a commit detaches HEAD.
         .{
             .name = .ConfirmCheckoutCommitDialog,
@@ -1387,12 +1413,20 @@ pub const machine: uim.Machine = .{
             .{ .when = .placeByMoved, .do = .to(.@"Op.StopReorder") },
         }, .otherwise = .to(.@"Reorder.Route") },
         // A reorder or a squash over changes of the working tree asks to stash them first
-        // (docs/adr/index.md#0210).
+        // (docs/adr/index.md#0210), on a branch, which alone has a stash (ADR 0247).
         .{ .name = .@"Reorder.Route", .cases = &.{
-            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .reorder }) },
+            .{
+                .when = .changesOnBranch,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .reorder }),
+            },
         }, .otherwise = .to(.@"Op.ReorderCommits") },
         .{ .name = .@"Squash.Route", .cases = &.{
-            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .squash }) },
+            .{
+                .when = .changesOnBranch,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .squash }),
+            },
         }, .otherwise = .to(.@"Op.SquashCommits") },
         // The comparison's button: a rebase over changes asks to stash them first (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
@@ -1402,11 +1436,25 @@ pub const machine: uim.Machine = .{
                 .params = .of(.{ .stashFor = .rebaseOntoCompared }),
             },
         }, .otherwise = .to(.@"Op.Merge") },
-        // What the stash is made before, as the dialog that asked was opened for (ADR 0210).
+        // What the stash is made before, as the dialog that asked was opened for (ADR 0210). Where
+        // the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashBeforeRebase.Route", .cases = &.{
+            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog) },
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
+        // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
+        .{ .name = .@"StashAll.Route", .cases = &.{
+            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog), .params = .of(.{ .stashFor = .stash }) },
+        }, .otherwise = .to(.@"Op.StashAll") },
+        // The stash that overwrites the branch's, made for what the dialog that asked was opened for
+        // (ADR 0247).
+        .{ .name = .@"OverwriteStash.Route", .cases = &.{
+            .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
+            .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
+            .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
+            .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
+        }, .otherwise = .to(.@"Op.StashAll") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
             .{
@@ -1428,14 +1476,23 @@ pub const machine: uim.Machine = .{
             },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
         }, .otherwise = .to(.@"Op.Push") },
-        // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).
+        // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts). Off a
+        // branch, which has no stash, they come along; a stash that overwrites the branch's asks
+        // first (ADR 0247).
         .{ .name = .@"Checkout.Route", .cases = &.{
             .{ .when = .noChanges, .do = .to(.@"Op.CheckoutBranch") },
+            .{ .when = .notOnBranch, .do = .to(.@"Op.CheckoutBranch") },
             .{ .when = .asksOnBranchSwitch, .do = .to(.SwitchBranchDialog) },
             .{ .when = .bringsChangesOnBranchSwitch, .do = .to(.@"Op.CheckoutBranch") },
+            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog), .params = .of(.{ .stashFor = .checkout }) },
         }, .otherwise = .to(.@"Op.StashAndCheckout") },
         // Choice made in SwitchBranchDialog.
         .{ .name = .@"SwitchBranch.Route", .cases = &.{
+            .{
+                .when = .leavesChangesOverStash,
+                .do = .to(.ConfirmOverwriteStashDialog),
+                .params = .of(.{ .stashFor = .checkout }),
+            },
             .{ .when = .choseToLeaveChanges, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.CheckoutBranch") },
         // Amending a pushed commit warns about force push first.
@@ -1448,10 +1505,18 @@ pub const machine: uim.Machine = .{
         // (docs/adr/index.md#0210).
         .{ .name = .@"Rebase.Route", .cases = &.{
             .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
-            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .rebase }) },
+            .{
+                .when = .changesOnBranch,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .rebase }),
+            },
         }, .otherwise = .to(.@"Op.Rebase") },
         .{ .name = .@"RebaseConfirmed.Route", .cases = &.{
-            .{ .when = .hasChanges, .do = .replace(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .rebase }) },
+            .{
+                .when = .changesOnBranch,
+                .do = .replace(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .rebase }),
+            },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1844,7 +1909,8 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Stash changes on the current branch, then switch. A switch that fails restores them, and
-        // a restore that conflicts shows its conflicts (ADR 0218).
+        // a restore that conflicts shows its conflicts (ADR 0218). Done, it closes the dialogs that
+        // asked, the one that overwrites the branch's stash over the switch's (ADR 0247).
         .{
             .name = .@"Op.StashAndCheckout",
             .effects = &.{
@@ -1855,7 +1921,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Diff",
                 .@"Git.Log",
             },
-            .then = .back,
+            .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CheckoutParams,
             .request = t.SwitchRequest,
@@ -2134,7 +2200,7 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .effects = &.{ .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         },
-        // git stash for the current branch.
+        // git stash for the current branch, in place of the stash it had (ADR 0247).
         .{
             .name = .@"Op.StashAll",
             .then = .to(.ChangesView),
@@ -2741,6 +2807,23 @@ pub const conditions = struct {
         return value;
     }
 
+    /// The working tree has changes, and HEAD is on a branch with a commit, which alone has a stash
+    /// (ADR 0247).
+    pub fn changesOnBranch(changes: bool, onBranch: bool, open: bool) bool {
+        return open and changes and onBranch;
+    }
+
+    /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
+    pub fn notOnBranch(onBranch: bool) bool {
+        return !onBranch;
+    }
+
+    /// The switch dialog's choice leaves the changes, and the branch has a stash, which the new one
+    /// overwrites (ADR 0247).
+    pub fn leavesChangesOverStash(payload: Payload, stash: bool) bool {
+        return stash and choseToLeaveChanges(payload);
+    }
+
     /// The commit of the view is HEAD, and the history shows the current branch's.
     pub fn commitIsHead(head: bool, showsOther: bool) bool {
         return head and !showsOther;
@@ -2911,10 +2994,11 @@ pub const conditions = struct {
         return value;
     }
 
-    /// The comparison's button rebases, and the working tree has changes
-    /// (docs/adr/index.md#0210).
-    pub fn rebasesOverChanges(strategy: t.MergeStrategy, changes: bool) bool {
-        return strategy == .rebase and changes;
+    /// The comparison's button rebases, and the working tree has changes on a branch, which can
+    /// stash them
+    /// (docs/adr/index.md#0210, ADR 0247).
+    pub fn rebasesOverChanges(strategy: t.MergeStrategy, changes: bool, onBranch: bool) bool {
+        return strategy == .rebase and changes and onBranch;
     }
 
     /// The dialog that stashes the changes first was opened for a reorder.
@@ -2925,6 +3009,16 @@ pub const conditions = struct {
     /// The dialog that stashes the changes first was opened for a squash.
     pub fn stashesForSquash(stashFor: t.StashFor) bool {
         return stashFor == .squash;
+    }
+
+    /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.
+    pub fn stashesForRebase(stashFor: t.StashFor) bool {
+        return stashFor == .rebase or stashFor == .rebaseOntoCompared;
+    }
+
+    /// The dialog that stashes the changes was opened for a switch that leaves them (ADR 0247).
+    pub fn stashesForCheckout(stashFor: t.StashFor) bool {
+        return stashFor == .checkout;
     }
 
     pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {

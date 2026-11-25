@@ -134,7 +134,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }),
             .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
                 return invalid(op, "no branch is compared")),
-            .reorder, .squash => return invalid(op, "no rebase was asked for"),
+            .reorder, .squash, .stash, .checkout => return invalid(op, "no rebase was asked for"),
         } },
         .@"Op.CherryPick" => return cherryPick(a, app, call),
         .@"Op.ResolveConflictedFile" => .{

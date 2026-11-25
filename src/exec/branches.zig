@@ -9,6 +9,7 @@ const std = @import("std");
 const executors = @import("executors.zig");
 const status = @import("status.zig");
 const changes = @import("changes.zig");
+const stash = @import("stash.zig");
 const Work = executors.Work;
 const t = executors.t;
 
@@ -56,8 +57,9 @@ pub fn checkoutDetached(work: *Work, sha: []const u8) !void {
 }
 
 /// Renames the branch `request.branch` to `request.name`, which must not be
-/// taken. The branch keeps its commits and leaves its upstream: under the new
-/// name it is unpublished, and the branch of the remote stays as it is.
+/// taken. The branch keeps its commits and its stash, and leaves its upstream: under the new
+/// name it is unpublished, and the branch of the remote stays as it is
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
     try work.inSubject();
     const r = &work.run;
@@ -65,6 +67,7 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
     if ((try upstreamOf(work, request.name)).ref.len != 0) {
         _ = try r.out(&.{ "branch", "--unset-upstream", "--end-of-options", request.name });
     }
+    if (!std.mem.eql(u8, request.branch, request.name)) try stash.move(work, request.branch, request.name);
 }
 
 /// Deletes the branch `request.branch`, merged or not, and with

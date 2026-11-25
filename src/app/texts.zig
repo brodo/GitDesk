@@ -135,6 +135,8 @@ pub const Asked = union(enum) {
     discardAll: struct { name: []const u8, files: usize },
     /// The stash of a branch.
     discardStash: []const u8,
+    /// The branch whose stash a new one overwrites.
+    overwriteStash: []const u8,
     /// A commit, by its name (`commitName`).
     checkoutCommit: []const u8,
     /// The branch that is force pushed.
@@ -225,6 +227,16 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 branch,
             })),
             .primary = "Discard",
+            .destructive = true,
+        },
+        // As GitHub Desktop's `overwrite-stashed-changes-dialog.tsx`, with the branch named (ADR 0247).
+        .overwriteStash => |branch| .{
+            .title = "Overwrite Stash?",
+            .message = must(a.print(
+                "Are you sure you want to proceed? This will overwrite the stash of {s} with your current changes.",
+                .{branch},
+            )),
+            .primary = "Overwrite",
             .destructive = true,
         },
         .checkoutCommit => |commit| .{
@@ -378,6 +390,9 @@ fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.
         .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
         .reorder => .{ "Stash Changes and Reorder", "reorder" },
         .squash => .{ "Stash Changes and Squash", "squash" },
+        // The dialog asks before a rewrite alone; a stash of its own or before a switch asks nothing
+        // there (ADR 0247).
+        .stash, .checkout => unreachable,
     };
     return .{
         .title = title,

@@ -101,8 +101,8 @@ pub const GitDir = struct {
     /// In the order they were made.
     branches: std.ArrayList(Ref) = .empty,
     tags: std.ArrayList(Ref) = .empty,
-    /// The stashes, the newest last: git keeps them one above the other, and a pop or a drop
-    /// takes the newest.
+    /// The stashes, the newest last: git keeps them one above the other. GitDesk's pop and drop
+    /// take the newest of the current branch (ADR 0247).
     stashes: std.ArrayList(Stash) = .empty,
     remotes: std.ArrayList(Link) = .empty,
     upstreams: std.ArrayList(Upstream) = .empty,
@@ -116,6 +116,9 @@ pub const Lines = struct {
 
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
+    /// The branch its message names with GitHub Desktop's marker, as GitDesk and GitHub Desktop
+    /// make it; null for one made in a terminal without it, which is no branch's (ADR 0247).
+    branch: ?[]const u8,
     /// As git lists them: the tracked files by path, then the untracked ones by path.
     files: std.ArrayList(t.ChangedFile) = .empty,
     /// The commit it was made on. A pop merges the stash's changes of the files the last commit
@@ -569,8 +572,8 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .unpushedTags = world.unpushedTags(repo, link, mine),
         .lastFetched = repo.fetched,
         .changes = try statusChanges(world, a, repo),
-        .stash = repo.git.stashes.items.len != 0,
-        .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
+        .stash = branchStash(repo) != null,
+        .stashFiles = if (branchStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
         .patchNotApplied = patchNotApplied(repo),
@@ -1154,23 +1157,57 @@ pub fn into(a: Allocator, repo: *const Repo) ![]const u8 {
     return a.print(" into {s}", .{repo.branch});
 }
 
-/// The newest stash of `repo`, which a pop or a drop takes.
+/// The newest stash of `repo`, which a drop in a terminal takes.
 pub fn newestStash(repo: *Repo) ?*Stash {
     const stashes = repo.git.stashes.items;
     if (stashes.len == 0) return null;
     return &stashes[stashes.len - 1];
 }
 
-/// The newest stash of `repo` is popped or dropped; the one below it, if any, is the newest.
+/// The newest stash of `repo` is dropped, as in a terminal; the one below it, if any, is the newest.
 pub fn dropStash(world: *World, repo: *Repo) Failed!void {
     if (repo.git.stashes.pop() == null) return world.fail("No stash entries found.", .{});
 }
 
+/// Where the newest stash of `branch` lies among the stashes of `repo`; null where it has none.
+pub fn stashOfBranch(repo: *const Repo, branch: []const u8) ?usize {
+    const stashes = repo.git.stashes.items;
+    var i = stashes.len;
+    while (i != 0) {
+        i -= 1;
+        if (stashes[i].branch) |of| if (eql(of, branch)) return i;
+    }
+    return null;
+}
+
+/// Where the stash of the current branch of `repo` lies: the newest of its name, where HEAD is on a
+/// branch with a commit; null otherwise (ADR 0247).
+pub fn branchStashIndex(repo: *const Repo) ?usize {
+    if (eql(repo.branch, detached) or tipOf(repo) == null) return null;
+    return stashOfBranch(repo, repo.branch);
+}
+
+/// The stash of the current branch of `repo`, which GitDesk shows, pops and drops.
+pub fn branchStash(repo: *Repo) ?*Stash {
+    return &repo.git.stashes.items[branchStashIndex(repo) orelse return null];
+}
+
+/// The stash of the current branch of `repo`, as the executors find it, or their failure: HEAD is
+/// detached, or the branch has none, which they refuse before git is asked.
+pub fn foundBranchStash(world: *World, repo: *Repo) Failed!usize {
+    if (eql(repo.branch, detached)) return world.refuse("HEAD is detached: only a branch has a stash", .{});
+    return stashOfBranch(repo, repo.branch) orelse world.refuse("{s} has no stash", .{repo.branch});
+}
+
 /// `changes` are put away on a new stash of `repo`, as git lists them: those git tracks by
-/// path, then the untracked ones by path.
-pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile) !void {
+/// path, then the untracked ones by path. It names `branch` with GitHub Desktop's marker, or none.
+pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile, branch: ?[]const u8) !void {
     const a = world.w();
-    var stash: Stash = .{ .ignored = repo.ignored, .base = tipOf(repo) orelse "" };
+    var stash: Stash = .{
+        .branch = if (branch) |b| try world.keep(b) else null,
+        .ignored = repo.ignored,
+        .base = tipOf(repo) orelse "",
+    };
     for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
         const untracked = file.kind == .new and !world.inIndex(repo, file.path);
         if (untracked == untracked_part) try stash.files.append(a, file);

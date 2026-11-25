@@ -501,9 +501,14 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try expect(!(try j.shown()).top().view_model.StashView.diff.lines.canExpand);
     try expect(!try j.can(.@"diff.expand"));
 
-    // Stashing again makes another stash the newest: its file is read again.
+    // Stashing again overwrites the branch's stash, once asked (ADR 0247): its file is read again.
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"changes.stashAll", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"changes.stashAll", {});
+    j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.Diff")).plain.stash.path);

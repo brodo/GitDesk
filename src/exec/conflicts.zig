@@ -11,6 +11,7 @@
 const std = @import("std");
 const executors = @import("executors.zig");
 const status = @import("status.zig");
+const stash = @import("stash.zig");
 const git = @import("git.zig");
 const Work = executors.Work;
 const t = executors.t;
@@ -24,11 +25,13 @@ pub fn revert(work: *Work, sha: []const u8) !void {
     _ = try work.run.out(&.{ "revert", "--no-edit", "--end-of-options", sha });
 }
 
-/// Brings the newest stash back into the working tree and drops it. If it
-/// conflicts, git keeps it.
+/// Brings the stash of the current branch back into the working tree and drops it, by its place
+/// on git's stack; without one it fails and runs nothing. If it conflicts, git keeps it
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub fn stashPop(work: *Work) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "stash", "pop", "--quiet" });
+    const entry = try stash.ofCurrentBranch(&work.run);
+    _ = try work.run.out(&.{ "stash", "pop", "--quiet", entry.place });
 }
 
 /// Takes one side of the conflicted file `request.path` and adds it, or

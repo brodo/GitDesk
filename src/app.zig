@@ -392,6 +392,9 @@ pub const Window = struct {
     history: HistoryModel = .{},
     /// Set by Op.CreateBranch for the checkout that follows it.
     created_branch: Held([]const u8) = .{},
+    /// SwitchBranchDialog is open: the question to overwrite the branch's stash over it goes back
+    /// to it, and the branch created stays held (ADR 0247).
+    switch_asked: bool = false,
     /// The branch of the open BranchContextMenu: branch actions act on it.
     menu_branch: Held([]const u8) = .{},
     /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
@@ -1092,6 +1095,7 @@ pub const Window = struct {
                 .amending = app.amending,
                 .canUndoCommit = app.can_undo_commit,
                 .hasStash = s.stash,
+                .onBranch = !eql(s.branch, t.detached_head) and s.commits.len != 0,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
                 .selectedIsCurrent = if (app.selectedBranch()) |selected|
@@ -1272,6 +1276,7 @@ pub const Window = struct {
             },
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
             .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
+            .SwitchBranchDialog => app.switch_asked = true,
             else => {},
         }
         // A view with a form opens with its form open, none of its fields touched.
@@ -1292,7 +1297,15 @@ pub const Window = struct {
             .BranchContextMenu => app.menu_branch.clear(),
             .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
             // The checkout it asked about is over, or was cancelled.
-            .SwitchBranchDialog => app.created_branch.clear(),
+            .SwitchBranchDialog => {
+                app.created_branch.clear();
+                app.switch_asked = false;
+            },
+            // The checkout it asked about, alone, is over or was cancelled; over the switch's
+            // question, that one asks again (ADR 0247).
+            .ConfirmOverwriteStashDialog => if (params.stashFor == .checkout and !app.switch_asked) {
+                app.created_branch.clear();
+            },
             // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
             // (docs/adr/index.md#0210).
             .StashBeforeRebaseDialog => if (params.stashFor == .reorder and params.dropTarget == null) app.endMove(),
@@ -1424,7 +1437,9 @@ pub const Window = struct {
         if (app.dropped(op, call.subject)) return;
         // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).
         if (call.request) |request| if (!steps.wanted(app, op, request)) return;
-        const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
+        // A dialog that asked for the checkout stays, and may try it again (ADR 0247).
+        const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null or
+            std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
         if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
         // No dialog shows the failure of a concurrent call.

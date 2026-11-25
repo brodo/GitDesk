@@ -217,7 +217,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   squashing commits, a rebase, a reorder or a squash over changes that stashes them first and
   restores them after
   ([ADR 0210](docs/adr/index.md#0210)), listing, adding and removing worktrees, stashing, restoring and dropping
-  the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
+  the stash of the current branch, which GitHub Desktop's marker names in its message and a new
+  one overwrites once asked, and which a renamed branch takes along
+  ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
+  making and deleting a tag, and resolving, continuing and giving up the conflicts
   these leave. They run the source that watches the working tree that is open, with
   [nightwatch](https://github.com/neurocyte/nightwatch), and starts a read of a change made
   outside GitDesk, so it shows
@@ -287,7 +290,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
   conflicts, errors titled by what failed), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
-  changed files, History and Stashed Changes while there is a stash, which collapses in a narrow
+  changed files, History and Stashed Changes while the branch has a stash, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and
   the detail
   ([ADR 0213](docs/adr/index.md#0213));

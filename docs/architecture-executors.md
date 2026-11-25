@@ -99,7 +99,8 @@ How an executor works:
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
-  with a format of GitDesk's own and, with a stash, `git log` of the stash's commits. It holds
+  with a format of GitDesk's own and, where git has a stash and HEAD is on a branch with a commit,
+  `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. It holds
   the worktrees of the repository, the main one first, each with its branch or commit and
   whether git keeps it locked or finds its folder gone, the one it is read in named by the path
   the status names
@@ -112,7 +113,8 @@ How an executor works:
   have an upstream, the remote the branch's fetch, pull and push use (the one
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
   first there is, [ADR 0148](adr/index.md#0148)),
-  the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
+  the distance to the upstream, the changes, whether the current branch has a stash and its files,
+  the operation in progress and its conflicts, and the first page of
   commits. It lists the branches of the remotes too, from the same `git for-each-ref`, in the
   order of their full refs: each with its remote, the longest name `git remote` lists that starts
   its ref, so a remote whose name has a slash is cut right; whether the remote's HEAD names it,
@@ -332,7 +334,10 @@ How an executor works:
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
-  upstream: under its new name it is unpublished, and the remote keeps the old one. Deleting a
+  upstream: under its new name it is unpublished, and the remote keeps the old one. It takes its
+  stash along: the stash's commit is made again with `git commit-tree` and a message of the new
+  name, stored with `git stash store`, and the old entry dropped, as GitHub Desktop's
+  `moveStashEntry` does (ADR 0247). A branch deleted leaves its stash on git's stack. Deleting a
   branch deletes it merged or not; the current branch is left for the default branch first, and
   the default branch is not deleted. Asked to, it deletes the branch of the remote its upstream
   names first, if the last fetch saw it there, so a remote that refuses leaves the local branch
@@ -386,15 +391,19 @@ How an executor works:
   offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
   comparison, whose list is not the history the place moves in
   ([ADR 0184](adr/index.md#0184)).
-- **A rewrite over changes stashes them first.** Where the working tree has a change
-  (`hasChanges`), a rebase, a reorder and a squash ask before they run, in
+- **A rewrite over changes stashes them first.** Where the working tree has a change on a branch
+  with a commit (`changesOnBranch`), a rebase, a reorder and a squash ask before they run, in
   `StashBeforeRebaseDialog`, a `ConfirmModel` worded by what was asked ("Stash Changes and
   Rebase", "… and Reorder", "… and Squash"). `Rebase.Route` leads to it, after the warning of a
   force push where the branch is published, whose submit (`RebaseConfirmed.Route`) puts it in
   the warning's place; so does the comparison's button where its strategy is `rebase`
   (`CompareMerge.Route`, reading `history.mergeStrategy`), and a drop into the list or onto a
   commit, by a drag or by the keyboard (`Reorder.Route`, `Squash.Route`). The dialog's params
-  hold what it was opened for, `StashFor`, and the drag's commits and drop; its submit leads by
+  hold what it was opened for, `StashFor`, and the drag's commits and drop; where the branch has
+  a stash, its submit asks first in `ConfirmOverwriteStashDialog`, as Stash All Changes and a
+  switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
+  whose params carry the same, and whose submit leads by them (`OverwriteStash.Route`) as the
+  question's does (ADR 0247). Its submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder` or
   `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
   operation they stand for with its request and its errors, and restore the changes
@@ -418,8 +427,18 @@ How an executor works:
   open are not removed. A worktree opens in place of the repository's folder: the app core makes
   it the working tree the calls act on, as a switch of repositories does, and saves it with the
   repository ([ADR 0115](adr/index.md#0115)).
-- **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
-  ones; git stacks stashes, and dropping or restoring takes the newest. `Git.StashPush` says
+- **The stash and tags.** A stash is of the branch it was made on, as GitHub Desktop marks it:
+  `Git.StashPush` runs `git stash push --include-untracked -m '!!GitHub_Desktop<branch>'`, and
+  an entry of git's stack is a branch's where its message ends with that marker; one without it,
+  made in a terminal, is no branch's, and GitDesk neither shows, restores nor drops it. The
+  branch's stash is its newest entry, listed with `git log -g refs/stash` by its place, its commit
+  and its message (`src/exec/stash.zig`). Stashing takes every change, untracked files too, and
+  leaves ignored ones; a detached HEAD stashes nothing, and the push fails before git is asked.
+  Once the new stash is made, the branch's older one is dropped: a branch has one. Restoring and
+  dropping find the branch's entry and pop or drop it by its place, `refs/stash@{<n>}`; without
+  one they fail and run nothing
+  ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)).
+  `Git.StashPush` says
   whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
   before and after the push, is there after and not before, or names another commit; a stash
   another git pushes between the two reads is taken for its own. A switch that stashed the

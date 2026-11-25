@@ -15,11 +15,6 @@ Each was a proposal, worked out with what git does, the texts and the files to c
 is in commit `d046da0` under `docs/adr/proposed/`. What GitHub Desktop does is looked up first
 where the entry says so, and holds where it differs.
 
-- [ ] **A stash is of the branch it was made on**
-  (`a-stash-is-of-the-branch-it-was-made-on.md`): the stash view shows the current branch's
-  stash, where it speaks of the branch and counts the repository's. How GitHub Desktop marks
-  its stashes, and whether a branch has one or several, is looked up in
-  `app/src/lib/git/stash.ts` of `desktop/desktop` and followed.
 - [ ] **After a rejected publish, the fetch makes the remote's branch the upstream**
   (`after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md`): the branch
   then offers Pull and Push, where publishing is rejected again and again. What GitHub Desktop

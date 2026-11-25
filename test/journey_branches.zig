@@ -144,6 +144,88 @@ test "a checkout that is cancelled forgets the branch that was created" {
     try expectEqualStrings("feature-x", checkout.branch);
 }
 
+test "a switch that leaves the changes where the branch has a stash asks to overwrite it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"branch.new.open", {});
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", {});
+    const with_topic = j.status(.{ .branches = &.{ "main", "feature-x", "topic" }, .stash = true });
+    try j.finishWith(.@"Op.CreateBranch", with_topic);
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+
+    // The branch has a stash: leaving the changes asks first, and cancelling goes back (ADR 0247).
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog, .ConfirmOverwriteStashDialog });
+    const asked = (try j.shown()).top().view_model.ConfirmOverwriteStashDialog.confirmation;
+    try expectEqualStrings("Overwrite Stash?", asked.title);
+    try expectEqualStrings("Overwrite", asked.primary);
+    try expect(asked.destructive);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+
+    // Confirmed, the branch created is checked out, and every dialog closes.
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    j.send(.@"dialog.submit", {});
+    const checkout = (try j.request(.@"Op.StashAndCheckout")).request.@"Op.StashAndCheckout";
+    try expectEqualStrings("topic", checkout.branch);
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    try expectEqualStrings("topic", (try j.step(.@"Op.StashAndCheckout", .@"Git.Switch")).branch);
+    // The stash is main's: topic shows none, and main shows it again.
+    try j.finishWith(.@"Op.StashAndCheckout", j.status(.{ .branch = "topic", .changes = no_changes }));
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasStash);
+    j.send(.@"branch.checkout", .{ .branch = "main" });
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .changes = no_changes, .stash = true }));
+    try expect(j.state().repo.hasStash);
+}
+
+test "the setting that leaves the changes asks to overwrite the branch's stash" {
+    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    try j.expectStack(&.{ .ChangesView, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    const checkout = (try j.request(.@"Op.StashAndCheckout")).request.@"Op.StashAndCheckout";
+    try expectEqualStrings("feature-x", checkout.branch);
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    try j.finishWith(.@"Op.StashAndCheckout", j.status(.{ .branch = "feature-x", .changes = no_changes }));
+    try j.expectStack(&.{.ChangesView});
+
+    // A branch created over the stash asks too; cancelled, it is held no more.
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"branch.new.open", {});
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", {});
+    const with_topic = j.status(.{ .branches = &.{ "main", "feature-x", "topic" }, .stash = true });
+    try j.finishWith(.@"Op.CreateBranch", with_topic);
+    try j.expectStack(&.{ .ChangesView, .ConfirmOverwriteStashDialog });
+    try expectEqualStrings("topic", j.app.created_branch.get().?);
+    j.send(.@"dialog.cancel", {});
+    try expectEqual(null, j.app.created_branch.get());
+}
+
+test "off a branch nothing is stashed: a switch brings the changes, and Stash All Changes is not offered" {
+    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
+    defer j.destroy();
+    // A detached HEAD (ADR 0247).
+    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    try expect(!j.state().repo.onBranch);
+    try expect(!try j.can(.@"changes.stashAll"));
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    const checkout = (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch";
+    try expectEqualStrings("feature-x", checkout.branch);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x" }));
+    try expect(j.state().repo.onBranch);
+    try expect(try j.can(.@"changes.stashAll"));
+    // A branch without a commit.
+    j.notify(.{ .status = j.status(.{ .commits = &.{}, .totalCommits = 0 }) });
+    try expect(!j.state().repo.onBranch);
+    try expect(!try j.can(.@"changes.stashAll"));
+}
+
 test "checking out brings the changes along when the settings say so" {
     const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .bring } });
     defer j.destroy();
@@ -885,7 +967,10 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ErrorDialog });
     j.send(.@"dialog.cancel", {});
 
-    // Again, the restore conflicts: the conflicts dialog shows them, and the stash is kept.
+    // Again, over the stash kept, which the new one overwrites once asked (ADR 0247), the restore
+    // conflicts: the conflicts dialog shows them, and the stash is kept.
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
@@ -897,7 +982,7 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     });
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConflictsDialog });
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
     try expect(j.state().repo.hasStash);
 }

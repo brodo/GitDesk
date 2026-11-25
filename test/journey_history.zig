@@ -1240,6 +1240,34 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
     try j.expectStack(&.{.HistoryView});
 }
 
+test "a move by the keyboard over changes where the branch has a stash asks to overwrite it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .stash = true }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.drop", {});
+    j.send(.@"dialog.submit", {});
+    // The question to stash, then the one to overwrite the branch's stash (ADR 0247); cancelled,
+    // the first is asked again, with the move kept.
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectMoving(j, &.{"c3"}, "a1");
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    const reorder = (try j.request(.@"Op.StashAndReorder")).request.@"Op.StashAndReorder";
+    try expectEqualStrings("c3", reorder.shas[0]);
+    try expectEqualStrings("a1", reorder.onto.?);
+    const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
+    try j.expectStack(&.{.HistoryView});
+}
+
 test "the comparison's rebase over changes asks to stash them first, and its merge asks nothing" {
     const j = try Journey.start(.{});
     defer j.destroy();

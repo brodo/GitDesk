@@ -34,7 +34,9 @@ const linesOf = repo_file.linesOf;
 const stagedLines = repo_file.stagedLines;
 const hunksOf = repo_file.hunksOf;
 const unchange = repo_file.unchange;
-const newestStash = repo_file.newestStash;
+const branchStash = repo_file.branchStash;
+const stashOfBranch = repo_file.stashOfBranch;
+const foundBranchStash = repo_file.foundBranchStash;
 const infoOf = repo_file.infoOf;
 const into = repo_file.into;
 const specialOf = repo_file.specialOf;
@@ -607,15 +609,17 @@ pub fn leaveWork(
             if (effect == .@"Git.ResetHard") resetIndex(r);
         },
         // A stash pop that brought back some of its files and kept the stash.
-        .@"Git.StashPop" => if (repo) |r| if (newestStash(r)) |stash| {
+        .@"Git.StashPop" => if (repo) |r| if (branchStash(r)) |stash| {
             const brought_back = random.uintLessThan(usize, stash.files.items.len + 1);
             for (stash.files.items[0..brought_back]) |file| {
                 if (!changed(r, file.path)) try r.changes.append(world.w(), file);
             }
         },
-        // A stash made, with the changes still in the working tree.
-        .@"Git.StashPush" => if (repo) |r| if (random.boolean() and r.changes.items.len != 0 and tipOf(r) != null) {
-            try world.putAway(r, r.changes.items);
+        // A stash made, with the changes still in the working tree, and the branch's older one
+        // not dropped yet.
+        .@"Git.StashPush" => if (repo) |r| {
+            const made = random.boolean() and r.changes.items.len != 0 and tipOf(r) != null;
+            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, r.changes.items, r.branch);
         },
         // A cherry-pick that picked the first commit and waits with the rest.
         .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
@@ -1262,6 +1266,13 @@ pub fn run(
                 if (eql(linked.branch, from)) linked.branch = to;
             };
             dropUpstream(repo.git, from);
+            // Its stash, the newest of its name, is stored again with the new name, on top of the
+            // stack (ADR 0247).
+            if (stashOfBranch(repo, from)) |i| {
+                var moved = repo.git.stashes.orderedRemove(i);
+                moved.branch = to;
+                try repo.git.stashes.append(world.w(), moved);
+            }
         },
         // As the executor does: the current branch is left for the default branch first. With
         // `deleteRemote` the remote's branch goes next, if the branch has one, and a remote
@@ -1668,11 +1679,19 @@ pub fn run(
 
         // ---- the stash and tags ----
         // As the executor finds it from `refs/stash`: a stash is made where there is a change (ADR 0218).
+        // It is the current branch's, and a stash the branch had is dropped once it is made; a
+        // detached HEAD has none (ADR 0247).
         .@"Git.StashPush" => {
             const repo = try world.subjectRepo(subject);
+            if (eql(repo.branch, repo_file.detached))
+                return world.refuse("HEAD is detached: only a branch has a stash", .{});
             try world.merged(repo);
             const made = repo.changes.items.len != 0;
-            try world.stashChanges(repo);
+            const older = stashOfBranch(repo, repo.branch);
+            try world.stashChanges(repo, repo.branch);
+            if (made) if (older) |i| {
+                _ = repo.git.stashes.orderedRemove(i);
+            };
             return .{ .stashed = made };
         },
         // As in git, the stash's changes of tracked files are merged, and its untracked files
@@ -1685,7 +1704,9 @@ pub fn run(
         .@"Git.StashPop" => {
             const repo = try world.subjectRepo(subject);
             try world.merged(repo);
-            const stash = newestStash(repo) orelse return world.fail("No stash entries found.", .{});
+            // The current branch's, by its place on git's stack (ADR 0247).
+            const place = try foundBranchStash(world, repo);
+            const stash = &repo.git.stashes.items[place];
             const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
             const since = try diffTrees(a, base, world.headTree(repo));
             const in_way = for (stash.files.items) |file| {
@@ -1722,7 +1743,10 @@ pub fn run(
                     try repo.staged.append(world.w(), file.path);
                 if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
             }
-            if (overwritten == null and in_way == null and !stops) return world.dropStash(repo);
+            if (overwritten == null and in_way == null and !stops) {
+                _ = repo.git.stashes.orderedRemove(place);
+                return;
+            }
             return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{
                 if (overwritten) |path| try world.w().print(
                     "error: Your local changes to the following files would be overwritten by merge:\n\t{s}\n" ++
@@ -1735,7 +1759,11 @@ pub fn run(
                 ) else "",
             });
         },
-        .@"Git.StashDrop" => try world.dropStash(try world.subjectRepo(subject)),
+        // The current branch's stash, by its place on git's stack (ADR 0247).
+        .@"Git.StashDrop" => {
+            const repo = try world.subjectRepo(subject);
+            _ = repo.git.stashes.orderedRemove(try foundBranchStash(world, repo));
+        },
         .@"Git.Tag" => {
             const repo = try world.subjectRepo(subject);
             const target = world.commitOf(request.sha) orelse
@@ -1981,13 +2009,14 @@ pub fn over(repo: *Repo) void {
     repo.partly.clearRetainingCapacity();
 }
 
-/// The changes of `repo` go to the stash, and the index and the working tree are those of the
-/// last commit again, as after a hard reset, which ends what waits as `resetIndex` does.
-pub fn stashChanges(world: *World, repo: *Repo) !void {
+/// The changes of `repo` go to the stash, named for `branch` with GitHub Desktop's marker or for
+/// none, and the index and the working tree are those of the last commit again, as after a hard
+/// reset, which ends what waits as `resetIndex` does.
+pub fn stashChanges(world: *World, repo: *Repo, branch: ?[]const u8) !void {
     // Without a change there is nothing to put away, no stash is made and nothing is reset.
     if (repo.changes.items.len == 0) return;
     if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
-    try world.putAway(repo, repo.changes.items);
+    try world.putAway(repo, repo.changes.items, branch);
     repo.changes.clearRetainingCapacity();
     resetIndex(repo);
 }

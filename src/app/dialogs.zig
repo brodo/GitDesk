@@ -48,6 +48,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
             .files = s.changes.len,
         } },
         .ConfirmDiscardStashDialog => .{ .discardStash = s.branch },
+        .ConfirmOverwriteStashDialog => .{ .overwriteStash = s.branch },
         .ConfirmCheckoutCommitDialog => .{ .checkoutCommit = commitName(a, app, params.sha) },
         .ConfirmForcePushDialog => .{ .forcePush = s.branch },
         .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },

@@ -592,7 +592,8 @@ test "a restored stash that conflicts opens its conflicts, which are given up, a
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
     try s.write("work/a.txt", "stashed\n");
-    _ = try s.git("work", &.{ "stash", "--quiet" });
+    // A stash of main, as GitHub Desktop makes it (ADR 0247).
+    _ = try s.git("work", &.{ "stash", "push", "--quiet", "-m", "!!GitHub_Desktop<main>" });
     try s.commitFile("work", "a.txt", "committed\n", "Change a");
 
     try s.welcome("Ada Lovelace", "ada@example.com");

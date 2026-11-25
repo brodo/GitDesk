@@ -47,12 +47,12 @@
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
-# the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, which
-# goes once it is restored, the badge of the changed files, and a file in a
-# folder, its folder and its name apart; then one with the remote's branches in the sidebar: their
-# marks, one fetched and its history, its menu, its commit dropped on a local branch's row, and
-# checkouts by a double click and the menu, one of which git refuses; then one that copies a
-# changed file's paths, a branch's
+# the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, made again
+# over it once Overwrite Stash? is confirmed, and the row gone once it is restored, the badge of
+# the changed files, and a file in a folder, its folder and its name apart; then one with the
+# remote's branches in the sidebar: their marks, one fetched and its history, its menu, its commit
+# dropped on a local branch's row, and checkouts by a double click and the menu, one of which git
+# refuses; then one that copies a changed file's paths, a branch's
 # name, a commit's sha and tag and a committed file's paths from their menus (onto the user's
 # clipboard), reads the help of a few controls and that of continuing a merge stopped on two
 # conflicts, then on one, presses ⌘T, ⇧⌘O and ⌘⌫, the last also while the summary is typed, and
@@ -1508,6 +1508,21 @@ rows stash.files 1
 click stashFile:moved.txt
 rows diff.lines 3
 snapshot $tmp/25-stash.png
+# Stashing again, where the branch has a stash, asks to overwrite it; the new stash takes its place
+# (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+select sidebar.changes
+run echo again >> $tmp/repo/moved.txt
+activate
+rows changes.files 1
+menubar menubar.changes.stashAll
+expect dialog.title Overwrite Stash?
+expect dialog.submit Overwrite
+snapshot $tmp/25b-overwrite-stash.png
+click dialog.submit
+gone dialog.title
+rows changes.files 0
+select sidebar.stash
+rows stash.files 1
 click stash.restore
 rows changes.files 1
 gone sidebar.stash

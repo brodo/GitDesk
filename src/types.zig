@@ -241,8 +241,12 @@ pub const Status = struct {
     /// (docs/adr/index.md#0152).
     lastFetched: ?i64 = null,
     changes: []const Change,
+    /// The current branch has a stash: the newest entry of git's stack whose message names it with
+    /// GitHub Desktop's marker, `!!GitHub_Desktop<branch>`. A detached HEAD and a branch without a
+    /// commit have none
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
     stash: bool,
-    /// The files the newest stash holds, its untracked ones among them; empty without a stash.
+    /// The files the current branch's stash holds, its untracked ones among them; empty without one.
     stashFiles: []const ChangedFile = &.{},
     operation: ?Operation = null,
     /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
@@ -950,7 +954,12 @@ pub const Repo = struct {
     allowEmptyCommit: bool,
     amending: bool,
     canUndoCommit: bool,
+    /// The current branch has a stash (`Status.stash`).
     hasStash: bool,
+    /// HEAD is on a branch that has a commit: not detached, and not before the first commit. Only
+    /// such a branch has a stash
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    onBranch: bool = false,
     branchIsDefault: bool,
     /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
     /// current one) is the default branch.
@@ -1739,9 +1748,11 @@ pub const CommitDrag = struct {
     dropTarget: DropTarget,
 };
 
-/// What the confirmation that stashes the changes of the working tree first was opened for: the
-/// rewrite of the current branch that runs once they are stashed
-/// (docs/adr/index.md#0210).
+/// What a confirmation that stashes the changes of the working tree was opened for: the rewrite of
+/// the current branch that runs once they are stashed
+/// (docs/adr/index.md#0210), and, for the one that overwrites the branch's stash, the stash
+/// alone or the switch that leaves the changes
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub const StashFor = enum {
     /// The rebase of the rebase dialog, onto the base its form holds.
     rebase,
@@ -1752,6 +1763,21 @@ pub const StashFor = enum {
     reorder,
     /// A squash of the commits a drag dropped on a commit.
     squash,
+    /// Stash All Changes: the stash and nothing after it.
+    stash,
+    /// A switch of branches that leaves the changes on the branch left.
+    checkout,
+};
+
+/// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch
+/// goes to, and the commits a drag dropped and where
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+pub const OverwriteStashParams = struct {
+    stashFor: StashFor,
+    branch: ?[]const u8 = null,
+    remote: ?[]const u8 = null,
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
 };
 
 /// The params of `StashBeforeRebaseDialog`: what it was opened for, and the commits a drag dropped

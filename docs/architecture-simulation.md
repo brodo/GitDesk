@@ -124,6 +124,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   flight and changes the world between two. The fake never reports an error only the app core
   raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
   machine's `core_errors`. It behaves as git does where a session can tell: a stack of stashes,
+  each named for the branch it was made on or, made in a terminal without GitHub Desktop's
+  marker, for none, of which the status, a pop and a drop take the current branch's newest, a
+  push drops the branch's older one and a rename moves it to the top
+  ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   refusals over tracked changes, a commit or a reset that ends what waits, a continue that
   skips a commit that brings nothing. It refuses what git refuses: a merge, a pull, a
   cherry-pick, a revert and a stash pop that would overwrite a change of the working tree, a
@@ -205,7 +209,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   the repository has no remote, one not called `origin`, or a second, `upstream`, that it was
   forked from and `main` may track, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
-  a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick, revert or `git am` that
+  a stash of its branch, now and then over one without the marker, no worktrees, a clean
+  tree, a merge, rebase, cherry-pick, revert or `git am` that
   waits with a conflicted file, a rebase stopped at an `edit` step, a `git am` or a rebase that
   applies patches stopped at a patch that doesn't apply, before one that is applied, one that
   doesn't apply either, or none, or a
@@ -302,7 +307,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   index, which leaves it added and its conflict kept as resolved, someone
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
   checked out as `git switch` would, the
-  changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
+  changes are stashed, now and then without the marker, or the newest stash dropped, a commit is
+  made, the newest commits get tags, a
   merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one,
   a rebase stops at an `edit` step, a `git am` or a rebase that applies patches at a patch that
   doesn't apply, or what waits is
