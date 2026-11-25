@@ -846,7 +846,7 @@ test "a rebase of a published branch over changes warns, then asks, and cancelli
     try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
 }
 
-test "a rebase over changes that stops at a conflict keeps the stash, and one whose restore conflicts keeps it too" {
+test "a rebase over changes that stops at a conflict keeps the stash, and one whose restore conflicts drops it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try openStashQuestion(j);
@@ -871,7 +871,8 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog });
 
-    // Rebased to its end, the restore conflicts: the conflicts are left, and the stash is kept.
+    // Rebased to its end, the restore conflicts: the conflicts are left, and the stash is dropped,
+    // as GitHub Desktop drops it.
     j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
@@ -879,7 +880,6 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
     const left = j.status(.{
         .published = main_unpublished,
-        .stash = true,
         .operation = .conflictsLeft,
         .conflicts = journey.app_js_conflicted,
     });
@@ -888,7 +888,7 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
-    try expect(j.state().repo.hasStash);
+    try expect(!j.state().repo.hasStash);
 }
 
 test "a base deleted while the question of the stash is open fails the rebase before anything is stashed" {
@@ -974,7 +974,7 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
 
     // Again, over the stash kept, which the new one overwrites once asked over the question
     // (ADR 0247), the restore conflicts: both questions close, the conflicts dialog shows them, and
-    // the stash is kept.
+    // the stash is dropped, as GitHub Desktop drops it.
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
@@ -982,7 +982,6 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
     const left = j.status(.{
         .published = main_unpublished,
-        .stash = true,
         .operation = .conflictsLeft,
         .conflicts = journey.app_js_conflicted,
     });
@@ -990,7 +989,7 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
-    try expect(j.state().repo.hasStash);
+    try expect(!j.state().repo.hasStash);
 }
 
 test "a switch that fails restores the changes it stashed" {
@@ -1016,7 +1015,7 @@ test "a switch that fails restores the changes it stashed" {
     try expect(j.state().repo.hasChanges);
 }
 
-test "a switch that fails and whose restore conflicts shows the conflicts, and keeps the stash" {
+test "a switch that fails and whose restore conflicts shows the conflicts, and drops the stash" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
@@ -1027,8 +1026,9 @@ test "a switch that fails and whose restore conflicts shows the conflicts, and k
         .changes = no_changes,
         .stash = true,
     }));
-    // The restore conflicts: git keeps the stash, and the conflicts are left.
-    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    // The restore conflicts: the conflicts are left, and the stash is dropped, as GitHub Desktop
+    // drops it.
+    const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
     const failure = (try j.shown()).@"error".?;
@@ -1037,7 +1037,7 @@ test "a switch that fails and whose restore conflicts shows the conflicts, and k
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
     try expectEqualStrings("main", j.app.st().branch);
-    try expect(j.state().repo.hasStash);
+    try expect(!j.state().repo.hasStash);
 }
 
 test "a switch over the branch's stash that fails and whose restore conflicts closes both questions" {
@@ -1054,7 +1054,7 @@ test "a switch over the branch's stash that fails and whose restore conflicts cl
         .changes = no_changes,
         .stash = true,
     }));
-    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     // The conflicts show in place of both, as they do without the stash (ADR 0247).
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
@@ -1138,15 +1138,16 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     j.notify(.{ .status = j.status(.{ .stash = true }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stash.restore", {});
-    // git keeps nothing of the pop: the status names the conflicts it left, and the stash is kept.
-    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    // git keeps nothing of the pop: the status names the conflicts it left, and the stash is
+    // dropped, as GitHub Desktop drops it.
+    const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.RestoreStash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .StashView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.conflictsLeft, model.operation.?);
-    try expect(j.state().repo.hasStash);
+    try expect(!j.state().repo.hasStash);
     try expectEqualStrings("Resolve conflicts", model.title);
     try expectEqualStrings("Abort", model.abortButton);
     try expectEqual(null, model.continueButton); // nothing to continue: the dialog has no such button
@@ -1155,7 +1156,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expect(try j.can(.@"operation.abort"));
 
     j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
-    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .stash = true }));
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{}));
     // With the last file resolved, nothing is left: no operation, nothing to continue or give up,
     // and no row of a file resolved, since the status names none while nothing waits.
     try expectEqual(.ConflictsDialog, (try j.top()).view);
@@ -1163,15 +1164,15 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expectEqual(0, (try j.shown()).top().view_model.ConflictsDialog.resolved.len);
     try expect(!try j.can(.@"operation.continue"));
     try expect(!try j.can(.@"operation.abort"));
+    // Closed, the stash view under it gives way to the changes, as the stash is gone.
     j.send(.@"dialog.cancel", {});
-    try j.expectStack(&.{.StashView});
+    try j.expectStack(&.{.ChangesView});
     try expect(!try j.can(.@"conflicts.view"));
-    try expect(j.state().repo.hasStash);
-    j.send(.@"area.select", .{ .area = .changes });
+    try expect(!j.state().repo.hasStash);
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
 }
 
-test "the conflicts a restored stash left are given up, and the stash stays" {
+test "the conflicts a stash pop in a terminal left are given up, and the stash git kept stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
     const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });

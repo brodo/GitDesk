@@ -220,6 +220,19 @@ pub const Sandbox = struct {
         };
     }
 
+    /// Runs `git <args>` in the folder `sub` and returns what it printed and its exit code, whatever
+    /// that is.
+    pub fn gitOutput(s: *Sandbox, sub: []const u8, args: []const []const u8) !exec.git.Output {
+        var run: exec.git.Run = .{
+            .git = &s.executors.git,
+            .io = s.io,
+            .arena = s.arena(),
+            .cwd = try s.path(sub),
+            .env = &s.harness_env,
+        };
+        return run.exec(args);
+    }
+
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
         var run: exec.git.Run = .{

@@ -1700,7 +1700,9 @@ pub fn run(
         // the stash and the index or the commits since both changed one. A pop that conflicts
         // brings the rest of the stash back and leaves the conflicted files with no
         // operation. Untracked files are restored only if none is in the way. A pop that
-        // fails in any of these keeps the stash.
+        // fails in any of these keeps the stash, but for one that conflicts with no untracked
+        // file in the way, which git says on stdout alone: the executor drops it then, as GitHub
+        // Desktop's `popStashEntry` does.
         .@"Git.StashPop" => {
             const repo = try world.subjectRepo(subject);
             try world.merged(repo);
@@ -1743,8 +1745,9 @@ pub fn run(
                     try repo.staged.append(world.w(), file.path);
                 if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
             }
-            if (overwritten == null and in_way == null and !stops) {
+            if (overwritten == null and in_way == null) {
                 _ = repo.git.stashes.orderedRemove(place);
+                if (stops) return world.fail("The stash was restored with conflicts, and dropped.", .{});
                 return;
             }
             return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{

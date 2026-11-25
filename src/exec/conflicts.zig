@@ -26,13 +26,30 @@ pub fn revert(work: *Work, sha: []const u8) !void {
 }
 
 /// Brings the stash of the current branch back into the working tree and drops it, by its place
-/// on git's stack; without one it fails and runs nothing. If it conflicts, git keeps it
+/// on git's stack; without one it fails and runs nothing
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+/// A pop that fails leaves the stash on git's stack. One that exits with 1 and says nothing on
+/// stderr applied the stash with conflicts, and the stash is then dropped by its place, as GitHub
+/// Desktop's `popStashEntry` drops it; the pop fails still, and the conflicts are left. One git
+/// refused, or whose untracked files were in the way, says why on stderr, and the stash stays
+/// (`test/exec_test.zig`, "git keeps a stash whose pop stops at a conflict, says so on stdout
+/// alone, and drops it by place").
 pub fn stashPop(work: *Work) !void {
     try work.inSubject();
-    const entry = try stash.ofCurrentBranch(&work.run);
-    _ = try work.run.out(&.{ "stash", "pop", "--quiet", entry.place });
+    const r = &work.run;
+    const entry = try stash.ofCurrentBranch(r);
+    const args: []const []const u8 = &.{ "stash", "pop", "--quiet", entry.place };
+    const popped = try r.exec(args);
+    if (popped.code == 0) return;
+    if (popped.code != 1 or popped.stderr.len != 0) return r.failed(args, popped);
+    _ = try r.out(&.{ "stash", "drop", "--quiet", entry.place });
+    const failure = r.failed(args, popped);
+    r.cause = popped_with_conflicts;
+    return failure;
 }
+
+/// Why a pop that applied the stash with conflicts failed, once the stash is dropped.
+const popped_with_conflicts = "The stash was restored with conflicts, and dropped.";
 
 /// Takes one side of the conflicted file `request.path` and adds it, or
 /// makes its conflict again. A side that deleted the file has no version of

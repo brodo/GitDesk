@@ -246,7 +246,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   overwrite a change of the working tree to a file the stash holds, or an untracked file in
   the way. It stops at a conflict one time in three in a file of the stash that the index or
   a commit since the stash changed too: it brings the rest of the stash back, leaves the
-  conflicted file with no operation and keeps the stash. The fake's status names the operation
+  conflicted file with no operation and, with no untracked file in the way, drops the stash, as
+  the executor does after git's pop. The fake's status names the operation
   as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
   continuing, aborting and giving up go as in git, and a command that needs a repository at
   rest, or an index without conflicted files, fails while one waits or a file is conflicted.

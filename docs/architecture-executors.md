@@ -265,8 +265,9 @@ How an executor works:
   no `Git.ResetIndex`, and includes files whole. No commit is offered while a file is
   conflicted, and a commit that starts, or goes on, once the model knows of one fails before
   git is asked ([ADR 0107](adr/index.md#0107)).
-- **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
-  the status after them has the conflicted files, each with what each side did to it,
+- **Conflicts.** A revert that stops at a conflict fails with what git said, and a stash pop that
+  does fails once the stash is dropped (below); the status after them has the conflicted files,
+  each with what each side did to it,
   `modified`, `added` or `deleted`, by the two letters of its unmerged entry: `head`, what HEAD
   holds, git's ours, and `incoming`, what the operation brings in, git's theirs, in a rebase too.
   A side that has
@@ -419,7 +420,8 @@ How an executor works:
   error, whose cause has the pop's words too where the pop fails as well
   ([ADR 0218](adr/index.md#0218)).
   A restore that conflicts ends the call with `Git.MergeConflict`, the conflicts left and the
-  stash kept. Cancelling goes back to what asked, and ends a move by the
+  stash dropped, as every pop that conflicts drops it (below). Cancelling goes back to what
+  asked, and ends a move by the
   keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
   branches is not read
   ([ADR 0210](adr/index.md#0210)).
@@ -440,6 +442,12 @@ How an executor works:
   dropping find the branch's entry and pop or drop it by its place, `refs/stash@{<n>}`; without
   one they fail and run nothing
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)).
+  A pop that fails leaves the entry on git's stack. Where it exits with 1 and says nothing on
+  stderr, git applied the stash with conflicts, and the entry is then dropped by its place, as
+  GitHub Desktop's `popStashEntry` drops it; the pop fails still, with words of GitDesk's own,
+  and the conflicts are left. A pop git refuses, or whose untracked files are in the way, says
+  why on stderr, and the stash stays (`test/exec_test.zig`, "git keeps a stash whose pop stops
+  at a conflict, says so on stdout alone, and drops it by place").
   `Git.StashPush` says
   whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
   before and after the push, is there after and not before, or names another commit; a stash
