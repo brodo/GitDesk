@@ -11,8 +11,19 @@ const S = world.S;
 
 /// The seeds and the budget of the exploration of `zig build test` (test/simulation_test.zig),
 /// with the messages of each seed set by `-Dprobe-messages`.
+/// No round is replayed through its message log (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md):
+/// a replay finds a core that decides by more of a value than its log keeps, and the app core reads
+/// a secret only by whether it is empty, which the log keeps, so no fault `tools/mutate.zig` plants
+/// is one a replay alone finds. At 100000 messages a seed the exploration takes 60 s with none,
+/// 76 s with one round in four and 115 s with every round, and the planted fault that makes a
+/// secret of one letter required (`== 0` to `<= 1` in `requiredSecret`) is missed by all three.
 const seeds = [_]u64{ 2, 3, 4, 5 };
-const budget: S.Budget = .{ .rounds = 20_000, .messages = 100, .total_messages = options.messages };
+const budget: S.Budget = .{
+    .rounds = 20_000,
+    .messages = 100,
+    .total_messages = options.messages,
+    .replay_every = null,
+};
 
 /// The sessions of test/hosted_simulation_test.zig.
 const hosted_sessions = 128;

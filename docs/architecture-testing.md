@@ -212,6 +212,7 @@ dropped, outside the files' own tests and their checks (assertions, invariants).
 `tools/mutants-run.sh <prefix> <messages> <n>...`, run through `tools/slot.sh test` in a
 worktree of its own, plants each in turn and runs `zig build test-fast` on it
 (`tools/mutants-fast.sh`), then `zig build probe` (`tools/mutants.sh`) on those it let
-through: the exploration of `zig build test` at <messages> a seed, and 128 sessions through a
+through: the exploration of `zig build test` at <messages> a seed, with no round replayed
+through its message log, which finds no fault the mutator plants, and 128 sessions through a
 host (`test/mutant_probe_test.zig`). `results/` keeps the runs, each with a summary of the
 faults no test caught; the issues b406876 and 9bf64e4 name those no input can show.
