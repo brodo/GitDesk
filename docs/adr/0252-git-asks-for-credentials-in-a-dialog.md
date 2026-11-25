@@ -78,7 +78,7 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   config ([ADR 0250](0250-a-setting-turns-gits-system-config-off.md)).
 - **The command's effect ends with the question, and its call asks**
   ([ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The effect that
-  runs the clone, the fetch, the pull or the push ends with a `Prompt` where git or ssh asks,
+  runs the clone, the fetch, the pull or the push ends with a `GitPrompt` where git or ssh asks,
   and git stays waiting in the executor, kept by the id of the call: `credentials` with the
   host and the username, `passphrase` with the key's path, or `host` with the host, the key's
   type and the fingerprint. The executor reads the key's type and fingerprint from ssh's
@@ -210,6 +210,6 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 - A secret is in the core's memory from the first key typed until git has it.
 - The executors keep a command of git alive between two effects of one call, and end it where
   the call ends without an answer: by the effect that gives up, and when the core is destroyed.
-- GitDesk's world of the simulation ends remote effects with a `Prompt` in some of its sessions.
+- GitDesk's world of the simulation ends remote effects with a `GitPrompt` in some of its sessions.
 - A person without a credential helper types the password at each command, and one whose SSH
   config keeps no passphrase types that each time.
