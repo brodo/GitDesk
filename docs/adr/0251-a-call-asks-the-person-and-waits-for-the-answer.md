@@ -84,10 +84,10 @@ no world of the simulator implements anything for it.
 
 ## Tried
 
-A spike on the branch `worktree-agent-a66603672ea9142eb` (commit 2ec824e),
-`uim/test/asks_spike_test.zig`, with about 430 lines of the library changed and every test
-there was passing unchanged. On a small machine with a blocking and a detached operation that
-ask:
+[asks_test.zig](../../uim/test/asks_test.zig), with the checks in
+[check_test.zig](../../uim/test/check_test.zig) and the call's entry in the C ABI in
+[typed_test.zig](../../uim/test/typed_test.zig). On a small machine with a blocking and a
+detached operation that ask:
 
 - the dialog opens over the view the blocking call was made from, and over another dialog for
   the detached one; its actions are taken, and no action that would take the slot is;
@@ -96,14 +96,17 @@ ask:
 - Cancel hands `step` `Cancelled`, which asks for one more effect, and the call ends by its
   quiet route; the driver's `cancel`, the close of the window and a quit end a question so,
   the last two `stopping`;
-- a task's call is told by `call.task`, and one that asks fails with `Internal`;
+- the call's entry says `asking` with the view, `doing` is told of it, and the header's
+  `blocking` passes over it; the answer names its view and its action, with the action's
+  payload in its own type;
+- a task's call is told by `call.task`, and one that asks fails with `Internal`, as does each
+  other question "Decision" says can't be asked;
 - the checks refuse what "Decision" rules out, `expectBounded` lists the asked view in its
   stacks, 64 sessions of the simulator and an exploration ask, answer, cancel and stop with no
-  violation and with nothing new in their world;
+  violation and with nothing new in their world, the exploration reaching the points of a
+  question asked, answered and cancelled;
 - a log of such a session replays with every check agreeing, holds no two bytes of the secret
   and no new kind of line.
-
-The spike builds no C ABI and no header, and its `doing` is told of no question.
 
 ## Considered options
 
