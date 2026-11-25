@@ -841,6 +841,9 @@ pub fn run(
         },
         .@"Git.Diff" => {
             const repo = try world.subjectRepo(subject);
+            // A file of the stash is read from the current branch's, which the executor finds
+            // first, and fails without (ADR 0247).
+            if (request.of() == .stash) _ = try foundBranchStash(world, repo);
             // The diff of commits without a file names the files they changed, by path.
             const touched: []const t.ChangedFile = switch (request.of()) {
                 .commits => |picked| try world.filesBetween(a, picked.shas),

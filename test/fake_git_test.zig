@@ -210,6 +210,10 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     try f.fails(.@"Git.StashDrop", {});
     _ = try s.expectFailure(.@"Git.StashPop", repo, {});
     try f.fails(.@"Git.StashPop", {});
+    // Without a stash, the diff of a file of it fails too.
+    const of_stash: M.RequestOf(.@"Git.Diff") = .{ .plain = .{ .stash = .{ .path = "b.txt" } } };
+    _ = try s.expectFailure(.@"Git.Diff", repo, of_stash);
+    try f.fails(.@"Git.Diff", of_stash);
 }
 
 test "a stash is of its branch: a rename takes it along, another branch has none, a detached HEAD makes none" {

@@ -165,7 +165,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   A change holds which of its lines changed, by number, which its diff shows in one hunk, each
   saying its number, and a patch names its lines: added to the index, committed, or discarded,
   and refused where the file lacks one or the index already holds it
-  ([ADR 0114](adr/index.md#0114)).
+  ([ADR 0114](adr/index.md#0114)). The diff of a file of the stash has no lines, and fails
+  where the current branch has no stash, as the executor's does.
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
   an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
   stashes and remotes, which they share: a branch another worktree has checked out is not

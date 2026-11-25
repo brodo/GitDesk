@@ -9,9 +9,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **The fake git's diff of a stash file fails where the branch has no stash,** as the
-  executor does: it answers with no hunks (`test/fake_git/`).
-
 ## Worked out, to build as recommended
 
 Each was a proposal, worked out with what git does, the texts and the files to change; its file
