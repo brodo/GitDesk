@@ -31,7 +31,16 @@ GitHub Desktop, in `desktop/desktop` (branch `development`):
   changes.", and a destructive "Overwrite". Confirmed, `createStashAndDropPreviousEntry` makes
   the new stash and then drops the old one. A switch of branches asks it too, from the dialog
   that offers to leave the changes (`stash-and-switch-branch-dialog.tsx`) and from the setting
-  that always leaves them.
+  that always leaves them. That dialog says under its choices, while "Leave my changes" is
+  chosen and the branch has a stash, "Your current stash will be overwritten by creating a new
+  stash" (`renderStashOverwriteWarning`), and still asks "Overwrite Stash?" once submitted
+  (`onSubmit`). It shows that question without dismissing itself; its `PopupManager`
+  (`app/src/lib/popup-manager.ts`) keeps a stack of popups and draws the newest, so the switch
+  dialog stays under the question. Confirmed, the question's `onSubmit` runs the checkout and
+  then dismisses itself alone (`onDismissed`): no code closes the switch dialog, which is the
+  newest popup again once the switch is done. An error of the checkout is put on top of the
+  stack (`addErrorPopup`), over both. GitHub Desktop restores no stash after a switch that
+  fails, and stashes nothing before a rebase.
 - **Makes none on a detached HEAD or before the first commit.** `createStashForCurrentBranchCore`
   stashes nothing without a branch, and `_checkoutBranch` brings the changes along where the tip
   is not a branch (`UncommittedChangesStrategy.MoveToNewBranch`).
@@ -70,6 +79,20 @@ entry, and pops as the one it was made from.
   before the stash a rebase, a reorder or a squash makes first (ADR 0210). Confirmed, the
   executor of `Git.StashPush` makes the new stash and then drops the branch's older one, which
   it found before the push; a push that stashes nothing drops nothing.
+- **The question opens over the dialog that asked,** as GitHub Desktop's stack of popups has it:
+  over the Switch Branch dialog, or over "Stash Changes and Rebase" (and Reorder, Squash), which
+  keep what the call reads of them, the branch just created or the move by the keyboard.
+  Cancelled, it goes back to that dialog. Where GitDesk's end differs from GitHub Desktop's:
+  - Done, the call closes both, as it closes the dialog that asked without the question; GitHub
+    Desktop's switch dialog shows again over a switch that is done, asking what is answered.
+  - A restore that conflicts, or a rewrite that stops, shows its conflicts in place of both
+    (`StashConflict.Route`), as it does in place of the one dialog without the question; a base
+    of the rebase that is no longer valid closes both, and the rebase dialog shows why
+    (`StashRefused.Route`). GitHub Desktop has no restore and no stash before a rebase, and
+    puts an error over its whole stack.
+- **The Switch Branch dialog warns first,** as GitHub Desktop's does: under "Leave my changes on
+  …", while it is chosen and the branch has a stash, "Your current stash will be overwritten by
+  creating a new stash" (`LeaveOrBringChoice.warning`).
 - **No stash off a branch.** While HEAD is detached or the branch has no commit, Stash All
   Changes is not offered, a switch brings the changes along without asking, and a rewrite over
   changes is not offered a stash: it goes as without one, and git refuses it.
@@ -97,14 +120,22 @@ entry, and pops as the one it was made from.
 - **Keep the branch in GitDesk's saved state.** It falls out of step with git's stack as soon as
   a terminal pops or drops an entry, and is lost with the state file.
 - **A stash of `(no branch)` on a detached HEAD.** GitHub Desktop makes none there.
+- **The question in place of the dialog that asked,** which it would replace. GitHub Desktop
+  opens it over that dialog, and cancelling it would leave nothing to go back to; the branch
+  just created and the move by the keyboard, which the dialog that asked holds, would have to
+  be handed over across `.replace`, which closes a view before the next opens.
+- **GitHub Desktop's end of the flow to the letter:** the switch dialog shown again once the
+  switch is done, and the conflicts over the questions. The dialog would ask what is answered,
+  and ask again once the conflicts close.
 
 ## Consequences
 
 - To undo: hard. The marker is a format on disk: GitDesk writes it into git's stash list, and a
   GitDesk that read another would no longer show, restore or overwrite the stashes made before.
-  The C header gains the view `ConfirmOverwriteStashDialog`, the cases `stash` and `checkout` of
-  `StashFor` and the state `repo.onBranch`; the settings a shell passes and the effects every
-  world implements stay as they are.
+  The C header gains the view `ConfirmOverwriteStashDialog`, the cases `stash` and `checkout`
+  of `StashFor`, the state `repo.onBranch` and `LeaveOrBringChoice.warning`, which the macOS
+  shell draws; the settings a
+  shell passes and the effects every world implements stay as they are.
 - `src/exec/stash.zig`: the marker, the list of the entries and the branch's entry; `push`
   stashes with the marker and drops the older entry; `drop` and `stashPop`
   (`src/exec/conflicts.zig`) take the branch's entry by place; `branches.rename` moves it.
@@ -113,8 +144,11 @@ entry, and pops as the one it was made from.
 - `src/machine.zig`: `ConfirmOverwriteStashDialog` and the routes to it (`StashAll.Route`,
   `Checkout.Route`, `SwitchBranch.Route`, `StashBeforeRebase.Route`, `OverwriteStash.Route`); the
   conditions `changesOnBranch`, `notOnBranch`, `leavesChangesOverStash`, `stashesForCheckout`
-  and `stashesForRebase`. `Op.StashAndCheckout` closes every dialog when it is done, the one
-  that overwrites over the switch's.
+  and `stashesForRebase`. `Op.StashAndCheckout` ends with `.home`; the conflicts of the calls
+  that stash, and the refused base of `Op.StashAndRebase`, go through `StashConflict.Route` and
+  `StashRefused.Route`, which close the question to stash under the top view where it is one
+  (`askedToStash`). The app core keeps the branch created while the question is over the switch
+  dialog (`Window.switch_asked`).
 - The fake git: a `Stash` names its branch, or none for a stash made outside without the marker;
   the status, a pop and a drop take the current branch's newest; a push drops the older; a rename
   moves it; a stash from outside is now and then the user's own.

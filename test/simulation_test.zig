@@ -196,6 +196,15 @@ const unreached = [_]Point{
     // Half of the seeds 6 to 13 reach it. The journey "a restored stash that conflicts leaves
     // conflicts, which end with the last one resolved" (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
+    // A cherry-pick that applies, and its call that ends with it: a round needs a commit of the
+    // history picked onto another branch, from its menu, by a drag or from the dialog, that branch
+    // without the commit's changes, no change of the working tree in the way, and the seed not to
+    // stop the pick at a conflict. With the question that overwrites a branch's stash (ADR 0247)
+    // the course moved, and no seed of this budget has a pick applied. The journey "a dragged
+    // commit is squashed, cherry-picked or reordered by where it lands" (test/journey_history.zig)
+    // holds it.
+    .{ .result = .@"Git.CherryPick" },
+    .{ .ended = .@"Op.CherryPick" },
     // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
     // round needs a summary typed, a filter that hides a change, the commit submitted, and the
     // summary emptied while the confirmation is up. A seed reaches it now and then. The journey "a

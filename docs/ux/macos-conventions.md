@@ -383,9 +383,11 @@ got back, no button is, so Return confirms nothing, and Cancel never is. A confi
 before what people chose, so its button has no destructive style. A confirmation is such a
 sheet, with "Do not show this message again" where a setting turns it off; an error is one
 titled by what failed, "Couldn't Push", with git's words and Close, as GitHub Desktop's
-([decisions](../decisions.md)). The diff settings and the options of the filter of the files are transient popovers
-under their control (`Shell.swift`); a click outside closes them, and each change in them is
-sent as it is made.
+([decisions](../decisions.md)). A choice of a confirmation that would overwrite something says so
+under the choices while it is chosen, in secondary text after a yellow warning symbol, as
+GitHub Desktop's Switch Branch dialog does over a stash. The diff settings and the options of
+the filter of the files are transient popovers under their control (`Shell.swift`); a click
+outside closes them, and each change in them is sent as it is made.
 
 ## Buttons, text fields, pop-up buttons and toggles
 

@@ -189,6 +189,8 @@ pub const machine: uim.Machine = .{
             .window(.repositoryOpen),
         } },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.onBranch")} },
+        // The top view is a question that stashes the changes (ADR 0247).
+        .{ .name = .askedToStash, .reads = &.{.view} },
         .{ .name = .leavesChangesOverStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
         // (ADR 0215).
@@ -1455,6 +1457,18 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.StashAll") },
+        // A call that stashed stops at a conflict, once the top view closed: where that was the
+        // question that overwrites the branch's stash, the question under it, of the switch or of
+        // the rewrite, closes too, as it does without it, and the conflicts show in its place
+        // (ADR 0247).
+        .{ .name = .@"StashConflict.Route", .cases = &.{
+            .{ .when = .askedToStash, .do = .replace(.ConflictsDialog) },
+        }, .otherwise = .to(.ConflictsDialog) },
+        // A rebase whose base is not valid any more, once the top view closed: the question to
+        // stash under the one that overwrites closes too, and the rebase dialog shows why (ADR 0247).
+        .{ .name = .@"StashRefused.Route", .cases = &.{
+            .{ .when = .askedToStash, .do = .back },
+        }, .otherwise = .stay },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
             .{
@@ -1922,7 +1936,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Log",
             },
             .then = .home,
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
             .params = t.CheckoutParams,
             .request = t.SwitchRequest,
             .keeps = Kept,
@@ -1994,10 +2008,11 @@ pub const machine: uim.Machine = .{
                 .@"Git.Compare",
             },
             .then = .home,
-            // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why.
+            // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why; the
+            // questions close, the one that overwrites the stash too (ADR 0247).
             .errors = &.{
-                .{ .name = .@"Form.Invalid", .do = .back },
-                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+                .{ .name = .@"Form.Invalid", .do = .replace(.@"StashRefused.Route") },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") },
             },
             .params = t.StashForParams,
             .request = t.Branch,
@@ -2299,7 +2314,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Compare",
             },
             .then = .to(.HistoryView),
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
             .params = t.StashedDrop,
             .request = t.CommitsOnto,
             .keeps = Kept,
@@ -2316,7 +2331,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Compare",
             },
             .then = .to(.HistoryView),
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
             .params = t.StashedDrop,
             .request = t.SquashRequest,
             .keeps = Kept,
@@ -2822,6 +2837,13 @@ pub const conditions = struct {
     /// overwrites (ADR 0247).
     pub fn leavesChangesOverStash(payload: Payload, stash: bool) bool {
         return stash and choseToLeaveChanges(payload);
+    }
+
+    /// The top view is a question that stashes the changes: the switch's, or the one before a
+    /// rewrite (ADR 0247).
+    pub fn askedToStash(view: ?View) bool {
+        const top = view orelse return false;
+        return top == .SwitchBranchDialog or top == .StashBeforeRebaseDialog;
     }
 
     /// The commit of the view is HEAD, and the history shows the current branch's.

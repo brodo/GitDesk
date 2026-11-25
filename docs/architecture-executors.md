@@ -403,7 +403,9 @@ How an executor works:
   a stash, its submit asks first in `ConfirmOverwriteStashDialog`, as Stash All Changes and a
   switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
   whose params carry the same, and whose submit leads by them (`OverwriteStash.Route`) as the
-  question's does (ADR 0247). Its submit leads by
+  question's does. Asked from this question or from the Switch Branch dialog, it opens over that
+  dialog, as GitHub Desktop's stack of popups has it; done, the call closes both, and its
+  conflicts show in place of both (`StashConflict.Route`) (ADR 0247). Its submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder` or
   `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
   operation they stand for with its request and its errors, and restore the changes

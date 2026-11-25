@@ -156,10 +156,15 @@ class DialogFrame: NSObject, Sheet {
 /// again", which the core keeps (ADR 0119).
 final class ConfirmSheet: DialogFrame {
     private let choices: NSStackView
+    /// What the choice chosen overwrites, under the choices: a symbol of warning and the words of
+    /// the core (ADR 0247).
+    private let warning: NSStackView
+    private let warningText: NSTextField
     private let box: NSButton
     private let dontShowAgain: CheckBox
-    /// The changes each choice stands for, in the order of the model.
+    /// The changes each choice stands for, in the order of the model, and what each overwrites.
     private var cases: [gd_LeaveOrBring] = []
+    private var warnings: [String?] = []
     private var chosen = 0
     private enum Submit { case confirm, switchBranch, deleteBranch, removeRepository }
     private var submits = Submit.confirm
@@ -167,14 +172,23 @@ final class ConfirmSheet: DialogFrame {
 
     init(core: Core) {
         let choices = column([], spacing: 4)
+        let warningText = label(size: NSFont.smallSystemFontSize)
+        warningText.textColor = .secondaryLabelColor
+        warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
+        warningText.setAccessibilityIdentifier("dialog.warning")
+        let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), warningText], spacing: 4)
+        warning.alignment = .firstBaseline
+        warning.isHidden = true
         let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
         box.setAccessibilityIdentifier("dialog.box")
         let dontShowAgain = CheckBox(title: "", identifier: "dialog.dontShowAgain")
         dontShowAgain.toggled = { _ in core.send(gd_send_prompt_dontShowAgain_toggle) }
         self.choices = choices
+        self.warning = warning
+        self.warningText = warningText
         self.box = box
         self.dontShowAgain = dontShowAgain
-        super.init(core: core, body: [choices, column([box, dontShowAgain], spacing: 6)])
+        super.init(core: core, body: [choices, warning, column([box, dontShowAgain], spacing: 6)])
     }
 
     override func render(_ shown: Shown) {
@@ -182,6 +196,7 @@ final class ConfirmSheet: DialogFrame {
         var confirmation: gd_Confirmation
         var notice: gd_Notice?
         choices.isHidden = true
+        warning.isHidden = true
         boxShown = false
         dontShowAgain.isHidden = true
         if let model = gd_model_as_SwitchBranchModel(top)?.pointee {
@@ -232,17 +247,27 @@ final class ConfirmSheet: DialogFrame {
             chosen = 0
         }
         cases = given.map(\.changes)
+        warnings = given.map { optional($0.has_warning, $0.warning) }
         for (index, choice) in given.enumerated() {
             guard let radio = choices.arrangedSubviews[index] as? NSButton else { continue }
             radio.title = text(choice.text)
             radio.state = index == chosen ? .on : .off
             radio.setAccessibilityIdentifier("choice:\(index)")
         }
+        showWarning()
     }
 
     @objc private func choose(_ radio: NSButton) {
         chosen = radio.tag
         for case let other as NSButton in choices.arrangedSubviews { other.state = other.tag == chosen ? .on : .off }
+        showWarning()
+    }
+
+    /// The warning of the choice chosen under the choices, where it has one.
+    private func showWarning() {
+        let said = chosen < warnings.count ? warnings[chosen] : nil
+        warningText.stringValue = said ?? ""
+        warning.isHidden = said == nil
     }
 
     override func submit() {

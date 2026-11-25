@@ -179,7 +179,9 @@ Why: [ADR 0045](adr/index.md#0045).
   and, for a confirmation a setting can turn off, `dontShowAgain`: the words of the box "Do not
   show this message again" and whether it is ticked, which `prompt.dontShowAgain.toggle`
   changes ([ADR 0119](adr/index.md#0119));
-  `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
+  `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries;
+  a choice of `SwitchBranchModel` may carry a `warning`, which the sheet shows under the choices
+  while that choice is chosen, after a warning symbol (ADR 0247).
   The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
   platform, a word the shell keeps
   ([ADR 0122](adr/index.md#0122)).

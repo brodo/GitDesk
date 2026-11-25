@@ -53,15 +53,6 @@ in [limits.md](limits.md).
     cherry-pick's side "the picked commit": git keeps no branch it came from.
   - The status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
     happen and counts no commits: no request counts them for a branch not compared.
-  - `SwitchBranchDialog` says nothing under "Leave my changes on …" of the branch's stash, which
-    GitHub Desktop warns will be overwritten ("Your current stash will be overwritten by creating
-    a new stash"): `ConfirmOverwriteStashDialog` asks after it. A choice's model has its words
-    alone (`LeaveOrBringChoice`).
-  - `ConfirmOverwriteStashDialog` opens over the dialog that asked before it,
-    `SwitchBranchDialog` or `StashBeforeRebaseDialog`, which keeps the branch created or the
-    move by the keyboard the call reads: a restore that conflicts, or a rebase that stops, shows
-    the conflicts over that dialog, as one over `RebaseDialog` does
-    ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)).
 - **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
   squash that would write a loaded merge again; one beyond the loaded commits is the
   executor's to refuse, with git's words.
@@ -189,7 +180,8 @@ in [limits.md](limits.md).
   `test/simulation_test.zig` accepts, each held by a journey: `Git.MergeConflict` of
   `Op.ContinueOperation`, of `Op.StashAndCheckout`, of `Op.RevertCommit`, of `Op.SkipPatch` and
   of `Op.RestoreStash`;
-  `Form.Invalid` of `Op.Commit`; the comparison's rebase over changes (the first case of
+  `Form.Invalid` of `Op.Commit`; a cherry-pick applied (the result of `Git.CherryPick` and the
+  end of `Op.CherryPick`); the comparison's rebase over changes (the first case of
   `CompareMerge.Route`); and Remove of a repository not found that another window opened since
   (the first case of `RemoveMissing.Route`). A round goes on from a prefix the more often the fewer rounds reached
   what it is kept for, so a point one round reached is reached again from there. It accepts as

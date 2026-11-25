@@ -2213,6 +2213,10 @@ pub const LeaveOrBringChoice = struct {
     changes: LeaveOrBring,
     /// "Leave my changes on main", "Bring my changes to feature-x".
     text: []const u8,
+    /// What the choice overwrites, shown under it while it is chosen: the branch's stash, which
+    /// leaving the changes overwrites; null where it overwrites nothing
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    warning: ?[]const u8 = null,
 };
 
 /// The view model of the dialog that asks where the changes go when the

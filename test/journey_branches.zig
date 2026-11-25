@@ -154,8 +154,13 @@ test "a switch that leaves the changes where the branch has a stash asks to over
     const with_topic = j.status(.{ .branches = &.{ "main", "feature-x", "topic" }, .stash = true });
     try j.finishWith(.@"Op.CreateBranch", with_topic);
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+    // Leaving the changes says it overwrites the branch's stash, as GitHub Desktop does (ADR 0247).
+    const choices = (try j.shown()).top().view_model.SwitchBranchDialog.changes;
+    try expectEqualStrings("Your current stash will be overwritten by creating a new stash", choices[0].warning.?);
+    try expectEqual(null, choices[1].warning);
 
-    // The branch has a stash: leaving the changes asks first, and cancelling goes back (ADR 0247).
+    // The branch has a stash: leaving the changes asks first, over the switch's question as GitHub
+    // Desktop's stack of popups has it, and cancelling goes back to that question (ADR 0247).
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog, .ConfirmOverwriteStashDialog });
     const asked = (try j.shown()).top().view_model.ConfirmOverwriteStashDialog.confirmation;
@@ -967,8 +972,9 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ErrorDialog });
     j.send(.@"dialog.cancel", {});
 
-    // Again, over the stash kept, which the new one overwrites once asked (ADR 0247), the restore
-    // conflicts: the conflicts dialog shows them, and the stash is kept.
+    // Again, over the stash kept, which the new one overwrites once asked over the question
+    // (ADR 0247), the restore conflicts: both questions close, the conflicts dialog shows them, and
+    // the stash is kept.
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
@@ -982,7 +988,7 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     });
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConflictsDialog });
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
     try expect(j.state().repo.hasStash);
 }
@@ -1032,6 +1038,26 @@ test "a switch that fails and whose restore conflicts shows the conflicts, and k
     try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
     try expectEqualStrings("main", j.app.st().branch);
     try expect(j.state().repo.hasStash);
+}
+
+test "a switch over the branch's stash that fails and whose restore conflicts closes both questions" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    const refused = "error: Your local changes to the following files would be overwritten by checkout";
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
+        .changes = no_changes,
+        .stash = true,
+    }));
+    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    // The conflicts show in place of both, as they do without the stash (ADR 0247).
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
 }
 
 test "a cherry-pick that conflicts shows the conflicts over the history" {

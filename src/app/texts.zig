@@ -173,6 +173,10 @@ pub const Asked = union(enum) {
     stashBeforeRebase: struct { branch: []const u8, stashFor: t.StashFor },
 };
 
+/// What the dialog that switches branches says under the choice that leaves the changes where the
+/// branch has a stash: GitHub Desktop's words, in `stash-and-switch-branch-dialog.tsx` (ADR 0247).
+pub const stash_overwritten = "Your current stash will be overwritten by creating a new stash";
+
 /// The box of the dialog that deletes a branch, which deletes it on the remote too.
 pub const delete_remote_branch = "Yes, delete this branch on the remote";
 

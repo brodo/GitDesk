@@ -48,7 +48,8 @@
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
 # the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, made again
-# over it once Overwrite Stash? is confirmed, and the row gone once it is restored, the badge of
+# over it once Overwrite Stash? is confirmed, the warning of a switch that would overwrite it, and
+# the row gone once it is restored, the badge of
 # the changed files, and a file in a folder, its folder and its name apart; then one with the
 # remote's branches in the sidebar: their marks, one fetched and its history, its menu, its commit
 # dropped on a local branch's row, and checkouts by a double click and the menu, one of which git
@@ -1520,6 +1521,25 @@ expect dialog.submit Overwrite
 snapshot $tmp/25b-overwrite-stash.png
 click dialog.submit
 gone dialog.title
+rows changes.files 0
+# A switch over a change says under "Leave my changes…" that the branch's stash is overwritten, and
+# not under the other choice; cancelled, nothing changes.
+run echo note > $tmp/repo/note.txt
+activate
+rows changes.files 1
+doubleclick sidebar.refs/heads/main
+expect dialog.title Switch Branch
+expect dialog.warning Your current stash will be overwritten by creating a new stash
+snapshot $tmp/25c-switch-over-stash.png
+click choice:1
+gone dialog.warning
+click choice:0
+wait dialog.warning
+click dialog.cancel
+gone dialog.title
+run rm $tmp/repo/note.txt
+activate
+select sidebar.changes
 rows changes.files 0
 select sidebar.stash
 rows stash.files 1

@@ -144,6 +144,8 @@ pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const App) t.S
     for (changes, choices) |*option, choice| option.* = .{
         .changes = choice,
         .text = texts.leaveOrBring(a, choice, current, target),
+        // Leaving them overwrites the branch's stash, as GitHub Desktop warns (ADR 0247).
+        .warning = if (choice == .leave and app.st().stash) texts.stash_overwritten else null,
     };
     return .{ .confirmation = confirmation(a, .SwitchBranchDialog, params, app), .changes = changes };
 }
