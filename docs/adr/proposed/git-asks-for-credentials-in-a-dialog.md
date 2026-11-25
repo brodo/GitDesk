@@ -86,7 +86,7 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 ### The secret
 
 - **Password and Passphrase are fields of the dialog's form, of the library's secret text,**
-  `?uim.Secret` ([proposal](a-value-says-what-a-log-holds-of-it.md), which this one waits for).
+  `?uim.Secret` ([ADR 0249](../0249-a-value-says-what-a-log-holds-of-it.md)).
   The log of a session, and every hash in it, holds of them only whether they were empty; the
   shell draws them with the field that hides what is typed. The username is a text like any
   other.

@@ -2,17 +2,17 @@
 
 Someone types a password into a field of an app built on the library, and later sends the log
 of that session with a bug report. The log holds every message of the session with its data
-([ADR 0233](../0233-the-log-of-a-session-and-its-replay.md)), so the password is in the report,
+([ADR 0233](0233-the-log-of-a-session-and-its-replay.md)), so the password is in the report,
 as text in the line of each key they typed. The check of each line also hashes the event with
 the form's view model and the effects asked for, so the lines after it hold hashes of the
 password, which are enough to try guesses against. An app can keep the password out of its log
 only by keeping it out of the machine: in its shell, with a door to the executors of its own.
 
-GitHub Desktop and Tower record no session that replays; neither answers this. GitDesk has no
-such field today, and gets its first with the dialogs that ask for a password
-([proposal](git-asks-for-credentials-in-a-dialog.md)).
+GitHub Desktop and Tower record no session that replays; neither answers this. GitDesk records
+one only where `GITDESK_RECORD` names a file, which is how a person records the session of a
+bug they report.
 
-Recommended: the library has a text that is secret, and a way for any type of a machine to say
+The library has a text that is secret, and a way for any type of a machine to say
 what a log holds in its place. A password field is then a field of a form like any other: the
 app's logic sees what was typed, its shell draws the field as one that hides its text, and the
 log, and every hash in it, holds only whether the field was empty. A replay of that log takes
@@ -58,15 +58,12 @@ out of its machine. A log of a machine without them reads the same before and af
   `logged` kept: an exploration that replays its sessions finds an app core that decides by a
   secret's letters. The simulator's trace of a session writes each value as a log holds it.
 
-## To try before this is decided
+## Tried
 
-- A spike on a small machine in `uim/test/`: a form with a `?uim.Secret`, an action that asks
-  for an effect with it, a log of the session with no byte of the secret in it, and a replay
-  whose checks all agree; and a second app core that words an error by the secret's length,
-  whose replay differs at that message.
-- [uim/test/secret_spike_test.zig](../../../uim/test/secret_spike_test.zig) holds that spike: a
-  session that types a password a letter at a time and signs in with it writes no two bytes of
-  it to its log and replays with every check agreeing, and a core that words its error by the
+- [uim/test/secret_spike_test.zig](../../uim/test/secret_spike_test.zig), on a small machine
+  whose form has a secret field and whose action asks for an effect with it: a session that
+  types a password a letter at a time and signs in with it writes no two bytes of it to its log
+  and replays with every check agreeing, and a core that words its error by the
   password's length replays otherwise at the first letter typed, in the event.
 
 ## Considered options
