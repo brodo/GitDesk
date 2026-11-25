@@ -12,6 +12,15 @@ or a gap among the issues of `git issue`.
   any git that failed: nothing but those words tells it from another failure
   ([ADR 0165](adr/index.md#0165)).
 
+## Remotes
+
+- **GitDesk stores no password and no passphrase.** Where git or ssh asks and no credential
+  helper and no SSH agent answers, a dialog asks, each time. The password that worked is told
+  to the person's credential helper by git, which stores it if it stores any; a key's
+  passphrase is kept only where the person's SSH config keeps it (`UseKeychain`,
+  `AddKeysToAgent`). GitHub Desktop and Tower offer to store a passphrase
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)).
+
 ## The status
 
 - **A snapshot is up to seven git commands after every operation,** run in three rounds that
