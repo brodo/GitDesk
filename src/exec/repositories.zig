@@ -99,16 +99,24 @@ pub fn topLevel(work: *Work, path: []const u8) !t.Path {
     return .{ .path = top };
 }
 
-/// Makes the folder `path` a repository; the top of its working tree as git names it.
+/// The branch a repository GitDesk makes starts on where the global config names none.
+pub const default_branch = "main";
+
+/// Makes the folder `path` a repository, on the branch `init.defaultBranch` of the global config
+/// names, else on `default_branch`; the top of its working tree as git names it.
 pub fn initialize(work: *Work, path: []const u8) !t.Path {
     const cwd = Io.Dir.cwd();
     const dot_git = try std.fs.path.join(work.arena, &.{ path, ".git" });
     if (cwd.access(work.io, dot_git, .{})) |_| {
         return work.run.fail("{s} already holds a repository", .{path});
     } else |_| {}
+    try work.inGlobalConfig();
+    const configured = try configValue(work, "init.defaultBranch");
+    const branch = if (configured.len == 0) default_branch else configured;
     cwd.createDirPath(work.io, path) catch |e|
         return work.run.fail("the folder {s} can't be created: {t}", .{ path, e });
     try work.in(path);
-    _ = try work.run.out(&.{ "init", "--quiet" });
+    const setting = try std.mem.concat(work.arena, u8, &.{ "init.defaultBranch=", branch });
+    _ = try work.run.out(&.{ "-c", setting, "init", "--quiet" });
     return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };
 }

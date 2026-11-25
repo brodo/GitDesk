@@ -1,6 +1,7 @@
 //! A place for tests with real git: a temporary folder outside every
 //! repository, with settings in which git's home and config home are in the
-//! folder, so git reads and writes no global config of the user. It holds
+//! folder, so git reads and writes no global config of the user, and reads
+//! no system config of the machine. It holds
 //! the executors as a core has them, and runs one on a test job of the
 //! library, without a host. The harness finds git on the `PATH` of the test
 //! process, as a shell would; a test that needs git is skipped if there is
@@ -136,6 +137,9 @@ pub const Sandbox = struct {
             .searchPath = search_path,
             .home = try s.path("home"),
             .xdgConfigHome = try s.path("home/.config"),
+            // git reads no system config, such as the credential helper beside Apple's git
+            // (ADR 0250); the commands the harness runs itself have it too.
+            .noSystemConfig = "1",
             .tempDir = s.root,
         };
         try s.write(global_config, "[init]\n\tdefaultBranch = main\n");

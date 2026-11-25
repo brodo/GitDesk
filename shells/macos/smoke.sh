@@ -66,7 +66,8 @@
 # toolbar's repository button, naming the one open, and the View menu open, and an alias the
 # Repository menu gives the one open and removes, which the toolbar names it by. It runs
 # in a temporary folder with a state and a
-# home of its own: git, the app's and that of this script, finds its global config there. It
+# home of its own: git, the app's and that of this script, finds its global config there, and
+# reads no system config. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
 # session.log (`zig build replay -- <folder>/session.log` replays it).
@@ -76,6 +77,10 @@ app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 mkdir "$tmp/state" "$tmp/repo" "$tmp/home"
 export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
+# git reads no system config, such as the credential helper beside Apple's git (ADR 0250); the
+# global config names the branch a repository this script makes starts on, as the tests' does.
+export GIT_CONFIG_NOSYSTEM=1
+printf '[init]\n\tdefaultBranch = main\n' > "$tmp/home/.gitconfig"
 # A command that fails says which line of this script it is, and where the folder of the run is.
 # A session that fails ends the app with exit code 1, after the UI script printed the command
 # and why, and left the window as $tmp/script.failed.png beside the script it ran; an app the

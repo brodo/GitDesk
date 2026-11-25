@@ -66,7 +66,9 @@ The levels are the library's. GitDesk's tests at each level:
     nothing outside the app: copying onto the clipboard, and a move to the Trash, which
     succeeds once and is refused once
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
-    its first session, run by `zig build smoke`. It is not part of `zig build test`: it needs an
+    its first session, run by `zig build smoke`. It gives the app a state and a home of its own,
+    and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
+    ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of `zig build test`: it needs an
     awake display, and leaves a folder in the user's Trash
     ([ADR 0140](adr/index.md#0140))
 - Watcher
@@ -126,8 +128,9 @@ The levels are the library's. GitDesk's tests at each level:
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
-and writes a global config of the test's and never the user's; it still reads the system
-config. The commands the harness runs itself have `GIT_CEILING_DIRECTORIES`, which keeps git
+and writes a global config of the test's and never the user's, and they set `noSystemConfig`,
+so git reads no system config of the machine, such as the credential helper beside Apple's git
+([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). The commands the harness runs itself have `GIT_CEILING_DIRECTORIES`, which keeps git
 inside the folder. The harness finds git on the `PATH` of the test process, as a shell would,
 and a test is skipped if there is none. A test of one executor runs it on the library's
 `TestJob(effect)`, which records the progress it reports; the tests of fetch, pull and push read

@@ -100,21 +100,25 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`), and nothing else. A shell fills each field from a
   variable of its own environment, the same one the core sets for git:
 
-  | Field            | macOS and Linux   | Windows              |
-  | ---------------- | ----------------- | -------------------- |
-  | `searchPath`     | `PATH`            | `PATH`               |
-  | `home`           | `HOME`            | `HOME`               |
-  | `user`           | `USER`            | `USERNAME`           |
-  | `tempDir`        | `TMPDIR`          | `TEMP` (set as `TEMP` and `TMP`) |
-  | `sshAgentSocket` | `SSH_AUTH_SOCK`   | `SSH_AUTH_SOCK`      |
-  | `xdgConfigHome`  | `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME`    |
-  | `userProfile`    | ignored           | `USERPROFILE`        |
-  | `appData`        | ignored           | `APPDATA`            |
-  | `localAppData`   | ignored           | `LOCALAPPDATA`       |
-  | `systemRoot`     | ignored           | `SYSTEMROOT`         |
-  | `programData`    | ignored           | `PROGRAMDATA`        |
+  | Field            | macOS and Linux       | Windows                          |
+  | ---------------- | --------------------- | -------------------------------- |
+  | `searchPath`     | `PATH`                | `PATH`                           |
+  | `home`           | `HOME`                | `HOME`                           |
+  | `user`           | `USER`                | `USERNAME`                       |
+  | `tempDir`        | `TMPDIR`              | `TEMP` (set as `TEMP` and `TMP`) |
+  | `sshAgentSocket` | `SSH_AUTH_SOCK`       | `SSH_AUTH_SOCK`                  |
+  | `xdgConfigHome`  | `XDG_CONFIG_HOME`     | `XDG_CONFIG_HOME`                |
+  | `noSystemConfig` | `GIT_CONFIG_NOSYSTEM` | `GIT_CONFIG_NOSYSTEM`            |
+  | `userProfile`    | ignored               | `USERPROFILE`                    |
+  | `appData`        | ignored               | `APPDATA`                        |
+  | `localAppData`   | ignored               | `LOCALAPPDATA`                   |
+  | `systemRoot`     | ignored               | `SYSTEMROOT`                     |
+  | `programData`    | ignored               | `PROGRAMDATA`                    |
 
-  A field that is unset leaves its variable out. The
+  A field that is unset leaves its variable out. `noSystemConfig` is set by the tests and the
+  smoke test, so that git reads no system config of the machine, such as the credential helper
+  beside Apple's git; an app started from the Finder has no such variable and leaves it out
+  ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). The
   map for the commands in a repository, with `GIT_CEILING_DIRECTORIES` beside those, is built
   once, when a command first runs there (`Environments` in `src/exec/git.zig`); it never
   changes after, so concurrent effects read it without a lock and it lives as long as the

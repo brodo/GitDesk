@@ -422,6 +422,9 @@ pub const GitEnvironment = struct {
     sshAgentSocket: ?[]const u8 = null,
     /// `XDG_CONFIG_HOME`, on every platform: the other place of the global config.
     xdgConfigHome: ?[]const u8 = null,
+    /// `GIT_CONFIG_NOSYSTEM`, on every platform: set, git reads no system config, such as
+    /// the one beside Apple's git (ADR 0250).
+    noSystemConfig: ?[]const u8 = null,
     /// `USERPROFILE`, on Windows only: the user's folder.
     userProfile: ?[]const u8 = null,
     /// `APPDATA`, on Windows only.

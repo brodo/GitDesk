@@ -50,6 +50,7 @@ pub const Git = struct {
         .tempDir = &.{ "TEMP", "TMP" },
         .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
         .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
+        .noSystemConfig = &.{"GIT_CONFIG_NOSYSTEM"},
         .userProfile = &.{"USERPROFILE"},
         .appData = &.{"APPDATA"},
         .localAppData = &.{"LOCALAPPDATA"},
@@ -62,6 +63,7 @@ pub const Git = struct {
         .tempDir = &.{"TMPDIR"},
         .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
         .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
+        .noSystemConfig = &.{"GIT_CONFIG_NOSYSTEM"},
     };
 
     /// A list of variable names for each field of `GitEnvironment`, none by default.
@@ -508,16 +510,17 @@ test "git gets the variables the settings name, and those GitDesk sets, and noth
         .searchPath = "/bin",
         .home = "/home/ada",
         .tempDir = "/tmp",
+        .noSystemConfig = "1",
         .appData = "C:\\Users\\ada\\AppData\\Roaming",
     });
     defer git.deinit();
     const expected: []const [2][]const u8 = if (windows) &.{
-        .{ "PATH", "/bin" },                                .{ "HOME", "/home/ada" },
-        .{ "TEMP", "/tmp" },                                .{ "TMP", "/tmp" },
-        .{ "APPDATA", "C:\\Users\\ada\\AppData\\Roaming" },
+        .{ "PATH", "/bin" },             .{ "HOME", "/home/ada" },
+        .{ "TEMP", "/tmp" },             .{ "TMP", "/tmp" },
+        .{ "GIT_CONFIG_NOSYSTEM", "1" }, .{ "APPDATA", "C:\\Users\\ada\\AppData\\Roaming" },
     } else &.{
         // A field of Windows only is ignored here.
-        .{ "PATH", "/bin" }, .{ "HOME", "/home/ada" }, .{ "TMPDIR", "/tmp" },
+        .{ "PATH", "/bin" }, .{ "HOME", "/home/ada" }, .{ "TMPDIR", "/tmp" }, .{ "GIT_CONFIG_NOSYSTEM", "1" },
     };
     try std.testing.expectEqual(expected.len + Git.fixed.len, git.env.count());
     for (expected) |pair| try std.testing.expectEqualStrings(pair[1], git.env.get(pair[0]).?);

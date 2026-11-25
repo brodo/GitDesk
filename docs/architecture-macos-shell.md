@@ -24,7 +24,8 @@ Why: [ADR 0045](adr/index.md#0045).
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an
   absolute folder of its `PATH`, else `/usr/bin/git`; and `PATH`, `HOME`, `USER`, `TMPDIR`,
-  `SSH_AUTH_SOCK` and `XDG_CONFIG_HOME` for git, each left out if it is not set. It names no
+  `SSH_AUTH_SOCK`, `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM` for git, each left out if it is
+  not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names no
   case of `can`: the core offers neither checking for updates, nor installing the command-line
   tool, nor notifications, nor opening a folder with another program. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.

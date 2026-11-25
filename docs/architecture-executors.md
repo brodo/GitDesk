@@ -95,7 +95,8 @@ How an executor works:
   reads in and the repository of the list it is of (`StatusRead`), `Git.TopLevel` the folder
   whose working tree it looks for, and `Git.Init` the folder it makes a repository, and
   `Git.Clone` the folder it clones into; the commands of git's global config run in no
-  repository.
+  repository. `Git.Init` starts the repository on the branch `init.defaultBranch` of the
+  global config names, else on `main`, as GitHub Desktop does ([decisions](decisions.md)).
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`

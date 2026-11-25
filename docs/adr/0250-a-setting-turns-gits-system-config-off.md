@@ -27,6 +27,12 @@ With `/Applications/Xcode.app/Contents/Developer/usr/bin/git`, whose
 - `GIT_CONFIG_NOSYSTEM=1 git config --list` lists no `credential.helper`.
 - `GIT_CONFIG_SYSTEM=/dev/null git config --list` still lists it: that variable moves
   `/etc/gitconfig` and not the config beside the program.
+
+The test "git reads no system config with the settings of the sandbox, only the config in its
+folder" of [test/exec_test.zig](../../test/exec_test.zig) holds it against the git the tests
+find: a system config that `GIT_CONFIG_SYSTEM` names is read without the variable and not with
+it, and git with the sandbox's settings lists no config from outside the sandbox.
+
 ## Decision
 
 - **`GitEnvironment` has a field `noSystemConfig`, optional text, whose variable is

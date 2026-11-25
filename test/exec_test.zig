@@ -3429,6 +3429,19 @@ test "a new repository is made in its folder, where there is none yet" {
     try expect(std.mem.find(u8, cause, "already holds a repository") != null);
 }
 
+test "a new repository starts on the default branch the global config names, else on main" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.write(sandbox.global_config, "[init]\n\tdefaultBranch = trunk\n");
+    const named = try s.call(.@"Git.Init", null, .{ .path = try s.path("named") });
+    try expectEqualStrings("trunk", (try s.status(named.path)).branch);
+
+    // git without a setting starts on its own default; GitDesk's is main.
+    try s.write(sandbox.global_config, "");
+    const unnamed = try s.call(.@"Git.Init", null, .{ .path = try s.path("unnamed") });
+    try expectEqualStrings("main", (try s.status(unnamed.path)).branch);
+}
+
 /// Expects `job` to have reported progress, the last report at 100% of a phase git names.
 fn expectProgress(comptime effect: sandbox.M.Effect, job: *const sandbox.Host.TestJob(effect)) !void {
     const reported = job.reported.items;
@@ -3838,6 +3851,7 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "PATH", s.git_environment.searchPath.? },
         .{ "HOME", try s.path("home") },
         .{ "XDG_CONFIG_HOME", try s.path("home/.config") },
+        .{ "GIT_CONFIG_NOSYSTEM", "1" },
         .{ "TMPDIR", s.root },
     };
     try expectVariables(&expected, try run.out(&.{}));
@@ -3848,6 +3862,46 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
     var confined = run.confined(s.root, &repository);
     const ceiling = expected ++ [_][2][]const u8{.{ "GIT_CEILING_DIRECTORIES", s.root }};
     try expectVariables(&ceiling, try confined.out(&.{}));
+}
+
+test "git reads no system config with the settings of the sandbox, only the config in its folder" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.write("system.gitconfig", "[credential]\n\thelper = from-the-system\n");
+
+    // A system config git is pointed at is read when the variable of `noSystemConfig` is not set…
+    var with_system = try s.harness_env.clone(s.gpa);
+    defer with_system.deinit();
+    _ = with_system.swapRemove("GIT_CONFIG_NOSYSTEM");
+    try with_system.put("GIT_CONFIG_SYSTEM", try s.path("system.gitconfig"));
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = s.root,
+        .env = &with_system,
+    };
+    const read = try run.out(&.{ "config", "--list" });
+    try expect(std.mem.find(u8, read, "credential.helper=from-the-system") != null);
+
+    // …and not when it is, as the sandbox sets it.
+    try with_system.put("GIT_CONFIG_NOSYSTEM", s.git_environment.noSystemConfig.?);
+    const skipped = try run.out(&.{ "config", "--list" });
+    try expectEqual(null, std.mem.find(u8, skipped, "credential.helper"));
+
+    // Whatever git the machine has, such as Apple's with `credential.helper=osxkeychain` in a
+    // config beside it, the executors' git reads only the global config of the sandbox.
+    const origins = try s.git(".", &.{ "config", "--list", "--show-origin" });
+    var lines = std.mem.tokenizeScalar(u8, origins, '\n');
+    const global = try std.mem.concat(s.arena(), u8, &.{ "file:", try s.path(sandbox.global_config), "\t" });
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, global)) {
+            std.debug.print("git read a config from outside the sandbox: {s}\n", .{line});
+            return error.ConfigOutsideTheSandbox;
+        }
+    }
+    try expectEqual(null, std.mem.find(u8, origins, "credential.helper"));
 }
 
 /// `printed`, as `env` prints it, holds `expected` and nothing else.
