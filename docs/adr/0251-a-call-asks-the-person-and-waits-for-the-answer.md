@@ -1,19 +1,19 @@
 # A call asks the person and waits for the answer
 
 Someone starts a sync in an app built on the library, and halfway through, the server wants a
-passphrase. The command that runs has to stop, ask, and go on with what was typed. Today an app
-can't say that. While a command blocks, nothing opens and nothing can be clicked until it ends;
-while one runs beside the views, only an action opens a view, so a dialog appears by a
-condition of the view that happens to be on top, and waits unseen under another dialog. Its
-Cancel can't end the command, since no action cancels one. So the command fails, the person is
-asked in a dialog after it, and it runs again from the start.
+passphrase. The command that runs has to stop, ask, and go on with what was typed. Without a
+question of a call, an app can't say that. While a command blocks, nothing opens and nothing
+can be clicked until it ends; while one runs beside the views, only an action opens a view, so
+a dialog appears by a condition of the view that happens to be on top, and waits unseen under
+another dialog. Its Cancel can't end the command, since no action cancels one. So the command
+fails, the person is asked in a dialog after it, and it runs again from the start.
 
 GitHub Desktop and Tower are no libraries; where git asks for a password in the middle of a
 clone, a fetch or a push, both show a dialog over the window while the command waits, and go on
-with the answer or end the command on Cancel. GitDesk's dialogs for git's questions
-([proposal](git-asks-for-credentials-in-a-dialog.md)) need the same, and a clone blocks.
+with the answer or end the command on Cancel. A dialog of GitDesk's for a question of git's
+needs the same, and a clone blocks.
 
-Recommended: a command may ask. What it does for the person looks the same in every app: a
+A command may ask. What it does for the person looks the same in every app: a
 dialog opens over the window, whatever is shown there, the command waits, the dialog's button
 hands the answer on and the command goes on where it was, and its Cancel ends the command as
 the Cancel of its progress does. A command the app started by itself asks nothing.
@@ -72,7 +72,7 @@ no world of the simulator implements anything for it.
 
 - **A log has the lines it has.** A question is what `step` answered to a `resolve`, and an
   answer is a `send`: the check of each line holds the view opened and closed. A secret typed
-  into the view is a `uim.Secret` ([ADR 0249](../0249-a-value-says-what-a-log-holds-of-it.md)).
+  into the view is a `uim.Secret` ([ADR 0249](0249-a-value-says-what-a-log-holds-of-it.md)).
 - **No executor and no world of the simulator knows of a question.** The effect that led to it
   ended, with a result; the one that carries the answer is an effect like any. What an executor
   keeps alive between the two, by the id of the call, is its own.
