@@ -1,0 +1,12 @@
+MUTANT 36 src/app.zig:346 '= false' -> '= true': made: bool = false,
+PROBE explore killed=false seed=null messages=400734 ms=163048 problem=
+PROBE hosted killed=0/128 first=null ms=1241 problem=
+END 36
+MUTANT 287 src/app.zig:2215 '= true' -> '= false': status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
+PROBE explore killed=false seed=null messages=400734 ms=159436 problem=
+PROBE hosted killed=0/128 first=null ms=1234 problem=
+END 287
+MUTANT 295 src/app/check.zig:59 ' and ' -> ' or ': if (comptime @hasField(T, "from") and @hasField(T, "to")) {
+PROBE explore killed=false seed=null messages=400734 ms=159441 problem=
+PROBE hosted killed=0/128 first=null ms=1246 problem=
+END 295

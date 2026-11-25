@@ -1,0 +1,100 @@
+MUTANT 282 src/app.zig:2177 '= true' -> '= false': ahead.pushed = true;
+PROBE explore killed=false seed=null messages=400734 ms=166366 problem=
+PROBE hosted killed=0/128 first=null ms=1323 problem=
+END 282
+MUTANT 318 src/app/commit_list.zig:96 '= false' -> '= true': return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
+PROBE explore killed=false seed=null messages=400734 ms=166190 problem=
+PROBE hosted killed=0/128 first=null ms=1291 problem=
+END 318
+MUTANT 414 src/app/forms.zig:359 '= true' -> '= false': .{ .path = "/r/demo", .branch = "main", .main = true },
+PROBE explore killed=false seed=null messages=400734 ms=167905 problem=
+PROBE hosted killed=0/128 first=null ms=1365 problem=
+END 414
+MUTANT 933 src/app/view_models.zig:552 ' != ' -> ' == ': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+PROBE explore killed=true seed=2 messages=217557 ms=94692 problem=the history is titled Detached, not Detached at 4e99f5e
+PROBE hosted killed=1/128 first=69 ms=1248 problem=the history is titled Detached, not Detached at 4e99f5c
+END 933
+MUTANT 281 src/app.zig:2145 '= true' -> '= false': app.history.comparing = true;
+PROBE explore killed=false seed=null messages=400734 ms=167259 problem=
+PROBE hosted killed=0/128 first=null ms=1346 problem=
+END 281
+MUTANT 583 src/app/steps.zig:93 ' and ' -> ' or ': assert(kept.taken == 0 and !kept.status_read and kept.failure == null and kept.held == null);
+PROBE explore killed=false seed=null messages=400734 ms=165525 problem=
+PROBE hosted killed=0/128 first=null ms=1299 problem=
+END 583
+MUTANT 620 src/app/steps.zig:246 '= false' -> '= true': if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+PROBE explore killed=false seed=null messages=400734 ms=176630 problem=
+PROBE hosted killed=0/128 first=null ms=1470 problem=
+END 620
+MUTANT 735 src/app/steps.zig:787 ' != ' -> ' == ': assert(kept.saved != null);
+PROBE crashed        thread 50516433 panic: reached unreachable code
+END 735
+MUTANT 773 src/app/steps.zig:1096 ' and ' -> ' or ': if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
+PROBE explore killed=false seed=null messages=400734 ms=176470 problem=
+PROBE hosted killed=0/128 first=null ms=1611 problem=
+END 773
+MUTANT 949 src/app.zig:197 ' == 0' -> ' <= 1': assert(h.branch_commits.get() == null and h.branch_total == 0);
+PROBE explore killed=false seed=null messages=400734 ms=171419 problem=
+PROBE hosted killed=0/128 first=null ms=1302 problem=
+END 949
+MUTANT 1009 src/app/forms.zig:109 ' != 0' -> ' > 1': if (out.items.len != 0) must(out.appendSlice(a, "; "));
+PROBE explore killed=false seed=null messages=400734 ms=165682 problem=
+PROBE hosted killed=0/128 first=null ms=1289 problem=
+END 1009
+MUTANT 1018 src/app/forms.zig:317 ' == 0' -> ' <= 1': return trimmed(text).len == 0;
+PROBE explore killed=false seed=null messages=400734 ms=166139 problem=
+PROBE hosted killed=0/128 first=null ms=1351 problem=
+END 1018
+MUTANT 1052 src/app/lines.zig:488 '[0]' -> '[1]': try expect(rows[0] and rows[1] and !rows[2]);
+PROBE explore killed=false seed=null messages=400734 ms=167258 problem=
+PROBE hosted killed=0/128 first=null ms=1278 problem=
+END 1052
+MUTANT 1061 src/app/requests.zig:190 ' == 0' -> ' <= 1': if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+PROBE explore killed=false seed=null messages=400734 ms=167121 problem=
+PROBE hosted killed=0/128 first=null ms=1301 problem=
+END 1061
+MUTANT 1069 src/app/requests.zig:364 ' != 0' -> ' > 1': return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
+PROBE explore killed=false seed=null messages=400734 ms=167137 problem=
+PROBE hosted killed=0/128 first=null ms=1320 problem=
+END 1069
+MUTANT 1104 src/app/steps.zig:1033 ' != 0' -> ' > 1': assert(worktree.len != 0 and of.repository.len != 0);
+PROBE explore killed=false seed=null messages=400734 ms=166876 problem=
+PROBE hosted killed=0/128 first=null ms=1285 problem=
+END 1104
+MUTANT 1155 src/app/view_models.zig:585 ' == 0' -> ' <= 1': .behind => behind.len == 0,
+PROBE explore killed=false seed=null messages=400734 ms=166281 problem=
+PROBE hosted killed=0/128 first=null ms=1319 problem=
+END 1155
+MUTANT 1383 src/app.zig:1602 'drop' -> '{}': app.clearComparison();
+PROBE explore killed=false seed=null messages=400734 ms=166186 problem=
+PROBE hosted killed=0/128 first=null ms=1332 problem=
+END 1383
+MUTANT 1476 src/app/commit_list.zig:24 'drop' -> '{}': list.* = undefined;
+PROBE explore killed=false seed=null messages=400734 ms=166693 problem=
+PROBE hosted killed=0/128 first=null ms=1282 problem=
+END 1476
+MUTANT 1507 src/app/commit_list.zig:171 'drop' -> '{}': list.set(gpa, &.{named("a")});
+PROBE explore killed=false seed=null messages=400734 ms=167202 problem=
+PROBE hosted killed=0/128 first=null ms=1282 problem=
+END 1507
+MUTANT 1538 src/app/forms.zig:159 'drop' -> '{}': errors.name = required(v.name);
+PROBE explore killed=false seed=null messages=400277 ms=160896 problem=
+PROBE hosted killed=0/128 first=null ms=1300 problem=
+END 1538
+MUTANT 1553 src/app/forms.zig:200 'drop' -> '{}': if (v.gitConfig != .local) return;
+PROBE explore killed=false seed=null messages=400432 ms=164035 problem=
+PROBE hosted killed=0/128 first=null ms=1341 problem=
+END 1553
+MUTANT 1569 src/app/forms.zig:277 'drop' -> '{}': if (branch.len == 0) return "Choose a branch";
+PROBE explore killed=false seed=null messages=400734 ms=167022 problem=
+PROBE hosted killed=0/128 first=null ms=1275 problem=
+END 1569
+MUTANT 1600 src/app/lines.zig:107 'drop' -> '{}': if (!isChange(line)) continue;
+PROBE explore killed=false seed=null messages=400734 ms=166956 problem=
+PROBE hosted killed=0/128 first=null ms=1277 problem=
+END 1600
+MUTANT 1893 src/app/steps.zig:1688 'drop' -> '{}': historyLoaded(app, .{ .from = "x", .offset = 4, .limit = t.page_size }, .{ .commits = &.{c("y")}, .total = 6 });
+PROBE explore killed=false seed=null messages=400734 ms=166551 problem=
+PROBE hosted killed=0/128 first=null ms=1278 problem=
+END 1893
+done

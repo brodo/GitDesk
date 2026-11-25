@@ -1,0 +1,215 @@
+MUTANT 663 src/app/steps.zig:403 ' and ' -> ' or ': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+PROBE explore killed=false seed=null messages=400643 ms=159222 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 663
+MUTANT 715 src/app/steps.zig:669 ' == ' -> ' != ': const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+PROBE explore killed=false seed=null messages=400734 ms=159430 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 715
+MUTANT 732 src/app/steps.zig:783 ' or ' -> ' and ': if (kept.status_read or kept.held != null or kept.failure != null) return null;
+PROBE explore killed=false seed=null messages=400734 ms=159237 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 732
+MUTANT 811 src/app/steps.zig:1398 ' and ' -> ' or ': assert(now.len >= before and now.len <= before + page.commits.len);
+PROBE explore killed=false seed=null messages=400734 ms=159184 problem=
+PROBE hosted killed=0/128 first=null ms=1248 problem=
+END 811
+MUTANT 946 src/app.zig:134 ' == 0' -> ' <= 1': assert(selection.diff_read == 0);
+PROBE explore killed=false seed=null messages=400734 ms=159938 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 946
+MUTANT 952 src/app.zig:446 ' != 0' -> ' > 1': if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+PROBE explore killed=false seed=null messages=400734 ms=159187 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 952
+MUTANT 967 src/app.zig:989 ' != 0' -> ' > 1': .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
+PROBE explore killed=false seed=null messages=400717 ms=159376 problem=
+PROBE hosted killed=0/128 first=null ms=1249 problem=
+END 967
+MUTANT 978 src/app.zig:1487 ' == 0' -> ' <= 1': defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
+PROBE explore killed=false seed=null messages=400734 ms=159765 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 978
+MUTANT 980 src/app.zig:1800 ' continue;' -> ' break;': const of_window = w.opened_for.get() orelse continue;
+PROBE explore killed=false seed=null messages=400734 ms=159372 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 980
+MUTANT 986 src/app/check.zig:49 ' == 0' -> ' <= 1': for (value) |item| if (item.len == 0) return "an item of " ++ name ++ " must not be empty";
+PROBE explore killed=false seed=null messages=400734 ms=159442 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 986
+MUTANT 989 src/app/commit_list.zig:59 ' == 0' -> ' <= 1': assert(list.get() == null and list.places.count() == 0);
+PROBE explore killed=false seed=null messages=400734 ms=159595 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 989
+MUTANT 991 src/app/dialogs.zig:53 ' != 0' -> ' > 1': .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+PROBE explore killed=false seed=null messages=400734 ms=159274 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 991
+MUTANT 997 src/app/diffs.zig:111 ' == 0' -> ' <= 1': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+PROBE explore killed=false seed=null messages=400734 ms=159347 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 997
+MUTANT 1012 src/app/forms.zig:127 ' != 0' -> ' > 1': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+PROBE explore killed=false seed=null messages=400734 ms=159377 problem=
+PROBE hosted killed=0/128 first=null ms=1247 problem=
+END 1012
+MUTANT 1015 src/app/forms.zig:219 ' != 0' -> ' > 1': const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
+PROBE explore killed=false seed=null messages=400734 ms=159283 problem=
+PROBE hosted killed=0/128 first=null ms=1243 problem=
+END 1015
+MUTANT 1017 src/app/forms.zig:277 ' == 0' -> ' <= 1': if (branch.len == 0) return "Choose a branch";
+PROBE explore killed=false seed=null messages=400734 ms=159323 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1017
+MUTANT 1023 src/app/lines.zig:107 ' continue;' -> ' break;': if (!isChange(line)) continue;
+PROBE explore killed=false seed=null messages=400734 ms=159309 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1023
+MUTANT 1034 src/app/lines.zig:279 ' == 0' -> ' <= 1': const first = @as(i64, if (hunk.oldLines == 0) hunk.oldStart + 1 else hunk.oldStart) + delta;
+PROBE explore killed=false seed=null messages=400734 ms=159635 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1034
+MUTANT 1040 src/app/lines.zig:403 '[0]' -> '[1]': try expect(again[0]); // new: the default
+PROBE explore killed=false seed=null messages=400734 ms=159388 problem=
+PROBE hosted killed=0/128 first=null ms=1249 problem=
+END 1040
+MUTANT 1053 src/app/lines.zig:490 '[0]' -> '[1]': try expect(whole[0] and whole[1] and whole[2]);
+PROBE explore killed=false seed=null messages=400734 ms=159409 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1053
+MUTANT 1058 src/app/requests.zig:72 ' orelse false' -> ' orelse true': .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+PROBE explore killed=false seed=null messages=400660 ms=144203 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 1058
+MUTANT 1064 src/app/requests.zig:254 ' == 0' -> ' <= 1': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+PROBE explore killed=false seed=null messages=400734 ms=159391 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1064
+MUTANT 1066 src/app/requests.zig:300 ' == 0' -> ' <= 1': if (s.totalCommits == 0) return false;
+PROBE explore killed=false seed=null messages=400734 ms=159348 problem=
+PROBE hosted killed=0/128 first=null ms=1242 problem=
+END 1066
+MUTANT 1070 src/app/requests.zig:531 ' orelse 0' -> ' orelse 1': const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+PROBE explore killed=false seed=null messages=400734 ms=159681 problem=
+PROBE hosted killed=0/128 first=null ms=1245 problem=
+END 1070
+MUTANT 1075 src/app/steps.zig:94 ' == 0' -> ' <= 1': assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+PROBE explore killed=false seed=null messages=400734 ms=159482 problem=
+PROBE hosted killed=0/128 first=null ms=1241 problem=
+END 1075
+MUTANT 1077 src/app/steps.zig:139 ' != 0' -> ' > 1': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+PROBE explore killed=false seed=null messages=400734 ms=159280 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1077
+MUTANT 1087 src/app/steps.zig:403 ' == 0' -> ' <= 1': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+PROBE explore killed=false seed=null messages=400734 ms=159362 problem=
+PROBE hosted killed=0/128 first=null ms=1245 problem=
+END 1087
+MUTANT 1096 src/app/steps.zig:839 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+PROBE explore killed=false seed=null messages=400734 ms=159515 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1096
+MUTANT 1098 src/app/steps.zig:844 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+PROBE explore killed=false seed=null messages=400734 ms=159354 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1098
+MUTANT 1107 src/app/steps.zig:1064 ' != 0' -> ' > 1': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+PROBE explore killed=false seed=null messages=400734 ms=159496 problem=
+PROBE hosted killed=0/128 first=null ms=1235 problem=
+END 1107
+MUTANT 1113 src/app/steps.zig:1352 ' != 0' -> ' > 1': if (!app.showsOther() or asked.offset != 0) return false;
+PROBE explore killed=false seed=null messages=400734 ms=159751 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1113
+MUTANT 1139 src/app/view_models.zig:461 ' != 0' -> ' > 1': const hides_all = s.changes.len != 0 and shown.len == 0;
+PROBE explore killed=false seed=null messages=400734 ms=159354 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 1139
+MUTANT 1150 src/app/view_models.zig:533 ' == 0' -> ' <= 1': else if (picked.len == 0)
+PROBE explore killed=false seed=null messages=400734 ms=159351 problem=
+PROBE hosted killed=0/128 first=null ms=1234 problem=
+END 1150
+MUTANT 1152 src/app/view_models.zig:552 '[0]' -> '[1]': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+PROBE crashed        thread 50860106 panic: index out of bounds: index 1, len 1
+END 1152
+MUTANT 1156 src/app/view_models.zig:594 ' != 0' -> ' > 1': .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+PROBE explore killed=false seed=null messages=400734 ms=159768 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1156
+MUTANT 1179 src/app.zig:470 'drop' -> '{}': app.handed.clear();
+PROBE explore killed=false seed=null messages=400734 ms=159325 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1179
+MUTANT 1209 src/app.zig:502 'drop' -> '{}': app.shared.deinit();
+PROBE explore killed=false seed=null messages=400734 ms=159279 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1209
+MUTANT 1218 src/app.zig:595 'drop' -> '{}': app.clearComparison();
+PROBE explore killed=false seed=null messages=400586 ms=159687 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1218
+MUTANT 1249 src/app.zig:782 'drop' -> '{}': if (app.history.place >= loaded.len) return false;
+PROBE explore killed=false seed=null messages=400734 ms=159379 problem=
+PROBE hosted killed=0/128 first=null ms=1243 problem=
+END 1249
+MUTANT 1256 src/app.zig:828 'drop' -> '{}': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+PROBE explore killed=false seed=null messages=400734 ms=159360 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 1256
+MUTANT 1302 src/app.zig:1281 'drop' -> '{}': app.consistent();
+PROBE explore killed=false seed=null messages=400734 ms=159740 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 1302
+MUTANT 1318 src/app.zig:1407 'drop' -> '{}': app.noteFailed(op, call.mode, err);
+PROBE explore killed=false seed=null messages=400734 ms=159334 problem=
+PROBE hosted killed=0/128 first=null ms=1242 problem=
+END 1318
+MUTANT 1333 src/app.zig:1475 'drop' -> '{}': app.dropHiddenSelection();
+PROBE explore killed=false seed=null messages=400734 ms=162865 problem=
+PROBE hosted killed=0/128 first=null ms=1298 problem=
+END 1333
+MUTANT 1348 src/app.zig:1532 'drop' -> '{}': app.history.branch_commits.clear();
+PROBE explore killed=false seed=null messages=400734 ms=162116 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 1348
+MUTANT 1357 src/app.zig:1561 'drop' -> '{}': app.selection.file_of = .working;
+PROBE explore killed=false seed=null messages=400734 ms=160423 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1357
+MUTANT 1379 src/app.zig:1598 'drop' -> '{}': app.selection.commit_files.clear();
+PROBE explore killed=false seed=null messages=400734 ms=159510 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1379
+MUTANT 1387 src/app.zig:1606 'drop' -> '{}': app.filter.options = .empty;
+PROBE explore killed=false seed=null messages=400734 ms=159348 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1387
+MUTANT 1418 src/app.zig:1905 'drop' -> '{}': app.shared.handoff.clear();
+PROBE explore killed=false seed=null messages=400734 ms=159886 problem=
+PROBE hosted killed=0/128 first=null ms=1243 problem=
+END 1418
+MUTANT 1449 src/app.zig:2177 'drop' -> '{}': ahead.pushed = true;
+PROBE explore killed=false seed=null messages=400734 ms=159418 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1449
+MUTANT 1456 src/app.zig:2188 'drop' -> '{}': app.history.comparing = true;
+PROBE explore killed=false seed=null messages=400734 ms=159382 problem=
+PROBE hosted killed=0/128 first=null ms=1236 problem=
+END 1456
+MUTANT 1580 src/app/forms.zig:386 'drop' -> '{}': quietUntouched(.AppSettingsDialog, &preset, .empty);
+PROBE explore killed=false seed=null messages=400734 ms=159763 problem=
+PROBE hosted killed=0/128 first=null ms=1240 problem=
+END 1580
+MUTANT 1704 src/app/steps.zig:168 'drop' -> '{}': ownFolderLast(candidates.items, repository);
+PROBE explore killed=false seed=null messages=400734 ms=159308 problem=
+PROBE hosted killed=0/128 first=null ms=1239 problem=
+END 1704
+MUTANT 1789 src/app/steps.zig:1064 'drop' -> '{}': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+PROBE explore killed=false seed=null messages=400734 ms=159433 problem=
+PROBE hosted killed=0/128 first=null ms=1237 problem=
+END 1789
+MUTANT 1820 src/app/steps.zig:1227 'drop' -> '{}': app.untouch(.CommitMessageForm);
+PROBE explore killed=false seed=null messages=400734 ms=159683 problem=
+PROBE hosted killed=0/128 first=null ms=1242 problem=
+END 1820

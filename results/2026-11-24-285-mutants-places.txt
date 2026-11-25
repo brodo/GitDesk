@@ -1,0 +1,285 @@
+MUTANT 4 src/app.zig:108 '= false' -> '= true': diff_can_expand: bool = false,
+MUTANT 12 src/app.zig:137 ' == ' -> ' != ': if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
+MUTANT 20 src/app.zig:193 ' != ' -> ' == ': assert(h.comparing == (h.ahead.get() != null));
+MUTANT 28 src/app.zig:200 ' != ' -> ' == ': assert(moved.len != 0);
+MUTANT 36 src/app.zig:346 '= false' -> '= true': made: bool = false,
+MUTANT 44 src/app.zig:440 ' == ' -> ' != ': if (app.current.get() == null) assert(app.worktree.get() == null);
+MUTANT 51 src/app.zig:448 ' and ' -> ' or ': assert(loaded == null and app.history.total == 0);
+MUTANT 61 src/app.zig:577 ' or ' -> ' and ': return shown.remote != null or !eql(shown.branch, app.st().branch);
+MUTANT 69 src/app.zig:680 ' and ' -> ' or ': return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+MUTANT 78 src/app.zig:749 ' != ' -> ' == ': return app.moved() != null and app.history.place > 0;
+MUTANT 87 src/app.zig:762 'if (!' -> 'if (': if (!up and app.placeDown()) app.history.place += 1;
+MUTANT 95 src/app.zig:772 ' == ' -> ' != ': if (app.moved() == null or app.history.place == 0) return null;
+MUTANT 104 src/app.zig:852 ' != ' -> ' == ': for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
+MUTANT 112 src/app.zig:905 ' == ' -> ' != ': defer assert(app.inclusionOf(path) == all);
+MUTANT 121 src/app.zig:953 '= false' -> '= true': var on = false;
+MUTANT 130 src/app.zig:985 ' != ' -> ' == ': } else if (app.inclusionOf(change.path) != .none) hides_included = true;
+MUTANT 139 src/app.zig:1017 'if (!' -> 'if (': if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
+MUTANT 147 src/app.zig:1080 ' != ' -> ' == ': .repositoryOpen = app.workTree() != null,
+MUTANT 157 src/app.zig:1115 ' == ' -> ' != ': if (app.selection.commits.get()) |shas| shas.len == 1 else false,
+MUTANT 165 src/app.zig:1130 ' != ' -> ' == ': .moving = app.moved() != null,
+MUTANT 175 src/app.zig:1279 ' != ' -> ' == ': assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
+MUTANT 182 src/app.zig:1303 ' == ' -> ' != ': assert(app.forms.get(form) == null);
+MUTANT 191 src/app.zig:1370 ' and ' -> ' or ': app.missing = call.params.repository != null and app.current.get() == null;
+MUTANT 199 src/app.zig:1384 ' == ' -> ' != ': } else if (asked == .fail) {
+MUTANT 209 src/app.zig:1429 ' and ' -> ' or ': if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
+MUTANT 217 src/app.zig:1465 ' != ' -> ' == ': assert(app.workTree() != null);
+MUTANT 225 src/app.zig:1494 'if (!' -> 'if (': if (!eql(held.branch, status.branch)) {
+MUTANT 236 src/app.zig:1556 ' and ' -> ' or ': if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+MUTANT 243 src/app.zig:1587 ' and ' -> ' or ': if (same_repository and optionalEql(app.worktree.get(), worktree)) return;
+MUTANT 253 src/app.zig:1689 ' != ' -> ' == ': if (view != .HistoryView) return null;
+MUTANT 260 src/app.zig:1794 ' < ' -> ' >= ': return x.acted < y.acted;
+MUTANT 269 src/app.zig:1894 ' != ' -> ' == ': assert(window.id != app.none.id and !app.windows.contains(window.id));
+MUTANT 277 src/app.zig:2076 ' or ' -> ' and ': return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
+MUTANT 287 src/app.zig:2215 '= true' -> '= false': status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
+MUTANT 295 src/app/check.zig:59 ' and ' -> ' or ': if (comptime @hasField(T, "from") and @hasField(T, "to")) {
+MUTANT 304 src/app/commit_list.zig:47 ' <= ' -> ' > ': assert(!commit.merge or list.before_merge <= i);
+MUTANT 311 src/app/commit_list.zig:59 ' == ' -> ' != ': assert(list.get() == null and list.places.count() == 0);
+MUTANT 321 src/app/dialogs.zig:38 '= true' -> '= false': if (params.wholeHunk == true) {
+MUTANT 329 src/app/dialogs.zig:249 ' and ' -> ' or ': if (current_first and forms.contains(s.branches, s.branch)) must(others.append(a, s.branch));
+MUTANT 338 src/app/diffs.zig:48 '= false' -> '= true': toggles: bool = false,
+MUTANT 346 src/app/diffs.zig:77 ' == ' -> ' != ': if (out.items.len == limit) break;
+MUTANT 355 src/app/diffs.zig:114 ' and ' -> ' or ': if (expanded != null and expanded.? == index) {
+MUTANT 364 src/app/forms.zig:94 ' and ' -> ' or ': if (!touched.isSet(i) and holdsNothing(@field(checked.fields, name)))
+MUTANT 373 src/app/forms.zig:126 '= false' -> '= true': in_run = false;
+MUTANT 382 src/app/forms.zig:161 ' == ' -> ' != ': if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
+MUTANT 391 src/app/forms.zig:199 ' != ' -> ' == ': if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
+MUTANT 401 src/app/forms.zig:220 ' == ' -> ' != ': if (checkedOutIn(facts.worktrees, facts.branch, branch) == null) break false;
+MUTANT 409 src/app/forms.zig:278 'if (!' -> 'if (': if (!contains(facts.branches, branch))
+MUTANT 418 src/app/held.zig:37 ' == ' -> ' != ': return (h.arena == null) == (h.value == null);
+MUTANT 425 src/app/lines.zig:65 ' == ' -> ' != ': return if (picked == 0) .none else if (picked == changes) .all else .some;
+MUTANT 434 src/app/lines.zig:109 ' and ' -> ' or ': if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
+MUTANT 443 src/app/lines.zig:154 '= true' -> '= false': out[i] = true;
+MUTANT 452 src/app/lines.zig:184 ' == ' -> ' != ': assert(picks.len == lines.len);
+MUTANT 459 src/app/lines.zig:203 ' <= ' -> ' > ': assert(span.start <= span.end and span.end <= lines.len);
+MUTANT 467 src/app/lines.zig:245 ' != ' -> ' == ': kept_side += @intFromBool(line.kind != (if (kept == .old) t.DiffLineKind.added else .removed));
+MUTANT 476 src/app/lines.zig:271 ' == ' -> ' != ': assert((if (kept == .old) old_lines else new_lines) == kept_side);
+MUTANT 485 src/app/lines.zig:295 ' == ' -> ' != ': assert(at == picks.len);
+MUTANT 493 src/app/lines.zig:318 'if (!' -> 'if (': if (!followed) return;
+MUTANT 501 src/app/lines.zig:413 '= true' -> '= false': picks[7] = true; // "-ten"
+MUTANT 510 src/app/path_index.zig:35 ' == ' -> ' != ': assert((index.map.count() == 0) == (paths.len == 0));
+MUTANT 519 src/app/requests.zig:176 ' != ' -> ' == ': assert(hunks.len != 0);
+MUTANT 527 src/app/requests.zig:300 ' == ' -> ' != ': if (s.totalCommits == 0) return false;
+MUTANT 536 src/app/requests.zig:352 'if (!' -> 'if (': if (!same) out.localConfig = .{ .identity = local };
+MUTANT 544 src/app/requests.zig:382 ' == ' -> ' != ': if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
+MUTANT 554 src/app/requests.zig:571 ' != ' -> ' == ': const keep_index = app.st().operation != null;
+MUTANT 563 src/app/steps.zig:54 ' == ' -> ' != ': if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail) if (call.kept.status_unread) |cause| {
+MUTANT 570 src/app/steps.zig:70 ' != ' -> ' == ': if (kept.restoring) assert(kept.stashed and kept.failure != null);
+MUTANT 578 src/app/steps.zig:90 ' == ' -> ' != ': assert(call.step == null);
+MUTANT 586 src/app/steps.zig:94 ' == ' -> ' != ': assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+MUTANT 595 src/app/steps.zig:119 ' == ' -> ' != ': if (op == .@"Op.ListPrograms" and err.name != .Cancelled) {
+MUTANT 603 src/app/steps.zig:182 ' == ' -> ' != ': assert(candidates.len == 1 or candidates.len == 2);
+MUTANT 611 src/app/steps.zig:226 ' == ' -> ' != ': const reorder = op == .@"Op.ReorderCommits" or op == .@"Op.StashAndReorder";
+MUTANT 619 src/app/steps.zig:244 '= true' -> '= false': var all_loaded = true;
+MUTANT 629 src/app/steps.zig:281 ' != ' -> ' == ': assert(path.len != 0);
+MUTANT 637 src/app/steps.zig:326 ' != ' -> ' == ': assert(kept.saved != null);
+MUTANT 646 src/app/steps.zig:359 ' or ' -> ' and ': if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
+MUTANT 653 src/app/steps.zig:383 '= true' -> '= false': kept.status_read = true;
+MUTANT 663 src/app/steps.zig:403 ' and ' -> ' or ': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+MUTANT 671 src/app/steps.zig:483 ' and ' -> ' or ': if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit") return null;
+MUTANT 680 src/app/steps.zig:524 ' != ' -> ' == ': return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
+MUTANT 688 src/app/steps.zig:562 'if (!' -> 'if (': .stash => if (!app.st().stash) return null,
+MUTANT 698 src/app/steps.zig:625 ' or ' -> ' and ': const skips = removes_current or switch (err.name) {
+MUTANT 707 src/app/steps.zig:658 ' != ' -> ' == ': const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
+MUTANT 715 src/app/steps.zig:669 ' == ' -> ' != ': const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+MUTANT 724 src/app/steps.zig:732 ' or ' -> ' and ': else => return kept.failure != null or kept.taken != 0,
+MUTANT 732 src/app/steps.zig:783 ' or ' -> ' and ': if (kept.status_read or kept.held != null or kept.failure != null) return null;
+MUTANT 742 src/app/steps.zig:808 ' and ' -> ' or ': if (after.conflicts.len == 0 and !after.patchNotApplied) return failure;
+MUTANT 749 src/app/steps.zig:829 ' != ' -> ' == ': .lines => |file| assert(file.hunks.len != 0),
+MUTANT 759 src/app/steps.zig:935 ' != ' -> ' == ': if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
+MUTANT 766 src/app/steps.zig:1033 ' != ' -> ' == ': assert(worktree.len != 0 and of.repository.len != 0);
+MUTANT 776 src/app/steps.zig:1120 ' == ' -> ' != ': .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
+MUTANT 784 src/app/steps.zig:1178 ' and ' -> ' or ': if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownLocal()) |shown| {
+MUTANT 794 src/app/steps.zig:1253 '= true' -> '= false': app.shared.welcome_completed = true;
+MUTANT 802 src/app/steps.zig:1361 ' == ' -> ' != ': return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
+MUTANT 811 src/app/steps.zig:1398 ' and ' -> ' or ': assert(now.len >= before and now.len <= before + page.commits.len);
+MUTANT 819 src/app/steps.zig:1444 ' < ' -> ' >= ': if (read < selection.diff_read) return;
+MUTANT 828 src/app/steps.zig:1478 ' <= ' -> ' > ': assert(read != 0 and read <= app.diff_reads);
+MUTANT 835 src/app/steps.zig:1495 ' or ' -> ' and ': if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
+MUTANT 844 src/app/steps.zig:1588 ' and ' -> ' or ': if (add and !forms.contains(known, open.repository)) {
+MUTANT 852 src/app/steps.zig:1654 'if (!' -> 'if (': if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
+MUTANT 862 src/app/view_models.zig:130 ' and ' -> ' or ': if (area == .stash and !s.stash) continue;
+MUTANT 871 src/app/view_models.zig:195 ' and ' -> ' or ': while (i < known.len and core.eql(known[i].remote, remote)) : (i += 1) {
+MUTANT 879 src/app/view_models.zig:238 ' + 1' -> ' - 1': while (std.mem.findScalarPos(u8, name, start, '/')) |slash| : (start = slash + 1) {
+MUTANT 889 src/app/view_models.zig:267 ' == ' -> ' != ': if (first != .eq or x.len == y.len) return first;
+MUTANT 897 src/app/view_models.zig:329 ' != ' -> ' == ': .canExpand = app.selection.diff_can_expand and kind != .stash,
+MUTANT 906 src/app/view_models.zig:356 ' != ' -> ' == ': const path = diff.path() orelse return kind == .commit and file == null and selection.commits.get() != null;
+MUTANT 914 src/app/view_models.zig:458 ' == ' -> ' != ': shown_whole += @intFromBool(file.inclusion == .all);
+MUTANT 923 src/app/view_models.zig:484 ' != ' -> ' == ': .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+MUTANT 932 src/app/view_models.zig:551 'if (!' -> 'if (': if (!core.eql(s.branch, t.detached_head)) return s.branch;
+MUTANT 941 src/app/view_models.zig:599 ' != ' -> ' == ': .mergeStatus = if (compared) |branch| (if (behind.len != 0)
+MUTANT 946 src/app.zig:134 ' == 0' -> ' <= 1': assert(selection.diff_read == 0);
+MUTANT 948 src/app.zig:141 ' != 0' -> ' > 1': if (selection.commits.get()) |shas| assert(shas.len != 0);
+MUTANT 952 src/app.zig:446 ' != 0' -> ' > 1': if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+MUTANT 954 src/app.zig:446 '[0]' -> '[1]': if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+MUTANT 958 src/app.zig:650 ' == 0' -> ' <= 1': if (commits.len == 0 or !eql(commits[0].sha, sha)) return false;
+MUTANT 960 src/app.zig:734 ' != 0' -> ' > 1': assert(shas.len != 0 and app.rewritable(shas[0]));
+MUTANT 963 src/app.zig:749 ' > 0' -> ' > 1': return app.moved() != null and app.history.place > 0;
+MUTANT 967 src/app.zig:989 ' != 0' -> ' > 1': .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
+MUTANT 969 src/app.zig:1018 ' > 0' -> ' > 1': const ahead = s.ahead > 0 or s.unpushedTags > 0;
+MUTANT 972 src/app.zig:1020 ' > 0' -> ' > 1': return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
+MUTANT 974 src/app.zig:1090 ' != 0' -> ' > 1': .hasIncludedChanges = app.includedCount() != 0,
+MUTANT 978 src/app.zig:1487 ' == 0' -> ' <= 1': defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
+MUTANT 980 src/app.zig:1800 ' continue;' -> ' break;': const of_window = w.opened_for.get() orelse continue;
+MUTANT 984 src/app/check.zig:35 ' == 0' -> ' <= 1': return if (value.len == 0) name ++ " must not be empty" else null;
+MUTANT 986 src/app/check.zig:49 ' == 0' -> ' <= 1': for (value) |item| if (item.len == 0) return "an item of " ++ name ++ " must not be empty";
+MUTANT 989 src/app/commit_list.zig:59 ' == 0' -> ' <= 1': assert(list.get() == null and list.places.count() == 0);
+MUTANT 991 src/app/dialogs.zig:53 ' != 0' -> ' > 1': .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+MUTANT 995 src/app/diffs.zig:63 ' continue;' -> ' break;': if (end <= offset) continue;
+MUTANT 997 src/app/diffs.zig:111 ' == 0' -> ' <= 1': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+MUTANT 1001 src/app/diffs.zig:142 '[0]' -> '[1]': try expectEqual(.hunk, all[0].kind);
+MUTANT 1003 src/app/diffs.zig:157 '[0]' -> '[1]': try expectEqualStrings("two", middle[0].text);
+MUTANT 1006 src/app/diffs.zig:173 '[0]' -> '[1]': try expectEqual(.all, later[0].inclusion.?);
+MUTANT 1010 src/app/forms.zig:124 ' continue;' -> ' break;': continue;
+MUTANT 1012 src/app/forms.zig:127 ' != 0' -> ' > 1': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+MUTANT 1015 src/app/forms.zig:219 ' != 0' -> ' > 1': const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
+MUTANT 1017 src/app/forms.zig:277 ' == 0' -> ' <= 1': if (branch.len == 0) return "Choose a branch";
+MUTANT 1021 src/app/held.zig:62 '[0]' -> '[1]': try std.testing.expectEqualStrings("abc", held.get().?[0]);
+MUTANT 1023 src/app/lines.zig:107 ' continue;' -> ' break;': if (!isChange(line)) continue;
+MUTANT 1027 src/app/lines.zig:161 ' continue;' -> ' break;': if (!isChange(lines[i])) continue;
+MUTANT 1029 src/app/lines.zig:189 ' continue;' -> ' break;': if (!isChange(lines[i])) continue;
+MUTANT 1032 src/app/lines.zig:249 ' continue;' -> ' break;': continue;
+MUTANT 1034 src/app/lines.zig:279 ' == 0' -> ' <= 1': const first = @as(i64, if (hunk.oldLines == 0) hunk.oldStart + 1 else hunk.oldStart) + delta;
+MUTANT 1038 src/app/lines.zig:314 ' continue;' -> ' break;': if (line.kind != .context or !line.noNewline) continue;
+MUTANT 1040 src/app/lines.zig:403 '[0]' -> '[1]': try expect(again[0]); // new: the default
+MUTANT 1044 src/app/lines.zig:420 '[0]' -> '[1]': try expectEqual(5, staged[0].lines.len);
+MUTANT 1046 src/app/lines.zig:428 '[0]' -> '[1]': try expectEqualStrings("2", discarded[0].lines[1].text);
+MUTANT 1049 src/app/lines.zig:463 '[0]' -> '[1]': try expectEqualStrings("@@ -1,2 +1,3 @@", staged[0].header);
+MUTANT 1053 src/app/lines.zig:490 '[0]' -> '[1]': try expect(whole[0] and whole[1] and whole[2]);
+MUTANT 1055 src/app/path_index.zig:35 ' == 0' -> ' <= 1': assert((index.map.count() == 0) == (paths.len == 0));
+MUTANT 1058 src/app/requests.zig:72 ' orelse false' -> ' orelse true': .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+MUTANT 1060 src/app/requests.zig:176 ' != 0' -> ' > 1': assert(hunks.len != 0);
+MUTANT 1064 src/app/requests.zig:254 ' == 0' -> ' <= 1': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+MUTANT 1066 src/app/requests.zig:300 ' == 0' -> ' <= 1': if (s.totalCommits == 0) return false;
+MUTANT 1070 src/app/requests.zig:531 ' orelse 0' -> ' orelse 1': const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+MUTANT 1072 src/app/requests.zig:581 ' != 0' -> ' > 1': if (hunks.len != 0) must(patches.append(a, .{ .path = dupe(a, file.path), .hunks = hunks }));
+MUTANT 1075 src/app/steps.zig:94 ' == 0' -> ' <= 1': assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+MUTANT 1077 src/app/steps.zig:139 ' != 0' -> ' > 1': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+MUTANT 1081 src/app/steps.zig:252 '@max(' -> '@min(': oldest = @max(oldest, i);
+MUTANT 1083 src/app/steps.zig:268 ' != 0' -> ' > 1': assert(picked.shas.len != 0);
+MUTANT 1087 src/app/steps.zig:403 ' == 0' -> ' <= 1': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+MUTANT 1089 src/app/steps.zig:428 '[0]' -> '[1]': .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
+MUTANT 1092 src/app/steps.zig:792 ' != 0' -> ' > 1': .@"Op.CloneRepository" => if (kept.taken != 0) call.request.path else return null,
+MUTANT 1096 src/app/steps.zig:839 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+MUTANT 1098 src/app/steps.zig:844 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+MUTANT 1101 src/app/steps.zig:936 ' != 0' -> ' > 1': if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
+MUTANT 1103 src/app/steps.zig:1022 '[0]' -> '[1]': kept.candidates[0]
+MUTANT 1107 src/app/steps.zig:1064 ' != 0' -> ' > 1': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+MUTANT 1109 src/app/steps.zig:1217 ' != 0' -> ' > 1': const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
+MUTANT 1113 src/app/steps.zig:1352 ' != 0' -> ' > 1': if (!app.showsOther() or asked.offset != 0) return false;
+MUTANT 1115 src/app/steps.zig:1361 '[0]' -> '[1]': return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
+MUTANT 1118 src/app/steps.zig:1495 ' == 0' -> ' <= 1': if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
+MUTANT 1120 src/app/templates.zig:173 'mem.endsWith(' -> 'mem.startsWith(': try std.testing.expect(std.mem.endsWith(u8, gitIgnore(.zig).?, "zig-out/\n"));
+MUTANT 1124 src/app/view_models.zig:234 ' break;' -> ' continue;': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+MUTANT 1126 src/app/view_models.zig:239 '.len - 1]' -> '.len - 2]': const parent = if (open.items.len != 0) open.items[open.items.len - 1] else top;
+MUTANT 1130 src/app/view_models.zig:259 ' .lt' -> ' .gt': if (remotes != .eq) return remotes == .lt;
+MUTANT 1132 src/app/view_models.zig:265 '@min(' -> '@max(': const common = @min(x.len, y.len);
+MUTANT 1135 src/app/view_models.zig:296 '@max(' -> '@min(': const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
+MUTANT 1139 src/app/view_models.zig:461 ' != 0' -> ' > 1': const hides_all = s.changes.len != 0 and shown.len == 0;
+MUTANT 1141 src/app/view_models.zig:474 ' != 0' -> ' > 1': .filterOptionOn = app.filter.options.count() != 0,
+MUTANT 1144 src/app/view_models.zig:481 ' != 0' -> ' > 1': texts.amendingCommit(a, if (s.commits.len != 0) s.commits[0].summary else null)
+MUTANT 1146 src/app/view_models.zig:484 ' != 0' -> ' > 1': .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+MUTANT 1150 src/app/view_models.zig:533 ' == 0' -> ' <= 1': else if (picked.len == 0)
+MUTANT 1152 src/app/view_models.zig:552 '[0]' -> '[1]': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+MUTANT 1156 src/app/view_models.zig:594 ' != 0' -> ' > 1': .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+MUTANT 1158 src/app/view_models.zig:618 '@min(' -> '@max(': .shortSha = commit.sha[0..@min(commit.sha.len, 7)],
+MUTANT 1163 src/app.zig:313 'drop' -> '{}': shared.repositories.clear();
+MUTANT 1171 src/app.zig:422 'drop' -> '{}': app.* = .{ .gpa = gpa, .shared = shared, .id = id, .forms = .init(gpa) };
+MUTANT 1179 src/app.zig:470 'drop' -> '{}': app.handed.clear();
+MUTANT 1187 src/app.zig:478 'drop' -> '{}': app.changed_index.deinit(app.gpa);
+MUTANT 1194 src/app.zig:485 'drop' -> '{}': app.history.commits.deinit(app.gpa);
+MUTANT 1202 src/app.zig:493 'drop' -> '{}': app.history.branch_commits.deinit(app.gpa);
+MUTANT 1209 src/app.zig:502 'drop' -> '{}': app.shared.deinit();
+MUTANT 1218 src/app.zig:595 'drop' -> '{}': app.clearComparison();
+MUTANT 1225 src/app.zig:611 'drop' -> '{}': if (app.menu_branch.get()) |branch| return .{ .branch = branch };
+MUTANT 1233 src/app.zig:663 'drop' -> '{}': if (eql(open.repository, repository)) return open.worktree;
+MUTANT 1240 src/app.zig:735 'drop' -> '{}': app.history.moving.set(app.gpa, shas);
+MUTANT 1249 src/app.zig:782 'drop' -> '{}': if (app.history.place >= loaded.len) return false;
+MUTANT 1256 src/app.zig:828 'drop' -> '{}': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+MUTANT 1264 src/app.zig:864 'drop' -> '{}': for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
+MUTANT 1271 src/app.zig:956 'drop' -> '{}': on = true;
+MUTANT 1279 src/app.zig:1009 'drop' -> '{}': for (app.shared.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
+MUTANT 1287 src/app.zig:1167 'drop' -> '{}': if (@field(fields, name) != null) touched.set(i);
+MUTANT 1295 src/app.zig:1232 'drop' -> '{}': if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
+MUTANT 1302 src/app.zig:1281 'drop' -> '{}': app.consistent();
+MUTANT 1310 src/app.zig:1370 'drop' -> '{}': app.missing = call.params.repository != null and app.current.get() == null;
+MUTANT 1318 src/app.zig:1407 'drop' -> '{}': app.noteFailed(op, call.mode, err);
+MUTANT 1326 src/app.zig:1450 'drop' -> '{}': app.fetch_failed.set(app.gpa, now);
+MUTANT 1333 src/app.zig:1475 'drop' -> '{}': app.dropHiddenSelection();
+MUTANT 1341 src/app.zig:1502 'drop' -> '{}': if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+MUTANT 1348 src/app.zig:1532 'drop' -> '{}': app.history.branch_commits.clear();
+MUTANT 1357 src/app.zig:1561 'drop' -> '{}': app.selection.file_of = .working;
+MUTANT 1364 src/app.zig:1573 'drop' -> '{}': history.comparing = false;
+MUTANT 1372 src/app.zig:1590 'drop' -> '{}': app.status.clear();
+MUTANT 1379 src/app.zig:1598 'drop' -> '{}': app.selection.commit_files.clear();
+MUTANT 1387 src/app.zig:1606 'drop' -> '{}': app.filter.options = .empty;
+MUTANT 1395 src/app.zig:1699 'drop' -> '{}': if (app.shownDiffOf(of) == null) return null;
+MUTANT 1403 src/app.zig:1754 'drop' -> '{}': gpa.destroy(app);
+MUTANT 1410 src/app.zig:1813 'drop' -> '{}': w.acted = app.acts;
+MUTANT 1418 src/app.zig:1905 'drop' -> '{}': app.shared.handoff.clear();
+MUTANT 1426 src/app.zig:1937 'drop' -> '{}': w.onOpen(view, window, params);
+MUTANT 1434 src/app.zig:2110 'drop' -> '{}': app.takeStatus(testStatus(1, commits, total));
+MUTANT 1441 src/app.zig:2135 'drop' -> '{}': app.takeStatus(testStatus(3, &.{ testCommit("d3"), testCommit("c2") }, 5));
+MUTANT 1449 src/app.zig:2177 'drop' -> '{}': ahead.pushed = true;
+MUTANT 1456 src/app.zig:2188 'drop' -> '{}': app.history.comparing = true;
+MUTANT 1465 src/app/check.zig:34 'drop' -> '{}': if (comptime !has(&texts, name)) return null;
+MUTANT 1472 src/app/check.zig:61 'drop' -> '{}': if (from > to) return "from must not be greater than to";
+MUTANT 1480 src/app/commit_list.zig:38 'drop' -> '{}': list.before_merge = @intCast(held.len);
+MUTANT 1487 src/app/commit_list.zig:84 'drop' -> '{}': if (list.before_merge != before_merge) return false;
+MUTANT 1496 src/app/commit_list.zig:138 'drop' -> '{}': list.set(gpa, &.{ merge("m"), named("a") });
+MUTANT 1503 src/app/commit_list.zig:159 'drop' -> '{}': list.clear();
+MUTANT 1511 src/app/dialogs.zig:205 'drop' -> '{}': must(free.append(a, branch));
+MUTANT 1518 src/app/diffs.zig:38 'drop' -> '{}': for (hunks) |hunk| n += 1 + hunk.lines.len;
+MUTANT 1526 src/app/diffs.zig:116 'drop' -> '{}': if (direction != .up) to +|= expand_step;
+MUTANT 1534 src/app/forms.zig:123 'drop' -> '{}': in_run = true;
+MUTANT 1542 src/app/forms.zig:174 'drop' -> '{}': errors.name = required(v.name);
+MUTANT 1549 src/app/forms.zig:192 'drop' -> '{}': errors.path = required(v.path);
+MUTANT 1557 src/app/forms.zig:208 'drop' -> '{}': errors.name = required(v.name);
+MUTANT 1565 src/app/forms.zig:263 'drop' -> '{}': errors.name = "Required";
+MUTANT 1573 src/app/forms.zig:300 'drop' -> '{}': for (facts.commits) |commit| if (contains(commit.tags, tag)) return true;
+MUTANT 1580 src/app/forms.zig:386 'drop' -> '{}': quietUntouched(.AppSettingsDialog, &preset, .empty);
+MUTANT 1588 src/app/held.zig:58 'drop' -> '{}': held.set(gpa, &.{&text});
+MUTANT 1595 src/app/lines.zig:56 'drop' -> '{}': picked += @intFromBool(pick);
+MUTANT 1604 src/app/lines.zig:128 'drop' -> '{}': if (row <= at + hunk.lines.len) return line + (row - at - 1);
+MUTANT 1611 src/app/lines.zig:161 'drop' -> '{}': if (!isChange(lines[i])) continue;
+MUTANT 1619 src/app/lines.zig:206 'drop' -> '{}': if (isChange(lines[i])) picks[i] = all != .all;
+MUTANT 1626 src/app/lines.zig:261 'drop' -> '{}': if (!changes) continue;
+MUTANT 1635 src/app/lines.zig:285 'drop' -> '{}': patched.oldStart = @intCast(if (old_lines == 0) first - 1 else first);
+MUTANT 1642 src/app/lines.zig:320 'drop' -> '{}': removed.kind = .removed;
+MUTANT 1650 src/app/lines.zig:432 'drop' -> '{}': @memset(picks, false);
+MUTANT 1657 src/app/path_index.zig:31 'drop' -> '{}': must(index.map.ensureTotalCapacity(gpa, @intCast(paths.len)));
+MUTANT 1665 src/app/requests.zig:246 'drop' -> '{}': if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
+MUTANT 1673 src/app/requests.zig:347 'drop' -> '{}': out.ignored = dupe(a, ignored);
+MUTANT 1681 src/app/requests.zig:613 'drop' -> '{}': if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+MUTANT 1688 src/app/steps.zig:97 'drop' -> '{}': if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
+MUTANT 1696 src/app/steps.zig:145 'drop' -> '{}': app.selection.asked.set(app.gpa, call.request);
+MUTANT 1704 src/app/steps.zig:168 'drop' -> '{}': ownFolderLast(candidates.items, repository);
+MUTANT 1712 src/app/steps.zig:246 'drop' -> '{}': if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+MUTANT 1719 src/app/steps.zig:282 'drop' -> '{}': selection.file.set(app.gpa, path);
+MUTANT 1727 src/app/steps.zig:336 'drop' -> '{}': if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);
+MUTANT 1734 src/app/steps.zig:362 'drop' -> '{}': if (kept.status_read) return readAfter(app, op, call, effect);
+MUTANT 1743 src/app/steps.zig:390 'drop' -> '{}': if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result, kept.restoring);
+MUTANT 1750 src/app/steps.zig:468 'drop' -> '{}': app.missing = false;
+MUTANT 1758 src/app/steps.zig:614 'drop' -> '{}': app.takeStatus(held);
+MUTANT 1765 src/app/steps.zig:674 'drop' -> '{}': kept.failure = .{ .name = command_failed.name, .cause = both };
+MUTANT 1773 src/app/steps.zig:765 'drop' -> '{}': if (std.mem.eql(u8, name, read)) return true;
+MUTANT 1781 src/app/steps.zig:999 'drop' -> '{}': if (at == i) return s;
+MUTANT 1789 src/app/steps.zig:1064 'drop' -> '{}': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+MUTANT 1796 src/app/steps.zig:1088 'drop' -> '{}': shared.keepSettings(saved.settings);
+MUTANT 1804 src/app/steps.zig:1121 'drop' -> '{}': diffLoaded(app, kept.diff_read, call.request, result);
+MUTANT 1812 src/app/steps.zig:1180 'drop' -> '{}': if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+MUTANT 1820 src/app/steps.zig:1227 'drop' -> '{}': app.untouch(.CommitMessageForm);
+MUTANT 1827 src/app/steps.zig:1245 'drop' -> '{}': app.can_undo_commit = false;
+MUTANT 1835 src/app/steps.zig:1383 'drop' -> '{}': if (!continues(app, asked)) return;
+MUTANT 1842 src/app/steps.zig:1412 'drop' -> '{}': history.comparing = true;
+MUTANT 1851 src/app/steps.zig:1444 'drop' -> '{}': if (read < selection.diff_read) return;
+MUTANT 1858 src/app/steps.zig:1470 'drop' -> '{}': shows(app, read, asked, diff);
+MUTANT 1866 src/app/steps.zig:1518 'drop' -> '{}': if (app.inclusionOf(change.path) != .all) break false;
+MUTANT 1873 src/app/steps.zig:1541 'drop' -> '{}': if (whole) must(left_out.append(gpa, path));
+MUTANT 1882 src/app/steps.zig:1616 'drop' -> '{}': app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) app.status.get().? else s });
+MUTANT 1889 src/app/steps.zig:1657 'drop' -> '{}': app.shared.open_worktrees.set(app.gpa, others.items);
+MUTANT 1897 src/app/view_models.zig:66 'drop' -> '{}': model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
+MUTANT 1904 src/app/view_models.zig:234 'drop' -> '{}': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+MUTANT 1912 src/app/view_models.zig:300 'drop' -> '{}': commit.unpushed = has_remote and !commit.pushed;
+MUTANT 1920 src/app/view_models.zig:433 'drop' -> '{}': for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.shared.layout };
+MUTANT 1928 src/app/view_models.zig:658 'drop' -> '{}': for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, &.{tag}).? };

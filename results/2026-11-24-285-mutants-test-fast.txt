@@ -1,0 +1,570 @@
+MUTANT 4 src/app.zig:108 '= false' -> '= true': diff_can_expand: bool = false,
+FAST 4 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 12 src/app.zig:137 ' == ' -> ' != ': if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
+FAST 12 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 20 src/app.zig:193 ' != ' -> ' == ': assert(h.comparing == (h.ahead.get() != null));
+FAST 20 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 28 src/app.zig:200 ' != ' -> ' == ': assert(moved.len != 0);
+FAST 28 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' terminated with signal ABRT with stderr:
+MUTANT 36 src/app.zig:346 '= false' -> '= true': made: bool = false,
+FAST 36 passed
+MUTANT 44 src/app.zig:440 ' == ' -> ' != ': if (app.current.get() == null) assert(app.worktree.get() == null);
+FAST 44 failed error: 'app.test.a worktree can be removed where the status lists it, linked, and it is not the one open' terminated with signal ABRT with stderr:
+MUTANT 51 src/app.zig:448 ' and ' -> ' or ': assert(loaded == null and app.history.total == 0);
+FAST 51 passed
+MUTANT 61 src/app.zig:577 ' or ' -> ' and ': return shown.remote != null or !eql(shown.branch, app.st().branch);
+FAST 61 failed error: 'journey_history.test.selecting a branch shows its history, read by its full ref, and touches nothing else' failed:
+MUTANT 69 src/app.zig:680 ' and ' -> ' or ': return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+FAST 69 passed
+MUTANT 78 src/app.zig:749 ' != ' -> ' == ': return app.moved() != null and app.history.place > 0;
+FAST 78 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' failed:
+MUTANT 87 src/app.zig:762 'if (!' -> 'if (': if (!up and app.placeDown()) app.history.place += 1;
+FAST 87 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' failed:
+MUTANT 95 src/app.zig:772 ' == ' -> ' != ': if (app.moved() == null or app.history.place == 0) return null;
+FAST 95 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' terminated with signal ABRT with stderr:
+MUTANT 104 src/app.zig:852 ' != ' -> ' == ': for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
+FAST 104 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' failed:
+MUTANT 112 src/app.zig:905 ' == ' -> ' != ': defer assert(app.inclusionOf(path) == all);
+FAST 112 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' terminated with signal ABRT with stderr:
+MUTANT 121 src/app.zig:953 '= false' -> '= true': var on = false;
+FAST 121 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' failed:
+MUTANT 130 src/app.zig:985 ' != ' -> ' == ': } else if (app.inclusionOf(change.path) != .none) hides_included = true;
+FAST 130 failed error: 'journey_changes.test.a commit that takes a file the filter hides asks first, and takes it' failed:
+MUTANT 139 src/app.zig:1017 'if (!' -> 'if (': if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
+FAST 139 failed error: 'journey_start.test.starting reads git's version, the saved state, the identity, and the status of the last repository' failed:
+MUTANT 147 src/app.zig:1080 ' != ' -> ' == ': .repositoryOpen = app.workTree() != null,
+FAST 147 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 157 src/app.zig:1115 ' == ' -> ' != ': if (app.selection.commits.get()) |shas| shas.len == 1 else false,
+FAST 157 failed error: 'journey_history.test.the menu of the gutter of a commit's diff names the commit, whose tag it copies' failed:
+MUTANT 165 src/app.zig:1130 ' != ' -> ' == ': .moving = app.moved() != null,
+FAST 165 failed error: 'journey_changes.test.amending starts with the message of the last commit' failed:
+MUTANT 175 src/app.zig:1279 ' != ' -> ' == ': assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
+FAST 175 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 182 src/app.zig:1303 ' == ' -> ' != ': assert(app.forms.get(form) == null);
+FAST 182 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 191 src/app.zig:1370 ' and ' -> ' or ': app.missing = call.params.repository != null and app.current.get() == null;
+FAST 191 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 199 src/app.zig:1384 ' == ' -> ' != ': } else if (asked == .fail) {
+FAST 199 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 209 src/app.zig:1429 ' and ' -> ' or ': if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
+FAST 209 failed error: 'journey_remote.test.AutoFetch fetches in the background and never navigates' terminated with signal ABRT with stderr:
+MUTANT 217 src/app.zig:1465 ' != ' -> ' == ': assert(app.workTree() != null);
+FAST 217 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 225 src/app.zig:1494 'if (!' -> 'if (': if (!eql(held.branch, status.branch)) {
+FAST 225 failed error: 'journey_history.test.comparing a branch, picking a strategy and merging it' failed:
+MUTANT 236 src/app.zig:1556 ' and ' -> ' or ': if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+FAST 236 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 243 src/app.zig:1587 ' and ' -> ' or ': if (same_repository and optionalEql(app.worktree.get(), worktree)) return;
+FAST 243 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' failed:
+MUTANT 253 src/app.zig:1689 ' != ' -> ' == ': if (view != .HistoryView) return null;
+FAST 253 failed error: 'journey_history.test.the history loads in pages, and a range reads what is loaded' terminated with signal ABRT with stderr:
+MUTANT 260 src/app.zig:1794 ' < ' -> ' >= ': return x.acted < y.acted;
+FAST 260 failed error: 'journey_quit.test.a quit saves the windows open, the one acted in last last, and none once every window closed' failed:
+MUTANT 269 src/app.zig:1894 ' != ' -> ' == ': assert(window.id != app.none.id and !app.windows.contains(window.id));
+FAST 269 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 277 src/app.zig:2076 ' or ' -> ' and ': return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
+FAST 277 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' failed:
+MUTANT 287 src/app.zig:2215 '= true' -> '= false': status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
+FAST 287 passed
+MUTANT 295 src/app/check.zig:59 ' and ' -> ' or ': if (comptime @hasField(T, "from") and @hasField(T, "to")) {
+FAST 295 passed
+MUTANT 304 src/app/commit_list.zig:47 ' <= ' -> ' > ': assert(!commit.merge or list.before_merge <= i);
+FAST 304 failed error: 'app.commit_list.test.a list counts its commits before the first merge' terminated with signal ABRT with stderr:
+MUTANT 311 src/app/commit_list.zig:59 ' == ' -> ' != ': assert(list.get() == null and list.places.count() == 0);
+FAST 311 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 321 src/app/dialogs.zig:38 '= true' -> '= false': if (params.wholeHunk == true) {
+FAST 321 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' failed:
+MUTANT 329 src/app/dialogs.zig:249 ' and ' -> ' or ': if (current_first and forms.contains(s.branches, s.branch)) must(others.append(a, s.branch));
+FAST 329 failed error: 'journey_branches.test.a squash merge sends its strategy' failed:
+MUTANT 338 src/app/diffs.zig:48 '= false' -> '= true': toggles: bool = false,
+FAST 338 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 346 src/app/diffs.zig:77 ' == ' -> ' != ': if (out.items.len == limit) break;
+FAST 346 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 355 src/app/diffs.zig:114 ' and ' -> ' or ': if (expanded != null and expanded.? == index) {
+FAST 355 failed error: 'app.diffs.test.an expanded hunk shows more lines in the direction asked for' terminated with signal ABRT with stderr:
+MUTANT 364 src/app/forms.zig:94 ' and ' -> ' or ': if (!touched.isSet(i) and holdsNothing(@field(checked.fields, name)))
+FAST 364 failed error: 'app.forms.test.an empty field that is not touched is quiet: it says nothing, and keeps the form invalid' terminated with signal ABRT with stderr:
+MUTANT 373 src/app/forms.zig:126 '= false' -> '= true': in_run = false;
+FAST 373 failed error: 'app.forms.test.a ref name is cleaned the way GitHub Desktop does' failed:
+MUTANT 382 src/app/forms.zig:161 ' == ' -> ' != ': if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
+FAST 382 failed error: 'app.forms.test.an empty field that is not touched is quiet: it says nothing, and keeps the form invalid' terminated with signal ABRT with stderr:
+MUTANT 391 src/app/forms.zig:199 ' != ' -> ' == ': if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
+FAST 391 failed error: 'journey_dialogs.test.the repository settings start with what the repository has, and save what changed' terminated with signal ABRT with stderr:
+MUTANT 401 src/app/forms.zig:220 ' == ' -> ' != ': if (checkedOutIn(facts.worktrees, facts.branch, branch) == null) break false;
+FAST 401 failed error: 'app.forms.test.a new worktree's branch says so where every branch is checked out' terminated with signal ABRT with stderr:
+MUTANT 409 src/app/forms.zig:278 'if (!' -> 'if (': if (!contains(facts.branches, branch))
+FAST 409 failed error: 'app.forms.test.a form is valid when no field has an error' failed:
+MUTANT 418 src/app/held.zig:37 ' == ' -> ' != ': return (h.arena == null) == (h.value == null);
+FAST 418 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 425 src/app/lines.zig:65 ' == ' -> ' != ': return if (picked == 0) .none else if (picked == changes) .all else .some;
+FAST 425 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 434 src/app/lines.zig:109 ' and ' -> ' or ': if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
+FAST 434 failed error: 'app.lines.test.a pick survives a diff read again where its line moved, and a new line takes the default' failed:
+MUTANT 443 src/app/lines.zig:154 '= true' -> '= false': out[i] = true;
+FAST 443 failed error: 'app.lines.test.the patch of a new file starts after nothing' failed:
+MUTANT 452 src/app/lines.zig:184 ' == ' -> ' != ': assert(picks.len == lines.len);
+FAST 452 failed error: 'app.lines.test.toggling rows follows the first changed line of them, and a hunk all or none' terminated with signal ABRT with stderr:
+MUTANT 459 src/app/lines.zig:203 ' <= ' -> ' > ': assert(span.start <= span.end and span.end <= lines.len);
+FAST 459 failed error: 'app.lines.test.toggling rows follows the first changed line of them, and a hunk all or none' terminated with signal ABRT with stderr:
+MUTANT 467 src/app/lines.zig:245 ' != ' -> ' == ': kept_side += @intFromBool(line.kind != (if (kept == .old) t.DiffLineKind.added else .removed));
+FAST 467 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' terminated with signal ABRT with stderr:
+MUTANT 476 src/app/lines.zig:271 ' == ' -> ' != ': assert((if (kept == .old) old_lines else new_lines) == kept_side);
+FAST 476 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' terminated with signal ABRT with stderr:
+MUTANT 485 src/app/lines.zig:295 ' == ' -> ' != ': assert(at == picks.len);
+FAST 485 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' terminated with signal ABRT with stderr:
+MUTANT 493 src/app/lines.zig:318 'if (!' -> 'if (': if (!followed) return;
+FAST 493 failed error: 'app.lines.test.a last line without a break that lines follow on the other side gets its break there' failed:
+MUTANT 501 src/app/lines.zig:413 '= true' -> '= false': picks[7] = true; // "-ten"
+FAST 501 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 510 src/app/path_index.zig:35 ' == ' -> ' != ': assert((index.map.count() == 0) == (paths.len == 0));
+FAST 510 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 519 src/app/requests.zig:176 ' != ' -> ' == ': assert(hunks.len != 0);
+FAST 519 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' terminated with signal ABRT with stderr:
+MUTANT 527 src/app/requests.zig:300 ' == ' -> ' != ': if (s.totalCommits == 0) return false;
+FAST 527 failed error: 'journey_changes.test.the path of a context menu reaches the discard' failed:
+MUTANT 536 src/app/requests.zig:352 'if (!' -> 'if (': if (!same) out.localConfig = .{ .identity = local };
+FAST 536 failed error: 'journey_remote.test.the primary remote button does what the remote needs' failed:
+MUTANT 544 src/app/requests.zig:382 ' == ' -> ' != ': if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
+FAST 544 failed error: 'journey_branches.test.a cherry-pick that conflicts shows the conflicts over the history' failed:
+MUTANT 554 src/app/requests.zig:571 ' != ' -> ' == ': const keep_index = app.st().operation != null;
+FAST 554 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' failed:
+MUTANT 563 src/app/steps.zig:54 ' == ' -> ' != ': if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail) if (call.kept.status_unread) |cause| {
+FAST 563 failed src/app/steps.zig:54:81: error: type '*void' does not support field access
+MUTANT 570 src/app/steps.zig:70 ' != ' -> ' == ': if (kept.restoring) assert(kept.stashed and kept.failure != null);
+FAST 570 failed error: 'journey_branches.test.a rebase that fails without stopping restores the stash, and fails with its error' terminated with signal ABRT with stderr:
+MUTANT 578 src/app/steps.zig:90 ' == ' -> ' != ': assert(call.step == null);
+FAST 578 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 586 src/app/steps.zig:94 ' == ' -> ' != ': assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+FAST 586 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 595 src/app/steps.zig:119 ' == ' -> ' != ': if (op == .@"Op.ListPrograms" and err.name != .Cancelled) {
+FAST 595 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' failed:
+MUTANT 603 src/app/steps.zig:182 ' == ' -> ' != ': assert(candidates.len == 1 or candidates.len == 2);
+FAST 603 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 611 src/app/steps.zig:226 ' == ' -> ' != ': const reorder = op == .@"Op.ReorderCommits" or op == .@"Op.StashAndReorder";
+FAST 611 failed error: 'journey_history.test.a reorder or a squash that would write a merge again is not offered, or fails before git is asked' failed:
+MUTANT 619 src/app/steps.zig:244 '= true' -> '= false': var all_loaded = true;
+FAST 619 failed error: 'journey_history.test.a reorder or a squash that would write a merge again is not offered, or fails before git is asked' failed:
+MUTANT 629 src/app/steps.zig:281 ' != ' -> ' == ': assert(path.len != 0);
+FAST 629 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 637 src/app/steps.zig:326 ' != ' -> ' == ': assert(kept.saved != null);
+FAST 637 failed error: 'journey_start.test.removing a repository whose folder is gone leaves the current one' terminated with signal ABRT with stderr:
+MUTANT 646 src/app/steps.zig:359 ' or ' -> ' and ': if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
+FAST 646 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 653 src/app/steps.zig:383 '= true' -> '= false': kept.status_read = true;
+FAST 653 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 663 src/app/steps.zig:403 ' and ' -> ' or ': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+FAST 663 passed
+MUTANT 671 src/app/steps.zig:483 ' and ' -> ' or ': if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit") return null;
+FAST 671 failed error: 'journey_changes.test.a failed step is followed by the status it left, and then the operation fails' failed:
+MUTANT 680 src/app/steps.zig:524 ' != ' -> ' == ': return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
+FAST 680 failed error: 'journey_history.test.a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion' failed:
+MUTANT 688 src/app/steps.zig:562 'if (!' -> 'if (': .stash => if (!app.st().stash) return null,
+FAST 688 failed error: 'journey_changes.test.a stash that is gone takes the file of it shown with it; one that is there is read again' failed:
+MUTANT 698 src/app/steps.zig:625 ' or ' -> ' and ': const skips = removes_current or switch (err.name) {
+FAST 698 failed error: 'journey_start.test.a window whose repository is gone says it can't find it, and the repository stays in the list' failed:
+MUTANT 707 src/app/steps.zig:658 ' != ' -> ' == ': const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
+FAST 707 failed error: 'journey_changes.test.a pull that stops at conflicts reads the diff shown again, then fails as a conflict' failed:
+MUTANT 715 src/app/steps.zig:669 ' == ' -> ' != ': const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+FAST 715 passed
+MUTANT 724 src/app/steps.zig:732 ' or ' -> ' and ': else => return kept.failure != null or kept.taken != 0,
+FAST 724 failed error: 'journey_remote.test.a status that can't be read after a cancelled pull is said, and not read again' failed:
+MUTANT 732 src/app/steps.zig:783 ' or ' -> ' and ': if (kept.status_read or kept.held != null or kept.failure != null) return null;
+FAST 732 passed
+MUTANT 742 src/app/steps.zig:808 ' and ' -> ' or ': if (after.conflicts.len == 0 and !after.patchNotApplied) return failure;
+FAST 742 failed error: 'journey_changes.test.a pull that stops at conflicts reads the diff shown again, then fails as a conflict' failed:
+MUTANT 749 src/app/steps.zig:829 ' != ' -> ' == ': .lines => |file| assert(file.hunks.len != 0),
+FAST 749 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' terminated with signal ABRT with stderr:
+MUTANT 759 src/app/steps.zig:935 ' != ' -> ' == ': if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
+FAST 759 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' failed:
+MUTANT 766 src/app/steps.zig:1033 ' != ' -> ' == ': assert(worktree.len != 0 and of.repository.len != 0);
+FAST 766 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 776 src/app/steps.zig:1120 ' == ' -> ' != ': .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
+FAST 776 failed src/app/steps.zig:1121:49: error: expected type 'types.DiffRequest', found 'types.Branch'
+MUTANT 784 src/app/steps.zig:1178 ' and ' -> ' or ': if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownLocal()) |shown| {
+FAST 784 failed src/app/steps.zig:1180:25: error: expected type '[]const u8', found '?[]const u8'
+MUTANT 794 src/app/steps.zig:1253 '= true' -> '= false': app.shared.welcome_completed = true;
+FAST 794 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' failed:
+MUTANT 802 src/app/steps.zig:1361 ' == ' -> ' != ': return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
+FAST 802 failed error: 'journey_history.test.selecting a remote's branch shows its history, read by refs/remotes, and pages on' terminated with signal ABRT with stderr:
+MUTANT 811 src/app/steps.zig:1398 ' and ' -> ' or ': assert(now.len >= before and now.len <= before + page.commits.len);
+FAST 811 passed
+MUTANT 819 src/app/steps.zig:1444 ' < ' -> ' >= ': if (read < selection.diff_read) return;
+FAST 819 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 828 src/app/steps.zig:1478 ' <= ' -> ' > ': assert(read != 0 and read <= app.diff_reads);
+FAST 828 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 835 src/app/steps.zig:1495 ' or ' -> ' and ': if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
+FAST 835 failed error: 'journey_changes.test.no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden' failed:
+MUTANT 844 src/app/steps.zig:1588 ' and ' -> ' or ': if (add and !forms.contains(known, open.repository)) {
+FAST 844 failed error: 'journey_start.test.a status that fails as a repository locked as its window opens leaves it with none, as one gone' failed:
+MUTANT 852 src/app/steps.zig:1654 'if (!' -> 'if (': if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
+FAST 852 failed error: 'journey_worktrees.test.the sidebar lists the worktrees under the branches, and its rows switch and open their menu' terminated with signal ABRT with stderr:
+MUTANT 862 src/app/view_models.zig:130 ' and ' -> ' or ': if (area == .stash and !s.stash) continue;
+FAST 862 failed error: 'journey_branches.test.changes go to the stash and come back' failed:
+MUTANT 871 src/app/view_models.zig:195 ' and ' -> ' or ': while (i < known.len and core.eql(known[i].remote, remote)) : (i += 1) {
+FAST 871 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 879 src/app/view_models.zig:238 ' + 1' -> ' - 1': while (std.mem.findScalarPos(u8, name, start, '/')) |slash| : (start = slash + 1) {
+FAST 879 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' terminated with signal KILL
+MUTANT 889 src/app/view_models.zig:267 ' == ' -> ' != ': if (first != .eq or x.len == y.len) return first;
+FAST 889 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 897 src/app/view_models.zig:329 ' != ' -> ' == ': .canExpand = app.selection.diff_can_expand and kind != .stash,
+FAST 897 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 906 src/app/view_models.zig:356 ' != ' -> ' == ': const path = diff.path() orelse return kind == .commit and file == null and selection.commits.get() != null;
+FAST 906 failed error: 'journey_history.test.a selected commit shows its details, its files, and the diff of the file picked' failed:
+MUTANT 914 src/app/view_models.zig:458 ' == ' -> ' != ': shown_whole += @intFromBool(file.inclusion == .all);
+FAST 914 failed error: 'journey_changes.test.including all toggles between every file and none' failed:
+MUTANT 923 src/app/view_models.zig:484 ' != ' -> ' == ': .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+FAST 923 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' terminated with signal ABRT with stderr:
+MUTANT 932 src/app/view_models.zig:551 'if (!' -> 'if (': if (!core.eql(s.branch, t.detached_head)) return s.branch;
+FAST 932 failed error: 'journey_history.test.a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion' failed:
+MUTANT 941 src/app/view_models.zig:599 ' != ' -> ' == ': .mergeStatus = if (compared) |branch| (if (behind.len != 0)
+FAST 941 failed error: 'journey_history.test.comparing a branch, picking a strategy and merging it' terminated with signal ABRT with stderr:
+MUTANT 946 src/app.zig:134 ' == 0' -> ' <= 1': assert(selection.diff_read == 0);
+FAST 946 passed
+MUTANT 948 src/app.zig:141 ' != 0' -> ' > 1': if (selection.commits.get()) |shas| assert(shas.len != 0);
+FAST 948 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 952 src/app.zig:446 ' != 0' -> ' > 1': if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+FAST 952 passed
+MUTANT 954 src/app.zig:446 '[0]' -> '[1]': if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+FAST 954 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' terminated with signal ABRT with stderr:
+MUTANT 958 src/app.zig:650 ' == 0' -> ' <= 1': if (commits.len == 0 or !eql(commits[0].sha, sha)) return false;
+FAST 958 failed error: 'journey_changes.test.amending starts with the message of the last commit' failed:
+MUTANT 960 src/app.zig:734 ' != 0' -> ' > 1': assert(shas.len != 0 and app.rewritable(shas[0]));
+FAST 960 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' terminated with signal ABRT with stderr:
+MUTANT 963 src/app.zig:749 ' > 0' -> ' > 1': return app.moved() != null and app.history.place > 0;
+FAST 963 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' failed:
+MUTANT 967 src/app.zig:989 ' != 0' -> ' > 1': .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
+FAST 967 passed
+MUTANT 969 src/app.zig:1018 ' > 0' -> ' > 1': const ahead = s.ahead > 0 or s.unpushedTags > 0;
+FAST 969 failed error: 'journey_changes.test.a file selected during a push is selected at once, and its diff loads while the push runs' failed:
+MUTANT 972 src/app.zig:1020 ' > 0' -> ' > 1': return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
+FAST 972 failed error: 'journey_changes.test.a pull that changes the file shown reads its diff again once its status is read' failed:
+MUTANT 974 src/app.zig:1090 ' != 0' -> ' > 1': .hasIncludedChanges = app.includedCount() != 0,
+FAST 974 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' failed:
+MUTANT 978 src/app.zig:1487 ' == 0' -> ' <= 1': defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
+FAST 978 passed
+MUTANT 980 src/app.zig:1800 ' continue;' -> ' break;': const of_window = w.opened_for.get() orelse continue;
+FAST 980 passed
+MUTANT 984 src/app/check.zig:35 ' == 0' -> ' <= 1': return if (value.len == 0) name ++ " must not be empty" else null;
+FAST 984 failed error: 'app.check.test.a value is checked by the names of its fields' failed:
+MUTANT 986 src/app/check.zig:49 ' == 0' -> ' <= 1': for (value) |item| if (item.len == 0) return "an item of " ++ name ++ " must not be empty";
+FAST 986 passed
+MUTANT 989 src/app/commit_list.zig:59 ' == 0' -> ' <= 1': assert(list.get() == null and list.places.count() == 0);
+FAST 989 passed
+MUTANT 991 src/app/dialogs.zig:53 ' != 0' -> ' > 1': .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+FAST 991 passed
+MUTANT 995 src/app/diffs.zig:63 ' continue;' -> ' break;': if (end <= offset) continue;
+FAST 995 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 997 src/app/diffs.zig:111 ' == 0' -> ' <= 1': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+FAST 997 passed
+MUTANT 1001 src/app/diffs.zig:142 '[0]' -> '[1]': try expectEqual(.hunk, all[0].kind);
+FAST 1001 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 1003 src/app/diffs.zig:157 '[0]' -> '[1]': try expectEqualStrings("two", middle[0].text);
+FAST 1003 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' failed:
+MUTANT 1006 src/app/diffs.zig:173 '[0]' -> '[1]': try expectEqual(.all, later[0].inclusion.?);
+FAST 1006 failed error: 'app.diffs.test.the rows of a diff are the header of each hunk and its lines, in any range' terminated with signal ABRT with stderr:
+MUTANT 1010 src/app/forms.zig:124 ' continue;' -> ' break;': continue;
+FAST 1010 failed error: 'app.forms.test.a ref name is cleaned the way GitHub Desktop does' failed:
+MUTANT 1012 src/app/forms.zig:127 ' != 0' -> ' > 1': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+FAST 1012 passed
+MUTANT 1015 src/app/forms.zig:219 ' != 0' -> ' > 1': const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
+FAST 1015 passed
+MUTANT 1017 src/app/forms.zig:277 ' == 0' -> ' <= 1': if (branch.len == 0) return "Choose a branch";
+FAST 1017 passed
+MUTANT 1021 src/app/held.zig:62 '[0]' -> '[1]': try std.testing.expectEqualStrings("abc", held.get().?[0]);
+FAST 1021 failed error: 'app.held.test.a held value is a copy, and may be set from itself' terminated with signal ABRT with stderr:
+MUTANT 1023 src/app/lines.zig:107 ' continue;' -> ' break;': if (!isChange(line)) continue;
+FAST 1023 passed
+MUTANT 1027 src/app/lines.zig:161 ' continue;' -> ' break;': if (!isChange(lines[i])) continue;
+FAST 1027 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' failed:
+MUTANT 1029 src/app/lines.zig:189 ' continue;' -> ' break;': if (!isChange(lines[i])) continue;
+FAST 1029 failed error: 'journey_changes.test.a hunk toggles whole, a drag follows its first changed line, and a checkbox includes the file whole' failed:
+MUTANT 1032 src/app/lines.zig:249 ' continue;' -> ' break;': continue;
+FAST 1032 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 1034 src/app/lines.zig:279 ' == 0' -> ' <= 1': const first = @as(i64, if (hunk.oldLines == 0) hunk.oldStart + 1 else hunk.oldStart) + delta;
+FAST 1034 passed
+MUTANT 1038 src/app/lines.zig:314 ' continue;' -> ' break;': if (line.kind != .context or !line.noNewline) continue;
+FAST 1038 failed error: 'app.lines.test.a last line without a break that lines follow on the other side gets its break there' failed:
+MUTANT 1040 src/app/lines.zig:403 '[0]' -> '[1]': try expect(again[0]); // new: the default
+FAST 1040 passed
+MUTANT 1044 src/app/lines.zig:420 '[0]' -> '[1]': try expectEqual(5, staged[0].lines.len);
+FAST 1044 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 1046 src/app/lines.zig:428 '[0]' -> '[1]': try expectEqualStrings("2", discarded[0].lines[1].text);
+FAST 1046 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 1049 src/app/lines.zig:463 '[0]' -> '[1]': try expectEqualStrings("@@ -1,2 +1,3 @@", staged[0].header);
+FAST 1049 failed error: 'app.lines.test.a last line without a break that lines follow on the other side gets its break there' terminated with signal ABRT with stderr:
+MUTANT 1053 src/app/lines.zig:490 '[0]' -> '[1]': try expect(whole[0] and whole[1] and whole[2]);
+FAST 1053 passed
+MUTANT 1055 src/app/path_index.zig:35 ' == 0' -> ' <= 1': assert((index.map.count() == 0) == (paths.len == 0));
+FAST 1055 failed error: 'app.path_index.test.an index holds the paths it was last given' terminated with signal ABRT with stderr:
+MUTANT 1058 src/app/requests.zig:72 ' orelse false' -> ' orelse true': .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+FAST 1058 passed
+MUTANT 1060 src/app/requests.zig:176 ' != 0' -> ' > 1': assert(hunks.len != 0);
+FAST 1060 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' terminated with signal ABRT with stderr:
+MUTANT 1064 src/app/requests.zig:254 ' == 0' -> ' <= 1': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+FAST 1064 passed
+MUTANT 1066 src/app/requests.zig:300 ' == 0' -> ' <= 1': if (s.totalCommits == 0) return false;
+FAST 1066 passed
+MUTANT 1070 src/app/requests.zig:531 ' orelse 0' -> ' orelse 1': const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+FAST 1070 passed
+MUTANT 1072 src/app/requests.zig:581 ' != 0' -> ' > 1': if (hunks.len != 0) must(patches.append(a, .{ .path = dupe(a, file.path), .hunks = hunks }));
+FAST 1072 failed error: 'journey_changes.test.an amend takes picked lines too, and a failed apply sets the index back' terminated with signal ABRT with stderr:
+MUTANT 1075 src/app/steps.zig:94 ' == 0' -> ' <= 1': assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+FAST 1075 passed
+MUTANT 1077 src/app/steps.zig:139 ' != 0' -> ' > 1': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+FAST 1077 passed
+MUTANT 1081 src/app/steps.zig:252 '@max(' -> '@min(': oldest = @max(oldest, i);
+FAST 1081 failed error: 'journey_history.test.a reorder or a squash that would write a merge again is not offered, or fails before git is asked' failed:
+MUTANT 1083 src/app/steps.zig:268 ' != 0' -> ' > 1': assert(picked.shas.len != 0);
+FAST 1083 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1087 src/app/steps.zig:403 ' == 0' -> ' <= 1': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+FAST 1087 passed
+MUTANT 1089 src/app/steps.zig:428 '[0]' -> '[1]': .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
+FAST 1089 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1092 src/app/steps.zig:792 ' != 0' -> ' > 1': .@"Op.CloneRepository" => if (kept.taken != 0) call.request.path else return null,
+FAST 1092 failed error: 'journey_quit.test.a quit during a clone whose git ends records the clone, told to stop, and reads no status' failed:
+MUTANT 1096 src/app/steps.zig:839 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+FAST 1096 passed
+MUTANT 1098 src/app/steps.zig:844 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+FAST 1098 passed
+MUTANT 1101 src/app/steps.zig:936 ' != 0' -> ' > 1': if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
+FAST 1101 failed error: 'journey_changes.test.a commit adds the files included whole, then applies the lines of one included in part' failed:
+MUTANT 1103 src/app/steps.zig:1022 '[0]' -> '[1]': kept.candidates[0]
+FAST 1103 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1107 src/app/steps.zig:1064 ' != 0' -> ' > 1': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+FAST 1107 passed
+MUTANT 1109 src/app/steps.zig:1217 ' != 0' -> ' > 1': const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
+FAST 1109 failed error: 'journey_changes.test.amending starts with the message of the last commit' failed:
+MUTANT 1113 src/app/steps.zig:1352 ' != 0' -> ' > 1': if (!app.showsOther() or asked.offset != 0) return false;
+FAST 1113 passed
+MUTANT 1115 src/app/steps.zig:1361 '[0]' -> '[1]': return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
+FAST 1115 failed error: 'journey_history.test.selecting a remote's branch shows its history, read by refs/remotes, and pages on' terminated with signal ABRT with stderr:
+MUTANT 1118 src/app/steps.zig:1495 ' == 0' -> ' <= 1': if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
+FAST 1118 failed error: 'journey_changes.test.a diff read again keeps what each line was, and a file that is no change forgets it' failed:
+MUTANT 1120 src/app/templates.zig:173 'mem.endsWith(' -> 'mem.startsWith(': try std.testing.expect(std.mem.endsWith(u8, gitIgnore(.zig).?, "zig-out/\n"));
+FAST 1120 failed error: 'app.templates.test.a license names its year and its holder, and none is no file' failed:
+MUTANT 1124 src/app/view_models.zig:234 ' break;' -> ' continue;': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+FAST 1124 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' failed:
+MUTANT 1126 src/app/view_models.zig:239 '.len - 1]' -> '.len - 2]': const parent = if (open.items.len != 0) open.items[open.items.len - 1] else top;
+FAST 1126 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' terminated with signal ABRT with stderr:
+MUTANT 1130 src/app/view_models.zig:259 ' .lt' -> ' .gt': if (remotes != .eq) return remotes == .lt;
+FAST 1130 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' failed:
+MUTANT 1132 src/app/view_models.zig:265 '@min(' -> '@max(': const common = @min(x.len, y.len);
+FAST 1132 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' terminated with signal ABRT with stderr:
+MUTANT 1135 src/app/view_models.zig:296 '@max(' -> '@min(': const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
+FAST 1135 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' failed:
+MUTANT 1139 src/app/view_models.zig:461 ' != 0' -> ' > 1': const hides_all = s.changes.len != 0 and shown.len == 0;
+FAST 1139 passed
+MUTANT 1141 src/app/view_models.zig:474 ' != 0' -> ' > 1': .filterOptionOn = app.filter.options.count() != 0,
+FAST 1141 failed error: 'journey_changes.test.the options of one kind widen, and the kinds narrow' failed:
+MUTANT 1144 src/app/view_models.zig:481 ' != 0' -> ' > 1': texts.amendingCommit(a, if (s.commits.len != 0) s.commits[0].summary else null)
+FAST 1144 failed error: 'journey_changes.test.amending starts with the message of the last commit' failed:
+MUTANT 1146 src/app/view_models.zig:484 ' != 0' -> ' > 1': .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+FAST 1146 failed error: 'journey_changes.test.leaving a file out needs no request and shapes the commit' terminated with signal ABRT with stderr:
+MUTANT 1150 src/app/view_models.zig:533 ' == 0' -> ' <= 1': else if (picked.len == 0)
+FAST 1150 passed
+MUTANT 1152 src/app/view_models.zig:552 '[0]' -> '[1]': return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+FAST 1152 passed
+MUTANT 1156 src/app/view_models.zig:594 ' != 0' -> ' > 1': .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+FAST 1156 passed
+MUTANT 1158 src/app/view_models.zig:618 '@min(' -> '@max(': .shortSha = commit.sha[0..@min(commit.sha.len, 7)],
+FAST 1158 failed error: 'journey_changes.test.a pull reads no diff when none is shown, or its file is no change any more' terminated with signal ABRT with stderr:
+MUTANT 1163 src/app.zig:313 'drop' -> '{}': shared.repositories.clear();
+FAST 1163 failed error: 'journey_start.test.starting reads git's version, the saved state, the identity, and the status of the last repository' leaked 1 allocations:
+MUTANT 1171 src/app.zig:422 'drop' -> '{}': app.* = .{ .gpa = gpa, .shared = shared, .id = id, .forms = .init(gpa) };
+FAST 1171 failed src/app.zig:420:52: error: unused function parameter
+MUTANT 1179 src/app.zig:470 'drop' -> '{}': app.handed.clear();
+FAST 1179 passed
+MUTANT 1187 src/app.zig:478 'drop' -> '{}': app.changed_index.deinit(app.gpa);
+FAST 1187 failed error: 'journey_start.test.starting reads git's version, the saved state, the identity, and the status of the last repository' leaked 1 allocations:
+MUTANT 1194 src/app.zig:485 'drop' -> '{}': app.history.commits.deinit(app.gpa);
+FAST 1194 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' leaked 2 allocations:
+MUTANT 1202 src/app.zig:493 'drop' -> '{}': app.history.branch_commits.deinit(app.gpa);
+FAST 1202 failed error: 'journey_history.test.selecting a branch shows its history, read by its full ref, and touches nothing else' leaked 2 allocations:
+MUTANT 1209 src/app.zig:502 'drop' -> '{}': app.shared.deinit();
+FAST 1209 passed
+MUTANT 1218 src/app.zig:595 'drop' -> '{}': app.clearComparison();
+FAST 1218 passed
+MUTANT 1225 src/app.zig:611 'drop' -> '{}': if (app.menu_branch.get()) |branch| return .{ .branch = branch };
+FAST 1225 failed error: 'journey_history.test.a row's menu checks out its branch, and another repository opens with History' failed:
+MUTANT 1233 src/app.zig:663 'drop' -> '{}': if (eql(open.repository, repository)) return open.worktree;
+FAST 1233 failed src/app.zig:662:60: error: unused capture
+MUTANT 1240 src/app.zig:735 'drop' -> '{}': app.history.moving.set(app.gpa, shas);
+FAST 1240 failed error: 'journey_history.test.a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there' terminated with signal ABRT with stderr:
+MUTANT 1249 src/app.zig:782 'drop' -> '{}': if (app.history.place >= loaded.len) return false;
+FAST 1249 passed
+MUTANT 1256 src/app.zig:828 'drop' -> '{}': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+FAST 1256 passed
+MUTANT 1264 src/app.zig:864 'drop' -> '{}': for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
+FAST 1264 failed error: 'journey_changes.test.a click in the gutter leaves a line out, and the hunk, the file and all files say some' failed:
+MUTANT 1271 src/app.zig:956 'drop' -> '{}': on = true;
+FAST 1271 failed src/app.zig:953:17: error: local variable is never mutated
+MUTANT 1279 src/app.zig:1009 'drop' -> '{}': for (app.shared.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
+FAST 1279 failed src/app.zig:1008:40: error: unused function parameter
+MUTANT 1287 src/app.zig:1167 'drop' -> '{}': if (@field(fields, name) != null) touched.set(i);
+FAST 1287 failed src/app.zig:1166:84: error: unused capture
+MUTANT 1295 src/app.zig:1232 'drop' -> '{}': if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
+FAST 1295 failed error: 'journey_dialogs.test.a confirmation ticked not to show again turns its prompt off once it is confirmed' failed:
+MUTANT 1302 src/app.zig:1281 'drop' -> '{}': app.consistent();
+FAST 1302 passed
+MUTANT 1310 src/app.zig:1370 'drop' -> '{}': app.missing = call.params.repository != null and app.current.get() == null;
+FAST 1310 failed error: 'journey_start.test.a window whose repository is gone says it can't find it, and the repository stays in the list' failed:
+MUTANT 1318 src/app.zig:1407 'drop' -> '{}': app.noteFailed(op, call.mode, err);
+FAST 1318 passed
+MUTANT 1326 src/app.zig:1450 'drop' -> '{}': app.fetch_failed.set(app.gpa, now);
+FAST 1326 failed error: 'journey_lasting.test.a fetch GitDesk starts by itself says a remote that fails once, until a fetch ends otherwise' failed:
+MUTANT 1333 src/app.zig:1475 'drop' -> '{}': app.dropHiddenSelection();
+FAST 1333 passed
+MUTANT 1341 src/app.zig:1502 'drop' -> '{}': if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+FAST 1341 failed error: 'journey_outside.test.a status that fails twice after a command is said, with a way to read it again' terminated with signal ABRT with stderr:
+MUTANT 1348 src/app.zig:1532 'drop' -> '{}': app.history.branch_commits.clear();
+FAST 1348 passed
+MUTANT 1357 src/app.zig:1561 'drop' -> '{}': app.selection.file_of = .working;
+FAST 1357 passed
+MUTANT 1364 src/app.zig:1573 'drop' -> '{}': history.comparing = false;
+FAST 1364 failed error: 'app.test.a comparison cleared and another repository opened leave no commit to find' terminated with signal ABRT with stderr:
+MUTANT 1372 src/app.zig:1590 'drop' -> '{}': app.status.clear();
+FAST 1372 failed error: 'app.test.a comparison cleared and another repository opened leave no commit to find' terminated with signal ABRT with stderr:
+MUTANT 1379 src/app.zig:1598 'drop' -> '{}': app.selection.commit_files.clear();
+FAST 1379 passed
+MUTANT 1387 src/app.zig:1606 'drop' -> '{}': app.filter.options = .empty;
+FAST 1387 passed
+MUTANT 1395 src/app.zig:1699 'drop' -> '{}': if (app.shownDiffOf(of) == null) return null;
+FAST 1395 failed error: 'journey_changes.test.the lines of a diff are kept, and the view lists them as rows' failed:
+MUTANT 1403 src/app.zig:1754 'drop' -> '{}': gpa.destroy(app);
+FAST 1403 failed error: 'journey_start.test.the first run shows the onboarding, then the blank slate' leaked 1 allocations:
+MUTANT 1410 src/app.zig:1813 'drop' -> '{}': w.acted = app.acts;
+FAST 1410 failed error: 'journey_quit.test.a quit saves the windows open, the one acted in last last, and none once every window closed' failed:
+MUTANT 1418 src/app.zig:1905 'drop' -> '{}': app.shared.handoff.clear();
+FAST 1418 passed
+MUTANT 1426 src/app.zig:1937 'drop' -> '{}': w.onOpen(view, window, params);
+FAST 1426 failed src/app.zig:1934:74: error: unused function parameter
+MUTANT 1434 src/app.zig:2110 'drop' -> '{}': app.takeStatus(testStatus(1, commits, total));
+FAST 1434 failed src/app.zig:2107:47: error: unused function parameter
+MUTANT 1441 src/app.zig:2135 'drop' -> '{}': app.takeStatus(testStatus(3, &.{ testCommit("d3"), testCommit("c2") }, 5));
+FAST 1441 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' failed:
+MUTANT 1449 src/app.zig:2177 'drop' -> '{}': ahead.pushed = true;
+FAST 1449 passed
+MUTANT 1456 src/app.zig:2188 'drop' -> '{}': app.history.comparing = true;
+FAST 1456 passed
+MUTANT 1465 src/app/check.zig:34 'drop' -> '{}': if (comptime !has(&texts, name)) return null;
+FAST 1465 failed error: 'app.check.test.a value is checked by the names of its fields' failed:
+MUTANT 1472 src/app/check.zig:61 'drop' -> '{}': if (from > to) return "from must not be greater than to";
+FAST 1472 failed src/app/check.zig:60:73: error: unused capture
+MUTANT 1480 src/app/commit_list.zig:38 'drop' -> '{}': list.before_merge = @intCast(held.len);
+FAST 1480 failed error: 'app.test.a status sets the commits loaded and their places, and keeps the pages after an unchanged first one' failed:
+MUTANT 1487 src/app/commit_list.zig:84 'drop' -> '{}': if (list.before_merge != before_merge) return false;
+FAST 1487 failed error: 'app.commit_list.test.a count before the first merge that differs from the commits doesn't agree' failed:
+MUTANT 1496 src/app/commit_list.zig:138 'drop' -> '{}': list.set(gpa, &.{ merge("m"), named("a") });
+FAST 1496 failed error: 'app.commit_list.test.a list counts its commits before the first merge' failed:
+MUTANT 1503 src/app/commit_list.zig:159 'drop' -> '{}': list.clear();
+FAST 1503 failed error: 'app.commit_list.test.a count before the first merge that differs from the commits doesn't agree' failed:
+MUTANT 1511 src/app/dialogs.zig:205 'drop' -> '{}': must(free.append(a, branch));
+FAST 1511 failed src/app/dialogs.zig:203:17: error: local variable is never mutated
+MUTANT 1518 src/app/diffs.zig:38 'drop' -> '{}': for (hunks) |hunk| n += 1 + hunk.lines.len;
+FAST 1518 failed src/app/diffs.zig:37:9: error: local variable is never mutated
+MUTANT 1526 src/app/diffs.zig:116 'drop' -> '{}': if (direction != .up) to +|= expand_step;
+FAST 1526 failed error: 'app.diffs.test.an expanded hunk shows more lines in the direction asked for' failed:
+MUTANT 1534 src/app/forms.zig:123 'drop' -> '{}': in_run = true;
+FAST 1534 failed error: 'app.forms.test.a ref name is cleaned the way GitHub Desktop does' failed:
+MUTANT 1542 src/app/forms.zig:174 'drop' -> '{}': errors.name = required(v.name);
+FAST 1542 failed error: 'journey_start.test.creating the first repository opens its changes' failed:
+MUTANT 1549 src/app/forms.zig:192 'drop' -> '{}': errors.path = required(v.path);
+FAST 1549 failed error: 'app.forms.test.a clone needs its source and its folder, each saying so, before the folder it makes is checked' failed:
+MUTANT 1557 src/app/forms.zig:208 'drop' -> '{}': errors.name = required(v.name);
+FAST 1557 failed error: 'app.forms.test.an empty field that is not touched is quiet: it says nothing, and keeps the form invalid' failed:
+MUTANT 1565 src/app/forms.zig:263 'drop' -> '{}': errors.name = "Required";
+FAST 1565 failed error: 'app.forms.test.a form is valid when no field has an error' failed:
+MUTANT 1573 src/app/forms.zig:300 'drop' -> '{}': for (facts.commits) |commit| if (contains(commit.tags, tag)) return true;
+FAST 1573 failed src/app/forms.zig:299:25: error: unused function parameter
+MUTANT 1580 src/app/forms.zig:386 'drop' -> '{}': quietUntouched(.AppSettingsDialog, &preset, .empty);
+FAST 1580 passed
+MUTANT 1588 src/app/held.zig:58 'drop' -> '{}': held.set(gpa, &.{&text});
+FAST 1588 failed error: 'app.held.test.a held value is a copy, and may be set from itself' terminated with signal ABRT with stderr:
+MUTANT 1595 src/app/lines.zig:56 'drop' -> '{}': picked += @intFromBool(pick);
+FAST 1595 failed src/app/lines.zig:54:31: error: unused capture
+MUTANT 1604 src/app/lines.zig:128 'drop' -> '{}': if (row <= at + hunk.lines.len) return line + (row - at - 1);
+FAST 1604 failed error: 'app.lines.test.rows name lines, hunks and the header of each' terminated with signal ABRT with stderr:
+MUTANT 1611 src/app/lines.zig:161 'drop' -> '{}': if (!isChange(lines[i])) continue;
+FAST 1611 failed error: 'journey_changes.test.a discard of lines takes their patch back out of the working tree, and of all of them the file' failed:
+MUTANT 1619 src/app/lines.zig:206 'drop' -> '{}': if (isChange(lines[i])) picks[i] = all != .all;
+FAST 1619 failed src/app/lines.zig:205:33: error: unused capture
+MUTANT 1626 src/app/lines.zig:261 'drop' -> '{}': if (!changes) continue;
+FAST 1626 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 1635 src/app/lines.zig:285 'drop' -> '{}': patched.oldStart = @intCast(if (old_lines == 0) first - 1 else first);
+FAST 1635 failed src/app/lines.zig:284:23: error: unused local constant
+MUTANT 1642 src/app/lines.zig:320 'drop' -> '{}': removed.kind = .removed;
+FAST 1642 failed src/app/lines.zig:319:13: error: local variable is never mutated
+MUTANT 1650 src/app/lines.zig:432 'drop' -> '{}': @memset(picks, false);
+FAST 1650 failed error: 'app.lines.test.a patch for the index keeps the old side, and one for a discard the new side' failed:
+MUTANT 1657 src/app/path_index.zig:31 'drop' -> '{}': must(index.map.ensureTotalCapacity(gpa, @intCast(paths.len)));
+FAST 1657 failed src/app/path_index.zig:29:37: error: unused function parameter
+MUTANT 1665 src/app/requests.zig:246 'drop' -> '{}': if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
+FAST 1665 failed error: 'journey_history.test.a commit with several tags offers to delete each one' terminated with signal ABRT with stderr:
+MUTANT 1673 src/app/requests.zig:347 'drop' -> '{}': out.ignored = dupe(a, ignored);
+FAST 1673 failed error: 'journey_dialogs.test.the repository settings start with what the repository has, and save what changed' failed:
+MUTANT 1681 src/app/requests.zig:613 'drop' -> '{}': if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+FAST 1681 failed src/app/requests.zig:612:19: error: unused local constant
+MUTANT 1688 src/app/steps.zig:97 'drop' -> '{}': if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
+FAST 1688 failed error: 'journey_changes.test.a file conflicted under the confirmation fails the commit before git is asked' failed:
+MUTANT 1696 src/app/steps.zig:145 'drop' -> '{}': app.selection.asked.set(app.gpa, call.request);
+FAST 1696 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1704 src/app/steps.zig:168 'drop' -> '{}': ownFolderLast(candidates.items, repository);
+FAST 1704 passed
+MUTANT 1712 src/app/steps.zig:246 'drop' -> '{}': if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+FAST 1712 failed src/app/steps.zig:245:17: error: unused capture
+MUTANT 1719 src/app/steps.zig:282 'drop' -> '{}': selection.file.set(app.gpa, path);
+FAST 1719 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 1727 src/app/steps.zig:336 'drop' -> '{}': if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);
+FAST 1727 failed error: 'journey_quit.test.a quit during a clone whose git ends records the clone, told to stop, and reads no status' failed:
+MUTANT 1734 src/app/steps.zig:362 'drop' -> '{}': if (kept.status_read) return readAfter(app, op, call, effect);
+FAST 1734 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1743 src/app/steps.zig:390 'drop' -> '{}': if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result, kept.restoring);
+FAST 1743 failed error: 'journey_changes.test.a pull that stops at conflicts reads the diff shown again, then fails as a conflict' failed:
+MUTANT 1750 src/app/steps.zig:468 'drop' -> '{}': app.missing = false;
+FAST 1750 failed error: 'journey_start.test.Remove forgets the repository a window can't find, which then shows none' failed:
+MUTANT 1758 src/app/steps.zig:614 'drop' -> '{}': app.takeStatus(held);
+FAST 1758 failed src/app/steps.zig:613:21: error: unused capture
+MUTANT 1765 src/app/steps.zig:674 'drop' -> '{}': kept.failure = .{ .name = command_failed.name, .cause = both };
+FAST 1765 failed src/app/steps.zig:673:15: error: unused local constant
+MUTANT 1773 src/app/steps.zig:765 'drop' -> '{}': if (std.mem.eql(u8, name, read)) return true;
+FAST 1773 failed src/app/steps.zig:764:80: error: unused capture
+MUTANT 1781 src/app/steps.zig:999 'drop' -> '{}': if (at == i) return s;
+FAST 1781 failed src/app/steps.zig:998:37: error: unused capture
+MUTANT 1789 src/app/steps.zig:1064 'drop' -> '{}': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+FAST 1789 passed
+MUTANT 1796 src/app/steps.zig:1088 'drop' -> '{}': shared.keepSettings(saved.settings);
+FAST 1796 failed error: 'journey_start.test.the settings come with the saved state, and a first start has the defaults' failed:
+MUTANT 1804 src/app/steps.zig:1121 'drop' -> '{}': diffLoaded(app, kept.diff_read, call.request, result);
+FAST 1804 failed error: 'journey_changes.test.selecting a file highlights it at once and asks for its diff' failed:
+MUTANT 1812 src/app/steps.zig:1180 'drop' -> '{}': if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+FAST 1812 failed src/app/steps.zig:1179:15: error: unused local constant
+MUTANT 1820 src/app/steps.zig:1227 'drop' -> '{}': app.untouch(.CommitMessageForm);
+FAST 1820 passed
+MUTANT 1827 src/app/steps.zig:1245 'drop' -> '{}': app.can_undo_commit = false;
+FAST 1827 failed error: 'journey_changes.test.undoing a commit puts its message back into the form' failed:
+MUTANT 1835 src/app/steps.zig:1383 'drop' -> '{}': if (!continues(app, asked)) return;
+FAST 1835 failed error: 'app.steps.test.a page of the history adds the commits it continues with, each at its place' terminated with signal ABRT with stderr:
+MUTANT 1842 src/app/steps.zig:1412 'drop' -> '{}': history.comparing = true;
+FAST 1842 failed error: 'app.steps.test.a comparison that arrives sets each side and the places of its commits' terminated with signal ABRT with stderr:
+MUTANT 1851 src/app/steps.zig:1444 'drop' -> '{}': if (read < selection.diff_read) return;
+FAST 1851 failed error: 'journey_changes.test.a refresh made while an expansion loads asks for the diff as it is expanded' terminated with signal ABRT with stderr:
+MUTANT 1858 src/app/steps.zig:1470 'drop' -> '{}': shows(app, read, asked, diff);
+FAST 1858 failed src/app/steps.zig:1460:62: error: unused function parameter
+MUTANT 1866 src/app/steps.zig:1518 'drop' -> '{}': if (app.inclusionOf(change.path) != .all) break false;
+FAST 1866 failed src/app/steps.zig:1517:40: error: unused capture
+MUTANT 1873 src/app/steps.zig:1541 'drop' -> '{}': if (whole) must(left_out.append(gpa, path));
+FAST 1873 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1882 src/app/steps.zig:1616 'drop' -> '{}': app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) app.status.get().? else s });
+FAST 1882 failed src/app/steps.zig:1614:11: error: unused local constant
+MUTANT 1889 src/app/steps.zig:1657 'drop' -> '{}': app.shared.open_worktrees.set(app.gpa, others.items);
+FAST 1889 failed error: 'simulation_test.test.an exploration keeps GitDesk's invariants and reaches every point but the accepted ones' terminated with signal ABRT with stderr:
+MUTANT 1897 src/app/view_models.zig:66 'drop' -> '{}': model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
+FAST 1897 failed src/app/view_models.zig:32:9: error: local variable is never mutated
+MUTANT 1904 src/app/view_models.zig:234 'drop' -> '{}': if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+FAST 1904 failed error: 'journey_remote.test.the remotes' branches are a tree under each remote, apart from a local branch of the same name' terminated with signal ABRT with stderr:
+MUTANT 1912 src/app/view_models.zig:300 'drop' -> '{}': commit.unpushed = has_remote and !commit.pushed;
+FAST 1912 failed src/app/view_models.zig:295:11: error: unused local constant
+MUTANT 1920 src/app/view_models.zig:433 'drop' -> '{}': for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.shared.layout };
+FAST 1920 failed error: 'journey_dialogs.test.the diff settings change how the diff is shown' failed:
+MUTANT 1928 src/app/view_models.zig:658 'drop' -> '{}': for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, &.{tag}).? };
+FAST 1928 failed error: 'journey_history.test.a commit with several tags offers to delete each one' terminated with signal ABRT with stderr:

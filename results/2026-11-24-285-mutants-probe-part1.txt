@@ -1,0 +1,62 @@
+MUTANT 36 src/app.zig:346 '= false' -> '= true': made: bool = false,
+PROBE compile-error error: failed to invalidate kernel cache: NoSpaceLeft
+END 36
+MUTANT 51 src/app.zig:448 ' and ' -> ' or ': assert(loaded == null and app.history.total == 0);
+PROBE explore killed=false seed=null messages=400734 ms=159622 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 51
+MUTANT 69 src/app.zig:680 ' and ' -> ' or ': return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+PROBE explore killed=false seed=null messages=400734 ms=159255 problem=
+PROBE hosted killed=0/128 first=null ms=1238 problem=
+END 69
+MUTANT 287 src/app.zig:2215 '= true' -> '= false': status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
+PROBE compile-error error: failed to write: NoSpaceLeft
+END 287
+MUTANT 295 src/app/check.zig:59 ' and ' -> ' or ': if (comptime @hasField(T, "from") and @hasField(T, "to")) {
+PROBE compile-error error: LLVM ERROR: IO failure on output stream: No space left on device
+END 295
+MUTANT 663 src/app/steps.zig:403 ' and ' -> ' or ': return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+error: NoSpaceLeft
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Threaded.zig:4507:35: 0x1005431a3 in dirCreateFilePosix (mutate)
+                        .NOSPC => return error.NoSpaceLeft,
+                                  ^
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Dir.zig:642:5: 0x10054409f in createFile (mutate)
+    return io.vtable.dirCreateFile(io.userdata, dir, sub_path, flags);
+    ^
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Dir.zig:662:16: 0x1005759a7 in writeFile (mutate)
+    var file = try dir.createFile(io, options.sub_path, options.flags);
+               ^
+/Users/brodo/repos/GitDesk-mutants/tools/mutate.zig:149:9: 0x10056cf7b in place (mutate)
+        try std.Io.Dir.cwd().writeFile(p.io, .{ .sub_path = path, .data = changed });
+        ^
+/Users/brodo/repos/GitDesk-mutants/tools/mutate.zig:183:29: 0x10056db6f in main (mutate)
+                        if (try p.place(path, text, number, offset + at, swap.from.len, swap.from, swap.to, trimmed))
+                            ^
+MUTANT 663 none
+MUTANT 715 src/app/steps.zig:669 ' == ' -> ' != ': const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+error: NoSpaceLeft
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Threaded.zig:4507:35: 0x104fe71a3 in dirCreateFilePosix (mutate)
+                        .NOSPC => return error.NoSpaceLeft,
+                                  ^
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Dir.zig:642:5: 0x104fe809f in createFile (mutate)
+    return io.vtable.dirCreateFile(io.userdata, dir, sub_path, flags);
+    ^
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Dir.zig:662:16: 0x1050199a7 in writeFile (mutate)
+    var file = try dir.createFile(io, options.sub_path, options.flags);
+               ^
+/Users/brodo/repos/GitDesk-mutants/tools/mutate.zig:149:9: 0x105010f7b in place (mutate)
+        try std.Io.Dir.cwd().writeFile(p.io, .{ .sub_path = path, .data = changed });
+        ^
+/Users/brodo/repos/GitDesk-mutants/tools/mutate.zig:183:29: 0x105011b6f in main (mutate)
+                        if (try p.place(path, text, number, offset + at, swap.from.len, swap.from, swap.to, trimmed))
+                            ^
+MUTANT 715 none
+MUTANT 732 src/app/steps.zig:783 ' or ' -> ' and ': if (kept.status_read or kept.held != null or kept.failure != null) return null;
+error: NoSpaceLeft
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Threaded.zig:4507:35: 0x100d7f1a3 in dirCreateFilePosix (mutate)
+                        .NOSPC => return error.NoSpaceLeft,
+                                  ^
+/Users/brodo/Library/Application Support/anyzig/zig/0.17.1/lib/std/Io/Dir.zig:642:5: 0x100d8009f in createFile (mutate)
+MUTANT 732 none
+error: NoSpaceLeft
+MUTANT 811 none
