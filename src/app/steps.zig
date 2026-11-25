@@ -406,7 +406,7 @@ fn restoresAfter(kept: *const Kept, after: t.Status) bool {
 }
 
 /// The operations that stash the changes before a command, and restore them where it did nothing.
-fn restoresStash(comptime op: M.Operation) bool {
+pub fn restoresStash(comptime op: M.Operation) bool {
     return switch (op) {
         .@"Op.StashAndCheckout", .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => true,
         else => false,

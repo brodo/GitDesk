@@ -407,8 +407,9 @@ How an executor works:
   switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
   whose params carry the same, and whose submit leads by them (`OverwriteStash.Route`) as the
   question's does. Asked from this question or from the Switch Branch dialog, it opens over that
-  dialog, as GitHub Desktop's stack of popups has it; done, the call closes both, and its
-  conflicts show in place of both (`StashConflict.Route`) (ADR 0247). Its submit leads by
+  dialog, as GitHub Desktop's stack of popups has it; done, the call closes both, and the
+  conflicts a rewrite stopped at show in place of both (`StashConflict.Route`) (ADR 0247). Its
+  submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder` or
   `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
   operation they stand for with its request and its errors, and restore the changes
@@ -422,7 +423,11 @@ How an executor works:
   error, whose cause has the pop's words too where the pop fails as well
   ([ADR 0218](adr/index.md#0218)).
   A restore that conflicts ends the call with `Git.MergeConflict`, the conflicts left and the
-  stash dropped, as every pop that conflicts drops it (below). Cancelling goes back to what
+  stash dropped, as every pop that conflicts drops it (below): every dialog closes, and the
+  changes show the conflicts with their banner (`restoreConflicted`); where the command had
+  failed, the window's notice says why
+  ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A switch
+  that fails and whose restore conflicts ends the same way. Cancelling goes back to what
   asked, and ends a move by the
   keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
   branches is not read

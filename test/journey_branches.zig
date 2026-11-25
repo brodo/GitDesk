@@ -886,8 +886,12 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
-    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    // The dialogs close, and the changes show the conflicts with their banner and no dialog, as
+    // after a Restore (ADR 0248). The rebase is done: no notice.
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqual(null, changes.notice);
     try expect(!j.state().repo.hasStash);
 }
 
@@ -973,8 +977,9 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     j.send(.@"dialog.cancel", {});
 
     // Again, over the stash kept, which the new one overwrites once asked over the question
-    // (ADR 0247), the restore conflicts: both questions close, the conflicts dialog shows them, and
-    // the stash is dropped, as GitHub Desktop drops it.
+    // (ADR 0247), the restore conflicts: every dialog closes, the changes show the conflicts with
+    // their banner, a notice says why the rebase failed (ADR 0248), and the stash is dropped, as
+    // GitHub Desktop drops it.
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
@@ -987,8 +992,10 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     });
     try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
-    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqualStrings("Couldn't rebase: " ++ locked ++ "\nCONFLICT in app.js", changes.notice.?.text);
     try expect(!j.state().repo.hasStash);
 }
 
@@ -1015,7 +1022,7 @@ test "a switch that fails restores the changes it stashed" {
     try expect(j.state().repo.hasChanges);
 }
 
-test "a switch that fails and whose restore conflicts shows the conflicts, and drops the stash" {
+test "a switch that fails and whose restore conflicts shows the changes, a notice and no dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
@@ -1034,10 +1041,17 @@ test "a switch that fails and whose restore conflicts shows the conflicts, and d
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.MergeConflict", failure.name);
     try expectEqualStrings(refused ++ "\nCONFLICT in app.js", failure.cause);
-    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    // The switch dialog closes, and the changes show the conflicts with their banner, as after a
+    // Restore; a notice says why the switch failed (ADR 0248).
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqualStrings("Couldn't switch branch: " ++ refused ++ "\nCONFLICT in app.js", changes.notice.?.text);
     try expectEqualStrings("main", j.app.st().branch);
     try expect(!j.state().repo.hasStash);
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
 }
 
 test "a switch over the branch's stash that fails and whose restore conflicts closes both questions" {
@@ -1056,8 +1070,9 @@ test "a switch over the branch's stash that fails and whose restore conflicts cl
     }));
     const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
-    // The conflicts show in place of both, as they do without the stash (ADR 0247).
-    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    // Both questions close, and the changes show the conflicts with their banner (ADR 0248).
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ChangesView.banner.?.operation);
 }
 
 test "a cherry-pick that conflicts shows the conflicts over the history" {

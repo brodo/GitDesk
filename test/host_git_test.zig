@@ -586,7 +586,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0].path);
 }
 
-test "a restored stash that conflicts opens its conflicts, with no abort, and is dropped" {
+test "a restored stash that conflicts shows the changes and their banner, has no abort, and is dropped" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -624,6 +624,38 @@ test "a restored stash that conflicts opens its conflicts, with no abort, and is
     try expectEqual(0, resolved.status.conflicts.len);
     try expect(!resolved.status.stash);
     try expectEqualStrings("committed\n", try s.read("work/a.txt"));
+}
+
+test "a rebase over changes whose restore conflicts shows the changes and their banner, and no dialog" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try s.commitFile("work", "a.txt", "committed\n", "Change a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+    try s.write("work/a.txt", "mine\n");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    _ = try c.addRepository(repo);
+    _ = try c.send(.@"branch.rebase.open", {});
+    _ = try c.edit(.{ .RebaseDialog = .{ .branch = "main" } });
+    const asked = try c.send(.@"dialog.submit", {});
+    try expectEqual(.StashBeforeRebaseDialog, asked.view);
+    // Rebased onto main, which changed the file the stash holds: the restore conflicts, the
+    // dialogs close, and the changes show the conflicts with their banner (ADR 0248).
+    const rebased = try c.send(.@"dialog.submit", {});
+    try expectEqual(.ChangesView, rebased.view);
+    try expectEqualStrings("Git.MergeConflict", rebased.failed.?);
+    try expectEqual(.conflictsLeft, rebased.status.operation.?);
+    try expect(!rebased.status.stash);
+    try expectEqual(.conflictsLeft, rebased.view_model.ChangesView.banner.?.operation);
+    // The rebase is done: no notice.
+    try expectEqual(null, rebased.view_model.ChangesView.notice);
+    try expectEqualStrings("Change a\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
 }
 
 test "a branch is created and checked out, renamed, refused a switch, and deleted while current" {

@@ -190,8 +190,10 @@ pub const machine: uim.Machine = .{
             .window(.repositoryOpen),
         } },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.onBranch")} },
-        // The top view is a question that stashes the changes (ADR 0247).
+        // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
+        // The conflicted files are those a restore of the stash left (ADR 0248).
+        .{ .name = .restoreConflicted, .reads = &.{.window(.@"repo.operation")} },
         .{ .name = .leavesChangesOverStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
         // (ADR 0215).
@@ -1455,11 +1457,15 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.StashAll") },
-        // A call that stashed stops at a conflict, once the top view closed: where that was the
-        // question that overwrites the branch's stash, the question under it, of the switch or of
-        // the rewrite, closes too, as it does without it, and the conflicts show in its place
-        // (ADR 0247).
+        // A rewrite that stashed stops at a conflict, once the top view closed. Where its restore
+        // left the conflicts, every dialog closes and the changes show them with their banner, as
+        // after a Restore
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+        // Where the rewrite stopped, and the top view was the question that overwrites the
+        // branch's stash, the question under it closes too, as it does without it, and the
+        // conflicts show in its place (ADR 0247).
         .{ .name = .@"StashConflict.Route", .cases = &.{
+            .{ .when = .restoreConflicted, .do = .to(.ChangesView) },
             .{ .when = .askedToStash, .do = .replace(.ConflictsDialog) },
         }, .otherwise = .to(.ConflictsDialog) },
         // A rebase whose base is not valid any more, once the top view closed: the question to
@@ -1920,9 +1926,12 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Stash changes on the current branch, then switch. A switch that fails restores them, and
-        // a restore that conflicts shows its conflicts (ADR 0218). Done, it closes the dialogs that
-        // asked, the one that overwrites the branch's stash over the switch's (ADR 0247).
+        // Stash changes on the current branch, then switch. A switch that fails restores them
+        // (ADR 0218); a restore that conflicts closes the dialogs and shows the changes with their
+        // banner, and a notice says why the switch failed
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
+        // closes the dialogs that asked, the one that overwrites the branch's stash over the
+        // switch's (ADR 0247).
         .{
             .name = .@"Op.StashAndCheckout",
             .effects = &.{
@@ -1934,7 +1943,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Log",
             },
             .then = .home,
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
             .params = t.CheckoutParams,
             .request = t.SwitchRequest,
             .keeps = Kept,
@@ -2847,11 +2856,15 @@ pub const conditions = struct {
         return stash and choseToLeaveChanges(payload);
     }
 
-    /// The top view is a question that stashes the changes: the switch's, or the one before a
-    /// rewrite (ADR 0247).
+    /// The top view is the question that stashes the changes before a rewrite (ADR 0247).
     pub fn askedToStash(view: ?View) bool {
-        const top = view orelse return false;
-        return top == .SwitchBranchDialog or top == .StashBeforeRebaseDialog;
+        return view == .StashBeforeRebaseDialog;
+    }
+
+    /// The conflicted files are those a restore of the stash left, and nothing waits
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    pub fn restoreConflicted(operation: ?t.Operation) bool {
+        return operation == .conflictsLeft;
     }
 
     /// The commit of the view is HEAD, and the history shows the current branch's.

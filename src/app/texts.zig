@@ -1144,6 +1144,11 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.ShowBranch" => "Couldn't show the branch",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.Fetch" => "Couldn't fetch",
+        // A command that failed, whose restore of the stash left conflicts (ADR 0248).
+        .@"Op.StashAndCheckout" => "Couldn't switch branch",
+        .@"Op.StashAndRebase" => "Couldn't rebase",
+        .@"Op.StashAndReorder" => "Couldn't reorder the commits",
+        .@"Op.StashAndSquash" => "Couldn't squash the commits",
         else => "Something went wrong",
     };
     if (cause.len == 0) return must(a.dupe(u8, what));

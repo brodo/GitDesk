@@ -1143,7 +1143,7 @@ click stash.restore
 expect changes.banner 1 conflicted file left
 gone dialog.title
 gone sidebar.stash
-snapshot $tmp/14n-stash-restored-with-conflicts
+snapshot $tmp/14n-stash-restored-with-conflicts.png
 click banner.conflicts
 expect dialog.title Resolve conflicts
 wait conflict.incoming:numbers.txt

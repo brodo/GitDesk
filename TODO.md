@@ -63,6 +63,11 @@ GitHub Desktop and Tower do where it leaves a choice.
   the path): it only refuses the path.
 - [ ] **A pull that rebases over changes offers to stash them first,** as a rebase does: it
   fails as git words it.
+- [ ] **A switch that brings the changes, which git refuses to carry, stashes, switches and
+  restores them,** as GitHub Desktop's `checkoutAndBringChanges` in
+  `app/src/lib/stores/app-store.ts` does where `isLocalChangesOverwrittenError`: GitDesk's
+  `Op.CheckoutBranch` fails as git words it. A restore that conflicts there shows the changes
+  with their banner (ADR 0248).
 - [ ] **A squash has a message a dialog edits:** it takes git's, that of the commit squashed
   into, then the others'; `SquashRequest` has none.
 - [ ] **A commit is moved below the oldest one:** `CommitsOnto.onto` is the commit that becomes

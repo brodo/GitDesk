@@ -1455,6 +1455,12 @@ pub const Window = struct {
             std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
         if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
+        // The restore after a command that failed left conflicts: the changes show them with no
+        // dialog, and a notice says why the command failed
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+        if (comptime steps.restoresStash(op)) if (call.kept) |kept| {
+            if (kept.restoring and err.name == .@"Git.MergeConflict") app.setNotice(op, call.task, err);
+        };
         // No dialog shows the failure of a concurrent call.
         if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
             app.setNotice(op, call.task, err);

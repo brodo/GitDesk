@@ -58,6 +58,12 @@ in [limits.md](limits.md).
   executor's to refuse, with git's words.
 - **The subject of `Op.SwitchRepository`** is the repository's path, also when it opens a
   worktree.
+- **Stashed Changes under a dialog outlives its stash.** Where a terminal drops the branch's
+  stash while a dialog is open over Stashed Changes, such as the confirmation of its discard, the
+  empty stash view stays under it, and the sidebar lists no Stashed Changes, until the dialog
+  closes: the runtime checks the `requires` of the top view alone, and `StashView`'s `hasStash`
+  is read once it is on top again. A discard confirmed there fails, as no stash of the branch is
+  left.
 - **A long list of changes, and a long comparison, cost each event what grows with them.**
   `zig build bench` (`-Doptimize=ReleaseFast` for a release build) times the view models; the
   runtime adds 0.1 to 2 µs around the hooks (`cd uim; zig build bench`). The changes view lists

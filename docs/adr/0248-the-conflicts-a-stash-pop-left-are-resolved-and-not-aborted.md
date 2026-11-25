@@ -24,6 +24,11 @@ GitHub Desktop, in `desktop/desktop` (branch `development`):
   checkout that moves the changes go on as after any pop, and `onGitStoreUpdated` there selects
   the working directory once the stash shown is gone. The files show conflicted in the list of
   changes, and are resolved there.
+- **Shows the changes after a checkout that moved them.** `checkoutAndBringChanges` in
+  `app-store.ts` stashes, checks out and pops where git refuses to carry the changes, and
+  `onSuccessfulCheckout` then calls `_selectWorkingDirectoryFiles`, so the changes show, the
+  conflicted files among them, with no dialog. It restores nothing after a checkout that fails,
+  and has no stash before a rewrite.
 
 ## Decision
 
@@ -32,12 +37,23 @@ GitHub Desktop, in `desktop/desktop` (branch `development`):
   command line and Close. Closed, the conflicts stay, the banner "1 conflicted file left" opens
   the dialog again, and no commit is offered while a file is conflicted. The last file resolved,
   nothing is left, and the changes are committed as any.
-- **Restore from Stashed Changes that conflicts shows the changes, with no dialog,** as GitHub
-  Desktop shows its list of changes after such a pop: Stashed Changes is gone from the sidebar,
-  the changed files list the one conflicted, and the banner says "1 conflicted file left", with
-  "View Conflicts", which opens "Resolve conflicts". The restore after a switch or a rewrite
-  that stashed shows "Resolve conflicts" at once, over the view it was asked from, as the
-  conflicts of the switch or the rewrite would show.
+- **A restore of the stash that conflicts shows the changes, with no dialog,** wherever it came
+  from, as GitHub Desktop shows its list of changes after such a pop: the changed files list the
+  one conflicted, and the banner says "1 conflicted file left", with "View Conflicts", which
+  opens "Resolve conflicts".
+  - Restore from Stashed Changes: Stashed Changes is gone from the sidebar, and the Changes view
+    takes its place.
+  - The restore after a switch that left the changes, which runs where the switch failed
+    (ADR 0218): the Switch Branch dialog closes, and "Overwrite Stash?" over it too. The branch
+    is the one it was; the notice over the diff says "Couldn't switch branch: …" with git's
+    words for the switch and for the restore, as no dialog says it.
+  - The restore after a rebase, a reorder or a squash that stashed (ADR 0210, GitDesk's own:
+    GitHub Desktop has none): their dialogs close, and the Changes view shows in place of the
+    history a reorder or a squash was dropped in, as after a switch. Where the rewrite itself
+    failed and the restore ran, the notice says "Couldn't rebase: …", "Couldn't reorder the
+    commits: …" or "Couldn't squash the commits: …"; where the rewrite was done, there is none.
+    A rewrite that stops at a conflict of its own keeps the stash, and shows "Resolve conflicts"
+    over the view it was asked from (ADR 0247).
 - **The dialog and the banner stay,** where GitHub Desktop shows neither: they name the files
   left conflicted, which no commit takes until they are resolved
   ([ADR 0071](index.md#0071) named why files are conflicted).
@@ -56,10 +72,18 @@ GitHub Desktop, in `desktop/desktop` (branch `development`):
   popped the stash, which it doesn't show; GitHub Desktop offers no abort for either.
 - **No dialog and no banner, as GitHub Desktop.** The conflicted files would show only in the
   list of changes, with the reason no commit is offered unsaid.
-- **"Resolve conflicts" at once after Restore, as after a switch.** It would open over Stashed
-  Changes, empty once the stash is dropped and gone from the sidebar, until it closes: the
-  machine leaves a view whose stash is gone only while that view is on top, and can't put the
-  changes under a dialog in one step.
+- **"Resolve conflicts" at once after Restore.** It would open over Stashed Changes, empty once
+  the stash is dropped and gone from the sidebar, until it closes: the machine leaves a view
+  whose stash is gone only while that view is on top, and can't put the changes under a dialog
+  in one step.
+- **"Resolve conflicts" at once after a switch or a rewrite,** over the view it was asked from.
+  The same conflicts would show two ways by where the stash was popped, where GitHub Desktop
+  shows its changes after every pop.
+- **The error dialog of a switch or a rewrite that failed, over its dialogs, where the restore
+  then conflicted.** The conflicts would wait under questions that asked for what is over; the
+  notice says why it failed without them.
+- **The history after a reorder or a squash whose restore conflicted.** The conflicted files and
+  their banner are the changes'; the history doesn't show them.
 
 ## Consequences
 
@@ -68,8 +92,13 @@ GitHub Desktop, in `desktop/desktop` (branch `development`):
   implements changes. The C header's `gd_ConflictsModel` gains `has_abortButton`, which the macOS
   shell reads to hide the button.
 - `src/machine.zig`: `operation.abort` of `ConflictsDialog` is offered where `canAbort` holds, a
-  merge, a rebase, a cherry-pick, a revert or a `git am` that waits. `Op.RestoreStash` goes to
-  `ChangesView` on `Git.MergeConflict`, as on success.
+  merge, a rebase, a cherry-pick, a revert or a `git am` that waits. `Op.RestoreStash` and
+  `Op.StashAndCheckout` go to `ChangesView` on `Git.MergeConflict`; `StashConflict.Route`, of
+  `Op.StashAndRebase`, `Op.StashAndReorder` and `Op.StashAndSquash`, goes there first where the
+  condition `restoreConflicted` holds (`conflictsLeft`), and shows the conflicts dialog otherwise.
+  `askedToStash` names the question before a rewrite only.
+- `src/app.zig`: a call that failed, restored the stash and left conflicts (`Kept.restoring`)
+  sets the window's notice; `texts.notice` words it for each operation that stashes.
 - `src/types.zig`: `ConflictsModel.abortButton` is null for `conflictsLeft` and where nothing
   waits; `src/app/texts.zig` words neither.
 - `src/exec/conflicts.zig`: `abortWaiting` fails without an operation that waits. The fake git

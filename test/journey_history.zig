@@ -1212,6 +1212,27 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try expect(j.state().repo.hasStash);
 }
 
+test "a reorder over changes whose restore conflicts shows the changes and their banner, and no dialog" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
+    // The reorder is done, and the restore leaves conflicts: the stash is dropped, the question and
+    // the history give way to the changes, whose banner opens the conflicts (ADR 0248).
+    const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.StashAndReorder", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqual(null, changes.notice);
+    try expect(!j.state().repo.hasStash);
+}
+
 test "commits moved by the keyboard over changes ask to stash them first, and cancelling ends the move" {
     const j = try Journey.start(.{});
     defer j.destroy();
