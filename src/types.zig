@@ -2118,7 +2118,10 @@ pub const FormDialogModel = struct {
     title: []const u8,
     /// The text of the primary button, which submits the form.
     primary: []const u8,
-    /// What the dialog says beside its fields, such as where a new branch
+    /// What the dialog says between its title and its fields, as an alert's informative text over
+    /// its text field: the question of git's it asks; null for nothing.
+    message: ?[]const u8 = null,
+    /// What the dialog says under its fields, such as where a new branch
     /// starts; null for nothing.
     explanation: ?[]const u8 = null,
     /// The branches its field `branch` offers to pick from, where the form has one: those of

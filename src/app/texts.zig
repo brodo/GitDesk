@@ -412,15 +412,83 @@ pub fn signIn(a: Allocator, host: []const u8) []const u8 {
 /// The button that signs in.
 pub const sign_in = "Sign In";
 
-/// What the dialog that signs in says beside its fields: GitHub Desktop's words of it
+/// What the dialog that signs in says over its fields: GitHub Desktop's words of it
 /// (`generic-git-auth.tsx`).
 pub const sign_in_token = "Depending on your repository's hosting service, you might need to use a " ++
     "Personal Access Token (PAT) as your password.";
 
-/// The title of the dialog that asks for the passphrase of the key at `key`, the path as the dialog
-/// shows it.
-pub fn passphraseTitle(a: Allocator, key: []const u8) []const u8 {
-    return must(a.print("Enter the passphrase for the key {s}", .{key}));
+/// The title of the dialog that asks for the passphrase of a key: GitHub Desktop's
+/// (`ssh-key-passphrase.tsx`).
+pub const passphrase_title = "SSH Key Passphrase";
+
+/// How many bytes of a key's path ssh names in its question at most: `'%.100s'` of
+/// `load_identity_file` in OpenSSH's `sshconnect2.c`. A path of that length was cut, or is exactly
+/// that long, which ssh's words can't tell apart: it is shown as cut.
+pub const ssh_key_path_max = 100;
+
+/// What the dialog that asks for the passphrase of the key at `key`, as ssh names it, says over its
+/// field: the path from `~` where it is in the person's folder `home`, ended by an ellipsis where
+/// ssh cut it, without the bytes of a character it cut in two.
+pub fn passphraseMessage(a: Allocator, key: []const u8, home: ?[]const u8) []const u8 {
+    if (key.len != ssh_key_path_max) {
+        return must(a.print("Enter the passphrase for the key {s}.", .{homePath(a, key, home)}));
+    }
+    const cut = homePath(a, wholeCharacters(key), home);
+    return must(a.print("Enter the passphrase for the key {s}\u{2026}", .{cut}));
+}
+
+/// `text` without the bytes of a UTF-8 character it ends in before the character is whole.
+fn wholeCharacters(text: []const u8) []const u8 {
+    // The last character starts at the last byte that continues none, at most four from the end.
+    var start = text.len;
+    while (start > 0 and text.len - start < 4) {
+        start -= 1;
+        if (text[start] & 0xC0 != 0x80) break;
+    }
+    if (start == text.len) return text;
+    const length = std.unicode.utf8ByteSequenceLength(text[start]) catch return text;
+    return if (start + length > text.len) text[0..start] else text;
+}
+
+test "the passphrase's dialog names the key from ~, and ends a path ssh cut with an ellipsis" {
+    const a = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const arena_ = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/.ssh/id_ed25519.",
+        passphraseMessage(arena_, "/Users/ada/.ssh/id_ed25519", "/Users/ada"),
+    );
+    try expectEqualStrings(
+        "Enter the passphrase for the key /opt/keys/id_rsa.",
+        passphraseMessage(arena_, "/opt/keys/id_rsa", "/Users/ada"),
+    );
+    // 99 bytes are all of the path; 100 are as many as ssh names, so the path may go on.
+    const folder = "/Users/ada/keys/";
+    const name: []const u8 = &@as([ssh_key_path_max - folder.len]u8, @splat('k'));
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/keys/" ++ name[1..] ++ ".",
+        passphraseMessage(arena_, folder ++ name[1..], "/Users/ada"),
+    );
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/keys/" ++ name ++ "\u{2026}",
+        passphraseMessage(arena_, folder ++ name, "/Users/ada"),
+    );
+    // ssh names no more than 100: a longer path is no cut of ssh's, and whole.
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/keys/" ++ name ++ "k.",
+        passphraseMessage(arena_, folder ++ name ++ "k", "/Users/ada"),
+    );
+    // ssh counts bytes, and may cut a character in two: the half of it goes.
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/keys/" ++ name[1..] ++ "\u{2026}",
+        passphraseMessage(arena_, folder ++ name[1..] ++ "\xc3", "/Users/ada"),
+    );
+    try expectEqualStrings(
+        "Enter the passphrase for the key ~/keys/" ++ name[2..] ++ "\u{e9}\u{2026}",
+        passphraseMessage(arena_, folder ++ name[2..] ++ "\u{e9}", "/Users/ada"),
+    );
 }
 
 /// The button that hands a passphrase on.

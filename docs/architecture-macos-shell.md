@@ -196,7 +196,8 @@ Why: [ADR 0045](adr/index.md#0045).
   The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
   platform, a word the shell keeps
   ([ADR 0122](adr/index.md#0122)).
-  A dialog with a form has a `FormDialogModel` (title, primary button, explanation, and for the
+  A dialog with a form has a `FormDialogModel` (title, primary button, a message the sheet draws
+  over the fields, an explanation it draws under them, and for the
   repository settings whether their name and email can be edited, which they can't while git's
   global config is picked:
   [ADR 0143](adr/index.md#0143)), one that

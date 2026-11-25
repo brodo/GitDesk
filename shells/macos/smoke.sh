@@ -2172,6 +2172,8 @@ esac
 exec sh -c "git ${command#git-}"
 SSH
 chmod +x "$tmp/fakessh/ssh"
+# The key's path as ssh names it, cut at 100 bytes, which the dialog ends with an ellipsis.
+cut_key="$(printf %.100s "$tmp/keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-is-longer/id_ed25519")"
 cat > "$tmp/script" <<SCRIPT
 # A state of its own starts with the onboarding, filled from git's global config.
 expect welcome.name Ada Lovelace
@@ -2185,6 +2187,8 @@ wait dialog.submit
 click dialog.submit
 # The clone asks over its dialog, and no overlay of the clone hides the question.
 expect dialog.title Sign in to 127.0.0.1:$port
+expect dialog.message Personal Access Token (PAT)
+gone dialog.explanation
 gone busy
 wait field:username
 wait field:password
@@ -2223,7 +2227,8 @@ click dialog.submit
 gone dialog.title
 run git -C $tmp/asked/r.git remote set-url origin ssh://git@key.example$tmp/http/r.git
 menubar menubar.remote.fetch
-expect dialog.title Enter the passphrase for the key $tmp/keys/a-folder-with-a-name
+expect dialog.title SSH Key Passphrase
+expect dialog.message Enter the passphrase for the key $cut_key…
 expect dialog.submit Unlock
 focused field:passphrase
 disabled dialog.submit
@@ -2237,7 +2242,8 @@ gone dialog.title
 run git -C $tmp/asked/r.git remote set-url origin ssh://git@other.example$tmp/http/r.git
 menubar menubar.remote.fetch
 expect dialog.title Git Asks
-expect dialog.explanation git@other.example's password:
+expect dialog.message git@other.example's password:
+gone dialog.explanation
 focused field:answer
 type field:answer $answer
 wait dialog.submit

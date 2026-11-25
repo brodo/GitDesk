@@ -297,8 +297,9 @@ private func offer(_ button: ActionButton, in shown: Shown) {
     button.enable(shown)
 }
 
-/// A dialog with a form, `FormDialogModel`: a row per field of the form, with its label, its
-/// error and its hint, and the explanation beside them. Adding a local repository offers to
+/// A dialog with a form, `FormDialogModel`: its message between the title and the fields, a row
+/// per field of the form, with its label, its error and its hint, and the explanation under them
+/// (docs/ux/macos-conventions.md, "Sheets, popovers and alerts"). Adding a local repository offers to
 /// create one instead. A dialog of git's question opens with the focus in its first empty field
 /// that shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
 final class FormSheet: DialogFrame {
@@ -331,8 +332,9 @@ final class FormSheet: DialogFrame {
         let said = optional(model.has_explanation, model.explanation)
         explanation.stringValue = said ?? ""
         explanation.isHidden = said == nil
-        show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
-             primary: text(model.primary), canSubmit: shown.can(GD_ACTION_dialog_submit))
+        show(shown, title: text(model.title), message: optional(model.has_message, model.message),
+             notice: optional(model.has_notice, model.notice), primary: text(model.primary),
+             canSubmit: shown.can(GD_ACTION_dialog_submit))
         // Once, as the sheet is drawn before it shows: where the focus starts.
         if focusesFirstEmpty, !focused {
             focused = true

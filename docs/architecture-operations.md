@@ -125,16 +125,21 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   `Op.PublishBranch`, `Op.SaveRepositorySettings` and `Op.DeleteBranch`, ask with four dialogs
   (`asks`), which only their calls open, over whatever their window shows:
   - `SignInDialog` (params `CredentialsPrompt`: the host, and the username git named, which fills
-    its field): "Sign in to example.com", Username and Password, Cancel and Sign In, and GitHub
-    Desktop's words on a personal access token. A username the URL names is git's already: the
-    model's `asksUsername` is false, and the shell leaves the field out.
+    its field): "Sign in to example.com", GitHub Desktop's words on a personal access token as
+    its message, Username and Password, Cancel and Sign In. A username the URL names is git's
+    already: the model's `asksUsername` is false, and the shell leaves the field out.
   - `PassphraseDialog` (params `PassphrasePrompt`: the key's path, as much as ssh names):
-    "Enter the passphrase for the key ~/.ssh/id_ed25519", a path in the person's folder
-    (`GitEnvironment.home`) named from `~`; Passphrase, Cancel and Unlock.
+    "SSH Key Passphrase", with the message "Enter the passphrase for the key
+    ~/.ssh/id_ed25519.", a path in the person's folder (`GitEnvironment.home`) named from `~`,
+    and one of 100 bytes, as many as ssh names (`texts.ssh_key_path_max`), ended by an ellipsis;
+    Passphrase, Cancel and Unlock.
   - `TrustHostDialog` (params `HostPrompt`), a confirmation: "Trust example.com?", ssh's words
     of the key's type and fingerprint, Cancel and Trust.
-  - `GitQuestionDialog` (params `OtherPrompt`): any other question, with git's text as its
-    explanation, one field, Cancel and OK.
+  - `GitQuestionDialog` (params `OtherPrompt`): any other question, "Git Asks", with git's text
+    as its message, one field, Cancel and OK.
+
+  What each of the three with a form says is its model's `message`, which the shell draws over
+  the fields, and none has an `explanation` under them, where macOS draws its AutoFill button.
 
   Password, Passphrase and the answer are secret fields, `?uim.Secret`. Sign In is withheld
   while the username or the password is empty, Unlock while the passphrase is, each saying

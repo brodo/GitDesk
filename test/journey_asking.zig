@@ -53,8 +53,9 @@ test "a fetch that asks for a username and a password asks in a dialog over the 
     try expectEqualStrings(
         "Depending on your repository's hosting service, you might need to use a Personal Access Token (PAT) " ++
             "as your password.",
-        model.explanation.?,
+        model.message.?,
     );
+    try expectEqual(null, model.explanation); // nothing is under the fields, where AutoFill draws
     // Sign In waits for both fields; one emptied says why.
     try expect(!try j.can(.@"dialog.submit"));
     try expect(try j.can(.@"dialog.cancel"));
@@ -158,7 +159,8 @@ test "a passphrase that is wrong is asked for again, its field empty, and the ke
     try asks(j, .@"Op.Pull", .@"Git.Pull", passphrase);
     try j.expectStack(&.{ .ChangesView, .PassphraseDialog });
     const model = (try j.shown()).top().view_model.PassphraseDialog;
-    try expectEqualStrings("Enter the passphrase for the key ~/.ssh/id_ed25519", model.title);
+    try expectEqualStrings("SSH Key Passphrase", model.title);
+    try expectEqualStrings("Enter the passphrase for the key ~/.ssh/id_ed25519.", model.message.?);
     try expectEqualStrings("Unlock", model.primary);
     try expect(!try j.can(.@"dialog.submit")); // Unlock waits for the passphrase
     j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "wrong" } } });
@@ -202,7 +204,8 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     try j.expectStack(&.{ .ChangesView, .GitQuestionDialog });
     const other = (try j.shown()).top().view_model.GitQuestionDialog;
     try expectEqualStrings("Git Asks", other.title);
-    try expectEqualStrings("Verification code:", other.explanation.?);
+    try expectEqualStrings("Verification code:", other.message.?);
+    try expectEqual(null, other.explanation);
     try expectEqualStrings("OK", other.primary);
     try expect(try j.can(.@"dialog.submit"));
     j.send(.@"dialog.submit", {});

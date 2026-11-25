@@ -243,26 +243,28 @@ fn asksForGit(view: M.View) bool {
     };
 }
 
-/// What the dialog `view`, which asks a question of git's, says beside its fields
-/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+/// What the dialog `view`, which asks a question of git's, says over its fields: nothing is under
+/// the last one, where macOS draws its AutoFill button under a password field
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md, docs/ux/macos-conventions.md).
 fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.FormDialogModel {
     return switch (view) {
         // A username the URL names is git's already: the field is left out, as GitHub Desktop does.
         .SignInDialog => .{
             .title = texts.signIn(a, params.host),
             .primary = texts.sign_in,
-            .explanation = texts.sign_in_token,
+            .message = texts.sign_in_token,
             .asksUsername = params.username == null,
         },
-        // A key in the person's folder is named from `~`.
+        // The title names no path, as GitHub Desktop's; the message names the key from `~`.
         .PassphraseDialog => .{
-            .title = texts.passphraseTitle(a, texts.homePath(a, params.key, app.shared.home.get())),
+            .title = texts.passphrase_title,
             .primary = texts.unlock,
+            .message = texts.passphraseMessage(a, params.key, app.shared.home.get()),
         },
         .GitQuestionDialog => .{
             .title = texts.git_asks,
             .primary = texts.answer_ok,
-            .explanation = texts.gitQuestion(a, params.text),
+            .message = texts.gitQuestion(a, params.text),
         },
         else => @compileError(@tagName(view) ++ " asks no question of git's"),
     };

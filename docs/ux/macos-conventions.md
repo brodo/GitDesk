@@ -366,6 +366,10 @@ Repository › Repository Settings….
   A popover warns of nothing: that is an alert's.
 - **An alert is rare,** for what needs acting on, not for information alone, nor for a common
   action that can be undone. Its title says what happened, never just "Error".
+- **An alert shows a title, an optional informative text, and its buttons;** in macOS it can
+  hold a text field, where people's input is what resolves the situation. The title is short
+  and wraps over two lines at most; a fragment is in title case with no ending punctuation. The
+  informative text is there only where it adds value, in short complete sentences.
 - **An alert has up to three buttons,** titled by what they do, with OK only where the alert
   just informs. The default button is on the trailing side, Cancel on the leading side. Cancel
   is never the default; to make people read, no button is.
@@ -383,7 +387,9 @@ got back, no button is, so Return confirms nothing, and Cancel never is. A confi
 before what people chose, so its button has no destructive style. A confirmation is such a
 sheet, with "Do not show this message again" where a setting turns it off; an error is one
 titled by what failed, "Couldn't Push", with git's words and Close, as GitHub Desktop's
-([decisions](../decisions.md)). A choice of a confirmation that would overwrite something says so
+([decisions](../decisions.md)). A dialog with a form shows its message, where it has one,
+between its title and its fields, as an alert its informative text over its text field, and its
+explanation under the fields. A choice of a confirmation that would overwrite something says so
 under the choices while it is chosen, in secondary text after a yellow warning symbol, as
 GitHub Desktop's Switch Branch dialog does over a stash. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
@@ -450,9 +456,13 @@ placeholders only (`ChangesScreen.swift`).
 
 GitDesk: git's questions are sheets of the window, drawn as the other dialogs with a form
 ([ADR 0252](../adr/0252-git-asks-for-credentials-in-a-dialog.md)): "Sign in to example.com" with
-Username and Password, the passphrase of a key with Passphrase, and any other question of git
-or ssh, "Git Asks", with git's words and Answer, each with Cancel and its button, Sign In,
-Unlock or OK, the default, which the core withholds while a field it needs is empty. A new host
+Username and Password, "SSH Key Passphrase" with Passphrase, and any other question of git or
+ssh, "Git Asks", with Answer, each with Cancel and its button, Sign In, Unlock or OK, the
+default, which the core withholds while a field it needs is empty. What each says is its
+message, over its fields, as an alert's informative text over its text field: the words on a
+personal access token, the key's path, git's question. Nothing but the buttons is under the
+last field, where the system draws its Passwords… under the focused field. A title names no
+path, so it stays on one line. A new host
 is a confirmation, "Trust example.com?", with the key's type and fingerprint and Trust. The
 password, the passphrase and the answer are `NSSecureTextField`s, which show dots, take a paste
 and give no copy; each starts empty and nothing shows the text typed. Username, which the

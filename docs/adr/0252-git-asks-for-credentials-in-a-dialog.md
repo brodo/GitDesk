@@ -82,7 +82,7 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   and git stays waiting in the executor, kept by the id of the call: `credentials` with the
   host and the username, `passphrase` with the key's path, or `host` with the host, the key's
   type and the fingerprint. The executor reads the key's type and fingerprint from ssh's
-  second line and the host from the command; ssh names no more than the first 100 characters
+  second line and the host from the command; ssh names no more than the first 100 bytes
   of a key's path. A question it can't read is `other` with its text, shown as it is with one
   field. `step` answers with `ask` and the dialog of the kind, which opens over the window
   with the core's words, over a clone that blocks as over a fetch that runs beside the views.
@@ -161,7 +161,7 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
     `Warning: Permanently added '[127.0.0.1]:<port>' (ED25519) to the list of known hosts.`; a
     program that exits with 1 fails the fetch with `Host key verification failed.`.
   - A key with a passphrase is asked about as `Enter passphrase for key '<path>': `, with the
-    first 100 characters of the key's path and no more. A wrong passphrase is asked for again,
+    first 100 bytes of the key's path and no more. A wrong passphrase is asked for again,
     three times in all, and then the fetch fails with
     `<user>@127.0.0.1: Permission denied (publickey).`; a program that exits with 1 fails it so
     at once.

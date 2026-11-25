@@ -577,16 +577,26 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{
             .PassphraseDialog,
             t.PassphrasePrompt{ .key = "/Users/ada/.ssh/id_ed25519" },
-            "Enter the passphrase for the key ~/.ssh/id_ed25519",
+            "SSH Key Passphrase",
             "Unlock",
+            "Enter the passphrase for the key ~/.ssh/id_ed25519.",
         },
-        .{ .GitQuestionDialog, t.OtherPrompt{ .text = "Verification code: \r\n" }, "Git Asks", "OK" },
+        .{
+            .GitQuestionDialog,
+            t.OtherPrompt{ .text = "Verification code: \r\n" },
+            "Git Asks",
+            "OK",
+            "Verification code:",
+        },
     };
     inline for (questions) |row| {
         const view: M.View = row[0];
         const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, row[1], &.{});
         expectEqualStrings(row[2], model.title) catch |e| return report(view, e);
         expectEqualStrings(row[3], model.primary) catch |e| return report(view, e);
+        // What each asks is over its fields; nothing is under them (docs/ux/macos-conventions.md).
+        if (row.len > 4) expectEqualStrings(row[4], model.message.?) catch |e| return report(view, e);
+        expectEqual(null, model.explanation) catch |e| return report(view, e);
     }
     const table = .{
         .{ .CreateRepositoryDialog, "Create a New Repository", "Create Repository" },
