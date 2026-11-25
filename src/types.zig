@@ -8,6 +8,7 @@
 //! checks.
 
 const std = @import("std");
+const uim = @import("uim");
 const texts = @import("texts.zig");
 
 pub const Path = struct {
@@ -385,6 +386,12 @@ pub const CoreSettings = struct {
     /// the core offers no action that needs it; a case named twice is named once
     /// (docs/adr/index.md#0175).
     can: []const ShellCan = &.{},
+    /// The askpass helper GitDesk ships, by its absolute path; null where there is none. git and
+    /// ssh start it to ask for a password, a passphrase or whether to trust a host, and the effect
+    /// that runs the command ends with the question
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). With null, git asks nothing and
+    /// fails as it does in no terminal.
+    askpass: ?[]const u8 = null,
 };
 
 /// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.
@@ -2704,6 +2711,71 @@ pub const CloneRequest = struct {
     source: []const u8,
     /// Where the clone goes: the folder of the form and the last part of the source in it.
     path: []const u8,
+};
+
+/// How a command that talks to a remote ended: a clone, a fetch, a pull, a push, a deletion of a
+/// branch on its remote, or the answer that let one go on. `prompt` is null where it ended; else
+/// git or ssh asked it, and the command waits for the answer in the executors, kept by the id of
+/// the call, until `Git.Answer` or `Git.GiveUp`
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). A failure is the effect's error, as
+/// without a question.
+pub const RemoteEnd = struct {
+    prompt: ?GitPrompt = null,
+};
+
+/// What git or ssh asked of the person, as the executors read the question
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+pub const GitPrompt = union(enum) {
+    /// The username and the password of a remote over HTTPS.
+    credentials: CredentialsPrompt,
+    /// The passphrase of an SSH key.
+    passphrase: PassphrasePrompt,
+    /// An SSH host seen for the first time.
+    host: HostPrompt,
+    /// Any other question, as git or ssh worded it.
+    other: OtherPrompt,
+};
+
+pub const CredentialsPrompt = struct {
+    /// The host git names, with its port where the URL has one: `example.com`, `127.0.0.1:8080`.
+    host: []const u8,
+    /// The username the URL names, which git asks no more for; null where git asks for it too.
+    username: ?[]const u8 = null,
+};
+
+pub const PassphrasePrompt = struct {
+    /// The path of the key, as ssh names it: no more than its first 100 characters.
+    key: []const u8,
+};
+
+pub const HostPrompt = struct {
+    /// The host of the remote the command talks to, with its port where its URL has one.
+    host: []const u8,
+    /// The key's type, as ssh prints it: `ED25519`.
+    keyType: []const u8,
+    /// The key's fingerprint, as ssh prints it: `SHA256:…`.
+    fingerprint: []const u8,
+};
+
+pub const OtherPrompt = struct {
+    /// The question, its lines as git or ssh wrote them.
+    text: []const u8,
+};
+
+/// What `Git.Answer` hands to the question a command waits on.
+pub const Answer = union(enum) {
+    /// To `credentials`: the username, where git asks for it, and the password. git asks for each
+    /// apart; the executors hand it the password at its second question.
+    credentials: CredentialsAnswer,
+    /// To `passphrase` and `other`: what was typed.
+    secret: uim.Secret,
+    /// To `host`: trust it, "yes".
+    trust,
+};
+
+pub const CredentialsAnswer = struct {
+    username: []const u8,
+    password: uim.Secret,
 };
 
 /// What `Git.SetRemote` sets.

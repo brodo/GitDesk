@@ -68,8 +68,9 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     },
     .executors = .{
         .imports = &.{.executors},
-        // The file watcher (docs/adr/index.md#0136).
-        .modules = &.{ "uim", "gitdesk_machine", "nightwatch" },
+        // The file watcher (docs/adr/index.md#0136), and what the askpass helper and the executors
+        // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass" },
         .io = .any,
         .refused = &outside_executors,
     },

@@ -240,6 +240,27 @@ const unreached = [_]Point{
     // "a report of the removal of the remote that comes once the save went on is refused as stale"
     // (test/journey_dialogs.zig) holds it.
     .{ .stale = .@"Git.RemoveRemote" },
+    // A late report of an undo's soft reset: a round needs Undo of the last commit and a second
+    // report of its reset while the call reads the status after it. The effects of a command that
+    // asked (ADR 0252) moved the seeds' courses, and no seed of this budget has one. It is refused
+    // as every late report is, which the journey of the late removal of the remote holds.
+    .{ .stale = .@"Git.ResetSoft" },
+    // Copy Tag in the menu of the gutter of a commit's diff: a round needs a commit with a tag
+    // selected, a line of its diff and the menu opened on it. The effects of a command that asked
+    // moved the seeds' courses away from it. The journey "the menu of the gutter of a commit's diff
+    // names the commit, whose tag it copies" (test/journey_history.zig) holds it.
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
+    // The answer to git's question and the command given up: the world's git asks nothing, so no
+    // remote effect ends with a question, and `step` asks for neither (ADR 0252). The tests of the
+    // executors with the askpass helper (test/askpass_test.zig) run both.
+    .{ .asked = .@"Git.Answer" },
+    .{ .result = .@"Git.Answer" },
+    .{ .failed = .@"Git.Answer" },
+    .{ .stale = .@"Git.Answer" },
+    .{ .asked = .@"Git.GiveUp" },
+    .{ .result = .@"Git.GiveUp" },
+    .{ .failed = .@"Git.GiveUp" },
+    .{ .stale = .@"Git.GiveUp" },
 };
 
 const WindowRoute = enum { cancel, any };

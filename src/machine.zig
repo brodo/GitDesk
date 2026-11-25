@@ -1723,7 +1723,7 @@ pub const machine: uim.Machine = .{
         // git clone with progress.
         .{
             .name = .@"Op.CloneRepository",
-            .effects = &.{ .@"Git.Clone", .@"State.Open", .@"Git.Status" },
+            .effects = &.{ .@"Git.Clone", .@"Git.Answer", .@"Git.GiveUp", .@"State.Open", .@"Git.Status" },
             .then = .reopenWith(.Repository),
             .cancellable = true,
             .request = t.CloneRequest,
@@ -1750,6 +1750,8 @@ pub const machine: uim.Machine = .{
                 .@"File.Write",
                 .@"Git.SetLocalConfig",
                 .@"Git.Push",
+                .@"Git.Answer",
+                .@"Git.GiveUp",
                 .@"Git.Status",
             },
             .then = .back,
@@ -1843,7 +1845,7 @@ pub const machine: uim.Machine = .{
         // checked out (docs/adr/index.md#0215).
         .{
             .name = .@"Op.Fetch",
-            .effects = &.{ .@"Git.Fetch", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1854,7 +1856,10 @@ pub const machine: uim.Machine = .{
         // git pull (merge or rebase per config).
         .{
             .name = .@"Op.Pull",
-            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
+            .effects = &.{
+                .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.Status",
+                .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
+            },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1868,7 +1873,7 @@ pub const machine: uim.Machine = .{
         // git push (commits and tags).
         .{
             .name = .@"Op.Push",
-            .effects = &.{ .@"Git.Push", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1882,7 +1887,10 @@ pub const machine: uim.Machine = .{
         // git push --force-with-lease.
         .{
             .name = .@"Op.ForcePush",
-            .effects = &.{ .@"State.PromptOff", .@"Git.Push", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{
+                .@"State.PromptOff", .@"Git.Push",   .@"Git.Answer",
+                .@"Git.GiveUp",      .@"Git.Status", .@"Git.Log",
+            },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1894,7 +1902,7 @@ pub const machine: uim.Machine = .{
         // with commits this one lacks (ADR 0109).
         .{
             .name = .@"Op.PublishBranch",
-            .effects = &.{ .@"Git.Push", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1962,7 +1970,7 @@ pub const machine: uim.Machine = .{
         // git branch -D (+ optional remote delete).
         .{
             .name = .@"Op.DeleteBranch",
-            .effects = &.{ .@"Git.BranchDelete", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.DeleteBranchRequest,
@@ -2445,7 +2453,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Branch", .request = t.CreateBranchRequest },
         .{ .name = .@"Git.Switch", .request = t.SwitchRequest },
         .{ .name = .@"Git.BranchRename", .request = t.RenameBranchRequest },
-        .{ .name = .@"Git.BranchDelete", .request = t.DeleteBranchRequest },
+        .{ .name = .@"Git.BranchDelete", .request = t.DeleteBranchRequest, .result = t.RemoteEnd },
         .{ .name = .@"Git.CheckoutDetached", .request = t.Commit },
         // ---- bringing commits from one place to another, and setting a branch back ----
         .{ .name = .@"Git.Merge", .request = t.MergeRequest },
@@ -2457,10 +2465,13 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
-        // ---- the remote ----
-        .{ .name = .@"Git.Fetch", .request = t.Branch, .progress = t.Progress },
-        .{ .name = .@"Git.Pull", .request = t.Branch, .progress = t.Progress },
-        .{ .name = .@"Git.Push", .request = t.PushRequest, .progress = t.Progress },
+        // ---- the remote: each command that talks to one ends with git's question while git waits
+        // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
+        .{ .name = .@"Git.Fetch", .request = t.Branch, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.Pull", .request = t.Branch, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.Push", .request = t.PushRequest, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.Answer", .request = t.Answer, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.GiveUp" },
         // ---- the shell's: the platform ----
         .{ .name = .@"Notifications.RequestPermission", .ends_call = true },
         .{ .name = .@"Updates.Check", .ends_call = true },
@@ -2472,7 +2483,7 @@ pub const machine: uim.Machine = .{
         // A repository's folder moved to the trash of the platform (ADR 0122).
         .{ .name = .@"Folder.Trash", .request = t.Path },
         // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
-        .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
+        .{ .name = .@"Git.Clone", .request = t.CloneRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
         // ---- what the repository settings read and write (ADR 0121) ----
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },

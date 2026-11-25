@@ -95,6 +95,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     if (request.deleteRemote) {
         const upstream = try upstreamOf(work, branch);
         if (upstream.remote.len != 0 and !upstream.gone and !std.mem.eql(u8, upstream.remote, ".")) {
+            try work.talksTo(upstream.remote);
             const push = [_][]const u8{ "push", "--quiet", upstream.remote, "--delete", upstream.ref };
             const pushed = try r.exec(&push);
             if (pushed.code != 0) {

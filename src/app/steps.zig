@@ -331,6 +331,14 @@ fn succeeded(
         assert(comptime saves(@tagName(effect)));
         return taken(app, op, call, held);
     }
+    // git asked, and the call asks nothing: git is given up, and the call fails as git does where
+    // nothing answers (ADR 0252).
+    if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
+        const said = texts.askedOf(call.keep, prompt);
+        const cause = texts.lastingFailure(call.keep, .@"Remote.Failed", lastingOf(app, op, call), said);
+        kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
+        return .@"Git.GiveUp";
+    };
     // A call that stops recorded what it made with no status read (`recordOf`): the list of every
     // window takes it, and no window opens it, the one of the call closing or the app quitting.
     if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);
@@ -669,6 +677,8 @@ fn stepFailed(
     // A command of a commit that fills the index failed: the index is set back before the status
     // is read. If that fails too, the call fails with the first error.
     const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+    // Giving up a command that asked fails with the failure of its question, as setting back does.
+    const giving_up = effect == .@"Git.GiveUp" and kept.failure != null;
     // A restore after a command that failed fails too: the call ends with the command's error, and
     // its cause says both (ADR 0218).
     if (kept.restoring) if (kept.failure) |command_failed| {
@@ -676,7 +686,7 @@ fn stepFailed(
         kept.failure = .{ .name = command_failed.name, .cause = both };
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     };
-    if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+    if (!setting_back and !giving_up) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
     return status(app, op, call) orelse .{ .fail = kept.failure.? };
 }

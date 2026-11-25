@@ -1172,7 +1172,7 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     try expect(j.state().settings.prompts.discardingChanges);
     // The fetch ends: the discard starts, with the box as it is then, and its first step turns
     // the prompt off.
-    j.resolve(fetch, .{ .result = .{ .@"Git.Fetch" = {} } });
+    j.resolve(fetch, .{ .result = .{ .@"Git.Fetch" = .{} } });
     try expectEqual(.begun, j.rt.turnOf(fetch).?);
     try expectEqual(.waiting, j.rt.turnOf(discard).?);
     j.resolve(fetch, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });

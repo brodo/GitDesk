@@ -123,6 +123,15 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   once, when a command first runs there (`Environments` in `src/exec/git.zig`); it never
   changes after, so concurrent effects read it without a lock and it lives as long as the
   executors.
+- **The askpass helper** is named in `gd_settings` too: `askpass`, the absolute path of the
+  program `gitdesk-askpass` the shell ships, which `zig build` installs in `zig-out/bin`, or
+  null for none. A relative path fails `gd_create`, as a relative `git` does. With a helper, a
+  command that talks to a remote runs with `GIT_ASKPASS` and `SSH_ASKPASS` naming it, and its
+  effect ends with git's question while git waits; with null, git asks nothing and a remote
+  that wants a password fails as it does in no terminal
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), §3). The socket the helper
+  asks through is in `tempDir`, else in the folder of the app's state. `gd_destroy` gives up
+  every command that waits for an answer, and ends its git, before it returns.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,

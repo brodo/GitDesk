@@ -52,8 +52,11 @@ const Fake = struct {
         return f.world.arena.allocator();
     }
 
-    fn call(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !M.ResultOf(effect) {
-        return f.world.perform(f.arena(), effect, f.path, request);
+    fn call(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !sandbox.Plain(effect) {
+        const result = try f.world.perform(f.arena(), effect, f.path, request);
+        // The world's git asks nothing.
+        if (comptime M.ResultOf(effect) == t.RemoteEnd) return std.testing.expectEqual(null, result.prompt);
+        return result;
     }
 
     fn fails(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !void {
@@ -647,7 +650,8 @@ test "a new repository and a clone are made in the folder of a repository in the
             _ = try f.world.performFor(f.arena(), .@"Git.Init", subject, .{ .path = faked });
         } else {
             try s.call(.@"Git.Clone", real, .{ .source = url, .path = real });
-            try f.world.performFor(f.arena(), .@"Git.Clone", subject, .{ .source = "/fake/remote.git", .path = faked });
+            const fake_clone: t.CloneRequest = .{ .source = "/fake/remote.git", .path = faked };
+            _ = try f.world.performFor(f.arena(), .@"Git.Clone", subject, fake_clone);
         }
         const read = try s.status(real);
         const fake_read = try f.world.performFor(f.arena(), .@"Git.Status", subject, sandbox.readIn(faked));

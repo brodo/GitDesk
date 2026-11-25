@@ -170,6 +170,7 @@ final class Session {
     /// - The shell names no case of `gd_ShellCan`: it checks for no updates, installs no
     ///   command-line tool, shows no notifications and has no chooser of a program, and the core
     ///   offers none of them.
+    /// - The shell names no askpass helper: git asks nothing, and a remote that asks fails.
     private static func create(_ environment: [String: String]) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -187,7 +188,7 @@ final class Session {
             (git.has_noSystemConfig, git.noSystemConfig) = variable("GIT_CONFIG_NOSYSTEM")
             var settings = gd_settings(
                 stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git,
-                can: nil, can_len: 0)
+                can: nil, can_len: 0, has_askpass: 0, askpass: nil)
             return gd_create(&settings)
         }
     }

@@ -53,7 +53,8 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     const before = try folderOf(work.io, path);
     if (before == .full) return work.run.fail("{s} already exists, and is no empty folder", .{path});
     // The folder around the clone, with the environment of the repository it becomes.
-    work.run = work.run.confined(parent, try work.x.environments.of(work.io, path));
+    work.run = work.run.confined(parent, try work.environmentOf(path));
+    if (work.command) |command| command.talksTo(request.source);
     work.watch();
     _ = work.run.talk(&.{ "clone", "--progress", "--", request.source, path }) catch |e| {
         if (e == error.Canceled) {
@@ -157,6 +158,7 @@ pub fn fetch(work: *Work, request: t.Branch) !void {
 /// Fetches the remote of `branch`, and prunes the branches it no longer has; the remote's name.
 fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
     const remote = try remoteOf(work, branch);
+    try work.talksTo(remote);
     _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", remote });
     return remote;
 }
@@ -272,6 +274,7 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
     if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", local }))
         return r.fail("{s} has no commit to push", .{request.branch});
     const remote = try remoteOf(work, request.branch);
+    try work.talksTo(remote);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
     switch (request.kind) {

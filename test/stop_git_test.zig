@@ -527,7 +527,7 @@ test "a clone killed in its post-checkout hook ends the hook with git" {
 // ---- 3. a pull told to stop ----
 
 fn runPull(tj: *Host.TestJob(.@"Git.Pull"), executor: Host.Executor) error{OpFailed}!void {
-    return tj.run(executor);
+    _ = try tj.run(executor);
 }
 
 /// Pulls `main` into `repo` with `executor` on a thread of its own, tells the job to stop once the
@@ -588,7 +588,7 @@ test "a pull told to stop between its fetch and its merge has fetched, and merge
     ));
     var options = s.options();
     options.git = try s.path("held-git");
-    const held = try sandbox.exec.Executors.create(s.gpa, options);
+    const held = try sandbox.exec.Executors.create(s.gpa, s.io, options);
     defer held.destroy();
     var executor: ?Host.Executor = null;
     for (held.routes) |route| if (route.effect == .@"Git.Pull") {
@@ -640,7 +640,7 @@ test "a pull told to stop in its rebase runs the rebase to its end" {
 // ---- 4. a deletion of a branch told to stop ----
 
 fn runDelete(tj: *Host.TestJob(.@"Git.BranchDelete"), executor: Host.Executor) error{OpFailed}!void {
-    return tj.run(executor);
+    _ = try tj.run(executor);
 }
 
 test "a deletion of the current branch and its remote branch told to stop in its switch runs to its end" {

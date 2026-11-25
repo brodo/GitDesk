@@ -374,7 +374,7 @@ test "a pull that changes the file shown reads its diff again once its status is
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     pull(j);
-    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     // The diff stays shown while it is read again, as it was asked for.
     try expectEqual(12, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
@@ -424,7 +424,7 @@ test "a diff read during a pull, that arrives half done, is replaced once the pu
     try j.expectRunning(&.{.@"Op.Pull"});
 
     // The pull ends: the diff is read again, newer than the one shown, and replaces it.
-    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
     try expectEqual(9, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
@@ -460,7 +460,7 @@ test "a diff read during a pull that arrives after the pull's own is dropped" {
     _ = try j.step(.@"Op.LoadDiff", .@"Git.Diff");
 
     // The pull ends while the diff loads: the file is read again for the pull, asked for later.
-    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).plain.working.path);
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff); // the selection's call still reads

@@ -35,16 +35,18 @@ pub const Project = struct {
     /// docs/adr/index.md#0158).
     source_routes: [3]Host.SourceRoute,
 
-    /// Fails as `SettingsError` if the folder or git is not an absolute path.
-    pub fn create(gpa: Allocator, _: Io, settings: M.Settings) !*Project {
+    /// Fails as `SettingsError` if the folder, git or the askpass helper is not an absolute path.
+    pub fn create(gpa: Allocator, io: Io, settings: M.Settings) !*Project {
         try check(settings);
         const project = try gpa.create(Project);
         errdefer gpa.destroy(project);
-        const executors = try exec.Executors.create(gpa, .{
+        const executors = try exec.Executors.create(gpa, io, .{
             .git = settings.git,
             .git_environment = settings.gitEnvironment,
             .state_dir = settings.stateDir,
+            .askpass = settings.askpass,
         });
+        errdefer executors.destroy();
         project.* = .{
             .gpa = gpa,
             .app_core = gitdesk_app.App.create(gpa, .of(settings)),
@@ -82,12 +84,15 @@ pub const SettingsError = error{
     StateDirNotAbsolute,
     /// The git program is not named by an absolute path.
     GitNotAbsolute,
+    /// The askpass helper is not named by an absolute path.
+    AskpassNotAbsolute,
 };
 
 /// What the settings must hold for a core to be created from them.
 pub fn check(settings: M.Settings) SettingsError!void {
     if (!std.fs.path.isAbsolute(settings.stateDir)) return error.StateDirNotAbsolute;
     if (!std.fs.path.isAbsolute(settings.git)) return error.GitNotAbsolute;
+    if (settings.askpass) |helper| if (!std.fs.path.isAbsolute(helper)) return error.AskpassNotAbsolute;
 }
 
 comptime {
@@ -108,4 +113,9 @@ test "the state and git are named by absolute paths" {
     try std.testing.expectError(error.StateDirNotAbsolute, check(relative_state));
     const git_by_name: M.Settings = .{ .stateDir = state, .git = "git", .gitEnvironment = .{} };
     try std.testing.expectError(error.GitNotAbsolute, check(git_by_name));
+    // The askpass helper is a program to start too, or none.
+    const helper = if (windows) "C:\\GitDesk\\gitdesk-askpass.exe" else "/Applications/GitDesk.app/askpass";
+    try check(.{ .stateDir = state, .git = git, .gitEnvironment = .{}, .askpass = helper });
+    const helper_by_name: M.Settings = .{ .stateDir = state, .git = git, .gitEnvironment = .{}, .askpass = "askpass" };
+    try std.testing.expectError(error.AskpassNotAbsolute, check(helper_by_name));
 }

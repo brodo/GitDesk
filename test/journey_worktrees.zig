@@ -172,7 +172,7 @@ test "a worktree opens in place of the repository's folder, and the repository k
     j.send(.dismiss, {});
     j.send(.@"remote.fetch", {});
     try expectEqualStrings(review, (try j.request(.@"Op.Fetch")).subject.?.repository.?);
-    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     const fetched = try j.step(.@"Op.Fetch", .@"Git.Status");
     try expectEqualStrings(review, fetched.worktree);
     try expectEqualStrings(journey.demo, fetched.repository);

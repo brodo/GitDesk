@@ -156,7 +156,7 @@ test "the primary remote button does what the remote needs" {
     try expectEqualStrings("main", publish.branch);
     try expectEqual(.publish, publish.kind);
     try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Push" = {} });
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Push" = .{} });
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Status" = j.status(.{}) });
     try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.SetRemote", .@"Git.Push", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});
@@ -255,7 +255,7 @@ test "progress comes with the call's entry in the event" {
     j.progress(id, .{ .@"Git.Push" = .{} }); // the data of another effect than the one in flight
     try j.expectRejected(.wrong_payload);
     // The status after the fetch reports none.
-    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try expectEqual(null, (try j.shown()).running[0].progress);
 }
 

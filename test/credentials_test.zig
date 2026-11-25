@@ -1,6 +1,6 @@
 //! What git does when a remote over HTTP asks for a username and a password, against real git with
 //! `GIT_TERMINAL_PROMPT=0`, as the executors run it
-//! (docs/adr/proposed/git-asks-for-credentials-in-a-dialog.md):
+//! (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md):
 //!
 //! - git asks each credential helper first, and starts the program `GIT_ASKPASS` names only where
 //!   none of them knows the answer: once for the username, with the question
@@ -12,8 +12,8 @@
 //!   and fails with 128 as it does with no program.
 //!
 //! `git credential fill`, `approve` and `reject` run the code a fetch runs, with no remote. A remote
-//! of the test's, a few lines that answer 401 until a request carries the right password, shows the
-//! same through `git ls-remote`.
+//! of the test's that answers 401 until a request carries the right password
+//! (`remotes_that_ask.zig`) shows the same through `git ls-remote`.
 //!
 //! The helper and the program that answers are shell scripts the test writes into the sandbox; each
 //! appends what git handed it to a file the test reads. They are not run on Windows.
@@ -23,6 +23,8 @@ const builtin = @import("builtin");
 const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const remotes = @import("remotes_that_ask.zig");
+const HttpRemote = remotes.HttpRemote;
 const Env = std.process.Environ.Map;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -55,20 +57,8 @@ const forgetful_helper =
     \\cat >> "$d/helped"
 ;
 
-/// A credential helper that knows the answer for every host.
-const knowing_helper =
-    \\d=$(dirname "$0")
-    \\printf '%s\n' "$1" >> "$d/helped"
-    \\cat >> "$d/helped"
-    \\if [ "$1" = get ]; then printf 'username=ada\npassword=secret\n'; fi
-;
-
-fn writeScript(s: *Sandbox, sub: []const u8, body: []const u8) !void {
-    try s.write(sub, try s.arena().print("#!/bin/sh\n{s}\n", .{body}));
-    var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
-    defer file.close(s.io);
-    try file.setPermissions(s.io, .executable_file);
-}
+const knowing_helper = remotes.knowing_helper;
+const writeScript = remotes.writeScript;
 
 /// The environment of git as the harness runs it, which has `GIT_TERMINAL_PROMPT=0` as the
 /// executors set it, with `GIT_ASKPASS` naming the script `askpass` of the sandbox. The caller
@@ -231,89 +221,33 @@ test "an askpass program that exits with 1 makes git give up, as with no program
 
 // ---- A remote that asks ----
 
-/// A remote over HTTP on a port of the loopback that answers 401 to a request without the
-/// password `secret` for `ada`, and serves one branch, by git's dumb protocol, to one with it.
-const Remote = struct {
-    server: Io.net.Server,
-    /// The requests it answered with 401 and with 200; read once it stopped.
-    refused: usize = 0,
-    served: usize = 0,
-
-    const authorization = "Authorization: Basic YWRhOnNlY3JldA==\r\n";
-    const sha = "1111111111111111111111111111111111111111";
-
-    fn serve(r: *Remote, io: Io) Io.Cancelable!void {
-        while (true) {
-            const stream = r.server.accept(io) catch |e| switch (e) {
-                error.Canceled => return error.Canceled,
-                else => return,
-            };
-            defer stream.close(io);
-            // A request it can't read is left unanswered; a cancel ends the next `accept`.
-            r.answer(io, stream) catch {};
-        }
-    }
-
-    fn answer(r: *Remote, io: Io, stream: Io.net.Stream) !void {
-        var in_buffer: [4096]u8 = undefined;
-        var reader = stream.reader(io, &in_buffer);
-        var out_buffer: [1024]u8 = undefined;
-        var writer = stream.writer(io, &out_buffer);
-        const w = &writer.interface;
-        const first = try reader.interface.takeDelimiterInclusive('\n');
-        const head = std.mem.endsWith(u8, std.mem.trimEnd(u8, first, "\r\n"), "/HEAD HTTP/1.1");
-        var signed = false;
-        while (true) {
-            const line = try reader.interface.takeDelimiterInclusive('\n');
-            if (std.mem.eql(u8, line, "\r\n")) break;
-            if (std.mem.eql(u8, line, authorization)) signed = true;
-        }
-        if (!signed) {
-            r.refused += 1;
-            try w.writeAll("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"r\"\r\n" ++
-                "Content-Length: 0\r\nConnection: close\r\n\r\n");
-        } else {
-            r.served += 1;
-            const body = if (head) "ref: refs/heads/main\n" else sha ++ "\trefs/heads/main\n";
-            try w.print("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {d}\r\n" ++
-                "Connection: close\r\n\r\n{s}", .{ body.len, body });
-        }
-        try w.flush();
-    }
-};
-
 /// Lists the branches of a remote of the test's that asks for a password, with `password` in the
 /// file the askpass program answers from, and returns what git printed and its exit code.
-fn listAsked(s: *Sandbox, remote: *Remote, password: []const u8) !Output {
+fn listAsked(s: *Sandbox, remote: *HttpRemote, password: []const u8) !Output {
     try writeScript(s, "askpass", askpass_script);
     try writeScript(s, "helper", forgetful_helper);
     try s.write("password", password);
     var env = try askingEnv(s, "askpass");
     defer env.deinit();
     const helper = try s.arena().print("credential.helper={s}", .{try s.path("helper")});
-    const url = try s.arena().print("http://127.0.0.1:{d}/r.git", .{remote.server.socket.address.getPort()});
-    var serving = try s.io.concurrent(Remote.serve, .{ remote, s.io });
+    var serving = try s.io.concurrent(HttpRemote.serve, .{ remote, s.io });
     defer serving.cancel(s.io) catch {};
-    return gitIn(s, &env, &.{ "-c", helper, "-c", "http.lowSpeedTime=10", "ls-remote", url });
-}
-
-fn listen(s: *Sandbox) !Remote {
-    const address: Io.net.IpAddress = .{ .ip4 = .loopback(0) };
-    return .{ .server = try address.listen(s.io, .{}) };
+    return gitIn(s, &env, &.{ "-c", helper, "-c", "http.lowSpeedTime=10", "ls-remote", try remote.url(s) });
 }
 
 test "against a remote that asks: the helper, then the program, then the helper told to store" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();
     defer s.destroy();
-    var remote = try listen(s);
-    defer remote.server.deinit(s.io);
-    const port = remote.server.socket.address.getPort();
+    var remote = try HttpRemote.listen(s);
+    defer remote.deinit(s.io);
+    const port = remote.port();
+    const sha = try HttpRemote.makeRepository(s);
 
     const out = try listAsked(s, &remote, "secret\n");
     errdefer std.debug.print("{s}", .{out.stderr});
     try expectEqual(0, out.code);
-    try expectEqualStrings(Remote.sha ++ "\tHEAD\n" ++ Remote.sha ++ "\trefs/heads/main\n", out.stdout);
+    try expectEqualStrings(try s.arena().print("{s}\tHEAD\n{s}\trefs/heads/main\n", .{ sha, sha }), out.stdout);
     try expectEqual(1, remote.refused);
     try expectEqualStrings(try s.arena().print(
         "Username for 'http://127.0.0.1:{d}': \nPassword for 'http://ada@127.0.0.1:{d}': \n",
@@ -335,9 +269,10 @@ test "against a remote that asks: a password it refuses, and the helper told to 
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();
     defer s.destroy();
-    var remote = try listen(s);
-    defer remote.server.deinit(s.io);
-    const port = remote.server.socket.address.getPort();
+    var remote = try HttpRemote.listen(s);
+    defer remote.deinit(s.io);
+    const port = remote.port();
+    _ = try HttpRemote.makeRepository(s);
 
     const out = try listAsked(s, &remote, "wrong\n");
     try expectEqual(128, out.code);
@@ -363,17 +298,17 @@ test "against a remote that asks: a program that exits with 1, and git gives up"
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();
     defer s.destroy();
-    var remote = try listen(s);
-    defer remote.server.deinit(s.io);
-    const port = remote.server.socket.address.getPort();
+    var remote = try HttpRemote.listen(s);
+    defer remote.deinit(s.io);
+    const port = remote.port();
+    _ = try HttpRemote.makeRepository(s);
     try writeScript(s, "refusing", refusing_script);
     var env = try askingEnv(s, "refusing");
     defer env.deinit();
-    const url = try s.arena().print("http://127.0.0.1:{d}/r.git", .{port});
-    var serving = try s.io.concurrent(Remote.serve, .{ &remote, s.io });
+    var serving = try s.io.concurrent(HttpRemote.serve, .{ &remote, s.io });
     defer serving.cancel(s.io) catch {};
 
-    const out = try gitIn(s, &env, &.{ "ls-remote", url });
+    const out = try gitIn(s, &env, &.{ "ls-remote", try remote.url(s) });
     try expectEqual(128, out.code);
     try expectEqualStrings(try s.arena().print(
         "error: unable to read askpass response from '{s}'\n" ++

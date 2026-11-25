@@ -118,7 +118,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   before it runs, and a transfer once it left what one killed halfway leaves, which `left`
   draws as for a call the simulator cancels, and nothing where a cause that lasts fails it
   before it reaches the remote (`killedWhenStopped`, held to `stoppingOf` by a test,
-  [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). The
+  [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). Its git
+  asks nothing: a command that talks to a remote ends with no question, `Git.Answer` fails, as
+  no command waits for an answer, and `Git.GiveUp` changes nothing
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). The
   simulator fails any step with
   any error an effect can end with, those of a shell's platform among them, holds any in
   flight and changes the world between two. The fake never reports an error only the app core

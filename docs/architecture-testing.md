@@ -136,7 +136,21 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/credentials_test.zig`, with `git credential` and a remote over HTTP of the
     test's that answers 401, and `test/ssh_askpass_test.zig`, with an `sshd` of the test's on the
     loopback, run as the person who runs the test with keys made in the sandbox, which touches
-    no `~/.ssh` and no agent. Both are skipped on Windows, and the second where there is no
+    no `~/.ssh` and no agent. The two remotes are in `test/remotes_that_ask.zig`, each started
+    and stopped by its test. Both are skipped on Windows, and the second where there is no
+    `sshd`
+- The executors that ask
+  - What: With the askpass helper the build makes (`Sandbox.askThroughHelper`), a clone over
+    HTTPS ends with `credentials` and goes on with one answer for both of git's questions; a
+    credential helper that knows the answer leaves git asking nothing; a password the remote
+    refuses ends as `Remote.Failed` with git's words; a fetch over ssh asks to trust the new
+    host and then for the passphrase, and asks again for a wrong one; the socket refuses a
+    helper of no command and one whose command asks already; and a command given up, an answer
+    cancelled and executors destroyed leave no git and no command waiting, and a clone no
+    folder
+    ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
+  - Uses: `test/askpass_test.zig`, on the remotes of `test/remotes_that_ask.zig`, the effects of
+    one call as jobs of one id. Skipped on Windows, and the tests over ssh where there is no
     `sshd`
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a

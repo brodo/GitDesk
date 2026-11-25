@@ -489,6 +489,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        .@"Git.Answer",
         => true,
         else => false,
     };
@@ -1812,7 +1813,12 @@ pub fn run(
             for (installed) |program| if (eql(program.id, id)) return;
             return world.failAs(.@"Program.Missing", "", .{});
         },
+        // The world's git asks nothing: no command waits for an answer, and none is given up.
+        .@"Git.Answer" => return world.fail("no command of git waits for an answer", .{}),
+        .@"Git.GiveUp" => {},
     }
+    // A command that talks to a remote ended, and asked nothing.
+    if (comptime M.ResultOf(effect) == t.RemoteEnd) return .{};
 }
 
 /// Picks are ordered by how many commits lead to each: one a commit descends from first.

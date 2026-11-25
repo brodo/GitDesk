@@ -472,6 +472,9 @@ pub const Journey = struct {
                     .{ .@"Git.Status" = snapshot orelse return error.TestStatusNotExpected }
                 else if (M.ResultOf(effect) == void)
                     @unionInit(M.Result, @tagName(effect), {})
+                    // A command that talks to a remote ends with no question of git's.
+                else if (M.ResultOf(effect) == t.RemoteEnd)
+                    @unionInit(M.Result, @tagName(effect), .{})
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

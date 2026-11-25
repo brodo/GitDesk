@@ -398,7 +398,7 @@ test "a close while a call of the window runs waits for it, and the other window
     // The other window takes actions meanwhile.
     j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
     try expect(j.ev == .shown);
-    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try expectEqual(1, j.windows().len);
     try expectEqual(first, j.window.?);
 }
@@ -431,7 +431,7 @@ test "a clone whose window closes records the clone once its git ends, and opens
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
     _ = try close(j);
-    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = {} });
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{} });
     try expect((try j.request(.@"Op.CloneRepository")).stopping);
     try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });

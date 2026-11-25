@@ -27,6 +27,9 @@ Why: [ADR 0042](adr/index.md#0042).
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
     - the remote: `Git.SetRemote` for the URL of `origin`, `Git.RemoveRemote`, `Git.Fetch`,
       `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
+    - a command that asked: `Git.Answer`, which hands the answer to git's question on, and
+      `Git.GiveUp`, which refuses it
+      ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
       with, and `Git.SetLocalConfig`
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
@@ -488,6 +491,47 @@ How an executor works:
   to it; one that fails or is cancelled leaves the folder as it was: missing, or empty. Setting
   the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
   removes `origin`, with the branches git keeps of it.
+- **git asks through the askpass helper**
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), `src/exec/askpass.zig`),
+  where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push and
+  a deletion of a branch on its remote run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the
+  helper, `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks
+  the person's credential helpers and SSH agent first, and starts the helper only where none
+  answers. Without a helper in the settings nothing of this is set, and git asks nothing.
+  - **The helper** (`askpass/askpass.zig`, built as `gitdesk-askpass`) is a program of its own,
+    which git or ssh starts with the question as its argument. It reads two variables of its
+    environment, `GITDESK_ASKPASS_SOCKET`, the path of the executors' socket, and
+    `GITDESK_ASKPASS_NUMBER`, a number of 128 random bits made for the command, sends the number
+    and the question, and writes the answer it is handed to its output, or exits with 1 where
+    it is refused. It reads nothing else and keeps nothing.
+  - **The socket** is a Unix socket the executors listen on from their start, in the temporary
+    folder of the settings (`tempDir`), else in the folder of the app's state; a platform or a
+    folder where none can be made leaves git asking nothing. A helper whose number names no
+    command, or whose command is given up, ended or asks already, is refused.
+  - **A command that may ask runs on a task of its own**, kept by the id of its call; the effect
+    that started it waits for it, and reports its progress as its own. It ends as the command
+    ends: with its result, its failure, or `RemoteEnd.prompt`, the question the helper waits on,
+    as a `GitPrompt`: `credentials` with the host and the username the URL names, read from
+    git's question; `passphrase` with the path of the key, as much of it as ssh names;
+    `host` with the host of the URL the command talks to, and the key's type and fingerprint of
+    ssh's second line; `other` with the question's text. git stays waiting on the helper.
+  - **`Git.Answer`** hands the answer to the helper of its call's command, and ends as the
+    command ends, the next question among the ends. To `credentials` it hands git the username
+    and keeps the password for git's second question of the same host, which it answers without
+    ending an effect; where git asked for the password alone, it hands that. To `passphrase`
+    and `other` it hands the secret, to `host` "yes". The executors overwrite the request's copy
+    of the secret and their own once the helper has it. A wrong password ends as `Remote.Failed`
+    with git's words; a wrong passphrase ends with the question again, as ssh asks three times.
+  - **`Git.GiveUp`** refuses the question the command waits on, and every one after it, and
+    waits until git ended; nothing waits where the call has no command. An answer cancelled
+    refuses as a give-up does, and kills git as a cancel of the remote effect does, and the
+    effect ends as `Cancelled`. Destroyed, the executors give up every command, end its git and
+    the helper with it, and remove the socket.
+  - **The app core asks the person nothing yet:** a remote effect that ends with a question is
+    followed by `Git.GiveUp`, and the call fails as `Remote.Failed`, after the status as any
+    command that failed, with words that say what git asked ("Fetching from the remote origin
+    failed. Git said: it asked for a username and a password for example.com, and nothing
+    answered.", `askedOf` in `src/app/texts.zig`).
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the

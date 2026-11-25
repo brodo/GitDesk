@@ -1357,6 +1357,28 @@ pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const 
     return must(a.print("{s} {s}", .{ why, said }));
 }
 
+/// What git asked of a command that waited for an answer and was given up, as the cause of its
+/// `Remote.Failed` says it after "Git said:" (ADR 0252). The text is allocated in `a`.
+pub fn askedOf(a: Allocator, prompt: t.GitPrompt) []const u8 {
+    return switch (prompt) {
+        .credentials => |asked| if (asked.username) |name|
+            must(a.print("it asked for the password of {s} on {s}, and nothing answered.", .{ name, asked.host }))
+        else
+            must(a.print("it asked for a username and a password for {s}, and nothing answered.", .{asked.host})),
+        .passphrase => |asked| must(a.print(
+            "it asked for the passphrase of the key {s}, and nothing answered.",
+            .{asked.key},
+        )),
+        .host => |asked| must(a.print(
+            "it asked whether to trust the host {s}, whose {s} key has the fingerprint {s}, and nothing answered.",
+            .{ asked.host, asked.keyType, asked.fingerprint },
+        )),
+        .other => |asked| must(a.print("it asked \"{s}\", and nothing answered.", .{
+            std.mem.trim(u8, asked.text, " \t\r\n"),
+        })),
+    };
+}
+
 /// Why a command that talks to a remote failed: the command, and the remote it talked to as far as
 /// `about` knows it, then "Git said:" and `said`, or that git said nothing of why.
 fn remoteFailure(a: Allocator, about: Lasting, said: []const u8) []const u8 {

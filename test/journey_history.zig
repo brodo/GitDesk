@@ -2075,7 +2075,7 @@ test "a remote's branch shown is read again after a fetch, and pruned, History i
     j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
     try showTopic(j);
     j.send(.@"remote.fetch", {});
-    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
     try expectEqualStrings("refs/remotes/origin/topic", (try j.step(.@"Op.Fetch", .@"Git.Log")).from);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "t2", "t1", "b2" }), .total = 4 } });
@@ -2096,7 +2096,7 @@ test "a branch shown that can't be read again after a fetch leaves the fetch don
     try showTopic(j);
     const before = (try j.modelOf(.HistoryView)).commits.?.items.len;
     j.send(.@"remote.fetch", {});
-    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
     _ = try j.step(.@"Op.Fetch", .@"Git.Log");
     try j.fail(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });

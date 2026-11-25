@@ -483,7 +483,9 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
             try w.writeAll("behind:\n");
             for (result.behind) |c| try describeCommit(w, a, c);
         },
-        else => {},
+        else => if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
+            try w.print("git asked: {any}", .{prompt});
+        },
     }
     return out.written();
 }
@@ -832,7 +834,8 @@ const Pair = struct {
                 error.Rejected => .{ .failed = .{ .name = .@"Git.PushRejected", .cause = "" } },
                 else => |other| return other,
             };
-            var real_ended: Ended = if (pair.s.call(effect, real_subject.repository, real_request)) |result|
+            const real_job = pair.s.job(effect, real_subject.repository, real_request);
+            var real_ended: Ended = if (pair.s.runAsked(effect, real_job)) |result|
                 .{ .result = try describeResult(a, effect, result, pair.real_root) }
             else |e| switch (e) {
                 error.OpFailed => .{ .failed = .{

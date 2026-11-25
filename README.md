@@ -211,7 +211,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
   picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and
-  push with progress and cancelling, making,
+  push with progress and cancelling, which with the askpass helper end with what git or ssh
+  asks, a password, a passphrase or a new host, while git waits for the answer or is given up;
+  the app core gives the question up and fails the call with what git asked
+  ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
   squashing commits, a rebase, a reorder or a squash over changes that stashes them first and
@@ -367,6 +370,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, and `src/exec/` its executors
+- `askpass/`: The askpass helper, the program git and ssh start to ask the person through the
+  executors ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - `shells/macos/`: The macOS shell, a Swift package
 - `third_party/`: nightwatch, with two patches
   ([ADR 0155](docs/adr/index.md#0155),
@@ -380,7 +385,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
-  real git, and what git and ssh ask a program for credentials
+  real git, and what git and ssh ask a program for credentials, and the executors asking
+  through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing
@@ -469,8 +475,8 @@ zig build replay -- session.log
 Other build steps:
 
 - `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`, the dynamic
-  library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`) and
-  `zig-out/include/gitdesk.h`
+  library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`),
+  `zig-out/include/gitdesk.h`, and the askpass helper a shell ships, `zig-out/bin/gitdesk-askpass`
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
   changes view cost with a long history or many changed files, and what a `shown` event costs

@@ -120,7 +120,7 @@ test "a quit during a clone whose git ends records the clone, told to stop, and 
     try expectQuitting(j, &.{.@"Op.CloneRepository"}, &.{"Cloning\u{2026}"});
     // git had ended: the saved state names the clone, and the executor of that step is told to
     // stop as it starts, which runs a write of the saved state to its end.
-    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = {} });
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{} });
     try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
     try expect((try j.request(.@"Op.CloneRepository")).stopping);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
@@ -247,7 +247,7 @@ test "a quit during a pull waits for it and for a read beside it, each with its 
     // The read is killed; the pull, in its merge, runs to its end and reports it.
     try j.fail(.@"Op.LoadDiff", .{ .name = .Cancelled, .cause = "killed" });
     try expectQuitting(j, &.{.@"Op.Pull"}, &.{"Pulling\u{2026}"});
-    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
     try expect(j.ev == .finished);
     try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Diff", .@"State.Windows" });
 }

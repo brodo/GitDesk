@@ -217,6 +217,18 @@ pub fn build(b: *std.Build) void {
     b.step("bench", "Measure what the view models cost with a long history or many changed files")
         .dependOn(&b.addRunArtifact(bench).step);
 
+    // The askpass helper git and ssh start to ask the person, a program of its own beside the core,
+    // installed as `zig-out/bin/gitdesk-askpass`. A shell ships it and names it in the settings
+    // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). The executors read what the two say
+    // to each other from its file, as the module `gitdesk_askpass`.
+    const askpass_module = b.createModule(.{
+        .root_source_file = b.path("askpass/askpass.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const askpass = b.addExecutable(.{ .name = "gitdesk-askpass", .root_module = askpass_module });
+    b.installArtifact(askpass);
+
     // The core as the shells link it: the machine, the app core, the executors and the C ABI.
     const core = b.createModule(.{
         .root_source_file = b.path("src/core.zig"),
@@ -229,6 +241,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_app", .module = app },
             .{ .name = "nightwatch", .module = nightwatch },
+            .{ .name = "gitdesk_askpass", .module = askpass_module },
         },
     });
     for ([_]std.builtin.LinkMode{ .static, .dynamic }) |linkage| {
@@ -303,7 +316,10 @@ pub fn build(b: *std.Build) void {
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
     // The executors against real git in temporary repositories, through a host and through
-    // the exported C functions, and a recorded session replayed.
+    // the exported C functions, and a recorded session replayed. The askpass helper is the one
+    // built here.
+    const askpass_paths = b.addOptions();
+    askpass_paths.addOptionPath("askpass", askpass.getEmittedBin());
     const core_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/core_test.zig"),
@@ -317,6 +333,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_core", .module = core },
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
+                .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
             },
         }),
     });

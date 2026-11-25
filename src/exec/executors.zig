@@ -41,6 +41,7 @@ pub const tags = @import("tags.zig");
 pub const worktrees = @import("worktrees.zig");
 pub const rewrite = @import("rewrite.zig");
 pub const watcher = @import("watcher.zig");
+pub const askpass = @import("askpass.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -119,6 +120,9 @@ pub const routed = [_]M.Effect{
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
+    // A command that asked: the answer handed on, or the command given up (ADR 0252).
+    .@"Git.Answer",
+    .@"Git.GiveUp",
 };
 
 pub const Options = struct {
@@ -128,6 +132,8 @@ pub const Options = struct {
     git_environment: t.GitEnvironment,
     /// The folder of the app's state, absolute.
     state_dir: []const u8,
+    /// The askpass helper, absolute, or null for none: git then asks nothing (`askpass.zig`).
+    askpass: ?[]const u8 = null,
 };
 
 /// What the executors share: git and what it runs with, the environment of
@@ -141,6 +147,9 @@ pub const Executors = struct {
     environments: git.Environments,
     store: store.Store,
     watcher: watcher.Watcher,
+    /// The socket the askpass helper asks through, and the commands that may ask; null where the
+    /// options name no helper, or the socket can't be made (`askpass.zig`).
+    asking: ?*askpass.Asking = null,
     /// The number of the last status snapshot. A snapshot is numbered when
     /// its read begins: one read beside a call that changes the repository
     /// may see it half done, and that call's own snapshot, read after its
@@ -148,7 +157,8 @@ pub const Executors = struct {
     version: std.atomic.Value(u64) = .init(0),
     routes: [routed.len]Host.Route,
 
-    pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
+    /// `io` is the core's, which the commands that may ask run on.
+    pub fn create(gpa: Allocator, io: Io, options: Options) Allocator.Error!*Executors {
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
         var inherited = try git.Git.init(gpa, options.git, options.git_environment);
@@ -161,10 +171,18 @@ pub const Executors = struct {
             .watcher = .init(gpa),
             .routes = Host.routesOf(&routed, x),
         };
+        errdefer x.store.deinit();
+        // The socket is in the temporary folder git gets, else in the folder of the app's state.
+        if (options.askpass) |helper| {
+            const folder = options.git_environment.tempDir orelse options.state_dir;
+            x.asking = try askpass.Asking.create(gpa, io, helper, folder);
+        }
         return x;
     }
 
+    /// Gives up every command that waits for an answer, and ends its git, first.
     pub fn destroy(x: *Executors) void {
+        if (x.asking) |asking| asking.destroy();
         x.watcher.deinit();
         x.store.deinit();
         x.environments.deinit();
@@ -181,6 +199,68 @@ pub const Executors = struct {
     /// effect that only reads or talks to a remote, and runs one that writes to its end, shielded
     /// from the cancel of its task (`stoppingOf`).
     pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
+        switch (effect) {
+            .@"Git.Answer" => {
+                const asking = x.asking orelse return job.fail(.@"Git.Failed", "no command of git waits for an answer");
+                return asking.answer(job, request);
+            },
+            // Nothing waits where git asks nothing.
+            .@"Git.GiveUp" => if (x.asking) |asking| asking.giveUp(job.id),
+            else => {
+                if (comptime M.ResultOf(effect) == t.RemoteEnd) if (x.asking) |asking| if (mayAsk(effect, request))
+                    return x.runAsking(effect, asking, job, request);
+                return x.runHere(effect, job, request);
+            },
+        }
+    }
+
+    /// Runs the command of `effect` on a task of its own, which may ask, and waits for it as the
+    /// effect of `job` (`askpass.zig`).
+    fn runAsking(
+        x: *Executors,
+        comptime effect: M.Effect,
+        asking: *askpass.Asking,
+        job: *Job,
+        request: M.RequestOf(effect),
+    ) !t.RemoteEnd {
+        const command = try asking.begin(job);
+        const copy = uim.typed.clone(command.arena(), request);
+        asking.run(Asked(effect).run, .{ x, command, copy }) catch |e| command.ended(.{ .err = e });
+        return asking.wait(command, job);
+    }
+
+    /// The work of a command that may ask, on its task, on the command's job, which stands for the
+    /// jobs of the effects that wait for it.
+    fn Asked(comptime effect: M.Effect) type {
+        return struct {
+            fn run(x: *Executors, command: *askpass.Command, request: M.RequestOf(effect)) void {
+                const proxy = &command.proxy;
+                var work: Work = .{
+                    .x = x,
+                    .job = proxy,
+                    .io = proxy.io,
+                    .arena = proxy.arena,
+                    .run = .{ .git = &x.git, .io = proxy.io, .arena = proxy.arena, .cwd = x.store.dir },
+                    .command = command,
+                };
+                const stopping = comptime stoppingOf(effect);
+                if (stopping == .killed) work.run.stop = .{ .ctx = proxy, .ask = Work.isCancelled };
+                const was: Io.CancelProtection =
+                    if (stopping == .shielded) proxy.io.swapCancelProtection(.blocked) else .unblocked;
+                defer if (stopping == .shielded) {
+                    _ = proxy.io.swapCancelProtection(was);
+                };
+                if (perform(effect, &work, request)) |_| {
+                    command.ended(.done);
+                } else |e| if (work.failure(effect, e)) |f| {
+                    command.ended(.{ .failed = .{ .name = f.name, .cause = f.cause } });
+                } else command.ended(.{ .err = e });
+            }
+        };
+    }
+
+    /// Runs `effect` on the thread of `job`.
+    fn runHere(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
         var work: Work = .{
             .x = x,
             .job = job,
@@ -195,16 +275,19 @@ pub const Executors = struct {
         defer if (stopping == .shielded) {
             _ = job.io.swapCancelProtection(was);
         };
-        return perform(effect, &work, request) catch |e| switch (e) {
-            error.GitNotFound => job.fail(.@"Git.Missing", work.run.cause),
-            error.GitFailed => job.fail(work.failureOf(effect, false), work.run.cause),
-            error.RemoteFailed => job.fail(work.failureOf(effect, true), work.run.cause),
-            error.StateUnreadable => job.fail(.@"Git.Failed", "the file of GitDesk's state can't be read"),
-            error.Rejected => job.fail(.@"Git.PushRejected", work.run.cause),
-            else => |other| other,
-        };
+        return perform(effect, &work, request) catch |e|
+            if (work.failure(effect, e)) |f| job.fail(f.name, f.cause) else e;
     }
 };
+
+/// Whether the command of `effect` with `request` may ask: each that talks to a remote, and a
+/// deletion of a branch that deletes it on its remote.
+fn mayAsk(comptime effect: M.Effect, request: M.RequestOf(effect)) bool {
+    return switch (effect) {
+        .@"Git.BranchDelete" => request.deleteRemote,
+        else => true,
+    };
+}
 
 /// What becomes of the work of an effect whose job is told to stop, by a cancel, a close or a quit
 /// (docs/adr/index.md#0200).
@@ -233,6 +316,8 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        // The answer the command of a fetch, a pull, a push or a clone goes on with.
+        .@"Git.Answer",
         => .killed,
         else => .shielded,
     };
@@ -275,7 +360,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Status" => repositories.readStatus(work, request),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),
         .@"Git.Init" => repositories.initialize(work, request.path),
-        .@"Git.Clone" => remote.clone(work, request),
+        .@"Git.Clone" => ended(remote.clone(work, request)),
         .@"Git.Diff" => changes.diff(work, request),
         .@"Git.Log" => changes.log(work, request),
         .@"Git.Compare" => branches.compare(work, request.branch),
@@ -304,7 +389,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Branch" => branches.create(work, request),
         .@"Git.Switch" => branches.switchTo(work, request),
         .@"Git.BranchRename" => branches.rename(work, request),
-        .@"Git.BranchDelete" => branches.delete(work, request),
+        .@"Git.BranchDelete" => ended(branches.delete(work, request)),
         .@"Git.CheckoutDetached" => branches.checkoutDetached(work, request.sha),
         .@"Git.StashPush" => stash.push(work),
         .@"Git.StashDrop" => stash.drop(work),
@@ -316,11 +401,18 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RemoveRemote" => remote.removeRemote(work),
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
-        .@"Git.Fetch" => remote.fetch(work, request),
-        .@"Git.Pull" => remote.pull(work, request),
-        .@"Git.Push" => remote.push(work, request),
+        .@"Git.Fetch" => ended(remote.fetch(work, request)),
+        .@"Git.Pull" => ended(remote.pull(work, request)),
+        .@"Git.Push" => ended(remote.push(work, request)),
         else => @compileError("no executor is written for " ++ @tagName(effect) ++ "; it is not in `routed`"),
     };
+}
+
+/// A command that talks to a remote ended, with no question left: the end the effect has, where git
+/// asked nothing or asks through no helper.
+fn ended(command: anyerror!void) anyerror!t.RemoteEnd {
+    try command;
+    return .{};
 }
 
 /// One effect on its way through its executor.
@@ -334,12 +426,43 @@ pub const Work = struct {
     run: git.Run,
     /// The working tree the work is in.
     repository: ?[]const u8 = null,
+    /// The command the work is, where it may ask: its git asks the person through the helper.
+    command: ?*askpass.Command = null,
 
     /// The git commands of the work run in the working tree at `path`, and
     /// nowhere else: git looks for no repository above it.
     pub fn in(work: *Work, path: []const u8) !void {
-        work.run = work.run.confined(path, try work.x.environments.of(work.io, path));
+        work.run = work.run.confined(path, try work.environmentOf(path));
         work.repository = path;
+    }
+
+    /// The environment of git in the repository whose working tree is `path`: with the askpass
+    /// helper, where the work may ask.
+    pub fn environmentOf(work: *Work, path: []const u8) !*const std.process.Environ.Map {
+        const base = try work.x.environments.of(work.io, path);
+        const command = work.command orelse return base;
+        return command.environment(base);
+    }
+
+    /// The work talks to the remote `name` of the repository it is in: a question of ssh of a host
+    /// names the host of its URL.
+    pub fn talksTo(work: *Work, name: []const u8) !void {
+        const command = work.command orelse return;
+        const output = try work.run.exec(&.{ "remote", "get-url", name });
+        if (output.code == 0) command.talksTo(std.mem.trimEnd(u8, output.stdout, "\r\n"));
+    }
+
+    /// The error of the machine an error of the work of `effect` is, and why; null for an error
+    /// that is none of them, which the host makes `Cancelled` or `Internal`.
+    fn failure(work: *Work, comptime effect: M.Effect, e: anyerror) ?struct { name: M.Error, cause: []const u8 } {
+        return switch (e) {
+            error.GitNotFound => .{ .name = .@"Git.Missing", .cause = work.run.cause },
+            error.GitFailed => .{ .name = work.failureOf(effect, false), .cause = work.run.cause },
+            error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
+            error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
+            error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
+            else => null,
+        };
     }
 
     /// The error a failure of the work of `effect` ends with, as what is there after it says
@@ -415,4 +538,5 @@ test {
     _ = worktrees;
     _ = rewrite;
     _ = watcher;
+    _ = askpass;
 }

@@ -96,6 +96,8 @@ pub const Sandbox = struct {
     /// repository above the sandbox.
     harness_env: Environ.Map,
     executors: *exec.Executors,
+    /// The askpass helper the executors name, none by default (`askThroughHelper`).
+    askpass: ?[]const u8 = null,
     /// Why the last call of an executor failed.
     failure: ?Host.OpError = null,
 
@@ -149,7 +151,7 @@ pub const Sandbox = struct {
         };
         try s.write(global_config, "[init]\n\tdefaultBranch = main\n");
 
-        s.executors = try exec.Executors.create(gpa, s.options());
+        s.executors = try exec.Executors.create(gpa, io, s.options());
         errdefer s.executors.destroy();
         s.harness_env = try s.executors.git.env.clone(gpa);
         errdefer s.harness_env.deinit();
@@ -180,12 +182,26 @@ pub const Sandbox = struct {
     /// The executors again, as after a restart of the app: with the state the file holds.
     pub fn restart(s: *Sandbox) !void {
         s.executors.destroy();
-        s.executors = try exec.Executors.create(s.gpa, s.options());
+        s.executors = try exec.Executors.create(s.gpa, s.io, s.options());
     }
 
     /// What the executors are created with, as a core creates them from its settings.
     pub fn options(s: *Sandbox) exec.Options {
-        return .{ .git = s.git_program, .git_environment = s.git_environment, .state_dir = s.state_dir };
+        return .{
+            .git = s.git_program,
+            .git_environment = s.git_environment,
+            .state_dir = s.state_dir,
+            .askpass = s.askpass,
+        };
+    }
+
+    /// The executors again, with the askpass helper the build made: git and ssh ask through it
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    pub fn askThroughHelper(s: *Sandbox) !void {
+        // The build names it relative to the folder the test runs in.
+        const built = @import("askpass_paths").askpass;
+        s.askpass = try Io.Dir.cwd().realPathFileAlloc(s.io, built, s.arena());
+        try s.restart();
     }
 
     /// The absolute path of `sub` in the sandbox.
@@ -324,8 +340,23 @@ pub const Sandbox = struct {
     }
 
     /// Runs the executor of `effect` on `test_job`. `error.OpFailed` if the
-    /// effect failed; `failure` then says why.
-    pub fn runJob(s: *Sandbox, comptime effect: M.Effect, test_job: *Host.TestJob(effect)) !M.ResultOf(effect) {
+    /// effect failed; `failure` then says why. A command that talks to a remote ends with no
+    /// question of git's, or fails as `error.TestGitAsked`.
+    pub fn runJob(s: *Sandbox, comptime effect: M.Effect, test_job: *Host.TestJob(effect)) !Plain(effect) {
+        const result = try s.runAsked(effect, test_job);
+        if (comptime M.ResultOf(effect) == t.RemoteEnd) {
+            if (result.prompt) |prompt| {
+                std.debug.print("{t} ended with git's question: {any}\n", .{ effect, prompt });
+                return error.TestGitAsked;
+            }
+            return;
+        }
+        return result;
+    }
+
+    /// Runs the executor of `effect` on `test_job`, and returns its result, a question of git's
+    /// among them.
+    pub fn runAsked(s: *Sandbox, comptime effect: M.Effect, test_job: *Host.TestJob(effect)) !M.ResultOf(effect) {
         s.failure = null;
         return test_job.run(try s.executor(effect)) catch |e| {
             s.failure = test_job.job.failure;
@@ -339,7 +370,7 @@ pub const Sandbox = struct {
         comptime effect: M.Effect,
         repository: ?[]const u8,
         request: M.RequestOf(effect),
-    ) !M.ResultOf(effect) {
+    ) !Plain(effect) {
         return s.runJob(effect, s.job(effect, repository, request));
     }
 
@@ -389,6 +420,12 @@ pub const Sandbox = struct {
         return s.status(repository);
     }
 };
+
+/// What a test reads of the result of `effect`: none of a command that talks to a remote, which
+/// asks nothing where nothing answers.
+pub fn Plain(comptime effect: M.Effect) type {
+    return if (M.ResultOf(effect) == t.RemoteEnd) void else M.ResultOf(effect);
+}
 
 /// The read of the status of the working tree `path`, which the list names as its repository.
 pub fn readIn(path: []const u8) t.StatusRead {

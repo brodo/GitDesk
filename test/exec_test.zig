@@ -3943,7 +3943,7 @@ test "a git that is not at the path the settings name is not found" {
     s.executors.destroy();
     var options = s.options();
     options.git = try s.path("nowhere/git");
-    s.executors = try sandbox.exec.Executors.create(s.gpa, options);
+    s.executors = try sandbox.exec.Executors.create(s.gpa, s.io, options);
     const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .worktree = repo, .repository = repo });
     try expect(std.mem.find(u8, cause, "nowhere") != null);
 }
