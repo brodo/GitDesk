@@ -403,7 +403,7 @@ enum MainMenu {
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
         // The platform's Find, which acts on the text finder of the responder that has one, and
-        // is disabled where none has: the diff has no search (TODO.md).
+        // is disabled where none has: the diff has no search (issue 610666b).
         let find = NSMenu(title: "Find")
         let finds: [(String, NSTextFinder.Action, String, NSEvent.ModifierFlags, String)] = [
             ("Find…", .showFindInterface, "f", .command, "find"),

@@ -75,7 +75,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0064](adr/index.md#0064),
   [ADR 0068](adr/index.md#0068)).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
-  be closed; [TODO.md](../TODO.md) lists what it draws.
+  be closed; issue 26203fc lists what it draws.
 - **The changes view** lists the files the model lists with a checkbox each, under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is

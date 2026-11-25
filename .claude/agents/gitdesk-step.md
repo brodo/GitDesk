@@ -26,8 +26,8 @@ hold for you; what follows is what a brief would otherwise repeat.
   `tools/slot.sh smoke zig build smoke`. A locked screen is the user's to unlock: say so and
   stop.
 - Never wait for a command in a shell loop.
-- Don't change `uim/` to make GitDesk's code easier: record it under "Library friction" in
-  TODO.md.
+- Don't change `uim/` to make GitDesk's code easier: record it as an issue of `git issue` with
+  the labels `todo` and `friction`.
 
 ## What you meet on the way
 
@@ -45,8 +45,8 @@ hold for you; what follows is what a brief would otherwise repeat.
 - The step is done when `tools/slot.sh test zig build test` passes, and the library's suite
   where you touched `uim/`. A change of docs and comments alone needs `zig build` and
   `zig fmt --check` only.
-- Run `zig fmt` on what you changed. Keep README.md, TODO.md, `docs/gaps.md` and
-  `docs/manual-checks.md` current in the same commit.
+- Run `zig fmt` on what you changed. Keep README.md and `docs/manual-checks.md` current in the
+  same commit, and the issues of `git issue` after it (CLAUDE.md, "Issues").
 - Commit on your branch: one commit, a subject of 72 characters at most, the rest in the body.
   Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result

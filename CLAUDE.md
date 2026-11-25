@@ -1,7 +1,7 @@
 # GitDesk
 
 A native Git client: one Zig core behind a C ABI, with a thin native shell per platform.
-[README.md](README.md) says what exists; [TODO.md](TODO.md) lists what is left.
+[README.md](README.md) says what exists; the issues of `git issue` list what is left (below).
 
 ## Layout
 
@@ -14,6 +14,34 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `shells/macos/`: the Swift and AppKit shell
 - `test/`: journeys, the simulation, and tests against real git
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
+
+## Issues
+
+What is to be done and the gaps that are known are issues of `git issue`
+([git-native-issuez](https://github.com/EuroZig/git-native-issuez)), kept in the repository
+under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
+
+- `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
+  known and no task; `git issue tree` shows the sub-issues and what blocks what,
+  `git issue show <id>` one issue, `git issue search <text>` finds one by its words.
+- **An issue has `todo` or `gap`, and the label of its area:** `core`, `executors`,
+  `macos-shell`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
+  `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
+  and built as recommended, `conventions` for the macOS shell against its conventions,
+  `friction` for where the library got in the way.
+- **A new one:** `git issue create -l todo -l core -m "<what is there, and what lacks>" "<title>"`.
+  The title says what will hold once it is done, or for a gap what falls short.
+- **"a is a sub-issue of b"** is `--parent <b>` on a, for a part of b that is done by itself.
+  **"a blocks b"** is `git issue edit <b> --blocked-by <a>`, where b can't be built before a.
+- **The description ends with its relations,** a list under "Relations": `impacts` and
+  `impacted by` an issue, by its id and title, where one changes what the other has to do in
+  either order; the ADRs it rests on, and `conflict` where it can't be built as one stands;
+  the gaps it touches; `needs a decision`. A parent and a blocker are fields, and are named
+  there too with the reason.
+- **An issue that is done is closed after its commit:**
+  `git issue state <id> --close --fixed-by <sha>`. A gap that is accepted moves to
+  `docs/limits.md` and is closed with `--reason wontfix`.
+- Never `git issue push` or `git issue sync` unless asked.
 
 ## Read before working
 
@@ -75,8 +103,8 @@ over 120 characters is named after an edit.
   branch is in `main`, or that no agent works in.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
   narrow a feature because GitDesk's machine doesn't use it. Don't change `uim/` to make
-  GitDesk's code easier: where the library gets in the way, record it under "Library friction"
-  in TODO.md.
+  GitDesk's code easier: where the library gets in the way, record it as an issue with the
+  label `friction`.
 - **The core is pure.** All IO goes through injected executors. The core reads nothing from its
   process (no environment, no libc globals): the shell passes in what it needs through its
   settings.
@@ -93,10 +121,11 @@ over 120 characters is named after an edit.
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
   When a decision changes, write a new ADR, give the older one the line "Superseded by
   [ADR NNNN](…)" under its title and nothing else, and bring the docs in line.
-- **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
-  is done, and add what you found and left. TODO.md is for what is to be done, in the order
-  it is done: a gap that is known and no task goes in [docs/gaps.md](docs/gaps.md), what only
-  a person can check in [docs/manual-checks.md](docs/manual-checks.md), a finding that needs a
+- **Keep README.md and the issues current** with the change: README.md in its commit, and
+  after it the issue of what is done closed and an issue made for what you found and left. A
+  todo is for what is to be done; a gap that is known and no task is an issue with the label
+  `gap`, what only a person can check goes in
+  [docs/manual-checks.md](docs/manual-checks.md), a finding that needs a
   choice that is hard to undo is a proposal in `docs/adr/proposed/`, and a sentence on what was
   built belongs in the docs.
 - **`docs/limits.md` holds the limits the user accepted,** and nothing else goes there. A limit
@@ -137,8 +166,8 @@ over 120 characters is named after an edit.
   wrong; a choice it did not make, or one that changes, is sorted as above. A sub-agent
   reports what it fixed and what it took from a reference app, and stops on a choice that is
   hard to undo.
-- **An ADR does not say whether it is built.** TODO.md lists the ADRs that are decided and not
-  built.
+- **An ADR does not say whether it is built.** An issue with the label `decided` names each ADR
+  that is decided and not built.
 
 ## How to work here
 
@@ -146,9 +175,9 @@ over 120 characters is named after an edit.
   Read with Read, and find symbols with the LSP (zls) or Grep, not `sed -n`.
 - Look up a Zig standard library signature with `zigdoc` before using it; 0.17 differs from
   what you remember.
-- For an ADR or a TODO section of some size, keep the main session as the orchestrator: hand
+- For an ADR or an issue of some size, keep the main session as the orchestrator: hand
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
-  carries the rules a brief would repeat, with the ADR or the entry as its brief, then check
+  carries the rules a brief would repeat, with the ADR or the issue as its brief, then check
   its diff. Its suites and smoke test are not run again where it reports them passing on the
   commit it made: run `zig build test-fast`, `zig fmt --check` on what it changed, and a suite
   only after a rebase onto a `main` that moved, or a change of your own.

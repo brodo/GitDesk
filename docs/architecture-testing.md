@@ -122,7 +122,7 @@ The levels are the library's. GitDesk's tests at each level:
     pushed and tags, and the worktrees. A difference the fake keeps is named in the test with
     why, and ends its sequence; one not named fails it with the seed, the sequence and the step,
     and the steps that still part the two, written as a case. What it leaves out is in
-    [gaps.md](gaps.md)
+    issue 092dc61
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
@@ -175,4 +175,4 @@ worktree of its own, plants each in turn and runs `zig build test-fast` on it
 (`tools/mutants-fast.sh`), then `zig build probe` (`tools/mutants.sh`) on those it let
 through: the exploration of `zig build test` at <messages> a seed, and 128 sessions through a
 host (`test/mutant_probe_test.zig`). `results/` keeps the runs, each with a summary of the
-faults no test caught; `docs/gaps.md` names those no input can show.
+faults no test caught; the issues b406876 and 9bf64e4 name those no input can show.

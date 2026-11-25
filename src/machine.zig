@@ -2535,7 +2535,7 @@ const window_errors: []const uim.def.ErrorRoute = &.{
 /// `operations`, each with the error routes of a window after its own, but one that routes every
 /// error itself (`.any`): the start and the quit, which run in no window. The library holds an
 /// operation that runs in no window to the machine's own error routes, whatever routes it has
-/// (TODO.md, "Library friction").
+/// (issue 4e7a779).
 fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.def.Operation {
     var out: [operations.len]uim.def.Operation = undefined;
     for (operations, &out) |op, *routed| {

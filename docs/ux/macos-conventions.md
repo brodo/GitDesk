@@ -274,8 +274,8 @@ its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
 gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the responder that
 takes their action: Find acts on no view of GitDesk, as the diff has no search yet
-(`TODO.md`), and is disabled. Help has no GitDesk
-Help until the help is built (`TODO.md`). Branch begins
+(issue 610666b), and is disabled. Help has no GitDesk
+Help until the help is built (issue 35ddaba). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from

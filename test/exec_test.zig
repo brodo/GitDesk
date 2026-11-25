@@ -3125,7 +3125,7 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
         const place = try placeIn(s, series);
         const refused = try s.expectFailure(.@"Git.Continue", repo, {});
         // A revert with commits left and none picked refuses the change added
-        // (docs/gaps.md, "The executors").
+        // (issue 7232313).
         const words = if (series == .cherry_pick) "the hook says no" else "would be overwritten";
         try expect(std.mem.find(u8, refused, words) != null);
         try expectEqualStrings(place, try placeIn(s, series));
