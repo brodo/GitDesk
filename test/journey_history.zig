@@ -689,6 +689,8 @@ test "a commit with several tags offers to delete each one" {
     j.send(.@"tag.deleteOne", .{ .tag = "stable" });
     j.send(.@"dialog.submit", {});
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    // The dialog says what failed, as it does of a step that failed.
+    try expectEqualStrings("Couldn't Delete the Tag", (try j.modelOf(.ErrorDialog)).title);
 }
 
 test "a dialog acts on the commit of its own menu, after another's menu and as the history changes" {
@@ -1114,6 +1116,15 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     // So would a commit that is not loaded, older than all those loaded.
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "0ld" } } });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    j.send(.@"dialog.cancel", {});
+    // And a commit moved that is not loaded, wherever it lands.
+    j.send(.@"commit.drag", .{ .shas = &.{"0ld"}, .dropTarget = .{ .commitList = .{ .sha = "d4" } } });
+    try j.expectSteps(&.{});
+    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    try expectEqualStrings(
+        "a merge is among the commits this would write again, and a rebase leaves merges out",
+        (try j.shown()).@"error".?.cause,
+    );
     j.send(.@"dialog.cancel", {});
 
     // Moved just after the merge, the commits after it are written again, and the merge is not.
@@ -1925,6 +1936,14 @@ test "History, and Compare to Branch, go back from a branch shown to the history
     try expect(!j.state().history.showsBranch and try j.can(.@"compare.branch.select"));
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    try expect(j.state().history.comparing);
+    // A branch shown ends the comparison, the one checked out too, whose history is HEAD's.
+    j.send(.@"branch.show", .{ .branch = "main" });
+    try expect(j.state().history.showsBranch and !j.state().history.comparing);
+    j.send(.@"area.select", .{ .area = .history });
+    try expect(!j.state().history.comparing);
 }
 
 test "a row's menu checks out its branch, and another repository opens with History" {

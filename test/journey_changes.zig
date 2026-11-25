@@ -1335,8 +1335,13 @@ test "amending a pushed commit warns first, and can be left" {
     try j.expectStack(&.{.ChangesView});
     try expect(j.state().repo.amending);
     try expect((try j.shown()).top().view_model.ChangesView.amending != null);
+    // The summary emptied while amending says it is required.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
+    try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
     j.send(.@"amend.stop", {});
     try expect(!j.state().repo.amending);
+    // Left, the form is empty and quiet: the core set it, and nothing is touched.
+    try expectEqual(.quiet, (try j.form(.CommitMessageForm)).state(.summary));
     // Left, the form says nothing of amending, and the commit button commits again.
     const model = (try j.shown()).top().view_model.ChangesView;
     try expectEqual(null, model.amending);
@@ -2188,11 +2193,15 @@ test "a file that stops matching as it changes leaves the list at once" {
     j.send(.@"changesFilter.toggle", .{ .filterOption = .new });
     j.send(.dismiss, {});
     try expectEqualStrings("notes.txt", try listed(j));
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try expectEqualStrings("notes.txt", j.state().selection.file.?);
     j.notify(.{ .status = j.status(.{ .changes = &.{
         .{ .path = "app.js", .kind = .modified },
         .{ .path = "notes.txt", .kind = .deleted },
     } }) });
     try expectEqualStrings("", try listed(j));
+    // Selected, it is selected no more.
+    try expectEqual(null, j.state().selection.file);
 }
 
 test "including all includes or leaves out the files that show, and leaves those the filter hides" {

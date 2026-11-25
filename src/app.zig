@@ -123,7 +123,10 @@ pub const Selection = struct {
 
     /// What holds of a selection between two messages: a diff is shown with its hunks and the
     /// number of its read, one that is not shown can't be expanded and is not read, and a file is
-    /// selected, or a diff shown, by the request the selection keeps as asked for last.
+    /// selected, or a diff shown, by the request the selection keeps as asked for last. No file
+    /// selected is of the working tree: the kind of a file selected before says nothing of the
+    /// commits selected after it, whose diff a stash that goes would clear. The files of commits
+    /// are those of the commits selected.
     pub fn consistent(selection: *const Selection) void {
         const diff = selection.diff.get();
         assert(selection.diff_shown == (diff != null));
@@ -135,6 +138,8 @@ pub const Selection = struct {
             assert(!selection.diff_can_expand);
         }
         if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
+        if (selection.file.get() == null) assert(selection.file_of == .working);
+        if (selection.commit_files.get() != null) assert(selection.commits.get() != null);
         // A file selected has a path, and commits selected are some: an empty one is refused
         // where it comes in (check.zig).
         if (selection.file.get()) |path| assert(path.len != 0);
@@ -432,10 +437,11 @@ pub const Window = struct {
     /// said (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md): the selection and
     /// the history are consistent; a worktree is open in a repository; the status held is of the
     /// working tree open, with the commits loaded starting with its first page, and without one
-    /// the model holds no commit and no changed path; no working tree has a status that is
-    /// unread; no diff shown was read after the last one asked for; the index of the paths left
-    /// out holds no other; a filter's text is held only where it has one; and the commit message
-    /// is open.
+    /// the model holds no commit and no changed path; a branch shown that is not checked out
+    /// shows no comparison, and no other has commits of its own; no working tree has a status
+    /// that is unread; no diff shown was read after the last one asked for; the index of the
+    /// paths left out holds no other; a filter's text is held only where it has one; and the
+    /// commit message is open.
     fn consistent(app: *const Window) void {
         app.selection.consistent();
         app.history.consistent();
@@ -451,6 +457,11 @@ pub const Window = struct {
             assert(loaded == null and app.history.total == 0);
             assert(app.changed_index.count() == 0);
         }
+        // A comparison is of HEAD's history: a branch shown that is not checked out has none, and
+        // only such a branch has commits of its own (ADR 0215).
+        if (app.showsOther()) {
+            assert(!app.history.comparing);
+        } else assert(app.history.branch_commits.get() == null and app.history.branch_total == 0);
         if (app.workTree() == null) assert(!app.status_unread);
         // A notice that the status after a command couldn't be read goes once a status is taken.
         if (app.notice.get()) |failure| if (failure.unread) assert(app.status_unread);
@@ -470,7 +481,8 @@ pub const Window = struct {
 
     pub fn destroy(app: *Window) void {
         app.opened_for.clear();
-        app.handed.clear();
+        // The window's start took what a call read for it, in the message that opened the window.
+        assert(app.handed.get() == null);
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
@@ -2239,6 +2251,10 @@ test "a worktree can be removed where the status lists it, linked, and it is not
     app.takeStatus(status);
     try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/r-open", &.{}));
     try std.testing.expect(projectIn(app, a, .worktreeRemovable, "/r-fix", &.{}));
+    // The repository keeps the worktree open, which every window shares.
+    app.shared.open_worktrees.set(app.gpa, &.{.{ .repository = "/r", .worktree = "/r-open" }});
+    try std.testing.expectEqualStrings("/r-open", app.openWorktreeOf("/r").?);
+    try std.testing.expectEqual(null, app.openWorktreeOf("/r-fix"));
 }
 
 test {

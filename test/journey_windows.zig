@@ -42,6 +42,17 @@ test "a repository picked from the list opens in the window, which keeps its id 
     try expectEqualStrings("other", (try j.modelOf(.ChangesView)).repository.?);
 }
 
+test "what a switch read for its window is taken once: a window that opens the repository later reads it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    j.send(.@"window.close", {});
+    j.send(.@"window.new", {});
+    j.send(.@"repositoryList.open", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
+}
+
 test "a repository open in another window comes to the front, and is not opened twice" {
     const j = try Journey.start(.{});
     defer j.destroy();

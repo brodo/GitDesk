@@ -210,6 +210,35 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqual(null, j.app.openWorktreeOf(journey.demo));
 }
 
+test "another worktree opened shows no comparison, no commit and no filter of the one before" {
+    // docs/adr/index.md#0153
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .new });
+    j.send(.dismiss, {});
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{ .worktrees = &worktrees }));
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = j.status(.{}).commits[0..1] };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{ .worktrees = &worktrees }));
+    try expect((try j.modelOf(.HistoryView)).compare.?.comparing);
+
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    try expect(!(try j.modelOf(.ChangesView)).filterOptionOn);
+    j.send(.@"area.select", .{ .area = .history });
+    const model = try j.modelOf(.HistoryView);
+    try expect(!model.compare.?.comparing);
+    try expectEqual(null, model.files);
+    try expect(!j.state().history.comparing);
+    try expectEqual(null, j.app.selection.commit_files.get());
+    // None is asked for: one that arrives is dropped.
+    try expectEqual(null, j.app.history.compare_asked.get());
+}
+
 test "a switch whose save fails leaves the window the status it read of the worktree it shows" {
     const j = try withWorktrees();
     defer j.destroy();

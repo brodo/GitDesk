@@ -130,11 +130,15 @@ The cycle is the library's. What GitDesk adds:
     diff shown is no older than the one it replaces;
   - a window's model between two messages (`Window.consistent`, `src/app.zig`, after every
     step, status and view opened or closed): a diff is shown with its hunks and the number of
-    its read, and a file is selected by the request kept as asked for last; a comparison is
-    shown with its branch and both its sides; commits moved have a place among the commits
-    loaded; the status held is of the working tree open, and the commits loaded start with its
-    first page; without a status the model holds no commit and no changed path; the commit
-    message is open;
+    its read, and a file is selected by the request kept as asked for last; no file selected is
+    of the working tree, and the files of commits are those of the commits selected; a
+    comparison is shown with its branch and both its sides, and not while the history shows a
+    branch that is not checked out, the one branch whose commits the model holds apart; commits
+    moved have a place among the commits loaded; the status held is of the working tree open,
+    and the commits loaded start with its first page; without a status the model holds no
+    commit and no changed path; the commit message is open;
+  - a window's model as it goes (`Window.destroy`): the window's start took what a call read
+    for it, in the message that opened the window;
   - the lines picked (`src/app/lines.zig`, `Window.pickLines`): a pick has a flag for each line
     of its hunks, a file is included as its picks say, a checkbox leaves no file included in
     part, and a patch of picked lines has on its kept side the lines the diff has there;
