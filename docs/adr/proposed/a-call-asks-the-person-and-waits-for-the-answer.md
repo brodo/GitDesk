@@ -33,10 +33,14 @@ no world of the simulator implements anything for it.
   for a turn is; its entry in `running` says `asking` with the view, and `doing` is handed it.
 - **The runtime opens the view over the call's window, on top of whatever is shown,** as its
   kind opens, with the params `step` gave. An error route of a detached call opens a dialog so.
-  The view is a dialog.
+  The view is a dialog, and only a question opens it: no target names it.
 - **A call that asks blocks nothing but its slot.** A blocking call that asks lets the actions
   of the view it asked with through, and holds the slot as a detached call does. When it is
-  answered it blocks again.
+  answered it blocks again. `asking` is in the call's entry of the event and of the header, so
+  a shell draws no call that blocks over a question.
+- **A question that can't be asked fails the call with `Internal`:** one of a call that stops,
+  one after an effect that ends its call, one with no effect ended before it, one in a window
+  that shows no view yet, and one right after a question the person cancelled.
 - **Only a blocking or a detached operation names `asks`.** They share the slot of their
   window, so one call of a window asks at a time, and the actions of the view name no call. A
   task runs its operation as a concurrent call, which never navigates: `step` sees `call.task`
@@ -46,13 +50,14 @@ no world of the simulator implements anything for it.
 ### Answering and cancelling
 
 - **Two targets, for the actions of a view an operation asks with: `.answer` and `.cancel`.**
-  A view named in an `asks` has an action of each, and its other actions lead to no view,
-  route or operation, so it is left only by one of the two, by the end of its call, or with
-  its window.
-- **`.answer` closes the view and hands the call on.** `step` is handed `answered`, with the
-  view, the payload of the action and the form it submitted (`valid_form` as for any submit),
-  and answers with the next step: an effect that carries the answer, another question, `done`
-  or an error.
+  A view named in an `asks` has an action of each, and its other actions stay, quit or close
+  the window; it has no `requires` and takes no global action. So it is left only by one of
+  the two, by the end of its call, or with its window, and no view opens over it.
+- **`.answer` hands the call on and closes the view.** `step` is handed how the question
+  ended, as it is handed how an effect ended: the view, the action and its payload, and the
+  form it submitted (`valid_form` as for any submit), which is still open while `step` reads
+  it. It answers with the next step: an effect that carries the answer, another question,
+  `done` or an error. The view closes after it.
 - **`.cancel` cancels the call, as the driver's `cancel(id)` does,** and closes the view. No
   effect is in flight, so `step` is handed `Cancelled` at once, and may ask for one more
   effect that gives up what the effect before left waiting, before it ends the call with
@@ -74,12 +79,31 @@ no world of the simulator implements anything for it.
 - **The stacks a window can hold count a view asked with** over every stack its operation's
   call can be in flight under, and `uim.stacks.expectBounded` lists them.
 
-## To try before this is decided
+- **A `requires` of a view under the question is checked when the question has ended,** as that
+  of any view that is not on top.
 
-- A spike on a branch: a small machine in `uim/test/` with a blocking and a detached operation
-  that ask, an answer with a secret, a second question after a first answer, Cancel with one
-  more effect after it, the driver's `cancel`, the close of the window, a task that asks
-  nothing, the bound of the stacks, a session in the simulator, and a log that replays.
+## Tried
+
+A spike on the branch `worktree-agent-a66603672ea9142eb` (commit 2ec824e),
+`uim/test/asks_spike_test.zig`, with about 430 lines of the library changed and every test
+there was passing unchanged. On a small machine with a blocking and a detached operation that
+ask:
+
+- the dialog opens over the view the blocking call was made from, and over another dialog for
+  the detached one; its actions are taken, and no action that would take the slot is;
+- an answer with a secret is carried by the next effect, a second question follows a first
+  answer, and the blocking call follows its `then` at its end;
+- Cancel hands `step` `Cancelled`, which asks for one more effect, and the call ends by its
+  quiet route; the driver's `cancel`, the close of the window and a quit end a question so,
+  the last two `stopping`;
+- a task's call is told by `call.task`, and one that asks fails with `Internal`;
+- the checks refuse what "Decision" rules out, `expectBounded` lists the asked view in its
+  stacks, 64 sessions of the simulator and an exploration ask, answer, cancel and stop with no
+  violation and with nothing new in their world;
+- a log of such a session replays with every check agreeing, holds no two bytes of the secret
+  and no new kind of line.
+
+The spike builds no C ABI and no header, and its `doing` is told of no question.
 
 ## Considered options
 
