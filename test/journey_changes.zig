@@ -1324,6 +1324,22 @@ test "amending starts with the message of the last commit" {
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
+test "amend mode fills the form anew, and nothing of it is touched" {
+    // A commit made with an empty message, as `git commit --allow-empty-message` makes one.
+    const head: t.CommitInfo = .{ .sha = "c3", .summary = "", .pushed = false, .tags = &.{} };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
+    try expectEqual(.@"error", (try j.form(.CommitMessageForm)).state(.summary));
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    try expect(j.state().repo.amending);
+    // The summary the commit has is empty, and says nothing until the user edits it.
+    try expectEqual(.quiet, (try j.form(.CommitMessageForm)).state(.summary));
+}
+
 test "amending a pushed commit warns first, and can be left" {
     const j = try Journey.start(.{});
     defer j.destroy();
