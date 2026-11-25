@@ -170,7 +170,10 @@ final class Session {
     /// - The shell names no case of `gd_ShellCan`: it checks for no updates, installs no
     ///   command-line tool, shows no notifications and has no chooser of a program, and the core
     ///   offers none of them.
-    /// - The shell names no askpass helper: git asks nothing, and a remote that asks fails.
+    /// - The askpass helper is `Contents/Helpers/gitdesk-askpass` of the app's bundle, by its
+    ///   absolute path, so that git asks the person in a dialog; where the file isn't there, as in
+    ///   a run of the executable outside the bundle, the shell names none, git asks nothing and a
+    ///   remote that asks fails (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     private static func create(_ environment: [String: String]) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -186,11 +189,18 @@ final class Session {
             (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
             (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
             (git.has_noSystemConfig, git.noSystemConfig) = variable("GIT_CONFIG_NOSYSTEM")
+            let (hasAskpass, askpass) = text.optional(askpassHelper())
             var settings = gd_settings(
                 stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git,
-                can: nil, can_len: 0, has_askpass: 0, askpass: nil)
+                can: nil, can_len: 0, has_askpass: hasAskpass, askpass: askpass)
             return gd_create(&settings)
         }
+    }
+
+    /// The absolute path of the askpass helper in the app's bundle, or nil where it isn't there.
+    private static func askpassHelper() -> String? {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/gitdesk-askpass").path
+        return FileManager.default.isExecutableFile(atPath: helper) ? helper : nil
     }
 
     /// The first executable `git` in an absolute folder of `searchPath`, else `/usr/bin/git`.
@@ -528,6 +538,23 @@ extension Core {
         guard case let (window, revision)? = shown else { return }
         edits[form.rawValue, default: 0] += 1
         CText.lend { text in _ = edit(core, window, revision, text(value)) }
+    }
+
+    /// An edit of a secret field of `form`, a password or a passphrase, with `edit`. The core is
+    /// handed a C copy of the field's text, which is overwritten once the core has taken it: the
+    /// shell keeps the secret nowhere but in the field (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    func edit(_ form: gd_form_id, secret value: String,
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Secret>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        guard let copy = strdup(value) else { return }
+        let size = strlen(copy) + 1
+        defer {
+            _ = memset_s(copy, size, 0, size)
+            free(copy)
+        }
+        var secret = gd_Secret(text: copy)
+        _ = edit(core, window, revision, &secret)
     }
 
     /// An edit of one field of `form` that is not a text, such as a flag or an enum, with `edit`.

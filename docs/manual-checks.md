@@ -27,6 +27,11 @@ in dark mode. What was done once says so.
   Enter Full Screen, Show Toolbar in the settings' window disabled, and the Help menu's search
   (the smoke test's snapshots show a copy of each menu popped up in the window, which has no
   Help search)
+- [ ] VoiceOver on the dialogs of git's questions: the secure fields read as secure, with no
+  character spoken, and their labels and the explanation read
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
+- [ ] Password AutoFill in the sign-in dialog: the system's Passwords… under the field, filling
+  Username and Password from a saved password, and nothing offering to save what was typed
 
 ## To do with a real mouse
 
@@ -74,6 +79,11 @@ Run by hand alone:
 
 Not run by anyone:
 
+- [ ] git's questions with the person's own setup: a credential helper of the keychain that
+  knows the password, so that no dialog shows, and that stores the one a dialog asked for; a
+  real SSH key with a passphrase and a host seen for the first time, through the system's ssh,
+  where the smoke test runs an ssh of its own; a clone from GitHub over HTTPS with a token
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - [ ] A stash GitHub Desktop made on a branch, shown, restored and overwritten in GitDesk, and
   one GitDesk made shown in GitHub Desktop, on the same repository
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md))

@@ -229,6 +229,16 @@ pub fn build(b: *std.Build) void {
     const askpass = b.addExecutable(.{ .name = "gitdesk-askpass", .root_module = askpass_module });
     b.installArtifact(askpass);
 
+    // A remote over HTTP that asks for a password: what the tests' remote answers with, and a
+    // program of its own the smoke test of the macOS shell serves a repository with. It is not
+    // installed.
+    const http_remote_module = b.createModule(.{
+        .root_source_file = b.path("tools/http_remote.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const http_remote = b.addExecutable(.{ .name = "http-remote", .root_module = http_remote_module });
+
     // The core as the shells link it: the machine, the app core, the executors and the C ABI.
     const core = b.createModule(.{
         .root_source_file = b.path("src/core.zig"),
@@ -270,7 +280,9 @@ pub fn build(b: *std.Build) void {
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
         // Not a part of `test`: the app draws on the screen, so the display must be awake.
+        // The script serves the remote that asks for a password with the program it is handed.
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
+        smoke.addArtifactArg(http_remote);
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
         b.step(
@@ -334,6 +346,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
+                .{ .name = "http_remote", .module = http_remote_module },
             },
         }),
     });

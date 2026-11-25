@@ -23,7 +23,8 @@ enum Dialogs {
             return ConfirmSheet(core: core)
         }
         if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
-            return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
+            return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core),
+                             focusesFirstEmpty: FormFields.asks(form.form_id))
         }
         if gd_model_as_BranchPickModel(top) != nil, let form = shown.form {
             return BranchPickSheet(core: core, form: form.form_id)
@@ -298,14 +299,18 @@ private func offer(_ button: ActionButton, in shown: Shown) {
 
 /// A dialog with a form, `FormDialogModel`: a row per field of the form, with its label, its
 /// error and its hint, and the explanation beside them. Adding a local repository offers to
-/// create one instead.
+/// create one instead. A dialog of git's question opens with the focus in its first empty field
+/// that shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
 final class FormSheet: DialogFrame {
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
     private let create: ActionButton
+    private let focusesFirstEmpty: Bool
+    private var focused = false
 
-    init(core: Core, fields: [FormFields.Row]) {
+    init(core: Core, fields: [FormFields.Row], focusesFirstEmpty: Bool = false) {
         self.fields = fields
+        self.focusesFirstEmpty = focusesFirstEmpty
         let explanation = label()
         explanation.preferredMaxLayoutWidth = DialogFrame.width - 40
         explanation.textColor = .secondaryLabelColor
@@ -328,6 +333,12 @@ final class FormSheet: DialogFrame {
         explanation.isHidden = said == nil
         show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
              primary: text(model.primary), canSubmit: shown.can(GD_ACTION_dialog_submit))
+        // Once, as the sheet is drawn before it shows: where the focus starts.
+        if focusesFirstEmpty, !focused {
+            focused = true
+            let first = fields.first { !$0.view.isHidden && $0.input.map { $0.stringValue.isEmpty } == true }
+            window.initialFirstResponder = first?.input
+        }
     }
 }
 

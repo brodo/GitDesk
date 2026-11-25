@@ -68,13 +68,17 @@ extension ActionButton: NSMenuItemValidation {
 
 /// A text field of a form the core holds. Each change is sent as an edit. The value of an event
 /// that includes every edit sent is shown; an older event is the echo of a keystroke the user
-/// has typed past, and the field keeps what it shows.
+/// has typed past, and the field keeps what it shows. A `secure` field hides what is typed, with
+/// a dot for each character, and can't be copied from (`NSSecureTextField`); `content` tells
+/// password AutoFill what the field holds.
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
 
-    init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
-        field = NSTextField(string: "")
+    init(placeholder: String, identifier: String, secure: Bool = false, content: NSTextContentType? = nil,
+         edited: @escaping (String) -> Void) {
+        field = secure ? NSSecureTextField(string: "") : NSTextField(string: "")
+        field.contentType = content
         field.placeholderString = placeholder
         field.setAccessibilityIdentifier(identifier)
         self.edited = edited

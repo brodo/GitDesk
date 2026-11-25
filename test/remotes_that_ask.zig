@@ -1,9 +1,10 @@
 //! Remotes of a test's that ask, for the tests of what git and ssh ask
 //! (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md):
 //!
-//! - `HttpRemote`: a remote over HTTP on a port of the loopback, a few lines that answer 401 until
-//!   a request carries the password `secret` of `ada`, and then serve the files of the bare
-//!   repository `r.git` of the sandbox, as git's dumb protocol reads them.
+//! - `HttpRemote`: a remote over HTTP on a port of the loopback that answers 401 until a request
+//!   carries the password `secret` of `ada`, and then serves the files of the bare repository
+//!   `r.git` of the sandbox, as git's dumb protocol reads them; each request is answered by the
+//!   program the smoke test of the macOS shell runs as its remote (`tools/http_remote.zig`).
 //! - `SshServer`: an `sshd` on a free port of the loopback, run as the person who runs the test,
 //!   with a host key and a key of the user's with a passphrase that the test makes in the sandbox,
 //!   which lets in that key alone. ssh runs with no config, no agent and no known hosts but the
@@ -18,6 +19,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Env = std.process.Environ.Map;
+const http_remote = @import("http_remote");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const expect = std.testing.expect;
@@ -80,45 +82,11 @@ pub const HttpRemote = struct {
     }
 
     fn answer(r: *HttpRemote, io: Io, stream: Io.net.Stream) !void {
-        var in_buffer: [4096]u8 = undefined;
-        var reader = stream.reader(io, &in_buffer);
-        var out_buffer: [4096]u8 = undefined;
-        var writer = stream.writer(io, &out_buffer);
-        const w = &writer.interface;
-        // `GET /r.git/info/refs?service=git-upload-pack HTTP/1.1`
-        const first = std.mem.trimEnd(u8, try reader.interface.takeDelimiterInclusive('\n'), "\r\n");
-        var words = std.mem.tokenizeScalar(u8, first, ' ');
-        _ = words.next();
-        const target = words.next() orelse return error.Unreadable;
-        var path_buffer: [1024]u8 = undefined;
-        const path_only = target[0 .. std.mem.findScalar(u8, target, '?') orelse target.len];
-        if (path_only.len > path_buffer.len or std.mem.find(u8, path_only, "..") != null) return error.Unreadable;
-        const path = path_buffer[0..path_only.len];
-        @memcpy(path, path_only);
-        var signed = false;
-        while (true) {
-            const line = try reader.interface.takeDelimiterInclusive('\n');
-            if (std.mem.eql(u8, line, "\r\n")) break;
-            if (std.mem.eql(u8, line, authorization)) signed = true;
+        switch (try http_remote.answer(io, stream, r.root, authorization)) {
+            .refused => r.refused += 1,
+            .served => r.served += 1,
+            .missing => {},
         }
-        if (!signed) {
-            r.refused += 1;
-            try w.writeAll("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"r\"\r\n" ++
-                "Content-Length: 0\r\nConnection: close\r\n\r\n");
-            return w.flush();
-        }
-        var file_buffer: [std.fs.max_path_bytes]u8 = undefined;
-        const file = try std.fmt.bufPrint(&file_buffer, "{s}{s}", .{ r.root, path });
-        var body_buffer: [1 << 16]u8 = undefined;
-        const body = Io.Dir.cwd().readFile(io, file, &body_buffer) catch {
-            try w.writeAll("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            return w.flush();
-        };
-        r.served += 1;
-        try w.print("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {d}\r\n" ++
-            "Connection: close\r\n\r\n", .{body.len});
-        try w.writeAll(body);
-        try w.flush();
     }
 };
 

@@ -299,7 +299,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
-  conflicts, errors titled by what failed), a window of three panes titled
+  conflicts, errors titled by what failed, and git's questions: signing in, a key's passphrase
+  and any other in secure text fields, and a new host to trust, asked through the askpass helper
+  the app carries in `Contents/Helpers`, over a clone's progress as over a fetch's
+  ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
   changed files, History and Stashed Changes while the branch has a stash, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and
@@ -442,7 +445,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 22 sessions of
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 23 sessions of
 the built app without a person, in a temporary folder: the onboarding, a repository, the filter
 of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
 a diff side by side; the history; a `git am` stopped at a patch that is not applied, which is
@@ -460,8 +463,12 @@ the app, Edit, View and Branch menus; a clone a hook holds, cancelled
 from the overlay, and a move to the Trash the system refuses; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's
-repository button and the View menu open, the button naming the one open, with a PNG of each
-step. It needs the display awake. A failure names the
+repository button and the View menu open, the button naming the one open; and git's questions,
+through the askpass helper of the bundle: a clone from a remote over HTTP that wants a password,
+signed in, a fetch that asks for the password alone, cancelled, and the questions of an ssh of
+the script's, a new host trusted, a key's passphrase typed and another question cancelled, the
+recorded log holding none of what was typed into them; with a PNG of each step. It needs the
+display awake. A failure names the
 line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script
 and why, with a PNG of the window.
 

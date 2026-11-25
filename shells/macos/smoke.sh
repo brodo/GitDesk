@@ -71,9 +71,12 @@
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
 # session.log (`zig build replay -- <folder>/session.log` replays it).
-# Build first: `zig build shell`.
+# Build first: `zig build shell`. Its argument is the program that serves a remote over HTTP
+# that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it.
 set -e
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
+remote="${1:?usage: smoke.sh <http-remote>; zig build smoke builds it and runs this script}"
+remote="$(cd "$(dirname "$remote")" && pwd)/$(basename "$remote")"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 mkdir "$tmp/state" "$tmp/repo" "$tmp/home"
 export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
@@ -2113,4 +2116,143 @@ test "$(git -C "$tmp/one" log -1 --format=%s)" = "Alpha more"
 test "$(git -C "$tmp/one" show --name-only --format= HEAD)" = "alpha.txt"
 test "$(git -C "$tmp/one" status --porcelain)" = " M beta.txt"
 test "$(git -C "$tmp/two" status --porcelain)" = "$(printf ' M gamma.txt\n?? delta.txt')"
+
+# ---- git asks ----
+# git's questions in their dialogs, through the askpass helper of the bundle
+# (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), in a session recorded with a state of
+# its own. A remote over HTTP, the program `zig build smoke` hands this script, wants the password
+# of ada: a clone from it asks for a username and a password, answered by Return, and a fetch
+# from a URL that names ada asks for the password alone, cancelled by Escape. An ssh of the
+# script's, which git runs for the remote's URLs over ssh, asks what OpenSSH asks, through the
+# helper, and runs git's command on this machine: a host seen for the first time, trusted; the
+# passphrase of a key outside the home, whose path is longer than ssh names, typed; and a
+# question of its own, cancelled. The recorded log holds none of what was typed into a secure field.
+mkdir "$tmp/http" "$tmp/asking-state" "$tmp/asked" "$tmp/fakessh"
+git init -q -b main "$tmp/asked-source"
+echo asked > "$tmp/asked-source/asked.txt"
+git -C "$tmp/asked-source" add asked.txt
+git -C "$tmp/asked-source" -c user.name=Test -c user.email=t@example.com commit -qm "Add asked"
+git clone -q --bare "$tmp/asked-source" "$tmp/http/r.git"
+git -C "$tmp/http/r.git" update-server-info
+password=smoke-password-4711
+passphrase="smoke passphrase 0815"
+answer=smoke-answer-1234
+# The remote runs until the script ends, however it ends: a shell holds it, and kills it once the
+# pipe the script holds open closes. It says its port first.
+mkfifo "$tmp/http-hold" "$tmp/http-port"
+sh -c '"$@" > "$0" & read -r _; kill $!' "$tmp/http-port" "$remote" "$tmp/http" ada "$password" < "$tmp/http-hold" &
+exec 3> "$tmp/http-hold"
+read -r port < "$tmp/http-port"
+cat > "$tmp/fakessh/ssh" <<'SSH'
+#!/bin/sh
+# ssh as git starts it, `[<option>…] <host> <command>`: it asks what OpenSSH asks, through
+# SSH_ASKPASS, and runs the command here.
+for word; do host="$command"; command="$word"; done
+refuse() {
+    echo "$1" >&2
+    exit 255
+}
+case "$host" in
+*@trust.example)
+    question="$(printf "The authenticity of host 'trust.example (127.0.0.1)' can't be established.\n\
+ED25519 key fingerprint is: SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s\n\
+This key is not known by any other names.\n\
+Are you sure you want to continue connecting (yes/no/[fingerprint])? ")"
+    said="$("$SSH_ASKPASS" "$question")" && test "$said" = yes || refuse "Host key verification failed."
+    ;;
+*@key.example)
+    key="$(dirname "$HOME")/keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-is-longer/id_ed25519"
+    said="$("$SSH_ASKPASS" "Enter passphrase for key '$(printf %.100s "$key")': ")" &&
+        test "$said" = "smoke passphrase 0815" || refuse "git@key.example: Permission denied (publickey)."
+    ;;
+*@other.example)
+    "$SSH_ASKPASS" "git@other.example's password: " > /dev/null || refuse "git@other.example: Permission denied."
+    ;;
+esac
+exec sh -c "git ${command#git-}"
+SSH
+chmod +x "$tmp/fakessh/ssh"
+cat > "$tmp/script" <<SCRIPT
+# A state of its own starts with the onboarding, filled from git's global config.
+expect welcome.name Ada Lovelace
+click welcome.finish
+wait blank.clone
+click blank.clone
+expect dialog.title Clone a Repository
+type field:source http://127.0.0.1:$port/r.git
+type field:path $tmp/asked
+wait dialog.submit
+click dialog.submit
+# The clone asks over its dialog, and no overlay of the clone hides the question.
+expect dialog.title Sign in to 127.0.0.1:$port
+gone busy
+wait field:username
+wait field:password
+focused field:username
+disabled dialog.submit
+snapshot $tmp/33-sign-in.png
+type field:username ada
+type field:password $password
+wait dialog.submit
+snapshot $tmp/33-sign-in-typed.png
+key return
+expect toolbar.repository.name r.git
+gone dialog.title
+run test -f $tmp/asked/r.git/asked.txt
+# A URL that names the username: the dialog asks for the password alone, and Escape cancels.
+run git -C $tmp/asked/r.git remote set-url origin http://ada@127.0.0.1:$port/r.git
+menubar menubar.remote.fetch
+expect dialog.title Sign in to 127.0.0.1:$port
+wait field:password
+gone field:username
+focused field:password
+snapshot $tmp/34-sign-in-password.png
+key escape
+gone dialog.title
+sleep 1000
+gone dialog.title
+# The questions of ssh.
+run git -C $tmp/asked/r.git config core.sshCommand $tmp/fakessh/ssh
+run git -C $tmp/asked/r.git remote set-url origin ssh://git@trust.example$tmp/http/r.git
+menubar menubar.remote.fetch
+expect dialog.title Trust trust.example?
+expect dialog.message SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
+expect dialog.submit Trust
+snapshot $tmp/35-trust-host.png
+click dialog.submit
+gone dialog.title
+run git -C $tmp/asked/r.git remote set-url origin ssh://git@key.example$tmp/http/r.git
+menubar menubar.remote.fetch
+expect dialog.title Enter the passphrase for the key $tmp/keys/a-folder-with-a-name
+expect dialog.submit Unlock
+focused field:passphrase
+disabled dialog.submit
+type field:passphrase $passphrase
+wait dialog.submit
+snapshot $tmp/36-passphrase.png
+click dialog.submit
+gone dialog.title
+sleep 1000
+gone dialog.title
+run git -C $tmp/asked/r.git remote set-url origin ssh://git@other.example$tmp/http/r.git
+menubar menubar.remote.fetch
+expect dialog.title Git Asks
+expect dialog.explanation git@other.example's password:
+focused field:answer
+type field:answer $answer
+wait dialog.submit
+snapshot $tmp/37-git-asks.png
+click dialog.cancel
+gone dialog.title
+sleep 1000
+gone dialog.title
+quit
+SCRIPT
+GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/asking.log" "$app"
+exec 3>&-
+test "$(git -C "$tmp/asked/r.git" rev-parse origin/main)" = "$(git -C "$tmp/asked-source" rev-parse main)"
+# The secure fields' text reached the core, which answered git with it, and is in no line of the log.
+grep -q '"SignInDialog"' "$tmp/asking.log"
+grep -q '"PassphraseDialog"' "$tmp/asking.log"
+test "$(grep -c -F -e "$password" -e "$passphrase" -e "$answer" "$tmp/asking.log")" = 0
 echo "ok: $tmp"

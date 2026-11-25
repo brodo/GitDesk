@@ -7,6 +7,7 @@
 // each case worded by its `text`. Fields that belong together are a group, and a line parts the
 // groups of a long form. A field that applies only where the model says so, such as the year of a
 // license, is hidden while it doesn't. The settings have sections, whose titles are texts of the machine.
+// A secret, a password or a passphrase of git's questions, is a secure text field.
 
 import AppKit
 import CGitDesk
@@ -15,11 +16,15 @@ enum FormFields {
     /// A field of a form on screen.
     final class Row {
         let view: NSView
+        /// The text field of a row of one, which a dialog may start with the focus in.
+        let input: NSTextField?
         private let render: (Shown, Bool) -> Void
         private let attach: (NSWindow) -> Void
 
-        init(view: NSView, render: @escaping (Shown, Bool) -> Void, attach: @escaping (NSWindow) -> Void = { _ in }) {
+        init(view: NSView, input: NSTextField? = nil, render: @escaping (Shown, Bool) -> Void,
+             attach: @escaping (NSWindow) -> Void = { _ in }) {
             self.view = view
+            self.input = input
             self.render = render
             self.attach = attach
         }
@@ -37,7 +42,7 @@ enum FormFields {
         /// The row, shown only while the model says `applies`; hidden, the field keeps its value.
         func shown(while applies: @escaping (Shown) -> Bool) -> Row {
             let view = self.view
-            return Row(view: view, render: { shown, current in
+            return Row(view: view, input: input, render: { shown, current in
                 view.isHidden = !applies(shown)
                 self.render(shown, current)
             }, attach: attach)
@@ -56,7 +61,7 @@ enum FormFields {
 
         /// The label, the error and the hint of `field`, under the control. The core says when the
         /// error shows: a field that is not valid has none while it has nothing to show yet.
-        private func row(_ name: String, _ field: Field, control: NSView,
+        private func row(_ name: String, _ field: Field, control: NSView, input: NSTextField? = nil,
                          show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
             let title = GitDesk.label(GitDesk.text(label(field)))
@@ -67,7 +72,7 @@ enum FormFields {
             for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
             let view = column([title, control, error, hint], spacing: 4)
             view.setCustomSpacing(6, after: title)
-            return Row(view: view, render: { shown, current in
+            return Row(view: view, input: input, render: { shown, current in
                 show(shown, current)
                 error.stringValue = GitDesk.text(self.error(shown.c.form, field))
                 error.isHidden = error.stringValue.isEmpty
@@ -77,13 +82,16 @@ enum FormFields {
         }
 
         /// A text field; a `folder` also has a button that picks one. `editable` says from the
-        /// model whether the field can be edited; without it, it can.
+        /// model whether the field can be edited; without it, it can. `content` tells password
+        /// AutoFill what the field holds.
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
-                  editable: ((Shown) -> Bool)? = nil,
+                  editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
-            let input = FormField(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            let input = FormField(placeholder: "", identifier: "field:\(name)", content: content) {
+                core.edit(id, $0, edit)
+            }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
@@ -101,11 +109,29 @@ enum FormFields {
             }
             choose.controlSize = .large
             let control: NSView = folder ? GitDesk.row([input.field, choose]) : input.field
-            return row(name, field, control: control, show: { shown, current in
+            return row(name, field, control: control, input: input.field, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
             }, attach: { host = $0 })
+        }
+
+        /// A field of a secret, a password or a passphrase: a secure text field, which hides what is
+        /// typed, and whose text goes to the core as a `gd_Secret` and is kept nowhere else.
+        func secret(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, gd_Secret>,
+                    content: NSTextContentType? = nil,
+                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Secret>?) -> UInt64) -> Row {
+            let (id, core) = (self.id, self.core)
+            let input = FormField(placeholder: "", identifier: "field:\(name)", secure: true, content: content) {
+                core.edit(id, secret: $0, edit)
+            }
+            input.field.controlSize = .large
+            input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+            return row(name, field, control: input.field, input: input.field, show: { shown, current in
+                let fields = self.fields(shown.window)?.pointee
+                input.show(fields.flatMap { optional($0[keyPath: has], GitDesk.text($0[keyPath: value].text)) } ?? "",
+                           current: current)
+            })
         }
 
         /// A text field with a list of the values the model offers, `choices`: typing in it and
@@ -278,6 +304,12 @@ enum FormFields {
         return Row(view: view, render: { shown, _ in button.enable(shown) })
     }
 
+    /// Whether `form` asks git's question, whose dialog opens with the focus in its first empty
+    /// field: a sign-in, a passphrase or another answer.
+    static func asks(_ form: gd_form_id) -> Bool {
+        [GD_FORM_SignInDialog, GD_FORM_PassphraseDialog, GD_FORM_GitQuestionDialog].contains(form)
+    }
+
     /// The rows of the fields of `form`, in the order of its fields type.
     static func of(_ form: gd_form_id, core: Core) -> [Row] {
         switch form {
@@ -345,6 +377,32 @@ enum FormFields {
                 f.text("email", GD_RepositorySettingsDialog_email, has: \.has_email, value: \.email,
                        editable: identity, edit: gd_edit_RepositorySettingsDialog_email),
             ]
+        // git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). The username is
+        // asked for unless the URL names one, as the model says; AutoFill may fill the sign-in from
+        // the person's passwords, and a passphrase or another answer is no account's.
+        case GD_FORM_SignInDialog:
+            let f = Form(id: form, core: core, label: gd_SignInDialog_label, error: gd_SignInDialog_error,
+                         hint: gd_SignInDialog_hint, fields: gd_form_SignInDialog)
+            let asksUsername: (Shown) -> Bool = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
+                return optional(model.has_asksUsername, model.asksUsername).map { $0 != 0 } ?? true
+            }
+            return [
+                f.text("username", GD_SignInDialog_username, has: \.has_username, value: \.username,
+                       content: .username, edit: gd_edit_SignInDialog_username).shown(while: asksUsername),
+                f.secret("password", GD_SignInDialog_password, has: \.has_password, value: \.password,
+                         content: .password, edit: gd_edit_SignInDialog_password),
+            ]
+        case GD_FORM_PassphraseDialog:
+            let f = Form(id: form, core: core, label: gd_PassphraseDialog_label, error: gd_PassphraseDialog_error,
+                         hint: gd_PassphraseDialog_hint, fields: gd_form_PassphraseDialog)
+            return [f.secret("passphrase", GD_PassphraseDialog_passphrase, has: \.has_passphrase, value: \.passphrase,
+                             edit: gd_edit_PassphraseDialog_passphrase)]
+        case GD_FORM_GitQuestionDialog:
+            let f = Form(id: form, core: core, label: gd_GitQuestionDialog_label, error: gd_GitQuestionDialog_error,
+                         hint: gd_GitQuestionDialog_hint, fields: gd_form_GitQuestionDialog)
+            return [f.secret("answer", GD_GitQuestionDialog_answer, has: \.has_answer, value: \.answer,
+                             edit: gd_edit_GitQuestionDialog_answer)]
         case GD_FORM_CreateAliasDialog:
             let f = Form(id: form, core: core, label: gd_CreateAliasDialog_label, error: gd_CreateAliasDialog_error,
                          hint: gd_CreateAliasDialog_hint, fields: gd_form_CreateAliasDialog)

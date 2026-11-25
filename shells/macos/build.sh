@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds the macOS shell on the core `zig build` wrote, and wraps it as .build/GitDesk.app with
-# its icon and THIRD_PARTY_NOTICES.md of the repository among its resources.
+# its icon and THIRD_PARTY_NOTICES.md of the repository among its resources, and the askpass
+# helper `zig build` built as Contents/Helpers/gitdesk-askpass, where a bundle keeps a helper
+# tool, signed as the linker signed it, as the app's executable is.
 # `zig build shell` and `zig build run` call it once the core is built, with the version
 # build.zig.zon states, which Info.plist takes. The app needs the system it is built on, as the
 # package's deployment target says (ADR 0087). The second argument is how Swift builds it, `debug`
@@ -12,7 +14,7 @@ configuration="${2:-debug}"
 cd "$(dirname "$0")"
 swift build -c "$configuration"
 app=.build/GitDesk.app
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 # The notices that the licenses of the software the core links ask for.
@@ -21,5 +23,7 @@ plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Inf
 plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
 # The binary goes in as a new file, never written over the one there: the system keeps the
 # signature of a file it ran, and kills at once a process of that file whose code differs from it.
-rm -f "$app/Contents/MacOS/GitDesk"
+rm -f "$app/Contents/MacOS/GitDesk" "$app/Contents/Helpers/gitdesk-askpass"
 cp "$(swift build -c "$configuration" --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"
+# The program git asks the person through (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+cp ../../zig-out/bin/gitdesk-askpass "$app/Contents/Helpers/gitdesk-askpass"

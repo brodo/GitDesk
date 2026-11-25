@@ -9,7 +9,10 @@ Why: [ADR 0045](adr/index.md#0045).
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
   `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
-  ([ADR 0155](adr/index.md#0155)), and its
+  ([ADR 0155](adr/index.md#0155)), the askpass helper `zig build` builds as
+  `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a helper tool, beside the app's
+  executable in `Contents/MacOS` and signed as it is, ad hoc by the linker
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)), and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
   which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it. Swift builds
   the shell as Zig builds the core: for debugging, or with `-Doptimize=ReleaseSafe` as a
@@ -25,7 +28,10 @@ Why: [ADR 0045](adr/index.md#0045).
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an
   absolute folder of its `PATH`, else `/usr/bin/git`; and `PATH`, `HOME`, `USER`, `TMPDIR`,
   `SSH_AUTH_SOCK`, `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM` for git, each left out if it is
-  not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names no
+  not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names the
+  askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
+  there, as for the executable run outside the bundle, where git asks nothing
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names no
   case of `can`: the core offers neither checking for updates, nor installing the command-line
   tool, nor notifications, nor opening a folder with another program. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
@@ -74,7 +80,11 @@ Why: [ADR 0045](adr/index.md#0045).
   entry's `progress`, which `gd_progress_as_Progress` reads for every effect that reports a
   `gd_Progress`, naming none
   ([ADR 0064](adr/index.md#0064),
-  [ADR 0068](adr/index.md#0068)).
+  [ADR 0068](adr/index.md#0068)). A call that asks the person, whose entry has `asking`, is no
+  blocking call to `gd_blocking`: while a clone asks git's question, the question's dialog is
+  the sheet and no overlay covers it or takes its keys, and once it is answered the overlay of
+  the clone shows again
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
   be closed; issue 26203fc lists what it draws.
 - **The changes view** lists the files the model lists with a checkbox each, under the filter's
@@ -237,7 +247,15 @@ Why: [ADR 0045](adr/index.md#0045).
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
   refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
-  is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
+  is one: a field that is empty and untouched is quiet, and has none (ADR 0101). A field of a
+  secret (`gd_Secret`), the password, the passphrase and the answer of git's questions, is an
+  `NSSecureTextField`, and its edit hands the core a C copy of the text that the bridge
+  overwrites once the core has it (`Core.edit(_:secret:_:)`); the shell writes a secret
+  nowhere else: not to a log of its own, the console, the pasteboard, which a secure field gives
+  no copy to, the user defaults or the state the windows restore. The dialogs of git's
+  questions open with the focus in their first empty field
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
+  [conventions](ux/macos-conventions.md#dialogs-that-ask-for-a-password)).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, an editor or a terminal (`External.Open`), git's
   global config in that editor, from where git run with the `HOME` and `XDG_CONFIG_HOME` the

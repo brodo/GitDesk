@@ -62,12 +62,18 @@ The levels are the library's. GitDesk's tests at each level:
 - Shell
   - What: The macOS app through a first session, the onboarding, a repository, a diff, a commit,
     and through the sessions after it: the views, menus and dialogs, shortcuts as keys the UI
-    script posts, the help of controls, a cancelled clone, and the shell's effects that open
+    script posts, the help of controls, a cancelled clone, the shell's effects that open
     nothing outside the app: copying onto the clipboard, and a move to the Trash, which
-    succeeds once and is refused once
+    succeeds once and is refused once; and git's questions through the askpass helper of the
+    bundle, each dialog answered or cancelled, with none of what was typed into a secure field
+    in the session's log
+    ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
-    its first session, run by `zig build smoke`. It gives the app a state and a home of its own,
-    and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
+    its first session and that of git's questions, run by `zig build smoke`, which hands it the
+    program of `tools/http_remote.zig`: a remote over HTTP that wants a password, which the
+    tests of what git asks answer with too (`test/remotes_that_ask.zig`); an ssh of the
+    script's asks what OpenSSH asks and runs git's command on the machine. It gives the app a
+    state and a home of its own, and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
     ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of `zig build test`: it needs an
     awake display, and leaves a folder in the user's Trash
     ([ADR 0140](adr/index.md#0140))

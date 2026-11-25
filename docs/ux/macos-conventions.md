@@ -416,6 +416,57 @@ checkbox, an enum a pop-up button or radio buttons. The core checks a field at e
 says when its error shows. The commit's summary and description show their names as
 placeholders only (`ChangesScreen.swift`).
 
+## Dialogs that ask for a password
+
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Entering data](https://developer.apple.com/design/human-interface-guidelines/entering-data),
+[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),
+[Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts),
+[Managing accounts](https://developer.apple.com/design/human-interface-guidelines/managing-accounts),
+[NSSecureTextField](https://developer.apple.com/documentation/appkit/nssecuretextfield),
+[Password AutoFill](https://developer.apple.com/documentation/security/password-autofill)
+
+- **A password is typed into a secure text field,** always, for any data that is private: it
+  shows a small filled circle for each character. AppKit's is `NSSecureTextField`, for a
+  password or any text that must be kept secret.
+- **A password field is never filled in beforehand;** people type it, or the keychain or
+  biometrics fill it.
+- **A label says what a field is for,** as a placeholder disappears once people type. Fields
+  that belong together are stacked, evenly spaced, of one width, and Tab moves between them in
+  order, as the system does by itself.
+- **A password is checked before people leave its field,** and a button that goes on is
+  available only once what it needs is there.
+- **An alert may hold a secure text field** where a password is what resolves the situation. A
+  button says what it does; Cancel is titled Cancel, is never the default, and the default
+  button is on the trailing side. Escape cancels.
+- **A sheet is modal to its window** and holds a short task, one at a time; the app's other
+  windows can still be used.
+- **Sign-in names its method,** and asks only when what people do needs it. A text field tells
+  password AutoFill what it holds by its content type, `username` or `password`; AutoFill offers
+  the person's saved passwords there, and suggests and saves a new password for a `newPassword`
+  field of an app with an associated domain.
+- The pages ask for no button that shows the password, and say nothing of pasting into a
+  secure field, nor of where the focus starts in a sheet.
+
+GitDesk: git's questions are sheets of the window, drawn as the other dialogs with a form
+([ADR 0252](../adr/0252-git-asks-for-credentials-in-a-dialog.md)): "Sign in to example.com" with
+Username and Password, the passphrase of a key with Passphrase, and any other question of git
+or ssh, "Git Asks", with git's words and Answer, each with Cancel and its button, Sign In,
+Unlock or OK, the default, which the core withholds while a field it needs is empty. A new host
+is a confirmation, "Trust example.com?", with the key's type and fingerprint and Trust. The
+password, the passphrase and the answer are `NSSecureTextField`s, which show dots, take a paste
+and give no copy; each starts empty and nothing shows the text typed. Username, which the
+dialog leaves out where the URL names it, and Password tell AutoFill they are a username and a
+password, so the person's saved passwords can fill them, which the system offers with its
+Passwords… under the focused field; a passphrase or an answer is no
+account's and has no content type. The fields are no `newPassword` and the app has no
+associated domain, so nothing offers to save what was typed: GitDesk stores no password
+([limits](../limits.md)), and the person's credential helper is told the one that worked, by
+git. The focus starts in the first empty field the dialog shows, Username or Password; Return
+answers while the button is available, and Escape cancels, as Cancel does, which gives git up.
+No overlay of the call that asks covers its sheet; the call's progress shows again once it is
+answered.
+
 ## Segmented controls
 
 [Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls)
