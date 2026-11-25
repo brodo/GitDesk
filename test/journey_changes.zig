@@ -1884,6 +1884,21 @@ test "the menu of the gutter of a change names no commit, after the menu of a ta
     try expect(!try j.can(.@"commit.copyTag") and !try j.can(.@"commit.copySha"));
 }
 
+test "Remove Alias of the menu bar acts over the menu of a diff's gutter" {
+    // docs/adr/index.md#0172: the global action is taken whatever menu is open.
+    const j = try Journey.start(.{ .aliases = &.{.{ .repository = journey.demo, .alias = "Demo app" }} });
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
+    try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
+    try expect(try j.can(.@"repository.alias.remove"));
+    j.send(.@"repository.alias.remove", {});
+    try expectEqualStrings(journey.demo, (try j.request(.@"Op.RemoveAlias")).request.@"Op.RemoveAlias".repository);
+    try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
+    try expectEqual(0, j.app.shared.aliases.get().?.len);
+}
+
 test "a discard of lines takes their patch back out of the working tree, and of all of them the file" {
     const j = try Journey.start(.{});
     defer j.destroy();

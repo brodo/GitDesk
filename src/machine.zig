@@ -1809,6 +1809,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Push",
                 .@"Git.Answer",
                 .@"Git.GiveUp",
+                .@"State.TagsToPush",
                 .@"Git.Status",
             },
             .asks = asked_by_git,
@@ -1930,10 +1931,13 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git push (commits and tags).
+        // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
         .{
             .name = .@"Op.Push",
-            .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{
+                .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
+                .@"Git.Status", .@"Git.Log",
+            },
             .asks = asked_by_git,
             .then = .back,
             .errors = &.{
@@ -1949,8 +1953,9 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.ForcePush",
             .effects = &.{
-                .@"State.PromptOff", .@"Git.Push",   .@"Git.Answer",
-                .@"Git.GiveUp",      .@"Git.Status", .@"Git.Log",
+                .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
+                .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.Status",
+                .@"Git.Log",
             },
             .asks = asked_by_git,
             .then = .back,
@@ -1964,7 +1969,10 @@ pub const machine: uim.Machine = .{
         // with commits this one lacks (ADR 0109).
         .{
             .name = .@"Op.PublishBranch",
-            .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .effects = &.{
+                .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
+                .@"Git.Status", .@"Git.Log",
+            },
             .asks = asked_by_git,
             .then = .back,
             .errors = &.{
@@ -2420,20 +2428,20 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git tag.
+        // git tag; the tag waits for the next push (ADR 0253).
         .{
             .name = .@"Op.CreateTag",
-            .effects = &.{ .@"Git.Tag", .@"Git.Status" },
+            .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status" },
             .then = .back,
             .params = t.Commit,
             .request = t.TagRequest,
             .keeps = Kept,
             .subject = true,
         },
-        // git tag -d.
+        // git tag -d; a tag deleted waits for no push (ADR 0253).
         .{
             .name = .@"Op.DeleteTag",
-            .effects = &.{ .@"Git.TagDelete", .@"Git.Status" },
+            .effects = &.{ .@"Git.TagDelete", .@"State.TagsToPush", .@"Git.Status" },
             .then = .back,
             .params = t.DeleteTagParams,
             .request = t.Tags,
@@ -2486,6 +2494,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Settings", .request = t.StateSettings, .ends_call = true, .turn = .SavedState },
         .{ .name = .@"State.PromptOff", .request = t.PromptOff, .turn = .SavedState },
         .{ .name = .@"State.Windows", .request = t.OpenWindows, .ends_call = true, .turn = .SavedState },
+        // The tags of a repository that wait for its next push (ADR 0253).
+        .{ .name = .@"State.TagsToPush", .request = t.RepositoryTags, .turn = .SavedState },
         // ---- git itself: the program the settings name, and its version (ADR 0162) ----
         .{ .name = .@"Git.Version", .result = t.GitVersion },
         // ---- git's global config ----
@@ -2702,6 +2712,13 @@ pub const Kept = struct {
     /// The command after the push failed without stopping, or was refused, and the stash it made
     /// is restored before the status is read again (ADR 0218).
     restoring: bool = false,
+    /// Op.CreateTag, Op.DeleteTag and the pushes: the repository of the list the call acts on,
+    /// the tags of it that wait for a push as the call started, and those that wait once it is done;
+    /// null where the call changes none of them
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags_of: ?[]const u8 = null,
+    tags_waiting: []const []const u8 = &.{},
+    tags_after: ?[]const []const u8 = null,
 };
 
 /// The functions of the machine's conditions (`machine.conditions`). Each

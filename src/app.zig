@@ -303,6 +303,29 @@ pub const Shared = struct {
     /// The person's folder, as the settings name it for git (`GitEnvironment.home`): a path in it is
     /// shown from `~`. Null where they name none.
     home: Held([]const u8) = .{},
+    /// The tags made in GitDesk that wait for the next push, of each repository of the list that
+    /// has any, as the saved state keeps them; a tag the status of its repository says is gone
+    /// leaves them, and the file with the next change of them
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags_to_push: Held([]const t.RepositoryTags) = .{},
+
+    /// The tags of the repository `repository` of the list that wait for its next push.
+    pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
+        for (shared.tags_to_push.get() orelse &.{}) |held| if (eql(held.repository, repository)) return held.tags;
+        return &.{};
+    }
+
+    /// The tags of `repository` that wait for its next push are `tags` from now on, a copy of them.
+    pub fn setTagsWaiting(shared: *Shared, repository: []const u8, tags: []const []const u8) void {
+        var rest: std.ArrayList(t.RepositoryTags) = .empty;
+        defer rest.deinit(shared.gpa);
+        for (shared.tags_to_push.get() orelse &.{}) |held| {
+            if (!eql(held.repository, repository)) must(rest.append(shared.gpa, held));
+        }
+        if (tags.len != 0) must(rest.append(shared.gpa, .{ .repository = repository, .tags = tags }));
+        shared.tags_to_push.set(shared.gpa, rest.items);
+        assert(shared.tagsWaiting(repository).len == tags.len);
+    }
 
     /// The app's settings are `settings` from now on, a copy of them.
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
@@ -327,6 +350,7 @@ pub const Shared = struct {
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
+        shared.tags_to_push.clear();
     }
 };
 
@@ -1516,6 +1540,26 @@ pub const Window = struct {
         app.consistent();
     }
 
+    /// `status` with the count of the tags of the repository open that wait for its next push, once
+    /// those it says are gone left them, as GitHub Desktop's `refreshTags` drops a tag deleted
+    /// outside it (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
+        var counted = status;
+        const repository = app.current.get() orelse return counted;
+        const waiting = app.shared.tagsWaiting(repository);
+        var kept: std.ArrayList([]const u8) = .empty;
+        defer kept.deinit(app.gpa);
+        for (waiting) |tag| if (!forms.contains(status.goneTags, tag)) must(kept.append(app.gpa, tag));
+        if (kept.items.len != waiting.len) app.shared.setTagsWaiting(repository, kept.items);
+        counted.unpushedTags = @intCast(kept.items.len);
+        return counted;
+    }
+
+    /// The tags of the repository open that wait for its next push.
+    pub fn tagsWaiting(app: *const Window) []const []const u8 {
+        return app.shared.tagsWaiting(app.current.get() orelse return &.{});
+    }
+
     /// Folds a status snapshot into the model. A snapshot of a repository
     /// that is not the current one is ignored (a file watcher that reports
     /// late), and so is one older than the snapshot held (a slow request
@@ -1536,7 +1580,7 @@ pub const Window = struct {
                 app.endMove();
             }
         }
-        app.status.set(app.gpa, status);
+        app.status.set(app.gpa, app.withTagsWaiting(status));
         if (app.status_unread) {
             app.status_unread = false;
             if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();

@@ -108,8 +108,11 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
         .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now) else null,
         .ahead = s.ahead,
         .behind = s.behind,
-        .badge = texts.remoteBadge(a, s.ahead, s.behind),
-        .help = texts.remoteHelp(a, action, s.ahead, s.behind, remoteName(app)),
+        .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
+        .help = texts.remoteHelp(a, action, .{
+            .commits = s.ahead,
+            .tags = s.unpushedTags,
+        }, s.behind, remoteName(app)),
         .hasMenu = s.remote,
     };
 }
@@ -293,11 +296,13 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.C
     const picked = app.selection.commits.get() orelse &.{};
     const rewritable = app.rewritableCount();
     const has_remote = app.st().remote;
+    const waiting = app.tagsWaiting();
     const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
     for (out, start..) |*commit, place| {
         commit.selected = forms.contains(picked, commit.sha);
-        // Without a remote, nothing is to be pushed (ADR 0147).
-        commit.unpushed = has_remote and !commit.pushed;
+        // Without a remote, nothing is to be pushed (ADR 0147); a commit with a tag that waits for
+        // the push is marked as GitHub Desktop marks it (ADR 0253).
+        commit.unpushed = has_remote and (!commit.pushed or holdsAny(commit.tags, waiting));
         // A commit of a comparison is written again as the history has it; one the history hasn't
         // loaded by none.
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
@@ -307,6 +312,12 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.C
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
     return out;
+}
+
+/// Whether one of `tags` is among `waiting`.
+fn holdsAny(tags: []const []const u8, waiting: []const []const u8) bool {
+    for (tags) |tag| if (forms.contains(waiting, tag)) return true;
+    return false;
 }
 
 /// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `loading`

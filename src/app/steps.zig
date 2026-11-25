@@ -172,8 +172,48 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.RemoveRepository" => removing(app, call),
         // Commits moved by the keyboard are dropped: the move ends, whatever git does (ADR 0184).
         .@"Op.ReorderCommits", .@"Op.StashAndReorder" => app.endMove(),
+        .@"Op.CreateTag", .@"Op.DeleteTag", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => {
+            tagsOfCall(app, op, call);
+        },
+        .@"Op.SaveRepositorySettings" => if (call.request.publish != null) tagsOfCall(app, op, call),
         else => {},
     }
+}
+
+/// The tags the call `call` pushes, or changes the list of, as it starts: those of the repository
+/// of its subject that wait for a push, and those that wait once it is done. A tag made waits; one
+/// deleted waits no more; a push that succeeds takes them all, whichever remote it goes to, as
+/// `clearTagsToPush` of GitHub Desktop forgets them
+/// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+fn tagsOfCall(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+    const kept = call.kept;
+    const tree = (call.subject orelse return).repository orelse return;
+    const repository = keep(op, call, listedOf(app, tree).repository);
+    const waiting = uim.typed.clone(call.keep, app.shared.tagsWaiting(repository));
+    kept.tags_of = repository;
+    kept.tags_waiting = waiting;
+    var after: std.ArrayList([]const u8) = .empty;
+    switch (op) {
+        .@"Op.CreateTag" => {
+            must(after.appendSlice(call.keep, waiting));
+            const name = call.request.name;
+            if (!forms.contains(waiting, name)) must(after.append(call.keep, keep(op, call, name)));
+        },
+        .@"Op.DeleteTag" => {
+            for (waiting) |tag| if (!forms.contains(call.request.tags, tag)) must(after.append(call.keep, tag));
+            if (after.items.len == waiting.len) return;
+        },
+        // A push with none waiting changes none.
+        else => if (waiting.len == 0) return,
+    }
+    kept.tags_after = after.items;
+}
+
+/// The step that saves the tags that wait once the call's command is done: null where it changes
+/// none of them.
+fn tagsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
+    const after = kept.tags_after orelse return null;
+    return .{ .@"State.TagsToPush" = .{ .repository = kept.tags_of.?, .tags = after } };
 }
 
 /// What holds of the working trees a call that opens `repository` reads, in their order: the
@@ -365,8 +405,10 @@ fn succeeded(
     }
     // Whether the push made a stash is the call's, whatever repository is shown (ADR 0218).
     if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
-    // A prompt turned off is the app's, whatever repository is shown.
-    if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
+    // A prompt turned off, and the tags that wait for a push, are the app's, whatever repository is
+    // shown.
+    const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
+    if (!dropped or apps) fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
@@ -1004,8 +1046,10 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             if (r.publish) |branch| .{ .@"Git.Push" = .{
                 .branch = branch,
                 .kind = .publish,
+                .tags = kept.tags_waiting,
                 .mayAsk = may_ask,
             } } else null,
+            tagsSaved(op, kept),
         },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
         .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
@@ -1013,9 +1057,11 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // ---- the remote ----
         .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } }},
         .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
-        .@"Op.Push" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .plain, .mayAsk = may_ask } }},
-        .@"Op.ForcePush" => &.{ off, .{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force, .mayAsk = may_ask } } },
-        .@"Op.PublishBranch" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .publish, .mayAsk = may_ask } }},
+        // A push names the tags that wait for it, and the saved state forgets them once it is done
+        // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+        .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
+        .@"Op.ForcePush" => &.{ off, pushOf(op, call, .force, may_ask), tagsSaved(op, kept) },
+        .@"Op.PublishBranch" => &.{ pushOf(op, call, .publish, may_ask), tagsSaved(op, kept) },
 
         // ---- branches and conflicts ----
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
@@ -1091,8 +1137,8 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
-        .@"Op.CreateTag" => &.{.{ .@"Git.Tag" = r }},
-        .@"Op.DeleteTag" => &.{.{ .@"Git.TagDelete" = r }},
+        .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
+        .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
         // The app core does these itself.
         .@"Op.UpdatePartialSelection",
         .@"Op.FilterChanges",
@@ -1116,6 +1162,16 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
     // A call asks for its commands in their order, each once: it is past the last, and no further.
     assert(i == at);
     return null;
+}
+
+/// The push of the branch of a call of `op`, with the tags that wait for it.
+fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may_ask: bool) M.Next(op) {
+    return .{ .@"Git.Push" = .{
+        .branch = call.request.branch,
+        .kind = kind,
+        .tags = call.kept.tags_waiting,
+        .mayAsk = may_ask,
+    } };
 }
 
 /// The pop that restores what the call's own push stashed: null where it stashed nothing.
@@ -1145,7 +1201,9 @@ fn status(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.N
     const worktree = of.worktree orelse of.repository;
     // A path that came in empty was refused where it came in (check.zig).
     assert(worktree.len != 0 and of.repository.len != 0);
-    return .{ .@"Git.Status" = .{ .worktree = worktree, .repository = of.repository } };
+    // The status says which of the tags that wait for a push are gone (ADR 0253).
+    const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(of.repository));
+    return .{ .@"Git.Status" = .{ .worktree = worktree, .repository = of.repository, .tags = tags } };
 }
 
 /// The working tree `tree` with the repository of the list it is of: the current repository where
@@ -1201,6 +1259,7 @@ fn fold(
             shared.hide_whitespace = saved.diff.hideWhitespace;
             shared.keepSettings(saved.settings);
             shared.open_worktrees.set(app.gpa, saved.worktrees);
+            shared.tags_to_push.set(app.gpa, saved.tagsToPush);
             // The windows a quit saved open again, those of the repositories the list holds; with
             // none, the window of no repository opens
             // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -1229,6 +1288,10 @@ fn fold(
         // The settings as they were saved (ADR 0119).
         .@"State.Settings" => app.shared.keepSettings(call.step.?.@"State.Settings"),
         .@"State.PromptOff" => app.shared.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
+        .@"State.TagsToPush" => {
+            const saved = call.step.?.@"State.TagsToPush";
+            app.shared.setTagsWaiting(saved.repository, saved.tags);
+        },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
@@ -1782,6 +1845,8 @@ fn repositoryRemoved(app: *App, removed: []const u8) void {
     }
     app.shared.repositories.set(app.gpa, rest.items);
     keepsOpen(app, removed, null);
+    // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
+    app.shared.setTagsWaiting(removed, &.{});
     // The list holds it no more, and lost nothing else.
     assert(!forms.contains(app.repositoryList(), removed));
 }

@@ -91,16 +91,41 @@ pub const Named = struct {
     named: []const u8,
 };
 
+/// The arguments of the command that lists the refs: the branches, those of the remotes, and the
+/// tags `tags` where the repository has them, each by its full ref.
+fn refsArgs(a: Allocator, tags: []const []const u8) Allocator.Error![]const []const u8 {
+    if (tags.len == 0) return &refs_args;
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &refs_args);
+    for (tags) |tag| try args.append(a, try std.mem.concat(a, u8, &.{ "refs/tags/", tag }));
+    return args.items;
+}
+
+/// Of `tags`, those `refs` lacks.
+fn goneOf(a: Allocator, refs: Refs, tags: []const []const u8) Allocator.Error![]const []const u8 {
+    var gone: std.ArrayList([]const u8) = .empty;
+    for (tags) |tag| if (!contains(refs.tags, tag)) try gone.append(a, tag);
+    return gone.items;
+}
+
 /// A fresh snapshot of the repository `r` runs in, numbered `version`, with
 /// the first `first_page` commits. `repository` is the path that identifies the working tree read
 /// in, and the worktree `listed.git`, the repository's own folder, is named `listed.named`
-/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
-pub fn snapshot(r: *Run, version: u64, repository: []const u8, listed: Named, first_page: u32) git.Error!t.Status {
+/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Of `tags`, those the
+/// repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+pub fn snapshot(
+    r: *Run,
+    version: u64,
+    repository: []const u8,
+    listed: Named,
+    first_page: u32,
+    tags: []const []const u8,
+) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
     // Every command is awaited before a failure returns: each uses the arena of the work.
     var tree_read = io.async(Run.outAlone, .{ r.*, &status_args });
-    var refs_read = io.async(Run.outAlone, .{ r.*, &refs_args });
+    var refs_read = io.async(Run.outAlone, .{ r.*, try refsArgs(a, tags) });
     var remotes_read = io.async(Run.outAlone, .{ r.*, &remote_args });
     var paths_read = io.async(Run.outAlone, .{ r.*, &operation_args });
     var worktrees_read = io.async(Run.outAlone, .{ r.*, &worktree_args });
@@ -178,8 +203,9 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, listed: Named, fi
         .remoteName = remote_name,
         .ahead = tree.ahead,
         .behind = tree.behind,
-        // Which tags the remote lacks is known only by asking it.
+        // The app core counts the tags that wait for a push (ADR 0253).
         .unpushedTags = 0,
+        .goneTags = try goneOf(a, refs, tags),
         .lastFetched = fetched,
         .changes = tree.changes,
         .stash = stash_text != null,
@@ -531,6 +557,8 @@ pub const Refs = struct {
     remote_refs: []const RemoteRef = &.{},
     /// The local branches that have an upstream, in git's order, each with it as a full ref.
     upstreams: []const Tracking = &.{},
+    /// The tags listed, by their names: only those asked for are.
+    tags: []const []const u8 = &.{},
 };
 
 /// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
@@ -547,6 +575,7 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var published: std.ArrayList([]const u8) = .empty;
     var remote_refs: std.ArrayList(RemoteRef) = .empty;
     var upstreams: std.ArrayList(Tracking) = .empty;
+    var tags: std.ArrayList([]const u8) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
         var fields = std.mem.splitScalar(u8, line, 0);
@@ -568,8 +597,9 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
             const target = cut(symref, "refs/remotes/") orelse continue;
             if (target.len <= remote.len + 1 or !std.mem.startsWith(u8, target, remote)) continue;
             if (refs.default == null or std.mem.eql(u8, remote, "origin")) refs.default = target[remote.len + 1 ..];
-        }
+        } else if (cut(name, "refs/tags/")) |tag| try tags.append(a, tag);
     }
+    refs.tags = tags.items;
     refs.branches = branches.items;
     refs.published = published.items;
     refs.remote_refs = remote_refs.items;

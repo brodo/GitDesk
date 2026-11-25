@@ -569,7 +569,8 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .remoteName = if (link) |l| l.name else null,
         .ahead = ahead,
         .behind = behind,
-        .unpushedTags = world.unpushedTags(repo, link, mine),
+        // The app core counts the tags that wait for a push, as the executor leaves it (ADR 0253).
+        .unpushedTags = 0,
         .lastFetched = repo.fetched,
         .changes = try statusChanges(world, a, repo),
         .stash = branchStash(repo) != null,
@@ -728,17 +729,6 @@ pub fn defaultOf(world: *const World, a: Allocator, repo: *const Repo) ![]const 
     for ([_][]const u8{ "main", "master" }) |usual| if (has(names, usual)) return usual;
     if (!eql(repo.branch, detached)) return repo.branch;
     return if (names.len != 0) names[0] else "main";
-}
-
-/// How many tags of the commits HEAD has the remote `link` lacks, by name: a push of the
-/// branch takes them along.
-pub fn unpushedTags(world: *World, repo: *const Repo, link: ?*Link, mine: Reached) u32 {
-    const remote = world.remoteAt((link orelse return 0).url) orelse return 0;
-    var count: u32 = 0;
-    for (repo.git.tags.items) |tag| {
-        if (world.holds(mine, tag.sha) and refIn(remote.tags.items, tag.name) == null) count += 1;
-    }
-    return count;
 }
 
 /// The worktrees of the repository of `repo`, as `git worktree list` lists them: the main one,

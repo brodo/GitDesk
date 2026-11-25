@@ -14,6 +14,9 @@ in dark mode. What was done once says so.
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
 - [ ] The group of worktrees in the sidebar and its "+" button
+- [ ] A tag made in GitDesk on a commit the remote has: the remote's button says Push with "1↑",
+  the commit shows the mark of one not pushed, both stay after a quit and a start, and a push
+  takes them away ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md))
 - [ ] The filter's field of the changed files, its popover and the button that clears it
 - [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
   settings opened from an item there (they open where the pointer is)

@@ -7,8 +7,8 @@ Why: [ADR 0042](adr/index.md#0042).
 - core
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
-      `State.Rename`, `State.ShowDiffs`, and the settings, `State.Settings` and
-      `State.PromptOff`
+      `State.Rename`, `State.ShowDiffs`, `State.Windows`, the settings, `State.Settings` and
+      `State.PromptOff`, and the tags that wait for a push, `State.TagsToPush`
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
       (ADR 0162)
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
@@ -169,8 +169,10 @@ How an executor works:
   ([ADR 0173](adr/index.md#0173)).
   A detached HEAD is the
   branch `HEAD`. A renamed file is
-  a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
-  by asking it. `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
+  a deleted and a new one. `unpushedTags` is 0, which the app core counts: the read is handed the
+  tags made in GitDesk that wait for a push (`StatusRead.tags`), which the same `git for-each-ref`
+  lists by their full refs, and names those the repository lacks (`goneTags`); it asks no remote
+  ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)). `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
   it. It is null without the file
@@ -183,7 +185,8 @@ How an executor works:
   Which commits of the page are pushed `git name-rev` says: those a branch of a remote holds,
   none without a remote. The history marks a commit as not pushed only while the repository has
   a remote (`CommitInfo.unpushed`, which the app core sets,
-  [ADR 0147](adr/index.md#0147)).
+  [ADR 0147](adr/index.md#0147)): one no branch of a remote holds, and one with a tag that waits
+  for a push ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
 - **A diff** is of a file of the working tree, of the stash or of the selected commits, and
   holds its hunks. The diff of the selected commits without a file holds no hunks but the files
   they change, in git's order, a renamed file as a deleted and a new one: one commit against its
@@ -466,7 +469,11 @@ How an executor works:
   changes and then fails restores them (`Op.StashAndCheckout`), as a rewrite does
   ([ADR 0218](adr/index.md#0218)). A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
-  remote.
+  remote. A push runs `git push --follow-tags`, which takes the annotated tags of the pushed
+  commits, and names the tags made in GitDesk that wait for it after the branch, as
+  `refs/tags/<name>`, which go whatever their kind and their commit; one the repository lacks
+  fails the push as one of the remote
+  ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the

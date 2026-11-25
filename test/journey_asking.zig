@@ -215,6 +215,37 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.Answer", .@"Git.Status" });
 }
 
+test "a deletion of a branch on its remote that asks goes on with a password, or with a passphrase" {
+    inline for (.{ credentials, passphrase }) |prompt| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+        j.send(.@"branch.delete.open", {});
+        j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
+        _ = try j.step(.@"Op.DeleteBranch", .@"Git.BranchDelete");
+        try asks(j, .@"Op.DeleteBranch", .@"Git.BranchDelete", prompt);
+        switch (prompt) {
+            .credentials => {
+                try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .SignInDialog });
+                j.edit(.{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } });
+                j.send(.@"dialog.submit", {});
+                const answer = try j.step(.@"Op.DeleteBranch", .@"Git.Answer");
+                try expectEqualStrings("secret", answer.credentials.password.text);
+            },
+            else => {
+                try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .PassphraseDialog });
+                j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } });
+                j.send(.@"dialog.submit", {});
+                try expectEqualStrings("pass phrase", (try j.step(.@"Op.DeleteBranch", .@"Git.Answer")).secret.text);
+            },
+        }
+        try j.answer(.@"Op.DeleteBranch", .{ .@"Git.Answer" = .{} });
+        try j.finishWith(.@"Op.DeleteBranch", j.status(.{ .branches = &.{"main"}, .published = &.{"main"} }));
+        try j.expectSteps(&.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.Status" });
+        try expectEqual(null, (try j.shown()).@"error");
+    }
+}
+
 test "every command of the remote the person starts may ask, and asks with the dialog of the question" {
     const Case = struct { over: journey.Over, action: M.Action, op: M.Operation, effect: M.Effect };
     const branches: []const []const u8 = &.{ "main", "feature-y" };

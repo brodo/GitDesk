@@ -264,7 +264,8 @@ fn nothingToPull(work: *Work, remote: []const u8) !void {
     return r.fail("{s} has no upstream on {s} to pull from", .{ branch, remote });
 }
 
-/// Pushes `request.branch` and the tags of its commits to its remote. A branch without a commit
+/// Pushes `request.branch` with the annotated tags of its commits (`--follow-tags`) and the tags
+/// `request.tags` to its remote. A branch without a commit
 /// is refused before git is asked: a push that fails is one of the remote.
 pub fn push(work: *Work, request: t.PushRequest) !void {
     try work.inSubject();
@@ -283,6 +284,9 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
         .publish => try args.append(work.arena, "--set-upstream"),
     }
     try args.appendSlice(work.arena, &.{ remote, try branches.refOf(work, request.branch) });
+    // The tags made in GitDesk that wait for the push go by their names, whatever their commit and
+    // their kind (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    for (request.tags) |tag| try args.append(work.arena, try std.mem.concat(work.arena, u8, &.{ "refs/tags/", tag }));
     const output = try r.exec(args.items);
     if (output.code == 0) return;
     const failure = r.failedTalking(args.items, output);

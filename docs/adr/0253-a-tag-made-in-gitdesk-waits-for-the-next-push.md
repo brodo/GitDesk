@@ -33,13 +33,15 @@ passes changes, and no world of the simulator implements more than its own push 
   taken yet:** `Saved.tagsToPush`, a list of `{ repository, tags }` as `aliases` is, written
   when a tag is made, deleted, or a push of the repository succeeds. A repository that is
   removed leaves the list.
-- **`Status.unpushedTags` is the count of those tags that the repository still has:** the core
-  counts them against the tags of the snapshot, and a tag deleted outside GitDesk leaves the
-  list at the next snapshot, as `refreshTags` of GitHub Desktop drops it. The executor of the
-  status asks no remote.
+- **`Status.unpushedTags` is the count of those tags that the repository still has:** a status
+  read is handed the waiting tags (`StatusRead.tags`) and names those the repository lacks
+  (`Status.goneTags`), which the command that lists its refs finds, and the core counts the
+  rest. A tag deleted outside GitDesk leaves the list at the next snapshot, as `refreshTags` of
+  GitHub Desktop drops it, and the file at its next write. The executor of the status asks no
+  remote.
 - **The remote's button counts commits and tags together,** "3↑", and its help says what it
   pushes: "Push 2 commits and 1 tag to origin", "Push 1 tag to origin".
-- **A push names the waiting tags after the branch** (`git push … origin main v1.0`), beside
+- **A push names the waiting tags after the branch** (`git push … origin main refs/tags/v1.0`), beside
   `--follow-tags`, which stays for the annotated tags of the pushed commits made outside
   GitDesk. A push that succeeds empties the list of its repository, whichever remote it went
   to, as `clearTagsToPush` in `performPushBranch` of GitHub Desktop does.
@@ -51,7 +53,9 @@ passes changes, and no world of the simulator implements more than its own push 
 `git push --follow-tags --dry-run --no-verify --porcelain -- origin main` on a repository whose
 remote has `main` and none of its tags lists the annotated tag of the tip as `[new tag]` and
 not the lightweight one; `git push --dry-run --porcelain origin main light` lists the
-lightweight one, so a tag named on the push goes whichever its kind.
+lightweight one, so a tag named on the push goes whichever its kind. The executors' test,
+[test/exec_test.zig](../../test/exec_test.zig), "a push names the tags that wait for it,
+whatever their kind and commit, and the status says which are gone", pushes so.
 
 ## Considered options
 

@@ -22,6 +22,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .diff = saved.diff,
         .worktrees = saved.worktrees,
         .settings = saved.settings,
+        .tagsToPush = saved.tagsToPush,
     };
 }
 
@@ -76,7 +77,7 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     // What a run watching this working tree saw so far is in this read.
     work.x.watcher.reading(work.io, path);
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
-    return status_of.snapshot(&work.run, work.x.nextVersion(), path, listed, t.page_size);
+    return status_of.snapshot(&work.run, work.x.nextVersion(), path, listed, t.page_size, read.tags);
 }
 
 /// `path` without the links on the way to it, as git names a folder; null where it can't be

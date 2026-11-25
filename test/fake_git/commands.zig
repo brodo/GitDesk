@@ -402,6 +402,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
+        .@"State.TagsToPush" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
         .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
@@ -410,11 +411,13 @@ pub fn keepsStatus(effect: M.Effect) bool {
 
 /// An effect that changes what a status holds is about to change the repository of the
 /// call's subject: the status read since is no longer its.
-pub fn changing(world: *World, effect: M.Effect, subject: ?M.Subject) void {
+pub fn changing(world: *World, effect: M.Effect, call: u64, subject: ?M.Subject) void {
     if (keepsStatus(effect)) return;
     // A clone and a new repository make one where none is: in a folder that holds one, git refuses
-    // them, and the repository stays as it was, its status read since with it.
+    // them, and the repository stays as it was, its status read since with it. So does the answer
+    // to a clone's question, which the clone goes on with.
     if (effect == .@"Git.Clone" or effect == .@"Git.Init") return;
+    if (effect == .@"Git.Answer") if (world.waitingOf(call)) |waiting| if (waiting.request == .@"Git.Clone") return;
     const path = (subject orelse return).repository orelse return;
     if (world.find(path)) |repo| world.sharersChanged(repo, false);
 }
@@ -450,7 +453,7 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     }
     // Giving up refuses the question and waits for git's end: it runs no git of its own.
     if (comptime effect == .@"Git.GiveUp") return world.dropWaiting(call);
-    world.changing(effect, job.request.subject);
+    world.changing(effect, call, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") world.unread(request.worktree);
         if (effect == .@"Git.Answer") world.dropWaiting(call);
@@ -468,9 +471,13 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     world.in_flight = true;
     defer world.in_flight = false;
     // Something outside may change the repository once the command started. A clone and a new
-    // repository run in no repository: one their folder holds stays as it was (`changing`).
+    // repository run in no repository: one their folder holds stays as it was (`changing`), and so
+    // does the answer a clone goes on with.
     const makes = effect == .@"Git.Clone" or effect == .@"Git.Init";
-    if (comptime !keepsStatus(effect) and !makes) if (job.request.subject) |s| if (s.repository) |path| {
+    const answers_clone = if (world.waitingOf(call)) |w| w.request == .@"Git.Clone" else false;
+    const in_repository = !(effect == .@"Git.Answer" and answers_clone);
+    const of_subject = if (job.request.subject) |s| s.repository else null;
+    if (comptime !keepsStatus(effect) and !makes) if (in_repository) if (of_subject) |path| {
         if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
     };
     const ran = if (comptime effect == .@"Git.Answer")
@@ -683,7 +690,7 @@ pub fn leaveWork(
     const request = @field(job.request.effect.?, @tagName(effect));
     const subject = job.request.subject;
     world.changes += 1;
-    world.changing(effect, subject);
+    world.changing(effect, job.request.call.id, subject);
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     switch (effect) {
         // A read cancelled is one the user stopped, not one that failed.
@@ -696,6 +703,7 @@ pub fn leaveWork(
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
+        .@"State.TagsToPush" => {},
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
             const main = mainOf(r);
@@ -859,6 +867,12 @@ pub fn forgetOpenWorktree(world: *World, repository: []const u8) void {
     };
 }
 
+/// Whether the saved state keeps `tag` of `repository` as one that waits for a push.
+pub fn waitsToPush(world: *const World, repository: []const u8, tag: []const u8) bool {
+    for (world.tags_to_push.items) |held| if (eql(held.repository, repository)) return has(held.tags, tag);
+    return false;
+}
+
 /// The repository of the call's subject, which must be on disk.
 pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
     const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
@@ -899,6 +913,7 @@ pub fn run(
             .diff = world.diff,
             .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
             .settings = world.settings,
+            .tagsToPush = try a.dupe(t.RepositoryTags, world.tags_to_push.items),
         },
         .@"State.Welcomed" => world.welcome_completed = true,
         .@"Git.Version" => return world.gitVersion(),
@@ -915,7 +930,10 @@ pub fn run(
         .@"State.Forget" => {
             remove(&world.known, request.repository);
             world.forgetOpenWorktree(request.repository);
+            try saveTagsToPush(world, .{ .repository = request.repository });
         },
+        // The tags of a repository that wait for its next push: none of it is kept without one.
+        .@"State.TagsToPush" => try saveTagsToPush(world, request),
         // What a quit saves: the repositories open in windows (ADR 0235).
         .@"State.Windows" => {
             world.windows.clearRetainingCapacity();
@@ -960,7 +978,12 @@ pub fn run(
                 "git could not be started in {s}: it doesn't exist",
                 .{request.worktree},
             );
-            return world.status(a, repo);
+            var read = try world.status(a, repo);
+            // Of the tags asked about, those the repository lacks are gone (ADR 0253).
+            var gone: std.ArrayList([]const u8) = .empty;
+            for (request.tags) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
+            read.goneTags = gone.items;
+            return read;
         },
         .@"Git.TopLevel" => {
             if (request.path.len == 0) return world.fail("no folder is named", .{});
@@ -1364,7 +1387,7 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
                 return world.refuse("{s} has no remote", .{repo.path});
-            try world.push(a, repo, link, request.branch, request.kind);
+            try world.push(a, repo, link, request.branch, request.kind, request.tags);
         },
 
         // ---- branches ----
@@ -2032,6 +2055,19 @@ pub fn fetchFrom(world: *World, repo: *Repo, link: *Link) !void {
     if (link.head == null and refIn(remote.branches.items, remote.head) != null) link.head = remote.head;
 }
 
+/// The tags of `waiting.repository` that wait for its next push are `waiting.tags`, as the store
+/// saves them.
+fn saveTagsToPush(world: *World, waiting: t.RepositoryTags) !void {
+    for (world.tags_to_push.items, 0..) |held, i| if (eql(held.repository, waiting.repository)) {
+        _ = world.tags_to_push.orderedRemove(i);
+        break;
+    };
+    if (waiting.tags.len == 0) return;
+    const tags = try world.w().alloc([]const u8, waiting.tags.len);
+    for (tags, waiting.tags) |*kept, tag| kept.* = try world.keep(tag);
+    try world.tags_to_push.append(world.w(), .{ .repository = try world.keep(waiting.repository), .tags = tags });
+}
+
 /// The tags of `repo` on the commits of `tip` that `remote` lacks go there, as a push with
 /// `--follow-tags` takes them. Whether the remote has one of a name on another commit, which
 /// it refuses.
@@ -2046,14 +2082,25 @@ pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: 
     return refused;
 }
 
-/// `branch` of `repo` is pushed to the remote of `link`, with the tags of its commits, as the
-/// executor pushes it: plainly, which the remote refuses where its branch has commits this one
-/// lacks; by force, which it refuses where its branch is not what the last fetch saw; or to
-/// publish it, which sets its upstream there.
-pub fn push(world: *World, a: Allocator, repo: *Repo, link: *Link, branch: []const u8, kind: t.PushKind) Error!void {
+/// `branch` of `repo` is pushed to the remote of `link`, with the tags of its commits and the tags
+/// `tags`, as the executor pushes it: plainly, which the remote refuses where its branch has
+/// commits this one lacks; by force, which it refuses where its branch is not what the last fetch
+/// saw; or to publish it, which sets its upstream there. A tag named that `repo` lacks fails it
+/// before anything goes, as git finds no ref for it.
+pub fn push(
+    world: *World,
+    a: Allocator,
+    repo: *Repo,
+    link: *Link,
+    branch: []const u8,
+    kind: t.PushKind,
+    tags: []const []const u8,
+) Error!void {
     const tip = refIn(repo.git.branches.items, branch) orelse
         return world.refuse("{s} has no commit to push", .{branch});
     try world.reachRemote(link.url);
+    for (tags) |tag| if (refIn(repo.git.tags.items, tag) == null)
+        return world.failAs(.@"Remote.Failed", "error: src refspec refs/tags/{s} does not match any", .{tag});
     const remote = world.remoteAt(link.url) orelse
         return world.failAs(.@"Remote.Failed", "fatal: '{s}' does not appear to be a git repository", .{link.url});
     if (refIn(remote.branches.items, branch)) |theirs| switch (kind) {
@@ -2066,7 +2113,22 @@ pub fn push(world: *World, a: Allocator, repo: *Repo, link: *Link, branch: []con
     try setRef(world.w(), &remote.branches, kept, tip);
     try setRef(world.w(), &link.tracking, kept, tip);
     if (kind == .publish) try world.setUpstream(repo, kept, link.name, kept);
-    if (try world.sendTags(a, repo, remote, tip)) return error.Rejected;
+    var refused = try world.sendTags(a, repo, remote, tip);
+    if (try sendNamed(world, repo, remote, tags)) refused = true;
+    if (refused) return error.Rejected;
+}
+
+/// The tags `names` of `repo` go to `remote`, whatever their commit, as a push that names them
+/// takes them: whether the remote has one of a name on another commit, which it refuses
+/// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+fn sendNamed(world: *World, repo: *Repo, remote: *Remote, names: []const []const u8) !bool {
+    var refused = false;
+    for (repo.git.tags.items) |tag| if (has(names, tag.name)) {
+        if (refIn(remote.tags.items, tag.name)) |theirs| {
+            if (!eql(theirs, tag.sha)) refused = true;
+        } else try remote.tags.append(world.w(), tag);
+    };
+    return refused;
 }
 
 /// The world's time, in seconds since 1970-01-01 00:00 UTC, as git keeps a time.

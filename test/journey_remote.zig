@@ -734,3 +734,148 @@ test "the menu under the remote's button words its items with the remote" {
     try expect(try j.can(.@"remote.fetch"));
     try expect(try j.can(.@"remote.forcePush")); // diverged
 }
+
+// ---- the tags made in GitDesk wait for the next push
+// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md) ----
+
+/// The commits of `demo` with the tags `tags` on its tip, which origin holds.
+fn tagged(tags: []const []const u8) []const t.CommitInfo {
+    const S = struct {
+        var commits: [2]t.CommitInfo = undefined;
+    };
+    S.commits = .{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = tags },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    return &S.commits;
+}
+
+/// Makes the tag `name` on b2 from its menu in the history, and returns the request of the step
+/// that saves the tags waiting after it.
+fn makeTag(j: *Journey, name: []const u8) !t.RepositoryTags {
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.createTag", {});
+    j.edit(.{ .CreateTagDialog = .{ .name = name } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Tag" = {} });
+    return j.step(.@"Op.CreateTag", .@"State.TagsToPush");
+}
+
+test "a tag made waits for the next push, which names it, and is counted and marked until it succeeds" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const saved = try makeTag(j, "v2");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqual(1, saved.tags.len);
+    try expectEqualStrings("v2", saved.tags[0]);
+    try j.answer(.@"Op.CreateTag", .{ .@"State.TagsToPush" = {} });
+    // The status asks which of the tags that wait are gone.
+    const read = try j.step(.@"Op.CreateTag", .@"Git.Status");
+    try expectEqualStrings("v2", read.tags[0]);
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v2"}) }) });
+    try expectEqual(1, j.app.st().unpushedTags);
+    try expectEqual(.ahead, j.state().repo.remoteStatus);
+    var button = (try j.shown()).top().view_model.HistoryView.remote;
+    try expectEqual(.push, button.action);
+    try expectEqualStrings("1\u{2191}", button.badge.?);
+    try expectEqualStrings("Push 1 tag to origin", button.help);
+    // The commit of the tag is marked as not pushed, though a branch of the remote holds it.
+    const items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
+    try expect(items[0].unpushed and items[0].pushed and !items[1].unpushed);
+    // With a commit ahead, both are counted.
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = tagged(&.{"v2"}) }) });
+    button = (try j.shown()).top().view_model.HistoryView.remote;
+    try expectEqualStrings("2\u{2191}", button.badge.?);
+    try expectEqualStrings("Push 1 commit and 1 tag to origin", button.help);
+
+    // A push that fails keeps them.
+    j.send(.@"remote.push", {});
+    try expectEqualStrings("v2", (try j.step(.@"Op.Push", .@"Git.Push")).tags[0]);
+    try j.failWith(.@"Op.Push", .{ .name = .@"Remote.Failed", .cause = "no network" }, j.status(.{
+        .ahead = 1,
+        .commits = tagged(&.{"v2"}),
+    }));
+    try expectEqual(1, j.app.st().unpushedTags);
+    try j.expectView(.ErrorDialog);
+    j.send(.@"dialog.cancel", {});
+    j.asked.clearRetainingCapacity();
+
+    // One that succeeds takes them, and the saved state forgets them.
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
+    const forgotten = try j.step(.@"Op.Push", .@"State.TagsToPush");
+    try expectEqual(0, forgotten.tags.len);
+    try j.finishWith(.@"Op.Push", j.status(.{ .commits = tagged(&.{"v2"}) }));
+    try j.expectSteps(&.{ .@"Git.Push", .@"State.TagsToPush", .@"Git.Status" });
+    try expectEqual(0, j.app.st().unpushedTags);
+    try expectEqual(.upToDate, j.state().repo.remoteStatus);
+    try expect(!(try j.shown()).top().view_model.HistoryView.commits.?.items[0].unpushed);
+    // The next push names none, and saves nothing.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    try expectEqual(0, (try j.step(.@"Op.Push", .@"Git.Push")).tags.len);
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
+}
+
+test "a tag deleted waits no more, and one deleted that doesn't wait saves nothing" {
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{ "v1", "v2" } }} });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = tagged(&.{ "v1", "v2", "old" }) }) });
+    try expectEqual(2, j.app.st().unpushedTags);
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"tag.deleteOne", .{ .tag = "v1" });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.DeleteTag", .{ .@"Git.TagDelete" = {} });
+    const left = try j.step(.@"Op.DeleteTag", .@"State.TagsToPush");
+    try expectEqual(1, left.tags.len);
+    try expectEqualStrings("v2", left.tags[0]);
+    try j.finishWith(.@"Op.DeleteTag", j.status(.{ .commits = tagged(&.{ "v2", "old" }) }));
+    try expectEqual(1, j.app.st().unpushedTags);
+    j.asked.clearRetainingCapacity();
+
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"tag.deleteOne", .{ .tag = "old" });
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.DeleteTag", j.status(.{ .commits = tagged(&.{"v2"}) }));
+    try j.expectSteps(&.{ .@"Git.TagDelete", .@"Git.Status" });
+    try expectEqual(1, j.app.st().unpushedTags);
+}
+
+test "a tag that waits and is deleted outside GitDesk leaves the tags that wait at the next status" {
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{ "v1", "v2" } }} });
+    defer j.destroy();
+    try expectEqual(2, j.app.st().unpushedTags);
+    j.send(.@"app.activated", {});
+    const read = try j.step(.@"Op.RefreshStatus", .@"Git.Status");
+    try expectEqual(2, read.tags.len);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .goneTags = &.{"v1"} }) });
+    try expectEqual(1, j.app.st().unpushedTags);
+    // The push names the one left, and the next status asks of it alone.
+    j.send(.@"remote.push", {});
+    const pushed = (try j.step(.@"Op.Push", .@"Git.Push")).tags;
+    try expectEqual(1, pushed.len);
+    try expectEqualStrings("v2", pushed[0]);
+}
+
+test "the tags that wait survive a quit, and are counted when the window opens again" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    const options: journey.Options = .{ .tags_to_push = &.{
+        .{ .repository = journey.demo, .tags = &.{"v1"} },
+        .{ .repository = "/r/other", .tags = &.{"v9"} },
+    } };
+    try j.gitFound(options.git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
+    const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+    // The window's status asks of its repository's tags alone.
+    const read = try j.step(.@"Op.OpenWindow", .@"Git.Status");
+    try expectEqual(1, read.tags.len);
+    try expectEqualStrings("v1", read.tags[0]);
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v1"}) }) });
+    try expectEqual(1, j.app.st().unpushedTags);
+    try expectEqualStrings("1\u{2191}", (try j.shown()).top().view_model.ChangesView.remote.badge.?);
+}

@@ -3347,7 +3347,7 @@ test "the first start has no state; the identity is written to git's global conf
     try expectEqualStrings("grace@example.com", identity.email);
 }
 
-test "the repositories, the windows a quit saved, the aliases and the diff settings survive a restart" {
+test "the repositories, the windows a quit saved, aliases, diff settings and tags to push survive a restart" {
     const s = try Sandbox.create();
     defer s.destroy();
     const one = try s.init("one");
@@ -3357,6 +3357,7 @@ test "the repositories, the windows a quit saved, the aliases and the diff setti
     try s.call(.@"State.Open", null, .{ .repository = two }); // twice is once
     try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
     try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
+    try s.call(.@"State.TagsToPush", null, .{ .repository = one, .tags = &.{ "v1", "v2" } });
     // Opening names no window: a quit saves them.
     try expectEqual(0, (try s.call(.@"State.Read", null, {})).windows.len);
     try s.call(.@"State.Windows", null, .{ .windows = &.{ two, one } });
@@ -3372,13 +3373,17 @@ test "the repositories, the windows a quit saved, the aliases and the diff setti
     try expectEqualStrings("first", loaded.aliases[0].alias);
     try expectEqual(.split, loaded.diff.layout);
     try expect(loaded.diff.hideWhitespace);
+    // The tags that wait for a push (ADR 0253).
+    try expectEqual(1, loaded.tagsToPush.len);
+    try expectEqualStrings("v2", loaded.tagsToPush[0].tags[1]);
 
-    // Forgetting a repository forgets its alias.
+    // Forgetting a repository forgets its alias and its tags.
     try s.call(.@"State.Forget", null, .{ .repository = one });
     try s.restart();
     const left = try s.call(.@"State.Read", null, {});
     try expectEqual(1, left.repositories.len);
     try expectEqual(0, left.aliases.len);
+    try expectEqual(0, left.tagsToPush.len);
     try expect(try s.exists("one/.git")); // forgotten, not deleted
     try s.call(.@"State.Forget", null, .{ .repository = two });
     const none = try s.call(.@"State.Read", null, {});
@@ -4353,6 +4358,55 @@ test "a push takes a new tag along, and deleting it leaves the remote's" {
     try s.call(.@"Git.TagDelete", repo, .{ .tags = &.{"v1.0"} });
     try expectEqualStrings("", try tagList(s, "work"));
     try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
+}
+
+test "a push names the tags that wait for it, whatever their kind and commit, and the status says which are gone" {
+    // docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md, "Tried".
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+    // An annotated and a lightweight tag of the tip, which the remote has, and a lightweight one
+    // of a commit no branch that is pushed holds.
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "annotated" });
+    _ = try s.git("work", &.{ "tag", "light" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "aside" });
+    try s.commitFile("work", "b.txt", "b\n", "Aside");
+    _ = try s.git("work", &.{ "tag", "elsewhere" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    // `--follow-tags` takes the annotated tag of the branch, and not the lightweight ones.
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try expectEqualStrings("annotated\n", try tagList(s, "origin.git"));
+    // Named, a tag goes whatever its kind and its commit; one the remote has already is no change.
+    const named: []const []const u8 = &.{ "annotated", "light", "elsewhere" };
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain, .tags = named });
+    try expectEqualStrings("annotated\nelsewhere\nlight\n", try tagList(s, "origin.git"));
+
+    // The status says which of the tags asked about the repository lacks, and asks no remote: one
+    // that is gone fails nothing.
+    _ = try s.git("work", &.{ "tag", "--delete", "light" });
+    _ = try s.git("work", &.{ "tag", "light/sub" });
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", try s.path("nowhere.git") });
+    const read: t.StatusRead = .{ .worktree = repo, .repository = repo, .tags = &.{ "annotated", "light" } };
+    const after = try s.call(.@"Git.Status", null, read);
+    try expectEqual(1, after.goneTags.len);
+    try expectEqualStrings("light", after.goneTags[0]);
+    try expectEqual(0, after.unpushedTags);
+    try expectEqual(0, (try s.status(repo)).goneTags.len);
+    // A tag named that the repository lacks fails the push as one of the remote.
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", origin });
+    const missing = try s.expectError(.@"Git.Push", .@"Remote.Failed", repo, .{
+        .branch = "main",
+        .kind = .plain,
+        .tags = &.{"light"},
+    });
+    try expect(std.mem.find(u8, missing, "light") != null);
 }
 
 // ---- cloning, the remote's URL and worktrees ----

@@ -45,12 +45,12 @@
 # while it runs; then a fifth with the remote's button, its help, its menu and when it last
 # fetched, before and after a fetch, a branch's menu,
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
-# author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
-# from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
-# the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, made again
-# over it once Overwrite Stash? is confirmed, the warning of a switch that would overwrite it, and
-# the row gone once it is restored, the badge of
-# the changed files, and a file in a folder, its folder and its name apart; then one with the
+# author, files and diff, the menu of a file of the commit, a tag made, which the remote's badge
+# counts as waiting for the next push, and offered for deletion from a commit's menu, the
+# commit's sha and tag copied from the menu of its diff's gutter (onto the user's clipboard), the
+# stash made, shown from the menu bar and the sidebar's row, made again over it once Overwrite
+# Stash? is confirmed, the warning of a switch that would overwrite it, and the row gone once it
+# is restored, the badge of the changed files, and a file in a folder, its folder and its name apart; then one with the
 # remote's branches in the sidebar: their marks, one fetched and its history, its menu, its commit
 # dropped on a local branch's row, and checkouts by a double click and the menu, one of which git
 # refuses; then one that copies a changed file's paths, a branch's
@@ -1515,6 +1515,10 @@ type field:name v1
 click dialog.submit
 gone dialog.title
 wait tag:v1
+# The tag waits for the next push: the remote's badge counts it with the commits ahead
+# (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+expect toolbar.remote.badge 3↑
+snapshot $tmp/24a-tag-waits.png
 rightclick commit:$main
 item menu.deleteTag
 closemenu

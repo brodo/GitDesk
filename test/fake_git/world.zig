@@ -218,6 +218,9 @@ pub const World = struct {
     open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
     /// The app's settings, as the saved state keeps them.
     settings: t.StateSettings = .{},
+    /// The tags made in GitDesk that wait for a push, of each repository that has any, as the
+    /// saved state keeps them (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags_to_push: std.ArrayList(t.RepositoryTags) = .empty,
     /// The editors and the terminals the platform has installed, as the shell lists them.
     programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
     welcome_completed: bool = true,
@@ -290,7 +293,6 @@ pub const World = struct {
     pub const status = repo_file.status;
     pub const snapshot = repo_file.snapshot;
     pub const defaultOf = repo_file.defaultOf;
-    pub const unpushedTags = repo_file.unpushedTags;
     pub const worktreesOf = repo_file.worktreesOf;
     pub const commitOf = repo_file.commitOf;
     pub const headCommit = repo_file.headCommit;
@@ -354,6 +356,7 @@ pub const World = struct {
     pub const forgetLeftover = commands_file.forgetLeftover;
     pub const settleSubject = commands_file.settleSubject;
     pub const forgetOpenWorktree = commands_file.forgetOpenWorktree;
+    pub const waitsToPush = commands_file.waitsToPush;
     pub const subjectRepo = commands_file.subjectRepo;
     pub const branchFor = commands_file.branchFor;
     pub const run = commands_file.run;
@@ -606,9 +609,14 @@ pub const World = struct {
                 for (repo.git.tags.items) |tag| {
                     if (world.holds(there, tag.sha)) try setRef(a, &remote.tags, tag.name, tag.sha);
                 }
+                // The remote lacks it as one made in GitDesk in a session before, which the saved
+                // state keeps as waiting for the next push
+                // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
                 if (one(r, 2)) for (newest) |c| {
                     const tag = tagOf(repo.git, c.sha) orelse continue;
                     dropRef(&remote.tags, tag);
+                    const waiting = try a.dupe([]const u8, &.{tag});
+                    try world.tags_to_push.append(a, .{ .repository = repo.path, .tags = waiting });
                     break;
                 };
             };
@@ -1291,6 +1299,20 @@ pub const World = struct {
         // Every field of the status but its number: one read is all of it.
         inline for (@typeInfo(t.Status).@"struct".field_names) |field| {
             if (comptime eql(field, "version")) continue;
+            // The tags that wait for a push are the model's: it counts those the repository has,
+            // and a read names those it lacks of those it was asked about (ADR 0253).
+            if (comptime eql(field, "goneTags")) continue;
+            if (comptime eql(field, "unpushedTags")) {
+                var held: u32 = 0;
+                for (app.tagsWaiting()) |tag| if (refIn(theirs.git.tags.items, tag) != null) {
+                    held += 1;
+                };
+                if (mine.unpushedTags != held) try problems.add(
+                    "the core counts {d} tags that wait for a push, and the repository has {d} of them",
+                    .{ mine.unpushedTags, held },
+                );
+                continue;
+            }
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
                 "nothing is in flight, but the core's status differs from the repository in " ++ field,
                 .{},
@@ -1533,8 +1555,14 @@ fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen
         if (row.pushed != pushed) try problems.add("{s} is said pushed: {}, and a remote has it: {}", .{
             row.sha, row.pushed, pushed,
         });
-        if (row.unpushed != (has_remote and !pushed))
-            try problems.add("{s} is marked not pushed: {}, a remote has it: {}", .{ row.sha, row.unpushed, pushed });
+        // A commit with a tag that waits for a push is marked too (ADR 0253).
+        const waits = for (commit.tags) |tag| {
+            if (has(app.tagsWaiting(), tag)) break true;
+        } else false;
+        if (row.unpushed != (has_remote and (!pushed or waits))) try problems.add(
+            "{s} is marked not pushed: {}, a remote has it: {}, a tag of it waits: {}",
+            .{ row.sha, row.unpushed, pushed, waits },
+        );
     }
 }
 

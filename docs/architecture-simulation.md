@@ -163,9 +163,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   lists the commits each branch has that the other hasn't, and a switch or a checkout carries
   the changes of files the two commits hold alike and refuses one of a file they differ in. A
   push the remote's branch has commits for is refused, by force where the last fetch saw
-  another commit there, and takes the tags of its commits along; a fetch brings the remote's
-  branches, tags and HEAD
-  ([ADR 0159](adr/index.md#0159)).
+  another commit there, and takes the tags of its commits along, and those it names whatever
+  their commit; a fetch brings the remote's branches, tags and HEAD
+  ([ADR 0159](adr/index.md#0159)). Its status counts no tag that waits for a push, as the executor
+  counts none, and names those asked about that the repository lacks; its saved state keeps the
+  tags that wait of each repository
+  ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
   `git init` makes a repository on a branch without a commit. Its status says a new file is
   added where its index holds it, whole or some of its lines, and untracked where not
   ([ADR 0186](adr/index.md#0186)). A conflicted file holds what each

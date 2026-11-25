@@ -60,6 +60,8 @@ pub const Options = struct {
     aliases: []const t.RepositoryAlias = &.{},
     /// The repositories the saved state says have another of their worktrees open.
     worktrees: []const t.RepositoryWorktree = &.{},
+    /// The tags the saved state says wait for a push.
+    tags_to_push: []const t.RepositoryTags = &.{},
     /// What the app core is created with: a shell that can do every case, unless a journey of what
     /// a shell can do says otherwise (ADR 0175).
     given: App.Given = .every,
@@ -77,6 +79,7 @@ pub const Over = struct {
     ahead: u32 = 0,
     behind: u32 = 0,
     unpushedTags: u32 = 0,
+    goneTags: []const []const u8 = &.{},
     lastFetched: ?i64 = null,
     changes: []const t.Change = &.{
         .{ .path = "app.js", .kind = .modified },
@@ -237,6 +240,7 @@ pub const Journey = struct {
             .diff = .{ .layout = .unified, .hideWhitespace = false },
             .worktrees = options.worktrees,
             .settings = options.settings,
+            .tagsToPush = options.tags_to_push,
         };
     }
 

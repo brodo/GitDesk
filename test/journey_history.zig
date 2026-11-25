@@ -399,6 +399,24 @@ test "comparing a branch, picking a strategy and merging it" {
     try expectEqual(null, compare.empty);
 }
 
+test "a rebase from the comparison over changes asks to stash them first, and rebases onto the compared branch" {
+    // docs/adr/index.md#0210
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.compare", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+    // The changes of the journeys' status are in the way: the button asks first.
+    j.send(.@"compare.merge", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
+}
+
 test "a merge that fails reads the comparison again, one that fails to read keeps it, and a switch ends it" {
     const j = try Journey.start(.{});
     defer j.destroy();

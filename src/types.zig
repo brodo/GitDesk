@@ -237,7 +237,13 @@ pub const Status = struct {
     remoteName: ?[]const u8 = null,
     ahead: u32,
     behind: u32,
+    /// How many tags made in GitDesk wait for the next push: the app core counts them, and the
+    /// executor leaves 0, since it knows none of them
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     unpushedTags: u32,
+    /// Of the tags the read asked about (`StatusRead.tags`), those the repository lacks: deleted
+    /// outside GitDesk, they wait for no push.
+    goneTags: []const []const u8 = &.{},
     /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
     /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
     /// (docs/adr/index.md#0152).
@@ -1909,6 +1915,10 @@ pub const Repository = struct {
 pub const StatusRead = struct {
     worktree: []const u8,
     repository: []const u8,
+    /// The tags of the repository that wait for its next push, which the status says are gone where
+    /// the repository lacks one (`Status.goneTags`)
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags: []const []const u8 = &.{},
 };
 
 /// The repository a view or a call is about, or none for the current one.
@@ -2422,6 +2432,18 @@ pub const SavedState = struct {
     worktrees: []const RepositoryWorktree = &.{},
     /// The app's settings; a file that holds none has the defaults.
     settings: StateSettings = .{},
+    /// The tags made in GitDesk that no push has taken yet, of each repository that has any
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tagsToPush: []const RepositoryTags = &.{},
+};
+
+/// The tags made in GitDesk that wait for the next push of the repository `repository`, the
+/// path the list names it by, in the order they were made; `State.TagsToPush` saves them, and an
+/// empty list leaves none of it
+/// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+pub const RepositoryTags = struct {
+    repository: []const u8,
+    tags: []const []const u8 = &.{},
 };
 
 /// The three numbers of a version of git: `2.54.0`.
@@ -2709,6 +2731,10 @@ pub const PushKind = enum {
 pub const PushRequest = struct {
     branch: []const u8,
     kind: PushKind,
+    /// The tags made in GitDesk that wait for the push, which it names after the branch, whatever
+    /// their commit and their kind
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags: []const []const u8 = &.{},
     /// git may ask the person (`FetchRequest.mayAsk`).
     mayAsk: bool = false,
 };

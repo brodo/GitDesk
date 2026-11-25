@@ -1,8 +1,10 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, their aliases, the worktree each has open,
-//! the windows open at the last quit, how a diff is shown and the app's
-//! settings. It is one JSON file, `state.json`, in the folder the core is
-//! given (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+//! the windows open at the last quit, how a diff is shown, the app's
+//! settings and the tags made in GitDesk that wait for a push. It is one
+//! JSON file, `state.json`, in the folder the core is given
+//! (docs/adr/0235-what-gitdesk-saves-on-disk.md,
+//! docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 //!
 //! The file is read once and written whole after every change, to a
 //! temporary file that is synced to the disk and then takes its place. A file that is missing is a
@@ -38,6 +40,9 @@ pub const Saved = struct {
     /// it lacks has its own
     /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
+    /// The tags made in GitDesk that wait for the next push, of each repository that has any
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tagsToPush: []const t.RepositoryTags = &.{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
@@ -182,6 +187,18 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     }
     saved.aliases = aliases.items;
     saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
+    try saveTagsToPush(saved, arena, .{ .repository = repository });
+}
+
+/// The tags of `waiting.repository` that wait for its next push are `waiting.tags`: none of it is
+/// held where they are none.
+pub fn saveTagsToPush(saved: *Saved, arena: Allocator, waiting: t.RepositoryTags) Allocator.Error!void {
+    var rest: std.ArrayList(t.RepositoryTags) = .empty;
+    for (saved.tagsToPush) |held| {
+        if (!std.mem.eql(u8, held.repository, waiting.repository)) try rest.append(arena, held);
+    }
+    if (waiting.tags.len != 0) try rest.append(arena, waiting);
+    saved.tagsToPush = rest.items;
 }
 
 /// The windows open now are those of `open.windows`: what a quit saves.
@@ -263,6 +280,31 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try expectEqualStrings("/r/one-fix", saved.worktrees[0].worktree);
     try forget(&saved, arena, .{ .repository = "/r/one" });
     try expect(!saved.knows("/r/one"));
+}
+
+test "the tags that wait for a push are kept per repository, and go with it" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    try open(&saved, arena, .{ .repository = "/r/one" });
+    try open(&saved, arena, .{ .repository = "/r/two" });
+    try saveTagsToPush(&saved, arena, .{ .repository = "/r/one", .tags = &.{"v1"} });
+    try saveTagsToPush(&saved, arena, .{ .repository = "/r/two", .tags = &.{"v2"} });
+    try saveTagsToPush(&saved, arena, .{ .repository = "/r/one", .tags = &.{ "v1", "v1.1" } });
+    try expectEqual(2, saved.tagsToPush.len);
+    try expectEqualStrings("v1.1", saved.tagsToPush[1].tags[1]);
+    // Written and read back; a file without them has none.
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    try expectEqualStrings("/r/one", back.tagsToPush[1].repository);
+    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", options)).tagsToPush.len);
+    // None left of a repository pushed, and none of one forgotten.
+    try saveTagsToPush(&saved, arena, .{ .repository = "/r/one" });
+    try expectEqual(1, saved.tagsToPush.len);
+    try forget(&saved, arena, .{ .repository = "/r/two" });
+    try expectEqual(0, saved.tagsToPush.len);
 }
 
 test "a quit saves the windows open, and a file of one window opens the window of its current one" {

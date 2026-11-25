@@ -172,7 +172,14 @@ pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
     repo.changed_outside = true;
     try world.settle(repo);
     world.sharersChanged(repo, true);
-    return .{ .notified = .{ .status = try world.status(a, repo) } };
+    // The status names the tags that wait for a push which the repository lacks, as a read asked of
+    // them does (ADR 0253).
+    var read = try world.status(a, repo);
+    var gone: std.ArrayList([]const u8) = .empty;
+    const waiting = world.app.shared.tagsWaiting(repo_file.mainOf(repo).path);
+    for (waiting) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
+    read.goneTags = gone.items;
+    return .{ .notified = .{ .status = read } };
 }
 
 /// With no working tree shown, as after a start that failed, a git that is not there or too old is
@@ -306,7 +313,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             trackingOf(repo.git, repo.branch) == null)
         {
             const link = world.remoteOf(repo.git, repo.branch).?;
-            world.push(a, repo, link, repo.branch, .publish) catch |e| switch (e) {
+            world.push(a, repo, link, repo.branch, .publish, &.{}) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
             };

@@ -232,7 +232,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   one overwrites once asked, which a renamed branch takes along and a restore that conflicts
   drops, as GitHub Desktop's does
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
-  making and deleting a tag, and resolving, continuing and giving up the conflicts
+  making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
+  the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
+  Desktop does
+  ([ADR 0253](docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)),
+  and resolving, continuing and giving up the conflicts
   these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
   Desktop
   ([ADR 0248](docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). They run the source that watches the working tree that is open, with

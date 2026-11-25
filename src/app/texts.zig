@@ -952,15 +952,28 @@ pub fn remoteButton(
     };
 }
 
-/// What a click on the remote's button does, as its help, with the commits it moves and the
-/// remote `remote`, named where it is known: "Push 2 commits to origin", "Fetch the latest
-/// changes from origin".
-pub fn remoteHelp(a: Allocator, action: t.RemoteAction, ahead: u32, behind: u32, remote: ?[]const u8) []const u8 {
+/// What a push takes to the remote: the commits ahead of it, and the tags made in GitDesk that
+/// wait for it (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+pub const Ahead = struct {
+    commits: u32,
+    tags: u32 = 0,
+};
+
+/// What a click on the remote's button does, as its help, with the commits and the tags it moves
+/// and the remote `remote`, named where it is known: "Push 2 commits and 1 tag to origin", "Push 1
+/// tag to origin", "Fetch the latest changes from origin".
+pub fn remoteHelp(a: Allocator, action: t.RemoteAction, ahead: Ahead, behind: u32, remote: ?[]const u8) []const u8 {
     const name = remote orelse "the remote";
     return switch (action) {
         .addRemote => "Add the URL of a remote, to publish this repository",
         .publish => must(a.print("Publish this branch to {s}", .{name})),
-        .push => must(a.print("Push {d} {s} to {s}", .{ ahead, plural(ahead, "commit", "commits"), name })),
+        .push => {
+            const commits = must(a.print("{d} {s}", .{ ahead.commits, plural(ahead.commits, "commit", "commits") }));
+            const tags = must(a.print("{d} {s}", .{ ahead.tags, plural(ahead.tags, "tag", "tags") }));
+            if (ahead.tags == 0) return must(a.print("Push {s} to {s}", .{ commits, name }));
+            if (ahead.commits == 0) return must(a.print("Push {s} to {s}", .{ tags, name }));
+            return must(a.print("Push {s} and {s} to {s}", .{ commits, tags, name }));
+        },
         .pull => must(a.print("Pull {d} {s} from {s}", .{ behind, plural(behind, "commit", "commits"), name })),
         .fetch => must(a.print("Fetch the latest changes from {s}", .{name})),
     };
@@ -972,7 +985,8 @@ fn named(a: Allocator, verb: []const u8, remote: ?[]const u8) []const u8 {
     return must(a.print("{s} {s}", .{ verb, name }));
 }
 
-/// The counts of the remote's button: "2↑", "1↓", "2↑ 1↓"; null while both are 0.
+/// The counts of the remote's button: "2↑", "1↓", "2↑ 1↓"; null while both are 0. What is ahead
+/// counts the commits and the tags that wait for the push, as GitHub Desktop counts them (ADR 0253).
 pub fn remoteBadge(a: Allocator, ahead: u32, behind: u32) ?[]const u8 {
     if (ahead == 0 and behind == 0) return null;
     if (behind == 0) return must(a.print("{d}\u{2191}", .{ahead}));
@@ -1904,9 +1918,14 @@ test "the remote's button and menu name the remote where it is known" {
     try expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
     try expectEqualStrings("1 commit", commitCount(a, 1));
     try expectEqualStrings("3 changed files", changedFiles(a, 3));
-    try expectEqualStrings("Push 1 commit to origin", remoteHelp(a, .push, 1, 0, "origin"));
-    try expectEqualStrings("Pull 2 commits from the remote", remoteHelp(a, .pull, 0, 2, null));
-    try expectEqualStrings("Fetch the latest changes from origin", remoteHelp(a, .fetch, 0, 0, "origin"));
+    try expectEqualStrings("Push 1 commit to origin", remoteHelp(a, .push, .{ .commits = 1 }, 0, "origin"));
+    // The tags that wait for the push are counted with the commits (ADR 0253).
+    const both = remoteHelp(a, .push, .{ .commits = 2, .tags = 1 }, 0, "origin");
+    try expectEqualStrings("Push 2 commits and 1 tag to origin", both);
+    try expectEqualStrings("Push 2 tags to origin", remoteHelp(a, .push, .{ .commits = 0, .tags = 2 }, 0, "origin"));
+    try expectEqualStrings("Pull 2 commits from the remote", remoteHelp(a, .pull, .{ .commits = 0 }, 2, null));
+    const fetch = remoteHelp(a, .fetch, .{ .commits = 0 }, 0, "origin");
+    try expectEqualStrings("Fetch the latest changes from origin", fetch);
 }
 
 test "a banner names what waits and counts the conflicted files" {

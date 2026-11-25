@@ -82,6 +82,19 @@ The library's rule, applied to GitDesk:
     the settings open
     ([ADR 0207](adr/index.md#0207))
   - Why: They survive restarts, and conditions read them
+- The tags made in GitDesk that wait for the next push, of each repository of the list
+  - Owner: core, in its saved state (`Saved.tagsToPush`), and in the model as `Shared.tags_to_push`
+    ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md))
+  - Why: A push takes them, as GitHub Desktop's does, and they survive a quit. `Op.CreateTag`
+    adds its tag and `Op.DeleteTag` takes its tags out, each with `State.TagsToPush` after its
+    command; a push, a force push, a publish and the publish of the repository settings name them
+    in `Git.Push` and save none once it succeeded, whichever remote it went to; a removal of the
+    repository forgets them with it. The call reads them as it starts (`Kept.tags_waiting`,
+    `Kept.tags_after`). Each status read is handed those of its repository and names those the
+    repository lacks (`Status.goneTags`): deleted outside GitDesk, they leave the model at once
+    and the file at its next write. The model counts the rest in `Status.unpushedTags`, which the
+    remote's status, its button's count and help, and the history's mark of a commit with one of
+    them read
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types.zig`) and the params of its view, each filling the field of its

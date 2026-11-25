@@ -220,6 +220,37 @@ const unreached = [_]Point{
     // over the view, and goes on with them" (test/journey_asking.zig) hold it.
     .{ .answered = .{ .op = .@"Op.Push", .view = .SignInDialog } },
     .{ .answered = .{ .op = .@"Op.ForcePush", .view = .SignInDialog } },
+    // Sign In and the passphrase of a deletion of a branch on its remote answered: a round needs the
+    // deletion dialog of a branch that is published, its box that deletes it on the remote ticked, a
+    // session whose git asks (one in three), the question of the dialog of the point, and its field
+    // filled and submitted. The journey "a deletion of a branch on its remote that asks goes on with
+    // a password, or with a passphrase" (test/journey_asking.zig) holds both.
+    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
+    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .PassphraseDialog } },
+    // Remove Alias taken from the menu of a diff's gutter: a round needs a repository with an alias
+    // (one session in four), a diff shown, its gutter's menu open, and the global action of the menu
+    // bar taken over it. The journey "Remove Alias of the menu bar acts over the menu of a diff's
+    // gutter" (test/journey_changes.zig) holds it.
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"repository.alias.remove" } },
+    // The comparison's button over changes with the strategy Rebase (ADR 0210): a round needs a
+    // branch compared that has commits to bring, the strategy Rebase picked from its menu, and changes
+    // in the working tree as the button is clicked. The journey "a rebase from the comparison over
+    // changes asks to stash them first, and rebases onto the compared branch"
+    // (test/journey_history.zig) holds it.
+    .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
+    // A late report of the forgetting of a repository, and of the save of the diff settings: a round
+    // needs the step of one of them reported again once its call went on, which the session does
+    // now and then of a step its call left. The journeys "a report of the forgetting of a repository
+    // that comes once the removal went on is refused as stale" (test/journey_start.zig) and "a report
+    // of the save of the diff settings that comes once the call went on is refused as stale"
+    // (test/journey_dialogs.zig) hold them.
+    .{ .stale = .@"State.Forget" },
+    .{ .stale = .@"State.ShowDiffs" },
+    // A continue whose git fails and leaves a file conflicted: a round needs an operation that
+    // waits with its conflicts resolved, a continue that the seed fails, and the file conflicted
+    // again meanwhile. The journey "a continue git refuses at its own step, over a file conflicted
+    // again, shows the conflict it left" (test/journey_branches.zig) holds it.
+    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
 };
 
 const WindowRoute = enum { cancel, any };

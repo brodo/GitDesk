@@ -153,6 +153,14 @@ pub const Core = struct {
             const named = window.params.Repository.repository orelse "none";
             if (!std.mem.eql(u8, shows, named)) try problems.add("a window of {s} shows {s}", .{ named, shows });
         };
+        // A tag that waits for a push in the model waits in the saved state too, which keeps one
+        // deleted outside until its next write, while no effect is in flight (ADR 0253).
+        if (sim.quiet()) for (core.app.shared.tags_to_push.get() orelse &.{}) |held| for (held.tags) |tag| {
+            if (!core.git.waitsToPush(held.repository, tag)) try problems.add(
+                "the tag {s} of {s} waits for a push, which the saved state lacks",
+                .{ tag, held.repository },
+            );
+        };
         // Two windows never show one repository (ADR 0236).
         const open = core.app.windows.values();
         for (open, 0..) |w, i| for (open[i + 1 ..]) |other| {
