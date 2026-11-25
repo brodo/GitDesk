@@ -1144,6 +1144,8 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try j.failWith(.@"Op.RestoreStash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    // The stash view stays under the dialog with no stash until the dialog closes: the runtime
+    // checks the `requires` of the top view alone (TODO.md, "Library friction").
     try j.expectStack(&.{ .StashView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.conflictsLeft, model.operation.?);
