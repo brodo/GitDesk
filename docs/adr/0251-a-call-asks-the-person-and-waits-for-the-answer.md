@@ -36,11 +36,13 @@ no world of the simulator implements anything for it.
   The view is a dialog, and only a question opens it: no target names it.
 - **A call that asks blocks nothing but its slot.** A blocking call that asks lets the actions
   of the view it asked with through, and holds the slot as a detached call does. When it is
-  answered it blocks again. `asking` is in the call's entry of the event and of the header, so
-  a shell draws no call that blocks over a question.
+  answered it blocks again. `asking` is in the call's entry of the event and of the header, and
+  what names the call that blocks a window names none while it asks, so a shell draws no call
+  that blocks over a question.
 - **A question that can't be asked fails the call with `Internal`:** one of a call that stops,
   one after an effect that ends its call, one with no effect ended before it, one in a window
-  that shows no view yet, and one right after a question the person cancelled.
+  that shows no view yet, and one right after a question that was cancelled, by the person or
+  by the driver. An operation that asks names no effect `ask` or `asked`.
 - **Only a blocking or a detached operation names `asks`.** They share the slot of their
   window, so one call of a window asks at a time, and the actions of the view name no call. A
   task runs its operation as a concurrent call, which never navigates: `step` sees `call.task`
