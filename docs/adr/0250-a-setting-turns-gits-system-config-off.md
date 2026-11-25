@@ -65,5 +65,9 @@ it, and git with the sandbox's settings lists no config from outside the sandbox
   no longer replays.
 - A person who starts the app from a terminal with `GIT_CONFIG_NOSYSTEM=1` set gets a git
   without its system config, as their git in that terminal does.
+- Everything else the system config holds is off with it. Apple's names `init.defaultBranch`
+  too, so the tests' and the smoke test's global config names the branch, and a repository
+  GitDesk creates starts on the branch the global config names, else on `main`, whatever the
+  system config says ([docs/decisions.md](../decisions.md)).
 - A system config that differs is ruled out as the cause of the two tests that fail on Linux
   (gap 710d321).
