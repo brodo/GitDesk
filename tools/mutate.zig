@@ -8,7 +8,8 @@
 //! and `apply` changes the place `n` among them and prints the file, the line and what it
 //! changed. `git checkout -- src` takes the fault back.
 //!
-//! The places are those of the files below, outside comments and strings, in three passes, each
+//! The places are those of the files below, outside comments, strings, tests and checks (`isCheck`),
+//! in three passes, each
 //! over the files in order:
 //! 1. `swaps`: an operator for its opposite;
 //! 2. `more_swaps`: a call or a value for one of the same type that means otherwise, as a search
@@ -101,13 +102,19 @@ fn balanced(code: []const u8) bool {
     return depth == 0;
 }
 
+/// Does the line of `code` check rather than do: an assertion, a call of an invariant, or a value
+/// left undefined for safety? No test holds a fault in it, so it is no place.
+fn isCheck(code: []const u8) bool {
+    const marks = [_][]const u8{ "assert(", ".consistent(", "= undefined;" };
+    for (marks) |mark| if (std.mem.indexOf(u8, code, mark) != null) return true;
+    return false;
+}
+
 /// Is `code`, whose line came after one that ended in `before`, a statement of its own that a
 /// drop takes out?
 fn droppable(code: []const u8, before: []const u8) bool {
     if (!std.mem.endsWith(u8, code, ";")) return false;
     for (kept_starts) |start| if (std.mem.startsWith(u8, code, start)) return false;
-    // An assertion is a check, not what the code does: no test holds its absence.
-    if (std.mem.indexOf(u8, code, "assert(") != null) return false;
     if (!balanced(code)) return false;
     // The line before ends a statement or opens a block or a body.
     if (before.len == 0) return false;
@@ -163,14 +170,22 @@ pub fn main(init: std.process.Init) !u8 {
         var offset: usize = 0;
         var number: usize = 1;
         var before: []const u8 = "";
+        var in_test = false;
         var lines = std.mem.splitScalar(u8, text, '\n');
         while (lines.next()) |line| : ({
             offset += line.len + 1;
             number += 1;
         }) {
+            // A test of the file's own is what holds the code, not the code.
+            if (std.mem.startsWith(u8, line, "test ")) in_test = true;
+            if (in_test) {
+                if (std.mem.eql(u8, line, "}")) in_test = false;
+                continue;
+            }
             const trimmed = std.mem.trimStart(u8, line, " ");
             if (std.mem.startsWith(u8, trimmed, "//") or std.mem.startsWith(u8, trimmed, "\\\\")) continue;
             const code = if (std.mem.indexOf(u8, line, " // ")) |c| line[0..c] else line;
+            if (isCheck(code)) continue;
             const code_trimmed = std.mem.trim(u8, code, " ");
             defer if (code_trimmed.len != 0) {
                 before = code_trimmed;

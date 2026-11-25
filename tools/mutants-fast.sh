@@ -5,8 +5,8 @@
 #
 # For each place <n> of `tools/mutate.zig`: plants the fault, runs `zig build test-fast`, and
 # appends a line to <out>: `FAST <n> passed`, `FAST <n> failed` with the first line that says
-# so, or `FAST <n> timeout`. A fault that doesn't compile fails too: `tools/mutants.sh` tells
-# which those are. Run it in a worktree of its own: it changes src/.
+# so, `FAST <n> compile-error` with the compiler's, or `FAST <n> timeout`. Run it in a worktree
+# of its own: it changes src/.
 set -u
 out=$1
 shift
@@ -22,6 +22,9 @@ for n in "$@"; do
         echo "FAST $n passed" >>"$out"
     elif [ "$status" -eq 124 ]; then
         echo "FAST $n timeout" >>"$out"
+    elif echo "$log" | grep -q "^[^ ]*\.zig:[0-9]*:[0-9]*: error: "; then
+        # The compiler refused the fault: no test ran on it.
+        echo "FAST $n compile-error $(echo "$log" | grep -m1 "\.zig:[0-9]*:[0-9]*: error: " | cut -c1-200)" >>"$out"
     else
         echo "FAST $n failed $(echo "$log" | grep -m1 "error: \|FAIL\|panic: " | cut -c1-200)" >>"$out"
     fi
