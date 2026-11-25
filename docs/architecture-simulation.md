@@ -220,7 +220,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   name an editor installed or one that is gone, and a terminal: an open with a program that is
   not installed fails with `Program.Missing`, and the settings' form picks among the programs
   installed and the one gone
-  ([ADR 0207](adr/index.md#0207)).
+  ([ADR 0207](adr/index.md#0207)). Drawn apart as well is one of something, which tells a count
+  of one from none and from many: the repository has a branch `x`, whose name has one character,
+  or only one of its changed files, and the other repository, of one commit and one branch, has a
+  tag `v0.1` on that commit and a new file `TODO` of one line.
   The worlds of a maker share the commits of the ordinary history, of each length and with or
   without a `.gitignore` (`Histories` of `test/fake_git/world.zig`): a commit never changes, so
   the first world that makes a history keeps it, and those after take it in place of making it.
@@ -318,7 +321,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   files they change, whose diff's gutter names the commit selected; a `worktree` is one of the
   repository's, the main one first. The
   text of the filter of the changed files is none, one no path holds, or the start of the name
-  of a change, as it is and in capitals, and an option of it any of the five (ADR 0153).
+  of a change, as it is and in capitals, and an option of it any of the five (ADR 0153). The
+  name of who the user is, the name of a branch or a tag the user makes and the description of a
+  new repository are now and then of one character.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only while the status names an operation, lines
   are picked only in the diff of a change while none does, and commits are moved by the keyboard
@@ -345,8 +350,9 @@ from the calls the simulator hands it. GitDesk's part of it:
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in
   part is a change whose lines can be picked, not left out, with some lines picked and some not.
-  A changed file shows as the filter says, which the check works out on its own, and a file of
-  the working tree that is selected shows (ADR 0153). The menu of the commit options has an item
+  A changed file shows as the filter says, which the check works out on its own, a file of
+  the working tree that is selected shows, and the live state and the changes view say the filter
+  hides every file exactly while there is a change and none shows (ADR 0153). The menu of the commit options has an item
   for each option, in their order, marked while the core holds it on, the commit form names and
   counts those on, and the request of a commit the runtime holds asks for an empty commit and for
   git's flags as they are on (ADR 0171). A branch just created is held for the checkout that

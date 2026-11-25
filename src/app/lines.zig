@@ -463,6 +463,30 @@ test "a last line without a break that lines follow on the other side gets its b
     try expectEqualStrings("@@ -1,2 +1,3 @@", staged[0].header);
 }
 
+test "the patch of a hunk of one line on each side starts at that line" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A file of the one line "a" became "b".
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "@@ -1,1 +1,1 @@",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 1,
+        .lines = &.{
+            .{ .kind = .removed, .oldLine = 1, .text = "a" },
+            .{ .kind = .added, .newLine = 1, .text = "b" },
+        },
+    }};
+    const added: []const bool = &.{ false, true };
+    // "+b" alone into the index: "a" stays, and "b" follows it.
+    try expectEqualStrings("@@ -1,1 +1,2 @@", stagePatch(a, hunks, added)[0].header);
+    // "-a" alone taken back: "b" stays, and "a" comes back before it.
+    const removed: []const bool = &.{ true, false };
+    try expectEqualStrings("@@ -1,2 +1,1 @@", discardPatch(a, hunks, removed)[0].header);
+}
+
 test "the patch of a new file starts after nothing" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

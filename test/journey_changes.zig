@@ -1269,6 +1269,24 @@ test "undoing a commit puts its message back into the form" {
     try expect(!try j.can(.@"commit.undo"));
 }
 
+test "undoing a commit, with one commit of the history loaded, names it and puts it back" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
+    j.send(.@"commit.submit", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{
+        .changes = &.{},
+        .ahead = 1,
+        .commits = &.{.{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} }},
+        .totalCommits = 3,
+    }));
+    j.send(.@"commit.undo", {});
+    const asked = (try j.shown()).top().view_model.ConfirmUndoCommitDialog.confirmation;
+    try expect(std.mem.find(u8, asked.message, "\u{201c}Update app.js\u{201d}") != null);
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("Update app.js", (try j.request(.@"Op.UndoCommit")).request.@"Op.UndoCommit".message);
+}
+
 test "amending starts with the message of the last commit" {
     const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
     const j = try Journey.start(.{});
@@ -2014,7 +2032,8 @@ test "the options of one kind widen, and the kinds narrow" {
     const counts = [_]u32{ 2, 1, 1, 1, 1 };
     const on = [_]bool{ false, false, true, true, false };
     const titles = [_][]const u8{
-        "Included in commit (2)", "Excluded from commit (1)", "New files (1)", "Modified files (1)", "Deleted files (1)",
+        "Included in commit (2)", "Excluded from commit (1)", "New files (1)",
+        "Modified files (1)",     "Deleted files (1)",
     };
     const options = std.enums.values(t.FilterOption);
     for (popover.options, options, counts, on, titles) |choice, option, count, is_on, title| {
@@ -2073,6 +2092,34 @@ test "while the filter hides every file the model says so and offers to clear it
     try expectEqualStrings("", model.filter);
     try expectEqual(null, model.filterHidesAll);
     try expect(!try j.can(.@"changes.filter.clear"));
+}
+
+test "a filter that hides the one changed file hides every file" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
+    j.send(.@"changes.filter", .{ .filter = "nothing has this" });
+    const model = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(0, model.files.?.len);
+    try expect(model.filterHidesAll != null);
+    try expect(j.state().filter.hidesEveryFile);
+    try expect(try j.can(.@"changes.filter.clear"));
+}
+
+test "a file of a repository of one commit comes back from that commit" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .changes = &.{.{ .path = "app.js", .kind = .modified }},
+        .commits = &.{.{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} }},
+        .totalCommits = 1,
+    }) });
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.discard", {});
+    j.send(.@"dialog.submit", {});
+    try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
+    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFile")).path);
 }
 
 test "the popover offers to clear the filter while an option is on, and clearing empties the text too" {

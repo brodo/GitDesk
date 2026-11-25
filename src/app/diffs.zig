@@ -184,10 +184,12 @@ test "an expanded hunk shows more lines in the direction asked for" {
         .{ .header = "", .oldStart = 50, .oldLines = 7, .newStart = 50, .newLines = 8, .lines = &.{} },
         // Lines were removed after line 90 of the new file, with no context.
         .{ .header = "", .oldStart = 91, .oldLines = 2, .newStart = 90, .newLines = 0, .lines = &.{} },
+        // One line of the new file, which replaced one of the old.
+        .{ .header = "", .oldStart = 120, .oldLines = 1, .newStart = 120, .newLines = 1, .lines = &.{} },
     };
     try std.testing.expectEqualSlices(
         t.LineSpan,
-        &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 57 } },
+        &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 57 }, .{ .from = 120, .to = 120 } },
         spans(a, hunks, null, null).?,
     );
     const up = spans(a, hunks, 0, .up).?;
@@ -198,5 +200,5 @@ test "an expanded hunk shows more lines in the direction asked for" {
     try expectEqual(.{ 30, 77 }, .{ both[1].from, both[1].to });
     const around = spans(a, hunks, 2, null).?;
     try expectEqual(.{ 71, 110 }, .{ around[2].from, around[2].to });
-    try expectEqual(null, spans(a, hunks, 3, .up)); // no such hunk
+    try expectEqual(null, spans(a, hunks, 4, .up)); // no such hunk
 }

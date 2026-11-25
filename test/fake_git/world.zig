@@ -46,6 +46,8 @@ const linkNamed = repo_file.linkNamed;
 const entryByPath = repo_file.entryByPath;
 const has = repo_file.has;
 const resolvedOf = repo_file.resolvedOf;
+const unchange = repo_file.unchange;
+const setLines = repo_file.setLines;
 const commands_file = @import("commands.zig");
 const causes_file = @import("causes.zig");
 const RemoteTrouble = causes_file.RemoteTrouble;
@@ -668,6 +670,22 @@ pub const World = struct {
         // (docs/adr/index.md#0172).
         if (one(r, 4) and has(world.known.items, repo.path))
             try world.aliases.append(a, .{ .repository = repo.path, .alias = "Demo app" });
+        // One of something, which tells a count of one from none and from many: a branch whose name
+        // has one character, one changed file in the repository, and in the other, of one commit
+        // and one branch, a tag on that commit and a new file of one line. They are drawn apart, as
+        // the programs are.
+        var ones_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x6a09e667f3bcc909);
+        const o = ones_prng.random();
+        if (one(o, 5)) if (tipOf(repo)) |tip| try setRef(a, &repo.git.branches, "x", tip);
+        if (one(o, 5) and repo.operation == null and repo.conflicts.items.len == 0) {
+            while (repo.changes.items.len > 1) unchange(repo, repo.changes.items[repo.changes.items.len - 1].path);
+        }
+        if (one(o, 3)) {
+            const other = world.repos.items[1];
+            try setRef(a, &other.git.tags, "v0.1", tipOf(other).?);
+            try other.changes.append(a, .{ .path = "TODO", .kind = .new });
+            try setLines(a, &other.edited, "TODO", &.{1});
+        }
         // Now and then hundreds of branches or of changed files, or a repository without a commit
         // that is current.
         switch (r.uintLessThan(u8, 24)) {
@@ -895,11 +913,16 @@ pub const World = struct {
         // The `path` of a form is a folder, where a repository is made or found; that of a
         // payload is a file of the repository.
         if (place == .form and eql(field, "path")) return .{ .bytes = &folders };
-        // Who the user is, in the forms that ask.
+        // Who the user is, in the forms that ask, and the name of a branch or a tag the user makes:
+        // each now and then of one character.
         if (place == .form and eql(field, "name")) switch (place.form) {
-            .WelcomeConfigureGit, .AppSettingsDialog => return .{ .bytes = &.{ "Ada Lovelace", "" } },
+            .WelcomeConfigureGit, .AppSettingsDialog => return .{ .bytes = &.{ "Ada Lovelace", "A", "" } },
+            .CreateBranchDialog, .RenameBranchDialog, .CreateTagDialog => return .{ .bytes = &.{ "sample", "y" } },
             else => {},
         };
+        // The description of a new repository: none, one of one character, or more.
+        if (place == .form and eql(field, "description") and place.form == .CreateRepositoryDialog)
+            return .{ .bytes = &.{ "", "A", "sample" } };
         // The editor or the terminal of the settings: those installed, and one that is gone (ADR 0207).
         if (place == .form and eql(field, "program")) return .{ .bytes = &program_ids };
         // The text of the filter of the changed files: none, a text no path holds, and the start of
@@ -1086,11 +1109,19 @@ pub const World = struct {
     /// The filter of the changed files (docs/adr/index.md#0153): a
     /// conflicted file shows; any other shows where it passes each kind of options, none of whose
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
-    /// the case of its letters. A file of the working tree that is selected shows.
-    fn checkFilter(app: *const Window, problems: *uim.sim.Problems) !void {
+    /// the case of its letters. A file of the working tree that is selected shows. The filter hides
+    /// every file while there is a change and none shows, one as much as many, which the live state
+    /// `state` and the changes view of `shown` say.
+    fn checkFilter(
+        app: *const Window,
+        state: t.WindowState,
+        shown: *const Rt.OpenWindow,
+        problems: *uim.sim.Problems,
+    ) !void {
         const s = app.st();
         const filter = app.filterText();
         const on = app.filter.options;
+        var shows_one = false;
         for (s.changes) |change| {
             const included = app.inclusionOf(change.path) != .none;
             const by_inclusion = !(on.contains(.included) or on.contains(.excluded)) or
@@ -1107,7 +1138,17 @@ pub const World = struct {
             if (app.shows(change) != expected) try problems.add("{s} shows: {}, and the filter {s} with {} says {}", .{
                 change.path, !expected, filter, on.count(), expected,
             });
+            shows_one = shows_one or expected;
         }
+        const hides_every = s.changes.len != 0 and !shows_one;
+        if (state.filter.hidesEveryFile != hides_every) try problems.add(
+            "the filter hides every one of {d} changed files: {}, and the live state says {}",
+            .{ s.changes.len, hides_every, state.filter.hidesEveryFile },
+        );
+        if (shown.modelOf(.ChangesView)) |changes| if ((changes.filterHidesAll != null) != hides_every)
+            try problems.add("the filter hides every one of {d} changed files: {}, and the changes view says {?s}", .{
+                s.changes.len, hides_every, changes.filterHidesAll,
+            });
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
             if (app.hides(path)) try problems.add("{s} is selected, and the filter hides it", .{path});
         };
@@ -1174,7 +1215,7 @@ pub const World = struct {
             if (all != .some)
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
-        try checkFilter(app, problems);
+        try checkFilter(app, state, shown, problems);
         try checkCommitOptions(app, shown, calls, problems);
         // The commits loaded and those of each side of the comparison are found where they are.
         if (!app.commitListsAgree()) try problems.add("a commit of the history is not found where it is", .{});

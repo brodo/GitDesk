@@ -403,9 +403,14 @@ test "a merge that fails reads the comparison again, one that fails to read keep
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.compare", {});
+    // One branch but the current one: it is there to compare with.
+    const placeholder = (try j.shown()).top().view_model.HistoryView.compare.?.placeholder;
+    try expectEqualStrings("Select Branch to Compare\u{2026}", placeholder);
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    // One commit behind: the tab lists it, and says nothing of being up to date.
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.compare.?.empty);
     j.send(.@"compare.merge", {});
     try j.failWith(.@"Op.Merge", .{ .name = .@"Git.Failed", .cause = "refused" }, j.status(.{}));
     // What the failed command left is compared again
@@ -655,7 +660,12 @@ test "a commit with several tags offers to delete each one" {
     var menu = (try j.shown()).top().view_model.CommitContextMenu;
     try expectEqualStrings("Delete Tag v0", menu.deleteTag.?);
     try expectEqual(0, menu.deleteTags.len); // one tag: the item that deletes all of them is it
-    j.send(.dismiss, {});
+    j.send(.@"tag.delete", {});
+    j.send(.@"dialog.submit", {});
+    const one = (try j.step(.@"Op.DeleteTag", .@"Git.TagDelete")).tags;
+    try expectEqual(1, one.len);
+    try expectEqualStrings("v0", one[0]);
+    try j.finishWith(.@"Op.DeleteTag", j.status(.{ .commits = tagged }));
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     menu = (try j.shown()).top().view_model.CommitContextMenu;
@@ -1609,6 +1619,19 @@ test "the history shows the selection of the commits it lists, counts them, and 
     const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
     try expectEqualStrings("Commit f1", (try j.shown()).top().view_model.HistoryView.commit.?.summary);
+    // A file of the one commit picked shows its diff.
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -4 +4 @@",
+        .oldStart = 4,
+        .oldLines = 1,
+        .newStart = 4,
+        .newLines = 1,
+        .lines = &.{},
+    };
+    const diff: t.LoadedDiff = .{ .path = "app.js", .canExpand = false, .hunks = &.{hunk} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{}));
+    try expect(std.meta.activeTag((try j.shown()).top().view_model.HistoryView.diff) != .noCommitSelected);
     // The tab that doesn't list it shows nothing of it, and the one that does shows it again.
     j.send(.@"compare.tab.ahead", {});
     model = (try j.shown()).top().view_model.HistoryView;
@@ -1957,6 +1980,25 @@ test "selecting a remote's branch shows its history, read by refs/remotes, and p
     // A remote's branch the status doesn't list is not shown.
     j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "gone" });
     try j.expectView(.ErrorDialog);
+}
+
+test "a branch's history pages on from a first page of one commit" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "topic" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{"t1"}), .total = 3 } });
+    j.send(.@"history.loadMore", {});
+    const next = (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory";
+    try expectEqualStrings("t1", next.from);
+    try expectEqual(1, next.offset);
+    const rest: t.HistoryResult = .{ .commits = listOf(j, &.{ "b2", "a1" }), .total = 3 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.status(.{ .remoteBranches = with_topic }));
+    // The second page follows the first.
+    const model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(3, model.commits.?.loaded);
+    try expectEqualStrings("t1", model.commits.?.items[0].sha);
+    try expectEqualStrings("a1", model.commits.?.items[2].sha);
 }
 
 test "a remote's branch shown is read again after a fetch, and pruned, History is selected" {

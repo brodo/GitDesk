@@ -215,6 +215,13 @@ const unreached = [_]Point{
     // rebase" and "a base deleted while the warning about the force push is open fails the rebase"
     // (test/journey_branches.zig) hold it.
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
+    // A rebase from its dialog that stops at a conflict: a round needs a working tree without
+    // changes, the rebase dialog with a base that brings commits, the warning about the force push
+    // confirmed where the branch is published, and a rebase the seed stops at a conflict. A seed
+    // reaches it now and then, late in its prefix. The journey "a rebase that stops at a conflict
+    // fails as one, and shows the conflicts in place of its dialog" (test/journey_branches.zig)
+    // holds it.
+    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Git.MergeConflict" } },
     // A report late for the removal of the remote: a round needs a save of the repository settings
     // that empties the URL and goes on to another effect the session answers as the shell, the
     // local identity or the ignored files, and a second report of the removal while the call waits

@@ -306,6 +306,17 @@ in [limits.md](limits.md).
 - **The exploration through the host is not held by planted faults.** The planted faults were
   not run against it (ADR 0243). The tool that plants them, `tools/mutants.sh`, is on the
   branch `mutants`.
+- **A count of one is told from none and from many by unit tests and journeys, the exploration
+  in brief telling few of them.** The world draws one of something (a branch `x`, one changed
+  file, a repository of one commit with one tag, names and a description of one character), and
+  the check holds the filter that hides every file to it, but the two seeds of `test-fast`
+  reach a filter that hides the one changed file seldom; an item of one character in a status
+  they reach. Six of the faults that take a count of one for another change nothing any input
+  can show, and no test holds them: the `; ` between the errors of a form, `..` after one
+  character of a name, which its trim takes off, the hunk of an expansion, which its payload
+  always names, a prompt turned off from a stack of one view, a main view, a stash restored
+  after one conflict and no operation, which a status names `conflictsLeft`, and the first page
+  of a branch at an offset of one, which a page asked for by a sha never is.
 - **A prefix that takes another course is not found by the exploration.** A round goes on from
   the place of an earlier session and does not check that it comes there as that session did,
   so an app core or a world that draws from elsewhere than its seed, or answers the same

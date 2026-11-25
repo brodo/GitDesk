@@ -99,6 +99,8 @@ test "a value is checked by the names of its fields" {
     const none: Picked = .{ .shas = &.{} };
     const gap: Picked = .{ .shas = &.{ "a1", "" } };
     try expectEqual(null, problem(one));
+    // An item of one character is not empty: a branch may be called `x`.
+    try expectEqual(null, problem(@as(Picked, .{ .shas = &.{ "a", "b1" } })));
     try expectEqualStrings("shas must not be empty", problem(none).?);
     try expectEqualStrings("an item of shas must not be empty", problem(gap).?);
     const nested: Either = .{ .picked = .{ .shas = &.{"a1"}, .ranges = &.{.{ .path = "", .from = 1 }} } };

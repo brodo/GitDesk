@@ -617,6 +617,26 @@ test "rebasing a published branch warns about the force push first" {
     try expectEqual(.diverged, j.state().repo.remoteStatus);
 }
 
+test "a rebase that stops at a conflict fails as one, and shows the conflicts in place of its dialog" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = &.{"feature-x"} }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
+    // git stops at a conflict and waits; the status read after it names the rebase.
+    try j.failWith(
+        .@"Op.Rebase",
+        .{ .name = .@"Git.Failed", .cause = "could not apply b2" },
+        j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = journey.app_js_conflicted }),
+    );
+    try j.expectSteps(&.{ .@"Git.Rebase", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+}
+
 /// Opens the rebase dialog over a working tree without changes, picks `feature-x` and submits
 /// it: main is published, so the warning about the force push opens over the dialog.
 fn openRebaseWarning(j: *Journey) !void {

@@ -363,6 +363,13 @@ test "a new worktree's branch says so where every branch is checked out" {
         "Every branch is checked out in a worktree. Create a branch first.",
         validate(a, .AddWorktreeDialog, all_out, values).hints.branch.?,
     );
+    // A repository of one branch, checked out here.
+    var one_out = no_facts;
+    one_out.branches = &.{"main"};
+    try std.testing.expectEqualStrings(
+        "Every branch is checked out in a worktree. Create a branch first.",
+        validate(a, .AddWorktreeDialog, one_out, values).hints.branch.?,
+    );
     // A repository without a branch has none to be checked out.
     var unborn = no_facts;
     unborn.branches = &.{};
@@ -417,6 +424,12 @@ test "a form is valid when no field has an error" {
     try std.testing.expectEqualStrings("email: Not an email address", errorText(a, email.errors));
     const on_it = validate(a, .RebaseDialog, no_facts, .{ .branch = "main" });
     try std.testing.expectEqualStrings("Already on main", on_it.errors.branch.?);
+    // A value of one character is a value: a branch `x`, an alias `A`.
+    var short = no_facts;
+    short.branches = &.{ "main", "x" };
+    try std.testing.expect(validate(a, .MergeDialog, short, .{ .branch = "x" }).valid());
+    try std.testing.expect(validate(a, .CreateAliasDialog, no_facts, .{ .alias = "A" }).valid());
+    try std.testing.expect(!validate(a, .CreateAliasDialog, no_facts, .{ .alias = " " }).valid());
 }
 
 test "a clone needs its source and its folder, each saying so, before the folder it makes is checked" {

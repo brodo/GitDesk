@@ -41,6 +41,23 @@ test "the first run shows the onboarding, then the blank slate" {
     try expect(!j.state().app.hasRepositories);
 }
 
+test "a name of one letter is a name: the welcome and the settings write it" {
+    const j = try Journey.start(.{ .welcome_completed = false, .blank = true });
+    defer j.destroy();
+    j.edit(.{ .WelcomeConfigureGit = .{ .name = "A" } });
+    j.send(.@"dialog.submit", {});
+    const name = try j.step(.@"Op.CompleteWelcome", .@"Git.SetGlobalConfig");
+    try expectEqual(.userName, name.key);
+    try expectEqualStrings("A", name.value);
+    try j.finishEmpty(.@"Op.CompleteWelcome");
+    try j.openSettings(.{});
+    j.edit(.{ .AppSettingsDialog = .{ .name = "B" } });
+    j.send(.@"dialog.submit", {});
+    const again = try j.step(.@"Op.SaveAppSettings", .@"Git.SetGlobalConfig");
+    try expectEqual(.userName, again.key);
+    try expectEqualStrings("B", again.value);
+}
+
 test "a form that is not valid can't be submitted, and says why" {
     const j = try Journey.start(.{ .welcome_completed = false, .blank = true });
     defer j.destroy();
@@ -375,6 +392,16 @@ test "creating the first repository opens its changes" {
     try expectEqual(id, j.window.?);
     try expectEqualStrings("/r/notes", j.windows()[0].params.Repository.repository.?);
     try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
+}
+
+test "a description of one letter goes into the README" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .readme = true, .description = "A" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    try expectEqualStrings("# notes\n\nA\n", (try j.step(.@"Op.CreateRepository", .@"File.Write")).text);
 }
 
 test "a new repository starts with the .gitignore and the license picked, in its first commit" {
