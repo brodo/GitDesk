@@ -1,0 +1,102 @@
+MUTANT 12 src/app.zig:351 '= false' -> '= true': made: bool = false,
+FAST 12 passed
+MUTANT 30 src/app.zig:695 ' and ' -> ' or ': return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+FAST 30 failed error: 'app.test.the commit lists agree only while each of them does' failed:
+MUTANT 463 src/app/steps.zig:246 '= false' -> '= true': if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+FAST 463 failed error: 'journey_history.test.a reorder or a squash that would write a merge again is not offered, or fails before git is asked' failed:
+MUTANT 552 src/app/steps.zig:671 ' == ' -> ' != ': const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+FAST 552 failed error: 'journey_changes.test.an index that can't be set back after a failed commit ends the call with the commit's error' failed:
+MUTANT 597 src/app/steps.zig:1100 ' and ' -> ' or ': if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
+FAST 597 failed error: 'journey_start.test.the windows a quit saved open once each, those of repositories the list doesn't hold not at all' failed:
+MUTANT 756 src/app.zig:1005 ' != 0' -> ' > 1': .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
+FAST 756 failed error: 'journey_changes.test.a filter that hides the one changed file hides every file' failed:
+MUTANT 768 src/app.zig:1828 ' continue;' -> ' break;': const of_window = w.opened_for.get() orelse continue;
+FAST 768 failed error: 'journey_quit.test.a window of no repository saves nothing, and the windows acted in after it are saved' failed:
+MUTANT 774 src/app/check.zig:49 ' == 0' -> ' <= 1': for (value) |item| if (item.len == 0) return "an item of " ++ name ++ " must not be empty";
+FAST 774 failed error: 'app.check.test.a value is checked by the names of its fields' failed:
+MUTANT 776 src/app/dialogs.zig:54 ' != 0' -> ' > 1': .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+FAST 776 failed error: 'journey_changes.test.undoing a commit, with one commit of the history loaded, names it and puts it back' failed:
+MUTANT 782 src/app/diffs.zig:111 ' == 0' -> ' <= 1': var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+FAST 782 failed error: 'app.diffs.test.an expanded hunk shows more lines in the direction asked for' failed:
+MUTANT 786 src/app/forms.zig:109 ' != 0' -> ' > 1': if (out.items.len != 0) must(out.appendSlice(a, "; "));
+FAST 786 passed
+MUTANT 789 src/app/forms.zig:127 ' != 0' -> ' > 1': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+FAST 789 passed
+MUTANT 792 src/app/forms.zig:219 ' != 0' -> ' > 1': const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
+FAST 792 failed error: 'app.forms.test.a new worktree's branch says so where every branch is checked out' terminated with signal ABRT with stderr:
+MUTANT 794 src/app/forms.zig:277 ' == 0' -> ' <= 1': if (branch.len == 0) return "Choose a branch";
+FAST 794 failed error: 'app.forms.test.a form is valid when no field has an error' failed:
+MUTANT 795 src/app/forms.zig:317 ' == 0' -> ' <= 1': return trimmed(text).len == 0;
+FAST 795 failed error: 'app.forms.test.a form is valid when no field has an error' failed:
+MUTANT 797 src/app/lines.zig:107 ' continue;' -> ' break;': if (!isChange(line)) continue;
+FAST 797 failed error: 'app.lines.test.a pick survives a diff read again where its line moved, and a new line takes the default' failed:
+MUTANT 807 src/app/lines.zig:279 ' == 0' -> ' <= 1': const first = @as(i64, if (hunk.oldLines == 0) hunk.oldStart + 1 else hunk.oldStart) + delta;
+FAST 807 failed error: 'app.lines.test.the patch of a hunk of one line on each side starts at that line' failed:
+MUTANT 814 src/app/requests.zig:72 ' orelse false' -> ' orelse true': .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+FAST 814 failed error: 'journey_start.test.a removal of the repository of a window saves its window with none' failed:
+MUTANT 816 src/app/requests.zig:190 ' == 0' -> ' <= 1': if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+FAST 816 failed error: 'journey_changes.test.undoing a commit, with one commit of the history loaded, names it and puts it back' failed:
+MUTANT 819 src/app/requests.zig:254 ' == 0' -> ' <= 1': if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+FAST 819 failed error: 'journey_history.test.a branch's history pages on from a first page of one commit' failed:
+MUTANT 821 src/app/requests.zig:300 ' == 0' -> ' <= 1': if (s.totalCommits == 0) return false;
+FAST 821 failed error: 'journey_changes.test.a file of a repository of one commit comes back from that commit' failed:
+MUTANT 824 src/app/requests.zig:364 ' != 0' -> ' > 1': return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
+FAST 824 failed error: 'journey_history.test.a commit with several tags offers to delete each one' failed:
+MUTANT 825 src/app/requests.zig:531 ' orelse 0' -> ' orelse 1': const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+FAST 825 passed
+MUTANT 829 src/app/steps.zig:139 ' != 0' -> ' > 1': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+FAST 829 passed
+MUTANT 843 src/app/steps.zig:843 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+FAST 843 failed error: 'journey_start.test.a name of one letter is a name: the welcome and the settings write it' failed:
+MUTANT 845 src/app/steps.zig:848 ' != 0' -> ' > 1': if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+FAST 845 failed error: 'journey_start.test.a name of one letter is a name: the welcome and the settings write it' failed:
+MUTANT 852 src/app/steps.zig:1068 ' != 0' -> ' > 1': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+FAST 852 failed error: 'journey_start.test.a description of one letter goes into the README' failed:
+MUTANT 858 src/app/steps.zig:1356 ' != 0' -> ' > 1': if (!app.showsOther() or asked.offset != 0) return false;
+FAST 858 passed
+MUTANT 878 src/app/view_models.zig:461 ' != 0' -> ' > 1': const hides_all = s.changes.len != 0 and shown.len == 0;
+FAST 878 failed error: 'journey_changes.test.a filter that hides the one changed file hides every file' failed:
+MUTANT 889 src/app/view_models.zig:533 ' == 0' -> ' <= 1': else if (picked.len == 0)
+FAST 889 failed error: 'journey_history.test.the history shows the selection of the commits it lists, counts them, and words the strategies' failed:
+MUTANT 894 src/app/view_models.zig:585 ' == 0' -> ' <= 1': .behind => behind.len == 0,
+FAST 894 failed error: 'journey_history.test.a merge that fails reads the comparison again, one that fails to read keeps it, and a switch ends it' failed:
+MUTANT 895 src/app/view_models.zig:594 ' != 0' -> ' > 1': .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+FAST 895 failed error: 'journey_history.test.a merge that fails reads the comparison again, one that fails to read keeps it, and a switch ends it' failed:
+MUTANT 944 src/app.zig:517 'drop' -> '{}': app.shared.deinit();
+FAST 944 failed error: 'app.test.a worktree can be removed where the status lists it, linked, and it is not the one open' leaked 1 allocations:
+MUTANT 953 src/app.zig:610 'drop' -> '{}': app.clearComparison();
+FAST 953 failed error: 'journey_history.test.History, and Compare to Branch, go back from a branch shown to the history checked out' failed:
+MUTANT 987 src/app.zig:844 'drop' -> '{}': for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+FAST 987 failed error: 'app.test.lines picked of one file keep those picked of another' failed:
+MUTANT 1049 src/app.zig:1433 'drop' -> '{}': app.noteFailed(op, call.mode, err);
+FAST 1049 failed error: 'journey_history.test.a commit with several tags offers to delete each one' failed:
+MUTANT 1064 src/app.zig:1503 'drop' -> '{}': app.dropHiddenSelection();
+FAST 1064 failed error: 'journey_changes.test.a file that stops matching as it changes leaves the list at once' failed:
+MUTANT 1078 src/app.zig:1560 'drop' -> '{}': app.history.branch_commits.clear();
+FAST 1078 failed error: 'journey_history.test.a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion' terminated with signal ABRT with stderr:
+MUTANT 1087 src/app.zig:1589 'drop' -> '{}': app.selection.file_of = .working;
+FAST 1087 failed error: 'journey_changes.test.a stash that is gone takes the file of it shown with it; one that is there is read again' terminated with signal ABRT with stderr:
+MUTANT 1108 src/app.zig:1626 'drop' -> '{}': app.selection.commit_files.clear();
+FAST 1108 failed error: 'journey_worktrees.test.another worktree opened shows no comparison, no commit and no filter of the one before' terminated with signal ABRT with stderr:
+MUTANT 1112 src/app.zig:1630 'drop' -> '{}': app.clearComparison();
+FAST 1112 failed error: 'journey_worktrees.test.another worktree opened shows no comparison, no commit and no filter of the one before' failed:
+MUTANT 1116 src/app.zig:1634 'drop' -> '{}': app.filter.options = .empty;
+FAST 1116 failed error: 'journey_worktrees.test.another worktree opened shows no comparison, no commit and no filter of the one before' failed:
+MUTANT 1147 src/app.zig:1933 'drop' -> '{}': app.shared.handoff.clear();
+FAST 1147 failed error: 'journey_windows.test.what a switch read for its window is taken once: a window that opens the repository later reads it' failed:
+MUTANT 1223 src/app/forms.zig:159 'drop' -> '{}': errors.name = required(v.name);
+FAST 1223 failed error: 'app.forms.test.a name is required of an identity, and of a repository's only where it has its own' terminated with signal ABRT with stderr:
+MUTANT 1238 src/app/forms.zig:200 'drop' -> '{}': if (v.gitConfig != .local) return;
+FAST 1238 failed error: 'app.forms.test.a name is required of an identity, and of a repository's only where it has its own' failed:
+MUTANT 1254 src/app/forms.zig:277 'drop' -> '{}': if (branch.len == 0) return "Choose a branch";
+FAST 1254 failed error: 'app.forms.test.a branch to merge or rebase onto is chosen before it is looked for' failed:
+MUTANT 1276 src/app/lines.zig:107 'drop' -> '{}': if (!isChange(line)) continue;
+FAST 1276 passed
+MUTANT 1370 src/app/steps.zig:168 'drop' -> '{}': ownFolderLast(candidates.items, repository);
+FAST 1370 passed
+MUTANT 1455 src/app/steps.zig:1068 'drop' -> '{}': if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+FAST 1455 failed error: 'journey_start.test.a description of one letter goes into the README' failed:
+MUTANT 1483 src/app/steps.zig:1226 'drop' -> '{}': app.untouch(.CommitMessageForm);
+FAST 1483 passed
+MUTANT 1486 src/app/steps.zig:1231 'drop' -> '{}': app.untouch(.CommitMessageForm);
+FAST 1486 failed error: 'journey_changes.test.amending a pushed commit warns first, and can be left' failed:

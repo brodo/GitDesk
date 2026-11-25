@@ -1,0 +1,55 @@
+967 756
+986 774
+991 776
+997 782
+1009 786
+1012 789
+1015 792
+1017 794
+1018 795
+1034 807
+1061 816
+1064 819
+1066 821
+1069 824
+1077 829
+1087 gone src/app/steps.zig 403 return after.operation == null and after.conflicts.len == 0 and !after.patchNotA
+1096 843
+1098 843
+1107 852
+1113 858
+1139 878
+1150 889
+1155 894
+1156 895
+1070 825
+620 463
+1179 gone src/app.zig 470 app.handed.clear();
+1209 944
+1218 953
+1318 1049
+1333 1064
+1348 1078
+1357 1087
+1379 1108
+1383 1112
+1387 1116
+1418 1147
+1820 1483
+36 12
+69 30
+663 gone src/app/steps.zig 403 return after.operation == null and after.conflicts.len == 0 and !after.patchNotA
+715 552
+732 gone src/app/steps.zig 783 if (kept.status_read or kept.held != null or kept.failure != null) return null;
+773 597
+980 768
+1023 797
+1600 1276
+1058 814
+1249 gone src/app.zig 782 if (app.history.place >= loaded.len) return false;
+1256 987
+1538 1223
+1553 1238
+1569 1254
+1704 1370
+1789 1455

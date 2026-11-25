@@ -1,0 +1,37 @@
+MUTANT 12 src/app.zig:351 '= false' -> '= true': made: bool = false,
+PROBE explore killed=false seed=null messages=400317 ms=63943 problem=
+PROBE hosted killed=0/128 first=null ms=1252 problem=
+END 12
+MUTANT 786 src/app/forms.zig:109 ' != 0' -> ' > 1': if (out.items.len != 0) must(out.appendSlice(a, "; "));
+PROBE explore killed=false seed=null messages=400317 ms=63082 problem=
+PROBE hosted killed=0/128 first=null ms=1297 problem=
+END 786
+MUTANT 789 src/app/forms.zig:127 ' != 0' -> ' > 1': if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+PROBE explore killed=false seed=null messages=400317 ms=74342 problem=
+PROBE hosted killed=0/128 first=null ms=1316 problem=
+END 789
+MUTANT 825 src/app/requests.zig:531 ' orelse 0' -> ' orelse 1': const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+PROBE explore killed=false seed=null messages=400317 ms=79475 problem=
+PROBE hosted killed=0/128 first=null ms=1392 problem=
+END 825
+MUTANT 829 src/app/steps.zig:139 ' != 0' -> ' > 1': if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+PROBE explore killed=false seed=null messages=400317 ms=83997 problem=
+PROBE hosted killed=0/128 first=null ms=1290 problem=
+END 829
+MUTANT 858 src/app/steps.zig:1356 ' != 0' -> ' > 1': if (!app.showsOther() or asked.offset != 0) return false;
+PROBE explore killed=false seed=null messages=400317 ms=73379 problem=
+PROBE hosted killed=0/128 first=null ms=1289 problem=
+END 858
+MUTANT 1276 src/app/lines.zig:107 'drop' -> '{}': if (!isChange(line)) continue;
+PROBE explore killed=false seed=null messages=400317 ms=64744 problem=
+PROBE hosted killed=0/128 first=null ms=1270 problem=
+END 1276
+MUTANT 1370 src/app/steps.zig:168 'drop' -> '{}': ownFolderLast(candidates.items, repository);
+PROBE explore killed=false seed=null messages=400317 ms=63592 problem=
+PROBE hosted killed=0/128 first=null ms=1257 problem=
+END 1370
+MUTANT 1483 src/app/steps.zig:1226 'drop' -> '{}': app.untouch(.CommitMessageForm);
+PROBE explore killed=false seed=null messages=400317 ms=62830 problem=
+PROBE hosted killed=0/128 first=null ms=1232 problem=
+END 1483
+done
