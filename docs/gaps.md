@@ -304,9 +304,6 @@ in [limits.md](limits.md).
   own with schedulers of its own, are held sound by what they share, the table of sessions,
   which they enter by a compare and swap, and by the host's variable of the thread, and not by
   the sanitizer. The sessions on the host's threads run under it.
-- **The exploration through the host is not held by planted faults.** The planted faults were
-  not run against it (ADR 0243). The tool that plants them, `tools/mutants.sh`, is on the
-  branch `mutants`.
 - **A count of one is told from none and from many by unit tests and journeys, the exploration
   in brief telling few of them.** The world draws one of something (a branch `x`, one changed
   file, a repository of one commit with one tag, names and a description of one character), and
