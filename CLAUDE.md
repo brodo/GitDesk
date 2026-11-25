@@ -38,6 +38,10 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   either order; the ADRs it rests on, and `conflict` where it can't be built as one stands;
   the gaps it touches; `needs a decision`. A parent and a blocker are fields, and are named
   there too with the reason.
+- **A todo is in a milestone, and the milestones are done in the order of their numbers:**
+  `git issue milestone ls`, and `git issue milestone show <name>` for its issues. A new todo
+  gets the milestone it belongs to with `--milestone-id <name>`; a sub-issue has its parent's,
+  and a gap has none.
 - **An issue that is done is closed after its commit:**
   `git issue state <id> --close --fixed-by <sha>`. A gap that is accepted moves to
   `docs/limits.md` and is closed with `--reason wontfix`.
