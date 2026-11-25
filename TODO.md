@@ -9,6 +9,13 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
+- [ ] **A restore of the stash that stops at a conflict drops the stash,** as GitHub Desktop does
+  (it drops a stash whose pop exits 1 with nothing on stderr): GitDesk keeps it, as git does.
+  Looked up in `desktop/desktop` first (the app store's pop of a stash), then built with a row in
+  `docs/decisions.md`.
+- [ ] **The fake git's diff of a stash file fails where the branch has no stash,** as the
+  executor does: it answers with no hunks (`test/fake_git/`).
+
 ## Worked out, to build as recommended
 
 Each was a proposal, worked out with what git does, the texts and the files to change; its file
