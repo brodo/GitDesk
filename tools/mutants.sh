@@ -15,6 +15,8 @@ shift 2
 cd "$(dirname "$0")/.."
 for n in "$@"; do
     git checkout -q -- src
+    # Each fault builds anew, and the cache keeps every build: past 8 GB it is emptied.
+    [ "$(du -sk .zig-cache 2>/dev/null | cut -f1)" -gt 8000000 ] 2>/dev/null && rm -rf .zig-cache
     zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "MUTANT $n none" >>"$out"; continue; }
     # MUTANTS_FLAGS: more for `zig build`, as -Doptimize=ReleaseSafe.
     # shellcheck disable=SC2086
