@@ -60,7 +60,7 @@ out of its machine. A log of a machine without them reads the same before and af
 
 ## Tried
 
-- [uim/test/secret_spike_test.zig](../../uim/test/secret_spike_test.zig), on a small machine
+- [uim/test/secret_test.zig](../../uim/test/secret_test.zig), on a small machine
   whose form has a secret field and whose action asks for an effect with it: a session that
   types a password a letter at a time and signs in with it writes no two bytes of it to its log
   and replays with every check agreeing, and a core that words its error by the
