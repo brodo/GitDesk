@@ -1128,9 +1128,9 @@ git checkout -q -- numbers.txt
 git rebase --abort
 git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
-# A restore of the stash that conflicts drops the stash, as GitHub Desktop does: the dialog names
-# the file left conflicted, with neither Abort nor Continue (ADR 0248), and closed, the banner opens
-# it again; the file resolved, nothing is left.
+# A restore of the stash that conflicts drops the stash and shows the changes, with no dialog, as
+# GitHub Desktop does: the banner names the file left conflicted and opens the dialog, which has
+# neither Abort nor Continue (ADR 0248); the file resolved, nothing is left.
 sed -i '' 's/^3$/drei/' numbers.txt
 git stash push -q -m '!!GitHub_Desktop<main>'
 sed -i '' 's/^3$/trois/' numbers.txt
@@ -1140,17 +1140,15 @@ rows changes.files 1
 select sidebar.stash
 expect stash.title Stashed Changes
 click stash.restore
+expect changes.banner 1 conflicted file left
+gone dialog.title
+gone sidebar.stash
+snapshot $tmp/14n-stash-restored-with-conflicts
+click banner.conflicts
 expect dialog.title Resolve conflicts
 wait conflict.incoming:numbers.txt
 gone conflicts.abort
 gone dialog.submit
-snapshot $tmp/14m-stash-conflicts
-click dialog.cancel
-gone dialog.title
-expect changes.banner 1 conflicted file left
-gone sidebar.stash
-click banner.conflicts
-expect dialog.title Resolve conflicts
 click conflict.incoming:numbers.txt
 gone conflict.incoming:numbers.txt
 click dialog.cancel

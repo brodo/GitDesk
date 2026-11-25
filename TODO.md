@@ -185,14 +185,3 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   of a row of the sidebar, and the header has `gd_Area_text` but no `gd_Area_help`: a shell
   reads the help of a row from the machine's texts (`GD_TEXT_changes_help`,
   `GD_TEXT_history_help`, `GD_TEXT_stash_help`), picked by the area, as it picks the symbol.
-
-- **A main view whose `requires` fails under a dialog stays until the dialog closes.** The
-  runtime checks the `requires` of the top view alone (`leaveViewsThatLostTheirGround`), and no
-  target shows a main view and then a dialog over it: a main view replaces the stack and ends
-  the step, and `.replace` keeps a main view. A restore from Stashed Changes that conflicts drops
-  the stash, and its conflicts dialog opens over `StashView`, which `hasStash` no longer holds:
-  the screen under the sheet is the stash's, empty, while the sidebar lists no Stashed Changes,
-  and only once the dialog closes does `ChangesView` take its place
-  (`test/journey_branches.zig`, "a restored stash that conflicts leaves conflicts, which end with
-  the last one resolved"). A `requires` checked down the stack, which replaces a main view under
-  the dialogs and keeps them, would show the changes under the dialog at once.

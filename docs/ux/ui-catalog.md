@@ -534,7 +534,10 @@ selected, and whether white space is hidden. Actions: `diffSettings.hideWhitespa
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
 `RestoreStashButton` (`stash.restore`), the help text "**Restore** will move your stashed files to
 the Changes list.", `StashFileList` (`stashFile.select`), and a diff. When the stash is gone, for example
-dropped in a terminal, the view gives way to `ChangesView`. The title, the buttons and the help
+dropped in a terminal, the view gives way to `ChangesView`. A restore that conflicts drops the
+stash and shows `ChangesView` too, with no dialog: its banner, "1 conflicted file left", opens
+the conflicts
+([ADR 0248](../adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). The title, the buttons and the help
 text are texts of the machine; `StashModel` has the `files` of the stash, each with whether it
 is selected, and the `diff` of the one picked, a `DiffArea` as the changes view has.
 

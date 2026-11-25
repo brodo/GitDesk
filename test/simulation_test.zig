@@ -193,8 +193,9 @@ const unreached = [_]Point{
     .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
     // A restore of the stash that stops at a conflict: a round needs a stash, a file of it that
     // the index or a commit since the stash changed too, and a pop the seed stops at a conflict.
-    // Half of the seeds 6 to 13 reach it. The journey "a restored stash that conflicts leaves
-    // conflicts, which end with the last one resolved" (test/journey_branches.zig) holds it.
+    // Half of the seeds 6 to 13 reach it. The journey "a restored stash that conflicts shows the
+    // changes and their banner, and ends with the last file resolved" (test/journey_branches.zig)
+    // holds it.
     .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
     // A cherry-pick that applies, and its call that ends with it: a round needs a commit of the
     // history picked onto another branch, from its menu, by a drag or from the dialog, that branch

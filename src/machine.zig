@@ -2221,12 +2221,14 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .effects = &.{ .@"Git.StashPush", .@"Git.Status", .@"Git.Diff" },
         },
-        // git stash pop.
+        // git stash pop. One that conflicts drops the stash and shows the changes, whose banner
+        // opens the conflicts, as GitHub Desktop shows the changes with no dialog
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
         .{
             .name = .@"Op.RestoreStash",
             .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.ChangesView),
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
             .keeps = Kept,
             .subject = true,
         },

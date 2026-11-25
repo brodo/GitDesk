@@ -604,16 +604,19 @@ test "a restored stash that conflicts opens its conflicts, with no abort, and is
     try expect(added.status.stash);
     _ = try c.send(.@"area.select", .{ .area = .stash });
     const restored = try c.send(.@"stash.restore", {});
-    try expectEqual(.ConflictsDialog, restored.view);
+    // The changes, with their banner, as GitHub Desktop shows them (ADR 0248).
+    try expectEqual(.ChangesView, restored.view);
     try expectEqualStrings("Git.MergeConflict", restored.failed.?);
     try expectEqual(.conflictsLeft, restored.status.operation.?);
     // Dropped, as GitHub Desktop drops a stash restored with conflicts.
     try expect(!restored.status.stash);
-    try expectEqualStrings("a.txt", restored.view_model.ConflictsDialog.conflicts.?[0].path);
-    try expect(!restored.can(.@"operation.continue"));
+    try expectEqual(.conflictsLeft, restored.view_model.ChangesView.banner.?.operation);
+    const opened = try c.send(.@"conflicts.view", {});
+    try expectEqualStrings("a.txt", opened.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expect(!opened.can(.@"operation.continue"));
     // Nothing to abort (ADR 0248): the dialog has no such button.
-    try expect(!restored.can(.@"operation.abort"));
-    try expectEqual(null, restored.view_model.ConflictsDialog.abortButton);
+    try expect(!opened.can(.@"operation.abort"));
+    try expectEqual(null, opened.view_model.ConflictsDialog.abortButton);
 
     const resolved = try c.send(.@"conflict.useHead", .{ .path = "a.txt" });
     try expectEqual(null, resolved.failed);

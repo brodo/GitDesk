@@ -1132,9 +1132,10 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try expectEqual(0, j.state().repo.conflictedFiles);
 }
 
-test "a restored stash that conflicts leaves conflicts, which end with the last one resolved" {
+test "a restored stash that conflicts shows the changes and their banner, and ends with the last file resolved" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.notify(.{ .status = j.status(.{ .stash = true }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stash.restore", {});
@@ -1144,9 +1145,16 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try j.failWith(.@"Op.RestoreStash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
-    // The stash view stays under the dialog with no stash until the dialog closes: the runtime
-    // checks the `requires` of the top view alone (TODO.md, "Library friction").
-    try j.expectStack(&.{ .StashView, .ConflictsDialog });
+    // The changes show at once, with no dialog, as GitHub Desktop shows them; their banner names
+    // the file left conflicted and opens the conflicts (ADR 0248).
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasStash);
+    const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
+    try expectEqual(.conflictsLeft, banner.operation);
+    try expectEqualStrings("1 conflicted file left", banner.text);
+    try expect(!try j.can(.@"commit.submit"));
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.conflictsLeft, model.operation.?);
     try expect(!j.state().repo.hasStash);
@@ -1169,12 +1177,12 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expectEqual(0, (try j.shown()).top().view_model.ConflictsDialog.resolved.len);
     try expect(!try j.can(.@"operation.continue"));
     try expect(!try j.can(.@"operation.abort"));
-    // Closed, the stash view under it gives way to the changes, as the stash is gone.
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.ChangesView});
     try expect(!try j.can(.@"conflicts.view"));
     try expect(!j.state().repo.hasStash);
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
+    try expect(try j.can(.@"commit.submit"));
 }
 
 test "the conflicts a stash pop in a terminal left are resolved, not aborted, and the stash git kept stays" {
