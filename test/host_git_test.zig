@@ -717,7 +717,8 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqual(null, undone.failed);
     try expectEqual(0, undone.view_model.ConflictsDialog.resolved.len);
     const again = undone.view_model.ConflictsDialog.conflicts.?[0];
-    try expectEqualStrings("Modified on main and on the merged branch", again.conflict);
+    // The one local branch at MERGE_HEAD names the merged side (ADR 0246).
+    try expectEqualStrings("Modified on main and on topic", again.conflict);
     try expect(std.mem.find(u8, try s.read("work/a.txt"), "<<<<<<<") != null);
     resolved = try c.send(.@"conflict.useIncoming", .{ .path = "a.txt" });
     try expectEqual(1, resolved.view_model.ConflictsDialog.resolved.len);
