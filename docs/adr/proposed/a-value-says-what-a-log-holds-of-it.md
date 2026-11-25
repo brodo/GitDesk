@@ -43,16 +43,20 @@ out of its machine. A log of a machine without them reads the same before and af
 
 - **`uim.Secret` is a text with `logged`: an empty one stays empty, any other is `"•"`.** It
   holds `text: []const u8`. Whether a password was typed can decide, as "Enter a password" under
-  a field does; its length and its letters can't.
-- **A field of a form of type `?uim.Secret` is a secret field.** The header says so for the
-  field, as it says a field is a text or a choice, and a shell draws it with its platform's
-  field that hides what is typed. The form's view model carries the text as it carries any
-  field's: what the shell shows is what the core holds.
+  a field does; its length and its letters can't: a replay has the three bytes of `"•"` for
+  every password.
+- **A field of a form of type `?uim.Secret` is a secret field.** The header has it as the
+  struct `<p>_Secret` with its text, where a text field is a `const char *`: a shell knows the
+  field by that type and draws it with its platform's field that hides what is typed. A machine
+  with a type of its own named `Secret` is refused when it is compiled. The form's view model
+  carries the text as it carries any field's: what the shell shows is what the core holds.
 - **The form store overwrites a secret's bytes before it frees them,** when the form closes or
-  the field is set again. A copy an app core or an executor keeps is its own to overwrite.
+  the field is set again. The other copies are not overwritten: those the runtime makes of a
+  request and of the fields of an event, those the C ABI makes for the shell, a queued edit,
+  and what an app core or an executor keeps.
 - **The simulation types secrets as it types texts,** and a session it records replays on what
   `logged` kept: an exploration that replays its sessions finds an app core that decides by a
-  secret's letters.
+  secret's letters. The simulator's trace of a session writes each value as a log holds it.
 
 ## To try before this is decided
 
@@ -87,6 +91,10 @@ out of its machine. A log of a machine without them reads the same before and af
   the same hashes.
 - A secret is in memory in the form store, in the event the shell gets and in the request of an
   effect, for as long as each lives. It is in no log and in no hash of one.
+- A secret is kept out only as long as it is a `uim.Secret`. An app core that copies its text
+  into a plain text of a view model or a request has it hashed whole in the log, and what an
+  executor reports as the cause of a failure is written whole: an executor that could echo a
+  secret there, as git echoes a URL with a password in it, leaves it out itself.
 - A bug that shows only with one password does not replay from its log.
 - `typed.hash` and the log's writer look for `logged` on each struct, union and enum they meet,
   at compile time.
