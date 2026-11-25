@@ -73,7 +73,8 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   by another command, or by another program, is refused.
 - **The shell names the helper in the settings:** `CoreSettings.askpass`, the absolute path of
   the program in the app's bundle, or null. With null git runs as now and nothing asks, which
-  is what the tests of everything else pass.
+  is what the tests of everything else pass. A test of the dialogs runs git without its system
+  config ([ADR 0250](../0250-a-setting-turns-gits-system-config-off.md)).
 - **The question reaches the app core as progress of the effect in flight,** as a `Prompt`:
   `credentials` with the host and the username, `passphrase` with the key's path, or `host` with
   the host, the key's type and the fingerprint. The executor reads these from git's and ssh's

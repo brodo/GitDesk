@@ -5,16 +5,16 @@ home folder of its own with an empty git config, so that what the person has con
 no part. Apple's git reads one more config, which ships beside the program and says to use the
 keychain for passwords. So a test of a remote that wants a password is answered from the
 person's own keychain, or saves a test's password into it, and passes or fails by what is in
-there. A test of GitDesk's own password dialog
-([proposal](git-asks-for-credentials-in-a-dialog.md)) never sees the dialog on such a Mac.
+there. A test of a dialog of GitDesk's that asks for a password never sees the dialog on such a
+Mac.
 
 GitHub Desktop ships its own git, whose system config is its own, and has no such setting.
 Tower runs the system's git with its system config. Neither answers this: it is a question of
 GitDesk's tests, and no person who uses the app sees the setting.
 
-Recommended: the tests and the smoke test tell GitDesk to run git without its system config, and
-the app a person starts says nothing and runs git as it does now. It is the one thing of the
-machine a test runs on that a test can't yet rule out.
+The tests and the smoke test tell GitDesk to run git without its system config, and the app a
+person starts says nothing and runs git with it. The system config is the one thing of the
+machine a test runs on that a home folder of the test's own does not rule out.
 
 To undo: the field leaves the settings, the header and each shell, and every log recorded with
 it reads as nothing, since a log's first line holds the settings.
@@ -27,15 +27,11 @@ With `/Applications/Xcode.app/Contents/Developer/usr/bin/git`, whose
 - `GIT_CONFIG_NOSYSTEM=1 git config --list` lists no `credential.helper`.
 - `GIT_CONFIG_SYSTEM=/dev/null git config --list` still lists it: that variable moves
   `/etc/gitconfig` and not the config beside the program.
-
-A test against git that holds the first is part of the step that builds this, and this ADR
-links it once it is there.
-
 ## Decision
 
 - **`GitEnvironment` has a field `noSystemConfig`, optional text, whose variable is
   `GIT_CONFIG_NOSYSTEM` on every platform.** It is a variable git runs with like the others of
-  `CoreSettings.gitEnvironment` ([ADR 0228](../0228-the-core-is-pure-and-executors-do-its-io.md)):
+  `CoreSettings.gitEnvironment` ([ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md)):
   null leaves it out, and the executors' table of variables names it, with no code of its own.
 - **A shell copies it from its own environment, as it copies `XDG_CONFIG_HOME`.** The macOS
   shell reads `GIT_CONFIG_NOSYSTEM`; `shells/macos/smoke.sh` exports it as `1`, and
@@ -43,7 +39,7 @@ links it once it is there.
   and passes null.
 - **It is no setting of the app's.** The Settings window has none for it, and the core's saved
   state holds none: it is the process's alone
-  ([ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md)).
+  ([ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md)).
 
 ## Considered options
 
