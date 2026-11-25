@@ -267,6 +267,20 @@ test "a status that fails as a repository locked as its window opens leaves it w
     try expectEqual(2, j.app.repositoryList().len);
 }
 
+test "the windows a quit saved open once each, those of repositories the list doesn't hold not at all" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/busy", demo };
+    saved.windows = &.{ "/r/forgotten", demo, "/r/busy", demo };
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try expectEqual(2, j.windows().len);
+    try expectEqualStrings(demo, j.core.ofId(j.windows()[0].id).opened_for.get().?);
+    try expectEqualStrings("/r/busy", j.core.ofId(j.windows()[1].id).opened_for.get().?);
+}
+
 test "git missing as a window reads its repository leaves the window with none, and says why" {
     const j = try Journey.begin();
     defer j.destroy();
@@ -575,7 +589,9 @@ test "a removal of the repository of a window saves its window with none" {
 
     j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});
-    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    // A choice that doesn't say to move the folder to the trash leaves it where it is.
+    j.send(.@"repository.remove.submit", .{});
+    try expect(!(try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository".moveToTrash);
     const none = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings(demo, none.repository);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });

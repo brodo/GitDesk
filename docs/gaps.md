@@ -312,12 +312,17 @@ in [limits.md](limits.md).
   file, a repository of one commit with one tag, names and a description of one character), and
   the check holds the filter that hides every file to it, but the two seeds of `test-fast`
   reach a filter that hides the one changed file seldom; an item of one character in a status
-  they reach. Six of the faults that take a count of one for another change nothing any input
+  they reach. Five of the faults that take a count of one for another change nothing any input
   can show, and no test holds them: the `; ` between the errors of a form, `..` after one
   character of a name, which its trim takes off, the hunk of an expansion, which its payload
-  always names, a prompt turned off from a stack of one view, a main view, a stash restored
-  after one conflict and no operation, which a status names `conflictsLeft`, and the first page
+  always names, a prompt turned off from a stack of one view, a main view, and the first page
   of a branch at an offset of one, which a page asked for by a sha never is.
+- **Three conditions of one place change nothing any input can show, and no test holds them:**
+  the value a window's `made` starts with, which each dialog that reads it sets as it opens; the
+  pick a diff read again gives a line of context, which no patch and no count reads; and the
+  status read that keeps a call that stops from recording what it made (`recordOf`), since no
+  call that records a clone, a new repository or one added reads anything after its status. A
+  fault that drops `ownFolderLast` drops assertions alone.
 - **A prefix that takes another course is not found by the exploration.** A round goes on from
   the place of an earlier session and does not check that it comes there as that session did,
   so an app core or a world that draws from elsewhere than its seed, or answers the same

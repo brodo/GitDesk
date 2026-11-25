@@ -101,9 +101,9 @@ pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool
     const before_nth = ordinals(a, before);
     const now = flat(a, hunks);
     const now_nth = ordinals(a, now);
-    const out = must(a.alloc(bool, now.len));
+    const out = filled(a, hunks, old.default);
     for (now, now_nth, out) |line, nth, *pick| {
-        pick.* = old.default;
+        // A line of context is picked by nothing: the patches and the counts pass over it.
         if (!isChange(line)) continue;
         for (before, before_nth, old.picks) |was, was_nth, was_picked| {
             if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {

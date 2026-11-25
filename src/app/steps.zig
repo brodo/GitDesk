@@ -400,7 +400,9 @@ fn restoresAfter(kept: *const Kept, after: t.Status) bool {
     if (kept.failure == null or !kept.stashed or kept.restoring) return false;
     // The push ended, and the command after it did not.
     if (kept.taken != 1) return false;
-    return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+    // A status names what waits wherever a file is conflicted or a patch is not applied
+    // (`t.Operation`).
+    return after.operation == null;
 }
 
 /// The operations that stash the changes before a command, and restore them where it did nothing.
@@ -780,7 +782,9 @@ fn readsOnly(comptime name: []const u8) bool {
 /// recorded already, with the worktree it keeps open.
 fn recordOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
-    if (kept.status_read or kept.held != null or kept.failure != null) return null;
+    // A status held waits for the saved state to name what it opens, which is no read.
+    assert(kept.held == null);
+    if (kept.status_read or kept.failure != null) return null;
     if (comptime op == .@"Op.RemoveRepository") {
         // The status read is of the window's repository, which a removal of another reads: the
         // one removed was forgotten among the commands.

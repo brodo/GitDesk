@@ -432,6 +432,33 @@ test "a form is valid when no field has an error" {
     try std.testing.expect(!validate(a, .CreateAliasDialog, no_facts, .{ .alias = " " }).valid());
 }
 
+test "a name is required of an identity, and of a repository's only where it has its own" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const welcome = validate(a, .WelcomeConfigureGit, no_facts, .{ .name = "", .email = "ada@example.com" });
+    try std.testing.expectEqualStrings("Required", welcome.errors.name.?);
+    const settings = validate(a, .AppSettingsDialog, no_facts, .{ .name = " ", .email = "ada@example.com" });
+    try std.testing.expectEqualStrings("Required", settings.errors.name.?);
+    // The global config's identity is the welcome's and the settings' to check.
+    var repository: t.RemoteFields = .initial;
+    try std.testing.expect(validate(a, .RepositorySettingsDialog, no_facts, repository).valid());
+    repository.gitConfig = .local;
+    const own = validate(a, .RepositorySettingsDialog, no_facts, repository);
+    try std.testing.expectEqualStrings("Required", own.errors.name.?);
+    try std.testing.expectEqualStrings("Required", own.errors.email.?);
+}
+
+test "a branch to merge or rebase onto is chosen before it is looked for" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const none = validate(a, .MergeDialog, no_facts, .{ .branch = null });
+    try std.testing.expectEqualStrings("Choose a branch", none.errors.branch.?);
+    const empty = validate(a, .RebaseDialog, no_facts, .{ .branch = "" });
+    try std.testing.expectEqualStrings("Choose a branch", empty.errors.branch.?);
+}
+
 test "a clone needs its source and its folder, each saying so, before the folder it makes is checked" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

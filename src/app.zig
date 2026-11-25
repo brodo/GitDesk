@@ -794,7 +794,8 @@ pub const Window = struct {
     pub fn placeByMoved(app: *const Window) bool {
         const shas = app.moved() orelse return false;
         const loaded = app.loadedCommits();
-        if (app.history.place >= loaded.len) return false;
+        // The place of a move is a row of the commits loaded (`HistoryModel.consistent`).
+        assert(app.history.place < loaded.len);
         return forms.contains(shas, loaded[app.history.place].sha);
     }
 
@@ -2194,6 +2195,36 @@ fn projectIn(
     _: []const Running,
 ) M.AnswerOf(p) {
     return app.project(p, argument);
+}
+
+test "the commit lists agree only while each of them does" {
+    const app = testApp(&.{testCommit("c1")}, 1);
+    defer app.destroy();
+    app.history.ahead.set(app.gpa, &.{testCommit("a1")});
+    app.history.behind.set(app.gpa, &.{testCommit("b1")});
+    app.history.branch_commits.set(app.gpa, &.{testCommit("o1")});
+    try std.testing.expect(app.commitListsAgree());
+    const h = &app.history;
+    for ([_]*CommitList{ &h.commits, &h.branch_commits, &h.ahead, &h.behind }) |list| {
+        // A count before the first merge that is not the list's.
+        list.before_merge += 1;
+        try std.testing.expect(!app.commitListsAgree());
+        list.before_merge -= 1;
+        try std.testing.expect(app.commitListsAgree());
+    }
+}
+
+test "lines picked of one file keep those picked of another" {
+    const app = testApp(&.{}, 0);
+    defer app.destroy();
+    const file: lines.PartialFile = .{ .path = "a", .hunks = &.{}, .picks = &.{}, .default = true };
+    app.setPartial("a", file);
+    var other = file;
+    other.path = "b";
+    app.setPartial("b", other);
+    try std.testing.expect(app.partialOf("a") != null and app.partialOf("b") != null);
+    app.setPartial("a", null);
+    try std.testing.expect(app.partialOf("a") == null and app.partialOf("b") != null);
 }
 
 test "a commit is found among those loaded first, then those ahead, then those behind, as the hook answers" {

@@ -1398,6 +1398,23 @@ test "a failed step is followed by the status it left, and then the operation fa
     try expectEqualStrings("Update", j.app.forms.get(.CommitMessageForm).?.summary.?); // the message stays
 }
 
+test "an index that can't be set back after a failed commit ends the call with the commit's error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", {});
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
+    // Setting the index back fails too: the status is still read, and the error is the commit's.
+    try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the index can't be written" });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("the hook said no", (try j.shown()).@"error".?.cause);
+}
+
 test "a repository changed from outside while a switch opens it shows the change" {
     const j = try Journey.start(.{});
     defer j.destroy();

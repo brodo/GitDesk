@@ -74,6 +74,17 @@ test "a quit saves the windows open, the one acted in last last, and none once e
     try expectEqual(0, saved.windows.len);
 }
 
+test "a window of no repository saves nothing, and the windows acted in after it are saved" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"window.new", {});
+    try expectEqual(2, j.windows().len);
+    // The window of no repository is acted in first, then the one of the repository.
+    j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
+    try quit(j, &.{journey.demo});
+}
+
 test "a quit during a clone waits for it, from its dialog, and the clone is not opened after it" {
     const j = try Journey.start(.{});
     defer j.destroy();
