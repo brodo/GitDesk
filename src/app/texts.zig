@@ -427,14 +427,23 @@ pub const passphrase_title = "SSH Key Passphrase";
 pub const ssh_key_path_max = 100;
 
 /// What the dialog that asks for the passphrase of the key at `key`, as ssh names it, says over its
-/// field: the path from `~` where it is in the person's folder `home`, ended by an ellipsis where
-/// ssh cut it, without the bytes of a character it cut in two.
+/// field: the key as `keyPath` shows it, and a full stop after a path that is whole.
 pub fn passphraseMessage(a: Allocator, key: []const u8, home: ?[]const u8) []const u8 {
-    if (key.len != ssh_key_path_max) {
-        return must(a.print("Enter the passphrase for the key {s}.", .{homePath(a, key, home)}));
-    }
-    const cut = homePath(a, wholeCharacters(key), home);
-    return must(a.print("Enter the passphrase for the key {s}\u{2026}", .{cut}));
+    const end = if (keyCut(key)) "" else ".";
+    return must(a.print("Enter the passphrase for the key {s}{s}", .{ keyPath(a, key, home), end }));
+}
+
+/// The path of the key `key`, as ssh names it, as GitDesk's words show it: from `~` where it is in
+/// the person's folder `home`, ended by an ellipsis where ssh cut it, without the bytes of a
+/// character it cut in two.
+pub fn keyPath(a: Allocator, key: []const u8, home: ?[]const u8) []const u8 {
+    if (!keyCut(key)) return homePath(a, key, home);
+    return must(a.print("{s}\u{2026}", .{homePath(a, wholeCharacters(key), home)}));
+}
+
+/// Whether ssh may have cut the path `key` it names.
+fn keyCut(key: []const u8) bool {
+    return key.len == ssh_key_path_max;
 }
 
 /// `text` without the bytes of a UTF-8 character it ends in before the character is whole.
@@ -1487,8 +1496,10 @@ pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const 
 }
 
 /// What git asked of a command that waited for an answer and was given up, as the cause of its
-/// `Remote.Failed` says it after "Git said:" (ADR 0252). The text is allocated in `a`.
-pub fn askedOf(a: Allocator, prompt: t.GitPrompt) []const u8 {
+/// `Remote.Failed` says it after "Git said:" (ADR 0252), with the key and the question as their
+/// dialogs show them, a key from `~` where it is in the person's folder `home`. The text is
+/// allocated in `a`.
+pub fn askedOf(a: Allocator, prompt: t.GitPrompt, home: ?[]const u8) []const u8 {
     return switch (prompt) {
         .credentials => |asked| if (asked.username) |name|
             must(a.print("it asked for the password of {s} on {s}, and nothing answered.", .{ name, asked.host }))
@@ -1496,16 +1507,39 @@ pub fn askedOf(a: Allocator, prompt: t.GitPrompt) []const u8 {
             must(a.print("it asked for a username and a password for {s}, and nothing answered.", .{asked.host})),
         .passphrase => |asked| must(a.print(
             "it asked for the passphrase of the key {s}, and nothing answered.",
-            .{asked.key},
+            .{keyPath(a, asked.key, home)},
         )),
         .host => |asked| must(a.print(
             "it asked whether to trust the host {s}, whose {s} key has the fingerprint {s}, and nothing answered.",
             .{ asked.host, asked.keyType, asked.fingerprint },
         )),
-        .other => |asked| must(a.print("it asked \"{s}\", and nothing answered.", .{
-            std.mem.trim(u8, asked.text, " \t\r\n"),
-        })),
+        .other => |asked| must(a.print("it asked \"{s}\", and nothing answered.", .{gitQuestion(a, asked.text)})),
     };
+}
+
+test "what nothing answered names the key and the question as their dialogs do" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings(
+        "it asked for the passphrase of the key ~/.ssh/id_ed25519, and nothing answered.",
+        askedOf(a, .{ .passphrase = .{ .key = "/Users/ada/.ssh/id_ed25519" } }, "/Users/ada"),
+    );
+    try expectEqualStrings(
+        "it asked for the passphrase of the key /opt/keys/id_rsa, and nothing answered.",
+        askedOf(a, .{ .passphrase = .{ .key = "/opt/keys/id_rsa" } }, "/Users/ada"),
+    );
+    const folder = "/Users/ada/keys/";
+    const name: []const u8 = &@as([ssh_key_path_max - folder.len]u8, @splat('k'));
+    try expectEqualStrings(
+        "it asked for the passphrase of the key ~/keys/" ++ name ++ "\u{2026}, and nothing answered.",
+        askedOf(a, .{ .passphrase = .{ .key = folder ++ name } }, "/Users/ada"),
+    );
+    try expectEqualStrings(
+        "it asked \"Verification code\nfor ada:\", and nothing answered.",
+        askedOf(a, .{ .other = .{ .text = " Verification code\r\nfor ada: \r\n" } }, null),
+    );
 }
 
 /// Why a command that talks to a remote failed: the command, and the remote it talked to as far as

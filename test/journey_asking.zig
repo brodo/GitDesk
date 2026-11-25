@@ -321,6 +321,19 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
             "password for example.com, and nothing answered.",
         (try k.shown()).top().view_model.ChangesView.notice.?.text,
     );
+
+    // The key is named as the passphrase's dialog names it, from ~.
+    const p = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    defer p.destroy();
+    try p.startTask(.AutoFetch);
+    try asks(p, .@"Op.Fetch", .@"Git.Fetch", passphrase);
+    _ = try p.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try p.finishWith(.@"Op.Fetch", p.status(.{}));
+    try expectEqualStrings(
+        "Couldn't fetch: Fetching from the remote origin failed. Git said: it asked for the passphrase of " ++
+            "the key ~/.ssh/id_ed25519, and nothing answered.",
+        (try p.shown()).top().view_model.ChangesView.notice.?.text,
+    );
 }
 
 /// Closes the window the journey follows while its call runs: it waits for it, closing.

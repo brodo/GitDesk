@@ -336,7 +336,7 @@ fn succeeded(
     // can't ask gives git up, and fails as git does where nothing answers (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
         if (comptime M.asks(op)) if (canAsk(op, call)) return .{ .ask = questionOf(op, call, prompt) };
-        const said = texts.askedOf(call.keep, prompt);
+        const said = texts.askedOf(call.keep, prompt, app.shared.home.get());
         const cause = texts.lastingFailure(call.keep, .@"Remote.Failed", lastingOf(app, op, call), said);
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
         return .@"Git.GiveUp";
