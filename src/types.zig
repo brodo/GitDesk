@@ -184,7 +184,8 @@ pub const Operation = enum {
     /// (docs/adr/index.md#0168).
     am,
     /// Conflicted files a command left that is over, such as a stash pop:
-    /// nothing waits to be continued, and resolving the last one ends it.
+    /// nothing waits to be continued or aborted, and resolving the last one ends it
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     conflictsLeft,
 };
 
@@ -2284,8 +2285,10 @@ pub const ConflictsModel = struct {
     /// "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
     /// while `conflicts` has a row; null otherwise.
     elsewhere: ?[]const u8 = null,
-    /// The button that aborts: "Abort Merge".
-    abortButton: []const u8,
+    /// The button that aborts: "Abort Merge"; null where nothing waits, and for the conflicts a
+    /// command left that is over, which have nothing to abort
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    abortButton: ?[]const u8 = null,
     /// The button that continues: "Continue Merge"; null where nothing waits
     /// to be continued, and while the patch a `git am` stopped at is not applied.
     continueButton: ?[]const u8 = null,

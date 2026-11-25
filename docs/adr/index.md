@@ -305,7 +305,8 @@ exploration round in `Budget.starts` begins from nothing with a new world seed. 
 
 <a id="0071"></a>**ADR 0071: The status names why files are conflicted.** A status with conflicted files always names
 an operation; `revert` (found by `REVERT_HEAD`) and `conflictsLeft` (unmerged paths with no git operation, e.g. a
-conflicted stash pop, given up with `git reset --merge`) are added to `Operation`.
+conflicted stash pop, given up with `git reset --merge`) are added to `Operation`. Superseded by
+[ADR 0248](0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
 
 <a id="0072"></a>**ADR 0072: The runtime tells a recorder each message, and a log replays them.** The runtime has an
 optional `recorder` told every input message and its outcome; `uim.MessageLog(M)` writes each as JSON in the machine's

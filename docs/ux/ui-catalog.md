@@ -855,9 +855,11 @@ the model section 7.4 names.
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
   - The same for a revert, and for a `git am` that stopped (`am`), whose sides are the current
     branch and "the patch". For the conflicts a command left that is over, such as a stash pop
-    (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, with no
-    row of a file resolved, and *Abort* gives them up while any is left
-    ([ADR 0071](../adr/index.md#0071)). A rebase stopped at
+    (`conflictsLeft`), there is nothing to continue or abort: resolving the last file ends them,
+    with no row of a file resolved, and the dialog has neither button, as GitHub Desktop offers
+    neither for them
+    ([ADR 0071](../adr/index.md#0071),
+    [ADR 0248](../adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A rebase stopped at
     an `edit` step is continued only once the working tree has no change
     ([ADR 0168](../adr/index.md#0168)).
     While continuing is not offered, the button's help is the reason the event withholds it
@@ -894,7 +896,8 @@ the model section 7.4 names.
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
     them: `title`, `summary` ("1 conflicted file"), null where no file was conflicted and no
     patch is not applied, `elsewhere`, the footer note, null where no file is conflicted,
-    `abortButton`, `continueButton`, which is null where nothing waits to be continued. A row
+    `abortButton`, which is null where nothing waits to be aborted, `continueButton`, which is
+    null where nothing waits to be continued. A row
     (`ConflictedFile`) has `conflict`, what each side did, and
     `useHead` and `useIncoming`, the words of its choices, of what HEAD holds (git's ours) and
     of what the operation brings in (git's theirs); `useIncoming` is null where both sides

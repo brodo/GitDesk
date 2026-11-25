@@ -3672,7 +3672,7 @@ test "the status names the files resolved while a merge waits, and undoing makes
     try expectEqual(0, aborted.resolved.len);
 }
 
-test "a stash pop that conflicts leaves conflicts and drops the stash; they are resolved or given up" {
+test "a stash pop that conflicts leaves conflicts and drops the stash; they are resolved, not aborted" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -3701,20 +3701,17 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
         .{ .path = "c.txt", .kind = .modified },
         .{ .path = "a.txt", .kind = .modified },
     }, popped.changes);
-    // There is nothing to continue.
+    // There is nothing to continue, and nothing to abort (ADR 0248): the conflicts stay.
     _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    _ = try s.expectFailure(.@"Git.Abort", repo, {});
+    try expectEqual(.conflictsLeft, (try s.status(repo)).operation.?);
+    try expectEqualStrings("b, stashed\n", try s.read("work/b.txt"));
 
-    // Given up: the index and the files of the pop are those of the last commit, the edit that was
-    // never added stays, and what the stash brought is gone with it.
-    try s.call(.@"Git.Abort", repo, {});
+    // Given up in a terminal, the files of the pop are those of the last commit again.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--merge" });
     const given_up = try s.status(repo);
     try expectEqual(null, given_up.operation);
-    try expectEqual(0, given_up.conflicts.len);
-    try expect(!given_up.stash);
     try expectChanges(&.{.{ .path = "c.txt", .kind = .modified }}, given_up.changes);
-    try expectEqualStrings("committed\n", try s.read("work/a.txt"));
-    try expectEqualStrings("b\n", try s.read("work/b.txt"));
-    try expectEqualStrings("c, edited\n", try s.read("work/c.txt"));
 
     // The stash's commit stored again, popped again, and resolved: once no file is conflicted,
     // nothing is left to do.
@@ -3735,32 +3732,6 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
     try expectEqualStrings("committed\n", try s.read("work/a.txt"));
     try expectEqual(null, (try s.status(repo)).operation);
     _ = try s.expectFailure(.@"Git.Abort", repo, {});
-}
-
-test "giving up the conflicts a stash pop left loses what was in the index before it" {
-    const s = try Sandbox.create();
-    defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "base\n", "Add a");
-    try s.commitFile("work", "c.txt", "c\n", "Add c");
-    try s.write("work/a.txt", "stashed\n");
-    try s.write("work/new.txt", "new\n");
-    _ = try s.git("work", &(marked_stash_push ++ .{"--include-untracked"}));
-    try s.commitFile("work", "a.txt", "committed\n", "Change a");
-    // Added to the index outside GitDesk; git pops the stash over it.
-    try s.write("work/c.txt", "c, added\n");
-    _ = try s.git("work", &.{ "add", "c.txt" });
-
-    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
-    try expectEqual(.conflictsLeft, (try s.status(repo)).operation.?);
-    try s.call(.@"Git.Abort", repo, {});
-    const given_up = try s.status(repo);
-    try expectEqual(null, given_up.operation);
-    // The pop dropped the stash, its untracked file restored with the conflict.
-    try expect(!given_up.stash);
-    // The change in the index is gone, and the file the stash had untracked stays.
-    try expectEqualStrings("c\n", try s.read("work/c.txt"));
-    try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, given_up.changes);
 }
 
 // ---- reads beside a write ----

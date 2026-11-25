@@ -1565,15 +1565,14 @@ pub fn run(
             repo.applied.clearRetainingCapacity();
             try nextPatches(world, repo);
         },
-        // Without an operation that waits, the conflicts a command left are given up.
+        // As the executor does: without an operation that waits, the conflicts a command left
+        // have nothing to abort (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
         .@"Git.Abort" => {
             const repo = try world.subjectRepo(subject);
-            if (repo.operation == null and repo.conflicts.items.len == 0)
-                return world.refuse("nothing is in progress", .{});
+            if (repo.operation == null) return world.refuse("nothing is in progress", .{});
             try amIdentified(world, repo);
             try world.indexFree(a, repo);
-            if (repo.operation != null) return over(repo);
-            giveUp(repo);
+            return over(repo);
         },
         // The branch goes to the commit, and what differs between it and the last commit is in
         // the working tree, as changes not added. The index is reset, so what waits ends as on

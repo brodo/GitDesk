@@ -142,6 +142,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
         .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
         .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
+        .{ .name = .canAbort, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
         .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) } },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .branchPublished, .reads = &.{.window(.@"repo.branchPublished")} },
@@ -1156,11 +1157,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.reveal", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.openCommandLine", .do = .to(.@"Op.OpenConflictExternally") },
-                .{
-                    .name = .@"operation.abort",
-                    .do = .to(.ConfirmAbortOperationDialog),
-                    .when = .operationInProgress,
-                },
+                // The conflicts a command left that is over have nothing to abort (ADR 0248).
+                .{ .name = .@"operation.abort", .do = .to(.ConfirmAbortOperationDialog), .when = .canAbort },
                 .{ .name = .@"operation.continue", .do = .to(.@"Op.ContinueOperation"), .when = .canContinue },
                 // A patch a `git am` or a rebase that applies patches stopped at that is not
                 // applied is left out (ADR 0177, ADR 0181).
@@ -1168,7 +1166,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Confirm aborting the merge/rebase/cherry-pick/revert/patches, or giving up the conflicts left.
+        // † Confirm aborting the merge/rebase/cherry-pick/revert/patches.
         .{
             .name = .ConfirmAbortOperationDialog,
             .kind = .dialog,
@@ -2077,8 +2075,8 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Abort the merge/rebase/cherry-pick/revert, or give up the conflicts a command left: the
-        // index and the files it changed go back to the last commit.
+        // Abort the merge/rebase/cherry-pick/revert/patches: the branch, the index and the files it
+        // changed go back to where it began.
         .{
             .name = .@"Op.AbortOperation",
             .then = .home,
@@ -2712,6 +2710,14 @@ pub const conditions = struct {
 
     pub fn operationInProgress(operation: ?t.Operation, open: bool) bool {
         return open and operation != null;
+    }
+
+    /// A merge, rebase, cherry-pick, revert or `git am` waits: the conflicts a command left that
+    /// is over, such as a stash pop, have nothing to abort, as GitHub Desktop offers none for them
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    pub fn canAbort(operation: ?t.Operation, open: bool) bool {
+        const waiting = operation orelse return false;
+        return open and waiting != .conflictsLeft;
     }
 
     /// The top view holds a path, of the repository open: one that holds none, or holds it null,

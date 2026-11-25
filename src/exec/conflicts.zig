@@ -223,20 +223,17 @@ fn nothingToCommit(r: *git.Run) !bool {
     return r.succeeds(&status.index_is_head_args);
 }
 
-/// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits; without one,
-/// a squash merge that waits, or the conflicts a command left, with the index
-/// and the files it changed.
+/// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits, or a squash merge that
+/// waits with the index and the files it changed. The conflicts a command left that is over have
+/// nothing to abort, and it fails and runs nothing
+/// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
 pub fn abortWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const waiting = try status.waiting(r);
-    if (waiting) |kind| if (command(kind)) |name| {
+    const waiting = try status.waiting(r) orelse return r.fail("nothing is in progress", .{});
+    if (command(waiting)) |name| {
         _ = try r.out(&.{ name, "--abort" });
         return;
-    };
-    if (waiting == null) {
-        const unmerged = try r.out(&.{ "ls-files", "--unmerged", "-z" });
-        if (unmerged.len == 0) return r.fail("nothing is in progress", .{});
     }
     _ = try r.out(&.{ "reset", "--quiet", "--merge" });
 }

@@ -410,16 +410,18 @@ fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.
     };
 }
 
-/// The dialog that confirms aborting `operation`, or giving up the
-/// conflicts a command left.
+/// The dialog that confirms aborting `operation`. The conflicts a command left that is over have
+/// nothing to abort, as where nothing waits: the dialog says so where an outside change left them
+/// while it is open
+/// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
 fn abort(operation: ?t.Operation) t.Confirmation {
-    const op = operation orelse return .{
+    const nothing: t.Confirmation = .{
         .title = "Abort",
         .message = "Nothing waits to be aborted.",
         .primary = "Abort",
         .destructive = true,
     };
-    return switch (op) {
+    return switch (operation orelse return nothing) {
         .merge => .{
             .title = "Abort merge",
             .message = "Aborting the merge puts the branch and its files back as they were before it. " ++
@@ -455,13 +457,7 @@ fn abort(operation: ?t.Operation) t.Confirmation {
             .primary = "Abort applying patches",
             .destructive = true,
         },
-        .conflictsLeft => .{
-            .title = "Abort",
-            .message = "Aborting puts the conflicted files back as the last commit has them. " ++
-                "The changes the command left in them are lost.",
-            .primary = "Abort",
-            .destructive = true,
-        },
+        .conflictsLeft => nothing,
     };
 }
 
@@ -659,7 +655,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         "All conflicted files have been resolved"
     else
         null;
-    const words: struct { []const u8, SideName, SideName, []const u8, ?[]const u8 } =
+    const words: struct { []const u8, SideName, SideName, ?[]const u8, ?[]const u8 } =
         switch (operation orelse .conflictsLeft) {
             .merge => .{
                 "Resolve conflicts before Merge",
@@ -699,11 +695,14 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
                 "Abort Applying Patches",
                 "Continue Applying Patches",
             },
+            // Nothing waits to be continued or aborted: the conflicts are resolved, or left as
+            // they are
+            // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
             .conflictsLeft => .{
                 "Resolve conflicts",
                 current,
                 .{ .where = "in", .name = "the incoming changes" },
-                "Abort",
+                null,
                 null,
             },
         };
@@ -1789,7 +1788,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try std.testing.expectEqual(0, model.conflicts.?.len);
     try std.testing.expectEqual(0, model.resolved.len);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
-    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try std.testing.expectEqual(null, model.continueButton);
     s.patch = null;
     try expectEqualStrings(
@@ -1887,7 +1886,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     );
     try std.testing.expectEqual(0, model.conflicts.?.len);
     try expectEqualStrings("Skip Commit", model.skipButton.?);
-    try expectEqualStrings("Abort Rebase", model.abortButton);
+    try expectEqualStrings("Abort Rebase", model.abortButton.?);
     try std.testing.expectEqual(null, model.continueButton);
     s.patch = null;
     try expectEqualStrings(

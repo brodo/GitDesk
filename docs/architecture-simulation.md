@@ -250,8 +250,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   conflicted file with no operation and, with no untracked file in the way, drops the stash, as
   the executor does after git's pop. The fake's status names the operation
   as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
-  continuing, aborting and giving up go as in git, and a command that needs a repository at
-  rest, or an index without conflicted files, fails while one waits or a file is conflicted.
+  continuing and aborting go as in git; an abort without an operation that waits fails, as the
+  executor's does, and a terminal gives such conflicts up as `git reset --merge` does. A command
+  that needs a repository at rest, or an index without conflicted files, fails while one waits
+  or a file is conflicted.
 - **The branches of the remote.** The remote has branches of its own, which a fetch sees.
   Deleting a branch leaves the remote's unless the request asks for it; asked, a remote with a
   hook that declines, as the ordinary state's has, refuses one time in three, which keeps the

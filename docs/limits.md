@@ -11,10 +11,6 @@ of [TODO.md](../TODO.md) or a gap of [gaps.md](gaps.md).
 - **A full disk is worded as git's.** It ends an effect with `Git.Failed` and git's words, as
   any git that failed: nothing but those words tells it from another failure
   ([ADR 0165](adr/index.md#0165)).
-- **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in the
-  index before the pop is lost, and a file the stash had untracked stays
-  ([ADR 0071](adr/index.md#0071)). GitDesk leaves nothing
-  in the index between its calls, so only a change added outside it is lost.
 
 ## The status
 

@@ -586,7 +586,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0].path);
 }
 
-test "a restored stash that conflicts opens its conflicts and is dropped; the conflicts are given up" {
+test "a restored stash that conflicts opens its conflicts, with no abort, and is dropped" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -611,14 +611,15 @@ test "a restored stash that conflicts opens its conflicts and is dropped; the co
     try expect(!restored.status.stash);
     try expectEqualStrings("a.txt", restored.view_model.ConflictsDialog.conflicts.?[0].path);
     try expect(!restored.can(.@"operation.continue"));
+    // Nothing to abort (ADR 0248): the dialog has no such button.
+    try expect(!restored.can(.@"operation.abort"));
+    try expectEqual(null, restored.view_model.ConflictsDialog.abortButton);
 
-    const asked = try c.send(.@"operation.abort", {});
-    try expectEqual(.ConfirmAbortOperationDialog, asked.view);
-    const given_up = try c.send(.@"dialog.submit", {});
-    try expectEqual(null, given_up.failed);
-    try expectEqual(null, given_up.status.operation);
-    try expectEqual(0, given_up.status.conflicts.len);
-    try expect(!given_up.status.stash);
+    const resolved = try c.send(.@"conflict.useHead", .{ .path = "a.txt" });
+    try expectEqual(null, resolved.failed);
+    try expectEqual(null, resolved.status.operation);
+    try expectEqual(0, resolved.status.conflicts.len);
+    try expect(!resolved.status.stash);
     try expectEqualStrings("committed\n", try s.read("work/a.txt"));
 }
 
@@ -791,7 +792,7 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
     try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useHead);
     try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useIncoming.?);
-    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!dialog.can(.@"operation.continue"));
     try expectEqual(M.reasonOf(.canContinue, .conflicted), dialog.withheldOf(.@"operation.continue").?.reason);
@@ -848,7 +849,7 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
     try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
     try expectEqual(null, model.continueButton);
-    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try expect(dialog.can(.@"operation.skip"));
     try expect(!dialog.can(.@"operation.continue"));
     const held = dialog.withheldOf(.@"operation.continue").?;

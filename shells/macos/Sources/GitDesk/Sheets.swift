@@ -522,7 +522,9 @@ final class ConflictsSheet: DialogFrame {
             }
         }
         commandLine.enable(shown)
-        abort.title = text(model.abortButton)
+        let aborting = optional(model.has_abortButton, model.abortButton)
+        abort.title = aborting ?? ""
+        abort.isHidden = aborting == nil
         abort.enable(shown)
         let skipping = optional(model.has_skipButton, model.skipButton)
         skip.title = skipping ?? ""

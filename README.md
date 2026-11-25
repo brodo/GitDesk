@@ -222,7 +222,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   drops, as GitHub Desktop's does
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   making and deleting a tag, and resolving, continuing and giving up the conflicts
-  these leave. They run the source that watches the working tree that is open, with
+  these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
+  Desktop
+  ([ADR 0248](docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). They run the source that watches the working tree that is open, with
   [nightwatch](https://github.com/neurocyte/nightwatch), and starts a read of a change made
   outside GitDesk, so it shows
   ([ADR 0136](docs/adr/index.md#0136),

@@ -382,7 +382,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqualStrings("Modified on main and on the merged branch", row.conflict);
     try expectEqualStrings("Use the modified file from main", row.useHead);
     try expectEqualStrings("Use the modified file from the merged branch", row.useIncoming.?);
-    try expectEqualStrings("Abort Merge", model.abortButton);
+    try expectEqualStrings("Abort Merge", model.abortButton.?);
     try expectEqualStrings("Continue Merge", model.continueButton.?);
 
     j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
@@ -1149,16 +1149,19 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expectEqual(.conflictsLeft, model.operation.?);
     try expect(!j.state().repo.hasStash);
     try expectEqualStrings("Resolve conflicts", model.title);
-    try expectEqualStrings("Abort", model.abortButton);
-    try expectEqual(null, model.continueButton); // nothing to continue: the dialog has no such button
-    // Nothing waits to be continued; the conflicts can be given up.
+    // Nothing waits to be continued or aborted, as GitHub Desktop offers neither for a stash pop's
+    // conflicts (ADR 0248): the dialog has no such buttons, and its files are resolved, or left as
+    // they are once it is closed.
+    try expectEqual(null, model.abortButton);
+    try expectEqual(null, model.continueButton);
     try expect(!try j.can(.@"operation.continue"));
-    try expect(try j.can(.@"operation.abort"));
+    try expect(!try j.can(.@"operation.abort"));
+    try expect(try j.can(.@"dialog.cancel"));
 
     j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{}));
-    // With the last file resolved, nothing is left: no operation, nothing to continue or give up,
-    // and no row of a file resolved, since the status names none while nothing waits.
+    // With the last file resolved, nothing is left: no operation, nothing to continue or abort, and
+    // no row of a file resolved, since the status names none while nothing waits.
     try expectEqual(.ConflictsDialog, (try j.top()).view);
     try expectEqual(null, (try j.shown()).top().view_model.ConflictsDialog.operation);
     try expectEqual(0, (try j.shown()).top().view_model.ConflictsDialog.resolved.len);
@@ -1172,23 +1175,34 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
 }
 
-test "the conflicts a stash pop in a terminal left are given up, and the stash git kept stays" {
+test "the conflicts a stash pop in a terminal left are resolved, not aborted, and the stash git kept stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     j.notify(.{ .status = left });
     const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.conflictsLeft, banner.operation);
     try expectEqual(1, banner.conflicts);
     try expectEqualStrings("1 conflicted file left", banner.text); // nothing waits to be continued
+    // No commit while the file is conflicted.
+    try expect(!try j.can(.@"commit.submit"));
+    // As for those of a restore GitDesk made, nothing is offered to abort, as GitHub Desktop
+    // offers nothing for conflicts without a merge, a rebase or a cherry-pick (ADR 0248).
     j.send(.@"conflicts.view", {});
-    j.send(.@"operation.abort", {});
-    try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });
-    j.send(.@"dialog.submit", {});
-    try j.finishWith(.@"Op.AbortOperation", j.status(.{ .stash = true }));
-    try j.expectSteps(&.{ .@"Git.Abort", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).top().view_model.ConflictsDialog.abortButton);
+    try expect(!try j.can(.@"operation.abort"));
+    // Closed, the conflicts are left as they are, and the banner opens them again.
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"conflicts.view", {});
+    j.send(.@"conflict.useHead", .{ .path = "app.js" });
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .stash = true }));
+    try j.expectSteps(&.{ .@"Git.ResolveFile", .@"Git.Status" });
+    j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, j.state().repo.operation);
+    try expect(try j.can(.@"commit.submit"));
     try expect(j.state().repo.hasStash);
 }
 

@@ -290,10 +290,11 @@ How an executor works:
   is continued with `--skip`: that commit is left out
   ([ADR 0092](adr/index.md#0092)). A squash merge
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
-  operation, `Git.Abort` gives up the conflicts a command left
-  with `git reset --merge`, which keeps the changes never added to the index and loses those
-  that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`. It
-  and a rebase that applies patches are not skipped by continuing: where the patch they stopped
+  operation, `Git.Abort` and `Git.Continue` fail and run nothing: the conflicts a command left
+  that is over are resolved, and have nothing to abort
+  ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
+  A `git am` is continued and given up with `git am`. It and a rebase that applies patches are
+  not skipped by continuing: where the patch they stopped
   at is not applied, `Git.Continue` fails and runs nothing. `Git.Skip` leaves that patch out
   with `git am --skip` or `git rebase --skip`, once it asked right before whether the index
   holds what HEAD has, and fails without running anything where it doesn't, since a skip sets
@@ -331,7 +332,8 @@ How an executor works:
   While the patch is not applied, the dialog is titled "Patch not applied", has no rows, and
   offers `operation.skip`, `Op.SkipPatch`, by its button "Skip Patch"; for a rebase, whose patch
   is a commit of the branch, "Commit not applied" and "Skip Commit". It offers to abort while
-  the status names an operation.
+  the status names an operation other than `conflictsLeft` (`canAbort`,
+  [ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along, and git refuses one it would overwrite. A renamed branch leaves its

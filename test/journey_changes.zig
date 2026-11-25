@@ -1002,7 +1002,7 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
     try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useHead);
     try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useIncoming.?);
-    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!try j.can(.@"operation.continue"));
     const held = (try j.withheld(.@"operation.continue")).?;
@@ -1043,7 +1043,7 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try expectEqual(0, model.conflicts.?.len);
     try expectEqual(0, model.resolved.len);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
-    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try expectEqual(null, model.continueButton);
     try expect(try j.can(.@"operation.skip"));
     try expect(try j.can(.@"operation.abort"));
@@ -1135,7 +1135,7 @@ test "a rebase that applies patches stopped at a commit not applied names the co
     try expectEqual(null, model.elsewhere);
     try expectEqual(0, model.conflicts.?.len);
     try expectEqualStrings("Skip Commit", model.skipButton.?);
-    try expectEqualStrings("Abort Rebase", model.abortButton);
+    try expectEqualStrings("Abort Rebase", model.abortButton.?);
     try expectEqual(null, model.continueButton);
     try expect(try j.can(.@"operation.skip"));
     try expect(!try j.can(.@"operation.continue"));
