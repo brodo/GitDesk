@@ -97,7 +97,17 @@ The library's rule, applied to GitDesk:
     ([ADR 0101](adr/index.md#0101)). A
     submit the form refused, by the runtime or as `prepare` checked it again, touches every
     field, so every error shows
-    ([ADR 0126](adr/index.md#0126))
+    ([ADR 0126](adr/index.md#0126)). The form of a dialog that asks git's question, its password,
+    passphrase or answer a `uim.Secret`, opens with what git named, the username where the URL
+    has one, is read by the step that answers git while its dialog is still open, and closes with
+    the dialog: one asked again opens empty
+    ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
+- What git asks, while it waits
+  - Owner: the runtime, as the params of the dialog a call asks with and its entry in `running`
+    (`asking`); the command that waits is the executors', by the id of the call
+  - Why: Nothing of the model changes while git waits: the dialog's words are made from its
+    params, and what a view under it shows of the call is its entry
+    ([architecture-operations.md](architecture-operations.md), "git's questions")
 - The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
   `modified` and `deleted`, of the working tree open
   - Owner: core (`Window.filter`), not saved, and empty again when another working tree opens

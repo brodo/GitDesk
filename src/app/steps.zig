@@ -105,6 +105,7 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
     };
     switch (ended) {
         inline else => |outcome, tag| {
+            if (comptime std.mem.eql(u8, @tagName(tag), "asked")) return questionEnded(app, op, call, outcome);
             const effect = @field(M.Effect, @tagName(tag));
             // What ended is the step the call asked for last.
             assert(std.mem.eql(u8, @tagName(call.step.?), @tagName(tag)));
@@ -331,9 +332,10 @@ fn succeeded(
         assert(comptime saves(@tagName(effect)));
         return taken(app, op, call, held);
     }
-    // git asked, and the call asks nothing: git is given up, and the call fails as git does where
-    // nothing answers (ADR 0252).
+    // git asked, and waits: the call asks the person with the dialog of the question. One that
+    // can't ask gives git up, and fails as git does where nothing answers (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
+        if (comptime M.asks(op)) if (canAsk(op, call)) return .{ .ask = questionOf(op, call, prompt) };
         const said = texts.askedOf(call.keep, prompt);
         const cause = texts.lastingFailure(call.keep, .@"Remote.Failed", lastingOf(app, op, call), said);
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
@@ -379,6 +381,89 @@ fn succeeded(
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     }
     return next_command;
+}
+
+// ---- git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md) ----
+
+/// Whether a call of `op` can ask the person now (ADR 0251): one of an operation that asks, made
+/// by the person in a window that showed a view, that doesn't stop. A task's call, a concurrent
+/// one and one of no window ask nothing, and git gets no helper for them (`FetchRequest.mayAsk`).
+fn canAsk(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
+    if (comptime !M.asks(op)) return false;
+    return call.task == null and call.mode != .concurrent and call.window != null and !call.stopping and
+        call.stack.len != 0;
+}
+
+/// The dialog that asks `prompt`, git's question, with its params.
+fn questionOf(comptime op: M.Operation, call: Rt.StepCall(op), prompt: t.GitPrompt) M.AskOf(op) {
+    const a = call.keep;
+    return switch (prompt) {
+        .credentials => |asked| .{ .SignInDialog = uim.typed.clone(a, asked) },
+        .passphrase => |asked| .{ .PassphraseDialog = uim.typed.clone(a, asked) },
+        .host => |asked| .{ .TrustHostDialog = uim.typed.clone(a, asked) },
+        .other => |asked| .{ .GitQuestionDialog = uim.typed.clone(a, asked) },
+    };
+}
+
+/// The question a call asked ended. Answered, the answer is handed to git, as the form of the
+/// dialog holds it while it is still open. Cancelled, by the person, by the driver, or by the
+/// close of its window or a quit, git is given up, and the call ends as a cancel does: the status
+/// the command left is read where the call doesn't stop, and it fails with `Cancelled`, whose route
+/// is quiet.
+fn questionEnded(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), how: M.Asked(op)) M.Next(op) {
+    // It asked after a command that asked, and took no step since.
+    assert(call.step == null);
+    switch (how) {
+        .failure => |err| {
+            call.kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+            return .@"Git.GiveUp";
+        },
+        .result => |answered| switch (answered) {
+            inline else => |_, tag| return .{ .@"Git.Answer" = answerIn(app, op, call, @field(M.View, @tagName(tag))) },
+        },
+    }
+}
+
+/// The answer the dialog `view` hands to git, from its form, copied for the call.
+fn answerIn(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), comptime view: M.View) t.Answer {
+    const a = call.keep;
+    const secret = struct {
+        fn of(arena: std.mem.Allocator, typed: ?uim.Secret) uim.Secret {
+            return .{ .text = must(arena.dupe(u8, if (typed) |s| s.text else "")) };
+        }
+    }.of;
+    return switch (view) {
+        .SignInDialog => {
+            const values = app.forms.get(.SignInDialog) orelse t.SignInFields{};
+            return .{ .credentials = .{
+                .username = keep(op, call, values.username orelse ""),
+                .password = secret(a, values.password),
+            } };
+        },
+        .PassphraseDialog => {
+            const values = app.forms.get(.PassphraseDialog) orelse t.PassphraseFields{};
+            return .{ .secret = secret(a, values.passphrase) };
+        },
+        .TrustHostDialog => .trust,
+        .GitQuestionDialog => {
+            const values = app.forms.get(.GitQuestionDialog) orelse t.AnswerFields{};
+            return .{ .secret = secret(a, values.answer) };
+        },
+        else => @compileError(@tagName(view) ++ " asks no question of git's"),
+    };
+}
+
+/// The request of the command whose question a call asked or gave up: the call's command at
+/// `kept.taken`, which counts those that ended before it.
+fn askedBy(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Request {
+    const asking = command(op, call, call.kept.taken) orelse return null;
+    switch (asking) {
+        inline else => |value, tag| {
+            const name = @tagName(tag);
+            if (comptime !@hasField(M.Request, name)) return null;
+            return @unionInit(M.Request, name, value);
+        },
+    }
 }
 
 /// The status that ends a call's commands is read: the model takes it, and the reads after it
@@ -696,7 +781,12 @@ fn stepFailed(
 /// remote is of; and the remote it talked to, the URL a clone names, or the remote of the branch
 /// the model shows where a fetch, a pull or a push is of that branch.
 fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
-    const request = M.requestOf(op, call.step.?);
+    const stepped = M.requestOf(op, call.step.?);
+    const request = switch (stepped) {
+        // The answer to a command's question, and its giving up, fail as the command does (ADR 0252).
+        .@"Git.Answer", .@"Git.GiveUp" => askedBy(op, call) orelse stepped,
+        else => stepped,
+    };
     const of_subject = if (call.subject) |subject| subject.repository else null;
     return switch (request) {
         .@"Git.Status" => |read| .{ .repository = read.worktree },
@@ -831,6 +921,8 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
     const N = M.Next(op);
     const r = call.request;
     const kept = call.kept;
+    // git may ask the person only where the call can (ADR 0252).
+    const may_ask = canAsk(op, call);
     // The prompt the call turns off first, if its confirmation said so (ADR 0119).
     const off: ?N = if (comptime @hasField(N, "State.PromptOff"))
         (if (kept.prompt_off) |prompt| .{ .@"State.PromptOff" = .{ .prompt = prompt } } else null)
@@ -885,7 +977,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         },
         // The folder may be inside the working tree: git says where its top is.
         .@"Op.AddLocalRepository" => &.{.{ .@"Git.TopLevel" = .{ .path = r.path } }},
-        .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = r }},
+        .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = .{ .source = r.source, .path = r.path, .mayAsk = may_ask } }},
         // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
         .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{},
         // The folder goes to the trash first: one that stays keeps the repository in the list
@@ -909,24 +1001,32 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remoteUrl = url } } else null,
             if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
-            if (r.publish) |branch| .{ .@"Git.Push" = .{ .branch = branch, .kind = .publish } } else null,
+            if (r.publish) |branch| .{ .@"Git.Push" = .{
+                .branch = branch,
+                .kind = .publish,
+                .mayAsk = may_ask,
+            } } else null,
         },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
         .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
 
         // ---- the remote ----
-        .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = r }},
-        .@"Op.Pull" => &.{.{ .@"Git.Pull" = r }},
-        .@"Op.Push" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .plain } }},
-        .@"Op.ForcePush" => &.{ off, .{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force } } },
-        .@"Op.PublishBranch" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .publish } }},
+        .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } }},
+        .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
+        .@"Op.Push" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .plain, .mayAsk = may_ask } }},
+        .@"Op.ForcePush" => &.{ off, .{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force, .mayAsk = may_ask } } },
+        .@"Op.PublishBranch" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .publish, .mayAsk = may_ask } }},
 
         // ---- branches and conflicts ----
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
         .@"Op.CheckoutBranch" => &.{.{ .@"Git.Switch" = r }},
         .@"Op.StashAndCheckout" => &.{ .@"Git.StashPush", .{ .@"Git.Switch" = r } },
         .@"Op.RenameBranch" => &.{.{ .@"Git.BranchRename" = r }},
-        .@"Op.DeleteBranch" => &.{.{ .@"Git.BranchDelete" = r }},
+        .@"Op.DeleteBranch" => &.{.{ .@"Git.BranchDelete" = .{
+            .branch = r.branch,
+            .deleteRemote = r.deleteRemote,
+            .mayAsk = may_ask and r.deleteRemote,
+        } }},
         .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
         .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
         .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},

@@ -202,6 +202,12 @@ pub const World = struct {
     git_trouble: ?GitTrouble = null,
     /// The disk is full: what writes fails, and leaves what it did.
     disk_full: bool = false,
+    /// git asks the person in this session, where a command's call can ask; by the seed, one session
+    /// in three (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    asks: bool = false,
+    /// The commands that asked and wait for the answer, by the id of their call
+    /// (`commands.question`).
+    waiting: std.ArrayList(commands_file.Waiting) = .empty,
     /// The saved state: the repositories GitDesk knows, those open in windows at the last quit,
     /// the names it shows some under and how it shows a diff.
     known: std.ArrayList([]const u8) = .empty,
@@ -360,6 +366,10 @@ pub const World = struct {
     pub const seconds = commands_file.seconds;
     pub const stashChanges = commands_file.stashChanges;
     pub const filesBetween = commands_file.filesBetween;
+    pub const question = commands_file.question;
+    pub const answered = commands_file.answered;
+    pub const waitingOf = commands_file.waitingOf;
+    pub const dropWaiting = commands_file.dropWaiting;
 
     // ---- the causes that last (causes.zig) ----
     pub const toggleCause = causes_file.toggleCause;
@@ -433,6 +443,9 @@ pub const World = struct {
         const commits: usize = if (varied and one(r, 24)) long_history else short_history;
         const first = try world.ordinary(ignoring, commits);
         if (varied) try world.vary(first, r);
+        // Drawn apart, as the programs are, so that what the seed draws of the rest stays as it was.
+        var asks_prng: std.Random.DefaultPrng = .init(seed ^ 0xbb67ae8584caa73b);
+        world.asks = asks_prng.random().uintLessThan(u8, 3) == 0;
     }
 
     /// Builds the ordinary state, and returns its first repository: on `main`, which its remote

@@ -160,30 +160,12 @@ const Since = struct {
 /// (docs/adr/index.md#0204).
 /// Every other point is reached by a seed.
 const unreached = [_]Point{
-    // A continue ends with a conflict: git refuses it at its own step, by a lock another git holds
-    // or with no one to commit as, and the status read after it names a conflicted file or a patch
-    // not applied. Continuing is offered only while the model knows of neither, so a change from
-    // outside must make one between the offer and that read. The journey "a continue git refuses at
-    // its own step, over a file conflicted again, shows the conflict it left"
-    // (test/journey_branches.zig) holds it.
-    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
     // A switch that stashed the changes fails with nothing waiting, and the restore of the stash
     // after it conflicts (ADR 0218): a round needs a stash-and-switch whose push stashed, a switch
     // git refuses, and a pop that stops at a conflict with what the refused switch left. The
     // journey "a switch that fails and whose restore conflicts shows the conflicts, and keeps the
     // stash" (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.StashAndCheckout", .@"error" = .@"Git.MergeConflict" } },
-    // The comparison's button rebases over changes, and asks to stash them first (ADR 0210): a round
-    // needs a comparison with commits to bring, the strategy Rebase picked in its menu, and changes
-    // of the working tree when the button is pressed. The journey "the comparison's rebase over
-    // changes asks to stash them first, and its merge asks nothing" (test/journey_history.zig)
-    // holds it.
-    .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
-    // A revert that stops at a conflict: a round needs a commit to revert whose lines meet a
-    // change of the working tree. Three seeds of four reach it. The journey "a revert that stops at
-    // a conflict shows its conflicts, and is continued or aborted" (test/journey_branches.zig)
-    // holds it.
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
     // A skip of a patch not applied whose next patch stops at a conflict: a round needs a `git am`
     // or a rebase that applies patches stopped at a patch not applied, which only a session's start
     // and a change from outside make, with a next patch to apply, and a skip that the seed stops
@@ -191,76 +173,38 @@ const unreached = [_]Point{
     // next patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig)
     // holds it.
     .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
-    // A restore of the stash that stops at a conflict: a round needs a stash, a file of it that
-    // the index or a commit since the stash changed too, and a pop the seed stops at a conflict.
-    // Half of the seeds 6 to 13 reach it. The journey "a restored stash that conflicts shows the
-    // changes and their banner, and ends with the last file resolved" (test/journey_branches.zig)
-    // holds it.
-    .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
-    // A cherry-pick that applies, and its call that ends with it: a round needs a commit of the
-    // history picked onto another branch, from its menu, by a drag or from the dialog, that branch
-    // without the commit's changes, no change of the working tree in the way, and the seed not to
-    // stop the pick at a conflict. With the question that overwrites a branch's stash (ADR 0247)
-    // the course moved, and no seed of this budget has a pick applied. The journey "a dragged
-    // commit is squashed, cherry-picked or reordered by where it lands" (test/journey_history.zig)
-    // holds it.
-    .{ .result = .@"Git.CherryPick" },
-    .{ .ended = .@"Op.CherryPick" },
-    // A commit whose message is emptied under the confirmation of a commit of filtered changes: a
-    // round needs a summary typed, a filter that hides a change, the commit submitted, and the
-    // summary emptied while the confirmation is up. A seed reaches it now and then. The journey "a
-    // message emptied under the confirmation fails the commit, which closes over the message"
-    // (test/journey_changes.zig) holds it.
-    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
     // Remove of a repository not found that another window opened since: a round needs a
     // repository picked whose folder is gone, the folder made again from outside, another window
     // that opens it in a window of its own, and Remove in the dialog of the first. The journey
     // "Remove of a repository not found that another window opened since brings that window
     // forward" (test/journey_windows.zig) holds it.
     .{ .case = .{ .route = .@"RemoveMissing.Route", .case = 0 } },
-    // A rebase whose base is no valid branch once the warning about the force push is confirmed: a
-    // round needs a published branch, the rebase dialog with a base picked, the warning confirmed,
-    // and the base deleted from outside or edited under the warning before it is. The journeys "a
-    // base edited under the warning about the force push to one that doesn't exist fails the
-    // rebase" and "a base deleted while the warning about the force push is open fails the rebase"
-    // (test/journey_branches.zig) hold it.
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    // A rebase from its dialog that stops at a conflict: a round needs a working tree without
-    // changes, the rebase dialog with a base that brings commits, the warning about the force push
-    // confirmed where the branch is published, and a rebase the seed stops at a conflict. A seed
-    // reaches it now and then, late in its prefix. The journey "a rebase that stops at a conflict
-    // fails as one, and shows the conflicts in place of its dialog" (test/journey_branches.zig)
-    // holds it.
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Git.MergeConflict" } },
-    // A report late for the removal of the remote: a round needs a save of the repository settings
-    // that empties the URL and goes on to another effect the session answers as the shell, the
-    // local identity or the ignored files, and a second report of the removal while the call waits
-    // there; most saves go from the removal to the status alone. The thinnest of the late reports,
-    // which the ends of the runs of `Folder.Watch` move the seeds' courses away from. The journey
-    // "a report of the removal of the remote that comes once the save went on is refused as stale"
-    // (test/journey_dialogs.zig) holds it.
-    .{ .stale = .@"Git.RemoveRemote" },
-    // A late report of an undo's soft reset: a round needs Undo of the last commit and a second
-    // report of its reset while the call reads the status after it. The effects of a command that
-    // asked (ADR 0252) moved the seeds' courses, and no seed of this budget has one. It is refused
-    // as every late report is, which the journey of the late removal of the remote holds.
-    .{ .stale = .@"Git.ResetSoft" },
-    // Copy Tag in the menu of the gutter of a commit's diff: a round needs a commit with a tag
-    // selected, a line of its diff and the menu opened on it. The effects of a command that asked
-    // moved the seeds' courses away from it. The journey "the menu of the gutter of a commit's diff
-    // names the commit, whose tag it copies" (test/journey_history.zig) holds it.
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
-    // The answer to git's question and the command given up: the world's git asks nothing, so no
-    // remote effect ends with a question, and `step` asks for neither (ADR 0252). The tests of the
-    // executors with the askpass helper (test/askpass_test.zig) run both.
-    .{ .asked = .@"Git.Answer" },
-    .{ .result = .@"Git.Answer" },
-    .{ .failed = .@"Git.Answer" },
-    .{ .stale = .@"Git.Answer" },
-    .{ .asked = .@"Git.GiveUp" },
-    .{ .result = .@"Git.GiveUp" },
-    .{ .failed = .@"Git.GiveUp" },
-    .{ .stale = .@"Git.GiveUp" },
+    // The questions of the save of the repository settings that publishes the branch: a round needs
+    // the settings opened from Publish or the remote's button over a repository with no remote, a
+    // URL saved, a session whose git asks (one in three), a push that asks with the dialog of the
+    // point, and that dialog answered or cancelled; no seed of this budget has the save's push ask,
+    // where the questions of the other commands are reached. The journey "every command of the
+    // remote the person starts may ask, and asks with the dialog of the question"
+    // (test/journey_asking.zig) holds a question of it, answered and cancelled.
+    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
+    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
+    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
+    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
+    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
+    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
+    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
+    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
+    // Sign In of a push or a force push answered: a round needs one that asks for a username and a
+    // password, a username and a password typed in, and Sign In, where most rounds edit one field,
+    // cancel or leave the dialog. The journeys "a username the URL names fills its field, which the
+    // dialog doesn't ask for" and "a fetch that asks for a username and a password asks in a dialog
+    // over the view, and goes on with them" (test/journey_asking.zig) hold it.
+    .{ .answered = .{ .op = .@"Op.Push", .view = .SignInDialog } },
+    .{ .answered = .{ .op = .@"Op.ForcePush", .view = .SignInDialog } },
 };
 
 const WindowRoute = enum { cancel, any };

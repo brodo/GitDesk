@@ -112,11 +112,50 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   event's `running`, beside what the call is doing, the same for every view; a view model lists
   no calls
   ([ADR 0064](adr/index.md#0064)).
-- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch, and
-  saving the repository settings, which publishes the branch where a remote was set.
+- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch,
+  saving the repository settings, which publishes the branch where a remote was set, and
+  deleting a branch, which may delete it on its remote.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
-  reports what it did.
+  reports what it did; so does the local deletion of a branch.
+- **git's questions**
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
+  [ADR 0251](adr/0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The operations that
+  talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.Pull`, `Op.Push`, `Op.ForcePush`,
+  `Op.PublishBranch`, `Op.SaveRepositorySettings` and `Op.DeleteBranch`, ask with four dialogs
+  (`asks`), which only their calls open, over whatever their window shows:
+  - `SignInDialog` (params `CredentialsPrompt`: the host, and the username git named, which fills
+    its field): "Sign in to example.com", Username and Password, Cancel and Sign In, and GitHub
+    Desktop's words on a personal access token. A username the URL names is git's already: the
+    model's `asksUsername` is false, and the shell leaves the field out.
+  - `PassphraseDialog` (params `PassphrasePrompt`: the key's path, as much as ssh names):
+    "Enter the passphrase for the key ~/.ssh/id_ed25519", a path in the person's folder
+    (`GitEnvironment.home`) named from `~`; Passphrase, Cancel and Unlock.
+  - `TrustHostDialog` (params `HostPrompt`), a confirmation: "Trust example.com?", ssh's words
+    of the key's type and fingerprint, Cancel and Trust.
+  - `GitQuestionDialog` (params `OtherPrompt`): any other question, with git's text as its
+    explanation, one field, Cancel and OK.
+
+  Password, Passphrase and the answer are secret fields, `?uim.Secret`. Sign In is withheld
+  while the username or the password is empty, Unlock while the passphrase is, each saying
+  "Required" once typed in; an empty answer to another question is one. Where a remote effect,
+  or `Git.Answer`, ends with `RemoteEnd.prompt`, `step` asks with the dialog of the question;
+  Sign In, Unlock, Trust and OK (`.answer`) hand the form to `Git.Answer`, which ends as the
+  command does, its next question among the ends: a wrong passphrase opens the dialog again,
+  empty, as ssh asks three times. Cancel (`.cancel`), the driver's cancel, the close of the
+  window and a quit hand `step` `Cancelled`: it asks for `Git.GiveUp`, then reads the status as
+  after any cancel, unless the call stops, and ends with `Cancelled` by its quiet route. A
+  failure of the answer is the command's, worded as it (`Remote.Failed`, "Pushing main to the
+  remote origin failed. Git said: …"). While a call asks, its entry in `running` names the
+  dialog (`asking`), says "Waiting for your answer…", and has no progress; the remote's button
+  stays busy, and a clone blocks again once answered.
+- **A call that can't ask gives git no helper.** `step` asks only for a call the person made in
+  a window that showed a view, that is no task's, not concurrent and not stopping (`canAsk`),
+  and the request of each remote effect says so (`mayAsk`): an `AutoFetch` and a command a close
+  or a quit stops run git with no helper, and fail as git does with no terminal. A question that
+  reaches such a call all the same is given up at once, and the call fails as `Remote.Failed`
+  with what git asked ("…Git said: it asked for a username and a password for example.com, and
+  nothing answered.").
 - **A quit** waits for the calls that run, and each call stops, as the calls of a window do at
   its close. Its step hears the report of its effect, and once stopping it asks for no read,
   the status, the diff, the comparison and the history: a working tree no window shows is read

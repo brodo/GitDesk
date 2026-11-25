@@ -1047,6 +1047,15 @@ publish it offers to rename the branch too
 ([ADR 0109](../adr/index.md#0109))), and
 `UpdateAvailableBanner`.
 
+git's questions, which a clone, a fetch, a pull, a push or a deletion on the remote asks while git
+waits, over whatever the window shows; only such a call opens them, and *Cancel* gives git up
+([ADR 0252](../adr/0252-git-asks-for-credentials-in-a-dialog.md)):
+`SignInDialog` ("Sign in to example.com", *Username*, *Password*, *Cancel* and *Sign In*; the
+username the URL names is not asked for), `PassphraseDialog` ("Enter the passphrase for the key
+~/.ssh/id_ed25519", *Passphrase*, *Cancel* and *Unlock*), `TrustHostDialog` ("Trust
+example.com?", the key's type and fingerprint as ssh prints them, *Cancel* and *Trust*) and
+`GitQuestionDialog` (any other question, git's words, one field, *Cancel* and *OK*).
+
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
 finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) and *Quit*
 (`app.quit`)

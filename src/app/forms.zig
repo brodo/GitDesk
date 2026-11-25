@@ -96,9 +96,10 @@ pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched
     }
 }
 
-/// A field holds nothing: it is null, or a text of white space only.
+/// A field holds nothing: it is null, a text of white space only, or an empty secret.
 fn holdsNothing(value: anytype) bool {
     const held = value orelse return true;
+    if (@TypeOf(held) == uim.Secret) return held.text.len == 0;
     return if (@TypeOf(held) == []const u8) blank(held) else false;
 }
 
@@ -234,6 +235,14 @@ fn check(
             v.branch,
             if (facts.showsRemote) null else facts.shown orelse facts.branch,
         ),
+        // Sign In and Unlock answer git only with what it asks for; any other question may be
+        // answered with nothing (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+        .SignInDialog => {
+            errors.username = required(v.username);
+            errors.password = requiredSecret(v.password);
+        },
+        .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
+        .GitQuestionDialog => {},
         .CommitMessageForm => {
             errors.summary = required(v.summary);
             const summary = v.summary orelse "";
@@ -319,6 +328,13 @@ fn blank(text: ?[]const u8) bool {
 
 fn required(text: ?[]const u8) ?[]const u8 {
     return if (blank(text)) "Required" else null;
+}
+
+/// A secret is required: one of white space is one, as a password may be. A replay hands the
+/// core `"•"` for a secret, so nothing but whether it is empty is read of it (ADR 0249).
+fn requiredSecret(secret: ?uim.Secret) ?[]const u8 {
+    const typed = secret orelse return "Required";
+    return if (typed.text.len == 0) "Required" else null;
 }
 
 pub fn contains(list: []const []const u8, item: []const u8) bool {

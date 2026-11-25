@@ -124,6 +124,12 @@ const Recorder = struct {
     /// The next view shown with nothing in flight. It is a copy: the list moves as the core
     /// thread adds to it, while what a `Seen` points to stays in the arena.
     fn settle(r: *Recorder) !Seen {
+        return r.until(null);
+    }
+
+    /// The next view `view` shown, whatever is in flight; with null, the next view shown with
+    /// nothing in flight.
+    fn until(r: *Recorder, view: ?M.View) !Seen {
         r.mutex.lockUncancelable(r.io);
         defer r.mutex.unlock(r.io);
         while (true) {
@@ -134,7 +140,9 @@ const Recorder = struct {
             while (r.cursor < r.seen.items.len) {
                 r.cursor += 1;
                 const seen = r.seen.items[r.cursor - 1];
-                if (seen.settled) return seen;
+                if (view) |awaited| {
+                    if (seen.view == awaited) return seen;
+                } else if (seen.settled) return seen;
             }
             try r.changed.waitTimeout(r.io, &r.mutex, timeout);
         }
@@ -554,6 +562,42 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     try expectEqual(null, published.failed);
     try expectEqual(2, published.status.published.len);
     try expectEqualStrings("origin/topic\n", try s.git("work", &.{ "rev-parse", "--abbrev-ref", "topic@{upstream}" }));
+}
+
+test "a fetch from a remote over HTTP that wants a password asks in its dialog, and fetches with the answer" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    const remotes = @import("remotes_that_ask.zig");
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.askThroughHelper();
+    var remote = try remotes.HttpRemote.listen(s);
+    defer remote.deinit(s.io);
+    const sha = try remotes.HttpRemote.makeRepository(s);
+    var serving = try s.io.concurrent(remotes.HttpRemote.serve, .{ &remote, s.io });
+    defer serving.cancel(s.io) catch {};
+    // A clone of the repository the remote serves, which fetches from it.
+    _ = try s.git("", &.{ "clone", "--quiet", "source", "work" });
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", try remote.url(s) });
+    try s.identify("work");
+    const repo = try s.path("work");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
+    _ = c.host.send(c.window, .@"remote.fetch", {}, null);
+    const asked = try c.recorder.until(.SignInDialog);
+    const host = try s.arena().print("127.0.0.1:{d}", .{remote.port()});
+    try expectEqualStrings(try s.arena().print("Sign in to {s}", .{host}), asked.view_model.SignInDialog.title);
+    try expect(!asked.can(.@"dialog.submit"));
+    _ = c.host.edit(c.window, .{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } }, null);
+    const fetched = try c.send(.@"dialog.submit", {});
+    try expectEqual(.ChangesView, fetched.view);
+    try expectEqual(null, fetched.failed);
+    try expectEqual(null, fetched.failure);
+    try expectEqualStrings(sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
+    try expectEqual(0, s.executors.asking.?.commands.items.len);
 }
 
 test "a pull that ends in conflicts opens the conflicts, with the status git left" {

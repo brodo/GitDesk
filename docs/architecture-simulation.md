@@ -119,8 +119,15 @@ from the calls the simulator hands it. GitDesk's part of it:
   draws as for a call the simulator cancels, and nothing where a cause that lasts fails it
   before it reaches the remote (`killedWhenStopped`, held to `stoppingOf` by a test,
   [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). Its git
-  asks nothing: a command that talks to a remote ends with no question, `Git.Answer` fails, as
-  no command waits for an answer, and `Git.GiveUp` changes nothing
+  asks in one session in three, by the seed (`World.asks`), and only for a request that says
+  its call can ask (`mayAsk`), as the executors give such a command the helper: a command that
+  talks to a remote ends, by the seed and the call, with a question of each kind or none, and
+  waits, kept by the id of its call (`World.waiting`), having changed nothing. `Git.Answer`
+  runs the command that waits and ends as it does, or with ssh's next question: a passphrase
+  that is wrong, three times in all, and the passphrase of the key after a host trusted; a
+  refused password and a third wrong passphrase fail it as `Remote.Failed`, and with none
+  waiting it fails as the executors do. `Git.GiveUp`, and an answer cancelled, killed or
+  failed by the simulator, end the command that waits
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). The
   simulator fails any step with
   any error an effect can end with, those of a shell's platform among them, holds any in

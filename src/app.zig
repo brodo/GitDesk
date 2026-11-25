@@ -300,6 +300,9 @@ pub const Shared = struct {
     /// The working tree a call read for a window to open, with its status, which the next window
     /// that opens takes: a switch, a clone, a create and an add reopen their window with it.
     handoff: Held(Handoff) = .{},
+    /// The person's folder, as the settings name it for git (`GitEnvironment.home`): a path in it is
+    /// shown from `~`. Null where they name none.
+    home: Held([]const u8) = .{},
 
     /// The app's settings are `settings` from now on, a copy of them.
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
@@ -323,6 +326,7 @@ pub const Shared = struct {
         shared.settings_held.clear();
         shared.opens.clear();
         shared.handoff.clear();
+        shared.home.clear();
     }
 };
 
@@ -481,8 +485,10 @@ pub const Window = struct {
 
     pub fn destroy(app: *Window) void {
         app.opened_for.clear();
-        // The window's start took what a call read for it, in the message that opened the window.
-        assert(app.handed.get() == null);
+        // What a call read for the window, which its start takes at its first step: a window that
+        // closes while its start waits for a call of its repository to end, such as a clone into
+        // the same folder whose git asks the person, lets it go untaken.
+        app.handed.clear();
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
@@ -1648,6 +1654,8 @@ pub const Window = struct {
     /// What a call in flight is doing, in the app's words: the `doing` of
     /// its entry in the event's `running`. `call.effect` is the effect it waits for.
     pub fn doing(app: *const Window, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+        // A call that asks the person waits for no effect (ADR 0252).
+        if (call.asking != null) return texts.waiting_for_answer;
         return texts.doing(op, call.effect, app.st().operation);
     }
 
@@ -1759,10 +1767,13 @@ pub const App = struct {
     pub const Given = struct {
         /// What the shell can do (ADR 0175).
         can: std.EnumSet(t.ShellCan),
+        /// The person's folder, which a dialog names a path in from `~`; null for none. The app core
+        /// copies it.
+        home: ?[]const u8 = null,
 
         /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
         pub fn of(settings: t.CoreSettings) Given {
-            return .{ .can = .initMany(settings.can) };
+            return .{ .can = .initMany(settings.can), .home = settings.gitEnvironment.home };
         }
 
         /// A shell that can do every case: the one the simulation explores, so it reaches every
@@ -1774,6 +1785,7 @@ pub const App = struct {
         const app = must(gpa.create(App));
         const shared = must(gpa.create(Shared));
         shared.* = .{ .gpa = gpa, .can = given.can };
+        if (given.home) |home| shared.home.set(gpa, home);
         app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
         return app;
     }

@@ -316,6 +316,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .RebaseDialog, .type = t.RebaseFields },
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
+        .{ .name = .SignInDialog, .type = t.SignInFields },
+        .{ .name = .PassphraseDialog, .type = t.PassphraseFields },
+        .{ .name = .GitQuestionDialog, .type = t.AnswerFields },
     },
     // The app's own, the list of repositories and the help are offered whether a repository is open
     // or not; those that act on the repository open, only while one is
@@ -974,6 +977,59 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"RemoveMissing.Route") },
                 .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
+        // git's questions, which a call that talks to a remote asks while git waits for the answer,
+        // over whatever its window shows: only such a call opens them (`asked_by_git`). Sign In,
+        // Unlock, Trust and OK hand the answer on, Cancel gives git up and ends the call as its own
+        // Cancel does (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+        // The username and the password of a remote over HTTPS (params: the host, and the username
+        // git named, which fills its field).
+        .{
+            .name = .SignInDialog,
+            .kind = .dialog,
+            .form = .SignInDialog,
+            .params = t.CredentialsPrompt,
+            .view_model = t.FormDialogModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .answer, .valid_form = true },
+                .{ .name = .@"dialog.cancel", .do = .cancel },
+            },
+        },
+        // The passphrase of an SSH key (params: the key's path, as ssh names it).
+        .{
+            .name = .PassphraseDialog,
+            .kind = .dialog,
+            .form = .PassphraseDialog,
+            .params = t.PassphrasePrompt,
+            .view_model = t.FormDialogModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .answer, .valid_form = true },
+                .{ .name = .@"dialog.cancel", .do = .cancel },
+            },
+        },
+        // An SSH host seen for the first time (params: the host, its key's type and fingerprint).
+        .{
+            .name = .TrustHostDialog,
+            .kind = .dialog,
+            .params = t.HostPrompt,
+            .view_model = t.ConfirmModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .answer },
+                .{ .name = .@"dialog.cancel", .do = .cancel },
+            },
+        },
+        // Any other question of git or ssh, with its text and one field, secret since it may ask
+        // for one (params: the text).
+        .{
+            .name = .GitQuestionDialog,
+            .kind = .dialog,
+            .form = .GitQuestionDialog,
+            .params = t.OtherPrompt,
+            .view_model = t.FormDialogModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .answer, .valid_form = true },
+                .{ .name = .@"dialog.cancel", .do = .cancel },
             },
         },
         // † Give the repository open a display alias in the list. The field starts with the alias it
@@ -1724,6 +1780,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.CloneRepository",
             .effects = &.{ .@"Git.Clone", .@"Git.Answer", .@"Git.GiveUp", .@"State.Open", .@"Git.Status" },
+            .asks = asked_by_git,
             .then = .reopenWith(.Repository),
             .cancellable = true,
             .request = t.CloneRequest,
@@ -1754,6 +1811,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.GiveUp",
                 .@"Git.Status",
             },
+            .asks = asked_by_git,
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .replace(.PushRejectedDialog) },
@@ -1846,6 +1904,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.Fetch",
             .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .asks = asked_by_git,
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1860,6 +1919,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.Status",
                 .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
             },
+            .asks = asked_by_git,
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1874,6 +1934,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.Push",
             .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .asks = asked_by_git,
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1891,6 +1952,7 @@ pub const machine: uim.Machine = .{
                 .@"State.PromptOff", .@"Git.Push",   .@"Git.Answer",
                 .@"Git.GiveUp",      .@"Git.Status", .@"Git.Log",
             },
+            .asks = asked_by_git,
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1903,6 +1965,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.PublishBranch",
             .effects = &.{ .@"Git.Push", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .asks = asked_by_git,
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1967,10 +2030,13 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git branch -D (+ optional remote delete).
+        // git branch -D (+ optional remote delete). The deletion on the remote may ask, and a call
+        // that asks can be cancelled; the local deletion runs to its end once begun.
         .{
             .name = .@"Op.DeleteBranch",
             .effects = &.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .asks = asked_by_git,
+            .cancellable = true,
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.DeleteBranchRequest,
@@ -2467,8 +2533,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
         // ---- the remote: each command that talks to one ends with git's question while git waits
         // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
-        .{ .name = .@"Git.Fetch", .request = t.Branch, .result = t.RemoteEnd, .progress = t.Progress },
-        .{ .name = .@"Git.Pull", .request = t.Branch, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.Fetch", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
+        .{ .name = .@"Git.Pull", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.Push", .request = t.PushRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.Answer", .request = t.Answer, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.GiveUp" },
@@ -2538,6 +2604,10 @@ pub const machine: uim.Machine = .{
 /// What an operation of a window does with an error it has no route of its own for: a cancel shows
 /// no error, and the view the call was made from comes back as it was
 /// (docs/adr/index.md#0208); any other shows the error in its dialog.
+/// The dialogs a call that talks to a remote asks git's questions with: the operations that list
+/// `Git.Answer` name them in `asks` (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+const asked_by_git: []const uim.def.Name = &.{ .SignInDialog, .PassphraseDialog, .TrustHostDialog, .GitQuestionDialog };
+
 const window_errors: []const uim.def.ErrorRoute = &.{
     .{ .name = .Cancelled, .do = .stay, .quiet = true },
     .{ .name = .any, .do = .to(.ErrorDialog) },

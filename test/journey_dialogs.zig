@@ -514,6 +514,17 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Aborting the merge puts the branch and its files back as they were before it. What you resolved is lost.",
             "Abort merge",
         }, true) },
+        // ssh's question of a host seen for the first time (ADR 0252).
+        .{ .TrustHostDialog, asks(.TrustHostDialog, .{
+            .host = "example.com",
+            .keyType = "ED25519",
+            .fingerprint = "SHA256:abcDEF+12/x",
+        }, .{
+            "Trust example.com?",
+            "The authenticity of host 'example.com' can't be established. ED25519 key fingerprint is " ++
+                "SHA256:abcDEF+12/x. Are you sure you want to continue connecting?",
+            "Trust",
+        }, false) },
     };
     inline for (table) |row| {
         const view: M.View = row[0];
@@ -557,8 +568,26 @@ test "a confirmation reached from a menu names the file it discards, and its sub
 }
 
 test "every dialog with a form has a title and a primary button, and a label per field" {
-    const j = try Journey.start(.{});
+    // The person's folder, from which a dialog names a path in it.
+    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
     defer j.destroy();
+    // git's questions, worded with what git asked (ADR 0252).
+    const questions = .{
+        .{ .SignInDialog, t.CredentialsPrompt{ .host = "example.com" }, "Sign in to example.com", "Sign In" },
+        .{
+            .PassphraseDialog,
+            t.PassphrasePrompt{ .key = "/Users/ada/.ssh/id_ed25519" },
+            "Enter the passphrase for the key ~/.ssh/id_ed25519",
+            "Unlock",
+        },
+        .{ .GitQuestionDialog, t.OtherPrompt{ .text = "Verification code: \r\n" }, "Git Asks", "OK" },
+    };
+    inline for (questions) |row| {
+        const view: M.View = row[0];
+        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, row[1], &.{});
+        expectEqualStrings(row[2], model.title) catch |e| return report(view, e);
+        expectEqualStrings(row[3], model.primary) catch |e| return report(view, e);
+    }
     const table = .{
         .{ .CreateRepositoryDialog, "Create a New Repository", "Create Repository" },
         .{ .AddLocalRepositoryDialog, "Add Local Repository", "Add Repository" },
@@ -581,7 +610,7 @@ test "every dialog with a form has a title and a primary button, and a label per
     inline for (@typeInfo(M.View).@"enum".field_names) |name| {
         const view = @field(M.View, name);
         if (M.ViewModelOf(view) != t.FormDialogModel) continue;
-        const listed = inline for (table) |row| {
+        const listed = inline for (table ++ questions) |row| {
             if (row[0] == view) break true;
         } else false;
         if (!listed) std.debug.print("{t} is not in the table\n", .{view});

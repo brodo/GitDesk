@@ -585,6 +585,44 @@ pub const AliasFields = struct {
     }
 };
 
+/// The fields of the dialog that signs in to a remote over HTTPS for git: the username, filled in
+/// where the URL names it, and the password, a secret
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+pub const SignInFields = struct {
+    username: ?[]const u8 = null,
+    password: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(SignInFields)) []const u8 {
+        return switch (field) {
+            .username => "Username",
+            .password => "Password",
+        };
+    }
+};
+
+/// The field of the dialog that asks for the passphrase of an SSH key, a secret.
+pub const PassphraseFields = struct {
+    passphrase: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(PassphraseFields)) []const u8 {
+        return switch (field) {
+            .passphrase => "Passphrase",
+        };
+    }
+};
+
+/// The field of the dialog that shows any other question of git or ssh: a secret, since it may ask
+/// for one.
+pub const AnswerFields = struct {
+    answer: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(AnswerFields)) []const u8 {
+        return switch (field) {
+            .answer => "Answer",
+        };
+    }
+};
+
 pub const WorktreeFields = struct {
     name: ?[]const u8 = null,
     path: ?[]const u8 = null,
@@ -2096,6 +2134,11 @@ pub const FormDialogModel = struct {
     /// a dialog without a license
     /// (docs/adr/index.md#0193).
     licenseNamesYear: ?bool = null,
+    /// Where the form signs in to a remote for git, whether it asks for the username: false where
+    /// the URL names it, which git asks no more for, and a shell leaves the field out, as GitHub
+    /// Desktop does. Null for a dialog that signs in to none
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    asksUsername: ?bool = null,
     /// The sections of the app's settings, in their order; null for another dialog. A section of
     /// what the shell can't do is not among them
     /// (docs/adr/index.md#0175).
@@ -2663,6 +2706,18 @@ pub const PushKind = enum {
 pub const PushRequest = struct {
     branch: []const u8,
     kind: PushKind,
+    /// git may ask the person (`FetchRequest.mayAsk`).
+    mayAsk: bool = false,
+};
+
+/// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`.
+pub const FetchRequest = struct {
+    branch: []const u8,
+    /// git may ask the person, through the askpass helper, where its call can ask: one the person
+    /// made in a window that shows a view, which is no task's and doesn't stop. Without it the
+    /// command gets no helper, and fails as git does where nothing answers
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    mayAsk: bool = false,
 };
 
 /// The params of a reorder: the commits a drag moves. Commits moved by the keyboard are those the
@@ -2711,6 +2766,8 @@ pub const CloneRequest = struct {
     source: []const u8,
     /// Where the clone goes: the folder of the form and the last part of the source in it.
     path: []const u8,
+    /// git may ask the person (`FetchRequest.mayAsk`): set by the step that clones.
+    mayAsk: bool = false,
 };
 
 /// How a command that talks to a remote ended: a clone, a fetch, a pull, a push, a deletion of a
@@ -2838,6 +2895,9 @@ pub const RenameBranchRequest = struct {
 pub const DeleteBranchRequest = struct {
     branch: []const u8,
     deleteRemote: bool,
+    /// git may ask the person where it deletes the branch on its remote (`FetchRequest.mayAsk`):
+    /// set by the step that deletes.
+    mayAsk: bool = false,
 };
 
 pub const CherryPickRequest = struct {

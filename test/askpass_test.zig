@@ -54,10 +54,14 @@ const Http = struct {
         return h.s.arena().print("127.0.0.1:{d}", .{h.remote.port()});
     }
 
-    /// A clone of `r.git` into `clone`, as its effect ends.
+    /// A clone of `r.git` into `clone` by a call that can ask, as its effect ends.
     fn clone(h: *Http) !t.RemoteEnd {
         const s = h.s;
-        const request: t.CloneRequest = .{ .source = try h.remote.url(s), .path = try s.path("clone") };
+        const request: t.CloneRequest = .{
+            .source = try h.remote.url(s),
+            .path = try s.path("clone"),
+            .mayAsk = true,
+        };
         return s.runAsked(.@"Git.Clone", s.job(.@"Git.Clone", null, request));
     }
 };
@@ -120,7 +124,7 @@ test "a credential helper of the person's that knows the answer leaves git askin
     _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
 
     // `call` fails where git asks.
-    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main", .mayAsk = true });
     try expectEqualStrings(h.sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
     try expectNoneWaits(s);
 }
@@ -185,7 +189,7 @@ test "the executors destroyed end the git that waits for an answer" {
     try expectNoneWaits(s);
 }
 
-test "an answer with no command that waits fails, and git asks nothing without the helper" {
+test "an answer with no command that waits fails, and git asks nothing for a call that can't ask" {
     var h: Http = undefined;
     try h.start();
     defer h.stop();
@@ -195,11 +199,19 @@ test "an answer with no command that waits fails, and git asks nothing without t
     try std.testing.expectError(error.OpFailed, answered.ended);
     try expectEqual(.@"Git.Failed", s.failure.?.name);
 
-    // Without the helper the clone fails as git does in no terminal.
+    // A clone of a call that can't ask, such as a task's, gets no helper: it fails as git does in no
+    // terminal, and nothing waits.
+    const plain: t.CloneRequest = .{ .source = try h.remote.url(s), .path = try s.path("clone") };
+    const refused = try s.expectError(.@"Git.Clone", .@"Remote.Failed", null, plain);
+    try expect(std.mem.find(u8, refused, "terminal prompts disabled") != null);
+    try expectNoneWaits(s);
+
+    // Without the helper the clone fails so too, though its call could ask.
     s.askpass = null;
     try s.restart();
     try expectEqual(null, s.executors.asking);
-    const request: t.CloneRequest = .{ .source = try h.remote.url(s), .path = try s.path("clone") };
+    var request = plain;
+    request.mayAsk = true;
     const cause = try s.expectError(.@"Git.Clone", .@"Remote.Failed", null, request);
     try expect(std.mem.find(u8, cause, "terminal prompts disabled") != null);
 }
@@ -247,7 +259,8 @@ test "the socket refuses a helper of no command, and one whose command asks alre
 /// A sandbox whose executors ask through the helper, with an `sshd` and a repository `work` whose
 /// remote is the server's `r.git`; ssh runs as the server says, by git's global config.
 fn startSsh(s: *Sandbox) !struct { server: SshServer, repo: []const u8 } {
-    const server = try SshServer.start(s);
+    var server = try SshServer.start(s);
+    errdefer server.stop();
     try s.askThroughHelper();
     _ = try s.git("", &.{ "config", "--global", "core.sshCommand", try server.sshCommand() });
     const repo = try s.init("work");
@@ -262,7 +275,8 @@ test "ssh asks whether to trust a new host, then for the passphrase, and the fet
     defer started.server.stop();
     const server = &started.server;
 
-    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, .{ .branch = "main" }));
+    const fetch: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, fetch));
     const host = first.prompt.?.host;
     // The host is the URL's, with its port.
     try expectEqualStrings(try s.arena().print("127.0.0.1:{d}", .{server.port}), host.host);
@@ -285,7 +299,8 @@ test "ssh asks again for a passphrase that is wrong, and a fetch given up ends" 
     const server = &started.server;
     try server.know();
 
-    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, .{ .branch = "main" }));
+    const fetch: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, fetch));
     try expectEqualStrings(try server.namedKey(), first.prompt.?.passphrase.key);
     const wrong = try answer(s, try secret(s, "wrong"));
     try expectEqualStrings(try server.namedKey(), (try wrong.ended).prompt.?.passphrase.key);

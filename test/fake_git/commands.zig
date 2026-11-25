@@ -440,15 +440,30 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     // a command that writes runs to its end
     // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md). A transfer may
     // be killed halfway, and leaves what one the simulator cancels leaves (`leaveWork`).
+    const call = job.request.call.id;
     if (job.told_to_stop and killedWhenStopped(effect)) {
         const cause = @tagName(effect) ++ " was told to stop";
         if (comptime transfers(effect)) try leaveKilled(world, a, effect, job, cause);
+        // The answer's git is killed with the command that waited for it.
+        if (effect == .@"Git.Answer") world.dropWaiting(call);
         return job.fail(.Cancelled, cause);
     }
+    // Giving up refuses the question and waits for git's end: it runs no git of its own.
+    if (comptime effect == .@"Git.GiveUp") return world.dropWaiting(call);
     world.changing(effect, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") world.unread(request.worktree);
+        if (effect == .@"Git.Answer") world.dropWaiting(call);
         return job.fail(lasted.name, lasted.cause);
+    }
+    // git asks, and waits for the answer (ADR 0252).
+    if (comptime M.ResultOf(effect) == t.RemoteEnd) {
+        const asked = world.question(effect, request, call) catch |e| return switch (e) {
+            error.Failed => job.fail(world.failed_with, world.cause),
+            error.Rejected => unreachable,
+            else => |other| other,
+        };
+        if (asked) |prompt| return .{ .prompt = prompt };
     }
     world.in_flight = true;
     defer world.in_flight = false;
@@ -458,7 +473,10 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     if (comptime !keepsStatus(effect) and !makes) if (job.request.subject) |s| if (s.repository) |path| {
         if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
     };
-    const ran = world.run(a, effect, request, job.request.subject);
+    const ran = if (comptime effect == .@"Git.Answer")
+        world.answered(a, request, call, job.request.subject)
+    else
+        world.run(a, effect, request, job.request.subject);
     world.in_flight = false;
     try world.settleSubject(job.request.subject);
     return ran catch |e| return switch (e) {
@@ -509,6 +527,119 @@ fn trash(world: *World, path: []const u8) void {
     if (repo.main == null) for (repo.worktrees.items) |linked| {
         if (world.find(linked)) |tree| tree.away = .not_repository;
     };
+}
+
+// ---- git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md) ----
+
+/// A command that asked, and waits for the answer: what the executors keep by the id of its call.
+pub const Waiting = struct {
+    call: u64,
+    /// The command, which runs once its question is answered.
+    request: M.Request,
+    /// What it asks now.
+    prompt: t.GitPrompt,
+    /// How many answers it was handed.
+    answers: u8 = 0,
+};
+
+/// The key ssh asks the passphrase of, and the host it asks whether to trust, in the world's
+/// questions.
+const asked_key = "/Users/ada/.ssh/id_ed25519";
+const asked_host = "example.com";
+
+/// What git asks of the command `effect` with `request`, of the call `call`, and then waits: null
+/// where it asks nothing. It asks only in a session that asks (`World.asks`), where the request
+/// says its call can (`mayAsk`), as the executors give a command the helper. A command's question
+/// is drawn by the seed and the call: none, or one of each kind. Handed an answer (`Git.Answer`),
+/// the command asks again where ssh does: a passphrase that is wrong, three times in all, and the
+/// passphrase of the key after a host trusted; a refused password and a third wrong passphrase
+/// fail it as `Remote.Failed`, with git's words.
+pub fn question(world: *World, comptime effect: M.Effect, request: M.RequestOf(effect), call: u64) Error!?t.GitPrompt {
+    if (comptime effect == .@"Git.Answer") {
+        const waiting = world.waitingOf(call) orelse return null;
+        waiting.answers += 1;
+        const drawn = drawFor(world, call, waiting.answers);
+        switch (waiting.prompt) {
+            .credentials => if (drawn % 4 == 0) {
+                world.dropWaiting(call);
+                const refused = "fatal: Authentication failed for 'https://{s}/'";
+                return world.failAs(.@"Remote.Failed", refused, .{asked_host});
+            },
+            .passphrase => if (drawn % 3 == 0) {
+                if (waiting.answers >= 3) {
+                    world.dropWaiting(call);
+                    return world.failAs(.@"Remote.Failed", "git@{s}: Permission denied (publickey).", .{asked_host});
+                }
+                return waiting.prompt;
+            },
+            // ssh asks for the passphrase of the key once the host is trusted, now and then.
+            .host => if (drawn % 2 == 0) {
+                waiting.prompt = .{ .passphrase = .{ .key = asked_key } };
+                waiting.answers = 0;
+                return waiting.prompt;
+            },
+            .other => {},
+        }
+        return null;
+    }
+    const may_ask = switch (effect) {
+        .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
+        else => request.mayAsk,
+    };
+    if (!world.asks or !may_ask) return null;
+    const drawn = drawFor(world, call, 0) ^ std.hash.Wyhash.hash(world.seed, @tagName(effect));
+    const prompt: t.GitPrompt = switch (drawn % 5) {
+        0 => return null,
+        1 => .{ .credentials = .{ .host = asked_host, .username = if (drawn / 5 % 2 == 0) "ada" else null } },
+        2 => .{ .passphrase = .{ .key = asked_key } },
+        3 => .{ .host = .{ .host = asked_host, .keyType = "ED25519", .fingerprint = "SHA256:abcDEF+12/x" } },
+        else => .{ .other = .{ .text = "Verification code: " } },
+    };
+    // A command of the call that still waited was given up as this one began.
+    world.dropWaiting(call);
+    const w = world.w();
+    try world.waiting.append(w, .{
+        .call = call,
+        .request = uim.typed.clone(w, @unionInit(M.Request, @tagName(effect), request)),
+        .prompt = prompt,
+    });
+    return prompt;
+}
+
+/// The command of the call `call` that waited for `request`, an answer, runs: it ends as it does
+/// where nothing asks. With none waiting, the answer fails as the executors fail it.
+pub fn answered(world: *World, a: Allocator, request: t.Answer, call: u64, subject: ?M.Subject) Error!t.RemoteEnd {
+    const waiting = world.waitingOf(call) orelse return world.run(a, .@"Git.Answer", request, subject);
+    const command = waiting.request;
+    world.dropWaiting(call);
+    switch (command) {
+        inline else => |asked, effect| {
+            if (comptime M.ResultOf(effect) != t.RemoteEnd or effect == .@"Git.Answer") unreachable;
+            return world.run(a, effect, asked, subject);
+        },
+    }
+}
+
+/// The command the call `call` keeps waiting, if one does.
+pub fn waitingOf(world: *World, call: u64) ?*Waiting {
+    for (world.waiting.items) |*waiting| if (waiting.call == call) return waiting;
+    return null;
+}
+
+/// The command the call `call` keeps waiting ends, if one does.
+pub fn dropWaiting(world: *World, call: u64) void {
+    for (world.waiting.items, 0..) |waiting, i| if (waiting.call == call) {
+        _ = world.waiting.swapRemove(i);
+        return;
+    };
+}
+
+/// A number for the question of the call `call` after `answers` answers, by the session's seed.
+fn drawFor(world: *const World, call: u64, answers: u8) u64 {
+    var hasher: std.hash.Wyhash = .init(world.seed);
+    hasher.update(std.mem.asBytes(&call));
+    hasher.update(std.mem.asBytes(&answers));
+    return hasher.final();
 }
 
 /// A command that talks to a remote: a clone, a fetch, a pull or a push.
@@ -661,6 +792,9 @@ pub fn leaveWork(
             },
             else => try world.allOf(a, effect, request, subject),
         },
+        // The command that waited for the answer ends with it, having changed nothing: git asks
+        // before it fetches or sends anything (ADR 0252).
+        .@"Git.Answer", .@"Git.GiveUp" => world.dropWaiting(job.request.call.id),
         // Done whole, or not at all: the saved state is written whole or not at all.
         else => if (random.boolean()) try world.allOf(a, effect, request, subject),
     }

@@ -188,16 +188,20 @@ pub const SshServer = struct {
         try sshd_env.put("PATH", s.git_environment.searchPath.?);
         const log = try Io.Dir.cwd().createFile(s.io, try s.path("sshd.log"), .{});
         defer log.close(s.io);
+        // `sshd -D` outlives the process that started it. A shell holds it, and kills it once its
+        // input ends: when `stop` closes it, and when the test's process ends however it ends,
+        // a test that panics or a run that is killed among them.
+        const port_text = try a.print("{d}", .{free});
         var child = try std.process.spawn(s.io, .{
             .exe = .{ .path = Io.Dir.cwd() },
-            .argv = &.{ sshd, "-D", "-e", "-f", config, "-p", try a.print("{d}", .{free}) },
+            .argv = &.{ "/bin/sh", "-c", watchdog, "sh", sshd, "-D", "-e", "-f", config, "-p", port_text },
             .cwd = .{ .path = s.root },
             .environ_map = &sshd_env,
-            .stdin = .ignore,
+            .stdin = .pipe,
             .stdout = .ignore,
             .stderr = .{ .file = log },
         });
-        errdefer child.kill(s.io);
+        errdefer endShell(s.io, &child);
         try awaitListening(s);
         return .{
             .s = s,
@@ -209,8 +213,20 @@ pub const SshServer = struct {
         };
     }
 
+    /// Ends `sshd`, and waits for it.
     pub fn stop(server: *SshServer) void {
-        server.child.kill(server.s.io);
+        endShell(server.s.io, &server.child);
+    }
+
+    /// Runs its arguments, the command of `sshd`, until the input of the shell ends, and then
+    /// kills it and waits for it.
+    const watchdog = "\"$@\" & read -r _; kill $!; wait $!";
+
+    /// Ends the input of the shell that holds `sshd`, and waits for both.
+    fn endShell(io: Io, child: *std.process.Child) void {
+        if (child.stdin) |input| input.close(io);
+        child.stdin = null;
+        _ = child.wait(io) catch {};
     }
 
     /// The ssh git runs, as `GIT_SSH_COMMAND` or `core.sshCommand` names it: with no config, no

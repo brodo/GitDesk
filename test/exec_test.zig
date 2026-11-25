@@ -3464,7 +3464,7 @@ test "fetch, pull and push report the progress git prints" {
     _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
     try s.identify("work");
     const repo = try s.path("work");
-    const main: t.Branch = .{ .branch = "main" };
+    const main: t.FetchRequest = .{ .branch = "main" };
 
     // Push: git writes the objects of the commit to the remote.
     try s.commitFile("work", "b.txt", "b\n", "Add b");
@@ -5140,7 +5140,7 @@ test "a command that talks to a remote whose folder is gone is Remote.Failed" {
     _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
     _ = try s.git("work", &.{ "push", "--quiet", "origin", "main:topic" });
     _ = try s.git("work", &.{ "branch", "--quiet", "--track", "topic", "origin/topic" });
-    const main: t.Branch = .{ .branch = "main" };
+    const main: t.FetchRequest = .{ .branch = "main" };
     const deletion: t.DeleteBranchRequest = .{ .branch = "topic", .deleteRemote = true };
 
     // The remote's folder is gone: each command that talks to it fails.

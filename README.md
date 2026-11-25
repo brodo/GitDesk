@@ -48,8 +48,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 56 views, 69 operations,
-  64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 60 views, 69 operations,
+  64 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -131,7 +131,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
   and a validator for every form. It filters the changed files by a text and five options, and
   "include all" and the question before a commit go by what the filter hides
-  ([ADR 0153](docs/adr/index.md#0153)). It holds the options of
+  ([ADR 0153](docs/adr/index.md#0153)). Where git asks for a username and a password, a
+  passphrase, whether to trust a new host or anything else while a clone, a fetch, a pull, a
+  push or a deletion on the remote runs, the call asks the person in a dialog over the window,
+  with secret fields the core validates, hands the answer to git, and gives git up on Cancel; a
+  task's call asks nothing, and its git gets no helper
+  ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)). It holds the options of
   the next commit, which their menu's model words and marks and the commit form counts
   ([ADR 0171](docs/adr/index.md#0171)). It
   words a commit's time, and when the repository was last fetched, by how long before the time
@@ -212,8 +217,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
   picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and
   push with progress and cancelling, which with the askpass helper end with what git or ssh
-  asks, a password, a passphrase or a new host, while git waits for the answer or is given up;
-  the app core gives the question up and fails the call with what git asked
+  asks, a password, a passphrase or a new host, while git waits for the answer or is given up,
+  for a call that can ask alone
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and

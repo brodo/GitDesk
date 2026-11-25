@@ -12,6 +12,10 @@ The cycle is the library's. What GitDesk adds:
   change of the app's saved state. Committing asks for `Git.ResetIndex`, then
   `Git.Add {paths}`, then `Git.Apply {lines}` for the files included in part, then
   `Git.Commit {message}`, then `Git.Status`. The model takes what each step brought as it ends.
+  A step may also ask the person: a command that talks to a remote ends with git's question,
+  the call asks with its dialog, and the next step is `Git.Answer` with what was typed, or
+  `Git.GiveUp` after a cancel
+  ([architecture-operations.md](architecture-operations.md), "git's questions").
 - **Requests that say everything.** `prepare` makes a call's request from the model once: the
   checked values of the form that was submitted, the branch, sha or path the params stand for,
   the path a folder and a name make (§7.3). A commit or a rebase confirmed in a dialog is checked

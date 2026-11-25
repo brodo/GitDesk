@@ -171,6 +171,8 @@ pub const Asked = union(enum) {
     switchBranch: []const u8,
     /// The branch whose changes are stashed before it is rewritten, and what rewrites it.
     stashBeforeRebase: struct { branch: []const u8, stashFor: t.StashFor },
+    /// The SSH host seen for the first time, with its key's type and fingerprint.
+    trustHost: t.HostPrompt,
 };
 
 /// What the dialog that switches branches says under the choice that leaves the changes where the
@@ -385,8 +387,67 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
         },
         // Worded by what was asked (docs/adr/index.md#0210).
         .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor),
+        // ssh's question, in GitHub Desktop's words of it (`add-ssh-host.tsx`), with the key's type
+        // and fingerprint as ssh prints them (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+        .trustHost => |host| .{
+            .title = must(a.print("Trust {s}?", .{host.host})),
+            .message = must(a.print(
+                "The authenticity of host '{s}' can't be established. {s} key fingerprint is {s}. " ++
+                    "Are you sure you want to continue connecting?",
+                .{ host.host, host.keyType, host.fingerprint },
+            )),
+            .primary = "Trust",
+            .destructive = false,
+        },
     };
 }
+
+// ---- git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md) ----
+
+/// The title of the dialog that signs in to `host` for git.
+pub fn signIn(a: Allocator, host: []const u8) []const u8 {
+    return must(a.print("Sign in to {s}", .{host}));
+}
+
+/// The button that signs in.
+pub const sign_in = "Sign In";
+
+/// What the dialog that signs in says beside its fields: GitHub Desktop's words of it
+/// (`generic-git-auth.tsx`).
+pub const sign_in_token = "Depending on your repository's hosting service, you might need to use a " ++
+    "Personal Access Token (PAT) as your password.";
+
+/// The title of the dialog that asks for the passphrase of the key at `key`, the path as the dialog
+/// shows it.
+pub fn passphraseTitle(a: Allocator, key: []const u8) []const u8 {
+    return must(a.print("Enter the passphrase for the key {s}", .{key}));
+}
+
+/// The button that hands a passphrase on.
+pub const unlock = "Unlock";
+
+/// The title and the button of the dialog that shows any other question of git or ssh.
+pub const git_asks = "Git Asks";
+pub const answer_ok = "OK";
+
+/// The question `text` of git or ssh, as the dialog shows it: without the white space around it,
+/// each line ended by a newline alone, as ssh ends its lines with a carriage return too.
+pub fn gitQuestion(a: Allocator, text: []const u8) []const u8 {
+    const trimmed = std.mem.trim(u8, text, " \t\r\n");
+    return must(std.mem.replaceOwned(u8, a, trimmed, "\r\n", "\n"));
+}
+
+/// The path `path` as a dialog shows it: one in the person's folder `home` begins with `~`.
+pub fn homePath(a: Allocator, path: []const u8, home: ?[]const u8) []const u8 {
+    const folder = std.mem.trimEnd(u8, home orelse return path, "/");
+    if (folder.len == 0) return path;
+    const rest = std.mem.cutPrefix(u8, path, folder) orelse return path;
+    if (rest.len != 0 and rest[0] != '/') return path;
+    return must(a.print("~{s}", .{rest}));
+}
+
+/// What a call is doing while it asks the person: waiting for the answer.
+pub const waiting_for_answer = "Waiting for your answer\u{2026}";
 
 /// The confirmation that stashes the changes of `branch` before what `stash_for` names rewrites it.
 fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.Confirmation {

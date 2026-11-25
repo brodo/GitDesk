@@ -149,7 +149,7 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
 }
 
 /// Fetches the remote of `request.branch`.
-pub fn fetch(work: *Work, request: t.Branch) !void {
+pub fn fetch(work: *Work, request: t.FetchRequest) !void {
     try work.inSubject();
     work.watch();
     _ = try fetchRemote(work, request.branch);
@@ -172,7 +172,7 @@ fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
 /// fetch leaves; once git merges or rebases, it runs to its end, shielded from the cancel of its
 /// task, and reports what it did
 /// (docs/adr/index.md#0200).
-pub fn pull(work: *Work, request: t.Branch) !void {
+pub fn pull(work: *Work, request: t.FetchRequest) !void {
     try work.inSubject();
     work.watch();
     const r = &work.run;

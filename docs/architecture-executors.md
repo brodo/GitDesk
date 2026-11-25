@@ -494,10 +494,13 @@ How an executor works:
 - **git asks through the askpass helper**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), `src/exec/askpass.zig`),
   where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push and
-  a deletion of a branch on its remote run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the
-  helper, `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks
-  the person's credential helpers and SSH agent first, and starts the helper only where none
-  answers. Without a helper in the settings nothing of this is set, and git asks nothing.
+  a deletion of a branch on its remote whose request says its call can ask (`mayAsk`, which the
+  app core sets) run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the helper,
+  `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks the
+  person's credential helpers and SSH agent first, and starts the helper only where none
+  answers. Without a helper in the settings, or for a request without `mayAsk`, such as one of a
+  task's call, nothing of this is set, git asks nothing, and a command that needs an answer
+  fails with git's "terminal prompts disabled".
   - **The helper** (`askpass/askpass.zig`, built as `gitdesk-askpass`) is a program of its own,
     which git or ssh starts with the question as its argument. It reads two variables of its
     environment, `GITDESK_ASKPASS_SOCKET`, the path of the executors' socket, and
@@ -527,11 +530,8 @@ How an executor works:
     refuses as a give-up does, and kills git as a cancel of the remote effect does, and the
     effect ends as `Cancelled`. Destroyed, the executors give up every command, end its git and
     the helper with it, and remove the socket.
-  - **The app core asks the person nothing yet:** a remote effect that ends with a question is
-    followed by `Git.GiveUp`, and the call fails as `Remote.Failed`, after the status as any
-    command that failed, with words that say what git asked ("Fetching from the remote origin
-    failed. Git said: it asked for a username and a password for example.com, and nothing
-    answered.", `askedOf` in `src/app/texts.zig`).
+  - **The app core asks the person** in a dialog of the question's kind, and hands the answer on
+    or gives git up ([architecture-operations.md](architecture-operations.md), "git's questions").
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the

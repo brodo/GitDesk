@@ -87,6 +87,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         .DeleteBranchDialog => .{ .deleteBranch = params.branch orelse s.branch },
         .SwitchBranchDialog => .{ .switchBranch = s.branch },
         .StashBeforeRebaseDialog => .{ .stashBeforeRebase = .{ .branch = s.branch, .stashFor = params.stashFor } },
+        .TrustHostDialog => .{ .trustHost = params },
         else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
     };
     return texts.confirmation(a, asked);
@@ -157,6 +158,7 @@ pub fn formDialog(
     params: M.ViewParamsOf(view),
     app: *const App,
 ) t.FormDialogModel {
+    if (comptime asksForGit(view)) return question(a, view, params, app);
     const s = app.st();
     const title, const primary = texts.formDialog(view);
     return switch (view) {
@@ -230,6 +232,39 @@ pub fn formDialog(
             .terminals = programItems(a, app, .terminal),
         },
         else => .{ .title = title, .primary = primary },
+    };
+}
+
+/// Whether `view` is a dialog with a form that asks a question of git's.
+fn asksForGit(view: M.View) bool {
+    return switch (view) {
+        .SignInDialog, .PassphraseDialog, .GitQuestionDialog => true,
+        else => false,
+    };
+}
+
+/// What the dialog `view`, which asks a question of git's, says beside its fields
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.FormDialogModel {
+    return switch (view) {
+        // A username the URL names is git's already: the field is left out, as GitHub Desktop does.
+        .SignInDialog => .{
+            .title = texts.signIn(a, params.host),
+            .primary = texts.sign_in,
+            .explanation = texts.sign_in_token,
+            .asksUsername = params.username == null,
+        },
+        // A key in the person's folder is named from `~`.
+        .PassphraseDialog => .{
+            .title = texts.passphraseTitle(a, texts.homePath(a, params.key, app.shared.home.get())),
+            .primary = texts.unlock,
+        },
+        .GitQuestionDialog => .{
+            .title = texts.git_asks,
+            .primary = texts.answer_ok,
+            .explanation = texts.gitQuestion(a, params.text),
+        },
+        else => @compileError(@tagName(view) ++ " asks no question of git's"),
     };
 }
 

@@ -280,12 +280,13 @@ pub const Executors = struct {
     }
 };
 
-/// Whether the command of `effect` with `request` may ask: each that talks to a remote, and a
-/// deletion of a branch that deletes it on its remote.
+/// Whether the command of `effect` with `request` may ask: one that talks to a remote, and a
+/// deletion of a branch that deletes it on its remote, where the request says its call can ask
+/// (`mayAsk`). Any other gets no helper, and git asks nothing.
 fn mayAsk(comptime effect: M.Effect, request: M.RequestOf(effect)) bool {
     return switch (effect) {
-        .@"Git.BranchDelete" => request.deleteRemote,
-        else => true,
+        .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
+        else => request.mayAsk,
     };
 }
 
