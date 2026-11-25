@@ -60,6 +60,10 @@ out of its machine. A log of a machine without them reads the same before and af
   for an effect with it, a log of the session with no byte of the secret in it, and a replay
   whose checks all agree; and a second app core that words an error by the secret's length,
   whose replay differs at that message.
+- [uim/test/secret_spike_test.zig](../../../uim/test/secret_spike_test.zig) holds that spike: a
+  session that types a password a letter at a time and signs in with it writes no two bytes of
+  it to its log and replays with every check agreeing, and a core that words its error by the
+  password's length replays otherwise at the first letter typed, in the event.
 
 ## Considered options
 
