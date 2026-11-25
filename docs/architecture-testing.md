@@ -126,6 +126,19 @@ The levels are the library's. GitDesk's tests at each level:
     and the steps that still part the two, written as a case. What it leaves out is in
     issue 092dc61
 
+- What git and ssh ask
+  - What: With `GIT_TERMINAL_PROMPT=0`, git asks the credential helpers first and the program
+    `GIT_ASKPASS` names after them, once for the username and once for the password, tells the
+    helpers to store what a remote took and to erase what it refused, and gives up where the
+    program exits with 1; ssh, started by git with no terminal, asks the program `SSH_ASKPASS`
+    names under `SSH_ASKPASS_REQUIRE=force` whether to trust a new host and for a key's
+    passphrase. Each test records the exact questions
+  - Uses: `test/credentials_test.zig`, with `git credential` and a remote over HTTP of the
+    test's that answers 401, and `test/ssh_askpass_test.zig`, with an `sshd` of the test's on the
+    loopback, run as the person who runs the test with keys made in the sandbox, which touches
+    no `~/.ssh` and no agent. Both are skipped on Windows, and the second where there is no
+    `sshd`
+
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
 and writes a global config of the test's and never the user's, and they set `noSystemConfig`,

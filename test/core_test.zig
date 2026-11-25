@@ -15,4 +15,6 @@ test {
     _ = @import("patch_not_applied_test.zig");
     _ = @import("rebase_apply_stop_test.zig");
     _ = @import("stop_git_test.zig");
+    _ = @import("credentials_test.zig");
+    _ = @import("ssh_askpass_test.zig");
 }

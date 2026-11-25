@@ -78,8 +78,10 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 - **The question reaches the app core as progress of the effect in flight,** as a `Prompt`:
   `credentials` with the host and the username, `passphrase` with the key's path, or `host` with
   the host, the key's type and the fingerprint. The executor reads these from git's and ssh's
-  question; one it can't read is `other` with the question's text, shown as it is with one
-  field. The app core opens the dialog of the kind, with its words.
+  question; ssh names no more than the first 100 characters of a key's path. One it can't read
+  is `other` with the question's text, shown as it is with one field. The app core keeps the
+  question from `on_progress`, and the dialog of the kind, with its words, opens over the view
+  on top by that view's `requires`: the library opens no view from progress (issue 423cac9).
 - **git asks for a username and then for a password, and the dialog asks for both at once:** the
   executor keeps the password for the second question of the same command and host.
 - **A command a task started gets no helper.** `AutoFetch` fails as it does now.
@@ -113,17 +115,70 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   refused password to forget it, and the next try asks again. Telling a wrong password from
   another refusal is gap bc84047's.
 
-## To try before this is decided
+## Tried
 
-- That git asks `GIT_ASKPASS` only after every credential helper had no answer, and tells the
-  helpers the password that worked: a test against git with a helper of the test's.
-- That ssh, started by git with no terminal, asks `SSH_ASKPASS` for a passphrase and for a host
-  seen for the first time under `SSH_ASKPASS_REQUIRE=force`, and what it does with the oldest
-  OpenSSH a shell's system has: a test against a local `sshd`, or a manual check.
-- That progress of a `detached` call can open a dialog over its window, and an action there
-  reaches the app core while the call runs: a spike on a small machine in `uim/test/`. Where the
-  library gets in the way, an issue with the label `friction`, and this proposal says how the
-  dialog opens instead.
+- **git and its credential helpers,**
+  [test/credentials_test.zig](../../../test/credentials_test.zig), against git 2.54 with
+  `GIT_TERMINAL_PROMPT=0`, through `git credential fill`, `approve` and `reject` and through
+  `git ls-remote` against a remote over HTTP of the test's that answers 401:
+  - A helper that knows the answer is asked (`get`), and the program `GIT_ASKPASS` names is not
+    started.
+  - Where no helper knows it, or there is none, git starts the program once with
+    `Username for 'https://example.com': ` and once with
+    `Password for 'https://ada@example.com': `, the username typed in the second question. A
+    username the URL names is not asked for: `https://bob@example.com/r.git` asks
+    `Password for 'https://bob@example.com': ` alone. The question names the scheme, the host
+    and the port, and no path: `Username for 'http://127.0.0.1:8080': `.
+  - After the remote took them, git tells each helper `store` with the protocol, the host, the
+    username and the password typed; after it refused them, `erase` with the same, and fails
+    with 128 and `fatal: Authentication failed for 'http://127.0.0.1:<port>/r.git/'`, having
+    asked once for each.
+  - A program that exits with 1 makes git give up at the first question, with 128 and
+    `error: unable to read askpass response from '<program>'` followed by
+    `fatal: could not read Username for 'https://example.com': terminal prompts disabled`, the
+    second line being all git prints with no program.
+- **ssh,** [test/ssh_askpass_test.zig](../../../test/ssh_askpass_test.zig), against OpenSSH 10.3
+  (this Mac's `ssh -V`: `OpenSSH_10.3p1, LibreSSL 3.3.6`) started by git with no terminal and
+  `SSH_ASKPASS_REQUIRE=force`, fetching from an `sshd` of the test's on the loopback:
+  - A host seen for the first time is asked about in four lines:
+    ```
+    The authenticity of host '[127.0.0.1]:<port> ([127.0.0.1]:<port>)' can't be established.
+    ED25519 key fingerprint is: SHA256:<fingerprint>
+    This key is not known by any other names.
+    Are you sure you want to continue connecting (yes/no/[fingerprint])? 
+    ```
+    The key's type and its fingerprint are read from the second line. `yes`, or the fingerprint,
+    goes on, and ssh prints
+    `Warning: Permanently added '[127.0.0.1]:<port>' (ED25519) to the list of known hosts.`; a
+    program that exits with 1 fails the fetch with `Host key verification failed.`.
+  - A key with a passphrase is asked about as `Enter passphrase for key '<path>': `, with the
+    first 100 characters of the key's path and no more. A wrong passphrase is asked for again,
+    three times in all, and then the fetch fails with
+    `<user>@127.0.0.1: Permission denied (publickey).`; a program that exits with 1 fails it so
+    at once.
+  - ssh ends each of its lines with a carriage return and a newline; git adds
+    `fatal: Could not read from remote repository.` and two lines more, and exits with 128.
+  - `SSH_ASKPASS_REQUIRE` is in OpenSSH from 8.4. Without it, as an older ssh has it, ssh asks
+    the program only where `DISPLAY` is set and it has no terminal: with no `DISPLAY` the fetch
+    fails with `Host key verification failed.` or `Permission denied (publickey).` and the
+    program is never started, and with `DISPLAY=:0` it is asked as above. This was tried by
+    hand, on OpenSSH 10.3 with the variable unset; no shell's system has an older ssh to try.
+- **A dialog from the progress of a call that runs,**
+  [uim/test/question_spike_test.zig](../../../uim/test/question_spike_test.zig):
+  - The app core keeps the question from `on_progress`, with the call. The library opens no
+    view from progress: the dialog opens because the view on top `requires` that nothing is
+    asked and names the dialog as where it goes otherwise. Over a view without that `requires`,
+    such as another dialog, the question waits until that view closes (issue 423cac9).
+  - The dialog's form has a `?uim.Secret` field. Its submit reaches the app core while the call
+    runs, and asks, from a concurrent operation, for an effect that names the call and carries
+    the secret.
+  - The dialog `requires` that the question is asked, so the call's result, or its failure,
+    closes it. No action cancels a call (issue 12d30b7): the dialog's Cancel asks for the effect
+    with no secret, for the executor to refuse the question, and a shell's `cancel` of the call
+    while the dialog is open ends the call as `Cancelled` and closes the dialog.
+  - A call a task started is told by its `task`, and opens no dialog.
+  - A session with a question answered records and replays with every check agreeing, its log
+    holding the question and no part of the secret.
 
 ## Considered options
 

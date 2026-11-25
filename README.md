@@ -380,14 +380,16 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
-  real git
+  real git, and what git and ssh ask a program for credentials
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing
 
 It needs Zig 0.17.1, and `git` on the `PATH` for the tests that run it; without git they are
 skipped. The tests give git a home of their own in a temporary folder, so they never read or
-write your global git config.
+write your global git config. The tests of what ssh asks start an `sshd` of their own on a port
+of the loopback, as you, with keys they make in that folder; they read nothing of `~/.ssh` and
+use no agent, and are skipped where there is no `sshd`.
 
 ```bash
 zig build test

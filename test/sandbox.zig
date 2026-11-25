@@ -24,11 +24,16 @@ pub const global_config = "home/.gitconfig";
 /// The first file named `git` (`git.exe` on Windows) in a folder of
 /// `search_path` that can be run, the way a shell looks for it.
 pub fn findGit(arena: Allocator, io: Io, search_path: []const u8) !?[]const u8 {
+    return findProgram(arena, io, search_path, if (builtin.os.tag == .windows) "git.exe" else "git");
+}
+
+/// The first file named `name` in a folder of `search_path` that can be run.
+pub fn findProgram(arena: Allocator, io: Io, search_path: []const u8, name: []const u8) !?[]const u8 {
     const windows = builtin.os.tag == .windows;
     var folders = std.mem.tokenizeScalar(u8, search_path, if (windows) ';' else ':');
     while (folders.next()) |folder| {
         if (!std.fs.path.isAbsolute(folder)) continue;
-        const file = try std.fs.path.join(arena, &.{ folder, if (windows) "git.exe" else "git" });
+        const file = try std.fs.path.join(arena, &.{ folder, name });
         Io.Dir.cwd().access(io, file, .{ .execute = !windows }) catch continue;
         return file;
     }
@@ -236,6 +241,36 @@ pub const Sandbox = struct {
         };
         return run.exec(args);
     }
+
+    /// Runs `git <args>` in the folder `sub` with `env` in place of the harness's, and returns what
+    /// it printed and its exit code, whatever that is. A command that runs longer than some thirty
+    /// seconds is stopped, and fails as `error.Canceled`.
+    pub fn gitOutputWith(
+        s: *Sandbox,
+        sub: []const u8,
+        env: *const Environ.Map,
+        args: []const []const u8,
+    ) !exec.git.Output {
+        var polls: usize = 0;
+        var run: exec.git.Run = .{
+            .git = &s.executors.git,
+            .io = s.io,
+            .arena = s.arena(),
+            .cwd = try s.path(sub),
+            .env = env,
+            .stop = .{ .ctx = &polls, .ask = Deadline.passed },
+        };
+        return run.exec(args);
+    }
+
+    /// A deadline counted in the polls of a command that can be told to stop, each 50 ms apart.
+    const Deadline = struct {
+        fn passed(ctx: *anyopaque) bool {
+            const polls: *usize = @ptrCast(@alignCast(ctx));
+            polls.* += 1;
+            return polls.* > 600;
+        }
+    };
 
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
