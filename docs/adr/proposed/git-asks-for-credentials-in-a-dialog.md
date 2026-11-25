@@ -56,7 +56,8 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 
 1. **No option to store a passphrase,** where GitHub Desktop and Tower have one. It is a limit
    to accept for `docs/limits.md`, or the option is built with a keychain entry of GitDesk's.
-2. **Where the typed secret goes** (below): past the machine, so that no log holds it.
+2. **Where the typed secret goes** (below): through the machine as the library's secret text,
+   which no log holds, as the user chose on 2026-11-25.
 3. **Three dialogs, or the password alone.** All three come through one mechanism.
 
 ## Decision
@@ -84,19 +85,22 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 
 ### The secret
 
-- **A secret is no message.** A log holds every message with its data
-  ([ADR 0233](../0233-the-log-of-a-session-and-its-replay.md)), and a log is what a bug report
-  carries. So the dialog's Password and Passphrase are no fields of a form of the machine: the
-  shell draws a secure field and keeps its text.
-- **Sign In and Unlock are actions without the text; the shell hands the text to the core by
-  `gd_answer_prompt(core, call, step, bytes, len)`,** which gives it to the executor that waits
-  and to nothing else. The executor writes it to the helper and overwrites its copy. The
-  username is a field of the form like any other, and Trust and Cancel are plain actions.
-- **So [ADR 0227](../0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)
-  holds as written,** but for one sentence: no request, result, view model or saved state holds
-  a secret, and the machine declares no error for authentication. "A remote that asks for
-  credentials is answered by git's credential helper or SSH agent" becomes "…, and where neither
-  answers, by the person in a dialog."
+- **Password and Passphrase are fields of the dialog's form, of the library's secret text,**
+  `?uim.Secret` ([proposal](a-value-says-what-a-log-holds-of-it.md), which this one waits for).
+  The log of a session, and every hash in it, holds of them only whether they were empty; the
+  shell draws them with the field that hides what is typed. The username is a text like any
+  other.
+- **The core validates them:** Sign In and Unlock are withheld while the field is empty, with
+  the core's words.
+- **Sign In and Unlock ask for an effect, `Prompt.Answer`, with the call that waits and the
+  secret,** which the executors hand to the helper of that call and overwrite. Trust answers
+  "yes" by the same effect, and Cancel cancels the call.
+- **[ADR 0227](../0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)
+  changes in two sentences.** "A remote that asks for credentials is answered by git's
+  credential helper or SSH agent" becomes "…, and where neither answers, by the person in a
+  dialog." "No request, result, view model or saved state holds a secret" becomes "No result,
+  saved state or log holds a secret; a form and the request that answers git hold one until
+  git has it." The machine still declares no error for authentication.
 - **A replay asks nothing:** it runs no effect, and the log holds the progress that opened the
   dialog and the action that closed it.
 
@@ -125,10 +129,11 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 - **A credential helper of GitDesk's in place of the person's, with its own keychain entries,**
   as GitHub Desktop. Refused by the user on 2026-11-25: it ignores what the person set up, and
   GitDesk has no account whose token it would hand out.
-- **The secret as a field of a form and the data of an action.** Every message is in the log
-  with its data, and the check of each line hashes the effects asked for: the password would be
-  in a bug report, or its hash. Leaving it out needs a type the library's log skips, and a
-  format of the log that changes.
+- **The secret kept in the shell, and handed to the executors by a function of the C ABI that
+  is no message.** Refused by the user on 2026-11-25: the core could not validate the field,
+  and each shell would write the door.
+- **The secret as a plain text of a form.** Every message is in the log with its data, and the
+  check of each line hashes the effects asked for: the password would be in a bug report.
 - **The shell answers the helper itself, and the core knows of no question.** The words of the
   dialogs, which question is which, and that a task's fetch asks nothing would be written once
   per shell ([ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md)).
@@ -137,13 +142,11 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
 
 ## Consequences
 
-- To undo: the dialogs, the helper program, `gd_answer_prompt` and `CoreSettings.askpass` are
+- To undo: the dialogs, the helper program, `Prompt.Answer` and `CoreSettings.askpass` are
   removed from the core, the header and each shell, and a log recorded with the setting no
   longer replays. Nothing is left on the person's disk or in their keychain.
-- A function of the C ABI is written by hand beside those made from the machine
-  ([ADR 0232](../0232-the-c-abi-and-the-header.md)).
 - The helper is a program per platform, signed with the app (issues 49fdc3d, 9a2801c).
-- The core can't say that a password is empty: the shell holds its text. git refuses it.
+- A secret is in the core's memory from the first key typed until git has it.
 - Every world of the simulation answers remote effects with a `Prompt` in some of its sessions.
 - A person without a credential helper types the password at each command, and one whose SSH
   config keeps no passphrase types that each time.
