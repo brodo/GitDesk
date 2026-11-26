@@ -39,7 +39,10 @@ an effect piles calls up in flight. It prefers what no round had reached as its 
 action never sent in its view, an error an effect never ended with, a report late for a step
 whose effect none was late for, for which a round plays the shell beside for such an effect and
 those a call was seen to ask for right after it: one a call of the round it goes on from asked
-for after its place, where there is one. A round goes on from a prefix the more often the fewer
+for after its place, where there is one. It aims a command that talks to a remote at a question
+of a kind no call of its operation was seen to ask (the world's `Aim`, `commands.aims`), and
+while a dialog of such a question is open it answers and cancels where no call of its operation
+was answered or cancelled there. A round goes on from a prefix the more often the fewer
 rounds reached what the prefix is kept for, as a fuzzer's power schedule weighs an input, and
 the less the longer the prefix is, so the rounds go to rare places by what they cost. An action
 whose route has a way no round took, of those it takes from its view, counts as never sent:
@@ -129,9 +132,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   draws as for a call the simulator cancels, and nothing where a cause that lasts fails it
   before it reaches the remote (`killedWhenStopped`, held to `stoppingOf` by a test,
   [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). Its git
-  asks in one session in three, by the seed (`World.asks`), and only for a request that says
-  its call can ask (`mayAsk`), as the executors give such a command the helper: a command that
-  talks to a remote ends, by the seed and the call, with a question of each kind or none, and
+  asks only for a request that says its call can ask (`mayAsk`), as the executors give such a
+  command the helper: in one session in three, by the seed (`World.asks`), a command that
+  talks to a remote ends, by the seed and the call, with a question of each kind or none, and in
+  any session with the question a round of the exploration aims it at (`commands.Aim`); it then
   waits, kept by the id of its call (`World.waiting`), having changed nothing. `Git.Answer`
   runs the command that waits and ends as it does, or with ssh's next question: a passphrase
   that is wrong, three times in all, and the passphrase of the key after a host trusted; a

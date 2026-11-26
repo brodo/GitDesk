@@ -454,12 +454,15 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     }
     // git asks, and waits for the answer (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) {
-        const asked = world.question(effect, request, call) catch |e| return switch (e) {
+        const asked = world.question(effect, request, call, job.aimedAt(Aim)) catch |e| return switch (e) {
             error.Failed => job.fail(world.failed_with, world.cause),
             error.Rejected => unreachable,
             else => |other| other,
         };
-        if (asked) |prompt| return .{ .prompt = prompt };
+        if (asked) |prompt| {
+            job.endAs(aimOf(prompt));
+            return .{ .prompt = prompt };
+        }
     }
     world.in_flight = true;
     defer world.in_flight = false;
@@ -547,14 +550,42 @@ pub const Waiting = struct {
 const asked_key = "/Users/ada/.ssh/id_ed25519";
 const asked_host = "example.com";
 
+/// The ends of a command that talks to a remote that a round of an exploration may aim it at:
+/// git's question of each kind (`S.World.of`). A command aimed at one asks it where its request
+/// says its call can, in a session that asks or not.
+pub const Aim = enum { credentials, passphrase, host, other };
+
+/// The ends `effect` may be aimed at: a question of each kind for a command that talks to a
+/// remote, none for the others and for the answer, which asks again as ssh does.
+pub fn aims(comptime effect: M.Effect) []const Aim {
+    if (comptime M.ResultOf(effect) != t.RemoteEnd or effect == .@"Git.Answer") return &.{};
+    return comptime std.enums.values(Aim);
+}
+
+/// The end of a question `prompt` is.
+pub fn aimOf(prompt: t.GitPrompt) Aim {
+    return switch (prompt) {
+        .credentials => .credentials,
+        .passphrase => .passphrase,
+        .host => .host,
+        .other => .other,
+    };
+}
+
 /// What git asks of the command `effect` with `request`, of the call `call`, and then waits: null
-/// where it asks nothing. It asks only in a session that asks (`World.asks`), where the request
-/// says its call can (`mayAsk`), as the executors give a command the helper. A command's question
-/// is drawn by the seed and the call: none, or one of each kind. Handed an answer (`Git.Answer`),
-/// the command asks again where ssh does: a passphrase that is wrong, three times in all, and the
-/// passphrase of the key after a host trusted; a refused password and a third wrong passphrase
-/// fail it as `Remote.Failed`, with git's words.
-pub fn question(world: *World, comptime effect: M.Effect, request: M.RequestOf(effect), call: u64) Error!?t.GitPrompt {
+/// where it asks nothing. It asks only where the request says its call can (`mayAsk`), as the
+/// executors give a command the helper, and there the question `aim` names, or, in a session that
+/// asks (`World.asks`), one drawn by the seed and the call: none, or one of each kind. Handed an
+/// answer (`Git.Answer`), the command asks again where ssh does: a passphrase that is wrong, three
+/// times in all, and the passphrase of the key after a host trusted; a refused password and a
+/// third wrong passphrase fail it as `Remote.Failed`, with git's words.
+pub fn question(
+    world: *World,
+    comptime effect: M.Effect,
+    request: M.RequestOf(effect),
+    call: u64,
+    aim: ?Aim,
+) Error!?t.GitPrompt {
     if (comptime effect == .@"Git.Answer") {
         const waiting = world.waitingOf(call) orelse return null;
         waiting.answers += 1;
@@ -586,14 +617,23 @@ pub fn question(world: *World, comptime effect: M.Effect, request: M.RequestOf(e
         .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
         else => request.mayAsk,
     };
-    if (!world.asks or !may_ask) return null;
+    if (!may_ask) return null;
     const drawn = drawFor(world, call, 0) ^ std.hash.Wyhash.hash(world.seed, @tagName(effect));
-    const prompt: t.GitPrompt = switch (drawn % 5) {
+    const kind: Aim = aim orelse if (!world.asks) return null else switch (drawn % 5) {
         0 => return null,
-        1 => .{ .credentials = .{ .host = asked_host, .username = if (drawn / 5 % 2 == 0) "ada" else null } },
-        2 => .{ .passphrase = .{ .key = asked_key } },
-        3 => .{ .host = .{ .host = asked_host, .keyType = "ED25519", .fingerprint = "SHA256:abcDEF+12/x" } },
-        else => .{ .other = .{ .text = "Verification code: " } },
+        1 => .credentials,
+        2 => .passphrase,
+        3 => .host,
+        else => .other,
+    };
+    const prompt: t.GitPrompt = switch (kind) {
+        .credentials => .{ .credentials = .{
+            .host = asked_host,
+            .username = if (drawn / 5 % 2 == 0) "ada" else null,
+        } },
+        .passphrase => .{ .passphrase = .{ .key = asked_key } },
+        .host => .{ .host = .{ .host = asked_host, .keyType = "ED25519", .fingerprint = "SHA256:abcDEF+12/x" } },
+        .other => .{ .other = .{ .text = "Verification code: " } },
     };
     // A command of the call that still waited was given up as this one began.
     world.dropWaiting(call);

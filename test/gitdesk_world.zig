@@ -40,6 +40,7 @@ const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
 const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
+const commands_file = @import("fake_git/commands.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
 pub const Histories = world_file.Histories;
@@ -83,6 +84,11 @@ pub const Core = struct {
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         return core.git.execute(a, effect, job);
     }
+
+    /// The question of each kind, which a round of an exploration may aim a command that talks
+    /// to a remote at (`commands.Aim`).
+    pub const Aim = commands_file.Aim;
+    pub const aims = commands_file.aims;
 
     pub fn calls(core: *Core, held: []const Rt.InTurn) !void {
         return core.git.handCalls(held);
