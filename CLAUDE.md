@@ -42,6 +42,10 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   `git issue milestone ls`, and `git issue milestone show <name>` for its issues. A new todo
   gets the milestone it belongs to with `--milestone-id <name>`; a sub-issue has its parent's,
   and a gap has none.
+- **An issue says where its work stands,** in its workflow state: the main session sets
+  `git issue edit <id> --workflow in-progress` when it starts on it or hands it to a
+  sub-agent, and `--workflow review` when what was built waits for the user, as the snapshots
+  of a change to the shell do. `git issue show <id>` names the state.
 - **An issue that is done is closed after its commit:**
   `git issue state <id> --close --fixed-by <sha>`. A gap that is accepted moves to
   `docs/limits.md` and is closed with `--reason wontfix`.

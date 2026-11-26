@@ -53,6 +53,7 @@ hold for you; what follows is what a brief would otherwise repeat.
   alone needs `zig build` and `zig fmt --check` only.
 - Run `zig fmt` on what you changed. Keep README.md and `docs/manual-checks.md` current in the
   same commit, and the issues of `git issue` after it (CLAUDE.md, "Issues").
+- Leave the workflow state of your issue and its closing to the main session.
 - Commit on your branch: one commit, a subject of 72 characters at most, the rest in the body.
   Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result
