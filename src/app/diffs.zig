@@ -393,11 +393,16 @@ pub fn sameText(a: []const t.DiffHunk, b: []const t.DiffHunk) bool {
 
 /// A run of changed lines of a hunk, `start` to before `end`, with a line of context or the
 /// hunk's bounds around it: its removed lines and its added ones, as indexes of the hunk's lines.
-/// The first removed line is paired with the first added one, and so on.
+/// The first removed line is paired with the first added one, and so on. Each line of the run
+/// knows its place among the lines of its kind, so that a line finds the one it is paired with at
+/// once, and reading the rows of a run is linear in its length.
 const Run = struct {
+    start: usize,
     end: usize,
     removed: []const usize,
     added: []const usize,
+    /// For each line of the run, from `start`, its index in `removed` or in `added`.
+    place: []const usize,
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(a: Allocator, hunk_lines: []const t.DiffLine, i: usize) Run {
@@ -406,11 +411,14 @@ const Run = struct {
         while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
         var removed: std.ArrayList(usize) = .empty;
         var added: std.ArrayList(usize) = .empty;
+        var place: std.ArrayList(usize) = .empty;
         var end = start;
         while (end < hunk_lines.len and lines.isChange(hunk_lines[end])) : (end += 1) {
-            must((if (hunk_lines[end].kind == .removed) &removed else &added).append(a, end));
+            const own = if (hunk_lines[end].kind == .removed) &removed else &added;
+            must(place.append(a, own.items.len));
+            must(own.append(a, end));
         }
-        return .{ .end = end, .removed = removed.items, .added = added.items };
+        return .{ .start = start, .end = end, .removed = removed.items, .added = added.items, .place = place.items };
     }
 
     /// The part of the line `i` of the run that differs from the line it is paired with, where
@@ -418,8 +426,7 @@ const Run = struct {
     fn changedOf(run: Run, hunk_lines: []const t.DiffLine, i: usize) ?t.TextSpan {
         if (run.removed.len != run.added.len) return null;
         const removed = hunk_lines[i].kind == .removed;
-        const own = if (removed) run.removed else run.added;
-        const k = std.mem.findScalar(usize, own, i).?;
+        const k = run.place[i - run.start];
         const old = hunk_lines[run.removed[k]].text;
         const new = hunk_lines[run.added[k]].text;
         if (old.len >= intraline_limit or new.len >= intraline_limit) return null;
@@ -824,4 +831,41 @@ test "a selection of a diff's text holds parts of its rows, of one side or of bo
     // The same rows read again, and others.
     try std.testing.expect(sameText(hunks, hunks));
     try std.testing.expect(!sameText(hunks, hunks[0..1]));
+}
+
+test "a run of a file rewritten in place pairs its lines in one pass" {
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // 60,000 lines removed and 60,000 added, one run: each added line is paired with the removed
+    // line of its place. Reading these rows took time quadratic in the run, minutes in a debug
+    // build; it is linear now.
+    const n = 60_000;
+    const run_lines = try a.alloc(t.DiffLine, 2 * n);
+    for (0..n) |i| {
+        run_lines[i] = .{ .kind = .removed, .oldLine = @intCast(i + 1), .text = "old line" };
+        run_lines[n + i] = .{ .kind = .added, .newLine = @intCast(i + 1), .text = "new line" };
+    }
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "@@ -1,60000 +1,60000 @@",
+        .oldStart = 1,
+        .oldLines = n,
+        .newStart = 1,
+        .newLines = n,
+        .lines = run_lines,
+    }};
+    const all = rows(a, hunks, 0, 2 * n + 1, .{});
+    try expectEqual(2 * n + 1, all.len);
+    for (all[1..]) |row| try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, row.changed.?);
+    const paired = pairs(a, hunks, 0, n + 1, .{});
+    try expectEqual(n + 1, paired.len);
+    for (paired[1..], 1..) |pair, k| {
+        try expectEqual(@as(?u32, @intCast(k)), pair.left.?.oldLine);
+        try expectEqual(@as(?u32, @intCast(k)), pair.right.?.newLine);
+        try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, pair.right.?.changed.?);
+    }
+    // Each line knows its place in its kind: the last added line is the last of the added.
+    const run: Run = .at(a, run_lines, 2 * n - 1);
+    try expectEqual(n - 1, run.place[2 * n - 1 - run.start]);
 }
