@@ -421,9 +421,10 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `shells/macos/`: The macOS shell, a Swift package
 - `third_party/`: nightwatch, with two patches
   ([ADR 0155](docs/adr/index.md#0155),
-  [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)), which
-  `THIRD_PARTY_NOTICES.md` names with its license; the macOS app carries that file among its
-  resources
+  [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
+  `THIRD_PARTY_NOTICES.md` names it with its license, beside Zig's standard library and
+  compiler-rt and what they ported from musl and LLVM, which the app holds too; the macOS app
+  carries that file among its resources
 - `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), and those

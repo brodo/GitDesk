@@ -116,6 +116,11 @@ if [ "${1:-}" = --list ]; then
 fi
 [ $# -ge 1 ] || usage
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
+# The bundle carries the third-party notices among its resources, as the repository has them,
+# whichever parts run.
+notices="$(dirname "$app")/../Resources/THIRD_PARTY_NOTICES.md"
+cmp -s "$notices" "$(dirname "$0")/../../THIRD_PARTY_NOTICES.md" ||
+    { echo "smoke: the bundle has no THIRD_PARTY_NOTICES.md, or another than the repository's" >&2; exit 1; }
 remote="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 shift
 chosen="${*:-$parts}"

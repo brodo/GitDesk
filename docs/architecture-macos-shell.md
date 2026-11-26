@@ -8,9 +8,13 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
-  `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
-  ([ADR 0155](adr/index.md#0155)), the askpass helper `zig build` builds as
-  `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a helper tool, beside the app's
+  `THIRD_PARTY_NOTICES.md` among its resources, `Contents/Resources/THIRD_PARTY_NOTICES.md`,
+  which names with its license each part of the app GitDesk didn't write: Zig's standard library
+  and compiler-rt, what they ported from musl and LLVM, and nightwatch
+  ([ADR 0155](adr/index.md#0155)); the smoke test checks the bundle has it as the repository
+  does. The app ships no git, and links macOS's frameworks and Swift runtime. It has the askpass
+  helper `zig build` builds as `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a
+  helper tool, beside the app's
   executable in `Contents/MacOS` and signed as it is, ad hoc by the linker
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)), and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,

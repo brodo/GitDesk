@@ -146,3 +146,15 @@ Not run by anyone:
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
   not among the terminals the shell knows: its bundle identifier is not known for sure
+
+## What the app ships
+
+After an update of Zig or of a copy in `third_party/`, on the app built as it ships
+(`zig build shell -Doptimize=ReleaseSafe`):
+
+- [ ] What `THIRD_PARTY_NOTICES.md` names against what the bundle holds: `otool -L` of
+  `Contents/MacOS/GitDesk` and `Contents/Helpers/gitdesk-askpass` lists only `/System` and
+  `/usr/lib`, and `nm --defined-only` of each names no code Zig's toolchain or a copy brings
+  whose license the file lacks: the files of `compiler_rt` and `std` that a symbol is of say
+  where they are ported from. Done once (2026-11-26), Zig 0.17.1: compiler-rt's float routines
+  of LLVM's and `roundq` of musl's, and no `std.math` port
