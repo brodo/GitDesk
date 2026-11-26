@@ -1014,6 +1014,13 @@ pub const World = struct {
             };
             return .{ .bytes = names.items };
         }
+        // The field of a comparison sends the name typed into it, which may be no branch's.
+        if (eql(field, "branch") and place == .payload and place.payload == .@"compare.branch.select") {
+            var names: std.ArrayList([]const u8) = .empty;
+            try names.appendSlice(a, try refNames(a, repo.git.branches.items));
+            try names.append(a, "no-such-branch");
+            return .{ .bytes = names.items };
+        }
         if (eql(field, "branch")) return .{ .bytes = try refNames(a, repo.git.branches.items) };
         if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
         // The worktrees of the repository, the main one first, the one that is open among them.

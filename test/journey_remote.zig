@@ -762,6 +762,19 @@ fn makeTag(j: *Journey, name: []const u8) !t.RepositoryTags {
     return j.step(.@"Op.CreateTag", .@"State.TagsToPush");
 }
 
+test "a tag made is counted by a status read from outside before it was saved, though the next read fails" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    _ = try makeTag(j, "v2");
+    // A change from outside reads the status beside the call, before the tag waits.
+    j.notify(.{ .status = j.status(.{ .commits = tagged(&.{"v2"}) }) });
+    try expectEqual(0, j.app.st().unpushedTags);
+    try j.answer(.@"Op.CreateTag", .{ .@"State.TagsToPush" = {} });
+    try expectEqual(1, j.app.st().unpushedTags);
+    try j.fail(.@"Op.CreateTag", .{ .name = .@"Repository.Locked" });
+    try expectEqual(1, j.app.st().unpushedTags);
+}
+
 test "a tag made waits for the next push, which names it, and is counted and marked until it succeeds" {
     const j = try Journey.start(.{});
     defer j.destroy();

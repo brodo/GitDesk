@@ -171,9 +171,8 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
         pick(branches[index])
     }
 
-    /// Return in the field: the branch typed, if the list offers it.
+    /// Return in the field: the name typed, which the core compares with where a branch has it.
     @objc private func entered() {
-        let typed = branchField.stringValue
-        if branches.contains(typed) { pick(typed) }
+        pick(branchField.stringValue)
     }
 }

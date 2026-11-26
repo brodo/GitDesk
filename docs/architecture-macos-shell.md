@@ -259,9 +259,9 @@ Why: [ADR 0045](adr/index.md#0045).
   [conventions](ux/macos-conventions.md#dialogs-that-ask-for-a-password)).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, an editor or a terminal (`External.Open`), git's
-  global config in that editor, from where git run with the `HOME` and `XDG_CONFIG_HOME` the
-  bridge passes keeps it (`~/.gitconfig`, or `git/config` under the XDG config folder where
-  only that one is there; ADR 0040 leaves the place to the shell). An editor or a terminal is
+  global config in that editor, from the first of the files the request names that is there:
+  the core names them in git's order from the `HOME` and `XDG_CONFIG_HOME` the bridge passes,
+  `~/.gitconfig` and then `git/config` under the XDG config folder. An editor or a terminal is
   the application of the bundle identifier the request names, and without one the program for
   plain text or Terminal. It lists the editors and the terminals it knows by their bundle
   identifiers and finds installed with `NSWorkspace.urlForApplication(withBundleIdentifier:)`

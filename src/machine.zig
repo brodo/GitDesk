@@ -2197,10 +2197,12 @@ pub const machine: uim.Machine = .{
             .reads = true,
             .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
         },
-        // Compute ahead/behind commit lists against the compare branch, or clear them.
+        // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
+        // into the field that no branch to compare with has compares nothing, and says nothing.
         .{
             .name = .@"Op.LoadCompare",
             .then = .stay,
+            .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
             .mode = .concurrent,
             .params = t.MaybeBranch,
             .request = t.MaybeBranch,

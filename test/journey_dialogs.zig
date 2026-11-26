@@ -748,6 +748,22 @@ test "a folder is opened with a program the user chooses while the shell has a c
     }
 }
 
+test "git's global config is opened from the files git keeps it in, in git's order" {
+    const homes = [_]?[]const u8{ null, "/Users/ada/cfg" };
+    const xdg = [_][]const u8{ "/Users/ada/.config/git/config", "/Users/ada/cfg/git/config" };
+    for (homes, xdg) |config_home, second| {
+        const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .config_home = config_home } });
+        defer j.destroy();
+        try j.openSettings(.{});
+        j.send(.@"git.config.edit", {});
+        const paths = (try opened(j)).gitConfig.paths;
+        try expectEqual(2, paths.len);
+        try expectEqualStrings("/Users/ada/.gitconfig", paths[0]);
+        try expectEqualStrings(second, paths[1]);
+        try j.expectStack(&.{.AppSettingsDialog});
+    }
+}
+
 /// The request of the last action, which opens something outside GitDesk.
 fn opened(j: *Journey) !t.OpenRequest {
     const request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
@@ -795,8 +811,10 @@ test "what is opened outside is named, with the path it is at" {
 
     try j.openSettings(.{});
     j.send(.@"git.config.edit", {});
-    // The case holds no path: the executor knows where git keeps it.
-    try expectEqual(t.OpenRequest{ .gitConfig = .{} }, try opened(j));
+    // With no home for git, the case names no file of its config.
+    const config = (try opened(j)).gitConfig;
+    try expectEqual(0, config.paths.len);
+    try expectEqual(null, config.program);
     try j.expectStack(&.{.AppSettingsDialog});
 }
 

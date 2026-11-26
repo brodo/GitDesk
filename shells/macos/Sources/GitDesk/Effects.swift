@@ -103,23 +103,16 @@ enum Effects {
         }
     }
 
-    /// The global config file of git, where git, run with this shell's `HOME` and
-    /// `XDG_CONFIG_HOME` (`Core.create`), writes it: `~/.gitconfig`, or the one under the XDG
-    /// config folder where only that one is there.
-    private static func gitConfig() -> String? {
-        let environment = ProcessInfo.processInfo.environment
-        guard let home = environment["HOME"], !home.isEmpty else { return nil }
-        let classic = (home as NSString).appendingPathComponent(".gitconfig")
-        let base = environment["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? (home as NSString).appendingPathComponent(".config")
-        let xdg = ((base as NSString).appendingPathComponent("git") as NSString).appendingPathComponent("config")
-        let files = FileManager.default
-        return !files.fileExists(atPath: classic) && files.fileExists(atPath: xdg) ? xdg : classic
+    /// The first of the files of git's global config `config` names that is there, else the first,
+    /// which is not; nil where it names none.
+    private static func gitConfig(_ config: gd_GitConfigIn) -> String? {
+        let paths = list(config.paths, config.paths_len).map { text($0) }
+        return paths.first { FileManager.default.fileExists(atPath: $0) } ?? paths.first
     }
 
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.
     /// The case its tag names holds the path; the others are NULL. Git's global config is opened
-    /// in the editor, from where git keeps it. An editor or a terminal is the one the request
+    /// in the editor, from the file the core names. An editor or a terminal is the one the request
     /// names by its bundle identifier, or the system's default; one that is not installed opens
     /// nothing. A help topic is not opened: no place of the help is known.
     private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
@@ -128,7 +121,7 @@ enum Effects {
         case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
         case GD_OpenRequest_editor: request.editor.map { text($0.pointee.path) }
         case GD_OpenRequest_terminal: request.terminal.map { text($0.pointee.path) }
-        case GD_OpenRequest_gitConfig: gitConfig()
+        case GD_OpenRequest_gitConfig: request.gitConfig.flatMap { gitConfig($0.pointee) }
         default: nil
         }
         let program: String? = switch request.tag {

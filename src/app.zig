@@ -304,6 +304,9 @@ pub const Shared = struct {
     /// The person's folder, as the settings name it for git (`GitEnvironment.home`): a path in it is
     /// shown from `~`. Null where they name none.
     home: Held([]const u8) = .{},
+    /// The other place of git's global config, as the settings name it for git
+    /// (`GitEnvironment.xdgConfigHome`). Null where they name none, or an empty one.
+    config_home: Held([]const u8) = .{},
     /// The tags made in GitDesk that wait for the next push, of each repository of the list that
     /// has any, as the saved state keeps them; a tag the status of its repository says is gone
     /// leaves them, and the file with the next change of them
@@ -351,6 +354,7 @@ pub const Shared = struct {
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
+        shared.config_home.clear();
         shared.tags_to_push.clear();
     }
 };
@@ -1830,10 +1834,14 @@ pub const App = struct {
         /// The person's folder, which a dialog names a path in from `~`; null for none. The app core
         /// copies it.
         home: ?[]const u8 = null,
+        /// The other place of git's global config, `XDG_CONFIG_HOME`; null for none. The app core
+        /// copies it.
+        config_home: ?[]const u8 = null,
 
         /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
         pub fn of(settings: t.CoreSettings) Given {
-            return .{ .can = .initMany(settings.can), .home = settings.gitEnvironment.home };
+            const git = settings.gitEnvironment;
+            return .{ .can = .initMany(settings.can), .home = git.home, .config_home = git.xdgConfigHome };
         }
 
         /// A shell that can do every case: the one the simulation explores, so it reaches every
@@ -1845,7 +1853,8 @@ pub const App = struct {
         const app = must(gpa.create(App));
         const shared = must(gpa.create(Shared));
         shared.* = .{ .gpa = gpa, .can = given.can };
-        if (given.home) |home| shared.home.set(gpa, home);
+        if (given.home) |home| if (home.len != 0) shared.home.set(gpa, home);
+        if (given.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
         app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
         return app;
     }
@@ -2374,6 +2383,7 @@ test {
     _ = @import("app/path_index.zig");
     _ = @import("app/commit_list.zig");
     _ = steps;
+    _ = requests;
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
     _ = @import("app_types_test.zig");

@@ -302,6 +302,24 @@ test "a comparison that fails after the user switched away and back ends quietly
     try j.expectRunning(&.{});
 }
 
+test "a name typed into the comparison's field that no other branch has compares nothing, and says nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    j.send(.@"branch.compare", {});
+    try j.expectView(.HistoryView);
+    // Neither a name no branch has nor the current branch, which the field doesn't list.
+    for ([_][]const u8{ "feature", "main", "" }) |typed| {
+        j.send(.@"compare.branch.select", .{ .branch = typed });
+        try j.expectRunning(&.{});
+        try expectEqual(null, (try j.shown()).@"error");
+        try j.expectStack(&.{.HistoryView});
+        try expect(!j.app.history.comparing);
+    }
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -497,11 +515,13 @@ test "a commit and a refresh read the comparison again, and a call without one r
 test "a comparison that is still loading doesn't come back after it was cleared" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    const three = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } });
+    j.notify(.{ .status = three });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
-    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
-    j.send(.@"compare.branch.select", .{ .branch = "main" });
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, three);
+    j.send(.@"compare.branch.select", .{ .branch = "topic" });
     const late_id = try j.idOf(.@"Op.LoadCompare");
     // The clearing replaced the comparison in flight, which takes no further step, and is done at
     // once beside its effect: a comparison only reads the repository.
@@ -518,18 +538,20 @@ test "a comparison that is still loading doesn't come back after it was cleared"
 test "a tab picked while a comparison loads leaves the comparison loading" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    const three = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } });
+    j.notify(.{ .status = three });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
-    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
-    j.send(.@"compare.branch.select", .{ .branch = "main" });
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, three);
+    j.send(.@"compare.branch.select", .{ .branch = "topic" });
     j.send(.@"compare.tab.ahead", {});
     // The comparison holds both tabs: picking one shows the other at once and loads nothing.
     try expectEqual(.ahead, (try j.shown()).top().view_model.HistoryView.compare.?.tab);
     const loaded: t.Compared = .{ .ahead = listOf(j, &.{ "m1", "m2" }), .behind = &.{} };
-    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = loaded }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = loaded }, three);
     const compare = (try j.shown()).top().view_model.HistoryView.compare.?;
-    try expectEqualStrings("main", compare.compareBranch.?);
+    try expectEqualStrings("topic", compare.compareBranch.?);
     try expectEqual(.ahead, compare.tab);
     try expectEqual(2, compare.ahead.len);
     try j.expectRunning(&.{});

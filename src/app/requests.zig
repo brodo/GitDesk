@@ -148,9 +148,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
 
         // ---- the working tree and commits ----
         .@"Op.LoadDiff" => return loadDiff(a, app, call),
-        // Picking a branch compares it; clearing the comparison reads nothing.
+        // Picking a branch compares it; clearing the comparison reads nothing. The field sends the
+        // name typed into it: one the comparison doesn't list, every branch but the current, is
+        // none to compare with, and the route of `Input.Invalid` is quiet.
         .@"Op.LoadCompare" => .{ .branch = switch (call.action) {
-            .@"compare.branch.select" => dupe(a, p.branch orelse return invalid(op, "no branch is picked")),
+            .@"compare.branch.select" => picked: {
+                const branch = p.branch orelse return invalid(op, "no branch is picked");
+                const s = app.st();
+                if (!forms.contains(s.branches, branch) or core.eql(branch, s.branch))
+                    return invalid(op, "no other branch has the name typed");
+                break :picked dupe(a, branch);
+            },
             .@"compare.clear" => null,
         } },
         // The layout it names, or hidden white space the other way round.
@@ -425,7 +433,10 @@ fn external(
         .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
         // The editor and the terminal are those the settings name as the call starts
         // (docs/adr/index.md#0207).
-        .gitConfig => return .{ .request = .{ .gitConfig = .{ .program = programId(a, app, .editor) } } },
+        .gitConfig => return .{ .request = .{ .gitConfig = .{
+            .paths = gitConfigPaths(a, app.shared.home.get(), app.shared.config_home.get()),
+            .program = programId(a, app, .editor),
+        } } },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.
             const repository = p.worktree orelse app.workTree() orelse
@@ -444,6 +455,32 @@ fn external(
             return .{ .request = @unionInit(t.OpenRequest, @tagName(target), value) };
         },
     }
+}
+
+/// The files of git's global config, where git run with the `HOME` and the `XDG_CONFIG_HOME` the
+/// settings name for it looks, in its order: `.gitconfig` in the home, then `git/config` in the
+/// XDG config folder, `.config` in the home where they name none. Git writes the first, unless
+/// only the second is there. None without a home.
+fn gitConfigPaths(a: Allocator, home: ?[]const u8, config_home: ?[]const u8) []const []const u8 {
+    const folder = home orelse return &.{};
+    const xdg = if (config_home) |base|
+        must(a.print("{s}/git/config", .{base}))
+    else
+        must(a.print("{s}/.config/git/config", .{folder}));
+    return must(a.dupe([]const u8, &.{ must(a.print("{s}/.gitconfig", .{folder})), xdg }));
+}
+
+test gitConfigPaths {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqual(0, gitConfigPaths(a, null, "/x").len);
+    const classic = gitConfigPaths(a, "/home/ada", null);
+    try std.testing.expectEqualStrings("/home/ada/.gitconfig", classic[0]);
+    try std.testing.expectEqualStrings("/home/ada/.config/git/config", classic[1]);
+    const xdg = gitConfigPaths(a, "/home/ada", "/cfg");
+    try std.testing.expectEqualStrings("/home/ada/.gitconfig", xdg[0]);
+    try std.testing.expectEqualStrings("/cfg/git/config", xdg[1]);
 }
 
 /// The id of the program of `kind` the settings name; null for the default.

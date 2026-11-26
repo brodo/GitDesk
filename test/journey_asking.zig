@@ -215,8 +215,8 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.Answer", .@"Git.Status" });
 }
 
-test "a deletion of a branch on its remote that asks goes on with a password, or with a passphrase" {
-    inline for (.{ credentials, passphrase }) |prompt| {
+test "a deletion of a branch on its remote that asks goes on with a password, a passphrase, or a host trusted" {
+    inline for (.{ credentials, passphrase, new_host }) |prompt| {
         const j = try Journey.start(.{});
         defer j.destroy();
         j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
@@ -231,6 +231,11 @@ test "a deletion of a branch on its remote that asks goes on with a password, or
                 j.send(.@"dialog.submit", {});
                 const answer = try j.step(.@"Op.DeleteBranch", .@"Git.Answer");
                 try expectEqualStrings("secret", answer.credentials.password.text);
+            },
+            .host => {
+                try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .TrustHostDialog });
+                j.send(.@"dialog.submit", {});
+                try expectEqual(.trust, (try j.step(.@"Op.DeleteBranch", .@"Git.Answer")));
             },
             else => {
                 try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .PassphraseDialog });

@@ -2993,9 +2993,13 @@ pub const OpenIn = struct {
     program: ?[]const u8 = null,
 };
 
-/// The editor git's global config opens in: the program the settings name, by the id the shell
-/// gave it, or null for the system's default.
+/// Git's global config and the editor it opens in: the program the settings name, by the id the
+/// shell gave it, or null for the system's default.
 pub const GitConfigIn = struct {
+    /// The files git keeps its global config in, absolute, in git's order: the first that is
+    /// there is the one git writes, and the one opened; where none is, the request fails with
+    /// `Path.Missing`. Empty where the settings name no home for git, and the request fails.
+    paths: []const []const u8 = &.{},
     program: ?[]const u8 = null,
 };
 

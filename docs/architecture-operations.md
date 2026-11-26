@@ -21,7 +21,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   ([ADR 0084](adr/index.md#0084)). Picking
   its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a
   comparison still loading goes on
-  ([ADR 0085](adr/index.md#0085)).
+  ([ADR 0085](adr/index.md#0085)). The field of a comparison sends the name typed into it: one
+  no branch of the comparison's list has, every branch but the current, fails before any step
+  with `Input.Invalid`, whose route is quiet, so it compares nothing and says nothing.
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
   a notice such as "Couldn't fetch: offline". It says a remote that fails once: while
   `Remote.Failed` is the last result of a fetch of the remote of the working tree shown

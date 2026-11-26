@@ -220,13 +220,15 @@ const unreached = [_]Point{
     // over the view, and goes on with them" (test/journey_asking.zig) hold it.
     .{ .answered = .{ .op = .@"Op.Push", .view = .SignInDialog } },
     .{ .answered = .{ .op = .@"Op.ForcePush", .view = .SignInDialog } },
-    // Sign In and the passphrase of a deletion of a branch on its remote answered: a round needs the
-    // deletion dialog of a branch that is published, its box that deletes it on the remote ticked, a
-    // session whose git asks (one in three), the question of the dialog of the point, and its field
-    // filled and submitted. The journey "a deletion of a branch on its remote that asks goes on with
-    // a password, or with a passphrase" (test/journey_asking.zig) holds both.
+    // Sign In, the passphrase and the trust of a host of a deletion of a branch on its remote
+    // answered: a round needs the deletion dialog of a branch that is published, its box that
+    // deletes it on the remote ticked, a session whose git asks (one in three), the question of the
+    // dialog of the point, and its field filled and submitted. The journey "a deletion of a branch
+    // on its remote that asks goes on with a password, a passphrase, or a host trusted"
+    // (test/journey_asking.zig) holds the three.
     .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
     .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .PassphraseDialog } },
+    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .TrustHostDialog } },
     // Remove Alias taken from the menu of a diff's gutter: a round needs a repository with an alias
     // (one session in four), a diff shown, its gutter's menu open, and the global action of the menu
     // bar taken over it. The journey "Remove Alias of the menu bar acts over the menu of a diff's
