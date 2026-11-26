@@ -138,6 +138,14 @@ pub fn lastPart(path: []const u8) []const u8 {
     return whole[slash + 1 ..];
 }
 
+/// The folder `path` is in, as `lastPart` names what is in it: "/" for a path at the top, "" for a
+/// path of one part.
+pub fn folderOf(path: []const u8) []const u8 {
+    const whole = std.mem.trimEnd(u8, path, "/");
+    const slash = std.mem.findScalarLast(u8, whole, '/') orelse return "";
+    return if (slash == 0) "/" else whole[0..slash];
+}
+
 /// Where `name` is in `folder`: what a form with a folder and a name creates.
 pub fn inFolder(a: Allocator, folder: ?[]const u8, name: []const u8) []const u8 {
     return must(a.print("{s}/{s}", .{ std.mem.trimEnd(u8, trimmed(folder), "/"), name }));
@@ -360,6 +368,12 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("demo", lastPart("demo"));
     try std.testing.expectEqualStrings("/r/demo", inFolder(a, " /r/ ", "demo"));
     try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "demo"));
+    // A path splits into the folder and the last part, which `inFolder` joins again.
+    try std.testing.expectEqualStrings("/r", folderOf("/r/demo/"));
+    try std.testing.expectEqualStrings("/", folderOf("/demo"));
+    try std.testing.expectEqualStrings("~", folderOf("~/demo"));
+    try std.testing.expectEqualStrings("", folderOf("demo"));
+    try std.testing.expectEqualStrings("/r/demo", inFolder(a, folderOf("/r/demo"), lastPart("/r/demo")));
 }
 
 test "a new worktree's branch says so where every branch is checked out" {

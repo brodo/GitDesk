@@ -1154,6 +1154,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.StopReorder",
         .@"Op.ShowHistory",
         .@"Op.ToggleDontShowAgain",
+        .@"Op.CarryPath",
         => &.{},
     };
     var at: u32 = 0;
@@ -1451,6 +1452,13 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.shared.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
         },
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
+        // The path of the dialog that adds a repository, where it has one, for the dialog that
+        // creates one (docs/decisions.md).
+        .@"Op.CarryPath" => {
+            const values = app.forms.get(.AddLocalRepositoryDialog) orelse return;
+            const path = forms.trimmed(values.path);
+            if (path.len != 0) app.carried.set(app.gpa, path);
+        },
         // Commits moved by the keyboard (ADR 0184).
         .@"Op.BeginReorder" => app.beginMove(call.params.sha),
         .@"Op.MoveReorderPlace" => app.movePlace(switch (call.action) {

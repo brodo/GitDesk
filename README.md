@@ -167,6 +167,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)).
+  New Repository… in the dialog that adds a repository opens the dialog that creates one in its
+  place, with the path typed as its name and folder, as GitHub Desktop does.
   The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
   ([ADR 0166](docs/adr/index.md#0166)),

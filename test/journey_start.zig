@@ -494,6 +494,31 @@ test "New Repository in the dialog that adds one takes that dialog's place" {
     // Cancel leaves no dialog of the two behind.
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.ChangesView});
+    // Without a path, the dialog that creates one starts as File › New Repository… starts it.
+    j.send(.@"repository.addLocal.open", {});
+    j.send(.@"repository.create.open", {});
+    const form = try j.form(.CreateRepositoryDialog);
+    try expectEqualStrings("", form.fields.name.?);
+    try expectEqualStrings(t.default_folder, form.fields.path.?);
+}
+
+test "New Repository in the dialog that adds one carries the path over, as name and folder" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /Users/ada/notes/ " } });
+    j.send(.@"repository.create.open", {});
+    try j.expectStack(&.{ .ChangesView, .CreateRepositoryDialog });
+    const form = try j.form(.CreateRepositoryDialog);
+    try expectEqualStrings("notes", form.fields.name.?);
+    try expectEqualStrings("/Users/ada", form.fields.path.?);
+    try expectEqualStrings("The repository will be created at /Users/ada/notes", form.hints.path.?);
+    try expect(try j.can(.@"dialog.submit"));
+    try expectEqual(null, j.app.carried.get());
+    // Carried once: the dialog opened again by the menu starts empty.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"repository.create.open", {});
+    try expectEqualStrings("", (try j.form(.CreateRepositoryDialog)).fields.name.?);
 }
 
 test "a repository can't be created where GitDesk already has one" {

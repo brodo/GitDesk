@@ -987,8 +987,13 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                // The dialog that creates one takes this one's place (docs/decisions.md).
-                .{ .name = .@"repository.create.open", .do = .replace(.CreateRepositoryDialog) },
+                // The dialog that creates one takes this one's place, with the path carried over:
+                // its last part is the name, the folder around it the path (docs/decisions.md).
+                .{
+                    .name = .@"repository.create.open",
+                    .do = .to(.@"Op.CarryPath"),
+                    .then = .replace(.CreateRepositoryDialog),
+                },
             },
         },
         // File › Clone Repository…: URL and local path.
@@ -1820,6 +1825,9 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
+        // Holds the path of the dialog that adds a repository for the dialog that creates one, which
+        // the action's `then` opens in its place: a form's value reaches no param of a view.
+        .{ .name = .@"Op.CarryPath", .then = .stay, .mode = .concurrent },
         // Register an existing working tree.
         .{
             .name = .@"Op.AddLocalRepository",

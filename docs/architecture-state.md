@@ -107,6 +107,10 @@ The library's rule, applied to GitDesk:
     name (`openFor`,
     [ADR 0066](adr/index.md#0066)); the app core presets it
     from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
+    A dialog that opens another in its place with what its form holds, as the one that adds a
+    repository opens the one that creates one with its path, does so through a call
+    (`Op.CarryPath`) that keeps the value in the window (`Window.carried`) until the view it
+    opens takes it as it opens: a form's value reaches no param of a view.
     The commit message outlives `ChangesView`; another form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app

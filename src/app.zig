@@ -389,6 +389,9 @@ pub const Window = struct {
     /// A clone, a create or an add made in the window made what another window has open, which
     /// came to the front: its dialog closes. Where the window opens what it made, its views close.
     made: bool = false,
+    /// The path `Op.CarryPath` took from the dialog that adds a repository, which the dialog that
+    /// creates one, opening in its place, takes as it opens; null at any other time.
+    carried: Held([]const u8) = .{},
     /// The repository the window was opened for couldn't be opened: `MissingRepositoryView` says
     /// so, until it is opened or removed.
     missing: bool = false,
@@ -525,6 +528,7 @@ pub const Window = struct {
         // closes while its start waits for a call of its repository to end, such as a clone into
         // the same folder whose git asks the person, lets it go untaken.
         app.handed.clear();
+        app.carried.clear();
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
@@ -1352,8 +1356,18 @@ pub const Window = struct {
                     .email = if (local) |who| who.email else if (shared.identity.get()) |who| who.email else "",
                 });
             },
-            // What a dialog that makes or adds a repository made is not made yet.
-            .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+            // What a dialog that makes or adds a repository made is not made yet. The dialog that
+            // creates one, opened by the one that adds one, starts with its path: the last part is
+            // the name, the folder around it the path, as GitHub Desktop splits it.
+            .CreateRepositoryDialog => {
+                app.made = false;
+                if (app.carried.get()) |path| app.forms.edit(.CreateRepositoryDialog, .{
+                    .name = forms.lastPart(path),
+                    .path = forms.folderOf(path),
+                });
+                app.carried.clear();
+            },
+            .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
             // The alias the repository open has; else the field stays empty
             // (docs/adr/index.md#0172).
             .CreateAliasDialog => if (app.current.get()) |repository| {
@@ -1368,6 +1382,8 @@ pub const Window = struct {
         if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
         };
+        // A path carried over is taken by the dialog it was carried to.
+        assert(app.carried.get() == null);
         app.consistent();
     }
 

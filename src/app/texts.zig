@@ -1315,6 +1315,7 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
     return switch (failed) {
         .@"Op.AbortOperation" => "Couldn't Abort",
         .@"Op.AddLocalRepository" => "Couldn't Add the Repository",
+        .@"Op.CarryPath" => "Couldn't Open the Dialog",
         .@"Op.AddWorktree" => "Couldn't Add the Worktree",
         .@"Op.AmendCommit" => "Couldn't Amend the Commit",
         .@"Op.BeginAmend" => "Couldn't Begin the Amend",
