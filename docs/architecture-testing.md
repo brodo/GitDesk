@@ -24,6 +24,53 @@ The levels are the library's. GitDesk's tests at each level:
     [ADR 0128](adr/index.md#0128),
     [ADR 0129](adr/index.md#0129),
     [ADR 0197](adr/index.md#0197))
+- The macOS shell's layer
+  - What: The shell only draws views and reports what the user does
+    ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Three rules, on the tokens
+    of each `.swift` file of `shells/macos/Sources/GitDesk/`:
+    - *Wording.* A string literal a person reads is one of the platform's words, which the check
+      lists by name (the standard menus and their items, Finder and the default program, the
+      standard buttons, "Settings", the app's name); any other is reported. Where the literal
+      stands decides: one in a log line (an argument of `print`, `NSLog`, `fatalError`,
+      `LogFile.report`, `standardError.write` and the like) or where a name goes (after a label
+      such as `identifier:`, `forKey:`, `systemSymbolName:` or `keyEquivalent:`, in
+      `setAccessibilityIdentifier`, `NSUserInterfaceItemIdentifier` and the like, a key of a
+      subscript, a side of `==` or `!=`, a `case`) is none; one where a person reads it (after
+      `title:`, `message:`, `help:`, `labelWithString:` and the like, or assigned to `title`,
+      `stringValue`, `toolTip` and the like) is wording where it holds a letter. Anywhere else
+      it is wording where it reads as words: it holds a letter and a space, or it is one word of a
+      capital and small letters, `Cancel` or `Settings…`; a name as code writes it,
+      `changes.files`, `GITDESK_UI_SCRIPT`, `GitDesk`, is none
+    - *No text is built.* An interpolation that is no bare identifier is reported, but in a log
+      line and in a literal where a name goes, such as the accessibility identifier of a row,
+      `"sidebar.worktree:\(entry.path)"`
+    - *IO.* Files, processes, the environment and the workspace (`FileManager`, `FileHandle`,
+      `Process`, `ProcessInfo`, `NSWorkspace`, `Bundle`, `getenv`, an initializer that reads
+      `contentsOf:` a file and the like) only in the files the check names: `Bridge.swift`, which
+      makes the core's settings from the environment and writes the session's log,
+      `Effects.swift`, which runs the shell's effects, and `UIScript.swift`, which reads its
+      script, saves snapshots and runs commands. `UIScript.swift` draws nothing a person reads,
+      and is checked for IO alone
+
+    The literals in an interpolation are checked as the others. What the check still reports is
+    listed in it, by file and literal or name, with why: the box of the dialog that removes a
+    repository, "Also move this repository to the Trash", which names the platform's trash
+    ([ADR 0122](adr/index.md#0122)), and the app's icon, which `main.swift` reads from its
+    bundle. A test fails on an exception nothing needs any more and on a word of the platform the
+    shell doesn't say.
+    Left to review: a rule on a model's text (`==`, `hasPrefix`, `contains` on what the core
+    sent), a heuristic with false alarms; and state, since what a stored property is for needs a
+    reader. Not seen: a sentence split over literals joined with `+`, or put together by
+    `String(format:)` or `joined`; a word of one letter, and one written as a name, `"Ok"` beside
+    `"OK"`, where it stands nowhere a person reads; an accessibility value, which VoiceOver reads;
+    the user defaults, the pasteboard and the folder picker, which are no IO to it; IO through a
+    name the list doesn't hold, or behind a closure or an object handed from another file; and a
+    regular expression literal, which it reads as operators
+  - Uses: `test/swift_layer_test.zig` with its rules, and the tokenizer of Swift it reads,
+    `test/swift_tokens.zig`, which has tests of its own: escapes, multi-line and raw strings,
+    nested interpolations and comments. Each rule has a test that a violation seeded in a file
+    is reported with the file and the line. The build copies the shell's `.swift` files beside
+    the test, which reads them by the path `sources` gives it, as the layers test does
 - Machine
   - What: The machine compiles, its tables line up with its enums, the header of its ABI
     agrees with the Zig types, and the runtime, the C ABI and the simulator run it. No stack of

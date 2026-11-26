@@ -243,7 +243,11 @@ Why: [ADR 0045](adr/index.md#0045).
   with `failed` (`GD_TEXT_core_failed_title`), whose message is the failure's `cause`; their
   button is AppKit's OK. An effect
   that failed it reports with an error of the machine and what the platform said, and writes no
-  sentence of its own.
+  sentence of its own. A test holds the shell to this from its source: a literal a person reads
+  is one of the platform's words it lists, no text is built, and only `Bridge.swift`,
+  `Effects.swift` and `UIScript.swift` do IO; `UIScript.swift` alone reads whether a script
+  drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
+  the sidebar and its folders in the user defaults ([section 5](architecture-testing.md)).
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it

@@ -125,7 +125,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0240](docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md)).
   A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its
   layer: what it imports and how much IO it does
-  ([ADR 0059](docs/adr/index.md#0059)).
+  ([ADR 0059](docs/adr/index.md#0059)). Another reads the Swift files of the macOS shell with a
+  tokenizer of Swift written in Zig, and checks that the shell words nothing of its own but the
+  platform's words, builds no text, and does IO only in the files it names
+  ([ADR 0229](docs/adr/0229-what-is-the-cores-and-what-is-a-shells.md)).
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
@@ -420,8 +423,8 @@ zig build test
 cd uim; zig build test
 ```
 
-`zig build test-fast` runs the tests of the machine, the app core, its journeys and the layers,
-and the exploration with two seeds and a small budget held to the invariants alone, in half a
+`zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and
+the macOS shell's layer, and the exploration with two seeds and a small budget held to the invariants alone, in half a
 minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says

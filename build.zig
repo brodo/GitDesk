@@ -60,7 +60,8 @@ pub fn build(b: *std.Build) void {
     }).createModule();
 
     // `test-fast` is what a step in the making runs: the machine, the app core, its journeys, the
-    // layers and the exploration in brief, with no git. `test` runs it and the rest.
+    // layers, the macOS shell's layer and the exploration in brief, with no git. `test` runs it
+    // and the rest.
     const fast_step = b.step("test-fast", "Run the machine, the app core, the layers and a brief exploration");
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(fast_step);
@@ -312,6 +313,24 @@ pub fn build(b: *std.Build) void {
         }),
     });
     fast_step.dependOn(&b.addRunArtifact(layers_tests).step);
+
+    // The macOS shell's layer, read from a copy of its `.swift` files by the path `sources` gives
+    // the test: its wording, the text it builds and its IO (ADR 0229).
+    const swift_dir = b.addWriteFiles();
+    _ = swift_dir.addCopyDirectory(b.path("shells/macos/Sources/GitDesk"), "GitDesk", .{
+        .include_extensions = &.{".swift"},
+    });
+    const swift_paths = b.addOptions();
+    swift_paths.addOptionPathDirectory("sources", swift_dir.getDirectory().path(b, "GitDesk"));
+    const swift_layer_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/swift_layer_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "swift_paths", .module = swift_paths.createModule() }},
+        }),
+    });
+    fast_step.dependOn(&b.addRunArtifact(swift_layer_tests).step);
 
     // The replay of a session a shell recorded, on the app core: `zig build replay -- <log file>`.
     const replay = b.createModule(.{

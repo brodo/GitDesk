@@ -38,7 +38,7 @@ final class WindowContent: NSSplitViewController {
     /// The shell collapsed the sidebar, as the window is narrower than the three panes.
     private var narrowed = false
     /// Where the user defaults keep what the user left: none while a UI script drives the app.
-    private let keeps = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] == nil
+    private let keeps = !UIScript.drives
     private static let hiddenKey = "sidebar.hidden"
     private static let widthsKey = "panes.widths"
     private static let sidebarLeast: CGFloat = 180
@@ -695,7 +695,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Where the user defaults keep the folders open of the repository `repository`; none while a
     /// UI script drives the app, whose sessions start with every folder closed (ADR 0154).
     private static func key(_ repository: String?) -> String? {
-        guard let repository, ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] == nil else { return nil }
+        guard let repository, !UIScript.drives else { return nil }
         return "sidebar.folders." + repository
     }
 

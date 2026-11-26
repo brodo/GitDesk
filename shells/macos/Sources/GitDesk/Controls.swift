@@ -494,7 +494,7 @@ final class SplitView: NSSplitView {
     private let key: String?
 
     init(_ name: String, _ panes: [NSView], minimums: [CGFloat], positions: [CGFloat]) {
-        key = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] == nil ? "dividers." + name : nil
+        key = UIScript.drives ? nil : "dividers." + name
         var start = positions
         if let key, let kept = UserDefaults.standard.array(forKey: key) as? [Double], kept.count == positions.count {
             start = kept.map { CGFloat($0) }

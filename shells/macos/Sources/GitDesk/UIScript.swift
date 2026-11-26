@@ -91,8 +91,14 @@ final class UIScript {
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
 
+    /// The file of the script, which `GITDESK_UI_SCRIPT` names; nil where none drives the app.
+    private static let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"]
+    /// A script drives the app: the views keep nothing in the user defaults, so that each session
+    /// starts as the one before did.
+    static let drives = path != nil
+
     init?(windows: Windows) {
-        guard let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"],
+        guard let path = Self.path,
               let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
             .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
@@ -169,7 +175,7 @@ final class UIScript {
     private func fail(_ why: String) -> Never {
         let command = commands.first?.joined(separator: " ") ?? ""
         FileHandle.standardError.write("ui script: \(command): \(why)\n".data(using: .utf8)!)
-        if let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] { snapshot(path + ".failed.png") }
+        if let path = Self.path { snapshot(path + ".failed.png") }
         exit(1)
     }
 
