@@ -246,11 +246,17 @@ fails on a point but the maker's `never` that no round and no journey reached, a
 where it can be reached, a journey that reaches it is written. It prints how many points the
 journeys alone hold, and `-Dthin=N` lists them.
 
+A place the exploration comes to only by a rare conjunction of choices is a script of
+`test/scripts.zig`, its steps named by what they are, which the exploration goes on from beside
+the places its rounds find ([architecture-simulation.md](architecture-simulation.md)). A
+script that a change of the machine or of the fake git left behind fails the test of the
+scripts, which names the step it can't take and what was shown instead, as a journey fails.
+
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys and the layers: seeds 2 and 3, 25000 messages each, in Debug, held to the invariants
-alone. It takes seconds and needs no slot. A violation a change brings shows in the first
-messages of a seed most often; what the exploration reaches, and the points it misses, are the
-suite's to check.
+journeys, the layers and the scripts: seeds 2 and 3, 25000 messages each, in Debug, held to the
+invariants alone, and each script once. It takes seconds and needs no slot. A violation a
+change brings shows in the first messages of a seed most often; what the exploration reaches,
+and the points it misses, are the suite's to check.
 
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the

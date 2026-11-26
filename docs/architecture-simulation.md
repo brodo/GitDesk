@@ -31,23 +31,38 @@ from there: where it first reached a point, first had an action available that w
 there, or first ended with values of what a condition reads that no message ended with, such
 as the remote's status or a prompt turned off
 ([ADR 0078](adr/index.md#0078)); one round in sixteen starts from nothing,
-with a new seed for the fake git. From its place a round leaves out features of its own, as
-swarm testing does: each kind of message but an action, holding effects in flight, and each
-action of the machine, each by a fair coin, and one round in three keeps them all. A round that
-never sends `app.quit`, or never cancels a dialog, goes deeper, and one that sends no outcome of
-an effect piles calls up in flight. It prefers what no round had reached as its round began: an
-action never sent in its view, an error an effect never ended with, a report late for a step
-whose effect none was late for, for which a round plays the shell beside for such an effect and
-those a call was seen to ask for right after it: one a call of the round it goes on from asked
-for after its place, where there is one. It aims a command that talks to a remote at a question
-of a kind no call of its operation was seen to ask (the world's `Aim`, `commands.aims`), and
-while a dialog of such a question is open it answers and cancels where no call of its operation
-was answered or cancelled there. A round goes on from a prefix the more often the fewer
-rounds reached what the prefix is kept for, as a fuzzer's power schedule weighs an input, and
-the less the longer the prefix is, so the rounds go to rare places by what they cost. An action
-whose route has a way no round took, of those it takes from its view, counts as never sent:
-`worktree.remove` is sent
-again until it has both asked and removed at once
+with a new seed for the fake git. Beside those places it goes on from the end of each script of
+`test/scripts.zig`, the maker's `scripts` (`S.Script`): steps named by what they are, an action
+sent with its payload, a form edited, an effect ended as aimed at a question or with an error,
+a wait until the calls have ended, which the fake git answers as it answers any session, with
+the invariants held after every event. Each brings a session to a place the rounds come to by a
+rare conjunction of choices, and the rounds that go on from there reach its points: the
+repository settings about to remove the remote, and opened again to give the repository its
+first remote, whose push asks where a round aims it at a question; an alias set while the diff
+of a change is shown, whose menus offer to remove it; the history comparing `feature-x` to
+rebase onto, over changes; the menu of a commit open, the prompt to check one out turned off;
+and a line of a changed file picked to commit, which the commit applies first. Each script runs
+first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
+replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
+budget they take the points fewer than two seeds reach from 24 to 7, and those the journeys
+alone hold from 7 to 4. A script a change left behind fails the test that runs each,
+named by its step and what was shown instead, in `test-fast` too. From its place a round
+leaves out features of its own, as swarm testing does: each kind of message but an action,
+holding effects in flight, and each action of the machine, each by a fair coin, and one round
+in three keeps them all. A round that never sends `app.quit`, or never cancels a dialog, goes
+deeper, and one that sends no outcome of an effect piles calls up in flight. It prefers what no
+round had reached as its round began: an action never sent in its view, an error an effect
+never ended with, a report late for a step whose effect none was late for, for which a round
+plays the shell beside for such an effect and those a call was seen to ask for right after it:
+one a call of the round it goes on from asked for after its place, where there is one. It aims a
+command that talks to a remote at a question of a kind no call of its operation was seen to ask
+(the world's `Aim`, `commands.aims`), and while a dialog of such a question is open it answers
+and cancels where no call of its operation was answered or cancelled there. A round goes on
+from a prefix the more often the fewer rounds reached what the prefix is kept for, as a
+fuzzer's power schedule weighs an input, and the less the longer the prefix is, so the rounds
+go to rare places by what they cost. An action whose route has a way no round took, of those it
+takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
+asked and removed at once
 ([ADR 0095](adr/index.md#0095)).
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place

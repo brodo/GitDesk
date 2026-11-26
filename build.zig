@@ -125,7 +125,8 @@ pub fn build(b: *std.Build) void {
         modules,
         brief_options.createModule(),
     );
-    brief_tests.filters = &.{"an exploration keeps GitDesk's invariants"};
+    // Each script of the simulation runs there too, and fails where it can't take a step.
+    brief_tests.filters = &.{ "an exploration keeps GitDesk's invariants", "every script takes its steps" };
     fast_step.dependOn(&b.addRunArtifact(brief_tests).step);
     // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
     const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");

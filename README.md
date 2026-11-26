@@ -178,8 +178,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the runtime without a host and state the steps of each call, and the simulator explores it
   through `uim.Host` against a fake git that answers each effect on every `zig build test`, with
   four seeds at once, each round a session on a scheduler of the simulator's that goes on from
-  the place where an earlier session reached something new and prefers what no round had
-  reached; it fails on a point of the machine that no round of any seed reached and no journey
+  the place where an earlier session reached something new, or from the end of a script that
+  brings a session to a rare place by steps named by what they are (`test/scripts.zig`), and
+  prefers what no round had reached; a script that can't take a step fails, naming it; it fails
+  on a point of the machine that no round of any seed reached and no journey
   did either, as a counter of the library's on each journey's runtime counts them
   ([ADR 0180](docs/adr/index.md#0180)),
   and on a round that reaches a point the world's maker names as one no round can reach
@@ -425,8 +427,8 @@ cd uim; zig build test
 ```
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and
-the macOS shell's layer, and the exploration with two seeds and a small budget held to the invariants alone, in half a
-minute and with no git. `zig build test-sim` runs the
+the macOS shell's layer, the scripts of the simulation, and the exploration with two seeds and a small budget held to
+the invariants alone, in half a minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
 first and `-Dseeds=…` runs again.

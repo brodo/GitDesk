@@ -7,7 +7,8 @@
 //! (`S.Counter`), and holds what they reached beside what the exploration did. Built by `zig build
 //! test-sim-daily`, it explores seeds of the day in place of the fixed ones, says them first, and
 //! fails on a violation alone (docs/architecture-testing.md). Built by `zig build test-fast`, it
-//! explores two of the fixed seeds in brief, and fails on a violation alone.
+//! explores two of the fixed seeds in brief, and fails on a violation alone. Every exploration goes
+//! on from the end of each script of test/scripts.zig too, and a test runs each script alone.
 
 const std = @import("std");
 const uim = @import("uim");
@@ -284,6 +285,25 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
         if (std.mem.eql(u8, repo_file.trackingOf(repo.git, "main").?, before)) killed_before += 1 else break;
     } else return error.NeverFetched;
     try std.testing.expect(killed_before != 0);
+}
+
+// Each script takes every step against the fake git, or fails naming the step it can't take
+// and what was shown instead (test/scripts.zig).
+test "every script takes its steps against the fake git" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    var failed = false;
+    for (&world.Maker.scripts) |*script| {
+        const course = try S.courseScript(std.testing.allocator, &maker, script, 0, .{});
+        defer course.deinit();
+        if (course.problem) |problem| {
+            std.debug.print("{s}\n", .{problem});
+            failed = true;
+        }
+    }
+    if (failed) return error.TestUnexpectedViolation;
 }
 
 const Kind = std.meta.Tag(Point);

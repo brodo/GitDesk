@@ -194,6 +194,9 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
     };
 
+    /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).
+    pub const scripts = @import("scripts.zig").all;
+
     /// The histories of the ordinary state its cores share, if they share them: each core then
     /// makes a history no core of the maker made before.
     histories: ?*world_file.Histories = null,
