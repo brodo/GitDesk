@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Drawn in the 824 point square of a 1024 point canvas, and scaled to the whole canvas. -->
+  <g transform="scale(1.242718) translate(-100 -100)">
+    <g fill="#8C4C25">
+      <path d="M328 558 H696 Q718 558 726.5 573.9 L792.8 697.3 Q806 722 774 722 H250 Q218 722 231.2 697.3
+               L297.5 573.9 Q306 558 328 558 Z"/>
+      <rect x="227.3" y="671.7" width="569.4" height="38"/>
+    </g>
+    <path d="M328 520 H696 Q718 520 726.5 535.9 L792.8 659.3 Q806 684 774 684 H250 Q218 684 231.2 659.3
+             L297.5 535.9 Q306 520 328 520 Z" fill="#B26A3C"/>
+    <rect x="262" y="722" width="500" height="22" fill="#5C2D12"/>
+    <rect x="278" y="744" width="50" height="102" rx="6" fill="#6F3716"/>
+    <rect x="696" y="744" width="50" height="102" rx="6" fill="#6F3716"/>
+  </g>
+</svg>

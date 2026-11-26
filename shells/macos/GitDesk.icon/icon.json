@@ -1,0 +1,55 @@
+{
+  "fill" : {
+    "solid" : "srgb:0.86275,0.90196,0.94902,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name" : "branch.svg",
+          "name" : "branch"
+        },
+        {
+          "glass" : false,
+          "image-name" : "paper.svg",
+          "name" : "paper"
+        }
+      ],
+      "name" : "Sheet",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.3
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name" : "desk.svg",
+          "name" : "desk"
+        }
+      ],
+      "name" : "Desk",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.3
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Drawn in the 824 point square of a 1024 point canvas, and scaled to the whole canvas. -->
+  <g transform="scale(1.242718) translate(-100 -100)">
+    <path d="M376 178 H596 L668 250 V596 a14 14 0 0 1 -14 14 H376 a14 14 0 0 1 -14 -14 V192 a14 14 0 0 1 14 -14 Z"
+          fill="#FFFFFF"/>
+    <path d="M596 178 L668 250 H610 a14 14 0 0 1 -14 -14 Z" fill="#D5DAE2"/>
+  </g>
+</svg>

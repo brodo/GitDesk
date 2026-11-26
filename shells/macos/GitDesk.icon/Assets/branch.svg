@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Drawn in the 824 point square of a 1024 point canvas, and scaled to the whole canvas. -->
+  <g transform="scale(1.242718) translate(-100 -100)">
+    <g fill="none" stroke="#0A6CDB" stroke-width="34" stroke-linecap="round">
+      <path d="M462 290 V512"/>
+      <path d="M462 470 C462 410 500 384 566 378"/>
+    </g>
+    <g fill="#0A6CDB">
+      <circle cx="462" cy="286" r="42"/>
+      <circle cx="462" cy="516" r="42"/>
+      <circle cx="572" cy="376" r="42"/>
+    </g>
+  </g>
+</svg>
