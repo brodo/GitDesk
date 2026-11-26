@@ -496,7 +496,7 @@ dialog reads the remote URL, `.gitignore` and local identity before it opens, sa
 
 <a id="0122"></a>**ADR 0122: A removed repository goes to the trash through the shell.** Moving a removed repository's
 folder to the trash is an effect the shell runs, `Folder.Trash`, routed to no executor; the shell also words the
-checkbox. A folder that does not move fails the call and the repository stays in the list. Part of [ADR
+checkbox (the core words it with [ADR 0256](0256-the-core-words-the-remove-dialogs-box.md)). A folder that does not move fails the call and the repository stays in the list. Part of [ADR
 0229](0229-what-is-the-cores-and-what-is-a-shells.md).
 
 <a id="0123"></a>**ADR 0123: A menu item that names a value is worded by a model.** The main views' models word the
