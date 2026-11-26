@@ -273,12 +273,14 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
         .{ .kind = .removed, .oldLine = 1, .text = "a" },
         .{ .kind = .added, .newLine = 1, .text = "b" },
     });
-    // The header of the pair says the hunk grows down, as the unified row does.
+    // Nothing is hidden above the hunk: the header of the pair has no control, as the unified row
+    // has none; the row after the hunk grows it down, in either layout.
     var header = (try shown(j)).pairs.items[0].header.?;
-    try expectEqual(.{ false, true }, .{ header.growsUp, header.growsDown });
-    const unified = (try shown(j)).lines.items[0];
-    try expectEqual(.{ false, true }, .{ unified.growsUp, unified.growsDown });
-    j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
+    try expectEqual(.none, header.expansion);
+    try expectEqual(.none, (try shown(j)).lines.items[0].expansion);
+    const end = (try shown(j)).end.?;
+    try expectEqual(.{ .down, 0 }, .{ end.expansion, end.above });
+    j.send(.@"diff.expand", .{ .hunk = end.above, .direction = .down });
     _ = try j.request(.@"Op.LoadDiff");
     // It grew to the end of the file: it grows no more.
     var grown = hunkOf(&.{
@@ -291,7 +293,8 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     try showDiff(j, .{ .path = "app.js", .hunks = &.{grown} });
     var pairs = (try shown(j)).pairs.items;
     header = pairs[0].header.?;
-    try expectEqual(.{ false, false }, .{ header.growsUp, header.growsDown });
+    try expectEqual(.none, header.expansion);
+    try expectEqual(null, (try shown(j)).end);
     try expectEqual(4, pairs.len);
     try expectEqualStrings("a", textOf(pairs[1], .left).?);
     try expectEqualStrings("b", textOf(pairs[1], .right).?);

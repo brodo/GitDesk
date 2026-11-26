@@ -295,7 +295,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, unified or side by side
   with a removed line beside the added one that replaces it and the part of a line that changed
-  marked, as GitHub Desktop pairs and marks them, and the commit form with
+  marked, as GitHub Desktop pairs and marks them, a hunk's header with the controls that show the
+  lines hidden above it and a row after the last hunk that shows those below it, as GitHub
+  Desktop has them, and the commit form with
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the

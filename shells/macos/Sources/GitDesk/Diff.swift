@@ -93,8 +93,12 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private let table = GutterTable()
     private let column = NSTableColumn(identifier: .init("line"))
     weak var core: Core?
-    /// How many rows the table has, and how many rows the unified layout has, which a drag names.
+    /// How many rows of the event's list the table has, and how many rows the unified layout has,
+    /// which a drag names.
     private var total = 0
+    /// The row after the last hunk, which the table has after those of the list, where lines are
+    /// hidden below it.
+    private var end: gd_DiffRow?
     private var lineCount: UInt32 = 0
     /// The event whose first rows are shown, and those rows: of the unified layout, or the pairs
     /// of the split one.
@@ -103,7 +107,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var firstPairs: UnsafeBufferPointer<gd_DiffPair> = list(nil, 0)
     /// The ranges read since, by the index of their first row.
     private var ranges: [Int: ListRange] = [:]
-    /// Whether the event offers to grow a hunk; each header says which ways its hunk grows.
+    /// Whether the event offers to grow a hunk; each header says which controls it has.
     private var canExpand = false
     private var split = false
     /// Whether the rows show the check column of the next commit's lines.
@@ -161,8 +165,10 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         self.commit = commit
         let split = diff?.layout == GD_Layout_split
         let count = Int((split ? diff?.pairs.total : diff?.lines.total) ?? 0)
-        let same = count == total
+        let shownEnd = diff.flatMap { optional($0.has_end, $0.end) }
+        let same = count == total && (shownEnd == nil) == (end == nil)
         total = count
+        end = shownEnd
         lineCount = diff?.lines.total ?? 0
         first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
         firstPairs = diff.map { list($0.pairs.items, $0.pairs.items_len) } ?? list(nil, 0)
@@ -207,7 +213,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func numberOfRows(in _: NSTableView) -> Int {
-        total
+        total + (end == nil ? 0 : 1)
     }
 
     /// The item at `index` of the table, of `first` or read with its neighbours by `items` if the
@@ -257,7 +263,18 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             core?.expand(hunk: hunk, direction: direction)
         }
         let highlighted = (old: highlighted(index, .old), new: highlighted(index, .new))
-        if split {
+        if index == total, let end {
+            // The row after the last hunk, drawn as a hunk's header without text in either layout.
+            var header = gd_DiffPair()
+            header.has_header = 1
+            header.header = end
+            if split {
+                cell.show(pair: header, selectable: selectable, highlighted: highlighted, canExpand: canExpand,
+                          expand: expand)
+            } else {
+                cell.show(row: end, selectable: selectable, highlighted: false, canExpand: canExpand, expand: expand)
+            }
+        } else if split {
             let shownPair = pair(index)
             cell.show(pair: shownPair, selectable: selectable, highlighted: highlighted, canExpand: canExpand,
                       expand: expand)
@@ -461,8 +478,9 @@ private final class GutterTable: NSTableView {
     }
 }
 
-/// A row of a diff: the header of a hunk, with the buttons that show more lines around it in
-/// the gutter, or a line with its numbers. In the split layout a row is a pair of the core's: the
+/// A row of a diff: the header of a hunk, with the controls of the lines hidden above it in the
+/// gutter before its text, the row after the last hunk, with the control of those below it, or a
+/// line with its numbers. In the split layout a row is a pair of the core's: the
 /// old side on the left and the new on the right, each with its gutter of a check column and its
 /// line number, a removed line on the left beside the added line that replaces it, a line of
 /// context on both, and a side without a line left blank. A changed line is tinted, its numbers a
@@ -519,9 +537,16 @@ final class DiffCell: NSTableCellView {
     private let line = DiffCell.field(DiffCell.font)
     /// The new side of the line in the split layout.
     private let right = DiffCell.field(DiffCell.font)
-    private let up = DiffCell.button("arrow.up.to.line", help: GD_TEXT_show_more_above)
-    private let down = DiffCell.button("arrow.down.to.line", help: GD_TEXT_show_more_below)
+    /// The controls of a hunk's header and of the row after the last hunk (`HunkExpansion`): grow the
+    /// hunk up, grow the hunk above down, and show all the lines between the two.
+    private let up = DiffCell.button("arrow.up.to.line", help: GD_TEXT_expand_up)
+    private let down = DiffCell.button("arrow.down.to.line", help: GD_TEXT_expand_down)
+    private let all = DiffCell.button("arrow.up.and.line.horizontal.and.arrow.down", help: GD_TEXT_expand_all)
+    /// The controls the row shows, in their order from the leading edge of the gutter.
+    private var controls: [NSButton] = []
+    /// The hunk the controls that grow up name, and the one the control that grows down names.
     private var hunk: UInt32 = 0
+    private var above: UInt32 = 0
     private var expand: (UInt32, gd_Direction?) -> Void = { _, _ in }
     /// The marks of the check columns of the old side and the new: on, mixed or off, nil for a side
     /// without one.
@@ -552,8 +577,10 @@ final class DiffCell: NSTableCellView {
         up.action = #selector(expandUp)
         down.target = self
         down.action = #selector(expandDown)
+        all.target = self
+        all.action = #selector(expandUp)
         for part in [oldGutter, newGutter, lineFill, rightFill, highlight, rightHighlight, checkFill, mark,
-                     rightCheckFill, rightMark, old, new, line, right, up, down] as [NSView] {
+                     rightCheckFill, rightMark, old, new, line, right, up, down, all] as [NSView] {
             addSubview(part)
         }
     }
@@ -685,17 +712,29 @@ final class DiffCell: NSTableCellView {
         (split && side == .new ? newSide : 0) + 4
     }
 
-    /// Shows the header of a hunk, or no buttons for a line, and keeps its index for the buttons:
-    /// a button for each way its header says it grows, enabled where the event offers it.
+    /// Shows the controls of a hunk's header or of the row after the last hunk, or none for a line,
+    /// and keeps the hunks they name: those its `expansion` says, as GitHub Desktop has them, the
+    /// one that grows the hunk above down before the one that grows this one up, enabled where the
+    /// event offers it.
     private func showHunk(_ row: gd_DiffRow?, canExpand: Bool, expand: @escaping (UInt32, gd_Direction?) -> Void) {
         self.expand = expand
         hunk = row?.hunk ?? 0
+        above = row?.above ?? 0
         isHunk = row?.kind == GD_DiffRowKind_hunk
-        up.isHidden = !isHunk || row?.growsUp != 1
-        down.isHidden = !isHunk || row?.growsDown != 1
-        for button in [up, down] { button.isEnabled = canExpand }
+        controls = switch row?.expansion {
+        case GD_HunkExpansion_up?: [up]
+        case GD_HunkExpansion_down?: [down]
+        case GD_HunkExpansion_both?: [down, up]
+        case GD_HunkExpansion_short?: [all]
+        default: []
+        }
+        for button in [up, down, all] {
+            button.isHidden = !controls.contains(button)
+            button.isEnabled = canExpand
+        }
         up.setAccessibilityIdentifier("expand.up:\(hunk)")
-        down.setAccessibilityIdentifier("expand.down:\(hunk)")
+        down.setAccessibilityIdentifier("expand.down:\(above)")
+        all.setAccessibilityIdentifier("expand.all:\(hunk)")
     }
 
     /// The number of `row` on a side, `oldLine` or `newLine`, coloured by its kind.
@@ -744,6 +783,7 @@ final class DiffCell: NSTableCellView {
         rightFill.color = nil
         markStates = (showMark(selectable ? row : nil, on: (checkFill, mark)), nil)
         _ = showMark(nil, on: (rightCheckFill, rightMark))
+        tintUnmarkedHeader()
         highlight.color = highlighted ? DiffCell.highlightFill : nil
         rightHighlight.color = nil
         needsLayout = true
@@ -768,6 +808,7 @@ final class DiffCell: NSTableCellView {
             right.attributedStringValue = none
             markStates = (showMark(selectable ? header : nil, on: (checkFill, mark)), nil)
             _ = showMark(nil, on: (rightCheckFill, rightMark))
+            tintUnmarkedHeader()
         } else {
             DiffCell.showNumber(old, left) { optional($0.has_oldLine, $0.oldLine) }
             DiffCell.showNumber(new, rightLine) { optional($0.has_newLine, $0.newLine) }
@@ -783,6 +824,12 @@ final class DiffCell: NSTableCellView {
         highlight.color = highlighted.old ? DiffCell.highlightFill : nil
         rightHighlight.color = header == nil && highlighted.new ? DiffCell.highlightFill : nil
         needsLayout = true
+    }
+
+    /// Tints the check column of a header without a mark as the rest of the header, such as the
+    /// row after the last hunk.
+    private func tintUnmarkedHeader() {
+        if isHunk, markStates.old == nil { checkFill.color = DiffCell.hunkFill }
     }
 
     /// The mark of the inclusion of `row` in a check column, faded where the row doesn't toggle,
@@ -853,17 +900,23 @@ final class DiffCell: NSTableCellView {
             place(new, at: check + number, width: number - 8)
             place(line, at: check + 2 * number + pad, width: width - check - 2 * number - 2 * pad)
         }
-        // The buttons of a hunk sit in the middle of the gutter, where its numbers would be.
+        // The controls of a hunk sit side by side in the middle of the gutter, where its numbers
+        // would be, before the header's text.
         let gutter = check + (split ? number : 2 * number) / 2
-        up.frame = NSRect(x: gutter - 23, y: 0, width: 22, height: height)
-        down.frame = NSRect(x: gutter + 1, y: 0, width: 22, height: height)
+        let start = gutter - CGFloat(controls.count) * 11
+        for (i, button) in controls.enumerated() {
+            button.frame = NSRect(x: start + CGFloat(i) * 22, y: 0, width: 22, height: height)
+        }
     }
 
+    /// A click on the control that grows the row's hunk up, or that shows all the lines between it
+    /// and the hunk above, which growing it up does.
     @objc private func expandUp() {
         expand(hunk, GD_Direction_up)
     }
 
+    /// A click on the control that grows the hunk above down.
     @objc private func expandDown() {
-        expand(hunk, GD_Direction_down)
+        expand(above, GD_Direction_down)
     }
 }

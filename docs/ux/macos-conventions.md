@@ -227,6 +227,42 @@ green and red at a low opacity over the text background, so they follow the appe
 click in a side's gutter toggles that side's line, a drag goes over the rows between where it
 starts and the side the pointer is on, and a right click opens the menu of that side's line.
 
+## The controls of a diff's hunk header
+
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols),
+[Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help)
+
+- **An image button sits in a view, not in the window's frame,** shows an image, a symbol or an
+  icon, and usually has no border of the system's; its edges, visible or not, are where a click
+  counts, about 10 pixels around the image.
+- **A button says what it does by its content;** a familiar action has a familiar symbol, best
+  one of SF Symbols. On macOS a button shows a tooltip when the pointer rests on it, a brief
+  phrase of what it does.
+- **A tooltip begins with a verb, is brief and in sentence case,** and seldom repeats the name of
+  its control.
+- **A symbol's weight matches the text beside it,** and its scale sets its emphasis against that
+  text; the outline variant suits lists and places where a symbol stands beside text. A
+  symbol in a system color follows the appearance and the accessibility settings.
+- **A button's hit region is 44 by 44 points as a rule.** The pages don't say how small a button
+  inside a list's row may be, nor what symbols stand for showing hidden lines of a text.
+- The system's own apps have no such control: Xcode's comparison of versions shows whole files.
+  GitHub Desktop is the reference (`side-by-side-diff-row.tsx`, `renderHunkHeaderGutter`): the
+  controls sit in the gutter, before the header's text, with the tooltips "Expand Up", "Expand
+  Down" and "Expand All".
+
+GitDesk: the header of a hunk has the controls of the lines hidden above it in its gutter, where
+a line's numbers stand, and its text after the gutter, as GitHub Desktop has them; the row after
+the last hunk is a header without text with the control of the lines below it (`Diff.swift`).
+Each control is a borderless image button, 22 points wide and as tall as the row, with a symbol
+of SF Symbols in the secondary label color, semibold at 10 points: `arrow.up.to.line` grows a
+hunk up, `arrow.down.to.line` grows the hunk above down, and
+`arrow.up.and.line.horizontal.and.arrow.down` shows all the lines between two hunks. Two
+controls stand side by side, the one that grows the hunk above down first, since a row of the
+diff is as tall as a line; one stands in the middle of the gutter. Its help is the core's words,
+GitHub Desktop's in sentence case: "Expand up", "Expand down", "Expand all". A control is enabled
+while the core offers to expand.
+
 ## A drop within a list
 
 [Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop),

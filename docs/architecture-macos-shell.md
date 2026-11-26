@@ -115,8 +115,11 @@ Why: [ADR 0045](adr/index.md#0045).
   of a hunk across both. Each side has its own gutter, and a gesture in it names that side's
   row of the unified rows, which the pair carries; the shell pairs nothing itself. The part of
   a line that changed, `changed`, is tinted more in either layout. The
-  header of a hunk has a button for each direction of `diff.expand` its row says the hunk grows
-  (`growsUp`, `growsDown`), enabled while the action is offered, in either layout. What the
+  header of a hunk has the controls its row's `expansion` names, in its gutter before its text,
+  enabled while `diff.expand` is offered, in either layout: a control that grows a hunk up sends
+  the row's `hunk`, and one that grows a hunk down the row's `above`. The view model's `end` is
+  the row after the last hunk, which the table has after the rows of the list and draws as a
+  header without text, with the control that grows the last hunk down. What the
   diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):

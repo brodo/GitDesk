@@ -1750,7 +1750,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     const rows = j.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
     try expectEqualStrings("let app;", rows[0].diffLines.text);
     // The history expands the diff of a commit's file, and offers the menu over its text.
-    try expect(diff.lines.items[0].growsUp and diff.lines.items[0].growsDown);
+    try expectEqual(.{ .up, .down }, .{ diff.lines.items[0].expansion, diff.end.?.expansion });
     try expect(try j.can(.@"diff.expand"));
     try expect(try j.can(.@"diff.text.contextMenu"));
 

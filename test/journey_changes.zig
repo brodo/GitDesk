@@ -54,9 +54,14 @@ test "selecting a file highlights it at once and asks for its diff" {
     model = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("app.js", (try linesOf(model)).path);
     try expectEqualStrings("app.js", (try linesOf(model)).name);
-    // The header of each hunk says which ways it grows.
+    // The header of each hunk has the controls of the lines hidden above it: of the first hunk one
+    // that grows it up, of the second, 36 lines under the first, one that grows the first down and
+    // one that grows it up. The row after the last hunk grows it down.
     const rows = (try linesOf(model)).lines.items;
-    try expectEqual(.{ true, true }, .{ rows[0].growsUp, rows[0].growsDown });
+    try expectEqual(.up, rows[0].expansion);
+    try expectEqual(.{ .both, 1, 0 }, .{ rows[9].expansion, rows[9].hunk, rows[9].above });
+    const end = (try linesOf(model)).end.?;
+    try expectEqual(.{ .down, 1 }, .{ end.expansion, end.above });
     try j.expectRunning(&.{});
     try expect(try j.can(.@"diff.expand"));
 }
@@ -226,15 +231,16 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     );
 
     // The executor answers with the hunks as they are now; the next expansion starts from them.
-    // The second reached the last line of the file: its header grows up alone.
+    // The second reached the last line of the file: no row after it grows it down.
     var grown = two_hunks;
     var hunks = two_hunks.hunks[0..2].*;
     hunks[1].newLines = 28;
     hunks[1].growsDown = false;
     grown.hunks = &hunks;
     try showDiff(j, grown);
-    const header = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[9];
-    try expectEqual(.{ .hunk, true, false }, .{ header.kind, header.growsUp, header.growsDown });
+    const shown = try linesOf((try j.shown()).top().view_model.ChangesView);
+    try expectEqual(.{ .hunk, .both }, .{ shown.lines.items[9].kind, shown.lines.items[9].expansion });
+    try expectEqual(null, shown.end);
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
     try std.testing.expectEqualSlices(
@@ -253,6 +259,48 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings("the diff has no such hunk", (try j.shown()).@"error".?.cause);
+}
+
+test "a header's controls grow the hunk above down and its own up, or show a short gap whole" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    // The second header's control that grows down names the hunk above, as the shell sends it.
+    const header = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[9];
+    j.send(.@"diff.expand", .{ .hunk = header.above, .direction = .down });
+    var expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
+    try expectEqualSlices(t.LineSpan, &.{ .{ .from = 7, .to = 33 }, .{ .from = 50, .to = 57 } }, expand.shown);
+
+    // Sixteen lines are hidden between the hunks now: one control shows them, growing the second
+    // hunk up to the line after the first's last, and the executor joins the two.
+    var grown = two_hunks;
+    var hunks = two_hunks.hunks[0..2].*;
+    hunks[0].newLines = 27;
+    hunks[0].oldLines = 27;
+    grown.hunks = &hunks;
+    try showDiff(j, grown);
+    const short = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[9];
+    try expectEqual(.short, short.expansion);
+    j.send(.@"diff.expand", .{ .hunk = short.hunk, .direction = .up });
+    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
+    try expectEqualSlices(t.LineSpan, &.{ .{ .from = 7, .to = 33 }, .{ .from = 34, .to = 57 } }, expand.shown);
+}
+
+test "while white space is hidden, the headers have their controls and the last hunk its row after it" {
+    const j = try Journey.start(.{ .diff = .{ .layout = .unified, .hideWhitespace = true } });
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    const shown = try linesOf((try j.shown()).top().view_model.ChangesView);
+    try expectEqual(.{ .up, .both }, .{ shown.lines.items[0].expansion, shown.lines.items[9].expansion });
+    try expectEqual(.{ .down, 1 }, .{ shown.end.?.expansion, shown.end.?.above });
+    // The row after the last hunk grows it down, and the diff it asks for hides white space too.
+    j.send(.@"diff.expand", .{ .hunk = shown.end.?.above, .direction = .down });
+    const request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    try expect(request.hideWhitespace);
+    const grown = request.extent.expanded.shown;
+    try expectEqualSlices(t.LineSpan, &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 77 } }, grown);
 }
 
 test "a hunk grows only the ways a line of its file is not shown" {
@@ -276,8 +324,10 @@ test "a hunk grows only the ways a line of its file is not shown" {
         .growsDown = true,
     };
     try showDiff(j, .{ .path = "app.js", .hunks = &.{hunk} });
-    const header = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[0];
-    try expectEqual(.{ false, true }, .{ header.growsUp, header.growsDown });
+    // No line is hidden above it: its header has no control, and the row after it grows it down.
+    const shown = try linesOf((try j.shown()).top().view_model.ChangesView);
+    try expectEqual(.none, shown.lines.items[0].expansion);
+    try expectEqual(.{ .down, 0 }, .{ shown.end.?.expansion, shown.end.?.above });
     try expect(try j.can(.@"diff.expand"));
 
     // Both ways, it grows the way it can; up is refused.
@@ -334,7 +384,7 @@ test "the app became active: the status is read again, and the diff that is show
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = edited });
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
-    try expect(!diff.lines.items[0].growsUp and !diff.lines.items[0].growsDown);
+    try expectEqual(.{ .none, null }, .{ diff.lines.items[0].expansion, diff.end });
     try expect(!try j.can(.@"diff.expand"));
 
     // A fresh diff of a file that is not the selected one any more is dropped. The selection
@@ -439,7 +489,7 @@ test "a pull that changes the file shown reads its diff again once its status is
     try j.expectRunning(&.{});
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
-    try expect(!diff.lines.items[0].growsUp and !diff.lines.items[0].growsDown);
+    try expectEqual(.{ .none, null }, .{ diff.lines.items[0].expansion, diff.end });
     try expectEqualStrings("app.js", j.state().selection.file.?);
 }
 
@@ -553,8 +603,10 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
     try expectEqual(.stash, j.state().selection.diffOf.?);
     // The stash view expands nothing, though the diff could show more of its file.
-    const header = (try j.shown()).top().view_model.StashView.diff.lines.lines.items[0];
-    try expect(j.state().selection.diffCanExpand and !header.growsUp and !header.growsDown);
+    const shown = (try j.shown()).top().view_model.StashView.diff.lines;
+    try expect(j.state().selection.diffCanExpand);
+    const items = shown.lines.items;
+    try expectEqual(.{ .none, .none, null }, .{ items[0].expansion, items[9].expansion, shown.end });
     try expect(!try j.can(.@"diff.expand"));
 
     // Stashing again overwrites the branch's stash, once asked (ADR 0247): its file is read again.

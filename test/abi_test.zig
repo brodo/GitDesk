@@ -45,6 +45,8 @@ const Seen = struct {
     /// The rows of the diff the view model carries, and how many the diff has.
     rows: []const Row = &.{},
     rows_total: u32 = 0,
+    /// The row after the last hunk, where lines are hidden below it.
+    end: ?Row = null,
     form_valid: bool = false,
     form_edits: u64 = 0,
     /// Of the changes view: an option of the filter is on.
@@ -59,7 +61,7 @@ const Seen = struct {
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const AreaItem = struct { area: u32, selected: bool, badge: ?[]const u8 };
     const BranchRow = struct { kind: u32, id: []const u8, name: []const u8, parent: ?u32, current: bool };
-    const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32, up: bool, down: bool };
+    const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32, expansion: u32, above: u32 };
 
     fn row(a: Allocator, from: h.gd_DiffRow) !Row {
         return .{
@@ -67,8 +69,8 @@ const Seen = struct {
             .text = try a.dupe(u8, std.mem.span(from.text)),
             .old = if (from.has_oldLine != 0) from.oldLine else null,
             .new = if (from.has_newLine != 0) from.newLine else null,
-            .up = from.growsUp != 0,
-            .down = from.growsDown != 0,
+            .expansion = from.expansion,
+            .above = from.above,
         };
     }
 };
@@ -207,6 +209,7 @@ const Shell = struct {
             const rows = try a.alloc(Seen.Row, diff.lines.items_len);
             for (rows, 0..) |*row, i| row.* = try Seen.row(a, diff.lines.items[i]);
             seen.rows = rows;
+            if (diff.has_end != 0) seen.end = try Seen.row(a, diff.end);
         }
         return seen;
     }
@@ -356,9 +359,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(9, seen.rows.len);
     try expectEqual(@as(u32, h.GD_DiffRowKind_hunk), seen.rows[0].kind);
     try expectEqualStrings("@@ -3,7 +3,7 @@", seen.rows[0].text);
-    // Lines of the file are above the hunk and below it: its header says it grows both ways.
-    try expectEqual(.{ true, true }, .{ seen.rows[0].up, seen.rows[0].down });
-    try expect(!seen.rows[1].up and !seen.rows[1].down);
+    // Lines of the file are above the hunk and below it: its header grows it up, and the row after
+    // it grows it down.
+    try expectEqual(@as(u32, h.GD_HunkExpansion_up), seen.rows[0].expansion);
+    try expectEqual(@as(u32, h.GD_HunkExpansion_none), seen.rows[1].expansion);
+    const end = seen.end orelse return error.NoEnd;
+    try expectEqual(@as(u32, h.GD_HunkExpansion_down), end.expansion);
+    try expectEqual(.{ @as(u32, h.GD_DiffRowKind_hunk), 0 }, .{ end.kind, end.above });
     try expectEqual(@as(u32, h.GD_DiffRowKind_removed), seen.rows[4].kind);
     try expectEqualStrings("6", seen.rows[4].text);
     try expectEqual(.{ 6, null }, .{ seen.rows[4].old, seen.rows[4].new });

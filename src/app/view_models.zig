@@ -318,8 +318,8 @@ fn holdsAny(tags: []const []const u8, waiting: []const []const u8) bool {
 
 /// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `loading`
 /// while a call of `running` reads the diff of what is selected there, and `none` while no such
-/// diff is shown otherwise. The header of a hunk says whether it grows up and down where its view
-/// offers `diff.expand`.
+/// diff is shown otherwise. Where its view offers `diff.expand`, the header of a hunk has the
+/// controls of the lines hidden above it, and a row after the last hunk grows it down.
 fn diffArea(
     a: Allocator,
     app: *const App,
@@ -345,6 +345,7 @@ fn diffArea(
             .unified => .{ .total = 0, .items = &.{} },
             .split => .{ .total = diffs.pairCount(hunks), .items = diffs.pairs(a, hunks, 0, diffs.range, marks) },
         },
+        .end = diffs.endRow(hunks, marks),
         .selectable = kind == .working and app.selectableDiff() != null,
     };
     return diffs.area(shown, loaded, true);

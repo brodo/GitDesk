@@ -408,8 +408,12 @@ none crosses as JSON text.
   same patch with four tells. A file that is new or deleted, a binary one, a diff of the whole
   file and one beyond the cap have no hunk that grows. The diff of commits without a file is of
   several files: it has no lines and can't be expanded. `diff.expand` is offered while a hunk
-  grows, and a hunk and a direction it doesn't grow are refused. The changes view and the
-  history expand their diffs; the stash view expands nothing.
+  grows, and a hunk and a direction it doesn't grow are refused. A hunk grows by 20 lines, to the
+  hunk beside it at most, and the two join there. The header of a hunk stands for the lines
+  hidden above it, as in GitHub Desktop (`HunkExpansion`): the first hunk's grows it up; another's,
+  where more than 20 lines are hidden, grows the hunk above down and its own up, and where 20 or
+  fewer are, shows them all by growing its own up; and a row after the last hunk (`end`) grows it
+  down. The changes view and the history expand their diffs; the stash view expands nothing.
 - A diff followed by a status in which its file is no change any more is not shown.
 
 ## 7.5 Times worded by how long ago

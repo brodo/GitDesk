@@ -1305,6 +1305,27 @@ pub const DiffContent = enum { text, binary, tooLong };
 
 pub const DiffRowKind = enum { hunk, context, added, removed };
 
+/// The controls a hunk's header has, which stand for the lines of the file hidden above the hunk,
+/// or the row after the last hunk, as GitHub Desktop has them (`DiffHunkExpansionType`,
+/// docs/decisions.md). A control that grows a hunk up names the row's hunk in `diff.expand`, one
+/// that grows a hunk down names the hunk `above`. Their help is `expand_up`, `expand_down` and
+/// `expand_all` of the texts.
+pub const HunkExpansion = enum {
+    /// No line of the file is hidden above the hunk, or the view expands nothing.
+    none,
+    /// The first hunk, under lines that are hidden: one control, which grows it up.
+    up,
+    /// The row after the last hunk, over lines that are hidden: one control, which grows the last
+    /// hunk down.
+    down,
+    /// More lines than one expansion shows (`diffs.expand_step`) are hidden between the hunk above
+    /// and this one: a control that grows the hunk above down, then one that grows this one up.
+    both,
+    /// As many lines as one expansion shows, or fewer, are hidden between the hunk above and this
+    /// one: one control, which shows them all by growing this hunk up, and it joins the hunk above.
+    short,
+};
+
 /// Bytes of a line's text, `start` to before `end`, each at the start of a character.
 pub const TextSpan = struct {
     start: u32,
@@ -1314,13 +1335,17 @@ pub const TextSpan = struct {
 /// A row of a diff as a view lists it: the header of a hunk, then its lines.
 pub const DiffRow = struct {
     kind: DiffRowKind,
-    /// The index of the hunk the row belongs to: what `diff.expand` names.
+    /// The index of the hunk the row belongs to: what the controls that grow it up name in
+    /// `diff.expand`.
     hunk: u32,
-    /// The header of a hunk that `diff.expand` grows up, and down: a line of the file above it,
-    /// or below it, is not shown. False on a line, and in the stash's view, which expands nothing
-    /// (docs/adr/index.md#0102).
-    growsUp: bool = false,
-    growsDown: bool = false,
+    /// The controls of a hunk's header, which show the lines of the file hidden above the hunk, or
+    /// of the row after the last hunk, which show those below it. None on a line, and in the
+    /// stash's view, which expands nothing (docs/adr/index.md#0102).
+    expansion: HunkExpansion = .none,
+    /// The hunk the control that grows a hunk down names in `diff.expand`: the hunk above the
+    /// header, or the last hunk on the row after it. The row's own hunk where it has no such
+    /// control.
+    above: u32 = 0,
     /// Where the row is in the list `diffLines`, the first being 1: what `diff.line.toggleInclude`
     /// and the menu of the gutter name it by, in either layout (`LineRange`).
     row: u32,
@@ -1389,6 +1414,11 @@ pub const DiffView = struct {
     lines: DiffRows,
     /// The rows of the split layout: none while the layout is unified.
     pairs: DiffPairs = .{ .total = 0, .items = &.{} },
+    /// The row after the last hunk, in either layout, where lines of the file below it are hidden:
+    /// a row of the kind `hunk` without text, whose control grows the last hunk down (`down`). It
+    /// is in neither list, and no action on lines names it. Null where the last hunk reaches the
+    /// end of the file, and where the view expands nothing.
+    end: ?DiffRow = null,
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
     /// and not conflicted, while no operation waits and white space is shown, and whose lines are

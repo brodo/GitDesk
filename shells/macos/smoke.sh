@@ -11,7 +11,9 @@
 # the commit options and makes it; then a session that shows a
 # diff side by side, as the saved state says, a removed line beside the added one and a run of
 # more removed lines than added, light and dark, with a line of the new side left out from its
-# gutter; then a third in the history: its pages, a merge
+# gutter; then two with the controls of hunks' headers and the row after the last hunk, side by
+# side and unified, light and dark, a short gap shown whole and a hunk grown down; then a third in
+# the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes by the sidebar, and the window,
 # titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
 # hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window, the toolbar hidden
@@ -174,12 +176,16 @@ closepopover
 rows changes.files 2
 snapshot $tmp/3-changes.png
 click file:numbers.txt
-rows diff.lines 9
+# The header of the first hunk grows it up, and the row after it grows it down.
+rows diff.lines 10
 wider diff.lines
 wait expand.up:0
+help expand.up:0 Expand up
+wait expand.down:0
+help expand.down:0 Expand down
 snapshot $tmp/3-diff.png
 click expand.down:0
-rows diff.lines 29
+rows diff.lines 30
 # A new file is shown whole: its hunk grows no way.
 click file:new.txt
 rows diff.lines 401
@@ -238,7 +244,8 @@ rows changes.files 2
 click include:new.txt
 state include:new.txt off
 click file:lines.txt
-rows diff.lines 18
+# The rows of the hunks, and the row after the last, under which lines 29 and 30 are hidden.
+rows diff.lines 19
 mark diff.lines 0 on
 mark diff.lines 1 none
 mark diff.lines 4 on
@@ -288,7 +295,7 @@ test "$(git status --porcelain)" = "$(printf ' M lines.txt\n?? new.txt')"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 click file:lines.txt
-rows diff.lines 17
+rows diff.lines 18
 mark diff.lines 4 on
 rightgutter diff.lines 4
 item menu.discardLines Discard Line
@@ -298,7 +305,7 @@ expect dialog.title Discard Changes
 snapshot $tmp/5c-discard-line
 click dialog.submit
 gone dialog.title
-rows diff.lines 9
+rows diff.lines 10
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -350,9 +357,10 @@ grep -q '"split"' "$tmp/state/state.json"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 click file:lines.txt
-rows diff.lines 17
+rows diff.lines 18
 wait diff.right
-# The hunk starts at the first line: its header grows down only, as in the unified layout.
+# The hunk starts at the first line: its header has no control, and the row after it grows it
+# down, as in the unified layout.
 wait expand.down:0
 gone expand.up:0
 mark diff.lines 0 on
@@ -386,6 +394,68 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
+
+# The controls of the hunks' headers, side by side and then unified, light and dark. Three hunks
+# of numbers.txt, of 27 to 33, 57 to 63 and 72 to 78: the first's header grows it up; 23 lines
+# are hidden between it and the second, whose header grows the first down and the second up; 8
+# between the second and the third, whose header shows them all; and the row after the third
+# grows it down. A hunk is a header and 8 rows side by side, or 9 unified.
+sed -i '' -e 's/^30$/thirty/' -e 's/^60$/sixty/' -e 's/^75$/seventy-five/' numbers.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:numbers.txt
+rows diff.lines 25
+wait diff.right
+wait expand.up:0
+wait expand.down:0
+wait expand.up:1
+wait expand.all:2
+wait expand.down:2
+gone expand.all:1
+gone expand.up:2
+help expand.all:2 Expand all
+appearance light
+snapshot $tmp/6c-hunk-controls-split-light.png
+appearance dark
+snapshot $tmp/6d-hunk-controls-split-dark.png
+appearance light
+# Expand all shows the 8 lines, and the second hunk and the third are one, of 57 to 78.
+click expand.all:2
+rows diff.lines 32
+gone expand.all:2
+wait expand.up:1
+scroll diff.lines 31
+wait expand.down:1
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+sed -i '' 's/"split"/"unified"/' "$tmp/state/state.json"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:numbers.txt
+rows diff.lines 28
+wait expand.up:0
+wait expand.down:0
+wait expand.up:1
+wait expand.all:2
+wait expand.down:2
+appearance light
+snapshot $tmp/6e-hunk-controls-unified-light.png
+appearance dark
+snapshot $tmp/6f-hunk-controls-unified-dark.png
+appearance light
+# The first hunk grows down by 20 lines, to 53: three lines are hidden above the second, which
+# one control shows now.
+click expand.down:0
+rows diff.lines 48
+wait expand.all:1
+gone expand.up:1
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"
+git checkout -q -- numbers.txt
 test "$(git status --porcelain)" = "?? new.txt"
 
 # ---- the history ----

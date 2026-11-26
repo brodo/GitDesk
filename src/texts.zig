@@ -54,8 +54,11 @@ pub const view_not_built = "This view is not built yet.";
 // The changes view.
 pub const commit_summary = "Summary (required)";
 pub const commit_description = "Description";
-pub const show_more_above = "Show more lines above";
-pub const show_more_below = "Show more lines below";
+// The help of the controls of a diff's hunk header and of the row after the last hunk
+// (`HunkExpansion`): GitHub Desktop's words, in the sentence case of a help tag on macOS.
+pub const expand_up = "Expand up";
+pub const expand_down = "Expand down";
+pub const expand_all = "Expand all";
 
 // The filter of the changed files: the placeholder of its field (`changes.filter`), the help of
 // the button that opens its options (`changesFilter.open`), and the button that empties it

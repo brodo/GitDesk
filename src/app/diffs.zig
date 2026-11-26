@@ -48,7 +48,8 @@ pub const Marks = struct {
     picks: ?[]const bool = null,
     /// A click in the gutter toggles a changed line or a hunk.
     toggles: bool = false,
-    /// The view offers `diff.expand`: the header of a hunk says which ways it grows.
+    /// The view offers `diff.expand`: the header of a hunk has the controls of the lines hidden
+    /// above it, and an `endRow` follows the rows where lines are hidden below the last hunk.
     grows: bool = false,
 };
 
@@ -65,7 +66,7 @@ pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize
         defer at = end;
         defer first_line += hunk.lines.len;
         if (end <= offset) continue;
-        const of: HunkRows = .of(hunk, index, at, first_line, marks);
+        const of: HunkRows = .of(hunks, index, at, first_line, marks);
         if (at >= offset) must(out.append(a, of.header()));
         const first = if (offset > at) offset - at - 1 else 0;
         // The run of changed lines the line is in, read once for its lines.
@@ -123,7 +124,7 @@ pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usiz
         defer row += 1 + hunk.lines.len;
         defer first_line += hunk.lines.len;
         if (at + count <= offset) continue;
-        const of: HunkRows = .of(hunk, index, row, first_line, marks);
+        const of: HunkRows = .of(hunks, index, row, first_line, marks);
         var kept: Kept = .{ .list = &out, .next = at, .from = offset };
         kept.add(a, .{ .header = of.header() });
         var i: usize = 0;
@@ -166,6 +167,34 @@ const Kept = struct {
     }
 };
 
+/// The row after the last of `hunks`, where the view grows them and lines of the file below the
+/// last one are hidden: its control grows that hunk down (`t.DiffView.end`). It comes after the
+/// rows of the unified layout, and names the place after them.
+pub fn endRow(hunks: []const t.DiffHunk, marks: Marks) ?t.DiffRow {
+    if (!marks.grows or hunks.len == 0 or !hunks[hunks.len - 1].growsDown) return null;
+    const last: u32 = @intCast(hunks.len - 1);
+    return .{ .kind = .hunk, .hunk = last, .expansion = .down, .above = last, .row = rowCount(hunks) + 1, .text = "" };
+}
+
+/// The controls of the header of the hunk `index` of `hunks`, as GitHub Desktop's
+/// `getHunkHeaderExpansionType` gives them: the first hunk grows up where lines are hidden above
+/// it; another, where lines are hidden between it and the hunk above, has one control that shows
+/// them all if one expansion shows as many, else one that grows the hunk above down and one that
+/// grows it up.
+fn expansionOf(hunks: []const t.DiffHunk, index: usize) t.HunkExpansion {
+    const hunk = hunks[index];
+    if (!hunk.growsUp) return .none;
+    if (index == 0) return .up;
+    const hidden = firstLine(hunk) -| (firstLine(hunks[index - 1]) + hunks[index - 1].newLines);
+    return if (hidden <= expand_step) .short else .both;
+}
+
+/// The first line of the new file a hunk shows, or the line after the one it starts after where
+/// it shows none, as `spans` counts them.
+fn firstLine(hunk: t.DiffHunk) u32 {
+    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+}
+
 /// The rows of one hunk, as `rows` and `pairs` make them.
 const HunkRows = struct {
     hunk: t.DiffHunk,
@@ -175,17 +204,18 @@ const HunkRows = struct {
     /// Whether the next commit includes each line of the hunk; null where the rows say nothing of it.
     picks: ?[]const bool,
     toggles: bool,
-    /// The view offers `diff.expand`: the header says which ways the hunk grows.
-    grows: bool,
+    /// The controls of the header: none where the view expands nothing.
+    expansion: t.HunkExpansion,
 
-    fn of(hunk: t.DiffHunk, index: usize, at: usize, first_line: usize, marks: Marks) HunkRows {
+    fn of(hunks: []const t.DiffHunk, index: usize, at: usize, first_line: usize, marks: Marks) HunkRows {
+        const hunk = hunks[index];
         return .{
             .hunk = hunk,
             .index = @intCast(index),
             .at = at,
             .picks = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null,
             .toggles = marks.toggles,
-            .grows = marks.grows,
+            .expansion = if (marks.grows) expansionOf(hunks, index) else .none,
         };
     }
 
@@ -196,8 +226,8 @@ const HunkRows = struct {
         return .{
             .kind = .hunk,
             .hunk = h.index,
-            .growsUp = h.grows and h.hunk.growsUp,
-            .growsDown = h.grows and h.hunk.growsDown,
+            .expansion = h.expansion,
+            .above = if (h.expansion == .both) h.index - 1 else h.index,
             .row = @intCast(h.at + 1),
             .text = h.hunk.header,
             .inclusion = if (h.picks) |p| (if (has_change) lines.inclusionOf(h.hunk.lines, p) else null) else null,
@@ -296,7 +326,8 @@ pub fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
 
 /// The lines of the new file that `hunks` show, one span per hunk that
 /// holds any, with the hunk `expanded` grown by `expand_step` lines in
-/// `direction`, or both ways without one. Null if there is no such hunk.
+/// `direction`, or both ways without one, up to the hunk beside it at most. Null if there is no
+/// such hunk.
 pub fn spans(
     a: Allocator,
     hunks: []const t.DiffHunk,
@@ -311,8 +342,15 @@ pub fn spans(
         var to: u32 = hunk.newStart + hunk.newLines; // the line after the last
         if (hunk.newLines == 0) to = from;
         if (expanded != null and expanded.? == index) {
-            if (direction != .down) from = @max(1, from -| expand_step);
-            if (direction != .up) to +|= expand_step;
+            // It grows to the hunk beside it at most, and joins it there, as in GitHub Desktop.
+            if (direction != .down) {
+                from = @max(1, from -| expand_step);
+                if (index > 0) from = @max(from, firstLine(hunks[index - 1]) + hunks[index - 1].newLines);
+            }
+            if (direction != .up) {
+                to +|= expand_step;
+                if (index + 1 < hunks.len) to = @min(to, firstLine(hunks[index + 1]));
+            }
         }
         if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
     }
@@ -346,12 +384,14 @@ test "the rows of a diff are the header of each hunk and its lines, in any range
     try expectEqual(6, all.len);
     try expectEqual(.hunk, all[0].kind);
     try expectEqualStrings("@@ -1,2 +1,2 @@", all[0].text);
-    // A view that expands nothing says no hunk grows; one that does says which ways each does.
-    try expect(!all[4].growsUp);
+    // A view that expands nothing has no controls; one that does has those of the lines hidden
+    // above each header: six lines between the hunks, which one control shows.
+    try expectEqual(.none, all[4].expansion);
     const growing = rows(a, hunks, 0, 100, .{ .grows = true });
-    try expectEqual(.{ false, false }, .{ growing[0].growsUp, growing[0].growsDown });
-    try expectEqual(.{ true, false }, .{ growing[4].growsUp, growing[4].growsDown });
-    try expect(!growing[5].growsUp); // a line, no header
+    try expectEqual(.none, growing[0].expansion);
+    try expectEqual(.{ .short, 1 }, .{ growing[4].expansion, growing[4].above });
+    try expectEqual(.none, growing[5].expansion); // a line, no header
+    try expectEqual(null, endRow(hunks, .{ .grows = true })); // the last hunk doesn't grow down
     try expectEqual(.removed, all[2].kind);
     try expectEqual(2, all[2].oldLine.?);
     try expectEqual(null, all[2].newLine);
@@ -383,6 +423,51 @@ test "the rows of a diff are the header of each hunk and its lines, in any range
     const later = rows(a, hunks, 3, 2, .{ .picks = picks, .toggles = true });
     try expectEqual(.all, later[0].inclusion.?);
     try expectEqual(null, later[1].inclusion);
+}
+
+test "a hunk's header has the controls of the lines hidden above it, and a row after the last one" {
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const one = struct {
+        /// A hunk of one line of context, the line `at`, which grows `up` and `down`.
+        fn at(line: u32, up: bool, down: bool) t.DiffHunk {
+            const context: []const t.DiffLine = &.{.{ .kind = .context, .text = "" }};
+            return .{
+                .header = "",
+                .oldStart = line,
+                .oldLines = 1,
+                .newStart = line,
+                .newLines = 1,
+                .lines = context,
+                .growsUp = up,
+                .growsDown = down,
+            };
+        }
+    }.at;
+    const hunks: []const t.DiffHunk = &.{
+        one(5, true, true), // lines 1 to 4 are hidden above the first hunk
+        one(26, true, true), // twenty lines between: one expansion shows them all
+        one(48, true, false), // twenty-one: the hunk above grows down, this one up
+        one(49, false, true), // right under the hunk above: nothing is hidden
+    };
+    const marks: Marks = .{ .grows = true };
+    const all = rows(a, hunks, 0, 100, marks);
+    try expectEqual(.{ .up, 0 }, .{ all[0].expansion, all[0].above });
+    try expectEqual(.{ .short, 1 }, .{ all[2].expansion, all[2].above });
+    try expectEqual(.{ .both, 2, 1 }, .{ all[4].expansion, all[4].hunk, all[4].above });
+    try expectEqual(.none, all[6].expansion);
+    // The split layout's headers have the same controls.
+    const split = pairs(a, hunks, 0, 100, marks);
+    try expectEqual(.{ .both, 1 }, .{ split[4].header.?.expansion, split[4].header.?.above });
+    // Lines are hidden below the last hunk: the row after it grows it down, and is in no list.
+    const after = endRow(hunks, marks).?;
+    try expectEqual(.{ .hunk, .down, 3, 3, 9 }, .{ after.kind, after.expansion, after.hunk, after.above, after.row });
+    try expectEqual(8, rowCount(hunks));
+    // A view that expands nothing has none of them.
+    try expectEqual(null, endRow(hunks, .{}));
+    try expectEqual(.none, rows(a, hunks, 0, 1, .{})[0].expansion);
 }
 
 test "the split layout pairs the removed lines of a run with its added ones, the rest beside nothing" {
@@ -526,4 +611,12 @@ test "an expanded hunk shows more lines in the direction asked for" {
     const around = spans(a, hunks, 2, null).?;
     try expectEqual(.{ 71, 110 }, .{ around[2].from, around[2].to });
     try expectEqual(null, spans(a, hunks, 4, .up)); // no such hunk
+    // A hunk grows to the hunk beside it at most: the third, ten lines under the second, grows up
+    // to the line after the second's last, and the second down to the line before the third's first.
+    const near: []const t.DiffHunk = &.{
+        .{ .header = "", .oldStart = 7, .oldLines = 7, .newStart = 7, .newLines = 7, .lines = &.{} },
+        .{ .header = "", .oldStart = 24, .oldLines = 7, .newStart = 24, .newLines = 7, .lines = &.{} },
+    };
+    try expectEqual(.{ 14, 30 }, .{ spans(a, near, 1, .up).?[1].from, spans(a, near, 1, .up).?[1].to });
+    try expectEqual(.{ 7, 23 }, .{ spans(a, near, 0, .down).?[0].from, spans(a, near, 0, .down).?[0].to });
 }
