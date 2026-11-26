@@ -98,6 +98,9 @@ runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` o
 changed. There is no lint step. Keep lines within 120 characters, and put `comptime` and
 `Allocator` parameters first.
 
+`zig build shell-report` prints the views the macOS shell doesn't draw and the actions it
+doesn't send; it fails nothing.
+
 The hooks of `.claude/settings.json` hold some of this: a suite or the smoke test outside a
 slot, an edit by `sed`, `perl` or python, and a shell loop that waits are refused, and a line
 over 120 characters is named after an edit.

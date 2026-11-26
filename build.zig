@@ -333,6 +333,27 @@ pub fn build(b: *std.Build) void {
     });
     fast_step.dependOn(&b.addRunArtifact(swift_layer_tests).step);
 
+    // Which views the macOS shell draws and which actions it sends: a report that fails nothing.
+    // Its counting is tested in `test-fast`.
+    const shell_report = b.addExecutable(.{
+        .name = "shell-report",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/shell_report_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "gitdesk_machine", .module = machine }},
+        }),
+    });
+    const shell_report_run = b.addRunArtifact(shell_report);
+    shell_report_run.addDirectoryArg(b.path("shells/macos/Sources/GitDesk"));
+    b.step("shell-report", "Print the views the macOS shell doesn't draw and the actions it doesn't send")
+        .dependOn(&shell_report_run.step);
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("test/shell_report.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) })).step);
+
     // The replay of a session a shell recorded, on the app core: `zig build replay -- <log file>`.
     const replay = b.createModule(.{
         .root_source_file = b.path("tools/replay.zig"),

@@ -93,7 +93,8 @@ Why: [ADR 0045](adr/index.md#0045).
   the clone shows again
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
-  be closed; issue 26203fc lists what it draws.
+  be closed; `zig build shell-report` lists what it doesn't draw and the actions it doesn't send
+  ([section 5](architecture-testing.md)).
 - **The changes view** lists the files the model lists with a checkbox each, under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is

@@ -71,6 +71,17 @@ The levels are the library's. GitDesk's tests at each level:
     nested interpolations and comments. Each rule has a test that a violation seeded in a file
     is reported with the file and the line. The build copies the shell's `.swift` files beside
     the test, which reads them by the path `sources` gives it, as the layers test does
+- What the macOS shell draws and sends: a report, not a test
+  - What: `zig build shell-report` prints how many of the machine's views the shell draws and
+    how many of its actions it sends, and names each it doesn't, with the todo that covers it or
+    as one with none. A view is drawn where the shell names `GD_VIEW_<view>` or reads the kind
+    of its model, `gd_model_as_<Model>`, as a sheet drawn by its kind does; an action is sent
+    where it names `GD_ACTION_<action>` or `gd_send_<action>`. `UIScript.swift`, which drives
+    the app in the smoke test, is not read. It fails no build and no test, whatever it finds.
+    Not seen: a name the shell writes but never reaches, as in code no path runs
+  - Uses: `test/shell_report.zig`, its counting, with tests of its own in `test-fast`, on the
+    tokens of `test/swift_tokens.zig`; `test/shell_report_main.zig`, which reads the views and
+    actions from the machine and holds the list of todos beside the report
 - Machine
   - What: The machine compiles, its tables line up with its enums, the header of its ABI
     agrees with the Zig types, and the runtime, the C ABI and the simulator run it. No stack of

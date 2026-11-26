@@ -437,7 +437,8 @@ the macOS shell's layer, the scripts of the simulation, and the exploration with
 the invariants alone, in half a minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
-first and `-Dseeds=…` runs again.
+first and `-Dseeds=…` runs again. `zig build shell-report` prints which of the machine's views
+the macOS shell doesn't draw and which of its actions it doesn't send, and fails nothing.
 
 ### Running the app on macOS
 
