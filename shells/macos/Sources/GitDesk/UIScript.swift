@@ -68,9 +68,10 @@
 //                        break
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and drops it on the row of the outline that holds <target>,
-//                        through the data sources of the two as a drag of a hand goes; it fails
-//                        where the outline refuses the drop
-//   nodrop <id> <target>  until the outline refuses that drop, which is not made
+//                        or on the row of <target> in the same table, through the data sources as
+//                        a drag of a hand goes; it fails where the outline or the table refuses
+//                        the drop
+//   nodrop <id> <target>  until the outline or the table refuses that drop, which is not made
 //   dragover <id> <row>  drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and holds it over the gap above the row <row> of that table, or
 //                        under its last row where <row> is the number of its rows, as a drag of a
@@ -590,8 +591,8 @@ final class UIScript {
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")
             }
-            guard let table = enclosing(view), let outline = enclosing(onto) as? NSOutlineView else {
-                fail("\(argument) is in no table, or \(rest) in no outline")
+            guard let table = enclosing(view), let target = enclosing(onto) else {
+                fail("\(argument) or \(rest) is in no table")
             }
             let row = table.row(for: view)
             let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
@@ -600,17 +601,30 @@ final class UIScript {
             let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
             board.clearContents()
             board.writeObjects(writers)
-            let drag = ScriptedDrag(board, from: table, over: outline)
-            let item = outline.item(atRow: outline.row(for: onto))
-            let index = NSOutlineViewDropOnItemIndex
-            let taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
+            let taken: NSDragOperation
+            let accept: () -> Bool?
+            if target === table, !(table is NSOutlineView) {
+                // On a row of the same table, as the history's commits are dropped on a commit.
+                let on = table.row(for: onto)
+                let drag = ScriptedDrag(board, from: table, over: table,
+                                        at: NSPoint(x: table.bounds.midX, y: table.rect(ofRow: on).midY))
+                taken = table.dataSource?.tableView?(table, validateDrop: drag, proposedRow: on,
+                                                     proposedDropOperation: .on) ?? []
+                accept = { table.dataSource?.tableView?(table, acceptDrop: drag, row: on, dropOperation: .on) }
+            } else {
+                guard let outline = target as? NSOutlineView else { fail("\(rest) is in no outline") }
+                let drag = ScriptedDrag(board, from: table, over: outline)
+                let item = outline.item(atRow: outline.row(for: onto))
+                let index = NSOutlineViewDropOnItemIndex
+                taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
                                                          proposedChildIndex: index) ?? []
+                accept = { outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index) }
+            }
             if command[0] == "nodrop" {
                 if !taken.isEmpty { return retry("\(rest) takes the drop") }
             } else {
                 if taken.isEmpty { fail("\(rest) refuses the drop") }
-                let took = outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index)
-                if took != true { fail("\(rest) did not take the drop") }
+                if accept() != true { fail("\(rest) did not take the drop") }
             }
         case "dragover":
             guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {

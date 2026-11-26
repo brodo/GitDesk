@@ -186,6 +186,21 @@ pub fn formDialog(
             .primary = primary,
             .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
         },
+        // The commits dropped and the one they were dropped on, each once.
+        .SquashDialog => squash: {
+            const target = params.dropTarget orelse break :squash .{ .title = title, .primary = primary };
+            if (target != .commit) break :squash .{ .title = title, .primary = primary };
+            const onto = target.commit.sha;
+            const shas = params.shas orelse &.{};
+            var count: usize = 1;
+            for (shas, 0..) |sha, i| {
+                if (core.eql(sha, onto)) continue;
+                if (forms.contains(shas[0..i], sha)) continue;
+                count += 1;
+            }
+            const worded = texts.squashCommits(a, count);
+            break :squash .{ .title = worded, .primary = worded };
+        },
         // Why it opened: to give the repository a remote, which the branch is published to once
         // it is saved (docs/adr/index.md#0121).
         // The name and the email are the repository's own while a local config is picked (ADR 0143).

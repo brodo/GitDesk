@@ -859,8 +859,8 @@ the model section 7.4 names.
     once it is done." For a pull that merges, first "The pull would overwrite your changes to
     {files}. ", up to three files named, else two and "{N} other files". No box "Do not show this
     message again"
-  - Primary: as the title. Cancel goes back to what asked: the rebase dialog, or the history with
-    the commits where they were and a move by the keyboard ended
+  - Primary: as the title. Cancel goes back to what asked: the rebase dialog, the squash dialog,
+    or the history with the commits where they were and a move by the keyboard ended
 - `ConflictsDialog`
   - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick / Revert / Applying Patches}
   - Fields / widgets: Banner "✓ All conflicted files have been resolved" when done, "N conflicted
@@ -945,6 +945,17 @@ the model section 7.4 names.
   - Fields / widgets: `BranchPickerList` with filter and *New Branch* button (create the target
     branch)
   - Primary: Cherry-pick N commit(s)
+- `SquashDialog`
+  - Opened by commits dragged onto a commit of the history (params: the commits and the drop),
+    before anything is squashed, as GitHub Desktop's `CommitMessageDialog`
+  - Title: Squash N Commits, the commit dropped on counted
+  - Fields / widgets: Summary (required; a hint past 50 characters, as the commit form's) and
+    Description, of several lines. They open with GitHub Desktop's message: the summary of the
+    commit dropped on; its description, then the summary and the description of each commit
+    dropped, newest first, a blank line between, and the `Co-authored-by` lines of all of them,
+    each co-author once, at the end
+  - Primary: Squash N Commits, which goes on to `StashBeforeRebaseDialog` over changes of the
+    working tree, over this dialog, whose Cancel goes back to it; Cancel squashes nothing
 - `AmendRequiresForcePushDialog`
   - Title: Amend Will Require Force Push
   - Fields / widgets: Explanation; no setting turns it off, so it has no box "Do not show this

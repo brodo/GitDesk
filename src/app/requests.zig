@@ -231,15 +231,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
             },
         },
-        .@"Op.SquashCommits" => .{
-            .shas = uim.typed.clone(a, p.shas),
-            .onto = switch (call.action) {
-                .@"commit.drag" => |drag| switch (drag.dropTarget) {
-                    .commit => |target| dupe(a, target.sha),
-                    .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
-                },
+        // The commits the drag dropped, on the commit it dropped them on, with the message of the
+        // squash dialog.
+        .@"Op.SquashCommits", .@"Op.StashAndSquash" => squash(
+            a,
+            app,
+            p.shas orelse return invalid(op, "no commits were dropped"),
+            switch (p.dropTarget orelse return invalid(op, "the commits were not dropped on a commit")) {
+                .commit => |target| target.sha,
+                .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
             },
-        },
+        ) orelse return invalid(op, "the squash has no message"),
         // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
         .@"Op.StashAndReorder" => if (p.dropTarget) |target| .{
             .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
@@ -250,13 +252,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         } else .{
             .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
             .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
-        },
-        .@"Op.StashAndSquash" => .{
-            .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
-            .onto = switch (p.dropTarget orelse return invalid(op, "the commits were not dropped on a commit")) {
-                .commit => |target| dupe(a, target.sha),
-                .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
-            },
         },
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
@@ -564,6 +559,19 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 /// The values of `form`, or those it starts with if it is not open.
 fn formValues(comptime form: M.Form, app: *const App) M.FieldsOf(form) {
     return app.forms.get(form) orelse uim.FormStore(M).initial(form);
+}
+
+/// A squash of `shas` into `onto`, with the message the squash dialog holds; null where the dialog
+/// is not open or its summary is blank.
+fn squash(a: Allocator, app: *const App, shas: []const []const u8, onto: []const u8) ?t.SquashRequest {
+    const message = app.forms.get(.SquashDialog) orelse return null;
+    if (forms.trimmed(message.summary).len == 0) return null;
+    return .{
+        .shas = uim.typed.clone(a, shas),
+        .onto = dupe(a, onto),
+        .summary = dupe(a, message.summary orelse ""),
+        .description = dupe(a, message.description orelse ""),
+    };
 }
 
 /// What to merge into the current branch: the compared branch, the default

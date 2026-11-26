@@ -284,13 +284,61 @@ fn check(
         },
         .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
         .GitQuestionDialog => {},
-        .CommitMessageForm => {
+        // A squash's message is a commit's.
+        .CommitMessageForm, .SquashDialog => {
             errors.summary = required(v.summary);
             const summary = v.summary orelse "";
             const length = std.unicode.utf8CountCodepoints(summary) catch summary.len;
             if (length > 50) hints.summary = "Summary is longer than 50 characters";
         },
     }
+}
+
+/// What the squash dialog opens with, as GitHub Desktop fills its: the summary of the commit
+/// squashed into, `onto`; then its description, and the summary and the description of each of
+/// the `others`, in their order, each trimmed, the empty ones left out and a blank line between
+/// them. A `Co-authored-by` line of any is taken out of where it stands, and each co-author once
+/// ends the description, where GitHub Desktop's dialog names them in its field of co-authors.
+pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitInfo) t.SquashFields {
+    var coauthors: std.ArrayList([]const u8) = .empty;
+    var parts: std.ArrayList([]const u8) = .empty;
+    const own = withoutCoauthors(a, onto.description orelse "", &coauthors);
+    if (own.len != 0) must(parts.append(a, own));
+    for (others) |commit| {
+        const summary = trimmed(commit.summary);
+        const description = withoutCoauthors(a, commit.description orelse "", &coauthors);
+        const message = if (summary.len == 0)
+            description
+        else if (description.len == 0)
+            summary
+        else
+            must(a.print("{s}\n\n{s}", .{ summary, description }));
+        if (message.len != 0) must(parts.append(a, message));
+    }
+    if (coauthors.items.len != 0) must(parts.append(a, must(std.mem.join(a, "\n", coauthors.items))));
+    return .{ .summary = trimmed(onto.summary), .description = must(std.mem.join(a, "\n\n", parts.items)) };
+}
+
+/// `description` trimmed and without its `Co-authored-by` lines, each of which is added to
+/// `coauthors` unless it names a co-author there already.
+fn withoutCoauthors(a: Allocator, description: []const u8, coauthors: *std.ArrayList([]const u8)) []const u8 {
+    const key = "co-authored-by:";
+    var kept: std.ArrayList(u8) = .empty;
+    var lines = std.mem.splitScalar(u8, description, '\n');
+    while (lines.next()) |raw| {
+        const line = trimmed(raw);
+        if (line.len < key.len or !std.ascii.eqlIgnoreCase(line[0..key.len], key)) {
+            must(kept.appendSlice(a, std.mem.trimEnd(u8, raw, "\r")));
+            must(kept.append(a, '\n'));
+            continue;
+        }
+        const who = trimmed(line[key.len..]);
+        const known = for (coauthors.items) |coauthor| {
+            if (std.ascii.eqlIgnoreCase(trimmed(coauthor[key.len..]), who)) break true;
+        } else false;
+        if (who.len != 0 and !known) must(coauthors.append(a, line));
+    }
+    return trimmed(kept.items);
 }
 
 const RefRule = struct { kind: []const u8, verb: []const u8, rename: bool = false };
@@ -407,6 +455,57 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("~", folderOf("~/demo"));
     try std.testing.expectEqualStrings("", folderOf("demo"));
     try std.testing.expectEqualStrings("/r/demo", inFolder(a, folderOf("/r/demo"), lastPart("/r/demo")));
+}
+
+test "a squash's message is GitHub Desktop's: the summary of the commit squashed into, then the others' messages" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // As `getSquashedCommitDescription` of GitHub Desktop's tests, whitespace trimmed.
+    const onto = commitWith("ontoSummary", "ontoDesc  \n");
+    const others: []const t.CommitInfo = &.{
+        commitWith("summary1    ", "desc1   "),
+        commitWith("summary2\n", "desc2\n"),
+    };
+    const message = squashMessage(a, onto, others);
+    try std.testing.expectEqualStrings("ontoSummary", message.summary.?);
+    try std.testing.expectEqualStrings("ontoDesc\n\nsummary1\n\ndesc1\n\nsummary2\n\ndesc2", message.description.?);
+
+    // A commit without a description is its summary; one into which commits without any are
+    // squashed starts with theirs.
+    const bare = commitWith("Base", null);
+    const plain: []const t.CommitInfo = &.{ commitWith("One", null), commitWith("Two", "Why") };
+    try std.testing.expectEqualStrings("One\n\nTwo\n\nWhy", squashMessage(a, bare, plain).description.?);
+    try std.testing.expectEqualStrings("", squashMessage(a, bare, &.{}).description.?);
+
+    // Each co-author once, at the end, whatever the case of the line that names them.
+    const by_ada = "Co-authored-by: Ada <ada@example.com>";
+    const paired = commitWith("Base", "Why\n\n" ++ by_ada);
+    const also: []const t.CommitInfo = &.{
+        commitWith("One", "co-authored-by: ada <ADA@example.com>\n"),
+        commitWith("Two", "Co-Authored-By: Bo <bo@example.com>"),
+    };
+    try std.testing.expectEqualStrings(
+        "Why\n\nOne\n\nTwo\n\n" ++ by_ada ++ "\nCo-Authored-By: Bo <bo@example.com>",
+        squashMessage(a, paired, also).description.?,
+    );
+}
+
+test "a squash's summary is required, and one longer than 50 characters says so" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const blank_summary = validate(a, .SquashDialog, no_facts, .{ .summary = " ", .description = "Why" });
+    try std.testing.expectEqualStrings("Required", blank_summary.errors.summary.?);
+    const fifty_one: [51]u8 = @splat('x');
+    const long = validate(a, .SquashDialog, no_facts, .{ .summary = &fifty_one, .description = "" });
+    try std.testing.expect(long.valid());
+    try std.testing.expectEqualStrings("Summary is longer than 50 characters", long.hints.summary.?);
+}
+
+/// A commit of the history with a summary and a description, for the tests.
+fn commitWith(summary: []const u8, description: ?[]const u8) t.CommitInfo {
+    return .{ .sha = "a1", .summary = summary, .description = description, .pushed = false, .tags = &.{} };
 }
 
 test "a new worktree's branch says so where every branch is checked out" {

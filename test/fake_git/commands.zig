@@ -453,8 +453,8 @@ pub fn rewriteHistory(
         parent = (try world.makeCommit(.{
             .parents = parents,
             .tree = try replayed(a, base, taken),
-            .summary = step.commit.summary,
-            .description = step.commit.description,
+            .summary = if (step.message) |message| message.summary else step.commit.summary,
+            .description = if (step.message) |message| message.description else step.commit.description,
             .author = step.commit.author,
         })).sha;
     }
@@ -1936,6 +1936,9 @@ pub fn run(
         // takes their changes; it and the commits after it are written again.
         .@"Git.Squash" => {
             const repo = try world.subjectRepo(subject);
+            // As the executor does before it runs git.
+            const summary = std.mem.trim(u8, request.summary, " \t\r\n");
+            if (summary.len == 0) return world.refuse("the squash has no summary", .{});
             const named = try a.alloc([]const u8, request.shas.len + 1);
             @memcpy(named[0..request.shas.len], request.shas);
             named[named.len - 1] = request.onto;
@@ -1945,6 +1948,10 @@ pub fn run(
                 if (!eql(wanted, request.onto)) break true;
             } else false;
             if (!others) return world.refuse("no commit to squash into {s} is named", .{request.onto});
+            const message: Rewrite.Message = .{
+                .summary = summary,
+                .description = std.mem.trim(u8, request.description, " \t\r\n"),
+            };
             try world.indexFree(a, repo);
             try world.noRebase(repo);
             try world.noTrackedChanges(repo, "rebase");
@@ -1960,9 +1967,11 @@ pub fn run(
             }
             for (chain) |c| {
                 if (has(request.shas, c.sha) and !eql(c.sha, request.onto)) continue;
+                const is_onto = eql(c.sha, request.onto);
                 try steps.append(a, .{
                     .commit = c,
-                    .also = if (eql(c.sha, request.onto)) squashed.items else &.{},
+                    .also = if (is_onto) squashed.items else &.{},
+                    .message = if (is_onto) message else null,
                 });
             }
             try world.rewriteHistory(a, repo, chain, steps.items);

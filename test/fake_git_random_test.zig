@@ -266,7 +266,12 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}),
             .before = if (s.b % 3 == 0) null else view.sha(s, s.b, 5),
         },
-        .@"Git.Squash" => .{ .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}), .onto = view.sha(s, s.b, 5) },
+        .@"Git.Squash" => .{
+            .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}),
+            .onto = view.sha(s, s.b, 5),
+            .summary = if (s.a % 7 == 0) " " else "Squashed",
+            .description = if (s.b % 2 == 0) "" else "Both of them",
+        },
         .@"Git.Tag" => .{ .name = tag_names[s.a % tag_names.len], .sha = view.sha(s, s.b, 5) },
         .@"Git.TagDelete" => tags: {
             var tags: std.ArrayList([]const u8) = .empty;

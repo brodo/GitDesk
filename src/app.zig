@@ -1403,6 +1403,8 @@ pub const Window = struct {
             // and a rebase confirmed in one onto the base its dialog holds.
             .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
             .@"Op.Rebase", .@"Op.StashAndRebase" => .RebaseDialog,
+            // A squash confirmed in a dialog, with the message its dialog holds.
+            .@"Op.StashAndSquash" => .SquashDialog,
             else => null,
         };
     }
@@ -1480,6 +1482,23 @@ pub const Window = struct {
             // (docs/adr/index.md#0172).
             .CreateAliasDialog => if (app.current.get()) |repository| {
                 app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
+            },
+            // GitHub Desktop's message, from the commits squashed: the one dropped on and the others
+            // loaded, newest first, as the history lists them.
+            .SquashDialog => if (params.dropTarget) |target| if (target == .commit) {
+                const onto = target.commit.sha;
+                if (app.commitOf(onto)) |into| {
+                    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+                    defer arena.deinit();
+                    const a = arena.allocator();
+                    var others: std.ArrayList(t.CommitInfo) = .empty;
+                    const shas = params.shas orelse &.{};
+                    for (app.loadedCommits()) |commit| {
+                        if (!forms.contains(shas, commit.sha) or eql(commit.sha, onto)) continue;
+                        must(others.append(a, commit));
+                    }
+                    app.forms.edit(.SquashDialog, forms.squashMessage(a, into, others.items));
+                }
             },
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
             .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),

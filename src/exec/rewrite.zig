@@ -20,6 +20,14 @@ const steps_variable = "GITDESK_REBASE_STEPS";
 /// git runs the sequence editor with a shell, with the file of the steps after it.
 const sequence_editor = "f() { printf '%s' \"$" ++ steps_variable ++ "\" > \"$1\"; }; f";
 
+/// The variable of the environment that holds the message of a squash.
+const message_variable = "GITDESK_SQUASH_MESSAGE";
+
+/// git runs the editor of a commit's message with a shell as it does the sequence editor, with the
+/// file of the message after it: the squash's message is written over git's, as GitHub Desktop
+/// writes its file over it.
+const message_editor = "f() { printf '%s' \"$" ++ message_variable ++ "\" > \"$1\"; }; f";
+
 /// Moves the commits `request.shas` to right before the commit
 /// `request.before` in the history of the current branch, so that it is the
 /// child of the newest of them, or to its newest end without one. The
@@ -52,16 +60,24 @@ pub fn reorder(work: *Work, request: t.CommitsBefore) !void {
         try w.print("pick {s}\n", .{sha});
     }
     if (request.before == null) try moved(w, history, moves, "pick");
-    try rebase(work, base, steps.written());
+    try rebase(work, base, steps.written(), null);
 }
 
 /// Squashes the commits `request.shas` into the commit `request.onto`: it
 /// keeps its place in the history of the current branch and takes their
-/// changes, and its message is its own followed by theirs, in the order of
-/// the history. Every other commit keeps its place.
+/// changes, and has the message of the request, kept as it is written but
+/// for white space at the ends of its lines and blank lines around it, as a
+/// commit's. Every other commit keeps its place.
 pub fn squash(work: *Work, request: t.SquashRequest) !void {
     try work.inSubject();
     const r = &work.run;
+    const summary = std.mem.trim(u8, request.summary, " \t\r\n");
+    if (summary.len == 0) return r.fail("the squash has no summary", .{});
+    const description = std.mem.trim(u8, request.description, " \t\r\n");
+    const message = if (description.len == 0)
+        summary
+    else
+        try work.arena.print("{s}\n\n{s}", .{ summary, description });
     const named = try work.arena.alloc([]const u8, request.shas.len + 1);
     @memcpy(named[0..request.shas.len], request.shas);
     named[named.len - 1] = request.onto;
@@ -86,7 +102,7 @@ pub fn squash(work: *Work, request: t.SquashRequest) !void {
         try w.print("pick {s}\n", .{sha});
         if (i == target) try moved(w, history, squashed, "squash");
     }
-    try rebase(work, base, steps.written());
+    try rebase(work, base, steps.written(), message);
 }
 
 /// Writes a step `command` for each commit of `history` that `marked` says.
@@ -95,21 +111,26 @@ fn moved(w: *std.Io.Writer, history: []const []const u8, marked: []const bool, c
 }
 
 /// Rebases the current branch from after `base`, or from its first commit,
-/// with `steps` as its list of steps.
-fn rebase(work: *Work, base: ?[]const u8, steps: []const u8) !void {
+/// with `steps` as its list of steps, and `message` as the message of the
+/// commit its squash steps make, where it has any.
+fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, message: ?[]const u8) !void {
     const r = &work.run;
     const confined = r.env orelse return r.fail("no repository is open", .{});
     var env = try confined.clone(work.arena);
     try env.put("GIT_SEQUENCE_EDITOR", sequence_editor);
     try env.put(steps_variable, steps);
+    if (message) |text| {
+        try env.put("GIT_EDITOR", message_editor);
+        try env.put(message_variable, text);
+    }
     r.env = &env;
     defer r.env = confined;
+    // A message written in the editor loses its lines that start with `#` to git's clean-up of
+    // comments; the squash's is kept as a commit's from the changes is, given with `-m`.
+    const cleanup: []const []const u8 = if (message != null) &.{ "-c", "commit.cleanup=whitespace" } else &.{};
     // The user's `rebase.autoStash` would take changes of the working tree along; they make it refuse.
-    if (base) |from| {
-        _ = try r.out(&.{ "rebase", "--interactive", "--no-autostash", from });
-    } else {
-        _ = try r.out(&.{ "rebase", "--interactive", "--no-autostash", "--root" });
-    }
+    const rebasing: []const []const u8 = &.{ "rebase", "--interactive", "--no-autostash", base orelse "--root" };
+    _ = try r.out(try std.mem.concat(work.arena, []const u8, &.{ cleanup, rebasing }));
 }
 
 /// Whether `a` and `b` name the same commit: one is the other, or begins it.

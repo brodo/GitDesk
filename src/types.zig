@@ -654,6 +654,22 @@ pub const CommitMessageFields = struct {
     pub const initial: CommitMessageFields = .{ .summary = "", .description = "" };
 };
 
+/// The message of a squash: what the dialog that asks for it opens with is GitHub Desktop's, from
+/// the commits squashed (`forms.squashMessage`).
+pub const SquashFields = struct {
+    summary: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+
+    pub const initial: SquashFields = .{ .summary = "", .description = "" };
+
+    pub fn label(field: std.meta.FieldEnum(SquashFields)) []const u8 {
+        return switch (field) {
+            .summary => "Summary",
+            .description => "Description",
+        };
+    }
+};
+
 pub const CreateRepositoryFields = struct {
     name: ?[]const u8 = null,
     path: ?[]const u8 = null,
@@ -2011,6 +2027,13 @@ pub const StashedDrop = struct {
     dropTarget: ?DropTarget = null,
 };
 
+/// The params of `SquashDialog` and `Op.SquashCommits`: the commits a drag dropped and the commit
+/// it dropped them on, which every way to them gives.
+pub const SquashDrop = struct {
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
 pub const StashModel = struct {
     notice: ?Notice = null,
     /// The rows of the sidebar, as `ChangesModel.sidebar`.
@@ -3119,6 +3142,10 @@ pub const SquashRequest = struct {
     shas: []const []const u8,
     /// The commit they are squashed into.
     onto: []const u8,
+    /// The message of the commit they make, as a commit's: the summary, then the description after
+    /// a blank line where it has one.
+    summary: []const u8,
+    description: []const u8,
 };
 
 pub const TagRequest = struct {

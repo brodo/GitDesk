@@ -315,7 +315,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the
-  history with its commits, which a drag reorders and squashes and the keys move: the arrows
+  history with its commits, which a drag reorders and squashes, a squash with the message its
+  dialog edits, which starts as GitHub Desktop's from the commits squashed, and the keys move: the arrows
   take the place of the commits a commit's menu moves, drawn as the table's drop line with their
   rows lifted under it, under a hint with its buttons, Return moves them there and Escape ends
   the move

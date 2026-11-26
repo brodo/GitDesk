@@ -942,9 +942,13 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
+    // On a commit, the squash asks for its message first.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    try j.expectSteps(&.{});
+    j.send(.@"dialog.submit", {});
     const squash = try j.request(.@"Op.SquashCommits");
-    try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
+    try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas.?[0]);
     try expectEqualStrings("b2", squash.request.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.request.@"Op.SquashCommits".onto);
     try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2, .changes = no_changes }));
@@ -1052,9 +1056,64 @@ test "commits dropped next to or onto themselves stay where they are" {
     try j.expectStack(&.{.HistoryView});
     try expect((try j.shown()).@"error" == null);
 
-    // A commit dropped on another of those dragged is squashed with the others.
+    // A commit dropped on another of those dragged is squashed with the others: two commits.
     j.send(.@"commit.drag", .{ .shas = &.{ "b2", "a1" }, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    try expectEqualStrings("Squash 2 Commits", (try j.shown()).top().view_model.SquashDialog.title);
+    j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits".onto);
+}
+
+test "a squash asks for its message, which starts as GitHub Desktop's and is what the squash makes" {
+    const j = try inFour();
+    defer j.destroy();
+    const described: []const t.CommitInfo = &.{
+        .{
+            .sha = "d4",
+            .summary = "Work",
+            .description = "Co-authored-by: Bo <bo@example.com>",
+            .pushed = false,
+            .tags = &.{},
+        },
+        four[1],
+        .{ .sha = "b2", .summary = "Add app.js", .description = "The app", .pushed = true, .tags = &.{} },
+        four[3],
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = described, .changes = no_changes }) });
+    // d4 and c3 dropped on b2: three commits, b2's summary, then its description and the others'
+    // messages newest first, as the history lists them, and the co-author at the end.
+    j.send(.@"commit.drag", .{ .shas = &.{ "c3", "d4" }, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    const model = (try j.shown()).top().view_model.SquashDialog;
+    try expectEqualStrings("Squash 3 Commits", model.title);
+    try expectEqualStrings("Squash 3 Commits", model.primary);
+    const opened = try j.form(.SquashDialog);
+    try expect(opened.valid());
+    try expectEqualStrings("Add app.js", opened.fields.summary.?);
+    try expectEqualStrings(
+        "The app\n\nWork\n\nMore work\n\nCo-authored-by: Bo <bo@example.com>",
+        opened.fields.description.?,
+    );
+
+    // Without a summary it can't be submitted; with one of its own it squashes with it.
+    j.edit(.{ .SquashDialog = .{ .summary = " " } });
+    try expect(!(try j.form(.SquashDialog)).valid());
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .SquashDialog = .{ .summary = "Add the app", .description = "All of it" } });
+    j.send(.@"dialog.submit", {});
+    const squash = (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits";
+    try expectEqualStrings("b2", squash.onto);
+    try expectEqualStrings("Add the app", squash.summary);
+    try expectEqualStrings("All of it", squash.description);
+    const step = try j.step(.@"Op.SquashCommits", .@"Git.Squash");
+    try expectEqualStrings("Add the app", step.summary);
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 2, .totalCommits = 2, .changes = no_changes }));
+    try j.expectStack(&.{.HistoryView});
+
+    // Cancelled, nothing is squashed.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(0, j.unresolved());
 }
 
 /// Four commits none of which is a merge, newest first: each can be written again.
@@ -1257,11 +1316,13 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     try expect(!try j.can(.@"reorder.down") and try j.can(.@"reorder.up"));
     j.send(.@"reorder.cancel", {});
 
-    // Squashed into the merge, the merge would be written again.
+    // Squashed into the merge, the merge would be written again: its message asked for, it fails
+    // over the dialog, which keeps the message.
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "m2" } } });
+    j.send(.@"dialog.submit", {});
     try j.expectSteps(&.{});
     try expectEqual(0, j.unresolved());
-    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .ErrorDialog });
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.Failed", failure.name);
     try expectEqualStrings(
@@ -1269,6 +1330,8 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
         failure.cause,
     );
     j.send(.@"dialog.cancel", {});
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
 
     // So would a commit that is not loaded, older than all those loaded.
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "0ld" } } });
@@ -1302,8 +1365,14 @@ test "a commit dropped on a commit without a sha can't be squashed" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
+    // No commit gives the dialog a message to start with; given one, the squash fails before git
+    // is asked.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "" } } });
-    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .SquashDialog = .{ .summary = "Squashed" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .ErrorDialog });
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
     try expectEqualStrings("sha must not be empty", (try j.shown()).@"error".?.cause);
     try expectEqual(0, j.unresolved());
@@ -1347,22 +1416,33 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
 
-    // A squash, cancelled: nothing moves.
+    // A squash, its message asked for first; cancelled, the question of the stash goes back to the
+    // message, and nothing moves.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
-    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    j.edit(.{ .SquashDialog = .{ .summary = "One commit" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .StashBeforeRebaseDialog });
     asked = try stashAsked(j);
     try expectEqualStrings("Stash Changes and Squash", asked.title);
     try expectEqualStrings("Stash Changes and Squash", asked.primary);
     j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    try expectEqualStrings("One commit", (try j.form(.SquashDialog)).fields.summary.?);
+    j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.HistoryView});
     try j.expectSteps(&.{});
 
-    // Asked again and confirmed, it stops at a conflict: the restore is not run, and the stash stays.
+    // Asked again and confirmed, it squashes with the message of the dialog under the question, and
+    // stops at a conflict: the restore is not run, and the stash stays.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    j.edit(.{ .SquashDialog = .{ .summary = "One commit" } });
+    j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
     const squash = (try j.request(.@"Op.StashAndSquash")).request.@"Op.StashAndSquash";
     try expectEqualStrings("b2", squash.shas[0]);
     try expectEqualStrings("a1", squash.onto);
+    try expectEqualStrings("One commit", squash.summary);
     try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
     const stopped = j.status(.{
         .changes = no_changes,
@@ -1372,7 +1452,8 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     });
     try j.failWith(.@"Op.StashAndSquash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Squash", .@"Git.Status" });
-    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    // Over the squash dialog, as the conflicts of a rebase from its dialog are over that dialog.
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .ConflictsDialog });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try expect(j.state().repo.hasStash);
 }

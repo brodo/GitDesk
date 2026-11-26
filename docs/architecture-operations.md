@@ -220,7 +220,8 @@ none crosses as JSON text.
     ([ADR 0120](adr/index.md#0120)),
     and Apache-2.0, GPL-3.0 and MPL-2.0 as their official texts, the files of `src/app/licenses/`
     ([ADR 0163](adr/index.md#0163)).
-  - What a request can't hold makes no request: a squash without a commit to squash into, or a
+  - What a request can't hold makes no request: a squash without a commit to squash into or
+    without the summary of its dialog, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
     What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A
     discard of rows without a changed line, a toggle of lines of a file whose diff is not shown

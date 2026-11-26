@@ -337,6 +337,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .MergeDialog, .type = t.MergeFields },
         .{ .name = .RebaseDialog, .type = t.RebaseFields },
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
+        .{ .name = .SquashDialog, .type = t.SquashFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
         .{ .name = .SignInDialog, .type = t.SignInFields },
         .{ .name = .PassphraseDialog, .type = t.PassphraseFields },
@@ -1269,6 +1270,19 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
             },
         },
+        // The message of the commit a squash makes, which opens with GitHub Desktop's from the
+        // commits squashed (params: the commits a drag dropped and the one it dropped them on).
+        .{
+            .name = .SquashDialog,
+            .kind = .dialog,
+            .form = .SquashDialog,
+            .params = t.SquashDrop,
+            .view_model = t.FormDialogModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },
+                .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
         // Amending a pushed commit will require force push.
         .{
             .name = .AmendRequiresForcePushDialog,
@@ -1547,7 +1561,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .droppedInOtherBranch, .do = .stay },
             .{ .when = .droppedOnItself, .do = .stay },
             .{ .when = .droppedOnCommitList, .do = .to(.@"Reorder.Route") },
-            .{ .when = .droppedOnCommit, .do = .to(.@"Squash.Route") },
+            .{ .when = .droppedOnCommit, .do = .to(.SquashDialog) },
         }, .otherwise = .to(.@"Op.CherryPick") },
         // Commits moved by the keyboard, dropped where a drag drops them: dropped next to one of
         // themselves, nothing moves and the move ends (ADR 0184).
@@ -2521,13 +2535,13 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Interactive rebase to squash commits.
+        // Interactive rebase to squash commits, with the message of the squash dialog.
         .{
             .name = .@"Op.SquashCommits",
             .effects = &.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .params = t.Shas,
+            .params = t.SquashDrop,
             .request = t.SquashRequest,
             .keeps = Kept,
             .subject = true,

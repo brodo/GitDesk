@@ -340,8 +340,18 @@ test "a rebase, a reorder and a squash refuse a change of a tracked file, and no
     const real_shas: []const []const u8 = &.{try revParse(s, "HEAD~1")};
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real_shas });
     try f.fails(.@"Git.Reorder", .{ .shas = &.{f.head(1)} });
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = real_shas, .onto = try revParse(s, "HEAD~2") });
-    try f.fails(.@"Git.Squash", .{ .shas = &.{f.head(1)}, .onto = f.head(2) });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{
+        .shas = real_shas,
+        .onto = try revParse(s, "HEAD~2"),
+        .summary = "Squashed",
+        .description = "",
+    });
+    try f.fails(.@"Git.Squash", .{
+        .shas = &.{f.head(1)},
+        .onto = f.head(2),
+        .summary = "Squashed",
+        .description = "",
+    });
 
     try std.testing.expectEqualStrings(real_head, try revParse(s, "HEAD"));
     try std.testing.expectEqualStrings("Add c", (try f.status()).commits[0].summary);
@@ -390,8 +400,13 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
     try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .before = faked[2] });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real[0..1], .before = real_c });
     try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .before = fake_c });
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = real[1..2], .onto = real[2] });
-    try f.fails(.@"Git.Squash", .{ .shas = faked[1..2], .onto = faked[2] });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{
+        .shas = real[1..2],
+        .onto = real[2],
+        .summary = "Squashed",
+        .description = "",
+    });
+    try f.fails(.@"Git.Squash", .{ .shas = faked[1..2], .onto = faked[2], .summary = "Squashed", .description = "" });
 
     // Moved right before the commit after the merge, only the commits after it are written again.
     try s.call(.@"Git.Reorder", repo, .{ .shas = real[0..1], .before = real[1] });

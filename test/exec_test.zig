@@ -5059,7 +5059,12 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     try expectEqualStrings(merged, try revParse(s, "work", "HEAD~2"));
 }
 
-test "commits are squashed into another, which keeps its place and takes their messages" {
+/// A squash of `shas` into `onto` with the message `summary`, and no description.
+fn squashRequest(shas: []const []const u8, onto: []const u8, summary: []const u8) t.SquashRequest {
+    return .{ .shas = shas, .onto = onto, .summary = summary, .description = "" };
+}
+
+test "commits are squashed into another, which keeps its place and takes the message given" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
@@ -5068,11 +5073,17 @@ test "commits are squashed into another, which keeps its place and takes their m
     const c = try revParse(s, "work", "HEAD~1");
     const d = try revParse(s, "work", "HEAD");
 
-    // Newer commits into an older one.
-    try s.call(.@"Git.Squash", repo, .{ .shas = &.{ d, c }, .onto = b });
-    try expectEqualStrings("Add b\nAdd a\n", try summaries(s, "work"));
+    // Newer commits into an older one, with a message of a summary and a description, kept as it is
+    // written, a line that starts with `#` too, but for the white space around it.
+    try s.call(.@"Git.Squash", repo, .{
+        .shas = &.{ d, c },
+        .onto = b,
+        .summary = "  Add b, c and d ",
+        .description = "\n#12 asked for them\n\n\nAll three  \n",
+    });
+    try expectEqualStrings("Add b, c and d\nAdd a\n", try summaries(s, "work"));
     const body = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expectEqualStrings("Add b\n\nAdd c\n\nAdd d", std.mem.trimEnd(u8, body, "\n"));
+    try expectEqualStrings("Add b, c and d\n\n#12 asked for them\n\nAll three", std.mem.trimEnd(u8, body, "\n"));
     const files = try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" });
     try expectEqualStrings("b.txt\nc.txt\nd.txt\n", files);
     try expectEqualStrings(a, try revParse(s, "work", "HEAD~1"));
@@ -5080,27 +5091,32 @@ test "commits are squashed into another, which keeps its place and takes their m
     try expectEqual(null, squashed.operation);
     try expectEqual(0, squashed.changes.len);
 
-    // Into the first commit of the repository.
-    try s.call(.@"Git.Squash", repo, .{ .shas = &.{try revParse(s, "work", "HEAD")}, .onto = a });
-    try expectEqualStrings("Add a\n", try summaries(s, "work"));
+    // Into the first commit of the repository, with a summary alone.
+    try s.call(.@"Git.Squash", repo, squashRequest(&.{try revParse(s, "work", "HEAD")}, a, "Add a to d"));
+    try expectEqualStrings("Add a to d\n", try summaries(s, "work"));
+    const alone = try s.git("work", &.{ "log", "-1", "--format=%B" });
+    try expectEqualStrings("Add a to d", std.mem.trimEnd(u8, alone, "\n"));
     try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
 
     // An older commit into a newer one: it moves to it.
     try s.commitFile("work", "e.txt", "e\n", "Add e");
     try s.commitFile("work", "f.txt", "f\n", "Add f");
     try s.commitFile("work", "g.txt", "g\n", "Add g");
-    try s.call(.@"Git.Squash", repo, .{
-        .shas = &.{try revParse(s, "work", "HEAD~2")},
-        .onto = try revParse(s, "work", "HEAD"),
-    });
-    try expectEqualStrings("Add g\nAdd f\nAdd a\n", try summaries(s, "work"));
+    try s.call(.@"Git.Squash", repo, squashRequest(
+        &.{try revParse(s, "work", "HEAD~2")},
+        try revParse(s, "work", "HEAD"),
+        "Add e and g",
+    ));
+    try expectEqualStrings("Add e and g\nAdd f\nAdd a to d\n", try summaries(s, "work"));
     try expectEqualStrings("e.txt\ng.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
 
-    // Nothing to squash: the commit itself, or none.
+    // Nothing to squash: the commit itself, or none; and no summary.
     const head = try revParse(s, "work", "HEAD");
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{head}, .onto = head });
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{}, .onto = head });
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{head}, .onto = "0000000000" });
+    _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, head, "Same"));
+    _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{}, head, "None"));
+    _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, "0000000000", "Nowhere"));
+    const unnamed = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, a, " \n"));
+    try expect(std.mem.find(u8, unnamed, "no summary") != null);
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
 }
 
@@ -5115,13 +5131,13 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     const base = try revParse(s, "work", "HEAD~2");
 
     _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "--", "f.txt" });
-    const refused = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{before}, .onto = base });
+    const refused = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{before}, base, "Base and two"));
     try expect(refused.len != 0);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet" });
 
     // `Two` changes what `One` wrote: squashed into `Base`, before `One`, it conflicts.
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{before}, .onto = base });
+    _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{before}, base, "Base and two"));
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqualStrings("f.txt", stopped.conflicts[0].path);
@@ -5153,7 +5169,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     try s.write("work/a.txt", "a, changed\n");
     const reorder = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     try expect(std.mem.find(u8, reorder, "unstaged changes") != null);
-    const squash = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
+    const squash = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{d}, c, "Add c and d"));
     try expect(std.mem.find(u8, squash, "unstaged changes") != null);
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
@@ -5161,7 +5177,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     // The same change added.
     _ = try s.git("work", &.{ "add", "a.txt" });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
-    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
+    _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{d}, c, "Add c and d"));
     const staged = try s.status(repo);
     try expectEqual(null, staged.operation);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, staged.changes);
@@ -5175,10 +5191,11 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     const moved = try s.status(repo);
     try expectEqual(null, moved.operation);
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, moved.changes);
-    try s.call(.@"Git.Squash", repo, .{
-        .shas = &.{try revParse(s, "work", "HEAD")},
-        .onto = try revParse(s, "work", "HEAD~1"),
-    });
+    try s.call(.@"Git.Squash", repo, squashRequest(
+        &.{try revParse(s, "work", "HEAD")},
+        try revParse(s, "work", "HEAD~1"),
+        "Add b",
+    ));
     try expectEqualStrings("Add b\nAdd d\nAdd a\n", try summaries(s, "work"));
     const squashed = try s.status(repo);
     try expectEqual(null, squashed.operation);

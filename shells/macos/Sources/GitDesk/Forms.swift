@@ -167,13 +167,16 @@ enum FormFields {
             })
         }
 
-        /// A text of several lines.
+        /// A text of several lines: of code, such as patterns of files, in a monospaced font, or of
+        /// prose, such as a commit's description, in the system's.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
-                   value: KeyPath<Fields, UnsafePointer<CChar>?>,
+                   value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormTextView(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
-            input.text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            input.text.font = monospaced
+                ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+                : .systemFont(ofSize: NSFont.systemFontSize)
             input.view.height(112)
             return row(name, field, control: input.view, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
@@ -441,6 +444,16 @@ enum FormFields {
                          hint: gd_CreateTagDialog_hint, fields: gd_form_CreateTagDialog)
             return [f.text("name", GD_CreateTagDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_CreateTagDialog_name)]
+        case GD_FORM_SquashDialog:
+            // The message of the squash, as a commit's: its summary, and a description of several lines.
+            let f = Form(id: form, core: core, label: gd_SquashDialog_label, error: gd_SquashDialog_error,
+                         hint: gd_SquashDialog_hint, fields: gd_form_SquashDialog)
+            return [
+                f.text("summary", GD_SquashDialog_summary, has: \.has_summary, value: \.summary,
+                       edit: gd_edit_SquashDialog_summary),
+                f.lines("description", GD_SquashDialog_description, has: \.has_description, value: \.description,
+                        monospaced: false, edit: gd_edit_SquashDialog_description),
+            ]
         case GD_FORM_AppSettingsDialog:
             let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
                          hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)

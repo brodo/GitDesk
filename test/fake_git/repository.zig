@@ -381,6 +381,10 @@ pub const Made = struct {
 pub const Rewrite = struct {
     commit: *const Commit,
     also: []const *const Commit = &.{},
+    /// The message of the commit written again, where it is not `commit`'s: a squash's.
+    message: ?Message = null,
+
+    pub const Message = struct { summary: []const u8, description: []const u8 };
 };
 
 /// The remote `name` of `repo`, which it has at `url` where it had none of that name.

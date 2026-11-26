@@ -677,6 +677,7 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .RenameBranchDialog, "Rename Branch", "Rename main" },
         .{ .CreateTagDialog, "Create a Tag", "Create Tag" },
         .{ .AppSettingsDialog, "Settings", "Save" },
+        .{ .SquashDialog, "Squash Commits", "Squash Commits" },
     };
     inline for (table) |row| {
         const view: M.View = row[0];

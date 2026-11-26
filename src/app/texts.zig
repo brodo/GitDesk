@@ -646,8 +646,15 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .RenameBranchDialog => .{ "Rename Branch", "Rename" },
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
         .AppSettingsDialog => .{ "Settings", "Save" },
+        .SquashDialog => .{ "Squash Commits", "Squash Commits" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
+}
+
+/// The title and the primary button of the dialog that squashes `count` commits, the one they are
+/// squashed into among them, as GitHub Desktop words its: "Squash 3 Commits".
+pub fn squashCommits(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Squash {d} Commits", .{count}));
 }
 
 /// The primary button of the dialog that renames `branch`.

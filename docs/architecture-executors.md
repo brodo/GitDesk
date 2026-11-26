@@ -397,7 +397,12 @@ How an executor works:
   last row loaded and under the first commit too. The rebase starts at the parent of the oldest
   commit named, so under a last row that has a parent only commits loaded are written again,
   and under the first commit it is a rebase from the root. A squash keeps the commit squashed
-  into in its place, with the messages of all of them. Either is refused over changes of the
+  into in its place, with the message of its request: git's editor of the message is a shell
+  function, as the sequence editor is, that writes the message from a variable of the command's
+  environment over git's, and `commit.cleanup=whitespace` keeps its lines that start with `#`,
+  as a commit with `-m` does; no program of GitDesk's runs. A squash that stops at a conflict
+  takes git's message, that of the commit squashed into and then the others', once it
+  continues, since `Git.Continue` runs git's editor as `true`. Either is refused over changes of the
   working tree and across a merge, and a conflict waits as a rebase. The history says which
   commit is a merge, and the app core sends neither across a merge it has loaded, the commit a
   drop names being written again too, nor with commits dropped next to or onto themselves,

@@ -48,7 +48,9 @@
 #   reorder              a drag of a commit held over the history's gaps and moves by the keys to
 #                        the same gaps, light and dark and in another accent color, and a move
 #                        that stashes first
-#   patches              a `git am` stopped at patches that are not applied, skipped; a rebase's
+#   squash               commits dropped on a commit, the message the squash dialog starts with,
+#                        edited, and the squash with it over a stash
+#   patches             a `git am` stopped at patches that are not applied, skipped; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped
 #   dialogs              the menu bar's shortcuts, the settings and About, the sidebar following
@@ -94,7 +96,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection history branches
-worktrees compare settings new-repository repository-settings tags reorder patches dialogs remote
+worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
 remote-branches copying clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -1628,6 +1630,61 @@ gone reorder.hint
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app" -AppleAccentColor 1
+test "$(git status --porcelain)" = "?? new.txt"
+test -z "$(git stash list)"
+}
+
+# ---- a squash and its message ----
+part_squash() {
+begin squash
+numbers_repo
+git commit -q --allow-empty -m "Count to ten" -m "So that the numbers start small."
+git commit -q --allow-empty -m "Count to twenty" -m "Co-authored-by: Bo <bo@example.com>"
+git commit -q --allow-empty -m "Count to thirty"
+open_repo
+# The two newest commits, selected and dropped on "Count to ten": the dialog asks for the message
+# of the three, GitHub Desktop's, which starts with the summary of the commit dropped on, then its
+# description and the others' messages, the co-author last. Cancelled, nothing changes; dropped
+# again, the message is edited, a line that starts with # too, and the squash asks to stash the
+# untracked new.txt first. Confirmed, git's log has the one commit with the message typed, and
+# new.txt is back with no stash left.
+onto="$(git rev-parse HEAD~2)"
+newest="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+select sidebar.history
+wait history.count
+click commit:$newest
+key shift+down
+selected history.commits 2
+drop commit:$newest commit:$onto
+expect dialog.title Squash 3 Commits
+expect dialog.submit Squash 3 Commits
+expect field:summary Count to ten
+expect field:description So that the numbers start small.
+expect field:description Count to twenty
+expect field:description Co-authored-by: Bo <bo@example.com>
+run test "\$(git -C $tmp/repo log -1 --format=%s)" = "Count to thirty"
+snapshot $out/14o-squash-message.png
+click dialog.cancel
+gone dialog.title
+drop commit:$newest commit:$onto
+expect field:summary Count to ten
+type field:summary
+disabled dialog.submit
+expect field:summary.error Required
+type field:summary Count to thirty
+type field:description #7 asked for it.\nIn tens.
+snapshot $out/14o-squash-edited.png
+click dialog.submit
+expect dialog.title Stash Changes and Squash
+click dialog.submit
+gone dialog.title
+gone commit:$newest
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git log -2 --format=%s)" = "$(printf 'Count to thirty\nSpell a number')"
+test "$(git log -1 --format=%b)" = "$(printf '#7 asked for it.\nIn tens.')"
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
 }
