@@ -450,8 +450,13 @@ GitDesk: the menus of a changed file, a file of a commit, a commit, a worktree, 
 gutter and the text of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`);
 an item is there while the event offers its action, and absent otherwise, but for Copy in the
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
-commit's menu has up to four groups: what changes the branch, making a branch or a tag, cherry
-picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
+commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
+them; making a branch or a tag of it; and copying. The items of the menu of a diff's text are in
+Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
+Check Out acts on the branch shown and the others on the current branch; the items of the menus
+of a changed file, a file of a commit, a commit, a worktree and a diff's gutter, and a branch's
+Checkout in New Worktree…, are in no menu of the menu bar: the core offers them over their menu
+alone. A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
 is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
@@ -517,7 +522,9 @@ Help until the help is built (issue 35ddaba). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
-Default Branch" while none does, as GitHub Desktop words it with no repository. An item that
+Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
+Name, after Rename…, copies the current branch's name, as a branch's menu copies its own. An
+item that
 sends an action sends it to the key window, and is disabled while that window's event doesn't
 offer it; with no window open, the app's items send to the app and the others are disabled.
 Every item shows so. An item of an area is enabled while the sidebar lists the area, and

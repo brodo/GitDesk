@@ -233,8 +233,9 @@ enum Menus {
                  in: shown) { core.send(gd_send_file_openDefault) }
     }
 
-    /// The items of a commit's menu: those that change the branch, those that make a branch or a
-    /// tag of the commit, cherry-picking it, and copying its sha or its tag.
+    /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
+    /// write a branch with the commit, cherry-picking it among them; those that make a branch or a
+    /// tag of it; and copying its sha or its tag.
     private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, sha: String?, shown: Shown,
                                     core: Core) {
         let items: [(String, String, gd_action_id, Send)] = [
@@ -244,6 +245,8 @@ enum Menus {
             // The item counts the commits it moves, and is the model's.
             (text(model.reorder), "menu.reorder", GD_ACTION_commit_reorder, gd_send_commit_reorder),
             (GD_TEXT_revert_changes_in_commit, "menu.revert", GD_ACTION_commit_revert, gd_send_commit_revert),
+            (GD_TEXT_cherry_pick_commit_ellipsis, "menu.cherryPick", GD_ACTION_commit_cherryPick,
+             gd_send_commit_cherryPick),
         ]
         for (title, id, action, send) in items {
             open.add(title, id: id, action: action, in: shown) { core.send(send) }
@@ -268,9 +271,6 @@ enum Menus {
                 core.send(tag: tag, gd_send_tag_deleteOne)
             }
         }
-        open.separate()
-        open.add(GD_TEXT_cherry_pick_commit_ellipsis, id: "menu.cherryPick", action: GD_ACTION_commit_cherryPick,
-                 in: shown) { core.send(gd_send_commit_cherryPick) }
         open.separate()
         copyCommitItems(open, shown: shown, core: core)
     }
@@ -531,6 +531,8 @@ enum MainMenu {
                             key: "n", modifiers: shifted))
         branch.addItem(item(GD_TEXT_rename_ellipsis, GD_ACTION_branch_rename_open, gd_send_branch_rename_open,
                             key: "r", modifiers: shifted))
+        // The item of a branch's menu, which copies the current branch's name here.
+        branch.addItem(item(GD_TEXT_copy_branch_name, GD_ACTION_branch_copyName, gd_send_branch_copyName))
         branch.addItem(item(GD_TEXT_delete_ellipsis, GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
                             key: "d", modifiers: shifted))
         branch.addItem(.separator())

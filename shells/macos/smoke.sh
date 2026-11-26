@@ -2550,6 +2550,12 @@ item menu.copyBranchName Copy Branch Name
 pick menu.copyBranchName
 sleep 300
 run test "\$(pbpaste)" = main
+# Branch › Copy Branch Name, the item of the row's menu in the menu bar, copies the current
+# branch's.
+menubartitle menubar.branch.copyName Copy Branch Name
+menubar menubar.branch.copyName
+sleep 300
+run test "\$(pbpaste)" = feature
 # The shortcuts of the list of repositories and of the clone dialog.
 key cmd+t
 checked repository:$tmp/repo
@@ -2581,6 +2587,13 @@ run git -C $tmp/repo update-ref refs/heads/main $up2
 activate
 key cmd+shift+u
 expect commit:$up2 Upstream two
+# A commit's menu in its three groups, looked at before a change of them: what writes a branch
+# with the commit, what makes a branch or a tag of it, and copying; from a row near the top, so
+# the whole menu shows.
+rightclick commit:$up2
+item menu.copySha Copy SHA
+snapshot $out/30a-commit-menu
+closemenu
 # A commit's menu copies its sha and its tag; a committed file's menu copies its paths. Its item
 # that opens the dialog of a new branch ends with an ellipsis.
 rightclick commit:$main
@@ -2612,6 +2625,7 @@ expect changes.banner Resolve 2 conflicted files to continue the merge
 # The banner's button and View › View Conflicts… open a dialog, and end with an ellipsis.
 expect banner.conflicts View Conflicts…
 menubartitle menubar.conflicts.view View Conflicts…
+snapshot $out/30b-conflicts-banner.png
 click banner.conflicts
 expect dialog.title Resolve conflicts before Merge
 help dialog.submit Resolve 2 conflicted files first

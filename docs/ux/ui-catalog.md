@@ -621,7 +621,9 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     read again. `MergeStrategyMenu` has a `MergeStrategyModel`: each strategy, and the one picked
   - Actions: `compare.merge`, `mergeStrategyMenu.open`
 
-`CommitContextMenu` (items are enabled according to the commit state):
+`CommitContextMenu` (items are enabled according to the commit state), in three groups: from
+Amend Commit… to Cherry-pick Commit…, what writes a branch with the commit; from Create Branch
+from Commit… to the items that delete tags, what makes a branch or a tag of it; and copying:
 
 | Item                      | Action                | Enabled when               |
 | ------------------------- | --------------------- | -------------------------- |
@@ -630,11 +632,11 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 | Checkout Commit           | `commit.checkout`     | not HEAD                   |
 | Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
+| Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Create Branch from Commit… | `commit.createBranch` | –                         |
 | Create Tag…               | `commit.createTag`    | –                          |
 | Delete tag {name}         | `tag.delete`          | the commit has a local tag |
 | Delete Tag {name}, a tag each | `tag.deleteOne` {tag} | the commit has several tags |
-| Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Copy SHA                  | `commit.copySha`      | –                          |
 | Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
 
@@ -1178,7 +1180,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'
   `checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
   [ADR 0215](../adr/index.md#0215)),
-  New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
+  New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Copy Branch Name
+  (`branch.copyName`, the current branch's; GitDesk's own, as a branch's menu has it), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
   (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
   Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
@@ -1191,7 +1194,8 @@ The menus Repository and Branch, and the items of each that are the app's, are t
 machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_TEXT_pull`,
 `GD_TEXT_fetch`, `GD_TEXT_remove_ellipsis`, `GD_TEXT_new_worktree_ellipsis`,
 `GD_TEXT_repository_settings_ellipsis`, `GD_TEXT_new_branch_ellipsis`, `GD_TEXT_rename_ellipsis`,
-`GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`, `GD_TEXT_stash_all_changes`,
+`GD_TEXT_copy_branch_name`, `GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`,
+`GD_TEXT_stash_all_changes`,
 `GD_TEXT_compare_to_branch`, `GD_TEXT_merge_into_current_branch_ellipsis`,
 `GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
 `GD_TEXT_rebase_current_branch_ellipsis`, and so are File › New Repository…,

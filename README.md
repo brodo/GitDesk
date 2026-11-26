@@ -374,7 +374,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   but for Open in Terminal, which has none, the
   platform's Services, Hide, Close, Delete, Find and Show/Hide Toolbar among them, with
   the Repository menu's items that copy the name and path of the repository open, open it in
-  an editor, a terminal or the Finder, and give it an alias or remove its alias, the
+  an editor, a terminal or the Finder, and give it an alias or remove its alias, and the Branch
+  menu's that copies the current branch's name, the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
@@ -502,7 +503,8 @@ next one, which is skipped too;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, its sha and tag copied from the menu of its diff's gutter, and the stash; what the menus
-of a changed file, a branch, a commit and a committed file copy, the help of some controls and
+of a changed file, a branch, a commit and a committed file copy, and Branch › Copy Branch Name,
+a commit's menu and the banner of conflicts, the help of some controls and
 of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the UI script posts, and
 *Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
 the app, Edit, View, Branch and Repository menus, the last with its keys; a clone a hook holds,
