@@ -531,6 +531,42 @@ test "a repository can't be created where GitDesk already has one" {
     try expect(!try j.can(.@"dialog.submit"));
 }
 
+test "the dialog that creates a repository offers to open the one GitDesk knows in its folder" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    // Offered while the folder holds the repository, and not before or after.
+    try expect(!try j.can(.@"repository.openKnown"));
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "dem", .path = "/r" } });
+    try expect(!try j.can(.@"repository.openKnown"));
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = " demo ", .path = "/r/" } });
+    try expect(try j.can(.@"repository.openKnown"));
+    try expect(!try j.can(.@"dialog.submit"));
+    // It opens the folder named, as Add opens a repository GitDesk knows: here, in this window.
+    j.send(.@"repository.openKnown", {});
+    try expectEqualStrings(demo, (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // The window opens it again, as one picked from the list, with its status read.
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings(demo, j.app.current.get().?);
+    try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
+}
+
+test "Add, for a repository GitDesk knows, says that it opens it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    try expectEqualStrings("Add Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/demo/ " } });
+    try expectEqualStrings("Open Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    try expectEqualStrings("GitDesk has this repository already", (try j.form(.AddLocalRepositoryDialog)).hints.path.?);
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other" } });
+    try expectEqualStrings("Add Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    try expectEqual(null, (try j.form(.AddLocalRepositoryDialog)).hints.path);
+}
+
 test "removing the last repository leads to the blank slate" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();

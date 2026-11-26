@@ -58,7 +58,15 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .license = templates.license(a, v.license orelse .none, forms.trimmed(v.year), holder),
             };
         },
-        .@"Op.AddLocalRepository" => .{ .path = text(a, formValues(.AddLocalRepositoryDialog, app).path) },
+        // The path typed; or Open Repository of the dialog that creates one, the folder that dialog
+        // names, which holds a repository GitDesk knows.
+        .@"Op.AddLocalRepository" => switch (call.action) {
+            .@"dialog.submit" => .{ .path = text(a, formValues(.AddLocalRepositoryDialog, app).path) },
+            .@"repository.openKnown" => known: {
+                const v = formValues(.CreateRepositoryDialog, app);
+                break :known .{ .path = forms.inFolder(a, v.path, forms.trimmed(v.name)) };
+            },
+        },
         .@"Op.CloneRepository" => clone: {
             const v = formValues(.CloneRepositoryDialog, app);
             const source = text(a, v.source);

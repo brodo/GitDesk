@@ -203,6 +203,12 @@ pub fn formDialog(
             const license: t.License = values.license orelse .none;
             return .{ .title = title, .primary = primary, .licenseNamesYear = license.namesHolder() };
         },
+        // Add only opens a repository GitDesk knows already, and its button says so.
+        .AddLocalRepositoryDialog => {
+            const values = app.forms.get(.AddLocalRepositoryDialog) orelse t.PathFields.initial;
+            const known = forms.addsKnown(app.repositoryList(), values.path);
+            return .{ .title = title, .primary = if (known) M.texts.open_repository else primary };
+        },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;

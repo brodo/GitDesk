@@ -487,6 +487,25 @@ test "a repository added that GitDesk knows opens as it is: its window comes for
     for (j.windows()) |w| if (w.id != first) try expectEqual(1, w.stack.len);
 }
 
+test "Open Repository of the dialog that creates one brings the window of the repository forward" {
+    const j = try Journey.start(.{ .worktrees = &.{.{ .repository = demo, .worktree = "/r/wt-1" }} });
+    defer j.destroy();
+    const first = j.windows()[0].id;
+    j.send(.@"window.new", {});
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "demo", .path = "/r" } });
+    j.send(.@"repository.openKnown", {});
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // Nothing is recorded again; its window comes forward with its worktree, and the dialog closes.
+    try j.expectSteps(&.{.@"Git.Status"});
+    try expectEqual(2, j.windows().len);
+    try expectEqual(first, j.window.?);
+    try expectEqualStrings("/r/wt-1", j.core.ofId(first).workTree().?);
+    for (j.windows()) |w| if (w.id != first) try expectEqual(1, w.stack.len);
+}
+
 test "an addition of a repository GitDesk knows whose window closes records nothing" {
     const j = try addingKnown();
     defer j.destroy();

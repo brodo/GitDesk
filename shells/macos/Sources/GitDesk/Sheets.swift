@@ -300,12 +300,14 @@ private func offer(_ button: ActionButton, in shown: Shown) {
 /// A dialog with a form, `FormDialogModel`: its message between the title and the fields, a row
 /// per field of the form, with its label, its error and its hint, and the explanation under them
 /// (docs/ux/macos-conventions.md, "Sheets, popovers and alerts"). Adding a local repository offers to
-/// create one instead. A dialog of git's question opens with the focus in its first empty field
-/// that shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
+/// create one instead, and creating one offers to open the repository GitDesk knows in its folder. A
+/// dialog of git's question opens with the focus in its first empty field that shows
+/// (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
 final class FormSheet: DialogFrame {
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
     private let create: ActionButton
+    private let open: ActionButton
     private let focusesFirstEmpty: Bool
     private var focused = false
 
@@ -320,7 +322,10 @@ final class FormSheet: DialogFrame {
         create = offeredButton(GD_TEXT_new_repository_ellipsis, identifier: "dialog.createRepository",
                                action: GD_ACTION_repository_create_open, core: core,
                                send: gd_send_repository_create_open)
-        super.init(core: core, body: fields.map(\.view) + [explanation], buttons: [create])
+        open = offeredButton(GD_TEXT_open_repository, identifier: "dialog.openRepository",
+                             action: GD_ACTION_repository_openKnown, core: core,
+                             send: gd_send_repository_openKnown)
+        super.init(core: core, body: fields.map(\.view) + [explanation], buttons: [create, open])
         for field in fields { field.attach(to: window) }
     }
 
@@ -329,6 +334,7 @@ final class FormSheet: DialogFrame {
         let current = shown.form.map(core.includesEdits) ?? true
         for field in fields { field.render(shown, current: current) }
         offer(create, in: shown)
+        offer(open, in: shown)
         let said = optional(model.has_explanation, model.explanation)
         explanation.stringValue = said ?? ""
         explanation.isHidden = said == nil

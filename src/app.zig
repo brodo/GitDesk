@@ -1167,6 +1167,10 @@ pub const Window = struct {
             .repositoryOpen = app.workTree() != null,
             .aliases = .{ .open = app.current.get(), .held = app.shared.aliases.get() orelse &.{} },
             .made = app.made,
+            .createsKnown = if (app.forms.get(.CreateRepositoryDialog)) |values|
+                forms.createsKnown(app.repositoryList(), values)
+            else
+                false,
             .missing = app.missing,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),

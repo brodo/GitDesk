@@ -733,11 +733,14 @@ the model section 7.4 names.
   - Year of the License is shown only while the license picked names a year, as
     `FormDialogModel.licenseNamesYear` says; hidden, it keeps what was typed
     ([ADR 0193](../adr/index.md#0193))
+  - *Open Repository* beside Cancel while the folder it names holds a repository GitDesk knows
+    (section 7.7)
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo
     ("…create a repository here instead?")†
-  - Primary: Add Repository
+  - Primary: Add Repository; Open Repository, with the hint "GitDesk has this repository
+    already", while the path is one of the list, which Add only opens
 - `CloneRepositoryDialog`
   - Title: Clone a Repository
   - Fields / widgets: URL, Local Path + *Choose…*
@@ -1076,7 +1079,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 `dialog.cancel`.
 
 - `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint),
-  which opens `CreateRepositoryDialog` in its place
+  which opens `CreateRepositoryDialog` in its place with the path as its name and folder
+- `CreateRepositoryDialog`: `repository.openKnown`, *Open Repository*, while the folder it names
+  holds a repository GitDesk knows, which opens that repository as Add opens one GitDesk knows
+  (`Op.AddLocalRepository`): its window comes to the front, else this window opens it
 - `CherryPickDialog`: `branch.new.open`
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,

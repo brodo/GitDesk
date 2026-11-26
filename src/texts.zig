@@ -116,6 +116,9 @@ pub const branch_menu = "Branch";
 // File › New Repository… and Clone Repository… (`repository.create.open`, `repository.clone.open`),
 // and the blank slate's buttons.
 pub const new_repository_ellipsis = "New Repository\u{2026}";
+/// The button of the dialogs that create and add a repository where the folder holds one GitDesk
+/// knows: it opens that one.
+pub const open_repository = "Open Repository";
 pub const clone_repository_ellipsis = "Clone Repository\u{2026}";
 pub const new_branch_ellipsis = "New Branch\u{2026}";
 pub const discard_all_changes_ellipsis = "Discard All Changes\u{2026}";

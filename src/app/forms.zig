@@ -146,6 +146,26 @@ pub fn folderOf(path: []const u8) []const u8 {
     return if (slash == 0) "/" else whole[0..slash];
 }
 
+/// Whether the folder the dialog that creates a repository names, its name in its path, is one of
+/// `repositories`: where its field `name` says it already holds a repository.
+pub fn createsKnown(repositories: []const []const u8, v: t.CreateRepositoryFields) bool {
+    const name = trimmed(v.name);
+    if (name.len == 0 or trimmed(v.path).len == 0) return false;
+    const folder = std.mem.trimEnd(u8, trimmed(v.path), "/");
+    for (repositories) |repository| {
+        if (repository.len == folder.len + 1 + name.len and std.mem.startsWith(u8, repository, folder) and
+            repository[folder.len] == '/' and std.mem.endsWith(u8, repository, name)) return true;
+    }
+    return false;
+}
+
+/// Whether the path the dialog that adds a repository holds is one of `repositories`, which Add only
+/// opens.
+pub fn addsKnown(repositories: []const []const u8, path: ?[]const u8) bool {
+    const whole = std.mem.trimEnd(u8, trimmed(path), "/");
+    return whole.len != 0 and contains(repositories, whole);
+}
+
 /// Where `name` is in `folder`: what a form with a folder and a name creates.
 pub fn inFolder(a: Allocator, folder: ?[]const u8, name: []const u8) []const u8 {
     return must(a.print("{s}/{s}", .{ std.mem.trimEnd(u8, trimmed(folder), "/"), name }));
@@ -195,7 +215,10 @@ fn check(
             if (errors.path == null) errors.name = taken(a, facts, at);
             hints.path = must(a.print("The repository will be created at {s}", .{at}));
         },
-        .AddLocalRepositoryDialog => errors.path = required(v.path),
+        .AddLocalRepositoryDialog => {
+            errors.path = required(v.path);
+            if (addsKnown(facts.repositories, v.path)) hints.path = "GitDesk has this repository already";
+        },
         .CloneRepositoryDialog => {
             errors.source = required(v.source);
             errors.path = required(v.path);
@@ -450,6 +473,19 @@ test "a form is valid when no field has an error" {
     try std.testing.expectEqualStrings("Enter a new name", same.errors.name.?);
     const here = validate(a, .CreateRepositoryDialog, no_facts, .{ .name = "demo", .path = "/r" });
     try std.testing.expectEqualStrings("/r/demo already holds a repository", here.errors.name.?);
+    // Where the name says so, and nowhere else, the dialog offers to open the repository instead.
+    const cases = [_]t.CreateRepositoryFields{
+        .{ .name = "demo", .path = "/r" },      .{ .name = " demo ", .path = " /r/ " },
+        .{ .name = "demo", .path = "/r/demo" }, .{ .name = "demo", .path = "" },
+        .{ .name = "", .path = "/r" },          .{ .name = "emo", .path = "/r/d" },
+        .{ .name = "demo", .path = "/" },       .{ .name = "r/demo", .path = "/" },
+    };
+    for (cases) |fields| {
+        const checked = validate(a, .CreateRepositoryDialog, no_facts, fields);
+        const said = checked.errors.name orelse "";
+        const taken_here = std.mem.endsWith(u8, said, "already holds a repository");
+        try std.testing.expectEqual(taken_here, createsKnown(no_facts.repositories, fields));
+    }
     const email = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
     try std.testing.expectEqualStrings("email: Not an email address", errorText(a, email.errors));
     const on_it = validate(a, .RebaseDialog, no_facts, .{ .branch = "main" });

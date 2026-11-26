@@ -232,6 +232,8 @@ pub const machine: uim.Machine = .{
         // to the front: the dialog closes
         // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         .{ .name = .notMade, .reads = &.{.window(.made)} },
+        // The dialog that creates a repository names a folder that holds one GitDesk knows.
+        .{ .name = .createsKnown, .reads = &.{.window(.createsKnown)} },
         .{ .name = .repositoryMissing, .reads = &.{.window(.missing)} },
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
@@ -982,6 +984,10 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
+                // Where the folder holds a repository GitDesk knows, Open Repository opens it as Add
+                // opens a repository GitDesk knows: its window comes to the front, else this window
+                // opens it (docs/decisions.md).
+                .{ .name = .@"repository.openKnown", .do = .to(.@"Op.AddLocalRepository"), .when = .createsKnown },
             },
         },
         // File › Add Local Repository…: path picker.
@@ -1847,7 +1853,8 @@ pub const machine: uim.Machine = .{
         // Holds the path of the dialog that adds a repository for the dialog that creates one, which
         // the action's `then` opens in its place: a form's value reaches no param of a view.
         .{ .name = .@"Op.CarryPath", .then = .stay, .mode = .concurrent },
-        // Register an existing working tree.
+        // Register an existing working tree: the path of the dialog that adds one, or the folder the
+        // dialog that creates one names, where GitDesk knows it already and only opens it.
         .{
             .name = .@"Op.AddLocalRepository",
             .effects = &.{ .@"Git.TopLevel", .@"State.Open", .@"Git.Status" },
@@ -3177,6 +3184,10 @@ pub const conditions = struct {
 
     pub fn notMade(made: bool) bool {
         return !made;
+    }
+
+    pub fn createsKnown(known: bool) bool {
+        return known;
     }
 
     pub fn repositoryMissing(missing: bool) bool {

@@ -31,9 +31,11 @@
 #                        strategies of the merge, and the merge
 #   settings             a confirmation turned off by its box and on again in the settings, which
 #                        change what a branch switch does too, and the settings kept
-#   new-repository       the Repository menu's items, File › Clone Repository… cancelled, and a
-#                        repository created with a .gitignore and a license and removed to the
-#                        Trash of a disk image of its own
+#   new-repository       the Repository menu's items, File › Clone Repository… cancelled, the
+#                        dialogs that create and add a repository opening a known one, the path
+#                        carried from the one that adds to the one that creates, and a repository
+#                        created with a .gitignore and a license and removed to the Trash of a
+#                        disk image of its own
 #   repository-settings  publishing without a remote, the remote's URL, the ignored files and a
 #                        local identity
 #   tags                 one of a commit's two tags deleted from its menu, the cherry-pick dialog's
@@ -1224,11 +1226,35 @@ menubar menubar.repository.copyName
 sleep 300
 run test "\$(pbpaste)" = repo
 menubartitle menubar.repository.create.open New Repository
+# Where the folder holds a repository GitDesk knows, the dialog that creates one offers to open
+# it, and opens it here.
+key cmd+n
+expect dialog.title Create a New Repository
+gone dialog.openRepository
+type field:name repo
+type field:path $tmp
+expect field:name.error already holds a repository
+expect dialog.openRepository Open Repository
+snapshot $out/14c-create-known
+click dialog.openRepository
+gone dialog.title
+rows changes.files 1
 # Made in a new window, of no repository, the new repository opens there.
 menubar menubar.window.new
 wait blank.addLocal
-key cmd+n
+# Add only opens a repository GitDesk knows, and says so; New Repository… carries the path typed
+# over as a name and a folder.
+click blank.addLocal
+type field:path $tmp/repo
+expect dialog.submit Open Repository
+snapshot $out/14c-add-known
+type field:path $volume/$trash
+expect dialog.submit Add Repository
+click dialog.createRepository
 expect dialog.title Create a New Repository
+expect field:name $trash
+expect field:path $volume
+gone dialog.openRepository
 type field:name $trash
 type field:path $volume
 options field:gitIgnore 6

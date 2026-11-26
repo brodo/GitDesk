@@ -909,6 +909,9 @@ pub const WindowState = struct {
     /// A clone, a create or an add of the window made, since its dialog opened, what another
     /// window has open, which came to the front: the dialog closes.
     made: bool = false,
+    /// The dialog that creates a repository is open and names a folder that holds a repository
+    /// GitDesk knows, which its field `name` says: the dialog offers to open it instead.
+    createsKnown: bool = false,
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.
     missing: bool = false,
