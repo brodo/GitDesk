@@ -1,7 +1,10 @@
 // A script that drives the app from inside, for checking it without a person: it clicks by
 // posting mouse events to the app's own queue, types through the delegate of a field, and
 // has the window captured from the screen as a PNG. It runs when GITDESK_UI_SCRIPT names a file, one
-// command per line; a command that fails ends the app with exit code 1.
+// command per line; a command that fails ends the app with exit code 1. The clicks reach the app
+// while another app is active too, but a popover or a menu closes as another app takes the
+// activation, as a person's choice of another app closes it: a command that fails after that says
+// which app took it, and at which command.
 //
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
@@ -122,6 +125,8 @@ final class UIScript {
         windows?.key?.core ?? shell?.core ?? windows?.app
     }
     private var waited = 0.0
+    /// Each app that was made active while the script ran, and the command it ran then.
+    private var activated: [(app: String, command: String)] = []
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
@@ -201,6 +206,16 @@ final class UIScript {
     }
 
     func start() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.processIdentifier != own else { return }
+            let name = app.localizedName ?? app.bundleIdentifier ?? "pid \(app.processIdentifier)"
+            activated.append((name, commands.first?.joined(separator: " ") ?? ""))
+        }
         after(0.5) { self.step() }
     }
 
@@ -212,6 +227,10 @@ final class UIScript {
     private func fail(_ why: String) -> Never {
         let command = commands.first?.joined(separator: " ") ?? ""
         FileHandle.standardError.write("ui script: \(command): \(why)\n".data(using: .utf8)!)
+        for (app, at) in activated {
+            let line = "ui script: \(app) was made active at `\(at)`, which closes a popover or a menu of the app\n"
+            FileHandle.standardError.write(line.data(using: .utf8)!)
+        }
         if let path = Self.path { snapshot(path + ".failed.png") }
         exit(1)
     }

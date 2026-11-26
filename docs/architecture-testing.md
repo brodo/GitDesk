@@ -137,7 +137,9 @@ The levels are the library's. GitDesk's tests at each level:
     person's or the machine's
     ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of
     `zig build test`: it needs an awake display, and leaves a folder in the user's Trash
-    ([ADR 0140](adr/index.md#0140))
+    ([ADR 0140](adr/index.md#0140)). Another app made active while it runs closes a popover
+    or a menu the app shows, as a person's choice of another app does, and a command after it
+    fails: the UI script then names the app and the command it was made active at
   - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
     `history`; the comment at its top says what each drives, and `shells/macos/smoke.sh --list`
     names them. `zig build smoke` runs them all, one after the other, and
