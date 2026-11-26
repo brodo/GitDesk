@@ -16,6 +16,9 @@ pub fn Held(comptime T: type) type {
 
         arena: ?ArenaAllocator = null,
         value: ?T = null,
+        /// How many times it held another value or none: what is held is the same while this is,
+        /// whatever its value is. Only `set` and `clear` change what is held, and each counts.
+        changes: u64 = 0,
 
         pub fn get(h: *const Self) ?T {
             return h.value;
@@ -26,9 +29,11 @@ pub fn Held(comptime T: type) type {
             assert(h.paired());
             var arena: ArenaAllocator = .init(gpa);
             const copy = uim.typed.clone(arena.allocator(), value);
+            const changes = h.changes;
             h.clear();
             h.arena = arena;
             h.value = copy;
+            h.changes = changes + 1;
             assert(h.value != null and h.paired());
         }
 
@@ -46,6 +51,7 @@ pub fn Held(comptime T: type) type {
             if (h.arena) |arena| arena.deinit();
             h.arena = null;
             h.value = null;
+            h.changes += 1;
         }
     };
 }
@@ -62,4 +68,6 @@ test "a held value is a copy, and may be set from itself" {
     try std.testing.expectEqualStrings("abc", held.get().?[0]);
     held.setMaybe(gpa, null);
     try std.testing.expectEqual(null, held.get());
+    // Each change counts once, a value set again as it was too.
+    try std.testing.expectEqual(3, held.changes);
 }

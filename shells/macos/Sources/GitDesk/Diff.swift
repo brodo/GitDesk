@@ -81,8 +81,10 @@ enum DiffSide {
 /// missing line break, and in each side's gutter, the scroll view's ruler, its line numbers, its
 /// check column and the controls of a hunk's header.
 ///
-/// The rows are read whole at each event: the event carries the first, and `gd_slice` the others.
-/// A side's text is laid out anew only where its lines changed.
+/// The rows are read whole where the event's `rowsKey` differs from that of the rows shown, and
+/// not at all where it is the same: the event carries the first, and `gd_slice` the others. The
+/// shell keeps of them a copy of their text and of what it draws and sends of each (`Line`), and
+/// lets the range go. A side's text is laid out anew only where its lines changed.
 ///
 /// The selection is the core's: a selection of a text view is sent as `diff.text.select`, its
 /// UTF-16 offsets as places of the unified rows, a row and a byte of its text, of the side it is
@@ -143,8 +145,14 @@ final class DiffLines: NSView {
     /// The line of the old side and of the new side in each row; in the unified layout the old
     /// side has the rows, and in the split layout a hunk's header is on both sides. Nil where a
     /// side has no line, or the row could not be read.
-    private var oldLines: [gd_DiffRow?] = []
-    private var newLines: [gd_DiffRow?] = []
+    private var oldLines: [Line?] = []
+    private var newLines: [Line?] = []
+    /// The rows of the core read for the event being rendered, until their lines are made.
+    private var oldRows: [gd_DiffRow?] = []
+    private var newRows: [gd_DiffRow?] = []
+    /// What the rows shown were made of (`DiffView.rowsKey`), and whether they were pairs: an event
+    /// that says the same has the same rows, which are not read again.
+    private var rowsShown: (rows: UInt64, split: Bool)?
     /// Where each line of a side's text starts, as UTF-16 offsets, and after the last where the
     /// text would go on; and what the lines were made of, which says whether they changed.
     private var oldStarts: [Int] = [0]
@@ -153,7 +161,7 @@ final class DiffLines: NSView {
     private var newMade = DiffText()
     /// The row after the last hunk, which a side's text has after the rows, where lines are
     /// hidden below it.
-    private var end: gd_DiffRow?
+    private var end: Line?
     private var lineCount: UInt32 = 0
     /// Whether the event offers to grow a hunk; each header says which controls it has.
     private var canExpand = false
@@ -248,10 +256,16 @@ final class DiffLines: NSView {
         let split = diff?.layout == GD_Layout_split
         let selectable = diff?.selectable == 1
         let restart = shownPath != path || split != self.split || selectable != self.selectable
-        end = diff.flatMap { optional($0.has_end, $0.end) }
+        end = diff.flatMap { optional($0.has_end, $0.end) }.map { Line($0, at: 0, length: 0) }
         lineCount = diff?.lines.total ?? 0
         canExpand = shown.can(GD_ACTION_diff_expand)
         self.split = split
+        // Rows made of the same as those shown are the same: they are read again only where the
+        // core says they may differ.
+        let key = diff.map { (rows: $0.rowsKey, split: split) }
+        let same = !restart && key != nil && key?.rows == rowsShown?.rows && key?.split == rowsShown?.split
+        rowsShown = key
+        guard !same else { return redraw() }
         readRows(diff)
         if restart {
             path = shownPath
@@ -269,8 +283,12 @@ final class DiffLines: NSView {
             needsLayout = true
             layoutSubtreeIfNeeded()
         }
-        showText(of: old, oldLines, starts: &oldStarts, made: &oldMade)
-        if split { showText(of: new, newLines, starts: &newStarts, made: &newMade) }
+        oldLines = showText(of: old, oldRows, starts: &oldStarts, made: &oldMade)
+        newLines = split ? showText(of: new, newRows, starts: &newStarts, made: &newMade) : []
+        // What the text views and the gutters draw is the shell's own now: the range goes.
+        oldRows = []
+        newRows = []
+        read = nil
         showSelection()
         if restart {
             for side in [old, new] {
@@ -289,8 +307,8 @@ final class DiffLines: NSView {
     /// the first.
     private func readRows(_ diff: gd_DiffView?) {
         read = nil
-        oldLines = []
-        newLines = []
+        oldRows = []
+        newRows = []
         guard let diff else { return }
         if split {
             var pairs = list(diff.pairs.items, diff.pairs.items_len)
@@ -299,12 +317,14 @@ final class DiffLines: NSView {
                 read = range
                 pairs = list(gd_items_diffPairs(range.c), range.c.pointee.items_len)
             }
-            oldLines.reserveCapacity(pairs.count)
-            newLines.reserveCapacity(pairs.count)
+            // Rows not all read are read again at the next event.
+            if pairs.count < total { rowsShown = nil }
+            oldRows.reserveCapacity(pairs.count)
+            newRows.reserveCapacity(pairs.count)
             for pair in pairs {
                 let header = optional(pair.has_header, pair.header)
-                oldLines.append(header ?? optional(pair.has_left, pair.left))
-                newLines.append(header ?? optional(pair.has_right, pair.right))
+                oldRows.append(header ?? optional(pair.has_left, pair.left))
+                newRows.append(header ?? optional(pair.has_right, pair.right))
             }
         } else {
             var rows = list(diff.lines.items, diff.lines.items_len)
@@ -313,12 +333,13 @@ final class DiffLines: NSView {
                 read = range
                 rows = list(gd_items_diffLines(range.c), range.c.pointee.items_len)
             }
-            oldLines = rows.map { $0 }
+            if rows.count < total { rowsShown = nil }
+            oldRows = rows.map { $0 }
         }
     }
 
     /// The lines of `side`'s text.
-    private func lines(_ side: DiffSide) -> [gd_DiffRow?] {
+    private func lines(_ side: DiffSide) -> [Line?] {
         split && side == .new ? newLines : oldLines
     }
 
@@ -328,7 +349,7 @@ final class DiffLines: NSView {
 
     /// The line `side` shows in the row at `index`, nil past the rows and on a side without one;
     /// with `end`, the row after the last hunk too.
-    private func line(_ index: Int, _ side: DiffSide, end withEnd: Bool = false) -> gd_DiffRow? {
+    private func line(_ index: Int, _ side: DiffSide, end withEnd: Bool = false) -> Line? {
         let shown = lines(side)
         if index >= 0, index < shown.count { return shown[index] }
         return withEnd && index == shown.count ? end : nil
@@ -336,15 +357,21 @@ final class DiffLines: NSView {
 
     // ---- the text ----
 
-    /// Shows `shownLines` as the text of `side`, where they changed since the text was made:
-    /// a line of each row's text, and an empty one after them for the row after the last hunk.
-    private func showText(of side: DiffSideView, _ shownLines: [gd_DiffRow?], starts: inout [Int],
-                          made: inout DiffText) {
-        let lineCount = shownLines.count + (end == nil ? 0 : 1)
+    /// Shows `rows` as the text of `side`, where they changed since the text was made: a line of
+    /// each row's text, and an empty one after them for the row after the last hunk. The lines of
+    /// the rows, as the shell keeps them.
+    private func showText(of side: DiffSideView, _ rows: [gd_DiffRow?], starts: inout [Int],
+                          made: inout DiffText) -> [Line?] {
+        let lineCount = rows.count + (end == nil ? 0 : 1)
         side.height = CGFloat(lineCount) * DiffLines.rowHeight
-        guard !made.holds(shownLines, end: end != nil) else { return fit(side) }
-        made = DiffText(shownLines, end: end != nil)
-        let texts = shownLines.map { $0.map { text($0.text) } ?? "" } + (end == nil ? [] : [""])
+        let (next, shownLines) = DiffText.read(rows, end: end != nil)
+        let holds = next.sameText(made)
+        made = next
+        guard !holds else {
+            fit(side)
+            return shownLines
+        }
+        let texts = shownLines.map { $0.map(next.text) ?? "" } + (end == nil ? [] : [""])
         var at = 0
         var longest = 0
         starts = texts.map { line in
@@ -365,9 +392,9 @@ final class DiffLines: NSView {
                 styled.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                     range: NSRange(location: starts[index], length: length))
             }
-            if let part = optional(shownLine.has_changed, shownLine.changed) {
-                let from = DiffLines.units(shownLine, upTo: part.start)
-                let to = DiffLines.units(shownLine, upTo: part.end)
+            if let part = shownLine.changed {
+                let from = next.units(shownLine, upTo: part.start)
+                let to = next.units(shownLine, upTo: part.end)
                 let tint = shownLine.kind == GD_DiffRowKind_added ? DiffLines.addedPart : DiffLines.removedPart
                 styled.addAttribute(.backgroundColor, value: tint,
                                     range: NSRange(location: starts[index] + from, length: to - from))
@@ -377,6 +404,12 @@ final class DiffLines: NSView {
         side.text.textStorage?.setAttributedString(styled)
         side.text.applying = false
         fit(side)
+        return shownLines
+    }
+
+    /// The text of `side`, as its lines are made of.
+    private func made(_ side: DiffSide) -> DiffText {
+        split && side == .new ? newMade : oldMade
     }
 
     /// Makes the text of `side` as tall as its lines and as wide as the widest laid out, at least
@@ -398,41 +431,6 @@ final class DiffLines: NSView {
         guard width > shownSide.widest else { return }
         shownSide.widest = width
         fit(shownSide)
-    }
-
-    /// Walks the UTF-8 text of `shownLine` a character at a time, as the text view shows it, an
-    /// invalid sequence one replacement character, until `done` says: how many bytes and how many
-    /// UTF-16 units it walked.
-    private static func walk(_ shownLine: gd_DiffRow, until done: (Int, Int) -> Bool) -> (bytes: Int, units: Int) {
-        guard let start = shownLine.text else { return (0, 0) }
-        let bytes = UnsafeBufferPointer(start: UnsafeRawPointer(start).assumingMemoryBound(to: UInt8.self),
-                                        count: strlen(start))
-        var iterator = bytes.makeIterator()
-        var parser = Unicode.UTF8.ForwardParser()
-        var walked = (bytes: 0, units: 0)
-        while !done(walked.bytes, walked.units) {
-            switch parser.parseScalar(from: &iterator) {
-            case let .valid(scalar):
-                walked.bytes += scalar.count
-                walked.units += Unicode.UTF8.decode(scalar).utf16.count
-            case let .error(length):
-                walked.bytes += length
-                walked.units += 1
-            case .emptyInput:
-                return walked
-            }
-        }
-        return walked
-    }
-
-    /// The UTF-16 units of the first `bytes` bytes of the text of `shownLine`.
-    private static func units(_ shownLine: gd_DiffRow, upTo bytes: UInt32) -> Int {
-        walk(shownLine) { walked, _ in walked >= bytes }.units
-    }
-
-    /// The bytes of the characters of the text of `shownLine` within its first `units` UTF-16 units.
-    private static func bytes(_ shownLine: gd_DiffRow, upTo units: Int) -> UInt32 {
-        UInt32(walk(shownLine) { _, walked in walked >= units }.bytes)
     }
 
     /// The index of the line of `side`'s text that holds the UTF-16 offset `location`.
@@ -458,11 +456,11 @@ final class DiffLines: NSView {
         while index >= 0, index < shownLines.count {
             if let shownLine = shownLines[index] {
                 if moved {
-                    return (shownLine.row, forward ? 0 : UInt32(shownLine.text.map { strlen($0) } ?? 0))
+                    return (shownLine.row, forward ? 0 : shownLine.length)
                 }
                 let length = shownStarts[index + 1] - shownStarts[index] - 1
                 let units = min(max(0, location - shownStarts[index]), length)
-                return (shownLine.row, DiffLines.bytes(shownLine, upTo: units))
+                return (shownLine.row, made(side).bytes(shownLine, upTo: units))
             }
             index += forward ? 1 : -1
             moved = true
@@ -500,15 +498,17 @@ final class DiffLines: NSView {
     private func selection(on side: DiffSide) -> (range: NSRange, selection: Selection, ofSide: Bool)? {
         let shownLines = lines(side)
         let shownStarts = starts(side)
-        guard let first = shownLines.firstIndex(where: { $0?.has_selected == 1 }),
-              let last = shownLines.lastIndex(where: { $0?.has_selected == 1 }),
-              let from = shownLines[first], let to = shownLines[last]
+        guard let first = shownLines.firstIndex(where: { $0?.selected != nil }),
+              let last = shownLines.lastIndex(where: { $0?.selected != nil }),
+              let from = shownLines[first], let to = shownLines[last],
+              let fromPart = from.selected, let toPart = to.selected
         else { return nil }
-        let start = shownStarts[first] + DiffLines.units(from, upTo: from.selected.start)
-        let stop = shownStarts[last] + DiffLines.units(to, upTo: to.selected.end)
-        let ofSide = shownLines[first ... last].contains { $0?.has_selected == 1 && $0?.kind != GD_DiffRowKind_hunk }
-        let selection = Selection(side: split ? side : nil, start: (from.row, from.selected.start),
-                                  end: (to.row, to.selected.end))
+        let text = made(side)
+        let start = shownStarts[first] + text.units(from, upTo: fromPart.start)
+        let stop = shownStarts[last] + text.units(to, upTo: toPart.end)
+        let ofSide = shownLines[first ... last].contains { $0?.selected != nil && $0?.kind != GD_DiffRowKind_hunk }
+        let selection = Selection(side: split ? side : nil, start: (from.row, fromPart.start),
+                                  end: (to.row, toPart.end))
         return (NSRange(location: start, length: max(0, stop - start)), selection, ofSide)
     }
 
@@ -606,7 +606,7 @@ final class DiffLines: NSView {
             if let sign {
                 DiffLines.draw(sign.0, at: NSPoint(x: DiffLines.pad, y: baseline), font: DiffLines.font, color: sign.1)
             }
-            if shownLine.noNewline == 1, index < lines(side).count {
+            if shownLine.noNewline, index < lines(side).count {
                 let x = text.lineEnd(starts(side)[index], length: starts(side)[index + 1] - starts(side)[index] - 1)
                 DiffLines.draw("⏎̸", at: NSPoint(x: x + DiffLines.sign, y: baseline), font: DiffLines.font,
                                color: .secondaryLabelColor)
@@ -635,10 +635,10 @@ final class DiffLines: NSView {
 
     /// The tint of the gutter of `shownLine`: of its kind, or grey where the next commit leaves it
     /// out.
-    private static func gutterTint(_ shownLine: gd_DiffRow) -> NSColor? {
+    private static func gutterTint(_ shownLine: Line) -> NSColor? {
         let added = shownLine.kind == GD_DiffRowKind_added
         let removed = shownLine.kind == GD_DiffRowKind_removed
-        if (added || removed) && optional(shownLine.has_inclusion, shownLine.inclusion) == GD_Inclusion_none {
+        if (added || removed) && shownLine.inclusion == GD_Inclusion_none {
             return excludedGutter
         }
         return added ? addedGutter : removed ? removedGutter : nil
@@ -646,7 +646,7 @@ final class DiffLines: NSView {
 
     /// The line whose mark the check column of `side` shows in the row at `index`: where the diff
     /// is selectable, the row's line, of the split layout the old side's header but not the new's.
-    private func marked(_ index: Int, _ side: DiffSide) -> gd_DiffRow? {
+    private func marked(_ index: Int, _ side: DiffSide) -> Line? {
         guard selectable, let shownLine = line(index, side) else { return nil }
         return split && side == .new && shownLine.kind == GD_DiffRowKind_hunk ? nil : shownLine
     }
@@ -667,7 +667,7 @@ final class DiffLines: NSView {
             guard let shownLine = line(index, side, end: true) else { continue }
             let top = top(index, in: shownSide)
             let mark = marked(index, side)
-            let inclusion = mark.flatMap { optional($0.has_inclusion, $0.inclusion) }
+            let inclusion = mark?.inclusion
             if shownLine.kind == GD_DiffRowKind_hunk {
                 DiffLines.hunkFill.setFill()
                 let from = inclusion == nil ? 0 : check
@@ -677,7 +677,7 @@ final class DiffLines: NSView {
                 NSRect(x: check, y: top, width: width - check, height: height).fill(using: .sourceOver)
             }
             if let inclusion, inclusion != GD_Inclusion_none {
-                NSColor.controlAccentColor.withAlphaComponent(mark?.toggles == 1 ? 1 : 0.4).setFill()
+                NSColor.controlAccentColor.withAlphaComponent(mark?.toggles == true ? 1 : 0.4).setFill()
                 let column = NSRect(x: 0, y: top, width: check, height: height)
                 column.fill()
                 if let image = inclusion == GD_Inclusion_all ? DiffLines.checkImage : DiffLines.someImage {
@@ -695,10 +695,8 @@ final class DiffLines: NSView {
             let changed = shownLine.kind == GD_DiffRowKind_added || shownLine.kind == GD_DiffRowKind_removed
             let color: NSColor = changed ? .secondaryLabelColor : .tertiaryLabelColor
             let numbers: [(UInt32?, CGFloat)] = split
-                ? [(side == .old ? optional(shownLine.has_oldLine, shownLine.oldLine)
-                    : optional(shownLine.has_newLine, shownLine.newLine), check)]
-                : [(optional(shownLine.has_oldLine, shownLine.oldLine), check),
-                   (optional(shownLine.has_newLine, shownLine.newLine), check + DiffLines.number)]
+                ? [(side == .old ? shownLine.oldLine : shownLine.newLine, check)]
+                : [(shownLine.oldLine, check), (shownLine.newLine, check + DiffLines.number)]
             for case let (value?, x) in numbers {
                 let string = String(value)
                 let size = (string as NSString).size(withAttributes: [.font: DiffLines.numberFont])
@@ -749,7 +747,7 @@ final class DiffLines: NSView {
             guard side.side == .old || split, let shownRows = self.rows(in: side.gutter.bounds, of: side) else {
                 continue
             }
-            for index in shownRows where marked(index, side.side)?.toggles == 1 {
+            for index in shownRows where marked(index, side.side)?.toggles == true {
                 side.gutter.addToolTip(NSRect(x: 0, y: top(index, in: side), width: check, height: DiffLines.rowHeight),
                                        owner: side.gutter, userData: nil)
             }
@@ -817,7 +815,7 @@ final class DiffLines: NSView {
     }
 
     /// The action a click in the gutter of `shownLine` sends: the hunk's or the line's.
-    private static func toggle(of shownLine: gd_DiffRow) -> gd_action_id {
+    private static func toggle(of shownLine: Line) -> gd_action_id {
         shownLine.kind == GD_DiffRowKind_hunk ? GD_ACTION_diff_hunk_toggleInclude : GD_ACTION_diff_line_toggleInclude
     }
 
@@ -848,9 +846,9 @@ final class DiffLines: NSView {
 
     /// The side whose gutter is at `point` of the window and its line, if the line toggles and the
     /// event offers `action`, or its toggle where `action` is nil.
-    private func gutterLine(at point: NSPoint, offering action: gd_action_id? = nil) -> (Place, gd_DiffRow)? {
+    private func gutterLine(at point: NSPoint, offering action: gd_action_id? = nil) -> (Place, Line)? {
         guard let place = gutter(at: point), let shown, let shownLine = line(place.index, place.side),
-              shownLine.toggles != 0, shown.can(action ?? DiffLines.toggle(of: shownLine))
+              shownLine.toggles, shown.can(action ?? DiffLines.toggle(of: shownLine))
         else { return nil }
         return (place, shownLine)
     }
@@ -975,7 +973,7 @@ final class DiffLines: NSView {
 
     /// The mark of the check column of `side` in the row at `index`: on, mixed, off, or none.
     func markState(row index: Int, side: DiffSide) -> String {
-        switch marked(index, side).flatMap({ optional($0.has_inclusion, $0.inclusion) }) {
+        switch marked(index, side)?.inclusion {
         case GD_Inclusion_all?: "on"
         case GD_Inclusion_some?: "mixed"
         case GD_Inclusion_none?: "off"
@@ -985,14 +983,13 @@ final class DiffLines: NSView {
 
     /// The help of the mark of `side` in the row at `index`, nil for a line that doesn't toggle.
     func markHelp(row index: Int, side: DiffSide) -> String? {
-        guard let mark = marked(index, side), mark.toggles == 1,
-              let inclusion = optional(mark.has_inclusion, mark.inclusion) else { return nil }
+        guard let mark = marked(index, side), mark.toggles, let inclusion = mark.inclusion else { return nil }
         return text(gd_Inclusion_text(inclusion))
     }
 
     /// Whether the core says the selection reaches the line of `side` in the row at `index`.
     func textSelected(row index: Int, side: DiffSide) -> Bool {
-        line(index, side)?.has_selected == 1
+        line(index, side)?.selected != nil
     }
 
     /// The text a side selects, the side that has the focus first: what its text view shows
@@ -1009,51 +1006,126 @@ final class DiffLines: NSView {
 
 /// What the lines of a side's text are made of: their bytes, a line break after each, the kind and
 /// the changed part of each, and whether the row after the last hunk follows them.
+/// The bytes are the shell's own copy of the core's text: the lines of a side point into them.
 private struct DiffText {
-    private var bytes: [UInt8] = []
+    private var stored: [UInt8] = []
     private var kinds: [UInt64] = []
     private var end = false
 
     init() {}
 
-    /// What `lines` are made of, and `end`.
-    init(_ lines: [gd_DiffRow?], end: Bool) {
-        self.end = end
-        kinds = lines.map(DiffText.kind)
-        for shownLine in lines {
-            if let start = shownLine?.text {
-                bytes.append(contentsOf: UnsafeBufferPointer(
-                    start: UnsafeRawPointer(start).assumingMemoryBound(to: UInt8.self), count: strlen(start)))
+    /// What `rows` are made of, and `end`, and the line of each row, which points into it.
+    static func read(_ rows: [gd_DiffRow?], end: Bool) -> (DiffText, [Line?]) {
+        var made = DiffText()
+        made.end = end
+        made.kinds.reserveCapacity(rows.count)
+        var lines: [Line?] = []
+        lines.reserveCapacity(rows.count)
+        for row in rows {
+            let start = made.stored.count
+            var length = 0
+            if let text = row?.text {
+                length = strlen(text)
+                made.stored.append(contentsOf: UnsafeBufferPointer(
+                    start: UnsafeRawPointer(text).assumingMemoryBound(to: UInt8.self), count: length))
             }
-            bytes.append(0x0A)
+            made.stored.append(0x0A)
+            made.kinds.append(DiffText.kind(row))
+            lines.append(row.map { Line($0, at: start, length: length) })
         }
+        return (made, lines)
     }
 
-    /// The kind of `shownLine` and its part that changed, or that it is none.
-    private static func kind(_ shownLine: gd_DiffRow?) -> UInt64 {
-        let changed = shownLine.flatMap { optional($0.has_changed, $0.changed) }
-        return UInt64(shownLine?.kind.rawValue ?? 0xFFFF) << 48 | UInt64(changed?.start ?? 0) << 24
+    /// The kind of `row` and its part that changed, or that it is none.
+    private static func kind(_ row: gd_DiffRow?) -> UInt64 {
+        let changed = row.flatMap { optional($0.has_changed, $0.changed) }
+        return UInt64(row?.kind.rawValue ?? 0xFFFF) << 48 | UInt64(changed?.start ?? 0) << 24
             | UInt64(changed?.end ?? 0)
     }
 
-    /// Whether `lines` and `end` are what this is made of: compared with the core's bytes, line by
-    /// line, without a copy, at each event.
-    func holds(_ lines: [gd_DiffRow?], end: Bool) -> Bool {
-        guard end == self.end, lines.count == kinds.count else { return false }
-        return bytes.withUnsafeBufferPointer { stored in
-            var at = 0
-            for (index, shownLine) in lines.enumerated() {
-                let length = shownLine?.text.map { strlen($0) } ?? 0
-                guard at + length < stored.count, stored[at + length] == 0x0A,
-                      DiffText.kind(shownLine) == kinds[index]
-                else { return false }
-                if let text = shownLine?.text, let base = stored.baseAddress, memcmp(base + at, text, length) != 0 {
-                    return false
-                }
-                at += length + 1
-            }
-            return at == stored.count
+    /// Whether `other` has the same text: what a text view shows of it is the same.
+    func sameText(_ other: DiffText) -> Bool {
+        end == other.end && kinds == other.kinds && stored == other.stored
+    }
+
+    /// The text of `line`, as the text view shows it.
+    func text(_ line: Line) -> String {
+        stored.withUnsafeBufferPointer { all in
+            String(decoding: UnsafeBufferPointer(rebasing: all[Int(line.start) ..< Int(line.start + line.length)]),
+                   as: UTF8.self)
         }
+    }
+
+    /// Walks the UTF-8 text of `line` a character at a time, as the text view shows it, an invalid
+    /// sequence one replacement character, until `done` says: how many bytes and how many UTF-16
+    /// units it walked.
+    private func walk(_ line: Line, until done: (Int, Int) -> Bool) -> (bytes: Int, units: Int) {
+        stored.withUnsafeBufferPointer { all in
+            let bytes = UnsafeBufferPointer(rebasing: all[Int(line.start) ..< Int(line.start + line.length)])
+            var iterator = bytes.makeIterator()
+            var parser = Unicode.UTF8.ForwardParser()
+            var walked = (bytes: 0, units: 0)
+            while !done(walked.bytes, walked.units) {
+                switch parser.parseScalar(from: &iterator) {
+                case let .valid(scalar):
+                    walked.bytes += scalar.count
+                    walked.units += Unicode.UTF8.decode(scalar).utf16.count
+                case let .error(length):
+                    walked.bytes += length
+                    walked.units += 1
+                case .emptyInput:
+                    return walked
+                }
+            }
+            return walked
+        }
+    }
+
+    /// The UTF-16 units of the first `bytes` bytes of the text of `line`.
+    func units(_ line: Line, upTo bytes: UInt32) -> Int {
+        walk(line) { walked, _ in walked >= bytes }.units
+    }
+
+    /// The bytes of the characters of the text of `line` within its first `units` UTF-16 units.
+    func bytes(_ line: Line, upTo units: Int) -> UInt32 {
+        UInt32(walk(line) { _, walked in walked >= units }.bytes)
+    }
+}
+
+/// A line of a side's text, as the shell keeps a row of the core's (`gd_DiffRow`) once it is read:
+/// what the side draws and sends of it, and where its text is in the side's bytes (`DiffText`).
+private struct Line {
+    let kind: gd_DiffRowKind
+    let hunk: UInt32
+    let expansion: gd_HunkExpansion
+    let above: UInt32
+    let row: UInt32
+    let oldLine: UInt32?
+    let newLine: UInt32?
+    let noNewline: Bool
+    let inclusion: gd_Inclusion?
+    let toggles: Bool
+    let changed: gd_TextSpan?
+    let selected: gd_TextSpan?
+    /// The first byte of its text and how many it has.
+    let start: UInt32
+    let length: UInt32
+
+    init(_ row: gd_DiffRow, at start: Int, length: Int) {
+        kind = row.kind
+        hunk = row.hunk
+        expansion = row.expansion
+        above = row.above
+        self.row = row.row
+        oldLine = optional(row.has_oldLine, row.oldLine)
+        newLine = optional(row.has_newLine, row.newLine)
+        noNewline = row.noNewline == 1
+        inclusion = optional(row.has_inclusion, row.inclusion)
+        toggles = row.toggles == 1
+        changed = optional(row.has_changed, row.changed)
+        selected = optional(row.has_selected, row.selected)
+        self.start = UInt32(start)
+        self.length = UInt32(length)
     }
 }
 
@@ -1414,7 +1486,7 @@ private final class ExpandButton: NSButton {
 
     /// Shows the control of `kind` on the header `row`, enabled where the event offers to expand:
     /// one that grows a hunk up names the row's hunk, one that grows a hunk down the hunk above.
-    func show(_ kind: Kind, row: gd_DiffRow, enabled: Bool) {
+    func show(_ kind: Kind, row: Line, enabled: Bool) {
         hunk = kind == .down ? row.above : row.hunk
         direction = kind == .down ? GD_Direction_down : GD_Direction_up
         isEnabled = enabled

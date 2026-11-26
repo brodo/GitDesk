@@ -251,3 +251,20 @@ test "in the split layout the lines of one side are selected and copied, and sho
     j.send(.@"diff.text.selectAll", .{ .side = .old });
     try expectEqualStrings("@@ -1,3 +1,3 @@\na\nlet b = 1;\nd", try copied(j));
 }
+
+test "the diff's rowsKey changes with what its rows say, and not with what else changes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, diffOf(j, lines, true));
+    const first = (try shown(j)).rowsKey;
+    // A summary typed beside it changes no row.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    try expectEqual(first, (try shown(j)).rowsKey);
+    // A selection of its text, and a line left out of the next commit, change rows.
+    j.send(.@"diff.text.select", .{ .start = place(2, 0), .end = place(3, 4) });
+    const selected = (try shown(j)).rowsKey;
+    try expect(selected != first);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
+    try expect((try shown(j)).rowsKey != selected);
+}

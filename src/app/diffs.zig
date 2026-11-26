@@ -55,6 +55,30 @@ pub const Marks = struct {
     selection: ?t.DiffTextSelection = null,
 };
 
+/// What the rows of a diff are made of, as a number (`t.DiffView.rowsKey`): the hunks, by how
+/// many times `held`, the diff of the window, changed (`Held.changes`), the kind of file it is of,
+/// and all of `marks`, which `rows` and `pairs` make the rows of them with. Rows made of the same
+/// have the same number; another number may still mean the same rows, where the same diff was
+/// read again. Different rows have the same number only by a collision of a 64-bit hash.
+pub fn rowsKey(held: u64, of: core.FileOf, marks: Marks) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    h.update(std.mem.asBytes(&held));
+    const flags = [_]u8{ @backingInt(of), @intFromBool(marks.toggles), @intFromBool(marks.grows) };
+    h.update(&flags);
+    if (marks.picks) |picks| {
+        h.update(&.{1});
+        h.update(std.mem.asBytes(&picks.len));
+        h.update(std.mem.sliceAsBytes(picks));
+    } else h.update(&.{0});
+    if (marks.selection) |s| {
+        const side: u8 = if (s.side) |side| @as(u8, @backingInt(side)) + 1 else 0;
+        const places = [_]u32{ s.start.row, s.start.offset, s.end.row, s.end.offset };
+        h.update(&[_]u8{ 1, side });
+        h.update(std.mem.asBytes(&places));
+    } else h.update(&.{0});
+    return h.final();
+}
+
 /// The rows `offset` to `offset + limit` of `hunks`, or those there are, with what `marks` says
 /// of them. They point into the hunks.
 pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize, marks: Marks) []const t.DiffRow {

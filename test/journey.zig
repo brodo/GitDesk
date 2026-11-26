@@ -153,6 +153,17 @@ pub const Journey = struct {
     version: u64 = 0,
     /// Counts the points the journey reaches.
     counter: S.Counter,
+    /// The rows of the diff each window showed last, by the window's id (`checkRows`).
+    rows_shown: std.AutoHashMapUnmanaged(u64, RowsShown) = .empty,
+
+    /// The rows of both lists of the diff a window showed, in a view, and their `rowsKey`.
+    const RowsShown = struct {
+        arena: std.heap.ArenaAllocator,
+        view: M.View,
+        key: u64,
+        lines: []const M.Item,
+        pairs: []const M.Item,
+    };
 
     /// A session that has loaded its state: in `ChangesView` of `demo`, unless `options` say otherwise.
     pub fn start(options: Options) !*Journey {
@@ -195,6 +206,7 @@ pub const Journey = struct {
             .failed => |f| .{ .failed = f },
             .shown => |s| {
                 j.last = s;
+                j.checkRows(s);
                 var front: ?*const Rt.OpenWindow = null;
                 for (s.windows) |*w| {
                     if (front == null or w.front > front.?.front) front = w;
@@ -223,6 +235,63 @@ pub const Journey = struct {
         };
     }
 
+    /// Holds `DiffView.rowsKey` to what it says, after every event of a journey: where a window
+    /// shows the diff of a view with the same key as the last event that showed one, in the same
+    /// view, the rows of both lists, read whole as a shell reads them, are the same as then. A
+    /// key that changed says nothing: the rows may be the same.
+    fn checkRows(j: *Journey, s: *const Rt.Shown) void {
+        for (s.windows) |*w| {
+            const view, const diff = shownDiff(w) orelse continue;
+            var arena: std.heap.ArenaAllocator = .init(j.gpa);
+            const a = arena.allocator();
+            const all = std.math.maxInt(u32);
+            const lines = uim.typed.clone(a, j.rt.slice(a, w.id, .diffLines, 0, all, w.revision) orelse &.{});
+            const pairs = uim.typed.clone(a, j.rt.slice(a, w.id, .diffPairs, 0, all, w.revision) orelse &.{});
+            // The arena moves into what is kept once nothing more is made in it.
+            const next: RowsShown = .{
+                .arena = arena,
+                .view = view,
+                .key = diff.rowsKey,
+                .lines = lines,
+                .pairs = pairs,
+            };
+            const entry = must(j.rows_shown.getOrPut(j.gpa, w.id));
+            if (entry.found_existing) {
+                const before = entry.value_ptr;
+                if (before.view == view and before.key == diff.rowsKey) {
+                    if (!uim.typed.eql(before.lines, next.lines) or !uim.typed.eql(before.pairs, next.pairs)) {
+                        std.debug.panic("the rows of the diff of {t} changed, and its rowsKey did not", .{view});
+                    }
+                }
+                before.arena.deinit();
+            }
+            entry.value_ptr.* = next;
+        }
+    }
+
+    /// The view of `w` nearest its top that shows the rows of a diff, and the diff.
+    fn shownDiff(w: *const Rt.OpenWindow) ?struct { M.View, t.DiffView } {
+        var i = w.stack.len;
+        while (i > 0) {
+            i -= 1;
+            const open = &w.stack[i];
+            switch (open.view_model) {
+                inline else => |model| {
+                    const Model = @TypeOf(model);
+                    if (comptime @typeInfo(Model) == .@"struct" and @hasField(Model, "diff") and
+                        @FieldType(Model, "diff") == t.DiffArea)
+                    {
+                        switch (model.diff) {
+                            .lines => |diff| return .{ open.view, diff },
+                            else => return null,
+                        }
+                    }
+                },
+            }
+        }
+        return null;
+    }
+
     /// The windows the last event shown lists, in the order they opened.
     pub fn windows(j: *const Journey) []const Rt.OpenWindow {
         return (j.last orelse return &.{}).windows;
@@ -236,6 +305,9 @@ pub const Journey = struct {
         j.core.destroy();
         j.asked.deinit(j.gpa);
         j.handed.deinit(j.gpa);
+        var kept = j.rows_shown.valueIterator();
+        while (kept.next()) |rows| rows.arena.deinit();
+        j.rows_shown.deinit(j.gpa);
         j.arena.deinit();
         j.gpa.destroy(j);
     }

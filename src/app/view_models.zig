@@ -347,6 +347,7 @@ fn diffArea(
         },
         .end = diffs.endRow(hunks, marks),
         .selectable = kind == .working and app.selectableDiff() != null,
+        .rowsKey = diffs.rowsKey(app.selection.diff.changes, kind, marks),
     };
     return diffs.area(shown, loaded, true);
 }

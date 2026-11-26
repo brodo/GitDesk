@@ -60,6 +60,16 @@ The library's rule, applied to GitDesk:
     their signs and numbers. The shell reports what the mouse selects, and draws the part of
     each row the core says is selected. It is of the diff shown, and stays while a diff read
     again has the same text, as a refresh of the same file has
+- What the rows of the diff shown are made of: `DiffView.rowsKey`
+  - Owner: core, made in the view model of each event and kept nowhere
+  - Why: A shell that holds the rows of a long diff reads them again only where they may have
+    changed. The key is made of what the rows are made of: the diff held, by how many times the
+    selection's `diff` changed (`Held.changes`, which only `set` and `clear` change), the kind of
+    file it is of, and what the rows say of it (`diffs.Marks`: the lines the next commit picks,
+    whether lines toggle and hunks grow, the text selected). No step bumps it; a step that
+    changes what rows are made of changes the key with them. Rows read again the same may have
+    another key. The journeys hold it after every event: where a window's diff keeps its key in
+    the same view, its rows read whole are the same
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

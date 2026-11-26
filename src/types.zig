@@ -1477,6 +1477,13 @@ pub const DiffView = struct {
     /// all UTF-8 (docs/adr/index.md#0112,
     /// docs/adr/index.md#0150).
     selectable: bool = false,
+    /// What the rows of `diffLines` and `diffPairs` are made of, as a number: the same in two
+    /// events of a window only where the rows of both lists are the same, so a shell that holds
+    /// the rows of the one reads none of the other. Rows that are the same may have another one,
+    /// where the diff was read again. It is made of the diff held and of what the rows say of it,
+    /// the lines the next commit picks, the text selected, and whether lines toggle and hunks
+    /// grow (`diffs.rowsKey`).
+    rowsKey: u64,
 };
 
 /// What the diff area of the changes view, the history or the stash shows:

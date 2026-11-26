@@ -113,8 +113,12 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down
   together. A side's text has a line per row, each as tall as a row, laid out by TextKit as it
-  scrolls into view; the event carries the first rows, and the others are read with `gd_slice`
-  at once, and a side's text is laid out anew only where its lines changed. In the split layout
+  scrolls into view. The rows are read only where the view model's `rowsKey` differs from that of
+  the rows shown, which it does where they may have changed: a selection, a line toggled, the
+  diff read again, not a keystroke elsewhere in the window. The event carries the first rows,
+  and the others are read with `gd_slice` at once; the shell keeps of them a copy of their text
+  and of what it draws and sends, and lets the range go. A side's text is laid out anew only
+  where its lines changed. In the split layout
   the rows are the core's pairs, `pairs` and the list `diffPairs`: the old side shows the line
   of the old file, the new side the line of the new one, each a hunk's header, and an empty
   line where it has none. What is not text is drawn under the lines and in each side's gutter,

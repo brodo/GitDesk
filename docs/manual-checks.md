@@ -76,8 +76,11 @@ in dark mode. What was done once says so.
   and the arrow over the gutter; the selection's tint turned grey once another view or window
   has the focus; the copy pasted in another app
 - [ ] A diff of tens of thousands of lines scrolled from the top to the bottom by its scroller
-  and the scroll wheel, and a summary typed beside it: the rows stay level with the gutter, and
-  neither the scroll nor the typing stalls
+  and the scroll wheel: the rows stay level with the gutter, and the scroll doesn't stall
+- [ ] A summary typed beside a diff of tens of thousands of lines, in the app built
+  `-Doptimize=ReleaseSafe`: each keystroke shows at once, as beside a short diff; a click in
+  the diff's text, which reads its rows again, shows its insertion point without a stall a
+  person notices
 
 ## To press on a real keyboard
 
