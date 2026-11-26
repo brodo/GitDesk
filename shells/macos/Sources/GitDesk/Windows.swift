@@ -172,7 +172,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     init(core: Core, kind: gd_window_kind_id) {
         self.core = core
         busy = BusyView(core: core)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
+        window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         window.title = kind == GD_WINDOW_Settings ? "Settings" : GD_TEXT_about_title
@@ -232,5 +232,12 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         closeSheet()
         window.delegate = nil
         window.close()
+    }
+}
+
+/// The window of a `PanelShell`: Escape, which no view in it takes, is its shell's.
+private final class PanelWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        (delegate as? PanelShell)?.cancelOperation(sender)
     }
 }

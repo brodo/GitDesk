@@ -584,6 +584,34 @@ what it shows: a form in sections with Cancel and a button that saves them, whic
 its close button, ⌘W and Escape do. The repository's settings are a sheet of its window, from
 Repository › Repository Settings….
 
+## About
+
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar),
+the standard About panel of AppKit (`orderFrontStandardAboutPanel(options:)`)
+
+- **About *App* is the first item of the App menu,** alone in its group, and opens the About
+  window.
+- **The About window says what the app is:** the system's panel shows, centered, the app's icon,
+  its name, its version, an area of credits and its copyright. The credits are rich text the
+  bundle carries (`Credits.rtf`, `.rtfd` or `.html`), drawn in a view that scrolls and adapts to
+  dark mode.
+- **It is a panel with a close button alone:** no button closes it, and it is neither minimized
+  nor zoomed.
+- The guidelines say nothing of where acknowledgements of third-party software go; apps put them
+  in the credits, or in a window or sheet of their own opened from About or the Help menu.
+
+GitDesk: App › About GitDesk opens About in a window of its own, titled "About GitDesk", with
+its close button alone, which comes forward where it is open. It shows, centered as the system's
+panel does, the app's icon, "GitDesk" in bold, its version, and two buttons, Release Notes and
+Third-Party Notices, the texts the app ships (`RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`).
+Each opens a sheet over the window, titled as its button, with the text, Markdown shown as plain
+text in the system's monospaced font in a sheet as wide as its longest line, in a view that
+scrolls and can be selected, and Close, the default button; Return and Escape close it with the
+focus in the text too. Two texts long
+enough to be read apart don't share the one area of credits of the system's panel, and GitHub
+Desktop opens its notices in a dialog of their own from About too. The close button, ⌘W and
+Escape close the window. It has no copyright line, as GitDesk states none.
+
 ## Sheets, popovers and alerts
 
 [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),

@@ -261,7 +261,11 @@ Why: [ADR 0045](adr/index.md#0045).
   about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
   which the build hands the machine, and the header's generator, in the module of options
   `gitdesk_options`
-  ([ADR 0183](adr/index.md#0183)); its one button is Close, as GitDesk checks for no updates
+  ([ADR 0183](adr/index.md#0183)), which its `AboutModel` carries with the name. Its buttons
+  open the release notes and the third-party notices, each a `ShippedTextModel` the shell draws
+  in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
+  the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
+  Close, as the system's About panel has none, and no check for updates
   ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the three
   sections their `FormDialogModel` lists for it,
   Integrations, Git and Prompts, titled by

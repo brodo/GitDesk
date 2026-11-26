@@ -74,6 +74,8 @@
 #                        conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu and ⇧⌘U
 #   open-with            Repository › Open With…: the program chooser cancelled, and answered by
 #                        the UI script with an application of the part's folder, which opens it
+#   about                About from the welcome: the app's name and version, the release notes and
+#                        the third-party notices over it, light and dark, and Escape closing it
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
 #   repositories         two repositories more: the filter with a selection and a commit of a file
@@ -105,7 +107,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with clone-cancel repositories git-asks"
+remote-branches copying open-with about clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -121,6 +123,8 @@ app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
 notices="$(dirname "$app")/../Resources/THIRD_PARTY_NOTICES.md"
 cmp -s "$notices" "$(dirname "$0")/../../THIRD_PARTY_NOTICES.md" ||
     { echo "smoke: the bundle has no THIRD_PARTY_NOTICES.md, or another than the repository's" >&2; exit 1; }
+# GitDesk's version, as build.zig.zon states it, which About shows.
+version="$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' "$(dirname "$0")/../../build.zig.zon")"
 remote="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 shift
 chosen="${*:-$parts}"
@@ -1996,11 +2000,11 @@ snapshot $out/9-settings
 click dialog.cancel
 gone dialog.title
 send app.about.open
-expect dialog.title About GitDesk
-expect dialog.message Version 0.1.0
+expect about.name GitDesk
+expect about.version Version $version
 snapshot $out/9-about
-click dialog.cancel
-gone dialog.title
+key cmd+w
+gone about.name
 # The sidebar and the changes follow the repository: a branch git switches to is marked and
 # named in them, and so is the one it switches back to.
 run git -C $tmp/repo checkout -q -b aside
@@ -2665,6 +2669,62 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 "$lsregister" -u "$opener" 2> /dev/null || true
+}
+
+# ---- About, and the texts the app ships ----
+part_about() {
+begin about
+identity
+# About from the welcome: the app's name and version, and the release notes and the third-party
+# notices, each a sheet over it that Close and Return close, light and dark; Escape closes the
+# window.
+cat > "$tmp/script" <<SCRIPT
+expect welcome.name Ada Lovelace
+appearance light
+send app.about.open
+expect about.name GitDesk
+expect about.version Version $version
+expect about.releaseNotes Release Notes
+expect about.notices Third-Party Notices
+snapshot $out/39-about.png
+appearance dark
+snapshot $out/39a-about-dark.png
+appearance light
+click about.releaseNotes
+expect dialog.title Release Notes
+expect shipped.text ## $version
+snapshot $out/39b-release-notes.png
+appearance dark
+snapshot $out/39c-release-notes-dark.png
+appearance light
+click dialog.cancel
+gone dialog.title
+click about.notices
+expect dialog.title Third-Party Notices
+expect shipped.text nightwatch
+expect shipped.text The Zig standard library
+snapshot $out/39d-notices.png
+appearance dark
+snapshot $out/39e-notices-dark.png
+appearance light
+key return
+gone dialog.title
+# Return and Escape close the sheet with the focus in its text too.
+click about.releaseNotes
+click shipped.text
+key return
+gone dialog.title
+click about.releaseNotes
+click shipped.text
+key escape
+gone dialog.title
+wait about.name
+key escape
+gone about.name
+expect welcome.name Ada Lovelace
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
 }
 
 # ---- a clone cancelled, and a folder the Trash refuses ----

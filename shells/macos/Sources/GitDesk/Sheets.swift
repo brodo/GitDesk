@@ -1,9 +1,9 @@
 // The dialogs, as sheets of the window, drawn by the kind of their view model (ADR 0075): a
 // confirmation (`ConfirmModel`, `SwitchBranchModel`, `DeleteBranchModel`), a dialog with a form
-// (`FormDialogModel`), one that picks a branch (`BranchPickModel`), the conflicts, an error and
-// the about dialog. A dialog is the top view, and reads its own entry of the event. The header
-// reads a view model by its type, whichever view has it (`gd_model_as_<Type>`, ADR 0130), so a kind
-// names none of its views. A dialog shows the error that led to it.
+// (`FormDialogModel`), one that picks a branch (`BranchPickModel`), the conflicts, an error, the
+// about dialog and the texts the app ships (`ShippedTextModel`). A dialog is the top view, and
+// reads its own entry of the event. The header reads a view model by its type, whichever view has
+// it (`gd_model_as_<Type>`, ADR 0130), so a kind names none of its views. A dialog shows the error that led to it.
 
 import AppKit
 import CGitDesk
@@ -15,6 +15,7 @@ enum Dialogs {
         switch shown.view {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         case GD_VIEW_AboutDialog: return AboutSheet(core: core)
+        case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
         default: break
         }
@@ -653,16 +654,129 @@ final class ErrorSheet: DialogFrame {
     }
 }
 
-/// `AboutDialog`: the version of the core, and Close.
-final class AboutSheet: DialogFrame {
+/// `AboutDialog`, the view of the window About, laid out as the system's About panel: the app's
+/// icon, its name and its version, centered, and the buttons that open the release notes and the
+/// third-party notices over it. The window's close button, ⌘W and Escape close it
+/// (docs/ux/macos-conventions.md, "About").
+final class AboutSheet: NSObject, Sheet {
+    static let width: CGFloat = 300
+    let window = SheetWindow(width: AboutSheet.width)
+    private let core: Core
+    private let name = label(size: 14, bold: true)
+    private let version = label(size: NSFont.smallSystemFontSize)
+    private let notice = label(size: NSFont.smallSystemFontSize)
+    private let releaseNotes: ActionButton
+    private let notices: ActionButton
+
     init(core: Core) {
-        super.init(core: core, body: [], cancelTitle: GD_TEXT_close)
+        self.core = core
+        releaseNotes = ActionButton(GD_TEXT_release_notes, identifier: "about.releaseNotes") {
+            core.send(gd_send_about_releaseNotes_open)
+        }
+        releaseNotes.stands = GD_ACTION_about_releaseNotes_open
+        notices = ActionButton(GD_TEXT_third_party_notices, identifier: "about.notices") {
+            core.send(gd_send_about_notices_open)
+        }
+        notices.stands = GD_ACTION_about_notices_open
+        super.init()
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.width(64)
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        name.setAccessibilityIdentifier("about.name")
+        version.setAccessibilityIdentifier("about.version")
+        version.textColor = .secondaryLabelColor
+        version.isSelectable = true
+        notice.setAccessibilityIdentifier("dialog.notice")
+        notice.textColor = .secondaryLabelColor
+        for text in [name, version, notice] { text.alignment = .center }
+        let buttons = column([releaseNotes, notices], spacing: 8)
+        buttons.alignment = .centerX
+        for button in [releaseNotes, notices] {
+            button.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+        }
+        let stack = column([icon, name, version, notice, buttons], spacing: 4, insets: 20)
+        stack.alignment = .centerX
+        stack.setCustomSpacing(12, after: icon)
+        stack.setCustomSpacing(16, after: notice)
+        stack.setCustomSpacing(16, after: version)
+        let content = NSView()
+        stack.pin(to: content)
+        content.width(AboutSheet.width)
+        window.contentView = content
+        window.cancelled = { core.send(gd_send_dialog_cancel) }
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_model_AboutDialog(shown.top)?.pointee else { return }
+        name.stringValue = text(model.name)
+        version.stringValue = text(model.version)
+        let said = optional(model.has_notice, model.notice)
+        notice.stringValue = said.map { text($0.text) } ?? ""
+        notice.isHidden = said == nil
+        for button in [releaseNotes, notices] { button.enable(shown) }
+        guard let content = window.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        window.setContentSize(content.fittingSize)
+    }
+}
+
+/// `ReleaseNotesDialog` and `ThirdPartyNoticesDialog`: a text the app ships, titled by its model,
+/// in a view of text that scrolls and can be selected, and Close, the default button. The text is
+/// Markdown, shown as plain text in the system's monospaced font, as wide as its longest line.
+final class ShippedTextSheet: DialogFrame {
+    /// Wide enough for a line of 100 characters of the text.
+    private static let textWidth: CGFloat = 720
+    private let scroll = NSScrollView()
+    private let view = ReadingTextView(frame: NSRect(x: 0, y: 0, width: ShippedTextSheet.textWidth, height: 360))
+
+    init(core: Core) {
+        super.init(core: core, body: [scroll], width: ShippedTextSheet.textWidth, cancelTitle: GD_TEXT_close)
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.heightAnchor.constraint(equalToConstant: 360).isActive = true
+        view.minSize = NSSize(width: 0, height: 0)
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.isEditable = false
+        view.isSelectable = true
+        view.isRichText = false
+        view.drawsBackground = true
+        view.backgroundColor = .textBackgroundColor
+        view.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        view.textColor = .labelColor
+        view.textContainerInset = NSSize(width: 6, height: 8)
+        view.setAccessibilityIdentifier("shipped.text")
+        scroll.documentView = view
     }
 
     override func render(_ shown: Shown) {
-        show(shown, title: GD_TEXT_about_title, message: GD_TEXT_about_version, notice: nil, primary: nil,
-             canSubmit: false)
+        guard let model = gd_model_as_ShippedTextModel(shown.top)?.pointee else { return }
+        let body = text(model.text)
+        if view.string != body {
+            view.string = body
+            view.scrollToBeginningOfDocument(nil)
+        }
+        show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
+             primary: nil, canSubmit: false)
         cancel.keyEquivalent = "\r"
+    }
+}
+
+/// A view of text that is read and not edited: Return and Escape, which it has no use for, go to
+/// its window, for the default button and the window's Cancel.
+private final class ReadingTextView: NSTextView {
+    override func insertNewline(_ sender: Any?) {
+        if let event = NSApp.currentEvent, window?.performKeyEquivalent(with: event) == true { return }
+        super.insertNewline(sender)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        window?.cancelOperation(sender)
     }
 }
 

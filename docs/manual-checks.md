@@ -33,7 +33,8 @@ in dark mode. What was done once says so.
   included in part is left out, and turned off the lines come back and can be picked
 - [ ] Several windows: each a little below and right of the one before, titled by its repository
   or "No Repository", the Window menu listing them; the settings and About in windows of their
-  own, dimmed minimize and zoom, closed by their buttons, ⌘W and Escape; the app with no window
+  own, dimmed minimize and zoom, closed by their buttons, ⌘W and Escape; About's release notes
+  and third-party notices scrolled to their end and read by VoiceOver; the app with no window
   after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
   at the next start, the one used last in front
 - [ ] The menu bar opened by a real click: the services the system lists under GitDesk ›

@@ -702,8 +702,8 @@ Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a f
 (`dialog.cancel`) and a primary button (`dialog.submit`, which carries nothing). The primary
 button is disabled until the form is valid. A dialog whose primary button carries a choice has
 an action of its own for it, named below. Below, only the fields and any extra actions are listed.
-A dialog with nothing to cancel, `ConflictsDialog` and `AboutDialog`, words its `dialog.cancel`
-*Close* (`GD_TEXT_close`); the placeholder of a view a shell doesn't draw says *This view is not
+A dialog with nothing to cancel, `ConflictsDialog`, `ReleaseNotesDialog` and
+`ThirdPartyNoticesDialog`, words its `dialog.cancel` *Close* (`GD_TEXT_close`); the placeholder of a view a shell doesn't draw says *This view is not
 built yet.* (`GD_TEXT_view_not_built`) and closes with *Close*
 ([ADR 0189](../adr/index.md#0189)).
 
@@ -1077,16 +1077,18 @@ other tabs hold nothing of the core yet.
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
 Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
 repository, [ADR 0191](../adr/index.md#0191)),
-`AboutDialog` (version, release notes, *Close*; the title and the version are texts of the
-machine, and the version is the core's; GitDesk checks for no updates,
+`AboutDialog` (the view of the window About: the app's name and version, which its
+`AboutModel` carries, and *Release Notes* and *Third-Party Notices*, which open
+`ReleaseNotesDialog` and `ThirdPartyNoticesDialog` over it, each a `ShippedTextModel` with its
+title, the text the app ships and *Close*; the version is the core's, as `build.zig.zon` states
+it, and GitDesk checks for no updates,
 [ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; *Close*; optional *Open in Terminal* / *Try
 Again*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too
-([ADR 0109](../adr/index.md#0109))), and
-`UpdateAvailableBanner`.
+([ADR 0109](../adr/index.md#0109))).
 
 git's questions, which a clone, a fetch, a pull, a push or a deletion on the remote asks while git
 waits, over whatever the window shows; only such a call opens them, and *Cancel* gives git up
@@ -1117,6 +1119,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `git.config.edit`
+- `AboutDialog`†: `about.releaseNotes.open`, `about.notices.open`
 - `ErrorDialog`†: `error.openInTerminal`
 - `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`
 

@@ -14,6 +14,7 @@ const dialogs = @import("dialogs.zig");
 const App = core.Window;
 const M = core.M;
 const t = core.t;
+const shipped = @import("gitdesk_machine").shipped;
 const must = uim.must;
 
 /// The view model of `view`: its own content and the notice. The form of a view comes with the
@@ -48,6 +49,10 @@ pub fn of(
         },
         // The lines of the rows the gutter named, which a discard takes back
         // (docs/adr/index.md#0141); over a commit's diff, none.
+        // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
+        // opens it.
+        .ReleaseNotesDialog => .{ .title = M.texts.release_notes, .text = shipped.release_notes },
+        .ThirdPartyNoticesDialog => .{ .title = M.texts.third_party_notices, .text = shipped.third_party_notices },
         .DiffGutterContextMenu => .{
             .discardLines = if (params.sha == null)
                 texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to))
@@ -74,6 +79,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.ConflictsModel => texts.conflictsDialog(a, app.st()),
+        t.AboutModel => .{ .name = M.texts.about_name, .version = M.texts.about_version },
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),

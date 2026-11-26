@@ -7,6 +7,7 @@ const std = @import("std");
 const uim = @import("uim");
 pub const types = @import("types.zig");
 pub const texts = @import("texts.zig");
+pub const shipped = @import("shipped.zig");
 const t = types;
 const State = t.State;
 
@@ -1347,14 +1348,33 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
-        // † Version and release notes: the view of the window About. It checks for no updates
-        // (ADR 0254).
+        // † The view of the window About: the app's name and version, and the release notes and
+        // the third-party notices the app ships, each read in a dialog over it. It checks for no
+        // updates (ADR 0254).
         .{
             .name = .AboutDialog,
             .kind = .main,
             .view_model = t.AboutModel,
             .actions = &.{
                 .{ .name = .@"dialog.cancel", .do = .close },
+                .{ .name = .@"about.releaseNotes.open", .do = .to(.ReleaseNotesDialog) },
+                .{ .name = .@"about.notices.open", .do = .to(.ThirdPartyNoticesDialog) },
+            },
+        },
+        .{
+            .name = .ReleaseNotesDialog,
+            .kind = .dialog,
+            .view_model = t.ShippedTextModel,
+            .actions = &.{
+                .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
+        .{
+            .name = .ThirdPartyNoticesDialog,
+            .kind = .dialog,
+            .view_model = t.ShippedTextModel,
+            .actions = &.{
+                .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
         // Generic error from an operation (the Shown event carries the error).

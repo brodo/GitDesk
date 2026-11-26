@@ -571,12 +571,12 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     try uim.stacks.expectBounded(g);
     // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
     // repository; the settings hold their view with the error over it, and the about window its
-    // view alone, as nothing it offers can fail.
+    // view with the release notes or the third-party notices over it.
     const listed = uim.stacks.listing(g, .{});
     const depths = [_]usize{
         listed.deepest(@backingInt(g.WindowKind.Repository)).len,
         listed.deepest(@backingInt(g.WindowKind.Settings)).len,
         listed.deepest(@backingInt(g.WindowKind.About)).len,
     };
-    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 1 }, &depths);
+    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 2 }, &depths);
 }

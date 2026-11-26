@@ -220,9 +220,13 @@ pub const view_conflicts = "View Conflicts";
 pub const open_in_command_line = "Open in command line";
 
 // The about dialog. The version is the package's, as `build.zig.zon` states it, which the build
-// hands the machine as an option.
+// hands the machine as an option. Its buttons open the release notes and the third-party notices,
+// each in a dialog titled as the button.
 pub const about_title = "About GitDesk";
+pub const about_name = "GitDesk";
 pub const about_version = "Version " ++ @import("gitdesk_options").version;
+pub const release_notes = "Release Notes";
+pub const third_party_notices = "Third-Party Notices";
 
 // The settings, whose sections are titled by `SettingsSection.text`: the button that opens git's
 // global config, and the heading of the confirmations' boxes. The choices of the editor and the

@@ -740,6 +740,30 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     try expectEqual(null, (try j.shown()).top().view_model.RepositorySettingsDialog.explanation); // it has a remote
 }
 
+test "About shows the release notes and the third-party notices the app ships, each over it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"app.about.open", {});
+    j.send(.@"about.releaseNotes.open", {});
+    try j.expectStack(&.{ .AboutDialog, .ReleaseNotesDialog });
+    const notes = (try j.shown()).top().view_model.ReleaseNotesDialog;
+    try expectEqualStrings("Release Notes", notes.title);
+    // The entry of the version build.zig.zon states, which every version of the app has.
+    try expect(std.mem.indexOf(u8, notes.text, "\n## " ++ M.texts.about_version["Version ".len..] ++ "\n") != null);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.AboutDialog});
+
+    j.send(.@"about.notices.open", {});
+    try j.expectStack(&.{ .AboutDialog, .ThirdPartyNoticesDialog });
+    const notices = (try j.shown()).top().view_model.ThirdPartyNoticesDialog;
+    try expectEqualStrings("Third-Party Notices", notices.title);
+    // The file at the repository's root, which names the file watcher the core links.
+    try expect(std.mem.startsWith(u8, notices.text, "# Third-party notices\n"));
+    try expect(std.mem.indexOf(u8, notices.text, "nightwatch") != null);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.AboutDialog});
+}
+
 test "the about dialog says the core's version, and the controls that open dialogs have words" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -750,6 +774,11 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("About GitDesk", M.texts.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
     try expectEqualStrings("Version 0.1.0", M.texts.about_version);
+    const about = (try j.shown()).top().view_model.AboutDialog;
+    try expectEqualStrings("GitDesk", about.name);
+    try expectEqualStrings("Version 0.1.0", about.version);
+    try expect(try j.can(.@"about.releaseNotes.open"));
+    try expect(try j.can(.@"about.notices.open"));
     j.send(.@"dialog.cancel", {});
     // The tabs, and the controls of the changes view and the menus that open a dialog.
     try expectEqualStrings("Changes", M.texts.changes);

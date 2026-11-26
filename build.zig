@@ -34,9 +34,16 @@ pub fn build(b: *std.Build) void {
     const version = @import("build.zig.zon").version;
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
-    // The modules the machine imports beside `uim`, in the core and in the header's generator alike.
+    // The modules the machine imports beside `uim`, in the core and in the header's generator
+    // alike. The release notes and the third-party notices, files at the repository's root, are
+    // modules the machine embeds (`src/shipped.zig`), which About shows.
     const machine_imports: []const std.Build.Module.Import = &.{
         .{ .name = "gitdesk_options", .module = options.createModule() },
+        .{ .name = "release_notes", .module = b.createModule(.{ .root_source_file = b.path("RELEASE_NOTES.md") }) },
+        .{
+            .name = "third_party_notices",
+            .module = b.createModule(.{ .root_source_file = b.path("THIRD_PARTY_NOTICES.md") }),
+        },
     };
 
     const modules = addModules(b, target, optimize, sanitize_thread, machine_imports);

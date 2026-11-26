@@ -23,6 +23,7 @@ const files = [_]check.File{
     .ofModule("gitdesk_machine", "machine.zig", .machine, @embedFile("src/machine.zig")),
     file("types.zig", .machine),
     file("texts.zig", .machine),
+    file("shipped.zig", .machine),
     .ofModule("gitdesk_app", "app.zig", .app, @embedFile("src/app.zig")),
     file("app_types_test.zig", .checks),
     file("core.zig", .core),

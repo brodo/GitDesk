@@ -48,7 +48,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 63 views, 77 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 77 operations,
   66 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -377,8 +377,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
-  the settings and About are windows of their own; a close asks the core, which closes the
-  window once its calls end, and the app stays with no window open
+  the settings and About are windows of their own, About with the app's name and version and
+  its release notes and third-party notices, each in a sheet; a close asks the core, which
+  closes the window once its calls end, and the app stays with no window open
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). What
   a clone, a create or an add made opens in the window it was made in, the window of no
   repository among them
@@ -424,7 +425,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
   `THIRD_PARTY_NOTICES.md` names it with its license, beside Zig's standard library and
   compiler-rt and what they ported from musl and LLVM, which the app holds too; the macOS app
-  carries that file among its resources
+  carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`, an entry
+  for each version, both of which the build hands the core
 - `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), and those

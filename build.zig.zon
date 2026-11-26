@@ -10,6 +10,8 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
+        "RELEASE_NOTES.md",
+        "THIRD_PARTY_NOTICES.md",
         "src",
         "test",
         "third_party",

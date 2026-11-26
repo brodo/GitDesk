@@ -2403,10 +2403,26 @@ pub const MissingRepositoryModel = struct {
     details: []const u8,
 };
 
-/// The view model of `AboutDialog`. Its title and the core's version are texts of the machine, and
-/// it offers no check for updates (docs/adr/0254-gitdesk-checks-for-no-updates.md).
+/// The view model of `AboutDialog`: the app's name and its version, as `build.zig.zon` states it,
+/// which are texts of the machine too (`about_name`, `about_version`). It offers the release notes
+/// and the third-party notices, and no check for updates
+/// (docs/adr/0254-gitdesk-checks-for-no-updates.md).
 pub const AboutModel = struct {
     notice: ?Notice = null,
+    /// "GitDesk".
+    name: []const u8 = "",
+    /// "Version 0.1.0".
+    version: []const u8 = "",
+};
+
+/// The view model of a dialog that shows a text the app ships, `ReleaseNotesDialog` and
+/// `ThirdPartyNoticesDialog`: its title, and the text, Markdown the shell shows as plain text
+/// (`src/shipped.zig`).
+pub const ShippedTextModel = struct {
+    notice: ?Notice = null,
+    /// "Release Notes".
+    title: []const u8 = "",
+    text: []const u8 = "",
 };
 
 /// The view model of `ErrorDialog`: its title says what failed, as "Couldn't Push"; the error that
