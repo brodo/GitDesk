@@ -30,9 +30,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms") },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
     },
-    // The deepest stack a window can hold, which the library lists: the changes with five dialogs
-    // over them (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
-    .max_depth = 6,
+    // The deepest stack a window can hold, which the library lists: the changes with six dialogs
+    // over them, the question a pull that merges asks once it fetched among them, which opens over
+    // whatever is shown (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
+    .max_depth = 7,
     // The app's own, offered whatever window is in front and with none. Every way to quit saves the
     // windows open first, then quits, waiting for the calls that run
     // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -73,13 +74,15 @@ pub const machine: uim.Machine = .{
     // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts, or a
     // patch that is not applied (ADR 0177);
     // `Git.TooOld`: the git the settings name is older than the oldest GitDesk runs with
-    // (docs/adr/index.md#0162).
+    // (docs/adr/index.md#0162); `Pull.ChangesInTheWay`: a pull fetched, and merged nothing, as
+    // changes of the working tree are in the way of its merge (`t.RemoteEnd.inTheWay`).
     .core_errors = &.{
         .@"Form.Invalid",
         .@"Input.Invalid",
         .@"Result.Invalid",
         .@"Git.MergeConflict",
         .@"Git.TooOld",
+        .@"Pull.ChangesInTheWay",
     },
     // `Git.TooOld` comes with the git found: its program and its version.
     .error_data = &.{.{ .name = .@"Git.TooOld", .type = t.GitVersion }},
@@ -1226,9 +1229,9 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree
-        // stashes them first, and restores them after it (params: what it was opened for, and a
-        // drag's drop). Cancelling
+        // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree, or
+        // a pull whose merge they are in the way of, stashes them first, and restores them after it
+        // (params: what it was opened for, and a drag's drop). Cancelling
         // goes back to what asked for it; a move by the keyboard ends
         // (docs/adr/index.md#0210).
         .{
@@ -1632,6 +1635,15 @@ pub const machine: uim.Machine = .{
                 .params = .of(.{ .stashFor = .pull }),
             },
         }, .otherwise = .to(.@"Op.Pull") },
+        // A pull that merges fetched, and merged nothing, as changes are in the way of its merge:
+        // it asks to stash them, and pulls again once they are, as GitHub Desktop's
+        // `localChangesOverwrittenHandler` does where git refused it.
+        .{
+            .name = .@"PullInTheWay.Route",
+            .cases = &.{},
+            .otherwise = .to(.StashBeforeRebaseDialog),
+            .otherwise_params = .of(.{ .stashFor = .pullMerge }),
+        },
         // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
         // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
@@ -2000,7 +2012,9 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git pull (merge or rebase per config).
+        // git pull (merge or rebase per config). A merge that changes of the working tree are in
+        // the way of is not run: the pull fetched, and asks to stash them, as one that rebases asks
+        // before it.
         .{
             .name = .@"Op.Pull",
             .effects = &.{
@@ -2011,6 +2025,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
+                .{ .name = .@"Pull.ChangesInTheWay", .do = .to(.@"PullInTheWay.Route"), .quiet = true },
             },
             .mode = .detached,
             .cancellable = true,
@@ -2019,12 +2034,12 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Stash the changes, pull, and restore them, for a pull that rebases, which git refuses over
-        // changes. It blocks the window while the changes are stashed. A pull that stops at a
-        // conflict keeps the stash (docs/adr/index.md#0210); one that fails without stopping, is
-        // cancelled or whose question is given up restores it (docs/adr/index.md#0218). A restore
-        // that conflicts closes the dialogs and shows the changes with their banner, and a notice
-        // says why the pull failed where it did
-        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
+        // changes, and for one whose merge they are in the way of. It blocks the window while the
+        // changes are stashed. A pull that stops at a conflict keeps the stash
+        // (docs/adr/index.md#0210); one that fails without stopping, is cancelled or whose question
+        // is given up restores it (docs/adr/index.md#0218). A restore that conflicts closes the
+        // dialogs and shows the changes with their banner, and a notice says why the pull failed
+        // where it did (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
         // closes the dialogs that asked, the one that overwrites the branch's stash over the
         // question's (ADR 0247).
         .{
@@ -3304,9 +3319,10 @@ pub const conditions = struct {
         return stashFor == .rebase or stashFor == .rebaseOntoCompared;
     }
 
-    /// The dialog that stashes the changes was opened for a pull that rebases.
+    /// The dialog that stashes the changes was opened for a pull: one that rebases, or one whose
+    /// merge they are in the way of.
     pub fn stashesForPull(stashFor: t.StashFor) bool {
-        return stashFor == .pull;
+        return stashFor == .pull or stashFor == .pullMerge;
     }
 
     /// A pull of the current branch rebases it, which git refuses over changes, and the working

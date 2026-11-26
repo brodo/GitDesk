@@ -438,7 +438,17 @@ How an executor works:
   with the remotes of the branches from git's config, `branch.<name>.rebase`, else
   `pull.rebase`, and is false where `rebase.autoStash` has git stash the changes itself. The
   question comes before the pull, as before a rewrite, where GitHub Desktop offers the stash
-  once git refused the pull ([decisions](decisions.md)). The dialog's params
+  once git refused the pull ([decisions](decisions.md)). A pull that merges asks once it
+  fetched, before it merges: the executor of `Git.Pull` reads what the merge of `FETCH_HEAD`
+  would write (`branches.inTheWayOfMerge`: the files `git diff --name-only HEAD...FETCH_HEAD`
+  names, or each file of it on a branch with no commit) against `git status --porcelain`, and
+  where a changed or untracked file is at such a path, where it writes a folder or in a folder
+  where it writes a file, or, for a merge that writes a commit, a change is in the index, it runs
+  no merge and ends with them (`RemoteEnd.inTheWay`). `Op.Pull` then reads the status and fails
+  with `Pull.ChangesInTheWay`, whose quiet route (`PullInTheWay.Route`) opens the dialog for
+  `StashFor.pullMerge`, which names the files in the way, as the model keeps them
+  (`pull_in_the_way`); git's refusal is never shown, and a pull nothing is in the way of asks
+  nothing. The dialog's params
   hold what it was opened for, `StashFor`, and the drag's commits and drop; where the branch has
   a stash, its submit asks first in `ConfirmOverwriteStashDialog`, as Stash All Changes and a
   switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
@@ -471,8 +481,10 @@ How an executor works:
   ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A switch
   that fails and whose restore conflicts ends the same way. Cancelling goes back to what
   asked, and ends a move by the
-  keyboard. A cherry-pick doesn't ask, nor a pull that merges, which git refuses only where a
-  change is in the way, in its words; the setting of a switch of branches is not read
+  keyboard; cancelling the question of a pull that merges leaves what its fetch brought. A pull
+  that stashed first and finds a change in the way all the same, as one made from outside
+  between the two, restores the stash and fails with `Git.Failed`, which names the files. A
+  cherry-pick doesn't ask; the setting of a switch of branches is not read
   ([ADR 0210](adr/index.md#0210)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it, and refuses one another worktree has checked out.

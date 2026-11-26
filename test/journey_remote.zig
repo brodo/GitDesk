@@ -171,7 +171,8 @@ test "a pull that rebases over changes asks to stash them, then stashes, pulls a
 test "a pull asks to stash only where it rebases over changes on a branch, from its button too" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    // A pull that merges runs over the changes: git merges them, or refuses in its words.
+    // A pull that merges asks nothing before it: it asks once it fetched, where changes are in the
+    // way of its merge.
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
     j.send(.@"remote.pull", {});
     try j.expectStack(&.{.ChangesView});
@@ -315,6 +316,115 @@ test "a pull over changes whose question is cancelled, or that is cancelled, res
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .pullRebases = true }) });
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
+    try expect(!j.state().repo.hasStash);
+}
+
+// ---- a pull whose merge changes are in the way of asks to stash them before it merges ----
+
+/// A pull that merges main, one commit behind, over the changes of the journeys' start, fetched,
+/// and merged nothing: `app.js` is in the way of its merge.
+fn pullInTheWay(j: *Journey) !void {
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.expectStack(&.{.ChangesView});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .behind = 1 }) });
+}
+
+test "a pull whose merge changes are in the way of fetches, asks to stash them, and then pulls and restores" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try pullInTheWay(j);
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Status" });
+    // The question opens, and git's refusal is never shown.
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    try expectEqualStrings("Stash Changes and Pull", asked.title);
+    try expectEqualStrings(
+        "The pull would overwrite your changes to app.js. Your changes are stashed on main before the pull, " ++
+            "and restored after it. If the pull stops at a conflict, they stay stashed: restore them from the " ++
+            "stashed changes once it is done.",
+        asked.message,
+    );
+    try expectEqualStrings("Stash Changes and Pull", asked.primary);
+
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("main", (try j.request(.@"Op.StashAndPull")).request.@"Op.StashAndPull".branch);
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndPull", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(j.state().repo.hasChanges);
+    try expectEqual(.upToDate, j.state().repo.remoteStatus);
+}
+
+test "a pull whose merge nothing is in the way of asks nothing; one cancelled at the question changes nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Changes that are not in the way: it pulls as it is, over them.
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+
+    // Cancelled, the question closes; what the fetch brought shows, and the changes stay.
+    try pullInTheWay(j);
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a pull whose merge changes are in the way of, on a branch with a stash, asks first to overwrite it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .behind = 1, .stash = true }) });
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{ .inTheWay = &.{ "app.js", "notes.txt", "a.c", "b.c" } } });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .stash = true }) });
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    const named = "The pull would overwrite your changes to app.js, notes.txt and 2 other files. ";
+    try expect(std.mem.startsWith(u8, asked.message, named));
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
+    try j.finishWith(.@"Op.StashAndPull", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a pull that stashed first, whose merge something is still in the way of, restores the stash and says why" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try pullInTheWay(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    // A file came back from outside, in the way again: nothing was merged, and the stash comes back.
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{ .inTheWay = &.{"app.js"} } });
+    const nothing_waits = j.status(.{ .behind = 1, .stash = true });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = nothing_waits });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .behind = 1 }) });
+    try j.expectSteps(&.{
+        .@"Git.Pull",   .@"Git.Status",   .@"Git.StashPush", .@"Git.Pull",
+        .@"Git.Status", .@"Git.StashPop", .@"Git.Status",
+    });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    const why = "the merge would overwrite your changes to app.js: stash or commit them first";
+    try expect(std.mem.indexOf(u8, failure.cause, why) != null);
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ErrorDialog });
     try expect(!j.state().repo.hasStash);
 }
 

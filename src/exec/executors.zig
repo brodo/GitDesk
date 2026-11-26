@@ -251,8 +251,8 @@ pub const Executors = struct {
                 defer if (stopping == .shielded) {
                     _ = proxy.io.swapCancelProtection(was);
                 };
-                if (perform(effect, &work, request)) |_| {
-                    command.ended(.done);
+                if (perform(effect, &work, request)) |end| {
+                    command.ended(.{ .done = end });
                 } else |e| if (work.failure(effect, e)) |f| {
                     command.ended(.{ .failed = .{ .name = f.name, .cause = f.cause } });
                 } else command.ended(.{ .err = e });
@@ -405,7 +405,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
-        .@"Git.Pull" => ended(remote.pull(work, request)),
+        .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => ended(remote.push(work, request)),
         else => @compileError("no executor is written for " ++ @tagName(effect) ++ "; it is not in `routed`"),
     };

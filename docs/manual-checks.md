@@ -114,6 +114,10 @@ Not run by anyone:
 - [ ] Pull over changes in a repository whose config sets `pull.rebase`, in the app against a
   remote: "Stash Changes and Pull", the window blocked while the changes are stashed, and the
   changes back once pulled; no smoke part drives it
+- [ ] Pull, where the remote changed a file you changed, in a repository whose pull merges, in the
+  app against a remote: "Stash Changes and Pull" names the file once the fetch is done, with no
+  error from git; confirmed, the changes come back, conflicting with what was pulled; no smoke
+  part drives it
 - [ ] The buttons of a conflicted file that open it with the default program and reveal it in
   the Finder
 - [ ] A removed repository's folder moved to the trash by the shell's `Folder.Trash`

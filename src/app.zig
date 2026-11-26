@@ -536,6 +536,10 @@ pub const Window = struct {
     /// SwitchBranchDialog is open: the question to overwrite the branch's stash over it goes back
     /// to it, and the branch created stays held (ADR 0247).
     switch_asked: bool = false,
+    /// The changes of the working tree in the way of the merge of the last pull, which fetched and
+    /// merged nothing (`t.RemoteEnd.inTheWay`): the question to stash them names them, until it
+    /// closes.
+    pull_in_the_way: Held([]const []const u8) = .{},
     /// The branch of the open BranchContextMenu: branch actions act on it.
     menu_branch: Held([]const u8) = .{},
     /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
@@ -646,6 +650,7 @@ pub const Window = struct {
         app.history.remote.clear();
         app.history.branch_commits.deinit(app.gpa);
         app.created_branch.clear();
+        app.pull_in_the_way.clear();
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.notice.clear();
@@ -1509,7 +1514,12 @@ pub const Window = struct {
             },
             // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
             // (docs/adr/index.md#0210).
-            .StashBeforeRebaseDialog => if (params.stashFor == .reorder and params.dropTarget == null) app.endMove(),
+            .StashBeforeRebaseDialog => switch (params.stashFor) {
+                .reorder => if (params.dropTarget == null) app.endMove(),
+                // The pull it asked about runs, or was cancelled.
+                .pullMerge => app.pull_in_the_way.clear(),
+                else => {},
+            },
             else => {},
         }
         // A view with a form closes with its form, but for the commit message, which stays open.

@@ -848,13 +848,16 @@ the model section 7.4 names.
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
     `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
     strategy *Rebase*, by a reorder or a squash over changes, by a drag or by the keyboard
-    ([ADR 0210](../adr/index.md#0210)), and by a pull that rebases over changes, from the menu or
-    the remote's button
+    ([ADR 0210](../adr/index.md#0210)), by a pull that rebases over changes, from the menu or
+    the remote's button, and by a pull that merges, once it fetched, where changes are in the way
+    of its merge, over whatever the window shows
   - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash /
     Stash Changes and Pull
   - Fields / widgets: "Your changes are stashed on {current} before the rebase, and restored after
     it. If the rebase stops at a conflict, they stay stashed: restore them from the stashed changes
-    once it is done." No box "Do not show this message again"
+    once it is done." For a pull that merges, first "The pull would overwrite your changes to
+    {files}. ", up to three files named, else two and "{N} other files". No box "Do not show this
+    message again"
   - Primary: as the title. Cancel goes back to what asked: the rebase dialog, or the history with
     the commits where they were and a move by the keyboard ended
 - `ConflictsDialog`

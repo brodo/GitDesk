@@ -1501,6 +1501,10 @@ pub fn run(
                 try world.noTrackedChanges(repo, "rebase");
                 try world.rebaseOntoCommit(a, repo, effect, theirs, upstream.?.merge);
             } else {
+                // A merge git would refuse over changes is not run: the pull ends with them, as
+                // the executor's does.
+                const in_the_way = try inTheWayOfMerge(world, a, repo, effect, theirs, upstream.?.merge);
+                if (in_the_way.len != 0) return .{ .inTheWay = in_the_way };
                 const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
                     upstream.?.merge, url, try into(a, repo),
                 });
@@ -2125,6 +2129,39 @@ fn overwritesChange(world: *World, a: Allocator, repo: *Repo, target: []const u8
     const differing = try diffTrees(a, world.headTree(repo), to.tree);
     for (differing) |file| if (changeOf(repo, file.path) != null) return true;
     return false;
+}
+
+/// The changes of `repo` in the way of the merge of the commit `theirs`, which `named` names, as
+/// the executor tells them (`inTheWayOfMerge` of src/exec/branches.zig): a change of a file that
+/// differs between the commit the two have in common and `theirs`, and, for a merge that is no
+/// fast-forward, of the file its conflict is drawn at (`mergeIn`) and a change in the index. On a
+/// branch with no commit, every file of `theirs` is written. None where HEAD has `theirs`. Each
+/// file `mergeIn` would refuse to overwrite is among them, so a merge that runs refuses none.
+fn inTheWayOfMerge(
+    world: *World,
+    a: Allocator,
+    repo: *Repo,
+    effect: M.Effect,
+    theirs: []const u8,
+    named: []const u8,
+) ![]const []const u8 {
+    const to = world.commitOf(theirs) orelse return &.{};
+    const ours = tipOf(repo);
+    if (ours) |tip| if (try world.isAncestor(a, theirs, tip)) return &.{};
+    const fast_forward = if (ours) |tip| try world.isAncestor(a, tip, theirs) else true;
+    const from: []const Entry = if (ours) |tip|
+        if (fast_forward) world.commitOf(tip).?.tree else if (try world.mergeBase(a, tip, theirs)) |b| b.tree else &.{}
+    else
+        world.headTree(repo);
+    const written = try pathsOf(a, try diffTrees(a, from, to.tree));
+    const conflicting = !fast_forward and world.conflicts(repo, effect, named);
+    var in_the_way: std.ArrayList([]const u8) = .empty;
+    for (repo.changes.items) |change| {
+        const path = change.path;
+        const writes = has(written, path) or (conflicting and eql(path, conflicted));
+        if (writes or (!fast_forward and has(repo.staged.items, path))) try in_the_way.append(a, path);
+    }
+    return in_the_way.items;
 }
 
 /// `git switch --create <name> --track refs/remotes/<remote>/<branch>`: the branch `name` made of

@@ -85,13 +85,64 @@ pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
 /// where `target` has a folder, or in a folder where it has a file. It is read from what git prints
 /// for programs, not from its words; false where HEAD or `target` names no commit.
 fn overwritesChanges(work: *Work, target: []const u8) !bool {
+    const between = try work.run.exec(&.{ "diff", "--name-only", "-z", "--no-renames", "HEAD", target, "--" });
+    if (between.code != 0) return false;
+    return (try changesInTheWay(work, between.stdout, .written)).len != 0;
+}
+
+/// How a merge goes, as `inTheWayOfMerge` reads it: whether git refuses it over a change in the
+/// index of a file it doesn't write.
+const Merging = enum {
+    /// A fast-forward, which checks the commit merged out over the index and the working tree:
+    /// only a change of a file it writes is in its way.
+    written,
+    /// A merge that writes a commit, which git refuses over any change in the index too.
+    index_too,
+};
+
+/// The changes of the working tree that are in the way of `git merge <theirs>` into HEAD, which git
+/// refuses it over and changes nothing: a changed or untracked file at a path that differs between
+/// the commit the two have in common and `theirs`, which the merge writes, or that lies where
+/// `theirs` has a folder, or in a folder where it has a file; for a merge that is no fast-forward,
+/// or one `--no-ff` makes write a commit, also a change in the index. On a branch with no commit
+/// yet, the merge checks `theirs` out, and writes each of its files. None where HEAD has `theirs`,
+/// where `theirs` names no commit, and with `ff_only` where git can't fast-forward, which it
+/// refuses for that, whatever is changed
+/// (`test/exec_test.zig`, "a pull that merges tells the changes in the way of its merge, and merges
+/// nothing").
+pub fn inTheWayOfMerge(work: *Work, theirs: []const u8, ff_only: bool, no_ff: bool) ![]const []const u8 {
     const r = &work.run;
     const a = work.arena;
-    const between = try r.exec(&.{ "diff", "--name-only", "-z", "--no-renames", "HEAD", target, "--" });
-    if (between.code != 0) return false;
+    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" })) {
+        const files = try r.exec(&.{ "ls-tree", "-r", "-z", "--name-only", "--end-of-options", theirs });
+        if (files.code != 0) return &.{};
+        return changesInTheWay(work, files.stdout, .written);
+    }
+    // git says yes with exit code 0, no with 1, and that a commit is not there with another.
+    const up_to_date = try r.exec(&.{ "merge-base", "--is-ancestor", theirs, "HEAD" });
+    if (up_to_date.code != 1) return &.{};
+    const ahead = try r.exec(&.{ "merge-base", "--is-ancestor", "HEAD", theirs });
+    if (ahead.code > 1) return &.{};
+    const fast_forward = ahead.code == 0;
+    if (ff_only and !fast_forward) return &.{};
+    // What the merge writes: the files `theirs` changed since the commit the two have in common.
+    const range = try a.print("HEAD...{s}", .{theirs});
+    const written = try r.exec(&.{ "diff", "--name-only", "-z", "--no-renames", range, "--" });
+    if (written.code != 0) return &.{};
+    return changesInTheWay(work, written.stdout, if (fast_forward and !no_ff) .written else .index_too);
+}
+
+/// The changes of the working tree in the way of what writes the files `written`, as git prints
+/// paths for programs, each ended by NUL: a changed or untracked file at such a path, where it is a
+/// folder, or in a folder where it is a file; and with `.index_too` any change in the index. Read
+/// from `git status --porcelain`, not from git's words. None where a file is conflicted, which git
+/// refuses for, whatever is changed.
+fn changesInTheWay(work: *Work, written: []const u8, merging: Merging) ![]const []const u8 {
+    const r = &work.run;
+    const a = work.arena;
     var files: std.StringHashMapUnmanaged(void) = .empty;
     var folders: std.StringHashMapUnmanaged(void) = .empty;
-    var differing = std.mem.splitScalar(u8, between.stdout, 0);
+    var differing = std.mem.splitScalar(u8, written, 0);
     while (differing.next()) |path| {
         if (path.len == 0) continue;
         try files.put(a, path, {});
@@ -101,16 +152,36 @@ fn overwritesChanges(work: *Work, target: []const u8) !bool {
         }
     }
     const changed = try r.out(&.{ "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames" });
+    var in_the_way: std.ArrayList([]const u8) = .empty;
     var entries = std.mem.splitScalar(u8, changed, 0);
     while (entries.next()) |entry| {
-        // `XY <path>`.
+        // `XY <path>`: X is the index's side, `?` for a file git doesn't track.
         if (entry.len < 4) continue;
+        // A conflicted file: git refuses for it, whatever is changed.
+        if (unmerged(entry[0..2])) return &.{};
         const path = entry[3..];
-        if (files.contains(path) or folders.contains(path)) return true;
-        var end = path.len;
-        while (std.mem.findScalarLast(u8, path[0..end], '/')) |slash| : (end = slash) {
-            if (files.contains(path[0..slash])) return true;
-        }
+        if (inTheWayAt(&files, &folders, path) or
+            (merging == .index_too and entry[0] != ' ' and entry[0] != '?')) try in_the_way.append(a, path);
+    }
+    return in_the_way.items;
+}
+
+/// Whether `xy`, the two letters of an entry of `git status --porcelain`, say the file is
+/// conflicted: `DD`, `AU`, `UD`, `UA`, `DU`, `AA` or `UU`.
+fn unmerged(xy: []const u8) bool {
+    return xy[0] == 'U' or xy[1] == 'U' or std.mem.eql(u8, xy, "DD") or std.mem.eql(u8, xy, "AA");
+}
+
+/// Whether a change at `path` is in the way of what writes `files`, which lie in `folders`.
+fn inTheWayAt(
+    files: *const std.StringHashMapUnmanaged(void),
+    folders: *const std.StringHashMapUnmanaged(void),
+    path: []const u8,
+) bool {
+    if (files.contains(path) or folders.contains(path)) return true;
+    var end = path.len;
+    while (std.mem.findScalarLast(u8, path[0..end], '/')) |slash| : (end = slash) {
+        if (files.contains(path[0..slash])) return true;
     }
     return false;
 }

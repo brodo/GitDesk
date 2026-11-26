@@ -1939,8 +1939,9 @@ pub const CommitDrag = struct {
 
 /// What a confirmation that stashes the changes of the working tree was opened for: the rewrite of
 /// the current branch that runs once they are stashed
-/// (docs/adr/index.md#0210), a pull that rebases among them, and, for the one that overwrites the
-/// branch's stash, the stash alone or the switch that leaves the changes
+/// (docs/adr/index.md#0210), a pull that rebases among them, a pull whose merge they are in the way
+/// of, and, for the one that overwrites the branch's stash, the stash alone or the switch that
+/// leaves the changes
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub const StashFor = enum {
     /// The rebase of the rebase dialog, onto the base its form holds.
@@ -1958,6 +1959,9 @@ pub const StashFor = enum {
     checkout,
     /// A pull that rebases the current branch (`Status.pullRebases`).
     pull,
+    /// A pull that merges, which fetched and merged nothing: changes are in the way of its merge
+    /// (`RemoteEnd.inTheWay`).
+    pullMerge,
 };
 
 /// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch
@@ -2970,6 +2974,11 @@ pub const CloneRequest = struct {
 /// without a question.
 pub const RemoteEnd = struct {
     prompt: ?GitPrompt = null,
+    /// A pull that merges fetched, and merged nothing: these changes of the working tree are in the
+    /// way of its merge, which git would refuse over them. Each is a changed or untracked file at a
+    /// path the merge writes, or where it writes a folder, or in a folder where it writes a file;
+    /// for a merge that is no fast-forward, also a change in the index. Empty for any other end.
+    inTheWay: []const []const u8 = &.{},
 };
 
 /// What git or ssh asked of the person, as the executors read the question

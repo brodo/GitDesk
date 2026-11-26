@@ -380,6 +380,19 @@ fn succeeded(
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
         return .@"Git.GiveUp";
     };
+    // A pull fetched, and merged nothing, as changes are in the way of its merge: the status is
+    // read, and the call fails. A pull of its own asks to stash them (`Pull.ChangesInTheWay`), and
+    // the model keeps what is in the way for the question; one that stashed first restores the
+    // stash, as after any command that did nothing (`restoresAfter`), and says why in git's way.
+    if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.inTheWay.len != 0) {
+        const asks = op == .@"Op.Pull" and !dropped;
+        if (asks) app.pull_in_the_way.set(app.gpa, result.inTheWay);
+        kept.failure = .{
+            .name = if (asks) .@"Pull.ChangesInTheWay" else .@"Git.Failed",
+            .cause = texts.inTheWay(call.keep, result.inTheWay),
+        };
+        return status(app, op, call) orelse end(op, call);
+    };
     // A call that stops recorded what it made with no status read (`recordOf`): the list of every
     // window takes it, and no window opens it, the one of the call closing or the app quitting.
     if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);

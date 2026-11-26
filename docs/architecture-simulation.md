@@ -277,7 +277,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   the first world that makes a history keeps it, and those after take it in place of making it.
 - **A pull that rebases.** One world in three, drawn apart as the programs are, has a repository
   whose config asks a pull to rebase: its status says so (`pullRebases`), and its pull rebases
-  onto what it fetched, which a change of a file git tracks refuses, as a rebase does.
+  onto what it fetched, which a change of a file git tracks refuses, as a rebase does. A pull
+  that merges ends having fetched, with the changes in the way of its merge, as the executor
+  tells them (`inTheWayOfMerge` of `test/fake_git/commands.zig`): each file its merge would
+  refuse to overwrite is among them, so the merge that runs refuses none in git's words.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and the commit HEAD names, so the same command

@@ -174,22 +174,35 @@ fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
 /// fetch leaves; once git merges or rebases, it runs to its end, shielded from the cancel of its
 /// task, and reports what it did
 /// (docs/adr/index.md#0200).
-pub fn pull(work: *Work, request: t.FetchRequest) !void {
+///
+/// A merge that git would refuse over changes of the working tree is not run: the pull ends having
+/// fetched, with the changes in its way (`t.RemoteEnd.inTheWay`, `branches.inTheWayOfMerge`), so
+/// the app core can offer to stash them before it pulls again.
+pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
     try work.inSubject();
     work.watch();
     const r = &work.run;
     const remote = try fetchRemote(work, request.branch);
-    if (!try fetchedForMerge(work)) return nothingToPull(work, remote);
+    if (!try fetchedForMerge(work)) {
+        try nothingToPull(work, remote);
+        return .{};
+    }
     var args: std.ArrayList([]const u8) = .empty;
     switch (try pullsBy(work)) {
         .merge => {
             try args.appendSlice(work.arena, &.{ "merge", "--no-edit" });
             const ff = try configOf(work, "pull.ff");
+            var ff_only = false;
+            var no_ff = false;
             if (ff) |value| {
-                if (std.ascii.eqlIgnoreCase(value, "only")) try args.append(work.arena, "--ff-only");
-                if (isFalse(value)) try args.append(work.arena, "--no-ff");
+                ff_only = std.ascii.eqlIgnoreCase(value, "only");
+                no_ff = isFalse(value);
+                if (ff_only) try args.append(work.arena, "--ff-only");
+                if (no_ff) try args.append(work.arena, "--no-ff");
             }
             try args.append(work.arena, "FETCH_HEAD");
+            const in_the_way = try branches.inTheWayOfMerge(work, "FETCH_HEAD", ff_only, no_ff);
+            if (in_the_way.len != 0) return .{ .inTheWay = in_the_way };
         },
         .rebase => try args.append(work.arena, "rebase"),
         .rebase_merges => try args.appendSlice(work.arena, &.{ "rebase", "--rebase-merges" }),
@@ -200,6 +213,7 @@ pub fn pull(work: *Work, request: t.FetchRequest) !void {
     const was = work.io.swapCancelProtection(.blocked);
     defer _ = work.io.swapCancelProtection(was);
     _ = try r.out(args.items);
+    return .{};
 }
 
 /// How a pull brings the commits it fetched, as git's config says for the current branch, as the

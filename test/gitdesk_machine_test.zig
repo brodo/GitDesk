@@ -569,7 +569,7 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBounded(g);
-    // The bound is the deepest of them: the changes with five dialogs over them, in a window of a
+    // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
     // repository; the settings hold their view with the error over it, and the about window its
     // view alone, as nothing it offers can fail.
     const listed = uim.stacks.listing(g, .{});

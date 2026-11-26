@@ -5570,6 +5570,83 @@ test "a pull rebases where git's config asks for it" {
     try expectEqualStrings("Second", rebased.commits[1].summary);
 }
 
+/// Pulls `repo`, which the sandbox `s` holds, and returns the changes in the way of its merge.
+fn pullInTheWay(s: *Sandbox, repo: []const u8) ![]const []const u8 {
+    const ended = try s.runAsked(.@"Git.Pull", s.job(.@"Git.Pull", repo, .{ .branch = "main" }));
+    try expectEqual(null, ended.prompt);
+    return ended.inTheWay;
+}
+
+test "a pull that merges tells the changes in the way of its merge, and merges nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "First");
+    try s.commitFile("other", "u.txt", "u\n", "Untouched");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    // A fast-forward: theirs changes a.txt and adds dir/b.txt.
+    try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
+    try s.commitFile("other", "dir/b.txt", "b\n", "Add b");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+
+    // A change of a file the merge writes, an untracked file where it writes a folder, and a change in
+    // the index of a file it doesn't write, which a fast-forward carries.
+    try s.write("work/a.txt", "mine\n");
+    try s.write("work/dir", "a file where theirs has a folder\n");
+    try s.write("work/u.txt", "staged\n");
+    _ = try s.git("work", &.{ "add", "u.txt" });
+    const in_the_way = try pullInTheWay(s, repo);
+    try expectEqual(2, in_the_way.len);
+    try expectEqualStrings("a.txt", in_the_way[0]);
+    try expectEqualStrings("dir", in_the_way[1]);
+    // It fetched, and merged nothing.
+    const fetched = try s.status(repo);
+    try expectEqual(.{ 0, 2 }, .{ fetched.ahead, fetched.behind });
+    try expectEqualStrings("mine\n", try s.read("work/a.txt"));
+
+    // Nothing in the way: it fast-forwards over the change in the index.
+    try s.remove("work/dir");
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    try expectEqual(.{ 0, 0 }, .{ (try s.status(repo)).ahead, (try s.status(repo)).behind });
+
+    // A merge that writes a commit is refused over any change in the index, and a change of a file
+    // it doesn't write is not in its way.
+    try s.commitFile("other", "a.txt", "again\n", "Again");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--message", "Ours" });
+    try s.write("work/u.txt", "staged again\n");
+    _ = try s.git("work", &.{ "add", "u.txt" });
+    const staged = try pullInTheWay(s, repo);
+    try expectEqual(1, staged.len);
+    try expectEqualStrings("u.txt", staged[0]);
+    _ = try s.git("work", &.{ "reset", "--quiet" });
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    const merged = try s.status(repo);
+    try expectEqual(.{ 2, 0 }, .{ merged.ahead, merged.behind });
+    try expectEqualStrings("staged again\n", try s.read("work/u.txt"));
+
+    // Stashed first, as GitDesk's pull over changes in the way does, it merges; the change comes
+    // back over what the merge wrote at its path, as a conflict.
+    try s.commitFile("other", "a.txt", "last\n", "Last");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.write("work/a.txt", "mine again\n");
+    const again = try pullInTheWay(s, repo);
+    try expectEqual(1, again.len);
+    try expectEqualStrings("a.txt", again[0]);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    try expectEqual(0, (try s.status(repo)).behind);
+    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    try expectEqualStrings("a.txt", (try s.status(repo)).conflicts[0].path);
+}
+
 test "the status says a pull rebases as the branch's config, else pull.rebase, says, and git refuses it over changes" {
     const s = try Sandbox.create();
     defer s.destroy();

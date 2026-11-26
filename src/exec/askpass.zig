@@ -481,8 +481,8 @@ pub const Command = struct {
 
 /// How the work of a command ended.
 pub const End = union(enum) {
-    /// It ended with no error.
-    done,
+    /// It ended with no error, as it says: in the command's arena.
+    done: t.RemoteEnd,
     /// It failed with an error of the machine, and why.
     failed: struct { name: M.Error, cause: []const u8 },
     /// It failed with an error of Zig's: `error.Canceled` is a cancel, any other `Internal`.
@@ -491,7 +491,8 @@ pub const End = union(enum) {
     /// How the effect of `job` ends with it. A command whose call was cancelled ends as a cancel.
     fn of(end: End, job: *Job, cancelled: bool) !t.RemoteEnd {
         return switch (end) {
-            .done => .{},
+            // Copied into the job's arena before the command goes.
+            .done => |ended| uim.typed.clone(job.arena, ended),
             .failed => |failure| if (cancelled)
                 error.Canceled
             else

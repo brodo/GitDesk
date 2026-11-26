@@ -349,6 +349,11 @@ pub const Sandbox = struct {
                 std.debug.print("{t} ended with git's question: {any}\n", .{ effect, prompt });
                 return error.TestGitAsked;
             }
+            // A pull whose merge changes are in the way of merged nothing: `runAsked` tells it.
+            if (result.inTheWay.len != 0) {
+                std.debug.print("{t} merged nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
+                return error.TestInTheWay;
+            }
             return;
         }
         return result;

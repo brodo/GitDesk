@@ -170,8 +170,13 @@ pub const Asked = union(enum) {
     deleteBranch: []const u8,
     /// The branch with changes that is switched from.
     switchBranch: []const u8,
-    /// The branch whose changes are stashed before it is rewritten, and what rewrites it.
-    stashBeforeRebase: struct { branch: []const u8, stashFor: t.StashFor },
+    /// The branch whose changes are stashed before it is rewritten or pulled, what does it, and the
+    /// changes in the way of a pull's merge.
+    stashBeforeRebase: struct {
+        branch: []const u8,
+        stashFor: t.StashFor,
+        inTheWay: []const []const u8 = &.{},
+    },
     /// The SSH host seen for the first time, with its key's type and fingerprint.
     trustHost: t.HostPrompt,
 };
@@ -387,7 +392,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .destructive = false,
         },
         // Worded by what was asked (docs/adr/index.md#0210).
-        .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor),
+        .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor, rewrite.inTheWay),
         // ssh's question, in GitHub Desktop's words of it (`add-ssh-host.tsx`), with the key's type
         // and fingerprint as ssh prints them (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
         .trustHost => |host| .{
@@ -528,26 +533,52 @@ pub fn homePath(a: Allocator, path: []const u8, home: ?[]const u8) []const u8 {
 pub const waiting_for_answer = "Waiting for your answer\u{2026}";
 
 /// The confirmation that stashes the changes of `branch` before what `stash_for` names rewrites it.
-fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.Confirmation {
+fn stashBeforeRebase(
+    a: Allocator,
+    branch: []const u8,
+    stash_for: t.StashFor,
+    in_the_way: []const []const u8,
+) t.Confirmation {
     const title, const what = switch (stash_for) {
         .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
         .reorder => .{ "Stash Changes and Reorder", "reorder" },
         .squash => .{ "Stash Changes and Squash", "squash" },
-        .pull => .{ "Stash Changes and Pull", "pull" },
+        .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
         // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
         // there (ADR 0247).
         .stash, .checkout => unreachable,
     };
+    // A pull that fetched says why it merged nothing, as GitHub Desktop names the files that would
+    // be overwritten (`local-changes-overwritten-dialog.tsx`).
+    const why = if (stash_for == .pullMerge and in_the_way.len != 0)
+        must(a.print("The pull would overwrite your changes to {s}. ", .{filesNamed(a, in_the_way)}))
+    else
+        "";
     return .{
         .title = title,
         .message = must(a.print(
-            "Your changes are stashed on {s} before the {s}, and restored after it. If the {s} stops at a " ++
+            "{s}Your changes are stashed on {s} before the {s}, and restored after it. If the {s} stops at a " ++
                 "conflict, they stay stashed: restore them from the stashed changes once it is done.",
-            .{ branch, what, what },
+            .{ why, branch, what, what },
         )),
         .primary = title,
         .destructive = false,
     };
+}
+
+/// The files `paths` in a sentence: each, up to three, else the first two and how many more.
+fn filesNamed(a: Allocator, paths: []const []const u8) []const u8 {
+    if (paths.len <= 3) return listed(a, paths);
+    const others = paths.len - 2;
+    return must(a.print("{s}, {s} and {d} other files", .{ paths[0], paths[1], others }));
+}
+
+/// Why a pull merged nothing, as the cause of its failure: the changes in the way of its merge,
+/// `paths`.
+pub fn inTheWay(a: Allocator, paths: []const []const u8) []const u8 {
+    return must(a.print("the merge would overwrite your changes to {s}: stash or commit them first", .{
+        filesNamed(a, paths),
+    }));
 }
 
 /// The dialog that confirms aborting `operation`. The conflicts a command left that is over have

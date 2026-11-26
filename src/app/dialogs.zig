@@ -86,7 +86,11 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         } },
         .DeleteBranchDialog => .{ .deleteBranch = params.branch orelse s.branch },
         .SwitchBranchDialog => .{ .switchBranch = s.branch },
-        .StashBeforeRebaseDialog => .{ .stashBeforeRebase = .{ .branch = s.branch, .stashFor = params.stashFor } },
+        .StashBeforeRebaseDialog => .{ .stashBeforeRebase = .{
+            .branch = s.branch,
+            .stashFor = params.stashFor,
+            .inTheWay = app.pull_in_the_way.get() orelse &.{},
+        } },
         .TrustHostDialog => .{ .trustHost = params },
         else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
     };
