@@ -1458,11 +1458,13 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             },
         },
         .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
-        // Amend mode starts with the message of the commit it amends.
+        // Amend mode starts with the message of the commit it amends, and not where a conflict
+        // waits, which would end it (`endAmendOffHead`).
         .@"Op.BeginAmend" => {
-            app.amending = true;
             const commits = app.st().commits;
             const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
+            app.amends.setMaybe(app.gpa, if (last) |commit| commit.sha else null);
+            app.endAmendOffHead();
             app.forms.edit(.CommitMessageForm, .{
                 .summary = if (last) |commit| commit.summary else "",
                 .description = if (last) |commit| commit.description orelse "" else "",
@@ -1470,13 +1472,13 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.untouch(.CommitMessageForm);
         },
         .@"Op.StopAmend" => {
-            app.amending = false;
+            app.amends.clear();
             app.forms.open(.CommitMessageForm);
             app.untouch(.CommitMessageForm);
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.can_undo_commit = op == .@"Op.Commit";
-            app.amending = false;
+            app.amends.clear();
             app.clearExcluded();
             app.clearFileSelection();
             app.forms.open(.CommitMessageForm);

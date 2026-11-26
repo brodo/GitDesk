@@ -173,7 +173,8 @@ The library's rule, applied to GitDesk:
   of its next commit and amend mode
   - Owner: core, as a `Draft` per working tree in `Shared.drafts`, kept while the app runs and not
     saved ([ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). A window shows the draft of the
-    working tree open in its `CommitMessageForm`, `commit_options` and `amending`
+    working tree open in its `CommitMessageForm`, `commit_options` and `amends`, the sha of the
+    commit amend mode amends
   - Why: Each working tree has its own HEAD and changes, so a message, the options and amend mode
     are written for one: the main worktree and each linked one have their own, as GitHub
     Desktop keeps them in the state of each repository and worktree. After each edit, refused
@@ -187,7 +188,13 @@ The library's rule, applied to GitDesk:
     edits it counted are not changed. An empty draft, no message, no option on and no amend
     mode, is none. A commit or an amend empties the message and ends amend mode of the working
     tree it was made in, also where its window closed while it ran; a worktree removed, and a
-    repository removed from the list, take the drafts of their working trees with them
+    repository removed from the list, take the drafts of their working trees with them. Amend
+    mode amends HEAD as the status said when it began, and lasts while each status taken names
+    that commit HEAD and no conflict waits (`Window.endAmendOffHead`, from `takeStatus`), as
+    GitHub Desktop keeps `commitToAmend` ([decisions](decisions.md)): a commit, a checkout or a
+    reset made outside GitDesk ends it, one made while the draft waited once its working tree is
+    open again, and the message stays as it was. Begun while a conflict waits, it fills the
+    message and doesn't start
 - The area of the repository shown: the changes, the history or the stash
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
     `StashView`

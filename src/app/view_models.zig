@@ -489,12 +489,13 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .filterHidesAll = if (hides_all) texts.filterHidesAll(a, s.changes.len) else null,
         .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
-        .commitButton = texts.commitButton(a, app.amending, included, s.branch),
+        .commitButton = texts.commitButton(a, app.amending(), included, s.branch),
         .commitOptions = commitOptionsOn(a, app),
-        .amending = if (app.amending)
-            texts.amendingCommit(a, if (s.commits.len != 0) s.commits[0].summary else null)
-        else
-            null,
+        // The commit amended by its summary, where the status held names it HEAD.
+        .amending = if (app.amends.get()) |sha| texts.amendingCommit(
+            a,
+            if (s.commits.len != 0 and std.mem.eql(u8, s.commits[0].sha, sha)) s.commits[0].summary else null,
+        ) else null,
         .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
             texts.lastCommit(a, s.commits[0].summary)
         else

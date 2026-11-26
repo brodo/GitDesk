@@ -488,6 +488,31 @@ test "amend mode is of the worktree it began in, and comes back with its message
     try expectEqual(null, j.core.shared.draftOf(journey.demo));
 }
 
+test "a working tree whose HEAD moved while its draft waited comes back out of amend mode" {
+    const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1, .worktrees = &worktrees }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    // The draft left behind amends the commit it began on.
+    try expectEqualStrings("c3", j.core.shared.draftOf(journey.demo).?.amends.?);
+
+    // A commit made in a terminal there meanwhile.
+    const newer: t.CommitInfo = .{ .sha = "c4", .summary = "Made in a terminal", .pushed = false, .tags = &.{} };
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    const status = j.status(.{ .ahead = 2, .commits = &.{ newer, head }, .totalCommits = 2, .worktrees = &worktrees });
+    try j.finishWith(.@"Op.SwitchWorktree", status);
+    try expect(!j.state().repo.amending);
+    try expectEqual(null, (try j.modelOf(.ChangesView)).amending);
+    // The message stays, and the draft amends nothing.
+    try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqual(null, j.core.shared.draftOf(journey.demo).?.amends);
+}
+
 test "a worktree removed takes its commit form with it" {
     const j = try withWorktrees();
     defer j.destroy();

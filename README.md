@@ -144,7 +144,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0171](docs/adr/index.md#0171)). The commit form, its message, options and amend mode,
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows
-  on one working tree show one. It
+  on one working tree show one. Amend mode ends once a status names another HEAD than the commit
+  it amends, or a conflict waits, and the message stays. It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was, which `minute` posts each minute
   ([ADR 0152](docs/adr/index.md#0152),

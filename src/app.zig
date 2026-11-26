@@ -278,18 +278,19 @@ pub const Draft = struct {
     /// shows as it did.
     touched: Touched = .empty,
     options: std.EnumSet(t.CommitOption) = .empty,
-    amending: bool = false,
+    /// Amend mode: the sha of the commit it amends; null while it is off.
+    amends: ?[]const u8 = null,
 
     /// It holds nothing a person would miss: no message, no option on, and no amend mode.
     pub fn isEmpty(d: Draft) bool {
-        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and !d.amending;
+        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and d.amends == null;
     }
 
     /// The two show the same form. Two empty ones do, whatever is touched of them.
     pub fn same(x: Draft, y: Draft) bool {
         if (x.isEmpty() and y.isEmpty()) return true;
         return eql(x.summary, y.summary) and eql(x.description, y.description) and
-            x.touched.eql(y.touched) and x.options.eql(y.options) and x.amending == y.amending;
+            x.touched.eql(y.touched) and x.options.eql(y.options) and optionalEql(x.amends, y.amends);
     }
 };
 
@@ -518,7 +519,10 @@ pub const Window = struct {
     /// The paths of `excluded`, and of the changes of `status`, for lookups.
     excluded_index: PathIndex = .{},
     changed_index: PathIndex = .{},
-    amending: bool = false,
+    /// Amend mode: the sha of the commit it amends, HEAD as the status said when it began; null
+    /// while it is off. It ends where a status names another HEAD or a conflict waits
+    /// (`endAmendOffHead`).
+    amends: Held([]const u8) = .{},
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
@@ -632,6 +636,7 @@ pub const Window = struct {
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
+        app.amends.clear();
         app.excluded_index.deinit(app.gpa);
         app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -1278,7 +1283,7 @@ pub const Window = struct {
                 } else false,
                 .hasIncludedChanges = app.includedCount() != 0,
                 .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
-                .amending = app.amending,
+                .amending = app.amending(),
                 .canUndoCommit = app.can_undo_commit,
                 .hasStash = s.stash,
                 .onBranch = !eql(s.branch, t.detached_head) and s.commits.len != 0,
@@ -1796,6 +1801,9 @@ pub const Window = struct {
             }
         }
         app.status.set(app.gpa, app.withTagsWaiting(status));
+        // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
+        // working tree's draft waited too, once it is open again.
+        app.endAmendOffHead();
         if (app.status_unread) {
             app.status_unread = false;
             if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
@@ -1921,7 +1929,7 @@ pub const Window = struct {
             .description = message.description orelse "",
             .touched = app.touched.get(.CommitMessageForm),
             .options = app.commit_options,
-            .amending = app.amending,
+            .amends = app.amends.get(),
         };
     }
 
@@ -1931,8 +1939,24 @@ pub const Window = struct {
         app.forms.set(.CommitMessageForm, .{ .summary = d.summary, .description = d.description });
         app.touched.set(.CommitMessageForm, d.touched);
         app.commit_options = d.options;
-        app.amending = d.amending;
+        app.amends.setMaybe(app.gpa, d.amends);
         assert(Draft.same(app.draft(), d));
+    }
+
+    /// Amend mode is on.
+    pub fn amending(app: *const Window) bool {
+        return app.amends.get() != null;
+    }
+
+    /// Amend mode ends where the status held names another HEAD than the commit it amends, or a
+    /// conflict waits, and the message stays as it is, as GitHub Desktop drops `commitToAmend`
+    /// alone (docs/decisions.md). A window that holds no status yet keeps it.
+    pub fn endAmendOffHead(app: *Window) void {
+        const sha = app.amends.get() orelse return;
+        const s = app.status.get() orelse return;
+        const head_is_it = s.commits.len != 0 and eql(s.commits[0].sha, sha);
+        if (head_is_it and s.operation == null and s.conflicts.len == 0) return;
+        app.amends.clear();
     }
 
     /// The working tree whose draft the commit form is: the one open, of a repository the list
@@ -2427,7 +2451,11 @@ pub const App = struct {
         data: M.NotificationOf(kind),
     ) void {
         switch (kind) {
-            .status => for (app.windows.values()) |w| w.statusFromOutside(data),
+            // A status that ends amend mode changes the draft of its working tree.
+            .status => for (app.windows.values()) |w| {
+                w.statusFromOutside(data);
+                app.shareDraft(w);
+            },
             // A minute passed: the model keeps the time it carries, and the views shown again
             // after it word their times by it
             // (docs/adr/index.md#0152).

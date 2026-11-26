@@ -1432,6 +1432,95 @@ test "amending starts with the message of the last commit" {
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
+/// A journey in amend mode of `head`, HEAD of the status, with its message in the form.
+fn amendingHead(head: t.CommitInfo) !*Journey {
+    const j = try Journey.start(.{});
+    errdefer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = head.sha });
+    j.send(.@"commit.amend", {});
+    try expect(j.state().repo.amending);
+    return j;
+}
+
+/// Amend mode is over: the form commits anew and says nothing of amending, and keeps the message
+/// it held, as GitHub Desktop keeps it.
+fn amendEnded(j: *Journey, summary: []const u8) !void {
+    try expect(!j.state().repo.amending);
+    try expect(!try j.can(.@"amend.stop"));
+    const model = try j.modelOf(.ChangesView);
+    try expectEqual(null, model.amending);
+    try expect(!std.mem.eql(u8, "Amend last commit", model.commitButton));
+    try expectEqualStrings(summary, (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqual(null, j.core.shared.draftOf(journey.demo).?.amends);
+}
+
+const amended: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+
+test "amend mode stays while a status names the commit it amends as HEAD" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    // A file changed outside, and a refresh: HEAD is the same commit.
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1 }) });
+    j.send(.@"app.activated", {});
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1 }));
+    try expect(j.state().repo.amending);
+    try expectEqualStrings("Amending: Add notes", (try j.modelOf(.ChangesView)).amending.?);
+    try expectEqualStrings("c3", j.core.shared.draftOf(journey.demo).?.amends.?);
+}
+
+test "a commit made outside GitDesk ends amend mode, and the message stays" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    const outside: t.CommitInfo = .{ .sha = "c4", .summary = "Made in a terminal", .pushed = false, .tags = &.{} };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .commits = &.{ outside, amended }, .totalCommits = 2 }) });
+    try amendEnded(j, "Add notes");
+}
+
+test "a checkout made outside GitDesk ends amend mode" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    const other: t.CommitInfo = .{ .sha = "f1", .summary = "Start the feature", .pushed = false, .tags = &.{} };
+    j.notify(.{ .status = j.status(.{ .branch = "feature", .commits = &.{other}, .totalCommits = 1 }) });
+    try amendEnded(j, "Add notes");
+}
+
+test "a reset made outside GitDesk ends amend mode, and an edit of the message keeps it ended" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Add the notes" } });
+    // The branch reset to the commit before the one amended.
+    j.notify(.{ .status = j.status(.{}) });
+    try amendEnded(j, "Add the notes");
+    j.edit(.{ .CommitMessageForm = .{ .description = "And why." } });
+    try expect(!j.state().repo.amending);
+}
+
+test "a conflict that waits ends amend mode, and amending doesn't start while one waits" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
+    const conflicted = j.status(.{
+        .ahead = 1,
+        .commits = &.{amended},
+        .totalCommits = 1,
+        .operation = .merge,
+        .conflicts = conflicts,
+    });
+    // HEAD is still the commit amended, and a merge waits with a conflict.
+    j.notify(.{ .status = conflicted });
+    try amendEnded(j, "Add notes");
+    // Asked for again, the message is the commit's, and amend mode doesn't start.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Something else" } });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expect(try j.can(.@"commit.amend"));
+    j.send(.@"commit.amend", {});
+    try expect(!j.state().repo.amending);
+    try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
+}
+
 test "amend mode fills the form anew, and nothing of it is touched" {
     // A commit made with an empty message, as `git commit --allow-empty-message` makes one.
     const head: t.CommitInfo = .{ .sha = "c3", .summary = "", .pushed = false, .tags = &.{} };

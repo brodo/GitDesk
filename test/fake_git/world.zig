@@ -1275,8 +1275,16 @@ pub const World = struct {
         for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
         try checkRepositoryName(app, &shown.stack[0], ending, problems);
         // The commit form says it amends while amend mode is on, and only then.
-        if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending)
-            try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending, changes.amending });
+        if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending())
+            try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending(), changes.amending });
+        // Amend mode amends HEAD as the status held names it, and lasts while no conflict waits.
+        if (app.amends.get()) |sha| if (app.status.get()) |s| {
+            const head = if (s.commits.len != 0) s.commits[0].sha else "none";
+            if (!std.mem.eql(u8, head, sha) or s.operation != null or s.conflicts.len != 0)
+                try problems.add("amend mode amends {s}, and the status names HEAD {s}, {?t} waiting", .{
+                    sha, head, s.operation,
+                });
+        };
 
         if (!ending) try checkCreatedBranch(app, shown, calls, problems);
 

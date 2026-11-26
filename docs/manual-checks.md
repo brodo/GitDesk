@@ -136,6 +136,9 @@ Not run by anyone:
   part drives it
 - [ ] The buttons of a conflicted file that open it with the default program and reveal it in
   the Finder
+- [ ] Amend mode with a commit made in Terminal meanwhile: "Amending: …" and Cancel Amend go
+  once the watcher reads the status, the commit button commits again, and the message typed
+  stays; no smoke part drives it
 - [ ] A removed repository's folder moved to the trash by the shell's `Folder.Trash`
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
