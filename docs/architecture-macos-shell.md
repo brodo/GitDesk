@@ -60,7 +60,14 @@ Why: [ADR 0045](adr/index.md#0045).
   `.contextMenu` where a local branch's sends `branch.*`. Commits dragged from the history carry
   their shas on the pasteboard (`HistoryScreen.commitType`) with whether each can be written
   again, which the list's own drop reads; a local branch's row takes them and sends `commit.drag`
-  with the branch as its drop target.
+  with the branch as its drop target. While commits are moved by the keyboard, the history draws
+  the place of the model's `moving` as the table's drop line would be drawn there, a copy
+  (`PlaceLine`), as the table draws its own only under a drag, and over the list, just under the
+  line, the rows of `moving.shas` lifted (`CarriedRows`): the `draggingImageComponents` of a
+  `CommitCell` of each row, the cells the table would drag, on a backing of the list's color
+  shaped as a row's selection, with a shadow and the count's badge for several, made again in
+  another appearance or width and kept at the line as the list scrolls
+  ([conventions](ux/macos-conventions.md#a-drop-within-a-list)).
   The remotes and folders open in the sidebar's trees are kept in the user
   defaults, `sidebar.folders.<path>`, by the path of the repository the model's `sidebar.repository`
   names, so that each repository opens with those it had, and not at all under a UI script

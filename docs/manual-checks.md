@@ -12,6 +12,14 @@ in dark mode. What was done once says so.
 - [ ] An app started from the Finder whose core ends at a failed assertion: macOS's dialog that
   GitDesk quit unexpectedly, and the windows that open again at its Reopen
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
+- [ ] The place of commits moved by the keyboard beside the table's own drop line: the smoke
+  test's snapshots `14i-drop-line-*` (a drag held over a gap, the table's line) and
+  `14i-move-*` (the keys at the same gap, the shell's copy), at the newest end, between two
+  rows and under the last row that can be written again, light and dark, and `*-orange` in
+  another accent color. The rows of the list are 36 points lower in `14i-move-*`, under the
+  hint. Read from their pixels once (2026-11-26): the same, x 420 to 985 and 4 pixels tall at
+  2×, (0, 92, 215) light, (0, 81, 197) dark, (198, 82, 24) orange in dark, one off in a channel
+  at the newest end, where the edge of the scroll view tints the table's
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
 - [ ] The group of worktrees in the sidebar and its "+" button
 - [ ] A tag made in GitDesk on a commit the remote has: the remote's button says Push with "1↑",
@@ -66,7 +74,9 @@ keyboard.
 - [ ] ⇧⌘E and ⇧⌘N. Pressed once: ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
 - [ ] ⌘⌫ while a text is edited, which is the text's: tried once; the smoke test holds it by
   the dialog that doesn't open, not by the text deleted
-- [ ] Commits moved by the keyboard in the history
+- [ ] Commits moved by the keyboard in the history, with increased contrast turned on: the line
+  and the rows lifted under it, one row and two, light and dark; the smoke test's snapshots have
+  the system's contrast
 - [ ] The arrows in the tree of branches: whether they close a folder from a branch in it,
   where a folder is never selected
 

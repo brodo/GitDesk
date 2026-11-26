@@ -4,9 +4,9 @@
 // of the selected commits and the diff of the file picked. Over the commits the field that
 // compares the branch with another: while a comparison is shown, its tabs, the commits of the
 // tab shown, and under them a bar of glass with the button that merges the compared branch.
-// While commits are moved by the keyboard, the hint over the commits with its buttons, and the
-// place they would go as the line a drop shows; the arrows, Return and Escape are the move's while
-// the list has the focus.
+// While commits are moved by the keyboard, the hint over the commits with its buttons, the place
+// they would go as the line a drop there shows, and under it their rows, lifted; the arrows,
+// Return and Escape are the move's while the list has the focus.
 // Everything shown is of the last event, which the screen keeps and reads as the C structs it
 // holds; a click, a key or a drag of commits sends an action and changes nothing here.
 
@@ -47,6 +47,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private lazy var moveBar = paneHeader([symbol("arrow.up.arrow.down"), moveHint, moveCancel, moveDrop])
     /// Where the commits moved would go, over the rows of the list.
     private let placeLine = PlaceLine()
+    /// The commits moved, their rows lifted, just under the place; over the list.
+    private let carried = CarriedRows()
+    /// The commits moved the carried image shows, newest first.
+    private var carriedShas: [String] = []
+    /// Where the gap of the place is in the list, while commits are moved.
+    private var placeGap: CGFloat?
     /// Commits are moved by the keyboard: the event says where they would go.
     private var moving = false
     /// The row the place was drawn over last.
@@ -150,11 +156,16 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         scroll.setContentHuggingPriority(.init(1), for: .vertical)
-        for part in [stack, comparison.empty, comparison.mergeBar] as [NSView] {
+        for part in [stack, comparison.empty, comparison.mergeBar, carried] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
         }
+        carried.isHidden = true
         NSLayoutConstraint.activate([
+            carried.topAnchor.constraint(equalTo: left.topAnchor),
+            carried.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            carried.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            carried.bottomAnchor.constraint(equalTo: left.bottomAnchor),
             stack.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
             stack.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: left.trailingAnchor),
@@ -169,6 +180,15 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         comparison.mergeBar.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(inset),
                                                name: NSView.frameDidChangeNotification, object: comparison.mergeBar)
+        // The carried image keeps to the place as the list scrolls, and is made again for rows of
+        // another width or in another appearance.
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(placeCarried),
+                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        table.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(carryAgain),
+                                               name: NSView.frameDidChangeNotification, object: table)
+        carried.changedAppearance = { [weak self] in self?.carryAgain() }
 
         // The files of the commit, under their count.
         // The count lines up with the names of the files under it.
@@ -247,10 +267,15 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         view == GD_VIEW_MergeStrategyMenu ? comparison.strategy : nil
     }
 
-    /// The last commit can scroll out from under the bar of the merge, while it shows.
+    /// The last commit can scroll out from under the bar of the merge, while it shows, and while
+    /// commits are moved in a list that scrolls, the image carried under the last row into sight; a
+    /// list that fits stays as it is, the image in the room under its rows.
     @objc private func inset() {
         let bar = comparison.mergeBar
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: bar.isHidden ? 8 : bar.frame.height + 16, right: 0)
+        let scrolls = table.frame.height > scroll.contentView.bounds.height
+        let carriedRoom = CarriedRows.drop + table.rowHeight + CarriedRows.shadow
+        let room = (bar.isHidden ? 8 : bar.frame.height + 16) + (moving && scrolls ? carriedRoom : 0)
+        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: room, right: 0)
     }
 
     /// Selects the rows of the commits the model says are selected: those the event carries, those
@@ -365,7 +390,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         moving = move != nil
         moveBar.isHidden = move == nil
         placeLine.isHidden = move == nil
-        guard let move else { return }
+        carried.isHidden = move == nil
+        inset()
+        guard let move else {
+            carriedShas = []
+            placeGap = nil
+            return
+        }
         moveHint.stringValue = text(move.hint)
         moveDrop.enable(shown)
         moveCancel.enable(shown)
@@ -374,13 +405,73 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let before = optional(move.place.has_sha, move.place.sha)
         let above = before.flatMap { sha in (0 ..< loaded).first { commit($0).map { text($0.sha) } == sha } }
         let row = above.map { min($0 + 1, loaded - 1) } ?? 0
-        let top = loaded == 0 ? 0 : above.map { table.rect(ofRow: $0).maxY } ?? table.rect(ofRow: 0).minY
-        placeLine.frame = NSRect(x: 0, y: max(top - 4, 0), width: table.bounds.width, height: 8)
+        let gap = loaded == 0 ? 0 : above.map { table.rect(ofRow: $0).maxY } ?? table.rect(ofRow: 0).minY
+        placeGap = gap
+        placeLine.frame = PlaceLine.frame(over: gap, in: table.bounds)
         table.addSubview(placeLine, positioned: .above, relativeTo: nil)
-        // The row the place went to shows; another event leaves the list where it is scrolled.
-        if loaded != 0, started || row != placeRow { table.scrollRowToVisible(row) }
+        carry(list(move.shas, move.shas_len).map { text($0) })
+        // The place and what is carried there show; another event leaves the list where it is
+        // scrolled.
+        if loaded != 0, started || row != placeRow { table.scrollToVisible(carriedSight(gap)) }
         placeRow = row
         if started { table.window?.makeFirstResponder(table) }
+    }
+
+    /// Makes the image carried of the commits `shas`, the rows of those loaded, unless it shows them.
+    private func carry(_ shas: [String]) {
+        if shas == carriedShas, !carried.isEmpty {
+            placeCarried()
+            return
+        }
+        carriedShas = shas
+        let moved = Set(shas)
+        let rows = (0 ..< loaded).filter { row in commit(row).map { moved.contains(text($0.sha)) } ?? false }
+        guard let first = rows.first else {
+            carried.show([], row: .zero, count: 0)
+            return
+        }
+        let row = table.rect(ofRow: first)
+        // What the table carries of a row it drags: the dragging image of its cell, which a cell
+        // draws as a row that is not selected; the rows one under another, from the first one's.
+        let images = rows.enumerated().compactMap { index, moved -> (NSRect, [NSDraggingImageComponent])? in
+            guard let shown = commit(moved) else { return nil }
+            let frame = table.frameOfCell(atColumn: 0, row: moved)
+            let rect = table.rect(ofRow: moved)
+            let cell = CommitCell()
+            cell.appearance = table.effectiveAppearance
+            cell.frame = NSRect(origin: .zero, size: frame.size)
+            cell.show(shown)
+            cell.layoutSubtreeIfNeeded()
+            let at = NSPoint(x: frame.minX - rect.minX, y: CGFloat(index) * rect.height + frame.minY - rect.minY)
+            return (NSRect(origin: at, size: frame.size), cell.draggingImageComponents)
+        }
+        carried.show(images, row: NSRect(origin: .zero, size: row.size), count: shas.count)
+        placeCarried()
+    }
+
+    /// The image carried of the same commits, made again: the rows are of another width, or the
+    /// appearance changed.
+    @objc private func carryAgain() {
+        guard moving, !carriedShas.isEmpty else { return }
+        let shas = carriedShas
+        carriedShas = []
+        carry(shas)
+    }
+
+    /// Puts the rows carried just under the line, which stays in sight over the gap: they cover
+    /// the row under the place, not the row above it that names it.
+    @objc private func placeCarried() {
+        guard moving, let gap = placeGap, loaded != 0 else { return }
+        let row = table.rect(ofRow: 0)
+        carried.place(carried.convert(NSPoint(x: row.minX, y: gap + CarriedRows.drop), from: table))
+    }
+
+    /// The line at `gap` and the first row carried under it with its shadow, which the list
+    /// scrolls to show.
+    private func carriedSight(_ gap: CGFloat) -> NSRect {
+        let row = table.rect(ofRow: 0)
+        return NSRect(x: row.minX, y: gap - 1, width: row.width,
+                      height: 1 + CarriedRows.drop + row.height + CarriedRows.shadow)
     }
 
     /// While commits are moved, the arrows send the place up or down, Return drops them there and
@@ -409,9 +500,18 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 }
 
-/// The line a drop between two rows shows, with the ring at its start: where commits moved by the
-/// keyboard would go. It takes no click.
+/// The line a drop between two rows shows, as the table draws it during a drag, which it draws at
+/// no other time: where commits moved by the keyboard would go. It takes no click.
 final class PlaceLine: NSView {
+    /// How far the line keeps from each side of the table: the inset of its rows.
+    private static let inset: CGFloat = 10
+
+    /// The line over the gap at `gap` of a table of `bounds`, as the table frames its own: across
+    /// the rows, two points thick, the gap in its middle.
+    static func frame(over gap: CGFloat, in bounds: NSRect) -> NSRect {
+        NSRect(x: bounds.minX + inset, y: gap - 1, width: max(bounds.width - 2 * inset, 0), height: 2)
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         setAccessibilityIdentifier("reorder.place")
@@ -424,17 +524,179 @@ final class PlaceLine: NSView {
         fatalError("not used")
     }
 
+    /// A bar of square ends in the color of a selection that has the focus, which follows the
+    /// accent color, as the table's.
     override func draw(_: NSRect) {
-        let middle = bounds.midY
-        NSColor.controlAccentColor.set()
-        NSBezierPath(rect: NSRect(x: 12, y: middle - 1, width: max(bounds.width - 20, 0), height: 2)).fill()
-        let ring = NSBezierPath(ovalIn: NSRect(x: 5, y: middle - 3.5, width: 7, height: 7))
-        ring.lineWidth = 2
-        ring.stroke()
+        NSColor.selectedContentBackgroundColor.setFill()
+        bounds.fill()
     }
 
     override func hitTest(_: NSPoint) -> NSView? {
         nil
+    }
+}
+
+/// The commits moved by the keyboard, carried at the place they would go as rows lifted from the
+/// list: on a backing of the list's color with the corners, the inset and the height of a row's
+/// selection and a soft shadow, the dragging image of each row's cell, which draws it as a row not
+/// selected, one row under another, and with several rows the system's badge with their count. It
+/// hangs just under the line, which it leaves in sight, lies over the whole list, whose bounds
+/// clip it, and takes no click.
+final class CarriedRows: NSView {
+    /// How far under the gap the rows hang: the line's lower half and room under it that the
+    /// shadow, which reaches up less than it, leaves clear.
+    static let drop: CGFloat = 4
+    /// How far the shadow reaches under the rows.
+    static let shadow: CGFloat = 8
+    /// The rows on their backing, and the badge; the first row at its origin.
+    private let content = Flipped()
+    private let backing = Backing()
+    private let badge = CountBadge()
+    /// The images of the rows' cells.
+    private var rows: [NSView] = []
+    /// Called when the appearance changes, which the images of the rows were made in.
+    var changedAppearance: () -> Void = {}
+
+    /// It shows no row.
+    var isEmpty: Bool {
+        rows.isEmpty
+    }
+
+    override var isFlipped: Bool {
+        true
+    }
+
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityIdentifier("reorder.carried")
+        wantsLayer = true
+        layer?.masksToBounds = true
+        content.wantsLayer = true
+        // Nothing of the rows, their shadow neither, is drawn over their top edge: the line over
+        // them stays as the table draws its own.
+        content.layer?.masksToBounds = true
+        addSubview(content)
+        content.addSubview(backing)
+        content.addSubview(badge)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows the rows, each the frame of its cell from the first row's origin and the image
+    /// components the cell gives a drag, on a backing of as many rows of the size of `row`, and
+    /// the badge where they are `count` commits, more than one.
+    func show(_ cells: [(frame: NSRect, parts: [NSDraggingImageComponent])], row: NSRect, count: Int) {
+        rows.forEach { $0.removeFromSuperview() }
+        rows = cells.flatMap { cell in
+            cell.parts.map { part in
+                let image = NSImageView(frame: part.frame.offsetBy(dx: cell.frame.minX, dy: cell.frame.minY))
+                image.image = part.contents as? NSImage
+                image.imageScaling = .scaleAxesIndependently
+                return image
+            }
+        }
+        for image in rows {
+            content.addSubview(image, positioned: .below, relativeTo: badge)
+        }
+        // The rows' selection: inset from the sides of the row, as tall as the rows.
+        let inset = PlaceLine.frame(over: 0, in: row)
+        backing.frame = NSRect(x: inset.minX, y: 0, width: inset.width, height: row.height * CGFloat(cells.count))
+        backing.isHidden = cells.isEmpty
+        // On the corner of the first row's initials, as a count sits on an icon.
+        badge.show(count)
+        badge.isHidden = count < 2 || cells.isEmpty
+        let initials = cells.first?.frame.minX ?? 0
+        badge.setFrameOrigin(NSPoint(x: initials + 28 - badge.frame.width / 2, y: 10 - badge.frame.height / 2))
+        let height = backing.frame.maxY + CarriedRows.shadow
+        content.frame = NSRect(origin: content.frame.origin, size: NSSize(width: row.width, height: height))
+    }
+
+    /// Puts the first row's origin at `origin`.
+    func place(_ origin: NSPoint) {
+        content.setFrameOrigin(origin)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        changedAppearance()
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
+    private final class Flipped: NSView {
+        override var isFlipped: Bool {
+            true
+        }
+    }
+
+    /// The lifted rows' ground: the list's color, which follows light, dark and increased contrast,
+    /// rounded as a row's selection, edged by a separator, with a soft shadow under it.
+    private final class Backing: NSView {
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            let lift = NSShadow()
+            lift.shadowColor = NSColor.shadowColor.withAlphaComponent(0.3)
+            // Cast down and soft, under and beside the rows.
+            lift.shadowBlurRadius = 4
+            lift.shadowOffset = NSSize(width: 0, height: -3)
+            shadow = lift
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("not used")
+        }
+
+        override var wantsUpdateLayer: Bool {
+            true
+        }
+
+        override func updateLayer() {
+            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            layer?.borderColor = NSColor.separatorColor.cgColor
+            layer?.borderWidth = 1
+            layer?.cornerRadius = 7
+        }
+    }
+}
+
+/// The badge a drag of several items shows: their count, white on a red circle.
+private final class CountBadge: NSView {
+    private var count = ""
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    func show(_ count: Int) {
+        self.count = count.formatted()
+        let width = max(20, words.size().width + 12)
+        setFrameSize(NSSize(width: width, height: 20))
+        needsDisplay = true
+    }
+
+    private var words: NSAttributedString {
+        NSAttributedString(string: count, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.white,
+        ])
+    }
+
+    override func draw(_: NSRect) {
+        NSColor.systemRed.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        let size = words.size()
+        words.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
     }
 }
 

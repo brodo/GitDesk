@@ -194,6 +194,65 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## A drop within a list
+
+[Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A drag within one container moves; a drag to another copies.** A move leaves the items only
+  where they are dropped. People like to reorder a list, even one they can't add to.
+- **A drag shows an image of what it carries as soon as it starts, translucent,** so what is
+  under it stays in sight, and keeps it until the drop. Several items are grouped in it, so
+  none is missed; in macOS a badge may count them.
+- **A destination shows an insertion point or a highlight only where the drop is valid,** one
+  destination at a time, and nothing, or the pointer's "not allowed", where it is not. The cue
+  goes as the drag leaves.
+- **A scrolling container scrolls while a drag is over its edge,** and stops as the drag leaves.
+- **After the drop, what was dropped stays selected where it went.** A drop that can't be undone
+  asks first; one that can is undone.
+- **Drag and drop has an alternative for people who don't drag:** a menu command that moves or
+  copies, and the app works with Full Keyboard Access, without overriding the system's
+  shortcuts.
+- AppKit: a table draws the drop line between rows, and the highlight of a row dropped on, only
+  while a drag is over it (`NSTableView.draggingDestinationFeedbackStyle`, `.regular`). In the
+  inset style the line runs across the rows' inset, 10 points from each side, 2 points thick with
+  the gap in its middle, square at its ends with no ring, in `selectedContentBackgroundColor`,
+  which follows the accent color; over the first row and under the last it is the same. The image
+  of a drag of rows is the table's: for each row the dragging image of its cell
+  (`NSTableCellView.draggingImageComponents`, the whole cell drawn as a row not selected, where it
+  has no text field and no image view), the rows where they are to each other in the list, and
+  for several the system's red badge with their count; the system draws it at about 95% opacity.
+  Found by a table held under a drag and by a drag of rows, read from their pixels, in light and
+  dark and in two accent colors.
+- The pages don't say how a move by the keyboard shows where the items would go, nor what it
+  carries while it goes on.
+
+GitDesk: commits dragged within the history move, between two rows, over the first or under
+the last, and squash, dropped on a row (see [Outline views, lists and tables](#outline-views-lists-and-tables)):
+the table draws the line and the image. A commit's menu offers the move without a drag, and
+the keyboard then takes it: the arrows move the place up and down, Return drops there, Escape
+ends the move, and a bar over the list holds the hint, Cancel and Move Here, as nothing else
+says a move goes on without a pointer. The keyboard's move looks like a drag of the same rows,
+as decided with the user for issue 07f8079: the place is the line the table draws for a drop
+there, a copy of it the shell draws, as the table draws its own only during a drag, the same in
+inset, thickness, ends and color, light and dark, in the accent color; and the moved rows carried
+at the line. These depart from a drag's image, as decided by the user for issue 07f8079: a drag's
+image is the rows' cells on nothing, which reads while it moves with the pointer, and its text
+can't be read standing still over the rows' own. So the moved rows are lifted rows: the dragging
+image of each row's cell, drawn as a row not selected, at full opacity, one row under another,
+on a backing of the list's color (`controlBackgroundColor`, which follows light, dark and
+increased contrast) with the inset, height and 7-point corners of a row's selection, a separator
+at its edge and a soft shadow cast down, and with several rows the system's red badge with their
+count, on the corner of the first row's initials. They hang just under the line, 3 points clear
+of it, and nothing of them, the shadow neither, is drawn over their top edge, so the line stays
+as the table draws it and the place reads as the gap above the rows carried; they cover the row
+under the place, not the row above it that names it. The list scrolls to keep the line and the
+first row carried in sight, at the newest end and under the last row too; a list that scrolls
+gets the room of a row and its shadow under its last row while a move goes on. The smoke test
+captures the table's own line under a drag held over the same gaps beside the copy
+(`docs/manual-checks.md`).
+
 ## Context menus
 
 [Context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus)

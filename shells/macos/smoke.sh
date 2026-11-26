@@ -29,8 +29,10 @@
 # own; then one with the repository settings: publishing without a remote, the URL of the remote,
 # the ignored files and a local identity, read-only while the global config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
-# the cherry-pick dialog offers, and amend mode entered and left; then one that moves a commit by
-# the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a
+# the cherry-pick dialog offers, and amend mode entered and left; then one that holds a drag of a
+# commit over the gaps of the history, where the table draws its drop line, and moves commits by
+# the keys to the same gaps, light and dark, moves ended by Escape first, and moves a commit by the
+# keys, and one that does a drag and a move again in another accent color; then one with a `git am` stopped at a
 # patch that is not applied, which it skips, and at
 # the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
@@ -1019,17 +1021,66 @@ test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
 
 # ---- commits moved by the keyboard ----
-# HEAD is a commit over one over the merge of the comparison: both can be written again. The
-# older one's menu starts a move in the history, its hint over the list, which Escape ends; started
-# again, the up arrow takes the place over the newer one, at the newest end, and Return asks to
-# stash the untracked new.txt first. Confirmed, the commit moves there, as git's log says, and
-# new.txt is back with no stash left
+# HEAD is a commit over two over the merge of the comparison: the three can be written again. A
+# drag of the newest held over the gaps the keys take it to, as the table draws its own line, and
+# the move by the keys at the same places: the line copied and the rows carried, at the newest end,
+# between two rows and under the last row that can be written again, light and dark; then two
+# commits moved, under the last, with the badge that counts them. The snapshots 14i-drop-line-*
+# and 14i-move-* are compared side by side (docs/manual-checks.md). Then the oldest one's menu starts a move, its hint
+# over the list, which Escape ends; started again, the up arrow takes the place over the newer
+# ones, at the newest end, and Return asks to stash the untracked new.txt first. Confirmed, the
+# commit moves there, as git's log says, and new.txt is back with no stash left
 # (docs/adr/index.md#0210).
+git commit -q --allow-empty -m "Middle"
 git commit -q --allow-empty -m "Newest"
-over="$(git rev-parse HEAD~1)"
+over="$(git rev-parse HEAD~2)"
+newest="$(git rev-parse HEAD)"
+looks() {
+	cat <<LOOKS
+click commit:$newest
+selected history.commits 1
+dragover commit:$newest 0
+snapshot $tmp/14i-drop-line-newest-end-$1.png
+dragend
+dragover commit:$newest 2
+snapshot $tmp/14i-drop-line-between-$1.png
+dragend
+dragover commit:$newest 3
+snapshot $tmp/14i-drop-line-under-last-$1.png
+dragend
+rightclick commit:$newest
+pick menu.reorder
+wait reorder.carried
+snapshot $tmp/14i-move-newest-end-$1.png
+key down
+key down
+snapshot $tmp/14i-move-between-$1.png
+key down
+snapshot $tmp/14i-move-under-last-$1.png
+key escape
+gone reorder.hint
+LOOKS
+}
 cat > "$tmp/script" <<SCRIPT
 select sidebar.history
 wait history.count
+appearance light
+$(looks light)
+appearance dark
+$(looks dark)
+appearance light
+click commit:$newest
+key shift+down
+selected history.commits 2
+rightclick commit:$newest
+pick menu.reorder
+expect reorder.hint Moving 2 commits
+key down
+key down
+key down
+snapshot $tmp/14i-move-two-under-last-light.png
+key escape
+gone reorder.hint
 click commit:$over
 selected history.commits 1
 rightclick commit:$over
@@ -1045,6 +1096,7 @@ rightclick commit:$over
 pick menu.reorder
 wait reorder.hint
 key up
+key up
 snapshot $tmp/14i-move.png
 key return
 expect dialog.title Stash Changes and Reorder
@@ -1056,7 +1108,29 @@ gone reorder.hint
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
-test "$(git log -2 --format=%s)" = "$(printf 'Over the merge\nNewest')"
+test "$(git log -3 --format=%s)" = "$(printf 'Over the merge\nNewest\nMiddle')"
+# The line follows the accent color, as the table's does: the newest but one, now under the top
+# commit, between two rows, held there as a drag and moved there by the keys, in orange, which the
+# argument gives the app alone.
+newest="$(git rev-parse HEAD~1)"
+cat > "$tmp/script" <<SCRIPT
+select sidebar.history
+wait history.count
+click commit:$newest
+selected history.commits 1
+dragover commit:$newest 2
+snapshot $tmp/14i-drop-line-between-orange.png
+dragend
+rightclick commit:$newest
+pick menu.reorder
+wait reorder.carried
+key down
+snapshot $tmp/14i-move-between-orange.png
+key escape
+gone reorder.hint
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app" -AppleAccentColor 1
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
 

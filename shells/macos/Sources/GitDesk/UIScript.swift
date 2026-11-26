@@ -54,6 +54,12 @@
 //                        through the data sources of the two as a drag of a hand goes; it fails
 //                        where the outline refuses the drop
 //   nodrop <id> <target>  until the outline refuses that drop, which is not made
+//   dragover <id> <row>  drags the row of a table that holds the view <id>, with the rows selected
+//                        beside it, and holds it over the gap above the row <row> of that table, or
+//                        under its last row where <row> is the number of its rows, as a drag of a
+//                        hand is held there: the table draws its drop line, until `dragend`; it
+//                        fails where the table refuses the drop
+//   dragend              ends the drag `dragover` holds, with no drop
 //   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -90,6 +96,8 @@ final class UIScript {
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
+    /// The drag `dragover` holds over a table, until `dragend`.
+    private var held: (table: NSTableView, drag: ScriptedDrag)?
 
     /// The file of the script, which `GITDESK_UI_SCRIPT` names; nil where none drives the app.
     private static let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"]
@@ -522,6 +530,31 @@ final class UIScript {
                 let took = outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index)
                 if took != true { fail("\(rest) did not take the drop") }
             }
+        case "dragover":
+            guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
+                return retry("no view \(argument) in a table, or no row")
+            }
+            if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
+            let dragged = table.row(for: view)
+            let rows = table.isRowSelected(dragged) ? table.selectedRowIndexes : IndexSet(integer: dragged)
+            let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+            if writers.isEmpty { fail("\(argument) is not dragged") }
+            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
+            board.clearContents()
+            board.writeObjects(writers)
+            // Just inside the edge of the row under the gap, or of the last row: the table takes a
+            // point so near a gap for a drop between two rows.
+            let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
+            let drag = ScriptedDrag(board, from: table, over: table, at: NSPoint(x: table.bounds.midX, y: y))
+            if table.draggingEntered(drag).isEmpty || table.draggingUpdated(drag).isEmpty {
+                table.draggingExited(drag)
+                fail("\(argument) can't be dropped above row \(row)")
+            }
+            held = (table, drag)
+        case "dragend":
+            guard let held else { fail("no drag is held") }
+            held.table.draggingExited(held.drag)
+            self.held = nil
         case "mark":
             let parts = rest.split(separator: " ").map(String.init)
             guard parts.count == 2, let row = Int(parts[0]) else { fail("mark needs a row and a state") }
@@ -595,8 +628,8 @@ final class UIScript {
     }
 }
 
-/// A drag of `drop`: what it carries, where it comes from and where it is, over the middle of the
-/// view it is dropped on.
+/// A drag of `drop` and `dragover`: what it carries, where it comes from and where it is, over the
+/// middle of the view it is dropped on or at a point of it.
 private final class ScriptedDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingSource: Any?
@@ -611,11 +644,11 @@ private final class ScriptedDrag: NSObject, NSDraggingInfo {
     var numberOfValidItemsForDrop = 0
     let springLoadingHighlight: NSSpringLoadingHighlight = .none
 
-    init(_ board: NSPasteboard, from source: NSView, over view: NSView) {
+    init(_ board: NSPasteboard, from source: NSView, over view: NSView, at point: NSPoint? = nil) {
         draggingPasteboard = board
         draggingSource = source
         draggingDestinationWindow = view.window
-        draggingLocation = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        draggingLocation = view.convert(point ?? NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
         draggedImageLocation = draggingLocation
         numberOfValidItemsForDrop = board.pasteboardItems?.count ?? 0
     }
