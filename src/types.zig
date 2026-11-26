@@ -1415,6 +1415,8 @@ pub const DiffArea = union(enum) {
     tooLong,
     /// The diff of the selected file has no lines, such as an empty new file.
     noLinesChanged,
+    /// White space is hidden, and the selected file changes nothing else.
+    onlyWhitespace,
     /// The history has no commit selected.
     noCommitSelected,
     /// A call in flight reads the diff of the selected file, or the files of the selected
@@ -1433,6 +1435,7 @@ pub const DiffArea = union(enum) {
             .binary => "This is a binary file",
             .tooLong => "This diff is too long to show",
             .noLinesChanged => "No lines changed",
+            .onlyWhitespace => "Only whitespace changes found",
         };
     }
 };
@@ -2668,18 +2671,27 @@ pub const ExpandedDiff = struct {
     shown: []const LineSpan,
 };
 
-/// The diff to read, and how much of its file it shows.
-pub const DiffRequest = union(enum) {
+/// The diff to read and how much of its file it shows.
+pub const DiffExtent = union(enum) {
     /// The changes and the context around them.
     plain: DiffOf,
     /// The changes, the context around them, and more lines of the file.
     expanded: ExpandedDiff,
     /// The whole file.
     wholeFile: DiffOf,
+};
+
+/// The diff to read, how much of its file it shows, and whether it hides white space.
+pub const DiffRequest = struct {
+    extent: DiffExtent,
+    /// A change of white space alone is no change, as `git diff -w` reads it: a line whose white
+    /// space alone changed is a line of context, as the new file has it
+    /// (docs/decisions.md, "Hide Whitespace").
+    hideWhitespace: bool = false,
 
     /// Whose diff it is.
     pub fn of(request: DiffRequest) DiffOf {
-        return switch (request) {
+        return switch (request.extent) {
             .plain, .wholeFile => |diff| diff,
             .expanded => |diff| diff.of,
         };
@@ -2704,6 +2716,9 @@ pub const LoadedDiff = struct {
     /// lines are no patch git applies, and none of them can be picked
     /// (docs/adr/index.md#0150).
     notUtf8: bool = false,
+    /// It was read hiding white space, and the file changes nothing but white space: it has no
+    /// hunks (docs/decisions.md, "Hide Whitespace").
+    onlyWhitespace: bool = false,
 
     /// A line of the file is not shown: a hunk can still grow up or down.
     pub fn canExpand(diff: LoadedDiff) bool {

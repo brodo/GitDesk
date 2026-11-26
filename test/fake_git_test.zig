@@ -141,10 +141,12 @@ test "the files of several commits are those from before the oldest to the newes
     };
     for (cases) |case| {
         const shas = real[case.span[0]..case.span[1]];
-        const of_real = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = shas } } });
+        const of_real = try s.call(.@"Git.Diff", repo, .{ .extent = .{ .plain = .{ .commits = .{ .shas = shas } } } });
         try expectFiles(case.files, of_real.files);
         const fake_shas = faked[case.span[0]..case.span[1]];
-        const of_fake = try f.call(.@"Git.Diff", .{ .plain = .{ .commits = .{ .shas = fake_shas } } });
+        const of_fake = try f.call(.@"Git.Diff", .{ .extent = .{ .plain = .{
+            .commits = .{ .shas = fake_shas },
+        } } });
         try expectFiles(case.files, of_fake.files);
     }
 }
@@ -214,7 +216,7 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     _ = try s.expectFailure(.@"Git.StashPop", repo, {});
     try f.fails(.@"Git.StashPop", {});
     // Without a stash, the diff of a file of it fails too.
-    const of_stash: M.RequestOf(.@"Git.Diff") = .{ .plain = .{ .stash = .{ .path = "b.txt" } } };
+    const of_stash: M.RequestOf(.@"Git.Diff") = .{ .extent = .{ .plain = .{ .stash = .{ .path = "b.txt" } } } };
     _ = try s.expectFailure(.@"Git.Diff", repo, of_stash);
     try f.fails(.@"Git.Diff", of_stash);
 }
@@ -438,7 +440,7 @@ test "a commit of some lines of a file leaves the others a change, and a new fil
     try f.change(&.{ .{ .path = "a.txt", .kind = .modified }, .{ .path = "n.txt", .kind = .new } });
 
     for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
-        const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = path } } };
+        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
         try s.call(.@"Git.ResetIndex", repo, .{});
         try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), path, .stage));
         try s.call(.@"Git.Commit", repo, message("Some lines"));
@@ -466,7 +468,7 @@ test "a patch of lines the index already holds is refused" {
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
-    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
     const real_patch = try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage);
     const fake_patch = try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage);
     try s.call(.@"Git.Apply", repo, real_patch);
@@ -486,7 +488,7 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
-    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
     try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .discard));
     try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
@@ -539,7 +541,7 @@ test "an add of no path adds every change, a new file and the rest of one partly
     try f.call(.@"File.Write", .{ .path = ".gitignore", .text = "*.log\n" });
     try f.call(.@"File.Write", .{ .path = "x.log", .text = "x\n" });
 
-    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
     try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage));
     try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage));
     try s.call(.@"Git.Add", repo, .{ .paths = &.{} });
@@ -547,8 +549,10 @@ test "an add of no path adds every change, a new file and the rest of one partly
     try s.call(.@"Git.Commit", repo, message("All"));
     try f.call(.@"Git.Commit", message("All"));
 
-    const real = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{try revParse(s, "HEAD")} } } });
-    const faked = try f.call(.@"Git.Diff", .{ .plain = .{ .commits = .{ .shas = &.{f.head(0)} } } });
+    const real = try s.call(.@"Git.Diff", repo, .{ .extent = .{ .plain = .{
+        .commits = .{ .shas = &.{try revParse(s, "HEAD")} },
+    } } });
+    const faked = try f.call(.@"Git.Diff", .{ .extent = .{ .plain = .{ .commits = .{ .shas = &.{f.head(0)} } } } });
     for ([_][]const t.ChangedFile{ real.files, faked.files }) |files| try expectFiles(&.{
         .{ .path = ".gitignore", .kind = .new },
         .{ .path = "a.txt", .kind = .modified },

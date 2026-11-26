@@ -351,7 +351,7 @@ fn diffArea(
         },
         .selectable = kind == .working and app.selectableDiff() != null,
     };
-    return diffs.area(shown, loaded.content, true);
+    return diffs.area(shown, loaded, true);
 }
 
 /// Whether a call of `running` reads the diff of what is selected in the view of `kind`: the

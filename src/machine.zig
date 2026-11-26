@@ -2222,10 +2222,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
         // Set the text of the filter of the changed files, toggle one of its options, or clear it.
         .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
-        // Persist hide-whitespace and unified/split.
+        // Persist hide-whitespace and unified/split; white space hidden or shown reads the diff
+        // shown again.
         .{
             .name = .@"Op.SaveDiffSettings",
-            .effects = &.{ .@"State.ShowDiffs", .@"Git.Status" },
+            .effects = &.{ .@"State.ShowDiffs", .@"Git.Status", .@"Git.Diff" },
             .then = .stay,
             .params = t.SaveDiffSettingsParams,
             .request = t.DiffSettings,

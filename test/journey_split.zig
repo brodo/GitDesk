@@ -300,16 +300,40 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
 
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Status" = j.status(.{}) });
+    // The diff is read again hiding white space, as far as it was expanded: the line whose
+    // indentation alone changed is context, as the new file has it.
+    const again = try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff");
+    try expect(again.hideWhitespace and again.extent == .expanded);
+    var hidden = hunkOf(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = "a" },
+        .{ .kind = .added, .newLine = 1, .text = "b" },
+        .{ .kind = .context, .oldLine = 2, .newLine = 2, .text = "    more" },
+        .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "and more" },
+    });
+    hidden.growsDown = false;
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hidden} } });
     j.send(.@"diffSettings.close", {});
     const diff = try shown(j);
     try expect(diff.hideWhitespace and !diff.selectable);
     pairs = diff.pairs.items;
-    try expect(pairs.len != 0);
+    try expectEqual(4, pairs.len);
+    try expectEqualStrings("    more", textOf(pairs[2], .left).?);
+    try expectEqualStrings("    more", textOf(pairs[2], .right).?);
+    try expectEqual(.{ 2, 2 }, .{ pairs[2].left.?.oldLine.?, pairs[2].right.?.newLine.? });
     for (pairs) |pair| {
         if (pair.left) |side| try expect(!side.toggles);
         if (pair.right) |side| try expect(!side.toggles);
     }
+
+    // A file of white space alone says so in the split layout too, and has no pairs.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
+    try expectEqual(.onlyWhitespace, (try j.shown()).top().view_model.ChangesView.diff);
+    try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
 }
 
 test "a binary file and a diff without lines have no pairs, and say why" {

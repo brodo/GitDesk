@@ -63,7 +63,7 @@ test "a change from outside reads the diff that is shown again" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
     try j.startTask(.ReadChanges);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
-    try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).plain.working.path);
+    try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).extent.plain.working.path);
     const hunk: t.DiffHunk = .{
         .header = "@@ -1 +1 @@",
         .oldStart = 1,

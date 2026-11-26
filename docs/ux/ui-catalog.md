@@ -528,7 +528,9 @@ this repository. Here are some friendly suggestions for what to do next." It hol
 `DiffSettingsPopover`: section *Whitespace* with `HideWhitespaceCheckbox` (help text: "Interacting
 with individual lines or hunks will be disabled while hiding whitespace"), and section *Diff display*
 with `DiffDisplayRadio` (Unified | Split). The view model lists the layouts, each with whether it is
-selected, and whether white space is hidden. Actions: `diffSettings.hideWhitespace.toggle`,
+selected, and whether white space is hidden. Turned on or off, white space hidden reads the diff
+shown again, and a file of white space alone says "Only whitespace changes found" in place of its
+rows. Actions: `diffSettings.hideWhitespace.toggle`,
 `diffSettings.layout.set`, `diffSettings.close`.
 
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),

@@ -197,6 +197,13 @@ How an executor works:
   A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
   (`LoadedDiff.notUtf8`): no line of it can be picked
   ([ADR 0150](adr/index.md#0150)).
+  A request that hides white space (`DiffRequest.hideWhitespace`) has each patch read with
+  `-w`, the one with a line more of context too: a line whose white space alone changed is a
+  line of context, as the new file has it, and a file that changes nothing else is left out of
+  the patch, which the diff says (`LoadedDiff.onlyWhitespace`) where the same patch showing white
+  space names it; an empty new file is named in either. The files of commits are listed as they
+  are
+  ([decisions](decisions.md), "Hide Whitespace").
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
   ([ADR 0109](adr/index.md#0109)).

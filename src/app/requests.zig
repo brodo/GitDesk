@@ -553,16 +553,18 @@ fn merge(a: Allocator, app: *const App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared
     } };
 }
 
-/// The diff to load. The call selects its file, or its commits, when it
-/// starts (steps.zig).
+/// The diff to load, hiding white space as the diff settings say. The call selects its file, or
+/// its commits, when it starts (steps.zig).
 fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
     const op = .@"Op.LoadDiff";
     const p = call.params;
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
-            return .{ .request = .{ .plain = .{ .commits = .{ .shas = uim.typed.clone(a, picked.shas) } } } };
+            return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{
+                .shas = uim.typed.clone(a, picked.shas),
+            } } }) };
         },
-        .@"diff.expandWholeFile" => return .{ .request = .{ .wholeFile = shownDiff(a, app) } },
+        .@"diff.expandWholeFile" => return .{ .request = app.diffRequest(.{ .wholeFile = shownDiff(a, app) }) },
         .@"diff.expand" => {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
             const hunks = app.shownHunks();
@@ -576,13 +578,13 @@ fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Pr
                 .down => hunk.growsDown,
             } else hunk.growsUp or hunk.growsDown;
             if (!grows) return invalid(op, "the hunk shows every line of the file that way");
-            return .{ .request = .{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } } };
+            return .{ .request = app.diffRequest(.{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } }) };
         },
         .@"commitFile.select" => |file| .{ .commit, file.path },
         .@"stashFile.select" => |file| .{ .stash, file.path },
         .@"changes.file.select" => |file| .{ .working, file.path },
     };
-    return .{ .request = .{ .plain = diffOf(a, app, of, path) } };
+    return .{ .request = app.diffRequest(.{ .plain = diffOf(a, app, of, path) }) };
 }
 
 /// The diff of the file `path` of `of`; a file of commits is one of the selected commits.

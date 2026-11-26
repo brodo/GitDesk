@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Io = std.Io;
+const assert = std.debug.assert;
 const executors = @import("executors.zig");
 const git = @import("git.zig");
 const status_of = @import("status.zig");
@@ -27,18 +28,28 @@ const context = "-U3";
 const more_context = "-U4";
 const whole_file = "-U1000000";
 
-/// Adds the command `command` for a patch with `lines` of context, then `what` to compare, and
-/// returns the place of `lines` among `args`. Every patch is asked for without a diff program of
-/// the user's and without colours.
+/// What a patch asks for beside its command and what it compares: `lines` of context, and white
+/// space hidden or not.
+const PatchOptions = struct {
+    lines: []const u8,
+    hide_whitespace: bool,
+};
+
+/// Adds the command `command` for a patch as `options` say, then `what` to compare, and returns
+/// the place of its lines of context among `args`. Every patch is asked for without a diff program
+/// of the user's and without colours.
 fn patch(
     a: std.mem.Allocator,
     args: *std.ArrayList([]const u8),
     command: []const []const u8,
-    lines: []const u8,
+    options: PatchOptions,
     what: []const []const u8,
 ) !usize {
     try args.appendSlice(a, command);
-    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color", lines });
+    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color" });
+    // A change of white space alone is no change (docs/decisions.md, "Hide Whitespace").
+    if (options.hide_whitespace) try args.append(a, "-w");
+    try args.append(a, options.lines);
     const at = args.items.len - 1;
     try args.appendSlice(a, what);
     return at;
@@ -50,10 +61,16 @@ fn patch(
 ///
 /// An expanded diff is cut out of the patch of the whole file: the changes,
 /// the context around them and the lines the request names.
+///
+/// While the request hides white space, every patch is read with `-w`, the one with a line more
+/// of context too; a file that changes nothing but white space has a patch that names no file.
 pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     try work.inSubject();
     const r = &work.run;
-    const lines = if (request == .plain) context else whole_file;
+    const lines: PatchOptions = .{
+        .lines = if (request.extent == .plain) context else whole_file,
+        .hide_whitespace = request.hideWhitespace,
+    };
     const of = request.of();
     const file = of.path();
 
@@ -121,10 +138,15 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     };
     // The hunks of several files are no diff of one.
     if (file == null or read.files > 1 or read.binary) return loaded;
+    // git leaves a file out of the patch where white space alone changed, and where nothing did: a
+    // new file, even an empty one, and a change of its mode alone are named. The same patch
+    // showing white space tells which.
+    loaded.onlyWhitespace = request.hideWhitespace and read.files == 0 and
+        try namedShowingWhitespace(r, args.items, lines_at);
     loaded.hunks = read.hunks;
     // A file that is new or deleted is shown whole, and so is the whole file: no hunk grows.
     if (read.whole) return loaded;
-    switch (request) {
+    switch (request.extent) {
         .plain => {
             // Where the lines of the last hunk can't tell whether the file goes on after it, the
             // same patch with a line more of context can.
@@ -155,6 +177,19 @@ fn linesAfter(r: *git.Run, args: []const []const u8, lines_at: usize, hunks: []c
     };
     if (output.code != 0) return r.failed(more, output);
     return patch_of.linesAfter(hunks, (try patch_of.parse(r.arena, output.stdout)).hunks);
+}
+
+/// Whether the patch `args` asks for hiding white space, with `-w` right before its lines of
+/// context at `lines_at`, names a file once it shows white space. One too long to read is taken to.
+fn namedShowingWhitespace(r: *git.Run, args: []const []const u8, lines_at: usize) !bool {
+    assert(std.mem.eql(u8, args[lines_at - 1], "-w"));
+    const showing = try std.mem.concat(r.arena, []const u8, &.{ args[0 .. lines_at - 1], args[lines_at..] });
+    const output = r.execLimited(showing, diff_cap) catch |e| switch (e) {
+        error.OutputTooLong => return true,
+        else => |other| return other,
+    };
+    if (output.code != 0) return r.failed(showing, output);
+    return (try patch_of.parse(r.arena, output.stdout)).files != 0;
 }
 
 /// The diff of the commits `shas` without a file: the files they change, in git's order, with

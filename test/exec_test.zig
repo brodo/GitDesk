@@ -21,6 +21,21 @@ const expectEqualSlices = std.testing.expectEqualSlices;
 const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
 
 /// A commit with `summary` and nothing else to it.
+/// The read of the diff of `of`: its changes and the context around them, white space shown.
+fn plainDiff(of: t.DiffOf) t.DiffRequest {
+    return .{ .extent = .{ .plain = of } };
+}
+
+/// The read of the diff of `of` with the whole file, white space shown.
+fn wholeDiff(of: t.DiffOf) t.DiffRequest {
+    return .{ .extent = .{ .wholeFile = of } };
+}
+
+/// The read of the diff of `of` with the lines `shown` beside its changes, white space shown.
+fn expandedDiff(of: t.DiffOf, shown: []const t.LineSpan) t.DiffRequest {
+    return .{ .extent = .{ .expanded = .{ .of = of, .shown = shown } } };
+}
+
 fn message(summary: []const u8) t.CommitMessage {
     return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
 }
@@ -179,7 +194,7 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try s.write("work/image.bin", "\x00\x01\x02\x00binary");
 
     // A change in the middle of a file leaves lines the diff doesn't show.
-    const modified = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    const modified = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqualStrings("a.txt", modified.path.?);
     try expect(modified.canExpand());
     try expectEqual(.text, modified.content);
@@ -199,53 +214,51 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqual(13, hunk.lines[7].newLine.?);
 
     // Expanded upwards by some lines: the hunk begins earlier, and lines are still left.
-    const up = try s.call(.@"Git.Diff", repo, .{ .expanded = .{
-        .of = .{ .working = .{ .path = "a.txt" } },
-        .shown = &.{.{ .from = 4, .to = 13 }},
-    } });
+    const up = try s.call(.@"Git.Diff", repo, expandedDiff(.{ .working = .{ .path = "a.txt" } }, &.{
+        .{ .from = 4, .to = 13 },
+    }));
     try expectEqual(.{ true, true }, .{ up.hunks[0].growsUp, up.hunks[0].growsDown });
     try expectEqual(1, up.hunks.len);
     try expectEqualStrings("@@ -4,10 +4,10 @@", up.hunks[0].header);
     try expectEqualStrings("4", up.hunks[0].lines[0].text);
     try expectEqual(11, up.hunks[0].lines.len);
     // Up to the first line there is nothing left to show.
-    const top = try s.call(.@"Git.Diff", repo, .{ .expanded = .{
-        .of = .{ .working = .{ .path = "a.txt" } },
-        .shown = &.{.{ .from = 1, .to = 40 }},
-    } });
+    const top = try s.call(.@"Git.Diff", repo, expandedDiff(.{ .working = .{ .path = "a.txt" } }, &.{
+        .{ .from = 1, .to = 40 },
+    }));
     try expect(!top.canExpand());
     try expectEqualStrings("@@ -1,20 +1,20 @@", top.hunks[0].header);
 
     // Expanded to the whole file, it shows them all.
-    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
+    const whole = try s.call(.@"Git.Diff", repo, wholeDiff(.{ .working = .{ .path = "a.txt" } }));
     try expect(!whole.canExpand());
     try expectEqual(21, whole.hunks[0].lines.len);
 
     // A file that is new is shown whole, and a binary file has no lines.
-    const new = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "new.txt" } } });
+    const new = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }));
     try expectEqualStrings("new.txt", new.path.?);
     try expect(!new.canExpand());
     try expectEqual(2, new.hunks[0].lines.len);
     try expectEqual(.{ .added, 2, true }, .{
         new.hunks[0].lines[1].kind, new.hunks[0].lines[1].newLine.?, new.hunks[0].lines[1].noNewline,
     });
-    const binary = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "image.bin" } } });
+    const binary = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "image.bin" } }));
     try expect(!binary.canExpand());
     try expectEqual(.binary, binary.content);
     try expectEqual(0, binary.hunks.len);
 
     // The diff of a commit is of all its files and has no lines; that of a file of it has.
     const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
-    const commit = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{head} } } });
+    const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{head} } }));
     try expectEqual(null, commit.path);
     try expectEqual(0, commit.hunks.len);
-    const file = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = "a.txt" } } });
+    const file = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
     try expectEqualStrings("a.txt", file.path.?);
     try expectEqual(20, file.hunks[0].lines.len);
 
-    const cause = try s.expectFailure(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{"0000000"} } } });
+    const cause = try s.expectFailure(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{"0000000"} } }));
     try expect(cause.len != 0);
-    const nowhere: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const nowhere: t.DiffRequest = plainDiff(.{ .working = .{ .path = "a.txt" } });
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, nowhere));
 }
 
@@ -267,7 +280,7 @@ fn numbered(s: *Sandbox, count: u32, changed: []const u32, ends_line: bool) ![]c
 /// The hunks of the plain diff of the file `path` of the working tree, each with whether it
 /// grows up and down.
 fn growthOf(s: *Sandbox, repo: []const u8, path: []const u8) ![]const [2]bool {
-    const read = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = path } } });
+    const read = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = path } }));
     const out = try s.arena().alloc([2]bool, read.hunks.len);
     for (out, read.hunks) |*grows, hunk| grows.* = .{ hunk.growsUp, hunk.growsDown };
     return out;
@@ -294,7 +307,7 @@ test "a hunk says whether it grows up and down: to the first line, the last, and
     _ = try s.git("work", &.{ "commit", "-qam", "Change the end" });
     const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
     const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{head}, .path = "end.txt" } };
-    const commit = try s.call(.@"Git.Diff", repo, .{ .plain = of_commit });
+    const commit = try s.call(.@"Git.Diff", repo, plainDiff(of_commit));
     try expectEqual(.{ true, false }, .{ commit.hunks[0].growsUp, commit.hunks[0].growsDown });
     // A last line without a line break ends the file, three lines of context after the change.
     try s.write("work/open.txt", try numbered(s, 20, &.{17}, false));
@@ -305,16 +318,16 @@ test "a hunk says whether it grows up and down: to the first line, the last, and
     try s.write("work/gap.txt", try numbered(s, 40, &.{ 5, 20 }, true));
     try expectEqualSlices([2]bool, &.{ .{ true, true }, .{ true, true } }, try growthOf(s, repo, "gap.txt"));
     const gap: t.DiffOf = .{ .working = .{ .path = "gap.txt" } };
-    const met = try s.call(.@"Git.Diff", repo, .{ .expanded = .{
-        .of = gap,
-        .shown = &.{ .{ .from = 2, .to = 28 }, .{ .from = 17, .to = 23 } },
-    } });
+    const met = try s.call(.@"Git.Diff", repo, expandedDiff(gap, &.{
+        .{ .from = 2, .to = 28 },
+        .{ .from = 17, .to = 23 },
+    }));
     try expectEqual(1, met.hunks.len);
     try expectEqualStrings("@@ -2,27 +2,27 @@", met.hunks[0].header);
     try expectEqual(.{ true, true }, .{ met.hunks[0].growsUp, met.hunks[0].growsDown });
     // Grown to the first line and the last, it grows no way.
     const every: []const t.LineSpan = &.{.{ .from = 1, .to = 40 }};
-    const all = try s.call(.@"Git.Diff", repo, .{ .expanded = .{ .of = gap, .shown = every } });
+    const all = try s.call(.@"Git.Diff", repo, expandedDiff(gap, every));
     try expectEqual(.{ false, false }, .{ all.hunks[0].growsUp, all.hunks[0].growsDown });
 }
 
@@ -328,9 +341,9 @@ test "a diff of the working tree reads the index and leaves it as it is" {
     const long_ago: std.Io.Timestamp = .fromNanoseconds(978_307_200 * 1_000_000_000);
     try std.Io.Dir.cwd().setTimestamps(s.io, try s.path("work/a.txt"), .{ .modify_timestamp = .{ .new = long_ago } });
     const before = try s.read("work/.git/index");
-    const same = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    const same = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(0, same.hunks.len);
-    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
+    const whole = try s.call(.@"Git.Diff", repo, wholeDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(0, whole.hunks.len);
     try expectEqualStrings(before, try s.read("work/.git/index"));
 }
@@ -348,7 +361,7 @@ test "on a branch without a commit, a file's diff is the working tree's against 
     const index = try s.read("fresh/.git/index");
 
     const working: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
-    const plain = try s.call(.@"Git.Diff", repo, .{ .plain = working });
+    const plain = try s.call(.@"Git.Diff", repo, plainDiff(working));
     try expect(!plain.canExpand());
     try expectEqual(1, plain.hunks.len);
     try expectEqualStrings("@@ -0,0 +1,20 @@", plain.hunks[0].header);
@@ -356,16 +369,16 @@ test "on a branch without a commit, a file's diff is the working tree's against 
     for (plain.hunks[0].lines) |line| try expectEqual(.added, line.kind);
     try expectEqualStrings("1", plain.hunks[0].lines[0].text);
     try expectEqualStrings("20", plain.hunks[0].lines[19].text);
-    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = working });
+    const whole = try s.call(.@"Git.Diff", repo, wholeDiff(working));
     try expect(!whole.canExpand());
     try expectEqual(20, whole.hunks[0].lines.len);
     const shown = [_]t.LineSpan{.{ .from = 1, .to = 20 }};
-    const expanded = try s.call(.@"Git.Diff", repo, .{ .expanded = .{ .of = working, .shown = &shown } });
+    const expanded = try s.call(.@"Git.Diff", repo, expandedDiff(working, &shown));
     try expect(!expanded.canExpand());
     try expectEqual(20, expanded.hunks[0].lines.len);
 
     // A staged file deleted from the working tree is nothing against nothing.
-    const gone = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "gone.txt" } } });
+    const gone = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "gone.txt" } }));
     try expectEqual(.text, gone.content);
     try expectEqual(0, gone.hunks.len);
     try expectEqualSlices(u8, index, try s.read("fresh/.git/index"));
@@ -385,10 +398,128 @@ test "a diff that is longer than the cap is cut off" {
     for (0..text.len / line.len) |i| @memcpy(text[i * line.len ..][0..line.len], line);
     @memset(text[text.len / line.len * line.len ..], '\n');
     try s.write("work/big.txt", text);
-    const capped = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "big.txt" } } });
+    const capped = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "big.txt" } }));
     try expect(!capped.canExpand());
     try expectEqual(.tooLong, capped.content);
     try expectEqual(0, capped.hunks.len);
+}
+
+/// The read `of` asks for, hiding white space.
+fn hidingWhitespace(of: t.DiffRequest) t.DiffRequest {
+    var hiding = of;
+    hiding.hideWhitespace = true;
+    return hiding;
+}
+
+test "hidden white space: a line whose indentation alone changed is context, and a file of such lines says so" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "b.txt", "one\n  two\nthree\n", "Add b");
+    // The line 10 changed, the line 12 indented and the line 20 with a space at its end.
+    try s.write("work/a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\nten\n11\n    12\n13\n14\n15\n16\n17\n18\n19\n20 \n");
+    try s.write("work/b.txt", "one\n\ttwo\nthree  \n");
+    const a: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
+
+    // Shown, white space makes a hunk of the line 12 with the line 10, and one of the last line,
+    // which ends the file.
+    const shown = try s.call(.@"Git.Diff", repo, plainDiff(a));
+    try expectEqual(2, shown.hunks.len);
+    try expectEqual(.{ true, false }, .{ shown.hunks[1].growsUp, shown.hunks[1].growsDown });
+    try expect(!shown.onlyWhitespace);
+    // Hidden, the line 12 is context, as the new file has it, and the hunk of the line 10 ends
+    // three lines after it, with lines still after it to grow down to.
+    const hidden = try s.call(.@"Git.Diff", repo, hidingWhitespace(plainDiff(a)));
+    try expectEqual(1, hidden.hunks.len);
+    const hunk = hidden.hunks[0];
+    try expectEqualStrings("@@ -7,7 +7,7 @@", hunk.header);
+    try expectEqual(.{ true, true }, .{ hunk.growsUp, hunk.growsDown });
+    try expectEqual(.{ .context, 12, 12 }, .{ hunk.lines[6].kind, hunk.lines[6].oldLine, hunk.lines[6].newLine });
+    try expectEqualStrings("    12", hunk.lines[6].text);
+    var changed: u32 = 0;
+    for (hunk.lines) |line| changed += @intFromBool(line.kind != .context);
+    try expectEqual(2, changed);
+    try expect(!hidden.onlyWhitespace);
+    // The whole file and the file expanded show the lines whose white space changed as context.
+    const whole = try s.call(.@"Git.Diff", repo, hidingWhitespace(wholeDiff(a)));
+    try expectEqual(21, whole.hunks[0].lines.len);
+    try expectEqual(.context, whole.hunks[0].lines[20].kind);
+    try expectEqualStrings("20 ", whole.hunks[0].lines[20].text);
+    const grown = try s.call(.@"Git.Diff", repo, hidingWhitespace(expandedDiff(a, &.{.{ .from = 7, .to = 20 }})));
+    try expectEqual(1, grown.hunks.len);
+    try expectEqual(.{ true, false }, .{ grown.hunks[0].growsUp, grown.hunks[0].growsDown });
+    try expectEqual(.context, grown.hunks[0].lines[grown.hunks[0].lines.len - 1].kind);
+
+    // The last hunk with three lines of context, the last of the file once white space is hidden:
+    // the read with a line more of context hides it too, and tells the file ends there.
+    try s.commitFile("work", "end.txt", try numbered(s, 40, &.{}, true), "Add end");
+    try s.write("work/end.txt", try indentedEnd(s));
+    const of_end = plainDiff(.{ .working = .{ .path = "end.txt" } });
+    const end = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_end));
+    try expectEqual(1, end.hunks.len);
+    try expectEqual(.{ true, false }, .{ end.hunks[0].growsUp, end.hunks[0].growsDown });
+
+    // A file whose white space alone changed has no lines, and says so; shown, it has them.
+    const b: t.DiffOf = .{ .working = .{ .path = "b.txt" } };
+    const only = try s.call(.@"Git.Diff", repo, hidingWhitespace(plainDiff(b)));
+    try expectEqual(.{ .text, 0, true }, .{ only.content, only.hunks.len, only.onlyWhitespace });
+    try expect(!only.canExpand());
+    try expect(!(try s.call(.@"Git.Diff", repo, plainDiff(b))).onlyWhitespace);
+    // A file that is no change is none of white space either.
+    _ = try s.git("work", &.{ "checkout", "--", "end.txt" });
+    const same = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_end));
+    try expectEqual(.{ 0, false }, .{ same.hunks.len, same.onlyWhitespace });
+    // An empty new file is named in the patch, and is no change of white space.
+    try s.write("work/empty.txt", "");
+    const of_empty = plainDiff(.{ .working = .{ .path = "empty.txt" } });
+    const empty = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_empty));
+    try expectEqual(.{ 0, false }, .{ empty.hunks.len, empty.onlyWhitespace });
+}
+
+/// `end.txt` of 40 lines with the line 37 changed and the last three indented: hidden, the last
+/// three are the context after the change.
+fn indentedEnd(s: *Sandbox) ![]const u8 {
+    const lines = try numbered(s, 36, &.{}, true);
+    return s.arena().print("{s}line 37\n 38\n 39\n 40\n", .{lines});
+}
+
+test "hidden white space: the diff of a commit, of commits and of the stash" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\ntwo\nthree\n", "Add a");
+    try s.commitFile("work", "a.txt", "one\n  two\nthree\n", "Indent a");
+    const indent = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    try s.commitFile("work", "a.txt", "one\n  two\nthree\nfour\n", "Add four");
+    const four = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+
+    // A commit that changed white space alone: its file has no lines, and says so. The commit still
+    // lists it among its files.
+    const of_indent: t.DiffOf = .{ .commit = .{ .shas = &.{indent}, .path = "a.txt" } };
+    const indented = try s.call(.@"Git.Diff", repo, hidingWhitespace(plainDiff(of_indent)));
+    try expectEqual(.{ 0, true }, .{ indented.hunks.len, indented.onlyWhitespace });
+    try expectEqual(1, (try s.call(.@"Git.Diff", repo, plainDiff(of_indent))).hunks.len);
+    const of_commit = plainDiff(.{ .commits = .{ .shas = &.{indent} } });
+    const files = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_commit));
+    try expectEqual(1, files.files.len);
+    try expect(!files.onlyWhitespace);
+    // Both commits, newest first: the line added alone.
+    const both: t.DiffOf = .{ .commit = .{ .shas = &.{ four, indent }, .path = "a.txt" } };
+    const range = try s.call(.@"Git.Diff", repo, hidingWhitespace(plainDiff(both)));
+    try expectEqual(1, range.hunks.len);
+    var changed: u32 = 0;
+    for (range.hunks[0].lines) |line| changed += @intFromBool(line.kind != .context);
+    try expectEqual(1, changed);
+    try expectEqual(5, (try s.call(.@"Git.Diff", repo, plainDiff(both))).hunks[0].lines.len);
+
+    // A stash of white space alone.
+    try s.write("work/a.txt", "one\n\ttwo\nthree\nfour\n");
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    const of_stash = plainDiff(.{ .stash = .{ .path = "a.txt" } });
+    const stashed = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_stash));
+    try expectEqual(.{ 0, true }, .{ stashed.hunks.len, stashed.onlyWhitespace });
+    try expectEqual(1, (try s.call(.@"Git.Diff", repo, of_stash)).hunks.len);
 }
 
 test "discarding throws the changes of a file away, or all of them" {
@@ -760,13 +891,13 @@ test "the diff of commits without a file lists the files they change, the first 
         } },
     };
     for (cases) |case| {
-        const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = case.shas } } });
+        const diff = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = case.shas } }));
         try expectEqual(null, diff.path);
         try expectEqual(0, diff.hunks.len);
         try expectFiles(case.files, diff.files);
     }
     // A file of the commits from the first on is new, against nothing.
-    const from_first = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = &shas, .path = "e.txt" } } });
+    const from_first = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &shas, .path = "e.txt" } }));
     try expectEqualStrings("e.txt", from_first.path.?);
     try expect(from_first.hunks.len != 0);
 
@@ -776,10 +907,10 @@ test "the diff of commits without a file lists the files they change, the first 
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
     const merge = try revParse(s, "work", "HEAD");
-    const merged = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{merge} } } });
+    const merged = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{merge} } }));
     try expectFiles(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
     // The diff of a file it brought is against its first parent too.
-    const of_merge: t.DiffRequest = .{ .plain = .{ .commit = .{ .shas = &.{merge}, .path = "side.txt" } } };
+    const of_merge: t.DiffRequest = plainDiff(.{ .commit = .{ .shas = &.{merge}, .path = "side.txt" } });
     const brought = try s.call(.@"Git.Diff", repo, of_merge);
     try expectEqual(.text, brought.content);
     try expectEqual(1, brought.hunks.len);
@@ -788,7 +919,7 @@ test "the diff of commits without a file lists the files they change, the first 
     try expectEqualStrings("side", brought.hunks[0].lines[0].text);
 
     // A file of a commit has no list of files.
-    const one = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = shas[1..2], .path = "a.txt" } } });
+    const one = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = shas[1..2], .path = "a.txt" } }));
     try expectEqual(0, one.files.len);
     try expectEqual(1, one.hunks.len);
 }
@@ -3841,7 +3972,7 @@ test "a read writes no index, though git would refresh it" {
     try makeStale(s, "work", "a.txt");
     const index = try s.read("work/.git/index");
     try expectEqual(0, (try s.status(repo)).changes.len);
-    _ = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    _ = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqualSlices(u8, index, try s.read("work/.git/index"));
     // The index was stale: refreshing it writes it.
     _ = try s.git("work", &.{ "update-index", "--refresh" });
@@ -3878,13 +4009,13 @@ test "the reads succeed while a command holds the lock of the index, and leave t
         .{ .path = "new.txt", .kind = .untracked },
     }, status.changes);
     const working: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
-    const plain = try s.call(.@"Git.Diff", repo, .{ .plain = working });
+    const plain = try s.call(.@"Git.Diff", repo, plainDiff(working));
     try expectEqual(1, plain.hunks.len);
-    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = working });
+    const whole = try s.call(.@"Git.Diff", repo, wholeDiff(working));
     try expectEqual(1, whole.hunks.len);
     const shown = [_]t.LineSpan{.{ .from = 1, .to = 3 }};
-    _ = try s.call(.@"Git.Diff", repo, .{ .expanded = .{ .of = working, .shown = &shown } });
-    const untracked = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "new.txt" } } });
+    _ = try s.call(.@"Git.Diff", repo, expandedDiff(working, &shown));
+    const untracked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }));
     try expectEqual(1, untracked.hunks.len);
     const head = try revParse(s, "work", "HEAD");
     const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50 });
@@ -3892,7 +4023,7 @@ test "the reads succeed while a command holds the lock of the index, and leave t
 
     const fresh_status = try s.status(fresh);
     try expectChanges(&.{.{ .path = "c.txt", .kind = .added }}, fresh_status.changes);
-    const staged = try s.call(.@"Git.Diff", fresh, .{ .plain = .{ .working = .{ .path = "c.txt" } } });
+    const staged = try s.call(.@"Git.Diff", fresh, plainDiff(.{ .working = .{ .path = "c.txt" } }));
     try expectEqual(1, staged.hunks.len);
     try expectEqual(2, staged.hunks[0].lines.len);
 
@@ -4101,15 +4232,15 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
     };
     for (files) |file| {
         const of: t.DiffOf = .{ .stash = .{ .path = file.path } };
-        const diff = try s.call(.@"Git.Diff", repo, .{ .plain = of });
+        const diff = try s.call(.@"Git.Diff", repo, plainDiff(of));
         try expectEqual(.text, diff.content);
         try expectEqual(1, diff.hunks.len);
         try expectEqual(file.lines.len, diff.hunks[0].lines.len);
         for (file.lines, diff.hunks[0].lines) |kind, line| try expectEqual(kind, line.kind);
-        const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = of });
+        const whole = try s.call(.@"Git.Diff", repo, wholeDiff(of));
         try expectEqual(1, whole.hunks.len);
     }
-    const untracked = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "notes/new file.txt" } } });
+    const untracked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "notes/new file.txt" } }));
     try expectEqualStrings("two", untracked.hunks[0].lines[1].text);
 
     // A stash without untracked files has no commit of them. The diff is of the branch's stash,
@@ -4118,14 +4249,14 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
     _ = try s.git("work", &marked_stash_push);
     try s.write("work/a.txt", "a, mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
-    const modified = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "a.txt" } } });
+    const modified = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.txt" } }));
     try expectEqual(1, modified.hunks.len);
     try expectEqualStrings("a, changed", modified.hunks[0].lines[1].text);
-    const missing = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "notes/new file.txt" } } });
+    const missing = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "notes/new file.txt" } }));
     try expectEqual(0, missing.hunks.len);
     // Without a stash of the branch, there is no diff of a file of it.
     try s.call(.@"Git.StashDrop", repo, {});
-    const none = try s.expectFailure(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "a.txt" } } });
+    const none = try s.expectFailure(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.txt" } }));
     try expectEqualStrings("main has no stash", none);
 }
 
@@ -4992,7 +5123,7 @@ fn picking(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const []con
     hunks: []const t.DiffHunk,
     picks: []const bool,
 } {
-    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = path } } });
+    const diff = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = path } }));
     const all = app_lines.flat(s.arena(), diff.hunks);
     const picks = try s.arena().alloc(bool, all.len);
     for (all, picks) |line, *pick| {
@@ -5032,7 +5163,7 @@ test "a commit takes the picked lines of a file, in a hunk and across hunks, and
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", ten_lines, "Add a");
     try s.write("work/a.txt", edited_lines);
-    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    const diff = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(2, diff.hunks.len);
 
     // In the first hunk an added line in the middle of it and a removed one, not the changed
@@ -5051,7 +5182,7 @@ test "a commit takes the picked lines of a file, in a hunk and across hunks, and
     const after = try s.status(repo);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, after.changes);
     try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
-    const left = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    const left = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(1, left.hunks.len);
     try expectEqualStrings("@@ -1,5 +1,5 @@", left.hunks[0].header);
 }
@@ -5156,7 +5287,7 @@ test "a diff with a line that is not UTF-8 says so, and the patch of its replace
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "one\ncaf\xe9\n", "Add a");
     try s.write("work/a.txt", "one\ncaf\xe9\nmore\n");
-    const working: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const working: t.DiffRequest = plainDiff(.{ .working = .{ .path = "a.txt" } });
     const diff = try s.call(.@"Git.Diff", repo, working);
     try expect(diff.notUtf8);
     try expectEqualStrings("caf\u{FFFD}", diff.hunks[0].lines[1].text);
@@ -5167,7 +5298,7 @@ test "a diff with a line that is not UTF-8 says so, and the patch of its replace
     try s.write("work/a.txt", "one\ncaf\xe9\n");
     try s.commitFile("work", "b.txt", "caf\u{e9}\n", "Add b");
     try s.write("work/b.txt", "caf\u{e9}\nmore\n");
-    try expect(!(try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "b.txt" } } })).notUtf8);
+    try expect(!(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "b.txt" } }))).notUtf8);
 }
 
 // ---- repositories of sha256 ----
@@ -5188,11 +5319,11 @@ test "in a repository of sha256, a file of a branch without a commit is diffed a
     const repo = try s.path("wide");
     try expectEqualStrings("sha256\n", try s.git("wide", &.{ "rev-parse", "--show-object-format" }));
     try s.write("wide/a.txt", "1\n2\n");
-    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    const diff = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(1, diff.hunks.len);
     try expectEqualStrings("@@ -0,0 +1,2 @@", diff.hunks[0].header);
     try expectEqual(.added, diff.hunks[0].lines[1].kind);
-    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
+    const whole = try s.call(.@"Git.Diff", repo, wholeDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(2, whole.hunks[0].lines.len);
 }
 

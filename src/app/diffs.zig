@@ -20,14 +20,15 @@ pub const range = 200;
 /// How many lines an expansion adds to a hunk in one direction.
 pub const expand_step = 20;
 
-/// What the diff area shows: the rows of `diff`, a diff of `content`, or
+/// What the diff area shows: the rows of `diff`, as `loaded` has them, or
 /// why there are none. Without a diff, whether the working tree
 /// `has_changes` says which.
-pub fn area(diff: ?t.DiffView, content: t.DiffContent, has_changes: bool) t.DiffArea {
+pub fn area(diff: ?t.DiffView, loaded: t.LoadedDiff, has_changes: bool) t.DiffArea {
     const shown = diff orelse return if (has_changes) .nothingSelected else .noChanges;
     if (shown.lines.total != 0) return .{ .lines = shown };
-    return switch (content) {
-        .text => .noLinesChanged,
+    return switch (loaded.content) {
+        // As GitHub Desktop says it (docs/decisions.md, "Hide Whitespace").
+        .text => if (loaded.onlyWhitespace) .onlyWhitespace else .noLinesChanged,
         .binary => .binary,
         .tooLong => .tooLong,
     };

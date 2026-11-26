@@ -66,6 +66,8 @@ pub const Options = struct {
     status: ?t.Status = null,
     /// The settings the saved state holds.
     settings: t.StateSettings = .{},
+    /// How the saved state says diffs are shown.
+    diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     aliases: []const t.RepositoryAlias = &.{},
     /// The repositories the saved state says have another of their worktrees open.
     worktrees: []const t.RepositoryWorktree = &.{},
@@ -259,7 +261,7 @@ pub const Journey = struct {
             .repositories = if (options.blank) &.{} else &.{demo},
             .windows = if (options.blank) &.{} else &.{demo},
             .aliases = options.aliases,
-            .diff = .{ .layout = .unified, .hideWhitespace = false },
+            .diff = options.diff,
             .worktrees = options.worktrees,
             .settings = options.settings,
             .tagsToPush = options.tags_to_push,

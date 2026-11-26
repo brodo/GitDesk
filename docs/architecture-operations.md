@@ -377,8 +377,9 @@ none crosses as JSON text.
   `diffLines`, the first being 1, and toggles their changed lines as the first of them says;
   `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
   view, in the diff of a new or modified file that is not conflicted, while no operation waits
-  and white space is shown: `selection.diffSelectable` and `DiffView.selectable` say so, and the
-  condition `diffSelectable` offers the toggles and the gutter's menu. Over the diff of a
+  and white space is shown, in a diff read so: `selection.diffSelectable` and
+  `DiffView.selectable` say so, and the condition `diffSelectable` offers the toggles and the
+  gutter's menu. Over the diff of a
   commit's file the history offers the gutter's menu too, `commitDiff.gutter.contextMenu`, whose
   params name the commit: it discards nothing there, and copies the commit's sha and its tag
   ([ADR 0166](adr/index.md#0166)). It is
@@ -388,7 +389,15 @@ none crosses as JSON text.
   ([ADR 0190](adr/index.md#0190)). A diff read again keeps
   each changed line's pick by its kind, its text and its place among lines of the same text; a
   file that is no change, deleted or conflicted, or a status that names an operation, includes
-  the file whole, and so does a commit for every file.
+  the file whole, and so does a commit for every file. A diff read hiding white space leaves the
+  picks as they are.
+- **Hiding white space.** Every read of a diff hides white space as the diff settings say
+  (`DiffRequest.hideWhitespace`, `Window.diffRequest`), and so does a read of the diff shown
+  again. `diffSettings.hideWhitespace.toggle` saves the setting, leaves out of the next commit
+  every file included in part, and reads the diff shown again, of a file of commits too; a read
+  asked for before it is still wanted, and the one after it replaces it. A diff of a file that
+  changes nothing but white space shows `DiffArea.onlyWhitespace` in place of its rows
+  ([decisions](decisions.md), "Hide Whitespace").
 - **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
   that show its changes, three lines of context around them and the lines the request names.
   Each hunk says whether it grows up and down: whether a line of the file not shown is right

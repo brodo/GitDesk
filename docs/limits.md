@@ -45,7 +45,8 @@ or a gap among the issues of `git issue`.
 - **A commit takes the lines as their diff was last read:** the patch fails if the last commit
   or the file's lines changed since
   ([ADR 0113](adr/index.md#0113)).
-- **While white space is hidden, no line can be picked:** hidden white space is in no request.
+- **While white space is hidden, no line can be picked:** the lines shown are no patch of the
+  file, and hiding white space or showing it again leaves out a file included in part.
 
 ## The macOS shell
 

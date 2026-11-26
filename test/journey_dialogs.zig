@@ -263,12 +263,25 @@ test "the diff settings change how the diff is shown" {
     settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Status" = j.status(.{}) });
+    // The diff shown is read again hiding white space.
+    try expect((try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff")).hideWhitespace);
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = loaded });
     try expect((try j.shown()).top().view_model.DiffSettingsPopover.hideWhitespace);
     j.send(.@"diffSettings.close", {});
     const diff = try journey.linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(.split, diff.layout);
     try expect(diff.hideWhitespace);
+
+    // A file that changes nothing but white space says so, as GitHub Desktop says it.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
+    const area = (try j.shown()).top().view_model.ChangesView.diff;
+    try expectEqual(.onlyWhitespace, area);
+    try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area));
 }
 
 test "a prompt that is turned off runs the operation straight away" {

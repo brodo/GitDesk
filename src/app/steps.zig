@@ -683,21 +683,24 @@ fn readsAgain(comptime op: M.Operation) bool {
     return op != .@"Op.LoadDiff" and @hasField(M.Next(op), "Git.Diff");
 }
 
-/// The diff that is shown, as the selection asks for it now, if it can have
-/// changed: the diff of a file of the working tree that is still a change, or
-/// of a file of the stash while there is one. The diff of commits names them
-/// by their shas, and reads the same whenever it is read. It is asked for while
-/// it loads too: what the call that loads it reads may be older.
+/// The diff that is shown, as the selection asks for it now and hiding white space as the diff
+/// settings say, if it can have changed: the diff of a file of the working tree that is still a
+/// change, or of a file of the stash while there is one. The diff of commits names them by their
+/// shas, and reads the same whenever it is read, until white space is hidden or shown: then the
+/// diff of a file of theirs is read again too, and a change of the layout reads none. It is asked
+/// for while it loads too: what the call that loads it reads may be older.
 fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?t.DiffRequest {
     const selection = &app.selection;
     const asked = selection.asked.get() orelse return null;
     const path = asked.of().path() orelse return null;
+    const whitespace_toggled = comptime op == .@"Op.SaveDiffSettings";
+    if (whitespace_toggled and call.action != .@"diffSettings.hideWhitespace.toggle") return null;
     switch (selection.file_of) {
         .working => if (!app.isChanged(path)) return null,
         .stash => if (!app.st().stash) return null,
-        .commit => return null,
+        .commit => if (!whitespace_toggled) return null,
     }
-    return uim.typed.clone(call.keep, asked);
+    return app.diffRequest(uim.typed.clone(call.keep, asked.extent));
 }
 
 /// The name of the editor or the terminal the request of an open names, as the settings keep it or
@@ -1281,6 +1284,9 @@ fn fold(
         },
         .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
             app.shared.layout = call.request.layout;
+            // White space hidden or shown again leaves out every file the next commit includes in
+            // part, as GitHub Desktop does (docs/decisions.md, "Hide Whitespace").
+            if (app.shared.hide_whitespace != call.request.hideWhitespace) app.leavePartialOut();
             app.shared.hide_whitespace = call.request.hideWhitespace;
         },
         // The settings as they were saved (ADR 0119).
@@ -1506,7 +1512,9 @@ pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(
             eql(app.history.compare_asked.get() orelse return false, branch)
         else
             true,
-        .@"Op.LoadDiff" => uim.typed.eql(app.selection.asked.get() orelse return false, request),
+        // One asked for before white space was hidden or shown is still of what is selected: the
+        // read the change of the setting made replaces it.
+        .@"Op.LoadDiff" => uim.typed.eql((app.selection.asked.get() orelse return false).extent, request.extent),
         else => true,
     };
 }
@@ -1630,8 +1638,8 @@ fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) vo
 
 /// The diff that is shown, numbered `read`, was read again as the selection
 /// asked for it. It replaces the one shown if the same file is still
-/// selected, of the working tree or of the stash, and no diff asked for after
-/// it is shown. It shows the diff of a file that is still loading too: the
+/// selected, of the working tree, of the stash or of the same commits, and no diff asked for
+/// after it is shown. It shows the diff of a file that is still loading too: the
 /// call that loads it asked for it earlier, and its diff is dropped.
 fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
@@ -1639,7 +1647,12 @@ fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff)
     const of: core.FileOf = switch (asked.of()) {
         .working => .working,
         .stash => .stash,
-        .commit, .commits => return,
+        .commit => |file| of: {
+            const commits = selection.commits.get() orelse return;
+            if (!uim.typed.eql(commits, file.shas)) return;
+            break :of .commit;
+        },
+        .commits => return,
     };
     const selected = selection.file.get() orelse return;
     if (selection.file_of != of or !eql(selected, asked.of().path().?)) return;
@@ -1657,8 +1670,11 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand();
     selection.diff.set(app.gpa, diff);
+    selection.diff_hid_whitespace = asked.hideWhitespace;
     selection.diff_read = read;
-    if (asked.of() == .working) linesReadAgain(app, asked.of().path().?, diff);
+    // Lines read hiding white space are no patch of the file: the lines picked keep those they
+    // were picked on.
+    if (asked.of() == .working and !asked.hideWhitespace) linesReadAgain(app, asked.of().path().?, diff);
 }
 
 /// The diff of a change the next commit includes some lines of was read again: each changed

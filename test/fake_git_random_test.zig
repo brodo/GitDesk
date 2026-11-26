@@ -274,7 +274,9 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             if (tags.items.len == 0 or s.other()) break :tags .{ .tags = try a.dupe([]const u8, &.{"v9"}) };
             break :tags .{ .tags = try a.dupe([]const u8, &.{tags.items[s.a % tags.items.len]}) };
         },
-        .@"Git.Diff" => .{ .plain = .{ .working = .{ .path = view.change(s, s.a) orelse return null } } },
+        .@"Git.Diff" => .{ .extent = .{ .plain = .{
+            .working = .{ .path = view.change(s, s.a) orelse return null },
+        } } },
         .@"Git.Log" => .{ .from = view.sha(s, 0, 1), .offset = s.a % 3, .limit = 5 },
         .@"Git.WorktreeAdd" => .{
             .path = try std.fs.path.join(a, &.{ view.root, try a.print("wt-{d}", .{at}) }),
@@ -862,13 +864,13 @@ const Pair = struct {
 
     fn fakeDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
-        const request: t.DiffRequest = .{ .plain = .{ .working = .{ .path = path } } };
+        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
         return pair.world.perform(a, .@"Git.Diff", pair.fake_path, request) catch null;
     }
 
     fn realDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
-        const request: t.DiffRequest = .{ .plain = .{ .working = .{ .path = path } } };
+        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
         _ = a;
         return pair.s.call(.@"Git.Diff", pair.real_path, request) catch null;
     }

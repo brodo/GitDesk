@@ -108,6 +108,8 @@ pub const Selection = struct {
     diff_can_expand: bool = false,
     /// The diff that is shown, with its hunks.
     diff: Held(t.LoadedDiff) = .{},
+    /// The diff that is shown was read hiding white space: its lines are no patch of the file.
+    diff_hid_whitespace: bool = false,
     /// The number of the read of the diff that is shown (`App.diff_reads`): a
     /// diff asked for before it is older than what is shown.
     diff_read: u64 = 0,
@@ -136,6 +138,7 @@ pub const Selection = struct {
         } else {
             assert(selection.diff_read == 0);
             assert(!selection.diff_can_expand);
+            assert(!selection.diff_hid_whitespace);
         }
         if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
         if (selection.file.get() == null) assert(selection.file_of == .working);
@@ -839,6 +842,11 @@ pub const Window = struct {
         return place > 0 and forms.contains(shas, loaded[place - 1].sha);
     }
 
+    /// The read of the diff `extent` names, hiding white space as the diff settings say now.
+    pub fn diffRequest(app: *const Window, extent: t.DiffExtent) t.DiffRequest {
+        return .{ .extent = extent, .hideWhitespace = app.shared.hide_whitespace };
+    }
+
     /// The hunks of the diff that is shown.
     pub fn shownHunks(app: *const Window) []const t.DiffHunk {
         return if (app.selection.diff.get()) |diff| diff.hunks else &.{};
@@ -863,6 +871,19 @@ pub const Window = struct {
     pub fn clearExcluded(app: *Window) void {
         app.excluded.clear();
         app.excluded_index.clear();
+        app.partial.clear();
+    }
+
+    /// The next commit leaves out every file it includes some lines of, and the others as it did.
+    pub fn leavePartialOut(app: *Window) void {
+        const partly = app.partialFiles();
+        if (partly.len == 0) return;
+        var out: std.ArrayList([]const u8) = .empty;
+        defer out.deinit(app.gpa);
+        must(out.appendSlice(app.gpa, app.excluded.get() orelse &.{}));
+        for (partly) |file| must(out.append(app.gpa, file.path));
+        // `setExcluded` copies the paths before the partial files that hold some of them go.
+        app.setExcluded(out.items);
         app.partial.clear();
     }
 
@@ -910,11 +931,13 @@ pub const Window = struct {
     }
 
     /// The diff of a change shown in the changes view, if its lines can be picked: it has
-    /// changed lines, its file can have lines picked, white space is shown, and its lines are
-    /// UTF-8: a patch of a line whose bytes were replaced doesn't apply (ADR 0150).
+    /// changed lines, its file can have lines picked, white space is shown and the diff was read
+    /// so, and its lines are UTF-8: a patch of a line whose bytes were replaced doesn't apply
+    /// (ADR 0150).
     pub fn selectableDiff(app: *const Window) ?t.LoadedDiff {
         const diff = app.shownDiffOf(.working) orelse return null;
-        if (app.shared.hide_whitespace or diff.content != .text or diff.notUtf8) return null;
+        if (app.shared.hide_whitespace or app.selection.diff_hid_whitespace) return null;
+        if (diff.content != .text or diff.notUtf8) return null;
         const path = app.selection.file.get() orelse return null;
         if (!app.linesOfFileCanBePicked(path)) return null;
         for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
@@ -1666,6 +1689,7 @@ pub const Window = struct {
         app.selection.diff_shown = false;
         app.selection.diff_can_expand = false;
         app.selection.diff.clear();
+        app.selection.diff_hid_whitespace = false;
         app.selection.diff_read = 0;
         app.selection.asked.clear();
         app.selection.consistent();
