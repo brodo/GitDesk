@@ -1796,7 +1796,7 @@ pub const Window = struct {
                 if (view != .HistoryView) return null;
                 return view_models.listed(a, app, offset, offset +| limit);
             },
-            .diffLines => {
+            .diffLines, .diffPairs => {
                 const of: FileOf = switch (view) {
                     .ChangesView => .working,
                     .HistoryView => .commit,
@@ -1804,7 +1804,12 @@ pub const Window = struct {
                     else => return null,
                 };
                 if (app.shownDiffOf(of) == null) return null;
-                return diffs.rows(a, app.shownHunks(), offset, limit, app.marks(a, of));
+                const shown = app.marks(a, of);
+                return switch (list) {
+                    .diffLines => diffs.rows(a, app.shownHunks(), offset, limit, shown),
+                    .diffPairs => diffs.pairs(a, app.shownHunks(), offset, limit, shown),
+                    else => comptime unreachable,
+                };
             },
         }
     }

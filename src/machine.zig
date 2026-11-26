@@ -518,7 +518,8 @@ pub const machine: uim.Machine = .{
             .global = true,
             .form = .CommitMessageForm,
             .view_model = t.ChangesModel,
-            .lists = &.{.{ .name = .diffLines, .type = t.DiffRow }},
+            // The rows of the diff, and the rows of its split layout (docs/decisions.md).
+            .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
             .actions = &.{
                 .{
                     .name = .@"changes.file.select",
@@ -590,7 +591,11 @@ pub const machine: uim.Machine = .{
             .kind = .main,
             .global = true,
             .view_model = t.HistoryModel,
-            .lists = &.{ .{ .name = .commits, .type = t.CommitInfo }, .{ .name = .diffLines, .type = t.DiffRow } },
+            .lists = &.{
+                .{ .name = .commits, .type = t.CommitInfo },
+                .{ .name = .diffLines, .type = t.DiffRow },
+                .{ .name = .diffPairs, .type = t.DiffPair },
+            },
             .actions = &.{
                 // The comparison is of the current branch's history: none while another shows.
                 .{
@@ -650,7 +655,7 @@ pub const machine: uim.Machine = .{
             .kind = .main,
             .global = true,
             .view_model = t.StashModel,
-            .lists = &.{.{ .name = .diffLines, .type = t.DiffRow }},
+            .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
             .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
             .actions = &.{
                 .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },

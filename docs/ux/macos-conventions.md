@@ -194,6 +194,39 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## A diff side by side
+
+[Color](https://developer.apple.com/design/human-interface-guidelines/color)
+
+- **Color is never the only way to tell things apart or to convey what matters;** a label or a
+  glyph goes with it, for people who see colors differently.
+- **System colors adapt to the light and dark appearances and to Increase Contrast;** a color of
+  one's own has a light and a dark variant. A dynamic system color is used for what it is meant
+  for, not a separator's color as text, nor a label's as a background.
+- **A color means one thing throughout the app.**
+- The pages have no component for a comparison of two texts. The system's own apps are the
+  examples: Xcode's comparison of a file's versions and FileMerge set the old text and the new
+  side by side, in two panes of the same height, with a changed block of lines tinted on both
+  sides and, where one side has lines the other hasn't, a gap on that other side so the lines
+  after it stand level again; the characters that changed within a line are tinted more.
+- The pages don't say how a removed line is paired with an added one, nor what a side shows
+  beside lines it hasn't. GitHub Desktop's side-by-side diff is the reference
+  (`app/src/ui/diff/side-by-side-diff.tsx`, `getModifiedRows`): in a run of changed lines between
+  lines of context, the first removed line stands beside the first added one, and so on, and the
+  rest of the longer side stands beside an empty one.
+
+GitDesk: in the split layout each row of the diff is a pair the core makes (`DiffPair`): the old
+side on the left, the new side on the right, each with its own gutter of a check column and its
+line number, then its text (`Diff.swift`). A line of context stands on both sides untinted; a
+removed line is tinted red on the left, an added line green on the right, and a side with no line
+is left blank, in the text's background, as Xcode and FileMerge leave a gap. The changed part of
+a line paired in a run as long on both sides is tinted more, on both sides and in the unified
+layout too, as GitHub Desktop marks it; the sign "+" or "-" before each changed line says its
+kind beside the tint. The header of a hunk runs across both sides. The tints are the system's
+green and red at a low opacity over the text background, so they follow the appearance. A
+click in a side's gutter toggles that side's line, a drag goes over the rows between where it
+starts and the side the pointer is on, and a right click opens the menu of that side's line.
+
 ## A drop within a list
 
 [Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop),

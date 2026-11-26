@@ -64,29 +64,43 @@ final class DiffPane {
     }
 }
 
+/// A side of a row of a diff: the old file's or the new file's. A row of the unified layout is one
+/// line, whose gutter is the old side's.
+enum DiffSide {
+    case old, new
+}
+
 /// The rows of a diff in a table that makes views for the rows on screen only. It knows how
 /// many rows the diff has and holds what it read them from: the first rows are of the event,
-/// the others of the ranges `Core.diffRows` returns when their row scrolls into view. The
-/// diff's `layout` says whether a row is one line or the old and the new side by side. The
-/// table is as wide as the widest row drawn so far, and scrolls sideways when that is wider
-/// than the view.
+/// the others of the ranges `Core.diffRows` or `Core.diffPairs` returns when their row scrolls
+/// into view. The diff's `layout` says whether a row is one line, or a pair of the core's: the
+/// line of the old file beside the line of the new one, or a hunk's header across both. The
+/// table is as wide as the widest row drawn so far, and scrolls sideways when that is wider than
+/// the view.
 ///
-/// Where the diff is `selectable`, the gutter of a row that `toggles` takes the gestures of the
+/// Where the diff is `selectable`, the gutter of a line that `toggles` takes the gestures of the
 /// next commit's lines, each while the event offers its action: a click on a line or a drag over
 /// rows sends `diff.line.toggleInclude` with the rows, a click on a hunk's header
-/// `diff.hunk.toggleInclude`, and a right click `diff.gutter.contextMenu`. The rows under the
-/// pointer or the drag are highlighted. Over the diff of a commit's file, a right click in the
-/// gutter of a row sends `commitDiff.gutter.contextMenu` with the commit and the row, while the
-/// event offers it. A new event of the same file redraws the rows on screen where they are.
+/// `diff.hunk.toggleInclude`, and a right click `diff.gutter.contextMenu`. Each line names its
+/// own row of the unified rows, so a click in a side's gutter of a pair names that side's line,
+/// and a drag the rows from where it starts to the line of the side the pointer is over. The
+/// lines under the pointer or the drag are highlighted. Over the diff of a commit's file, a right
+/// click in the gutter of a line sends `commitDiff.gutter.contextMenu` with the commit and its
+/// row, while the event offers it. A new event of the same file redraws the rows on screen where
+/// they are.
 final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let scroll = NSScrollView()
     private let table = GutterTable()
     private let column = NSTableColumn(identifier: .init("line"))
     weak var core: Core?
+    /// How many rows the table has, and how many rows the unified layout has, which a drag names.
     private var total = 0
-    /// The event whose first rows are shown, and those rows.
+    private var lineCount: UInt32 = 0
+    /// The event whose first rows are shown, and those rows: of the unified layout, or the pairs
+    /// of the split one.
     private var shown: Shown?
     private var first: UnsafeBufferPointer<gd_DiffRow> = list(nil, 0)
+    private var firstPairs: UnsafeBufferPointer<gd_DiffPair> = list(nil, 0)
     /// The ranges read since, by the index of their first row.
     private var ranges: [Int: ListRange] = [:]
     /// Whether the event offers to grow a hunk; each header says which ways its hunk grows.
@@ -100,14 +114,20 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var path: String?
     /// The commit the diff is of, in the history.
     private var commit: String?
-    /// The row whose gutter is under the pointer, and the first and the last row of a drag in the
-    /// gutter, by their index in the table.
-    private var hover: Int?
-    private var drag: (start: Int, end: Int)?
+    /// The side of a row whose gutter is under the pointer, and the first and the last row of a
+    /// drag in the gutter, as the unified rows number them.
+    private var hover: Place?
+    private var drag: (start: UInt32, end: UInt32)?
     /// The header of a hunk pressed in its gutter, whose click sends when the mouse goes up on it.
     private var pressedHunk: Int?
     /// How many rows are read at once.
     private static let chunk = 200
+
+    /// A side of the row at `index` of the table.
+    private struct Place: Equatable {
+        let index: Int
+        let side: DiffSide
+    }
 
     override init() {
         super.init()
@@ -139,14 +159,16 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     func render(_ diff: gd_DiffView?, of shown: Shown, path shownPath: String?, commit: String?) {
         self.shown = shown
         self.commit = commit
-        let count = Int(diff?.lines.total ?? 0)
+        let split = diff?.layout == GD_Layout_split
+        let count = Int((split ? diff?.pairs.total : diff?.lines.total) ?? 0)
         let same = count == total
         total = count
+        lineCount = diff?.lines.total ?? 0
         first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
+        firstPairs = diff.map { list($0.pairs.items, $0.pairs.items_len) } ?? list(nil, 0)
         ranges = [:]
         canExpand = shown.can(GD_ACTION_diff_expand)
         let selectable = diff?.selectable == 1
-        let split = diff?.layout == GD_Layout_split
         let restart = shownPath != path || split != self.split || selectable != self.selectable
         if restart {
             path = shownPath
@@ -188,15 +210,39 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         total
     }
 
-    /// The row at `index`, read with its neighbours if the event didn't carry it.
-    private func row(_ index: Int) -> gd_DiffRow? {
+    /// The item at `index` of the table, of `first` or read with its neighbours by `items` if the
+    /// event didn't carry it.
+    private func item<T>(_ index: Int, _ first: UnsafeBufferPointer<T>,
+                         _ items: (UnsafePointer<gd_range>?) -> UnsafePointer<T>?) -> T? {
         guard index >= 0, index < total else { return nil }
         if index < first.count { return first[index] }
         let offset = index / DiffList.chunk * DiffList.chunk
-        if ranges[offset] == nil { ranges[offset] = core?.diffRows(offset: offset, limit: DiffList.chunk) }
-        guard let range = ranges[offset]?.c.pointee else { return nil }
-        let rows = list(gd_items_diffLines(ranges[offset]?.c), range.items_len)
-        return index - offset < rows.count ? rows[index - offset] : nil
+        if ranges[offset] == nil {
+            ranges[offset] = split ? core?.diffPairs(offset: offset, limit: DiffList.chunk)
+                : core?.diffRows(offset: offset, limit: DiffList.chunk)
+        }
+        guard let range = ranges[offset] else { return nil }
+        let read = list(items(range.c), range.c.pointee.items_len)
+        return index - offset < read.count ? read[index - offset] : nil
+    }
+
+    /// The row at `index` of the unified layout.
+    private func row(_ index: Int) -> gd_DiffRow? {
+        item(index, first) { gd_items_diffLines($0) }
+    }
+
+    /// The pair at `index` of the split layout.
+    private func pair(_ index: Int) -> gd_DiffPair? {
+        item(index, firstPairs) { gd_items_diffPairs($0) }
+    }
+
+    /// The line `side` of the row at `index` shows: in the split layout the header of a hunk on
+    /// either side, and nil on a side that has no line.
+    private func line(_ index: Int, _ side: DiffSide) -> gd_DiffRow? {
+        guard split else { return row(index) }
+        guard let pair = pair(index) else { return nil }
+        if let header = optional(pair.has_header, pair.header) { return header }
+        return side == .old ? optional(pair.has_left, pair.left) : optional(pair.has_right, pair.right)
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
@@ -207,12 +253,21 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     private func show(_ index: Int, in cell: DiffCell) {
-        let shownRow = row(index)
-        cell.show(shownRow, selectable: selectable, highlighted: highlighted(index, shownRow),
-                  canExpand: canExpand) { [weak core] hunk, direction in
+        let expand: (UInt32, gd_Direction?) -> Void = { [weak core] hunk, direction in
             core?.expand(hunk: hunk, direction: direction)
         }
-        fit(DiffCell.width(of: shownRow, split: split, selectable: selectable))
+        let highlighted = (old: highlighted(index, .old), new: highlighted(index, .new))
+        if split {
+            let shownPair = pair(index)
+            cell.show(pair: shownPair, selectable: selectable, highlighted: highlighted, canExpand: canExpand,
+                      expand: expand)
+            fit(DiffCell.width(of: shownPair, selectable: selectable))
+        } else {
+            let shownRow = row(index)
+            cell.show(row: shownRow, selectable: selectable, highlighted: highlighted.old, canExpand: canExpand,
+                      expand: expand)
+            fit(DiffCell.width(of: shownRow, selectable: selectable))
+        }
     }
 
     /// Shows the rows on screen again, in the cells that show them.
@@ -227,18 +282,19 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     // ---- the gutter ----
 
-    /// Whether the row's gutter is highlighted: under a drag, under the pointer, or of the hunk
-    /// whose header is under the pointer.
-    private func highlighted(_ index: Int, _ shownRow: gd_DiffRow?) -> Bool {
-        if let drag { return (min(drag.start, drag.end) ... max(drag.start, drag.end)).contains(index) }
-        guard let hover, let hovered = row(hover) else { return false }
-        if hovered.kind == GD_DiffRowKind_hunk { return shownRow?.hunk == hovered.hunk }
-        return index == hover
+    /// Whether the gutter of `side` of the row at `index` is highlighted: its line under a drag,
+    /// under the pointer, or of the hunk whose header is under the pointer.
+    private func highlighted(_ index: Int, _ side: DiffSide) -> Bool {
+        guard let shownLine = line(index, side) else { return false }
+        if let drag { return (min(drag.start, drag.end) ... max(drag.start, drag.end)).contains(shownLine.row) }
+        guard let hover, let hovered = line(hover.index, hover.side) else { return false }
+        if hovered.kind == GD_DiffRowKind_hunk { return shownLine.hunk == hovered.hunk }
+        return shownLine.row == hovered.row
     }
 
-    /// The action a click in the gutter of `shownRow` sends: the hunk's or the line's.
-    private static func toggle(of shownRow: gd_DiffRow) -> gd_action_id {
-        shownRow.kind == GD_DiffRowKind_hunk ? GD_ACTION_diff_hunk_toggleInclude : GD_ACTION_diff_line_toggleInclude
+    /// The action a click in the gutter of `shownLine` sends: the hunk's or the line's.
+    private static func toggle(of shownLine: gd_DiffRow) -> gd_action_id {
+        shownLine.kind == GD_DiffRowKind_hunk ? GD_ACTION_diff_hunk_toggleInclude : GD_ACTION_diff_line_toggleInclude
     }
 
     /// The commit the gutter's menu names, while the event offers that menu over a commit's diff.
@@ -246,29 +302,34 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         shown?.can(GD_ACTION_commitDiff_gutter_contextMenu) == true ? commit : nil
     }
 
-    /// Whether `point` of the table is in the gutter of its row, where the diff is selectable or a
-    /// commit's whose gutter has a menu.
-    fileprivate func inGutter(_ point: NSPoint) -> Bool {
-        guard selectable || commitOfMenu != nil else { return false }
+    /// The side of the row whose gutter is at `point` of the table, where the diff is selectable
+    /// or a commit's whose gutter has a menu.
+    private func gutter(at point: NSPoint) -> Place? {
+        guard selectable || commitOfMenu != nil else { return nil }
         let index = table.row(at: point)
-        guard index >= 0, let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell
-        else { return false }
-        return cell.inGutter(cell.convert(point, from: table).x)
+        guard index >= 0, let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell,
+              let side = cell.gutterSide(cell.convert(point, from: table).x)
+        else { return nil }
+        return Place(index: index, side: side)
     }
 
-    /// The row whose gutter is at `point` of the table, if the row toggles and the event offers `action`,
-    /// or its toggle where `action` is nil.
-    private func gutterRow(at point: NSPoint, offering action: gd_action_id? = nil) -> Int? {
-        let index = table.row(at: point)
-        guard inGutter(point), let shown, let shownRow = row(index), shownRow.toggles != 0,
-              shown.can(action ?? DiffList.toggle(of: shownRow))
+    /// Whether `point` of the table is in the gutter of a side of its row.
+    fileprivate func inGutter(_ point: NSPoint) -> Bool {
+        gutter(at: point) != nil
+    }
+
+    /// The side whose gutter is at `point` of the table and its line, if the line toggles and the
+    /// event offers `action`, or its toggle where `action` is nil.
+    private func gutterLine(at point: NSPoint, offering action: gd_action_id? = nil) -> (Place, gd_DiffRow)? {
+        guard let place = gutter(at: point), let shown, let shownLine = line(place.index, place.side),
+              shownLine.toggles != 0, shown.can(action ?? DiffList.toggle(of: shownLine))
         else { return nil }
-        return index
+        return (place, shownLine)
     }
 
     /// Highlights the gutter under the pointer, at `point` of the table, or none where nil.
     fileprivate func hovered(_ point: NSPoint?) {
-        let next = point.flatMap { gutterRow(at: $0) }
+        let next = point.flatMap { gutterLine(at: $0)?.0 }
         guard next != hover else { return }
         hover = next
         redraw()
@@ -276,11 +337,11 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     /// A press at `point` of the table: whether it starts a click or a drag in the gutter.
     fileprivate func pressed(_ point: NSPoint) -> Bool {
-        guard let index = gutterRow(at: point), let shownRow = row(index) else { return false }
-        if shownRow.kind == GD_DiffRowKind_hunk {
-            pressedHunk = index
+        guard let (place, shownLine) = gutterLine(at: point) else { return false }
+        if shownLine.kind == GD_DiffRowKind_hunk {
+            pressedHunk = place.index
         } else {
-            drag = (index, index)
+            drag = (shownLine.row, shownLine.row)
             redraw()
         }
         return true
@@ -291,11 +352,19 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         drag != nil || pressedHunk != nil
     }
 
-    /// The pointer of a drag in the gutter at `point` of the table: the drag reaches the row there.
+    /// The pointer of a drag in the gutter at `point` of the table: the drag reaches the line of
+    /// the side under it, or the other side's where that side has none.
     fileprivate func dragged(_ point: NSPoint) {
         guard var current = drag, total > 0 else { return }
         let index = table.row(at: point)
-        current.end = index >= 0 ? index : point.y < 0 ? 0 : total - 1
+        if index >= 0 {
+            let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell
+            let side = cell?.side(cell?.convert(point, from: table).x ?? 0) ?? .old
+            guard let reached = line(index, side) ?? line(index, side == .old ? .new : .old) else { return }
+            current.end = reached.row
+        } else {
+            current.end = point.y < 0 ? 1 : lineCount
+        }
         guard current.end != drag?.end else { return }
         drag = current
         redraw()
@@ -305,32 +374,35 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     fileprivate func released(_ point: NSPoint) {
         if let current = drag, let path {
             drag = nil
-            core?.send(lines: path, from: min(current.start, current.end) + 1, to: max(current.start, current.end) + 1,
-                       gd_send_diff_line_toggleInclude)
+            let (from, to) = (min(current.start, current.end), max(current.start, current.end))
+            core?.send(lines: path, from: Int(from), to: Int(to), gd_send_diff_line_toggleInclude)
             redraw()
         }
         if let index = pressedHunk, let path {
             pressedHunk = nil
-            if table.row(at: point) == index, let shownRow = row(index) {
-                core?.toggleInclude(hunk: shownRow.hunk, path: path)
+            if table.row(at: point) == index, let header = line(index, .old) {
+                core?.toggleInclude(hunk: header.hunk, path: path)
             }
         }
     }
 
     /// A right click at `point` of the table: whether it asks for the menu of the gutter, of the
-    /// rows of the drag that goes on or of the row clicked; over a commit's diff, of the row clicked.
+    /// rows of the drag that goes on or of the line clicked; over a commit's diff, of the line
+    /// clicked, or of the other side's line beside a side without one.
     fileprivate func asksMenu(_ point: NSPoint) -> Bool {
         if let commit = commitOfMenu, let path {
-            let index = table.row(at: point)
-            guard index >= 0, inGutter(point) else { return false }
-            core?.gutterMenu(commit: commit, path: path, from: index + 1, to: index + 1)
+            // The menu is the commit's: on a side without a line it names the other side's.
+            guard let place = gutter(at: point),
+                  let clicked = line(place.index, place.side) ?? line(place.index, place.side == .old ? .new : .old)
+            else { return false }
+            core?.gutterMenu(commit: commit, path: path, from: Int(clicked.row), to: Int(clicked.row))
             return true
         }
-        guard let index = gutterRow(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
+        guard let (_, clicked) = gutterLine(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
             return false
         }
-        let rows = drag.map { (min($0.start, $0.end), max($0.start, $0.end)) } ?? (index, index)
-        core?.send(lines: path, from: rows.0 + 1, to: rows.1 + 1, gd_send_diff_gutter_contextMenu)
+        let rows = drag.map { (min($0.start, $0.end), max($0.start, $0.end)) } ?? (clicked.row, clicked.row)
+        core?.send(lines: path, from: Int(rows.0), to: Int(rows.1), gd_send_diff_gutter_contextMenu)
         return true
     }
 }
@@ -390,15 +462,17 @@ private final class GutterTable: NSTableView {
 }
 
 /// A row of a diff: the header of a hunk, with the buttons that show more lines around it in
-/// the gutter, or a line with its numbers. In the split layout the old side is on the left and
-/// the new on the right: a removed line on the left only, an added one on the right only, and a
-/// line of context on both. A changed line is tinted, its numbers a shade more.
+/// the gutter, or a line with its numbers. In the split layout a row is a pair of the core's: the
+/// old side on the left and the new on the right, each with its gutter of a check column and its
+/// line number, a removed line on the left beside the added line that replaces it, a line of
+/// context on both, and a side without a line left blank. A changed line is tinted, its numbers a
+/// shade more, and the part of it that changed against the line it is paired with more again.
 ///
-/// Where the diff is selectable, a narrow check column at the left edge of the gutter marks what
-/// the next commit includes: a check on the accent colour for a line included and a hunk included
-/// whole, a dash for a hunk included in part, nothing for what is left out, whose numbers are grey.
-/// A row that doesn't toggle shows its mark faded; the mark of one that does has the help
-/// `gd_Inclusion_text` words.
+/// Where the diff is selectable, a narrow check column at the left edge of a side's gutter marks
+/// what the next commit includes: a check on the accent colour for a line included and a hunk
+/// included whole, a dash for a hunk included in part, nothing for what is left out, whose
+/// numbers are grey. A line that doesn't toggle shows its mark faded; the mark of one that does
+/// has the help `gd_Inclusion_text` words.
 final class DiffCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("line")
     static let splitId = NSUserInterfaceItemIdentifier("split")
@@ -413,8 +487,10 @@ final class DiffCell: NSTableCellView {
     private static let check: CGFloat = 18
     private static let addedLine = NSColor.systemGreen.withAlphaComponent(0.12)
     private static let addedGutter = NSColor.systemGreen.withAlphaComponent(0.22)
+    private static let addedPart = NSColor.systemGreen.withAlphaComponent(0.3)
     private static let removedLine = NSColor.systemRed.withAlphaComponent(0.12)
     private static let removedGutter = NSColor.systemRed.withAlphaComponent(0.22)
+    private static let removedPart = NSColor.systemRed.withAlphaComponent(0.3)
     private static let excludedGutter = NSColor.systemGray.withAlphaComponent(0.16)
     private static let hunkFill = NSColor.systemBlue.withAlphaComponent(0.08)
     private static let highlightFill = NSColor.controlAccentColor.withAlphaComponent(0.18)
@@ -428,8 +504,12 @@ final class DiffCell: NSTableCellView {
     private let newGutter = Fill(nil)
     private let lineFill = Fill(nil)
     private let rightFill = Fill(nil)
+    /// The check column of the old side, or of the row in the unified layout, and its mark; then
+    /// those of the new side in the split layout.
     private let checkFill = Fill(nil)
     private let mark = NSImageView()
+    private let rightCheckFill = Fill(nil)
+    private let rightMark = NSImageView()
     /// The highlight of the gutter, and in the split layout of the new side's gutter.
     private let highlight = Fill(nil)
     private let rightHighlight = Fill(nil)
@@ -443,11 +523,18 @@ final class DiffCell: NSTableCellView {
     private let down = DiffCell.button("arrow.down.to.line", help: GD_TEXT_show_more_below)
     private var hunk: UInt32 = 0
     private var expand: (UInt32, gd_Direction?) -> Void = { _, _ in }
-    /// The mark of the check column: on, mixed or off, nil for a row without one.
-    private(set) var markState: NSControl.StateValue?
-    /// The help of the mark, nil for a row that doesn't toggle.
-    var markHelp: String? {
-        mark.toolTip
+    /// The marks of the check columns of the old side and the new: on, mixed or off, nil for a side
+    /// without one.
+    private var markStates: (old: NSControl.StateValue?, new: NSControl.StateValue?) = (nil, nil)
+
+    /// The mark of the check column of `side`.
+    func markState(_ side: DiffSide) -> NSControl.StateValue? {
+        side == .old ? markStates.old : markStates.new
+    }
+
+    /// The help of the mark of `side`, nil for a line that doesn't toggle.
+    func markHelp(_ side: DiffSide) -> String? {
+        side == .old ? mark.toolTip : rightMark.toolTip
     }
 
     init(split: Bool) {
@@ -457,14 +544,16 @@ final class DiffCell: NSTableCellView {
         for number in [old, new] { number.alignment = .right }
         right.setAccessibilityIdentifier("diff.right")
         right.isHidden = !split
-        mark.imageScaling = .scaleNone
-        mark.contentTintColor = .white
+        for image in [mark, rightMark] {
+            image.imageScaling = .scaleNone
+            image.contentTintColor = .white
+        }
         up.target = self
         up.action = #selector(expandUp)
         down.target = self
         down.action = #selector(expandDown)
-        for part in [oldGutter, newGutter, lineFill, rightFill, highlight, rightHighlight, checkFill, mark, old, new,
-                     line, right, up, down] as [NSView] {
+        for part in [oldGutter, newGutter, lineFill, rightFill, highlight, rightHighlight, checkFill, mark,
+                     rightCheckFill, rightMark, old, new, line, right, up, down] as [NSView] {
             addSubview(part)
         }
     }
@@ -497,19 +586,22 @@ final class DiffCell: NSTableCellView {
             .withSymbolConfiguration(.init(pointSize: 9, weight: .bold))
     }
 
-    /// The text of `row` as a side shows it: the sign, the line and the mark of a missing line break.
-    private static func line(of row: gd_DiffRow?) -> String {
-        let sign: String
+    /// The sign of `row` as a side shows it before the line.
+    private static func sign(of row: gd_DiffRow?) -> String {
         switch row?.kind {
-        case GD_DiffRowKind_added?: sign = "+ "
-        case GD_DiffRowKind_removed?: sign = "- "
-        case GD_DiffRowKind_hunk?: sign = ""
-        default: sign = "  "
+        case GD_DiffRowKind_added?: "+ "
+        case GD_DiffRowKind_removed?: "- "
+        case GD_DiffRowKind_hunk?: ""
+        default: "  "
         }
-        return sign + text(row?.text) + (row?.noNewline == 1 ? "  ⏎̸" : "")
     }
 
-    /// The text of `row` with its sign in the colour of its kind.
+    /// The text of `row` as a side shows it: the sign, the line and the mark of a missing line break.
+    private static func line(of row: gd_DiffRow?) -> String {
+        sign(of: row) + text(row?.text) + (row?.noNewline == 1 ? "  ⏎̸" : "")
+    }
+
+    /// The text of `row` with its sign in the colour of its kind, and the part that changed tinted.
     private static func styled(_ row: gd_DiffRow?) -> NSAttributedString {
         let kind = row?.kind
         let string = NSMutableAttributedString(string: line(of: row), attributes: [
@@ -521,99 +613,203 @@ final class DiffCell: NSTableCellView {
         default: nil
         }
         if let sign { string.addAttribute(.foregroundColor, value: sign, range: NSRange(location: 0, length: 1)) }
+        if let row, let part = changed(row) {
+            let tint = kind == GD_DiffRowKind_added ? addedPart : removedPart
+            string.addAttribute(.backgroundColor, value: tint, range: part)
+        }
         return string
     }
 
-    /// How wide a row has to be to show all of the text of `row`.
-    static func width(of row: gd_DiffRow?, split: Bool, selectable: Bool) -> CGFloat {
-        let text = (line(of: row) as NSString).size(withAttributes: [.font: font]).width + 2 * pad
-        return (selectable ? check : 0) + (split ? 2 * (number + text) : 2 * number + text)
+    /// Where the part of `row` that changed is in the text a side shows, from the core's bytes of
+    /// the line, which start a character each.
+    private static func changed(_ row: gd_DiffRow) -> NSRange? {
+        guard let part = optional(row.has_changed, row.changed), let start = row.text else { return nil }
+        let bytes = UnsafeBufferPointer(start: UnsafeRawPointer(start).assumingMemoryBound(to: UInt8.self),
+                                        count: Int(part.end))
+        let before = String(decoding: bytes[..<Int(part.start)], as: UTF8.self).utf16.count
+        let length = String(decoding: bytes[Int(part.start)...], as: UTF8.self).utf16.count
+        return NSRange(location: sign(of: row).utf16.count + before, length: length)
     }
 
-    /// The width of a side of the split layout.
+    /// How wide `row` has to be to show its text.
+    private static func textWidth(_ row: gd_DiffRow?) -> CGFloat {
+        (line(of: row) as NSString).size(withAttributes: [.font: font]).width + 2 * pad
+    }
+
+    /// How wide a row of the unified layout has to be to show all of the text of `row`.
+    static func width(of row: gd_DiffRow?, selectable: Bool) -> CGFloat {
+        (selectable ? check : 0) + 2 * number + textWidth(row)
+    }
+
+    /// How wide a row of the split layout has to be to show all of the text of both sides of `pair`.
+    static func width(of pair: gd_DiffPair?, selectable: Bool) -> CGFloat {
+        let side = (selectable ? check : 0) + number
+        guard let pair else { return 0 }
+        if let header = optional(pair.has_header, pair.header) { return side + textWidth(header) }
+        let left = optional(pair.has_left, pair.left).map(textWidth) ?? 0
+        let right = optional(pair.has_right, pair.right).map(textWidth) ?? 0
+        return 2 * (side + max(left, right))
+    }
+
+    /// The width of a side's gutter: its check column and its numbers.
+    private var sideGutter: CGFloat {
+        checkWidth + DiffCell.number
+    }
+
+    /// The width of the text of a side of the split layout.
     private var half: CGFloat {
-        ((bounds.width - checkWidth - 2 * DiffCell.number) / 2).rounded(.down)
+        ((bounds.width - 2 * sideGutter) / 2).rounded(.down)
     }
 
-    /// Whether `x` of the cell is in its gutter: the check column and the numbers of a line.
-    func inGutter(_ x: CGFloat) -> Bool {
-        let number = DiffCell.number
-        guard split else { return x >= 0 && x < checkWidth + 2 * number }
-        let newSide = checkWidth + number + half
-        return (x >= 0 && x < checkWidth + number) || (x >= newSide && x < newSide + number)
+    /// Where the new side of the split layout starts.
+    private var newSide: CGFloat {
+        sideGutter + half
     }
 
-    /// Shows `row`; a row that could not be read is blank until the next event. The buttons of a
-    /// hunk show the ways its header says it grows, and are enabled where the event offers it.
-    func show(_ row: gd_DiffRow?, selectable: Bool, highlighted: Bool, canExpand: Bool,
-              expand: @escaping (UInt32, gd_Direction?) -> Void) {
+    /// The side whose gutter `x` of the cell is in: of the check column and the numbers of a side,
+    /// or of the row in the unified layout, which has the old side's alone.
+    func gutterSide(_ x: CGFloat) -> DiffSide? {
+        guard split else { return x >= 0 && x < checkWidth + 2 * DiffCell.number ? .old : nil }
+        if x >= 0, x < sideGutter { return .old }
+        if x >= newSide, x < newSide + sideGutter { return .new }
+        return nil
+    }
+
+    /// The side `x` of the cell is on, in its gutter or its text.
+    func side(_ x: CGFloat) -> DiffSide {
+        split && x >= newSide ? .new : .old
+    }
+
+    /// A point of the cell's gutter of `side`, near its leading edge.
+    func gutterX(_ side: DiffSide) -> CGFloat {
+        (split && side == .new ? newSide : 0) + 4
+    }
+
+    /// Shows the header of a hunk, or no buttons for a line, and keeps its index for the buttons:
+    /// a button for each way its header says it grows, enabled where the event offers it.
+    private func showHunk(_ row: gd_DiffRow?, canExpand: Bool, expand: @escaping (UInt32, gd_Direction?) -> Void) {
         self.expand = expand
         hunk = row?.hunk ?? 0
-        let kind = row?.kind
-        isHunk = kind == GD_DiffRowKind_hunk
-        checkWidth = selectable ? DiffCell.check : 0
+        isHunk = row?.kind == GD_DiffRowKind_hunk
         up.isHidden = !isHunk || row?.growsUp != 1
         down.isHidden = !isHunk || row?.growsDown != 1
         for button in [up, down] { button.isEnabled = canExpand }
         up.setAccessibilityIdentifier("expand.up:\(hunk)")
         down.setAccessibilityIdentifier("expand.down:\(hunk)")
-        old.stringValue = row.flatMap { optional($0.has_oldLine, $0.oldLine) }.map(String.init) ?? ""
-        new.stringValue = row.flatMap { optional($0.has_newLine, $0.newLine) }.map(String.init) ?? ""
-        let added = kind == GD_DiffRowKind_added
-        let removed = kind == GD_DiffRowKind_removed
-        for number in [old, new] { number.textColor = added || removed ? .secondaryLabelColor : .tertiaryLabelColor }
+    }
+
+    /// The number of `row` on a side, `oldLine` or `newLine`, coloured by its kind.
+    private static func showNumber(_ field: NSTextField, _ row: gd_DiffRow?, _ value: (gd_DiffRow) -> UInt32?) {
+        field.stringValue = row.flatMap(value).map(String.init) ?? ""
+        let changed = row?.kind == GD_DiffRowKind_added || row?.kind == GD_DiffRowKind_removed
+        field.textColor = changed ? .secondaryLabelColor : .tertiaryLabelColor
+    }
+
+    /// The tint of the gutter of `row`: of its kind, or grey where the next commit leaves it out.
+    private static func gutterTint(_ row: gd_DiffRow?) -> NSColor? {
+        let added = row?.kind == GD_DiffRowKind_added
+        let removed = row?.kind == GD_DiffRowKind_removed
         let inclusion = row.flatMap { optional($0.has_inclusion, $0.inclusion) }
-        let excluded = (added || removed) && inclusion == GD_Inclusion_none
-        let styled = DiffCell.styled(row)
-        let none = NSAttributedString()
-        if isHunk {
-            for fill in [oldGutter, newGutter, lineFill, rightFill] { fill.color = DiffCell.hunkFill }
-            line.attributedStringValue = styled
-            right.attributedStringValue = none
-        } else if split {
-            line.attributedStringValue = added ? none : styled
-            right.attributedStringValue = removed ? none : styled
-            oldGutter.color = removed ? excluded ? DiffCell.excludedGutter : DiffCell.removedGutter : nil
-            lineFill.color = removed ? DiffCell.removedLine : nil
-            newGutter.color = added ? excluded ? DiffCell.excludedGutter : DiffCell.addedGutter : nil
-            rightFill.color = added ? DiffCell.addedLine : nil
-        } else {
-            line.attributedStringValue = styled
-            let gutter = excluded ? DiffCell.excludedGutter
-                : added ? DiffCell.addedGutter : removed ? DiffCell.removedGutter : nil
-            oldGutter.color = gutter
-            newGutter.color = gutter
-            lineFill.color = added ? DiffCell.addedLine : removed ? DiffCell.removedLine : nil
-            rightFill.color = nil
+        if (added || removed) && inclusion == GD_Inclusion_none { return excludedGutter }
+        return added ? addedGutter : removed ? removedGutter : nil
+    }
+
+    /// The tint of the text of `row`, of its kind.
+    private static func lineTint(_ row: gd_DiffRow?) -> NSColor? {
+        switch row?.kind {
+        case GD_DiffRowKind_added?: addedLine
+        case GD_DiffRowKind_removed?: removedLine
+        default: nil
         }
-        showMark(selectable ? inclusion : nil, toggles: row?.toggles == 1)
+    }
+
+    /// Shows `row` of the unified layout; a row that could not be read is blank until the next
+    /// event. The buttons of a hunk show the ways its header says it grows, and are enabled where
+    /// the event offers it.
+    func show(row: gd_DiffRow?, selectable: Bool, highlighted: Bool, canExpand: Bool,
+              expand: @escaping (UInt32, gd_Direction?) -> Void) {
+        showHunk(row, canExpand: canExpand, expand: expand)
+        checkWidth = selectable ? DiffCell.check : 0
+        DiffCell.showNumber(old, row) { optional($0.has_oldLine, $0.oldLine) }
+        DiffCell.showNumber(new, row) { optional($0.has_newLine, $0.newLine) }
+        line.attributedStringValue = DiffCell.styled(row)
+        right.attributedStringValue = NSAttributedString()
+        if isHunk {
+            for fill in [oldGutter, newGutter, lineFill] { fill.color = DiffCell.hunkFill }
+        } else {
+            oldGutter.color = DiffCell.gutterTint(row)
+            newGutter.color = oldGutter.color
+            lineFill.color = DiffCell.lineTint(row)
+        }
+        rightFill.color = nil
+        markStates = (showMark(selectable ? row : nil, on: (checkFill, mark)), nil)
+        _ = showMark(nil, on: (rightCheckFill, rightMark))
         highlight.color = highlighted ? DiffCell.highlightFill : nil
-        rightHighlight.color = highlighted && split ? DiffCell.highlightFill : nil
+        rightHighlight.color = nil
         needsLayout = true
     }
 
-    /// The mark of `inclusion` in the check column, faded where the row doesn't toggle, and its help
-    /// where it does: what it says and what a click does, the core's words of the case.
-    private func showMark(_ inclusion: gd_Inclusion?, toggles: Bool) {
-        mark.toolTip = toggles ? inclusion.map { text(gd_Inclusion_text($0)) } : nil
+    /// Shows `pair` of the split layout, as `show(row:)` shows a row: the header of a hunk across
+    /// both sides, or the line of the old file beside the line of the new one, either side blank
+    /// where it has none, each side's gutter highlighted as `highlighted` says.
+    func show(pair: gd_DiffPair?, selectable: Bool, highlighted: (old: Bool, new: Bool), canExpand: Bool,
+              expand: @escaping (UInt32, gd_Direction?) -> Void) {
+        let header = pair.flatMap { optional($0.has_header, $0.header) }
+        let left = pair.flatMap { optional($0.has_left, $0.left) }
+        let rightLine = pair.flatMap { optional($0.has_right, $0.right) }
+        showHunk(header, canExpand: canExpand, expand: expand)
+        checkWidth = selectable ? DiffCell.check : 0
+        let none = NSAttributedString()
+        if let header {
+            DiffCell.showNumber(old, nil) { _ in nil }
+            DiffCell.showNumber(new, nil) { _ in nil }
+            for fill in [oldGutter, newGutter, lineFill, rightFill] { fill.color = DiffCell.hunkFill }
+            line.attributedStringValue = DiffCell.styled(header)
+            right.attributedStringValue = none
+            markStates = (showMark(selectable ? header : nil, on: (checkFill, mark)), nil)
+            _ = showMark(nil, on: (rightCheckFill, rightMark))
+        } else {
+            DiffCell.showNumber(old, left) { optional($0.has_oldLine, $0.oldLine) }
+            DiffCell.showNumber(new, rightLine) { optional($0.has_newLine, $0.newLine) }
+            oldGutter.color = DiffCell.gutterTint(left)
+            lineFill.color = DiffCell.lineTint(left)
+            newGutter.color = DiffCell.gutterTint(rightLine)
+            rightFill.color = DiffCell.lineTint(rightLine)
+            line.attributedStringValue = left.map(DiffCell.styled) ?? none
+            right.attributedStringValue = rightLine.map(DiffCell.styled) ?? none
+            markStates = (showMark(selectable ? left : nil, on: (checkFill, mark)),
+                          showMark(selectable ? rightLine : nil, on: (rightCheckFill, rightMark)))
+        }
+        highlight.color = highlighted.old ? DiffCell.highlightFill : nil
+        rightHighlight.color = header == nil && highlighted.new ? DiffCell.highlightFill : nil
+        needsLayout = true
+    }
+
+    /// The mark of the inclusion of `row` in a check column, faded where the row doesn't toggle,
+    /// and its help where it does: what it says and what a click does, the core's words of the
+    /// case. Its state, nil where it has none.
+    private func showMark(_ row: gd_DiffRow?, on column: (fill: Fill, mark: NSImageView)) -> NSControl.StateValue? {
+        let inclusion = row.flatMap { optional($0.has_inclusion, $0.inclusion) }
+        let toggles = row?.toggles == 1
+        column.mark.toolTip = toggles ? inclusion.map { text(gd_Inclusion_text($0)) } : nil
         let accent = NSColor.controlAccentColor.withAlphaComponent(toggles ? 1 : 0.4)
         switch inclusion {
         case GD_Inclusion_all?:
-            markState = .on
-            checkFill.color = accent
-            mark.image = DiffCell.checkImage
+            column.fill.color = accent
+            column.mark.image = DiffCell.checkImage
+            return .on
         case GD_Inclusion_some?:
-            markState = .mixed
-            checkFill.color = accent
-            mark.image = DiffCell.someImage
+            column.fill.color = accent
+            column.mark.image = DiffCell.someImage
+            return .mixed
         case GD_Inclusion_none?:
-            markState = .off
-            checkFill.color = nil
-            mark.image = nil
+            column.fill.color = nil
+            column.mark.image = nil
+            return .off
         default:
-            markState = nil
-            checkFill.color = nil
-            mark.image = nil
+            column.fill.color = nil
+            column.mark.image = nil
+            return nil
         }
     }
 
@@ -628,24 +824,29 @@ final class DiffCell: NSTableCellView {
         checkFill.frame = NSRect(x: 0, y: 0, width: check, height: height)
         mark.frame = checkFill.frame
         if split {
-            let half = half
+            let (half, side, newSide) = (half, sideGutter, newSide)
             oldGutter.frame = NSRect(x: check, y: 0, width: number, height: height)
-            lineFill.frame = NSRect(x: check + number, y: 0, width: half, height: height)
-            newGutter.frame = NSRect(x: check + number + half, y: 0, width: number, height: height)
-            rightFill.frame = NSRect(x: check + 2 * number + half, y: 0, width: width - check - 2 * number - half,
+            lineFill.frame = NSRect(x: side, y: 0, width: half, height: height)
+            rightCheckFill.frame = NSRect(x: newSide, y: 0, width: isHunk ? 0 : check, height: height)
+            rightMark.frame = rightCheckFill.frame
+            // The header of a hunk is tinted across the new side's check column too.
+            newGutter.frame = NSRect(x: newSide + (isHunk ? 0 : check), y: 0, width: isHunk ? side : number,
                                      height: height)
-            highlight.frame = NSRect(x: 0, y: 0, width: check + number, height: height)
-            rightHighlight.frame = newGutter.frame
+            rightFill.frame = NSRect(x: newSide + side, y: 0, width: width - newSide - side, height: height)
+            highlight.frame = NSRect(x: 0, y: 0, width: side, height: height)
+            rightHighlight.frame = NSRect(x: newSide, y: 0, width: side, height: height)
             place(old, at: check, width: number - 8)
-            place(new, at: check + number + half, width: number - 8)
-            place(right, at: check + 2 * number + half + pad, width: width - check - 2 * number - half - 2 * pad)
+            place(new, at: newSide + check, width: number - 8)
+            place(right, at: newSide + side + pad, width: width - newSide - side - 2 * pad)
             // The header of a hunk runs across both sides.
-            place(line, at: check + number + pad, width: (isHunk ? width - check - number : half) - 2 * pad)
+            place(line, at: side + pad, width: (isHunk ? width - side : half) - 2 * pad)
         } else {
             oldGutter.frame = NSRect(x: check, y: 0, width: number, height: height)
             newGutter.frame = NSRect(x: check + number, y: 0, width: number, height: height)
             lineFill.frame = NSRect(x: check + 2 * number, y: 0, width: width - check - 2 * number, height: height)
             rightFill.frame = .zero
+            rightCheckFill.frame = .zero
+            rightMark.frame = .zero
             highlight.frame = NSRect(x: 0, y: 0, width: check + 2 * number, height: height)
             rightHighlight.frame = .zero
             place(old, at: check, width: number - 8)

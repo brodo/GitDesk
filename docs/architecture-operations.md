@@ -358,7 +358,14 @@ none crosses as JSON text.
   hunk or one of its lines, and the file's `path`, `folder` and `name`, as a file row has them
   ([ADR 0103](adr/index.md#0103)); each declares the list
   `diffLines` of `DiffRow` items for `slice`. A binary file and a patch beyond the cap have no
-  lines, which `diff.content` says.
+  lines, which `diff.content` says. In the split layout `diff.pairs` carries the first 200 rows
+  of that layout, `DiffPair`s, and the list `diffPairs` has them all (`src/app/diffs.zig`): the
+  header of a hunk, a line of context on both sides, and in each run of changed lines the first
+  removed line beside the first added one, and so on, the rest of the longer side beside
+  nothing, as GitHub Desktop pairs them ([decisions](decisions.md)). A side is a `DiffRow`,
+  which carries its `row` in `diffLines`: the actions on lines name the unified rows in either
+  layout. A changed line paired in a run as long on both sides carries the part that differs
+  from its pair, `changed`, between their common start and common end.
 - **Picking lines.** Why: [ADR 0112](adr/index.md#0112).
   The next commit includes a file whole, none of it, or some of its changed lines, which
   `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row

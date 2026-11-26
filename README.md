@@ -293,7 +293,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the onboarding, the blank slate, shown while no repository is open, with a button that opens the
   list of the repositories kept, the changes view with the filter and its options and the file
   list, the diff as a
-  virtualized list whose gutter includes and discards lines and hunks, and the commit form with
+  virtualized list whose gutter includes and discards lines and hunks, unified or side by side
+  with a removed line beside the added one that replaces it and the part of a line that changed
+  marked, as GitHub Desktop pairs and marks them, and the commit form with
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the
@@ -461,9 +463,9 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 23 sessions of
 the built app without a person, in a temporary folder: the onboarding, a repository, the filter
 of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
-a diff side by side; the history; a `git am` stopped at a patch that is not applied, which is
-skipped, and then at the next one, which is skipped too; the help of continuing withheld at a
-rebase's `edit` stop;
+a diff side by side, its removed lines beside the added ones, light and dark; the history; a
+`git am` stopped at a patch that is not applied, which is skipped, and then at the next one,
+which is skipped too; the help of continuing withheld at a rebase's `edit` stop;
 a rebase that applies patches stopped at a commit not applied, which is skipped, and then at the
 next one, which is skipped too;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and

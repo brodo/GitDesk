@@ -11,6 +11,7 @@ const core = @import("../app.zig");
 const lines = @import("lines.zig");
 const t = core.t;
 const must = uim.must;
+const assert = std.debug.assert;
 const expect = std.testing.expect;
 
 /// How many rows of a diff a view model carries.
@@ -63,40 +64,233 @@ pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize
         defer at = end;
         defer first_line += hunk.lines.len;
         if (end <= offset) continue;
-        const picks: ?[]const bool = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null;
-        const has_change = for (hunk.lines) |line| {
-            if (lines.isChange(line)) break true;
-        } else false;
-        if (at >= offset) must(out.append(a, .{
-            .kind = .hunk,
-            .hunk = @intCast(index),
-            .growsUp = marks.grows and hunk.growsUp,
-            .growsDown = marks.grows and hunk.growsDown,
-            .text = hunk.header,
-            .inclusion = if (picks) |p| (if (has_change) lines.inclusionOf(hunk.lines, p) else null) else null,
-            .toggles = marks.toggles and has_change,
-        }));
+        const of: HunkRows = .of(hunk, index, at, first_line, marks);
+        if (at >= offset) must(out.append(a, of.header()));
         const first = if (offset > at) offset - at - 1 else 0;
+        // The run of changed lines the line is in, read once for its lines.
+        var run: ?Run = null;
         for (hunk.lines[first..], first..) |line, i| {
             if (out.items.len == limit) break;
-            const change = lines.isChange(line);
-            must(out.append(a, .{
-                .kind = switch (line.kind) {
-                    .context => .context,
-                    .added => .added,
-                    .removed => .removed,
-                },
-                .hunk = @intCast(index),
-                .oldLine = line.oldLine,
-                .newLine = line.newLine,
-                .text = line.text,
-                .noNewline = line.noNewline,
-                .inclusion = if (picks) |p| (if (!change) null else if (p[i]) .all else .none) else null,
-                .toggles = marks.toggles and change,
-            }));
+            if (!lines.isChange(line)) {
+                must(out.append(a, of.line(i, null)));
+                continue;
+            }
+            if (run == null or i >= run.?.end) run = Run.at(a, hunk.lines, i);
+            must(out.append(a, of.line(i, run.?.changedOf(hunk.lines, i))));
         }
     }
     return out.items;
+}
+
+/// How many rows of the split layout `hunks` are: a header, a line of context and a pair of a
+/// run of changed lines each one.
+pub fn pairCount(hunks: []const t.DiffHunk) u32 {
+    var n: usize = 0;
+    for (hunks) |hunk| n += hunkPairCount(hunk.lines);
+    return @intCast(n);
+}
+
+/// How many rows of the split layout a hunk of `hunk_lines` is, its header counted.
+fn hunkPairCount(hunk_lines: []const t.DiffLine) usize {
+    var n: usize = 1;
+    var removed: usize = 0;
+    var added: usize = 0;
+    for (hunk_lines) |line| switch (line.kind) {
+        .removed => removed += 1,
+        .added => added += 1,
+        .context => {
+            n += 1 + @max(removed, added);
+            removed = 0;
+            added = 0;
+        },
+    };
+    return n + @max(removed, added);
+}
+
+/// The rows `offset` to `offset + limit` of the split layout of `hunks`, or those there are, each
+/// side with what `marks` says of it (`t.DiffPair`). They point into the hunks.
+pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize, marks: Marks) []const t.DiffPair {
+    var out: std.ArrayList(t.DiffPair) = .empty;
+    // The pair the hunk starts with, its header's row and its first line among those of all hunks.
+    var at: usize = 0;
+    var row: usize = 0;
+    var first_line: usize = 0;
+    for (hunks, 0..) |hunk, index| {
+        if (out.items.len == limit) break;
+        const count = hunkPairCount(hunk.lines);
+        defer at += count;
+        defer row += 1 + hunk.lines.len;
+        defer first_line += hunk.lines.len;
+        if (at + count <= offset) continue;
+        const of: HunkRows = .of(hunk, index, row, first_line, marks);
+        var kept: Kept = .{ .list = &out, .next = at, .from = offset };
+        kept.add(a, .{ .header = of.header() });
+        var i: usize = 0;
+        while (i < hunk.lines.len and out.items.len < limit) {
+            if (!lines.isChange(hunk.lines[i])) {
+                const context = of.line(i, null);
+                kept.add(a, .{ .left = context, .right = context });
+                i += 1;
+                continue;
+            }
+            const run: Run = .at(a, hunk.lines, i);
+            for (0..@max(run.removed.len, run.added.len)) |k| {
+                if (out.items.len == limit) break;
+                const left: ?t.DiffRow = if (k < run.removed.len)
+                    of.line(run.removed[k], run.changedOf(hunk.lines, run.removed[k]))
+                else
+                    null;
+                const right: ?t.DiffRow = if (k < run.added.len)
+                    of.line(run.added[k], run.changedOf(hunk.lines, run.added[k]))
+                else
+                    null;
+                kept.add(a, .{ .left = left, .right = right });
+            }
+            i = run.end;
+        }
+    }
+    return out.items;
+}
+
+/// The pairs `pairs` keeps: those from the index `from` on.
+const Kept = struct {
+    list: *std.ArrayList(t.DiffPair),
+    /// The index of the next pair among the pairs of all hunks.
+    next: usize,
+    from: usize,
+
+    fn add(kept: *Kept, a: Allocator, pair: t.DiffPair) void {
+        defer kept.next += 1;
+        if (kept.next >= kept.from) must(kept.list.append(a, pair));
+    }
+};
+
+/// The rows of one hunk, as `rows` and `pairs` make them.
+const HunkRows = struct {
+    hunk: t.DiffHunk,
+    index: u32,
+    /// The index of the hunk's header among the rows, the first being 0.
+    at: usize,
+    /// Whether the next commit includes each line of the hunk; null where the rows say nothing of it.
+    picks: ?[]const bool,
+    toggles: bool,
+    /// The view offers `diff.expand`: the header says which ways the hunk grows.
+    grows: bool,
+
+    fn of(hunk: t.DiffHunk, index: usize, at: usize, first_line: usize, marks: Marks) HunkRows {
+        return .{
+            .hunk = hunk,
+            .index = @intCast(index),
+            .at = at,
+            .picks = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null,
+            .toggles = marks.toggles,
+            .grows = marks.grows,
+        };
+    }
+
+    fn header(h: HunkRows) t.DiffRow {
+        const has_change = for (h.hunk.lines) |each| {
+            if (lines.isChange(each)) break true;
+        } else false;
+        return .{
+            .kind = .hunk,
+            .hunk = h.index,
+            .growsUp = h.grows and h.hunk.growsUp,
+            .growsDown = h.grows and h.hunk.growsDown,
+            .row = @intCast(h.at + 1),
+            .text = h.hunk.header,
+            .inclusion = if (h.picks) |p| (if (has_change) lines.inclusionOf(h.hunk.lines, p) else null) else null,
+            .toggles = h.toggles and has_change,
+        };
+    }
+
+    /// The row of the line `i` of the hunk, whose part `changed` differs from its pair's.
+    fn line(h: HunkRows, i: usize, changed: ?t.TextSpan) t.DiffRow {
+        const source = h.hunk.lines[i];
+        const change = lines.isChange(source);
+        return .{
+            .kind = switch (source.kind) {
+                .context => .context,
+                .added => .added,
+                .removed => .removed,
+            },
+            .hunk = h.index,
+            .row = @intCast(h.at + 2 + i),
+            .oldLine = source.oldLine,
+            .newLine = source.newLine,
+            .text = source.text,
+            .noNewline = source.noNewline,
+            .inclusion = if (h.picks) |p| (if (!change) null else if (p[i]) .all else .none) else null,
+            .toggles = h.toggles and change,
+            .changed = changed,
+        };
+    }
+};
+
+/// A run of changed lines of a hunk, `start` to before `end`, with a line of context or the
+/// hunk's bounds around it: its removed lines and its added ones, as indexes of the hunk's lines.
+/// The first removed line is paired with the first added one, and so on.
+const Run = struct {
+    end: usize,
+    removed: []const usize,
+    added: []const usize,
+
+    /// The run the changed line `i` of `hunk_lines` is in.
+    fn at(a: Allocator, hunk_lines: []const t.DiffLine, i: usize) Run {
+        assert(lines.isChange(hunk_lines[i]));
+        var start = i;
+        while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
+        var removed: std.ArrayList(usize) = .empty;
+        var added: std.ArrayList(usize) = .empty;
+        var end = start;
+        while (end < hunk_lines.len and lines.isChange(hunk_lines[end])) : (end += 1) {
+            must((if (hunk_lines[end].kind == .removed) &removed else &added).append(a, end));
+        }
+        return .{ .end = end, .removed = removed.items, .added = added.items };
+    }
+
+    /// The part of the line `i` of the run that differs from the line it is paired with, where
+    /// the run removes as many lines as it adds and both are shorter than `intraline_limit`.
+    fn changedOf(run: Run, hunk_lines: []const t.DiffLine, i: usize) ?t.TextSpan {
+        if (run.removed.len != run.added.len) return null;
+        const removed = hunk_lines[i].kind == .removed;
+        const own = if (removed) run.removed else run.added;
+        const k = std.mem.findScalar(usize, own, i).?;
+        const old = hunk_lines[run.removed[k]].text;
+        const new = hunk_lines[run.added[k]].text;
+        if (old.len >= intraline_limit or new.len >= intraline_limit) return null;
+        const parts = changedParts(old, new);
+        return if (removed) parts[0] else parts[1];
+    }
+};
+
+/// The longest line whose changed part is marked, in bytes, as GitHub Desktop's
+/// `MaxIntraLineDiffStringLength` is in characters.
+pub const intraline_limit = 1024;
+
+/// The parts of `old` and of `new` that differ: what is left of each between the start they have
+/// in common and the end they have in common, the end not reaching into the start, at the starts
+/// of characters. Null for a part that is empty.
+pub fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
+    const continues = struct {
+        fn at(text: []const u8, i: usize) bool {
+            return i < text.len and text[i] & 0xC0 == 0x80;
+        }
+    }.at;
+    var prefix: usize = 0;
+    while (prefix < @min(old.len, new.len) and old[prefix] == new[prefix]) prefix += 1;
+    while (prefix > 0 and (continues(old, prefix) or continues(new, prefix))) prefix -= 1;
+    var suffix: usize = 0;
+    const room = @min(old.len, new.len) - prefix;
+    while (suffix < room and old[old.len - 1 - suffix] == new[new.len - 1 - suffix]) suffix += 1;
+    // The bytes of the common end are the same in both texts.
+    while (suffix > 0 and continues(old, old.len - suffix)) suffix -= 1;
+    const span = struct {
+        fn of(start: usize, end: usize) ?t.TextSpan {
+            return if (end > start) .{ .start = @intCast(start), .end = @intCast(end) } else null;
+        }
+    }.of;
+    return .{ span(prefix, old.len - suffix), span(prefix, new.len - suffix) };
 }
 
 /// The lines of the new file that `hunks` show, one span per hunk that
@@ -188,6 +382,120 @@ test "the rows of a diff are the header of each hunk and its lines, in any range
     const later = rows(a, hunks, 3, 2, .{ .picks = picks, .toggles = true });
     try expectEqual(.all, later[0].inclusion.?);
     try expectEqual(null, later[1].inclusion);
+}
+
+test "the split layout pairs the removed lines of a run with its added ones, the rest beside nothing" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks: []const t.DiffHunk = &.{
+        .{
+            .header = "@@ -1,6 +1,5 @@",
+            .oldStart = 1,
+            .oldLines = 6,
+            .newStart = 1,
+            .newLines = 5,
+            .lines = &.{
+                .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },
+                // Three removed lines and two added, interleaved: paired by their order.
+                .{ .kind = .removed, .oldLine = 2, .text = "two" },
+                .{ .kind = .added, .newLine = 2, .text = "2" },
+                .{ .kind = .removed, .oldLine = 3, .text = "three" },
+                .{ .kind = .removed, .oldLine = 4, .text = "four" },
+                .{ .kind = .added, .newLine = 3, .text = "3" },
+                .{ .kind = .context, .oldLine = 5, .newLine = 4, .text = "five" },
+                // One added line alone at the end.
+                .{ .kind = .added, .newLine = 5, .text = "six" },
+            },
+        },
+    };
+    // The header, two lines of context, three pairs of the first run and one of the last.
+    try expectEqual(7, pairCount(hunks));
+    const all = pairs(a, hunks, 0, 100, .{});
+    try expectEqual(7, all.len);
+    try expectEqualStrings("@@ -1,6 +1,5 @@", all[0].header.?.text);
+    try expectEqual(.{ null, null, 1 }, .{ all[0].left, all[0].right, all[0].header.?.row });
+    // A line of context stands on both sides, as the one row it is.
+    try expectEqual(.{ 2, 2 }, .{ all[1].left.?.row, all[1].right.?.row });
+    try expectEqual(null, all[1].header);
+    // "-two" beside "+2", "-three" beside "+3", "-four" beside nothing: each side names its own row.
+    try expectEqualStrings("two", all[2].left.?.text);
+    try expectEqualStrings("2", all[2].right.?.text);
+    try expectEqual(.{ 3, 4 }, .{ all[2].left.?.row, all[2].right.?.row });
+    try expectEqualStrings("three", all[3].left.?.text);
+    try expectEqualStrings("3", all[3].right.?.text);
+    try expectEqual(.{ 5, 7 }, .{ all[3].left.?.row, all[3].right.?.row });
+    try expectEqualStrings("four", all[4].left.?.text);
+    try expectEqual(null, all[4].right);
+    try expectEqual(.{ 5, 4 }, .{ all[5].left.?.oldLine.?, all[5].right.?.newLine.? });
+    try expectEqual(null, all[6].left);
+    try expectEqual(.{ .added, 9 }, .{ all[6].right.?.kind, all[6].right.?.row });
+    // The run is uneven: no part of a line is marked.
+    try expectEqual(null, all[2].left.?.changed);
+
+    // Any range of them, starting inside a run.
+    const middle = pairs(a, hunks, 3, 3, .{});
+    try expectEqual(3, middle.len);
+    try expectEqualStrings("three", middle[0].left.?.text);
+    try expectEqualStrings("five", middle[2].right.?.text);
+    try expectEqual(1, pairs(a, hunks, 6, 10, .{}).len);
+    try expectEqual(0, pairs(a, hunks, 7, 10, .{}).len);
+    try expectEqual(2, pairs(a, hunks, 0, 2, .{}).len);
+
+    // The marks of each side are its line's, as in the unified rows.
+    const picks: []const bool = &.{ false, true, true, false, true, true, false, false };
+    const marked = pairs(a, hunks, 0, 100, .{ .picks = picks, .toggles = true });
+    try expectEqual(.{ .all, true }, .{ marked[2].left.?.inclusion.?, marked[2].left.?.toggles });
+    try expectEqual(.all, marked[2].right.?.inclusion.?);
+    try expectEqual(.{ .none, true }, .{ marked[3].left.?.inclusion.?, marked[3].left.?.toggles });
+    try expectEqual(.{ null, false }, .{ marked[1].left.?.inclusion, marked[1].left.?.toggles });
+    try expectEqual(.none, marked[6].right.?.inclusion.?);
+    try expectEqual(.some, marked[0].header.?.inclusion.?);
+}
+
+test "a line paired in a run as long on both sides marks the part that changed, in both layouts" {
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks: []const t.DiffHunk = &.{
+        .{ .header = "@@ -1,2 +1,2 @@", .oldStart = 1, .oldLines = 2, .newStart = 1, .newLines = 2, .lines = &.{
+            .{ .kind = .removed, .oldLine = 1, .text = "return a;" },
+            .{ .kind = .removed, .oldLine = 2, .text = "same" },
+            .{ .kind = .added, .newLine = 1, .text = "return a + b;" },
+            .{ .kind = .added, .newLine = 2, .text = "same" },
+        } },
+    };
+    const all = pairs(a, hunks, 0, 100, .{});
+    try expectEqual(3, all.len);
+    // "return a;" and "return a + b;" share "return a" and ";".
+    try expectEqual(null, all[1].left.?.changed);
+    try expectEqual(t.TextSpan{ .start = 8, .end = 12 }, all[1].right.?.changed.?);
+    try expectEqual(null, all[2].left.?.changed); // the same text: nothing differs
+    // The unified rows mark the same parts.
+    const unified = rows(a, hunks, 0, 100, .{});
+    try expectEqual(t.TextSpan{ .start = 8, .end = 12 }, unified[3].changed.?);
+    try expectEqual(null, unified[1].changed);
+
+    // A changed character is marked whole, never part of its bytes.
+    const accents = changedParts("caf\u{e9}s", "caf\u{e8}s");
+    try expectEqual(t.TextSpan{ .start = 3, .end = 5 }, accents[0].?);
+    try expectEqual(t.TextSpan{ .start = 3, .end = 5 }, accents[1].?);
+    // The common end does not reach into the common start.
+    const grown = changedParts("abc", "abXbc");
+    try expectEqual(null, grown[0]);
+    try expectEqual(t.TextSpan{ .start = 2, .end = 4 }, grown[1].?);
+    // A line as long as the limit is not compared.
+    const long: [intraline_limit]u8 = @splat('x');
+    const lines_long: []const t.DiffHunk = &.{
+        .{ .header = "", .oldStart = 1, .oldLines = 1, .newStart = 1, .newLines = 1, .lines = &.{
+            .{ .kind = .removed, .oldLine = 1, .text = &long },
+            .{ .kind = .added, .newLine = 1, .text = "y" },
+        } },
+    };
+    try expectEqual(null, pairs(a, lines_long, 1, 1, .{})[0].right.?.changed);
 }
 
 test "an expanded hunk shows more lines in the direction asked for" {

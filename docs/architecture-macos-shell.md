@@ -109,9 +109,15 @@ Why: [ADR 0045](adr/index.md#0045).
   it is on, and a pick sends `commitOptions.toggle` with the option
   ([ADR 0171](adr/index.md#0171)). The
   diff is a table that makes views for the rows on screen: the event
-  carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
+  carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. In the
+  split layout its rows are the core's pairs, `pairs` and the list `diffPairs`, each drawn as
+  one row: the line of the old file on the left beside the line of the new one, or the header
+  of a hunk across both. Each side has its own gutter, and a gesture in it names that side's
+  row of the unified rows, which the pair carries; the shell pairs nothing itself. The part of
+  a line that changed, `changed`, is tinted more in either layout. The
   header of a hunk has a button for each direction of `diff.expand` its row says the hunk grows
-  (`growsUp`, `growsDown`), enabled while the action is offered. What the diff area shows
+  (`growsUp`, `growsDown`), enabled while the action is offered, in either layout. What the
+  diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):
   its case `lines` points to the diff with its rows, and the other cases say why there are none

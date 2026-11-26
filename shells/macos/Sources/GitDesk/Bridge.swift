@@ -607,6 +607,14 @@ extension Core {
         return gd_slice(core, window, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 
+    /// The rows `offset` to `offset + limit` of the split layout of the diff that is shown, each a
+    /// pair. Nil if the view changed since the event that was rendered. On the main thread only.
+    func diffPairs(offset: Int, limit: Int) -> ListRange? {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_diffPairs, UInt32(offset), UInt32(limit)).map(ListRange.init)
+    }
+
     /// The commits `offset` to `offset + limit` of the history that is shown. Nil if the view
     /// changed since the event that was rendered. On the main thread only.
     func commitRows(offset: Int, limit: Int) -> ListRange? {

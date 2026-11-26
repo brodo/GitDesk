@@ -63,6 +63,8 @@ in dark mode. What was done once says so.
   folder; the UI script drops through the data sources and sees neither
 - [ ] Lines picked by a drag in the diff's gutter, and its menu opened by a right click: done
   once
+- [ ] In the split layout, the gutter of each side under the pointer, and a drag that starts in
+  one side's gutter and goes to the other side: the lines between highlighted on both sides
 - [ ] The items that copy: a file's path and relative path, a branch's name and a commit's sha
   and tag were copied once
 

@@ -46,9 +46,12 @@
 //   rows <id> <count>    until the table has this many rows
 //   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table shows this row
-//   gutter <id> <row>    a mouse click at the left edge of the row of the diff's table, in its gutter
+//   gutter <id> <row>    a mouse click at the left edge of the row of the diff's table, in its gutter;
+//                        a row followed by r, such as 4r, is the new side of the row of the split
+//                        layout, here and in the commands below
 //   rightgutter <id> <row>  a right click there
-//   drag <id> <from> <to>  a drag at the left edge of the diff's table from one row to another
+//   drag <id> <from> <to>  a drag in the gutter of the diff's table from one row to another, over
+//                        the side it starts on and ending on the side of <to>
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and drops it on the row of the outline that holds <target>,
 //                        through the data sources of the two as a drag of a hand goes; it fails
@@ -274,12 +277,22 @@ final class UIScript {
 
     /// Posts mouse events of `types` to the window of `table`, each at the left edge of a row of
     /// `rows`, in turn: the first event at the first row, the last at the last.
-    private func post(_ types: [NSEvent.EventType], at rows: [Int], in table: NSTableView) {
+    /// A row of the diff's table and its side, as a command names them: `4` the row 4, or its old
+    /// side in the split layout, `4r` the new side of the row 4.
+    private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide)? {
+        let new = argument.hasSuffix("r")
+        guard let row = Int(new ? argument.dropLast() : argument) else { return nil }
+        return (row, new ? .new : .old)
+    }
+
+    private func post(_ types: [NSEvent.EventType], at rows: [(row: Int, side: DiffSide)], in table: NSTableView) {
         guard let window = table.window else { fail("the table is in no window") }
         for (index, type) in types.enumerated() {
-            let row = rows[min(index, rows.count - 1)]
+            let (row, side) = rows[min(index, rows.count - 1)]
             if row < 0 || row >= table.numberOfRows { fail("the table has no row \(row)") }
-            let at = table.convert(NSPoint(x: 4, y: table.rect(ofRow: row).midY), to: nil)
+            let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffCell
+            let x = cell.map { table.convert(NSPoint(x: $0.gutterX(side), y: 0), from: $0).x } ?? 4
+            let at = table.convert(NSPoint(x: x, y: table.rect(ofRow: row).midY), to: nil)
             guard let event = NSEvent.mouseEvent(
                 with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
@@ -489,7 +502,7 @@ final class UIScript {
             guard let table = find(argument) as? NSTableView, let row = Int(rest) else { fail("no table \(argument)") }
             table.scrollRowToVisible(row)
         case "gutter", "rightgutter", "drag":
-            let rows = rest.split(separator: " ").compactMap { Int($0) }
+            let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
             guard let table = find(argument) as? NSTableView, let first = rows.first else {
                 fail("no table \(argument)")
             }
@@ -499,8 +512,9 @@ final class UIScript {
             case "rightgutter": post([.rightMouseDown, .rightMouseUp], at: [first], in: table)
             default:
                 guard rows.count == 2 else { fail("drag needs two rows") }
-                let step = rows[1] >= first ? 1 : -1
-                let over = Array(stride(from: first, through: rows[1], by: step))
+                let step = rows[1].row >= first.row ? 1 : -1
+                // The rows between on the side the drag starts on, and the last on the side it ends on.
+                let over = stride(from: first.row, to: rows[1].row, by: step).map { ($0, first.side) } + [rows[1]]
                 post([.leftMouseDown] + over.map { _ in .leftMouseDragged } + [.leftMouseUp], at: [first] + over,
                      in: table)
             }
@@ -557,18 +571,22 @@ final class UIScript {
             self.held = nil
         case "mark":
             let parts = rest.split(separator: " ").map(String.init)
-            guard parts.count == 2, let row = Int(parts[0]) else { fail("mark needs a row and a state") }
+            guard parts.count == 2, let (row, side) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("mark needs a row and a state")
+            }
             let cell = (find(argument) as? NSTableView)?.view(atColumn: 0, row: row, makeIfNecessary: false)
             guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
-            let state = cell.markState
+            let state = cell.markState(side)
             let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
             if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
         case "markhelp":
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let row = Int(parts[0]) else { fail("markhelp needs a row and a text") }
+            guard parts.count == 2, let (row, side) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("markhelp needs a row and a text")
+            }
             let cell = (find(argument) as? NSTableView)?.view(atColumn: 0, row: row, makeIfNecessary: false)
             guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
-            let help = cell.markHelp ?? ""
+            let help = cell.markHelp(side) ?? ""
             if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }

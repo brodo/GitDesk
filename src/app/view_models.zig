@@ -334,6 +334,7 @@ fn diffArea(
     const loaded = app.shownDiffOf(kind) orelse return if (loadsSelected(app, kind, running)) .loading else none;
     const hunks = loaded.hunks;
     const file: t.Path = .{ .path = app.selection.file.get().? };
+    const marks = app.marks(a, kind);
     const shown: t.DiffView = .{
         .path = file.path,
         .folder = file.folder(),
@@ -342,7 +343,11 @@ fn diffArea(
         .hideWhitespace = app.shared.hide_whitespace,
         .lines = .{
             .total = diffs.rowCount(hunks),
-            .items = diffs.rows(a, hunks, 0, diffs.range, app.marks(a, kind)),
+            .items = diffs.rows(a, hunks, 0, diffs.range, marks),
+        },
+        .pairs = switch (app.shared.layout) {
+            .unified => .{ .total = 0, .items = &.{} },
+            .split => .{ .total = diffs.pairCount(hunks), .items = diffs.pairs(a, hunks, 0, diffs.range, marks) },
         },
         .selectable = kind == .working and app.selectableDiff() != null,
     };

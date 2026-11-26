@@ -1307,6 +1307,12 @@ pub const DiffContent = enum { text, binary, tooLong };
 
 pub const DiffRowKind = enum { hunk, context, added, removed };
 
+/// Bytes of a line's text, `start` to before `end`, each at the start of a character.
+pub const TextSpan = struct {
+    start: u32,
+    end: u32,
+};
+
 /// A row of a diff as a view lists it: the header of a hunk, then its lines.
 pub const DiffRow = struct {
     kind: DiffRowKind,
@@ -1317,6 +1323,9 @@ pub const DiffRow = struct {
     /// (docs/adr/index.md#0102).
     growsUp: bool = false,
     growsDown: bool = false,
+    /// Where the row is in the list `diffLines`, the first being 1: what `diff.line.toggleInclude`
+    /// and the menu of the gutter name it by, in either layout (`LineRange`).
+    row: u32,
     oldLine: ?u32 = null,
     newLine: ?u32 = null,
     /// The header of the hunk, or the line without its sign.
@@ -1330,6 +1339,12 @@ pub const DiffRow = struct {
     /// `diff.line.toggleInclude`, or the hunk, with `diff.hunk.toggleInclude`. False for a line
     /// of context, and wherever the diff's `selectable` is.
     toggles: bool = false,
+    /// The part of an added or a removed line that differs from the line it stands beside in the
+    /// split layout: what is left between the two lines' common start and common end. Only where
+    /// the run of changed lines it is in removes as many lines as it adds, and both lines are
+    /// shorter than `diffs.intraline_limit`, as in GitHub Desktop; null where the part is empty
+    /// (docs/decisions.md).
+    changed: ?TextSpan = null,
 };
 
 /// The rows of a diff: how many there are, and the first of them. The
@@ -1337,6 +1352,30 @@ pub const DiffRow = struct {
 pub const DiffRows = struct {
     total: u32,
     items: []const DiffRow,
+};
+
+/// A row of the split layout: the header of a hunk across both sides, or a line of the old file
+/// on the left beside a line of the new file on the right, each a row of `diffLines`. A line of
+/// context stands on both sides. In a run of changed lines between two lines of context, the
+/// first removed line stands beside the first added one, the second beside the second, and the
+/// lines the longer side has more beside nothing, removed ones before added ones, as in GitHub
+/// Desktop (docs/decisions.md).
+pub const DiffPair = struct {
+    /// The header of the hunk, which runs across both sides; null for a pair of lines.
+    header: ?DiffRow = null,
+    /// The line of the old file: removed, or of context. Null beside an added line that replaces
+    /// none, and for a header.
+    left: ?DiffRow = null,
+    /// The line of the new file: added, or of context. Null beside a removed line that nothing
+    /// replaces, and for a header.
+    right: ?DiffRow = null,
+};
+
+/// The rows of the split layout: how many there are, and the first of them. The list
+/// `diffPairs` has them all.
+pub const DiffPairs = struct {
+    total: u32,
+    items: []const DiffPair,
 };
 
 /// A diff of a text file with lines, as a view shows it: of a change, of a file of the selected
@@ -1348,7 +1387,10 @@ pub const DiffView = struct {
     name: []const u8,
     layout: Layout,
     hideWhitespace: bool,
+    /// The rows of the unified layout, which the actions on lines name in either layout.
     lines: DiffRows,
+    /// The rows of the split layout: none while the layout is unified.
+    pairs: DiffPairs = .{ .total = 0, .items = &.{} },
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
     /// and not conflicted, while no operation waits and white space is shown, and whose lines are

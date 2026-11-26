@@ -9,7 +9,9 @@
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, one
 # that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
 # the commit options and makes it; then a session that shows a
-# diff side by side, as the saved state says; then a third in the history: its pages, a merge
+# diff side by side, as the saved state says, a removed line beside the added one and a run of
+# more removed lines than added, light and dark, with a line of the new side left out from its
+# gutter; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes by the sidebar, and the window,
 # titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
 # hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window, the toolbar hidden
@@ -337,11 +339,45 @@ test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
 
-# A second session, with the diffs side by side as the saved state says.
+# A second session, with the diffs side by side as the saved state says. One hunk of lines.txt,
+# which has no line 5 since the commit above, with two runs: 4 replaced by "four", a removed line
+# beside an added one, and 12 to 14 by one line, the two removed lines left beside nothing. Its
+# rows, from 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13,
+# -14, 15 to 17.
 sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"
 grep -q '"split"' "$tmp/state/state.json"
+{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
 cat > "$tmp/script" <<SCRIPT
-rows changes.files 1
+rows changes.files 2
+click file:lines.txt
+rows diff.lines 17
+wait diff.right
+# The hunk starts at the first line: its header grows down only, as in the unified layout.
+wait expand.down:0
+gone expand.up:0
+mark diff.lines 0 on
+mark diff.lines 1 none
+mark diff.lines 4 on
+mark diff.lines 4r on
+mark diff.lines 11 on
+mark diff.lines 11r on
+mark diff.lines 12 on
+mark diff.lines 12r none
+# A click in the gutter of the new side leaves "+four" out, and "-4" beside it stays included.
+gutter diff.lines 4r
+mark diff.lines 4r off
+mark diff.lines 4 on
+mark diff.lines 0 mixed
+markhelp diff.lines 4r Left out of the next commit
+state include:lines.txt mixed
+appearance light
+snapshot $tmp/6a-split-pairs-light.png
+appearance dark
+snapshot $tmp/6b-split-pairs-dark.png
+appearance light
+gutter diff.lines 4r
+mark diff.lines 4r on
+mark diff.lines 0 on
 click file:new.txt
 rows diff.lines 401
 wait diff.right
@@ -349,6 +385,8 @@ snapshot $tmp/6-split.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git checkout -q -- lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
 
 # ---- the history ----
 # A session on more commits than a page holds, a merge among them: switch to the history, load
