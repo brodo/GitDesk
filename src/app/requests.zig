@@ -185,6 +185,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
+        .@"Op.SelectDiffText" => return textSelected(app, call),
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
             .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
                 p.extension() orelse return invalid(op, "path has no extension"),
@@ -511,8 +512,21 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
             "",
         .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
         .@"file.copyRelativePath" => p.path orelse "",
-        .@"diff.copy" => p.text orelse "",
+        // The action is offered while text of the diff shown is selected.
+        .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.selection.diff_text.?),
     });
+}
+
+/// A selection of the text of the diff shown holds places of its rows: one of other rows is
+/// refused (ADR 0038), and all of a diff that has none. It needs no request.
+fn textSelected(app: *const App, call: Rt.Call(.@"Op.SelectDiffText")) Rt.Prepared(.@"Op.SelectDiffText") {
+    const op = .@"Op.SelectDiffText";
+    const hunks = app.shownHunks();
+    switch (call.action) {
+        .@"diff.text.select" => |selection| if (diffs.selectionProblem(hunks, selection)) |why| return invalid(op, why),
+        .@"diff.text.selectAll" => if (diffs.rowCount(hunks) == 0) return invalid(op, "the diff has no rows"),
+    }
+    return .{ .request = {} };
 }
 
 fn dupe(a: Allocator, value: []const u8) []const u8 {
@@ -565,6 +579,8 @@ fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Pr
             } } }) };
         },
         .@"diff.expandWholeFile" => return .{ .request = app.diffRequest(.{ .wholeFile = shownDiff(a, app) }) },
+        // The lines shown around the hunks are hidden again, as the diff was before it grew.
+        .@"diff.collapseExpanded" => return .{ .request = app.diffRequest(.{ .plain = shownDiff(a, app) }) },
         .@"diff.expand" => {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
             const hunks = app.shownHunks();

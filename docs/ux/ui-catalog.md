@@ -498,8 +498,9 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`
   - Kind: code row
-  - Notes: `+` green, `-` red, context white; syntax highlighted
-  - Actions: `diff.text.contextMenu`
+  - Notes: `+` green, `-` red, context white; syntax highlighted. A click or a drag on the text
+    selects whole lines, of the side clicked in the split layout, tinted as selected
+  - Actions: `diff.text.select`, `diff.text.contextMenu`
 - `DiffGutterContextMenu`
   - Kind: menu
   - Notes: *Discard Line…* / *Discard 3 Lines…*, which `DiffGutterMenuModel.discardLines`
@@ -518,8 +519,11 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.line.discard`, `diff.hunk.discard`, `commit.copySha`, `commit.copyTag`
 - `DiffTextContextMenu`
   - Kind: menu
-  - Notes: *Copy*, *Select All*, *Expand Whole File*
-  - Actions: `diff.copy`, `diff.selectAll`, `diff.expandWholeFile`
+  - Notes: *Copy*, dimmed while no text is selected, and *Select All*, the platform's words, of
+    the side the menu was opened on (its params); *Expand Whole File* while a hunk grows, or
+    *Collapse Expanded Lines* once the file was asked for whole
+    ([conventions](macos-conventions.md#selecting-and-copying-a-diffs-text))
+  - Actions: `diff.copy`, `diff.text.selectAll`, `diff.expandWholeFile`, `diff.collapseExpanded`
 - `BinaryOrLargeFilePlaceholder`†
   - Kind: placeholder
   - Notes: "This diff is too large / binary file…", with *Show diff anyway*

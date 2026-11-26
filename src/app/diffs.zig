@@ -51,6 +51,8 @@ pub const Marks = struct {
     /// The view offers `diff.expand`: the header of a hunk has the controls of the lines hidden
     /// above it, and an `endRow` follows the rows where lines are hidden below the last hunk.
     grows: bool = false,
+    /// The text selected, which each row it reaches says the part of.
+    selection: ?t.DiffTextSelection = null,
 };
 
 /// The rows `offset` to `offset + limit` of `hunks`, or those there are, with what `marks` says
@@ -131,7 +133,11 @@ pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usiz
         while (i < hunk.lines.len and out.items.len < limit) {
             if (!lines.isChange(hunk.lines[i])) {
                 const context = of.line(i, null);
-                kept.add(a, .{ .left = context, .right = context });
+                // The selection of one side shows on that side alone.
+                kept.add(a, .{
+                    .left = shownOn(context, .old, marks.selection),
+                    .right = shownOn(context, .new, marks.selection),
+                });
                 i += 1;
                 continue;
             }
@@ -152,6 +158,16 @@ pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usiz
         }
     }
     return out.items;
+}
+
+/// `row`, a line of context, as `side` of a pair shows it: selected only where the selection is
+/// of that side, or of both.
+fn shownOn(row: t.DiffRow, side: t.DiffSide, selection: ?t.DiffTextSelection) t.DiffRow {
+    var shown = row;
+    if (selection) |s| if (s.side) |selected| if (selected != side) {
+        shown.selected = null;
+    };
+    return shown;
 }
 
 /// The pairs `pairs` keeps: those from the index `from` on.
@@ -206,6 +222,7 @@ const HunkRows = struct {
     toggles: bool,
     /// The controls of the header: none where the view expands nothing.
     expansion: t.HunkExpansion,
+    selection: ?t.DiffTextSelection,
 
     fn of(hunks: []const t.DiffHunk, index: usize, at: usize, first_line: usize, marks: Marks) HunkRows {
         const hunk = hunks[index];
@@ -216,6 +233,7 @@ const HunkRows = struct {
             .picks = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null,
             .toggles = marks.toggles,
             .expansion = if (marks.grows) expansionOf(hunks, index) else .none,
+            .selection = marks.selection,
         };
     }
 
@@ -232,6 +250,7 @@ const HunkRows = struct {
             .text = h.hunk.header,
             .inclusion = if (h.picks) |p| (if (has_change) lines.inclusionOf(h.hunk.lines, p) else null) else null,
             .toggles = h.toggles and has_change,
+            .selected = selectedOf(h.selection, @intCast(h.at + 1), .hunk, h.hunk.header),
         };
     }
 
@@ -254,9 +273,118 @@ const HunkRows = struct {
             .inclusion = if (h.picks) |p| (if (!change) null else if (p[i]) .all else .none) else null,
             .toggles = h.toggles and change,
             .changed = changed,
+            .selected = selectedOf(h.selection, @intCast(h.at + 2 + i), rowKind(source.kind), source.text),
         };
     }
 };
+
+fn rowKind(kind: t.DiffLineKind) t.DiffRowKind {
+    return switch (kind) {
+        .context => .context,
+        .added => .added,
+        .removed => .removed,
+    };
+}
+
+// ---- the text of a diff, and what of it is selected ----
+
+/// Whether a row of `kind` is of `side`, or of every side for null: the header of a hunk and a
+/// line of context are of both.
+fn ofSide(kind: t.DiffRowKind, side: ?t.DiffSide) bool {
+    const of = side orelse return true;
+    return switch (kind) {
+        .hunk, .context => true,
+        .removed => of == .old,
+        .added => of == .new,
+    };
+}
+
+/// The part of the text `text` of the row `row`, of `kind`, that `selection` holds: from the
+/// selection's start on its first row, to its end on its last, all of it between. Null where it
+/// doesn't reach the row, or the row is of the other side.
+fn selectedOf(selection: ?t.DiffTextSelection, row: u32, kind: t.DiffRowKind, text: []const u8) ?t.TextSpan {
+    const s = selection orelse return null;
+    if (row < s.start.row or row > s.end.row or !ofSide(kind, s.side)) return null;
+    const len: u32 = @intCast(text.len);
+    const start = if (row == s.start.row) @min(s.start.offset, len) else 0;
+    const end = if (row == s.end.row) @min(s.end.offset, len) else len;
+    return .{ .start = start, .end = @max(start, end) };
+}
+
+/// The row `row` of `hunks` as `rows` counts them, the first being 1: its kind and its text, the
+/// header of its hunk or a line without its sign. Null past the last.
+pub fn rowAt(hunks: []const t.DiffHunk, row: u32) ?struct { kind: t.DiffRowKind, text: []const u8 } {
+    if (row == 0) return null;
+    var at: usize = 1;
+    for (hunks) |hunk| {
+        if (row == at) return .{ .kind = .hunk, .text = hunk.header };
+        if (row <= at + hunk.lines.len) {
+            const line = hunk.lines[row - at - 1];
+            return .{ .kind = rowKind(line.kind), .text = line.text };
+        }
+        at += 1 + hunk.lines.len;
+    }
+    return null;
+}
+
+/// What is wrong with `selection` of the text of `hunks`; null if nothing is: each place is at
+/// the start of a character of a row there is, or right after its text, and the start is not
+/// after the end.
+pub fn selectionProblem(hunks: []const t.DiffHunk, selection: t.DiffTextSelection) ?[]const u8 {
+    const places = [_]t.TextPlace{ selection.start, selection.end };
+    for (places) |place| {
+        const row = rowAt(hunks, place.row) orelse return "the diff has no such row";
+        if (place.offset > row.text.len) return "the row's text is not as long";
+        if (place.offset < row.text.len and row.text[place.offset] & 0xC0 == 0x80)
+            return "the place is inside a character";
+    }
+    const s = selection.start;
+    const e = selection.end;
+    if (s.row > e.row or (s.row == e.row and s.offset > e.offset)) return "the start is after the end";
+    return null;
+}
+
+/// Every row of `hunks` selected, the lines of `side` or all of them: from the start of the first
+/// row to the end of the last.
+pub fn selectAll(hunks: []const t.DiffHunk, side: ?t.DiffSide) t.DiffTextSelection {
+    const last = rowCount(hunks);
+    assert(last != 0);
+    return .{
+        .side = side,
+        .start = .{ .row = 1, .offset = 0 },
+        .end = .{ .row = last, .offset = @intCast(rowAt(hunks, last).?.text.len) },
+    };
+}
+
+/// The text `selection` holds of `hunks`: the part of each row it reaches, of its side, a line
+/// break between two, without the signs and the line numbers, as GitHub Desktop copies it
+/// (docs/decisions.md).
+pub fn selectedText(a: Allocator, hunks: []const t.DiffHunk, selection: t.DiffTextSelection) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var first = true;
+    var row = selection.start.row;
+    while (row <= selection.end.row) : (row += 1) {
+        const at = rowAt(hunks, row) orelse break;
+        const part = selectedOf(selection, row, at.kind, at.text) orelse continue;
+        if (!first) must(out.append(a, '\n'));
+        first = false;
+        must(out.appendSlice(a, at.text[part.start..part.end]));
+    }
+    return out.items;
+}
+
+/// Whether `a` and `b` have the same rows: the same hunks, each with the same header and lines of
+/// the same kind and text, so a place in the text of one is the same in the other.
+pub fn sameText(a: []const t.DiffHunk, b: []const t.DiffHunk) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| {
+        if (!std.mem.eql(u8, x.header, y.header) or x.lines.len != y.lines.len) return false;
+        for (x.lines, y.lines) |l, m| {
+            if (l.kind != m.kind or !std.mem.eql(u8, l.text, m.text)) return false;
+        }
+    }
+    return true;
+}
 
 /// A run of changed lines of a hunk, `start` to before `end`, with a line of context or the
 /// hunk's bounds around it: its removed lines and its added ones, as indexes of the hunk's lines.
@@ -619,4 +747,69 @@ test "an expanded hunk shows more lines in the direction asked for" {
     };
     try expectEqual(.{ 14, 30 }, .{ spans(a, near, 1, .up).?[1].from, spans(a, near, 1, .up).?[1].to });
     try expectEqual(.{ 7, 23 }, .{ spans(a, near, 0, .down).?[0].from, spans(a, near, 0, .down).?[0].to });
+}
+
+test "a selection of a diff's text holds parts of its rows, of one side or of both, and copies them" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks: []const t.DiffHunk = &.{
+        .{ .header = "@@ -1,2 +1,2 @@", .oldStart = 1, .oldLines = 2, .newStart = 1, .newLines = 2, .lines = &.{
+            .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },
+            .{ .kind = .removed, .oldLine = 2, .text = "two" },
+            .{ .kind = .added, .newLine = 2, .text = "2" },
+        } },
+        .{ .header = "@@ -9 +9 @@", .oldStart = 9, .oldLines = 1, .newStart = 9, .newLines = 1, .lines = &.{
+            .{ .kind = .context, .oldLine = 9, .newLine = 9, .text = "caf\u{e9}" },
+        } },
+    };
+    try expectEqualStrings("two", rowAt(hunks, 3).?.text);
+    try expectEqual(.hunk, rowAt(hunks, 5).?.kind);
+    try expectEqual(null, rowAt(hunks, 7));
+    try expectEqual(null, rowAt(hunks, 0));
+
+    // From the middle of "one" to the middle of "café", every line: the rows between whole.
+    const unified: t.DiffTextSelection = .{ .start = .{ .row = 2, .offset = 1 }, .end = .{ .row = 6, .offset = 3 } };
+    try expectEqual(null, selectionProblem(hunks, unified));
+    try expectEqualStrings("ne\ntwo\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, unified));
+    const marked = rows(a, hunks, 0, 100, .{ .selection = unified });
+    try expectEqual(null, marked[0].selected);
+    try expectEqual(t.TextSpan{ .start = 1, .end = 3 }, marked[1].selected.?);
+    try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, marked[2].selected.?);
+    try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, marked[5].selected.?);
+
+    // The old side alone: the added line is left out, and a line of context shows it on its side.
+    var old = unified;
+    old.side = .old;
+    try expectEqualStrings("ne\ntwo\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, old));
+    try expectEqual(null, rows(a, hunks, 0, 100, .{ .selection = old })[3].selected);
+    const paired = pairs(a, hunks, 0, 100, .{ .selection = old });
+    try expectEqual(t.TextSpan{ .start = 1, .end = 3 }, paired[1].left.?.selected.?);
+    try expectEqual(null, paired[1].right.?.selected);
+    try expectEqual(null, paired[2].right.?.selected);
+    try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, paired[2].left.?.selected.?);
+    var new = unified;
+    new.side = .new;
+    try expectEqualStrings("ne\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, new));
+
+    // All of it, of one side.
+    const all = selectAll(hunks, .new);
+    try expectEqual(t.TextPlace{ .row = 6, .offset = 5 }, all.end);
+    try expectEqualStrings("@@ -1,2 +1,2 @@\none\n2\n@@ -9 +9 @@\ncaf\u{e9}", selectedText(a, hunks, all));
+
+    // A selection the diff can't hold.
+    const past: t.DiffTextSelection = .{ .start = .{ .row = 1, .offset = 0 }, .end = .{ .row = 7, .offset = 0 } };
+    try expectEqualStrings("the diff has no such row", selectionProblem(hunks, past).?);
+    const long: t.DiffTextSelection = .{ .start = .{ .row = 2, .offset = 4 }, .end = .{ .row = 2, .offset = 4 } };
+    try expectEqualStrings("the row's text is not as long", selectionProblem(hunks, long).?);
+    const inside: t.DiffTextSelection = .{ .start = .{ .row = 6, .offset = 4 }, .end = .{ .row = 6, .offset = 5 } };
+    try expectEqualStrings("the place is inside a character", selectionProblem(hunks, inside).?);
+    const backwards: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 0 }, .end = .{ .row = 2, .offset = 0 } };
+    try expectEqualStrings("the start is after the end", selectionProblem(hunks, backwards).?);
+
+    // The same rows read again, and others.
+    try std.testing.expect(sameText(hunks, hunks));
+    try std.testing.expect(!sameText(hunks, hunks[0..1]));
 }

@@ -468,6 +468,24 @@ extension Core {
         gd_send_diff_expand(core, window, revision, &payload)
     }
 
+    /// `diff.text.select`: the text of the diff from `start` to before `end`, each a row of the
+    /// unified rows and a byte of its text, of the lines of `side`, or of every line for nil.
+    func selectText(side: gd_DiffSide?, start: gd_TextPlace, end: gd_TextPlace) {
+        guard case let (window, revision)? = shown else { return }
+        var payload = gd_DiffTextSelection(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old,
+                                           start: start, end: end)
+        gd_send_diff_text_select(core, window, revision, &payload)
+    }
+
+    /// An action whose payload is a `gd_DiffTextSide`: `diff.text.selectAll` or
+    /// `diff.text.contextMenu`, on `side`, or on every line for nil.
+    func send(side: gd_DiffSide?,
+              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_DiffTextSide>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        var payload = gd_DiffTextSide(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old)
+        _ = send(core, window, revision, &payload)
+    }
+
     /// An action whose payload is a `gd_LineRange`: the rows `from` to `to` of the diff of the file
     /// at `path`, the first row being 1.
     func send(lines path: String, from: Int, to: Int,

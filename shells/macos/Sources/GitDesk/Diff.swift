@@ -88,6 +88,14 @@ enum DiffSide {
 /// click in the gutter of a line sends `commitDiff.gutter.contextMenu` with the commit and its
 /// row, while the event offers it. A new event of the same file redraws the rows on screen where
 /// they are.
+///
+/// The text of the lines is selected whole lines at a time, on the side a click is on in the
+/// split layout: a click on a line's text sends `diff.text.select` with that line, a drag the
+/// lines from where it starts to the line under the pointer, and a click with Shift the lines
+/// from where the last selection started. The rows the core says are `selected` are tinted with
+/// the selection's colour. Edit › Copy and Select All, ⌘C and ⌘A, send `diff.copy` and
+/// `diff.text.selectAll` of the side last clicked while the diff has the focus, and a right click
+/// on the text `diff.text.contextMenu`, each while the event offers it.
 final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let scroll = NSScrollView()
     private let table = GutterTable()
@@ -124,6 +132,12 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var drag: (start: UInt32, end: UInt32)?
     /// The header of a hunk pressed in its gutter, whose click sends when the mouse goes up on it.
     private var pressedHunk: Int?
+    /// The lines of the text selected last: the side, nil in the unified layout, the line it
+    /// started on and the one it reached. While `selecting`, a drag over the text goes on.
+    private var textLines: (side: DiffSide?, anchor: TextEnd, end: TextEnd)?
+    fileprivate private(set) var selecting = false
+    /// The side of the text clicked last in the split layout, whose lines Select All selects.
+    private var textSide: DiffSide = .old
     /// How many rows are read at once.
     private static let chunk = 200
 
@@ -131,6 +145,18 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private struct Place: Equatable {
         let index: Int
         let side: DiffSide
+    }
+
+    /// A line of the text, by its row of the unified rows, and how many bytes its text has: where
+    /// a selection of whole lines ends on it.
+    private struct TextEnd: Equatable {
+        let row: UInt32
+        let length: UInt32
+
+        init(_ line: gd_DiffRow) {
+            row = line.row
+            length = UInt32(line.text.map { strlen($0) } ?? 0)
+        }
     }
 
     override init() {
@@ -184,6 +210,9 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             hover = nil
             drag = nil
             pressedHunk = nil
+            textLines = nil
+            selecting = false
+            textSide = .old
             widen()
         }
         if !restart, same {
@@ -263,6 +292,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             core?.expand(hunk: hunk, direction: direction)
         }
         let highlighted = (old: highlighted(index, .old), new: highlighted(index, .new))
+        cell.focused = focused
         if index == total, let end {
             // The row after the last hunk, drawn as a hunk's header without text in either layout.
             var header = gd_DiffPair()
@@ -287,8 +317,15 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
     }
 
+    /// Whether the diff has the focus, in the key window: its selected text is tinted with the
+    /// selection's colour, and in the unemphasized one otherwise.
+    private var focused: Bool {
+        guard let window = table.window else { return false }
+        return window.isKeyWindow && window.firstResponder === table
+    }
+
     /// Shows the rows on screen again, in the cells that show them.
-    private func redraw() {
+    fileprivate func redraw() {
         let visible = table.rows(in: table.visibleRect)
         for index in visible.lowerBound ..< visible.upperBound {
             if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell {
@@ -422,17 +459,122 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         core?.send(lines: path, from: Int(rows.0), to: Int(rows.1), gd_send_diff_gutter_contextMenu)
         return true
     }
+
+    // ---- the text ----
+
+    /// The side of the text at `point` of the table, and its line there, or the other side's line
+    /// beside a side without one; nil off the rows.
+    private func textLine(at point: NSPoint) -> (DiffSide, gd_DiffRow)? {
+        let index = table.row(at: point)
+        guard index >= 0 else { return nil }
+        let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell
+        let side = cell?.side(cell?.convert(point, from: table).x ?? 0) ?? .old
+        guard let shownLine = line(index, side) ?? line(index, side == .old ? .new : .old) else { return nil }
+        return (side, shownLine)
+    }
+
+    /// A press at `point` of the table, off the gutter: whether it starts a selection of the text,
+    /// of its line, or with `extending` of the lines from where the last selection started.
+    fileprivate func pressedText(_ point: NSPoint, extending: Bool) -> Bool {
+        guard shown?.can(GD_ACTION_diff_text_select) == true, let (side, clicked) = textLine(at: point) else {
+            return false
+        }
+        if extending, let last = textLines {
+            textLines = (last.side, last.anchor, TextEnd(clicked))
+        } else {
+            textSide = side
+            textLines = (split ? side : nil, TextEnd(clicked), TextEnd(clicked))
+        }
+        selecting = true
+        selectLines()
+        return true
+    }
+
+    /// The pointer of a drag over the text at `point` of the table: the selection reaches the line
+    /// under it, the first line above the rows and the last below them.
+    fileprivate func draggedText(_ point: NSPoint) {
+        guard let current = textLines else { return }
+        let reached: TextEnd
+        if let (_, line) = textLine(at: point) {
+            reached = TextEnd(line)
+        } else if total > 0, let edge = point.y < 0 ? line(0, .old) : lastLine() {
+            reached = TextEnd(edge)
+        } else {
+            return
+        }
+        guard reached != current.end else { return }
+        textLines = (current.side, current.anchor, reached)
+        selectLines()
+    }
+
+    /// The line of the last row of the table, either side's.
+    private func lastLine() -> gd_DiffRow? {
+        line(total - 1, .new) ?? line(total - 1, .old)
+    }
+
+    /// The end of a click or a drag over the text.
+    fileprivate func releasedText() {
+        selecting = false
+    }
+
+    /// Sends the lines of `textLines` as the text selected: from the start of the first to the
+    /// end of the last.
+    private func selectLines() {
+        guard let lines = textLines else { return }
+        let (first, last) = lines.anchor.row <= lines.end.row ? (lines.anchor, lines.end) : (lines.end, lines.anchor)
+        core?.selectText(side: lines.side.map(DiffList.cSide), start: gd_TextPlace(row: first.row, offset: 0),
+                         end: gd_TextPlace(row: last.row, offset: last.length))
+    }
+
+    private static func cSide(_ side: DiffSide) -> gd_DiffSide {
+        side == .old ? GD_DiffSide_old : GD_DiffSide_new
+    }
+
+    /// The side Select All and the menu of the text are of: the one clicked last in the split
+    /// layout, none in the unified one.
+    private var sideOfText: gd_DiffSide? {
+        split ? DiffList.cSide(textSide) : nil
+    }
+
+    /// A right click at `point` of the table, off the gutter: whether it asks for the menu of the
+    /// text, of the side clicked.
+    fileprivate func asksTextMenu(_ point: NSPoint) -> Bool {
+        guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, let (side, _) = textLine(at: point) else {
+            return false
+        }
+        textSide = side
+        core?.send(side: sideOfText, gd_send_diff_text_contextMenu)
+        return true
+    }
+
+    /// Whether the event offers `action`.
+    fileprivate func can(_ action: gd_action_id) -> Bool {
+        shown?.can(action) == true
+    }
+
+    /// Edit › Copy: the text selected.
+    fileprivate func copyText() {
+        core?.send(gd_send_diff_copy)
+    }
+
+    /// Edit › Select All: every line of the side clicked last.
+    fileprivate func selectAllText() {
+        core?.send(side: sideOfText, gd_send_diff_text_selectAll)
+    }
 }
 
 /// The table of a diff's rows, which hands what the mouse does in the gutter to its list.
 private final class GutterTable: NSTableView {
     weak var gutter: DiffList?
 
-    /// The gutter takes the mouse from the views of a row, but for the buttons of a hunk.
+    /// The gutter, and the text where it can be selected, take the mouse from the views of a row,
+    /// but for the buttons of a hunk.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         if hit is NSButton { return hit }
-        guard let superview, gutter?.inGutter(convert(point, from: superview)) == true else { return hit }
+        guard let superview, let gutter, hit != nil,
+              gutter.inGutter(convert(point, from: superview)) || gutter.can(GD_ACTION_diff_text_select)
+        else { return hit }
         return self
     }
 
@@ -458,23 +600,76 @@ private final class GutterTable: NSTableView {
         gutter?.hovered(nil)
     }
 
+    /// A press in the gutter clicks or drags there; one on the text selects it, and the diff takes
+    /// the focus, as a text view does.
     override func mouseDown(with event: NSEvent) {
-        if gutter?.pressed(local(event)) != true { super.mouseDown(with: event) }
+        guard let gutter else { return super.mouseDown(with: event) }
+        let point = local(event)
+        if gutter.pressed(point) { return }
+        if gutter.pressedText(point, extending: event.modifierFlags.contains(.shift)) {
+            window?.makeFirstResponder(self)
+            return
+        }
+        super.mouseDown(with: event)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let gutter, gutter.tracking else { return super.mouseDragged(with: event) }
-        autoscroll(with: event)
-        gutter.dragged(local(event))
+        guard let gutter else { return super.mouseDragged(with: event) }
+        if gutter.tracking {
+            autoscroll(with: event)
+            gutter.dragged(local(event))
+        } else if gutter.selecting {
+            autoscroll(with: event)
+            gutter.draggedText(local(event))
+        } else {
+            super.mouseDragged(with: event)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let gutter, gutter.tracking else { return super.mouseUp(with: event) }
-        gutter.released(local(event))
+        guard let gutter else { return super.mouseUp(with: event) }
+        if gutter.tracking {
+            gutter.released(local(event))
+        } else if gutter.selecting {
+            gutter.releasedText()
+        } else {
+            super.mouseUp(with: event)
+        }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        gutter?.asksMenu(local(event)) == true ? nil : super.menu(for: event)
+        guard let gutter else { return super.menu(for: event) }
+        let point = local(event)
+        return gutter.asksMenu(point) || gutter.asksTextMenu(point) ? nil : super.menu(for: event)
+    }
+
+    // ---- Edit › Copy and Select All, while the diff has the focus ----
+
+    @objc func copy(_: Any?) {
+        gutter?.copyText()
+    }
+
+    override func selectAll(_: Any?) {
+        gutter?.selectAllText()
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)): gutter?.can(GD_ACTION_diff_copy) == true
+        case #selector(selectAll(_:)): gutter?.can(GD_ACTION_diff_text_selectAll) == true
+        default: super.validateUserInterfaceItem(item)
+        }
+    }
+
+    /// The selected text is tinted again once the window has given the focus or taken it.
+    override func becomeFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.gutter?.redraw() }
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.gutter?.redraw() }
+        return super.resignFirstResponder()
     }
 }
 
@@ -515,6 +710,12 @@ final class DiffCell: NSTableCellView {
     private static let checkImage = DiffCell.image("checkmark")
     private static let someImage = DiffCell.image("minus")
     private let split: Bool
+    /// Whether the diff has the focus: its selected text is tinted with the selection's colour, or
+    /// the unemphasized one, as a text view tints it.
+    var focused = false
+    /// Whether the text of the old side, or of the row in the unified layout, and of the new side
+    /// is tinted as selected.
+    private var selectedSides = (old: false, new: false)
     private var isHunk = false
     /// The width of the check column: none where the diff is not selectable.
     private var checkWidth: CGFloat = 0
@@ -712,6 +913,16 @@ final class DiffCell: NSTableCellView {
         (split && side == .new ? newSide : 0) + 4
     }
 
+    /// A point of the cell's text of `side`, near its leading edge.
+    func textX(_ side: DiffSide) -> CGFloat {
+        (split ? (side == .new ? newSide : 0) + sideGutter : checkWidth + 2 * DiffCell.number) + DiffCell.pad
+    }
+
+    /// Whether the text of `side` is tinted as selected.
+    func selected(_ side: DiffSide) -> Bool {
+        side == .old ? selectedSides.old : selectedSides.new
+    }
+
     /// Shows the controls of a hunk's header or of the row after the last hunk, or none for a line,
     /// and keeps the hunks they name: those its `expansion` says, as GitHub Desktop has them, the
     /// one that grows the hunk above down before the one that grows this one up, enabled where the
@@ -753,12 +964,16 @@ final class DiffCell: NSTableCellView {
         return added ? addedGutter : removed ? removedGutter : nil
     }
 
-    /// The tint of the text of `row`, of its kind.
-    private static func lineTint(_ row: gd_DiffRow?) -> NSColor? {
+    /// The tint of the text of `row`, of its kind, or the selection's where the row is selected;
+    /// `otherwise` for a row of neither kind.
+    private func lineTint(_ row: gd_DiffRow?, otherwise: NSColor? = nil) -> NSColor? {
+        if row?.has_selected == 1 {
+            return focused ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
+        }
         switch row?.kind {
-        case GD_DiffRowKind_added?: addedLine
-        case GD_DiffRowKind_removed?: removedLine
-        default: nil
+        case GD_DiffRowKind_added?: return DiffCell.addedLine
+        case GD_DiffRowKind_removed?: return DiffCell.removedLine
+        default: return otherwise
         }
     }
 
@@ -774,13 +989,15 @@ final class DiffCell: NSTableCellView {
         line.attributedStringValue = DiffCell.styled(row)
         right.attributedStringValue = NSAttributedString()
         if isHunk {
-            for fill in [oldGutter, newGutter, lineFill] { fill.color = DiffCell.hunkFill }
+            for fill in [oldGutter, newGutter] { fill.color = DiffCell.hunkFill }
+            lineFill.color = lineTint(row, otherwise: DiffCell.hunkFill)
         } else {
             oldGutter.color = DiffCell.gutterTint(row)
             newGutter.color = oldGutter.color
-            lineFill.color = DiffCell.lineTint(row)
+            lineFill.color = lineTint(row)
         }
         rightFill.color = nil
+        selectedSides = (row?.has_selected == 1, false)
         markStates = (showMark(selectable ? row : nil, on: (checkFill, mark)), nil)
         _ = showMark(nil, on: (rightCheckFill, rightMark))
         tintUnmarkedHeader()
@@ -803,7 +1020,10 @@ final class DiffCell: NSTableCellView {
         if let header {
             DiffCell.showNumber(old, nil) { _ in nil }
             DiffCell.showNumber(new, nil) { _ in nil }
-            for fill in [oldGutter, newGutter, lineFill, rightFill] { fill.color = DiffCell.hunkFill }
+            for fill in [oldGutter, newGutter] { fill.color = DiffCell.hunkFill }
+            // The header runs across both sides, and is selected on both.
+            lineFill.color = lineTint(header, otherwise: DiffCell.hunkFill)
+            rightFill.color = lineFill.color
             line.attributedStringValue = DiffCell.styled(header)
             right.attributedStringValue = none
             markStates = (showMark(selectable ? header : nil, on: (checkFill, mark)), nil)
@@ -813,14 +1033,16 @@ final class DiffCell: NSTableCellView {
             DiffCell.showNumber(old, left) { optional($0.has_oldLine, $0.oldLine) }
             DiffCell.showNumber(new, rightLine) { optional($0.has_newLine, $0.newLine) }
             oldGutter.color = DiffCell.gutterTint(left)
-            lineFill.color = DiffCell.lineTint(left)
+            lineFill.color = lineTint(left)
             newGutter.color = DiffCell.gutterTint(rightLine)
-            rightFill.color = DiffCell.lineTint(rightLine)
+            rightFill.color = lineTint(rightLine)
             line.attributedStringValue = left.map(DiffCell.styled) ?? none
             right.attributedStringValue = rightLine.map(DiffCell.styled) ?? none
             markStates = (showMark(selectable ? left : nil, on: (checkFill, mark)),
                           showMark(selectable ? rightLine : nil, on: (rightCheckFill, rightMark)))
         }
+        selectedSides = header.map { ($0.has_selected == 1, $0.has_selected == 1) }
+            ?? (left?.has_selected == 1, rightLine?.has_selected == 1)
         highlight.color = highlighted.old ? DiffCell.highlightFill : nil
         rightHighlight.color = header == nil && highlighted.new ? DiffCell.highlightFill : nil
         needsLayout = true

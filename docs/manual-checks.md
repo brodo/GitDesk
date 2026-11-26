@@ -70,6 +70,9 @@ in dark mode. What was done once says so.
   one side's gutter and goes to the other side: the lines between highlighted on both sides
 - [ ] The items that copy: a file's path and relative path, a branch's name and a commit's sha
   and tag were copied once
+- [ ] Lines of a diff selected by a drag on their text, with the mouse, past the top and the
+  bottom of the pane so it scrolls, and a click with Shift; their tint turned grey once another
+  view or window has the focus; the copy pasted in another app
 
 ## To press on a real keyboard
 

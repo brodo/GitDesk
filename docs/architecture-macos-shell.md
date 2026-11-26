@@ -119,7 +119,15 @@ Why: [ADR 0045](adr/index.md#0045).
   enabled while `diff.expand` is offered, in either layout: a control that grows a hunk up sends
   the row's `hunk`, and one that grows a hunk down the row's `above`. The view model's `end` is
   the row after the last hunk, which the table has after the rows of the list and draws as a
-  header without text, with the control that grows the last hunk down. What the
+  header without text, with the control that grows the last hunk down. A click or a
+  drag on the text sends `diff.text.select` with whole lines, on the side clicked in the split
+  layout, and the diff takes the focus; the shell tints the rows the core says are `selected`,
+  and keeps of the selection only the lines it started on and reached, for a click with Shift,
+  and the side clicked last, for Select All. The table takes Edit › Copy and Select All
+  (`copy:`, `selectAll:`) while it has the focus, enabled as the event offers `diff.copy` and
+  `diff.text.selectAll`, and a right click on the text sends `diff.text.contextMenu`; the row
+  after the last hunk is no text, and takes neither
+  ([conventions](ux/macos-conventions.md#selecting-and-copying-a-diffs-text)). What the
   diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):

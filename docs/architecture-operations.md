@@ -414,6 +414,25 @@ none crosses as JSON text.
   where more than 20 lines are hidden, grows the hunk above down and its own up, and where 20 or
   fewer are, shows them all by growing its own up; and a row after the last hunk (`end`) grows it
   down. The changes view and the history expand their diffs; the stash view expands nothing.
+  `diff.expandWholeFile` asks for
+  the file whole while a hunk grows, and `diff.collapseExpanded` asks for the diff without
+  more lines once the diff was asked for whole (`selection.diffExpandedWhole`), from the view
+  and from the menu of the diff's text, as GitHub Desktop offers them.
+- **Selecting and copying a diff's text.** The app core keeps the text selected of the diff
+  shown (`Selection.diff_text`, a `DiffTextSelection`): from a place in the text of a row of
+  `diffLines` to a place in another, a row and a byte of its text, of every line or of one
+  side's in the split layout, as GitHub Desktop keeps a selection in the column it starts in
+  ([decisions](decisions.md)). `diff.text.select` sets it, and one of places the diff shown
+  doesn't have, or inside a character, is refused, quietly; `diff.text.selectAll` selects every
+  row of the side its payload names. Each row says the part of its text selected (`selected`),
+  and a line of context on the other side's half of a pair none. `diff.copy` is offered while
+  text is selected (`diffTextSelected`) and copies `diffs.selectedText`: the part of each row
+  of its side, without the signs and the numbers, a line break between two. A diff read again
+  keeps the selection where its hunks have the same text, and drops it otherwise, as after an
+  expansion. `diff.text.contextMenu` opens `DiffTextContextMenu` with the side clicked; Copy and
+  Select All are global, so Edit's items send them too. The stash's diff is selected and copied
+  as the others are. The row after the last hunk (`end`) is in neither list: no selection
+  reaches it.
 - A diff followed by a status in which its file is no change any more is not shown.
 
 ## 7.5 Times worded by how long ago

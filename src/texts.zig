@@ -237,6 +237,12 @@ pub const discard_changes = "Discard Changes\u{2026}";
 // discards the lines counts them and is its model's.
 pub const discard_hunk_ellipsis = "Discard Hunk\u{2026}";
 
+// The menu of a diff's text, and View in the menu bar: the items that show the whole file
+// (`diff.expandWholeFile`) and hide again what it showed (`diff.collapseExpanded`), in GitHub
+// Desktop's words. Copy and Select All are the platform's.
+pub const expand_whole_file = "Expand Whole File";
+pub const collapse_expanded_lines = "Collapse Expanded Lines";
+
 // The history: the help of the mark of a merge commit (`CommitInfo.merge`), and the button that
 // ends a comparison (`compare.clear`), an icon whose words are its help.
 pub const merge_commit_help = "A merge commit: it has more than one parent";

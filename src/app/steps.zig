@@ -25,6 +25,7 @@ const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
 const lines = @import("lines.zig");
+const diffs = @import("diffs.zig");
 const dialogs = @import("dialogs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const App = core.Window;
@@ -310,7 +311,7 @@ fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             selection.commit_files.clear();
             return;
         },
-        .@"diff.expandWholeFile", .@"diff.expand" => return,
+        .@"diff.expandWholeFile", .@"diff.collapseExpanded", .@"diff.expand" => return,
         .@"commitFile.select" => |file| .{ .commit, file.path },
         .@"stashFile.select" => |file| .{ .stash, file.path },
         .@"changes.file.select" => |file| .{ .working, file.path },
@@ -1140,6 +1141,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
         .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
         // The app core does these itself.
+        .@"Op.SelectDiffText",
         .@"Op.UpdatePartialSelection",
         .@"Op.FilterChanges",
         .@"Op.SetCommitOption",
@@ -1378,6 +1380,16 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"compare.tab.behind" => .behind,
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
+        // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
+        // without rows.
+        .@"Op.SelectDiffText" => {
+            const hunks = app.shownHunks();
+            app.selection.diff_text = switch (call.action) {
+                .@"diff.text.select" => |selection| selection,
+                .@"diff.text.selectAll" => |of| diffs.selectAll(hunks, of.side),
+            };
+            app.selection.consistent();
+        },
         // The text, an option, or nothing (docs/adr/index.md#0153).
         .@"Op.FilterChanges" => switch (call.action) {
             .@"changes.filter" => |set| if (set.filter.len == 0)
@@ -1665,6 +1677,10 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     assert(read != 0 and read <= app.diff_reads);
     assert(read >= selection.diff_read);
     defer selection.consistent();
+    // Text selected stays so while the rows it is of read the same.
+    if (selection.diff.get()) |before| {
+        if (!diffs.sameText(before.hunks, diff.hunks)) selection.diff_text = null;
+    }
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand();
     selection.diff.set(app.gpa, diff);

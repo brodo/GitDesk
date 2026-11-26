@@ -48,7 +48,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 62 views, 76 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 62 views, 77 operations,
   68 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -297,7 +297,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   with a removed line beside the added one that replaces it and the part of a line that changed
   marked, as GitHub Desktop pairs and marks them, a hunk's header with the controls that show the
   lines hidden above it and a row after the last hunk that shows those below it, as GitHub
-  Desktop has them, and the commit form with
+  Desktop has them, lines selected and copied without their signs, on one side in the split
+  layout, by Edit's Copy and Select All and the menu of the diff's text, which shows the whole
+  file and hides it again, and the commit form with
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the

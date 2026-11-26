@@ -156,7 +156,18 @@ pub const machine: uim.Machine = .{
             .window(.@"selection.diffOf"),
             .window(.@"selection.diffCanExpand"),
         } },
+        .{ .name = .diffExpandedWhole, .reads = &.{
+            .view,
+            .window(.@"selection.diffOf"),
+            .window(.@"selection.diffExpandedWhole"),
+        } },
         .{ .name = .diffShown, .reads = &.{ .view, .window(.@"selection.diffOf") } },
+        .{ .name = .diffTextShown, .reads = &.{ .view, .window(.@"selection.diffOf") } },
+        .{ .name = .diffTextSelected, .reads = &.{
+            .view,
+            .window(.@"selection.diffOf"),
+            .window(.@"selection.diffTextSelected"),
+        } },
         .{ .name = .diffOfOneCommitShown, .reads = &.{
             .view,
             .window(.@"selection.diffOf"),
@@ -451,7 +462,15 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"commit.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .hasSha },
         .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
         .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
-        .{ .name = .@"diff.copy", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
+        // The text selected of the diff shown, and all of it, by Edit › Copy and Select All and the
+        // menu over the text; Select All selects the lines of the side its payload names.
+        .{ .name = .@"diff.copy", .do = .to(.@"Op.CopyToClipboard"), .when = .diffTextSelected },
+        .{
+            .name = .@"diff.text.selectAll",
+            .do = .to(.@"Op.SelectDiffText"),
+            .when = .diffTextShown,
+            .payload = t.DiffTextSide,
+        },
         .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag },
     },
     .views = &.{
@@ -576,7 +595,20 @@ pub const machine: uim.Machine = .{
                     .when = .diffSelectable,
                     .payload = t.LineRange,
                 },
-                .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
+                .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+                .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+                .{
+                    .name = .@"diff.text.contextMenu",
+                    .do = .to(.DiffTextContextMenu),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSide,
+                },
+                .{
+                    .name = .@"diff.text.select",
+                    .do = .to(.@"Op.SelectDiffText"),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSelection,
+                },
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
                 .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
                 .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
@@ -633,7 +665,20 @@ pub const machine: uim.Machine = .{
                     .when = .diffOfOneCommitShown,
                     .payload = t.CommitLines,
                 },
-                .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
+                .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+                .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+                .{
+                    .name = .@"diff.text.contextMenu",
+                    .do = .to(.DiffTextContextMenu),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSide,
+                },
+                .{
+                    .name = .@"diff.text.select",
+                    .do = .to(.@"Op.SelectDiffText"),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSelection,
+                },
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
                 .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .notMoving, .payload = t.CommitDrag },
                 // The list scrolled near the end of the loaded commits.
@@ -658,6 +703,19 @@ pub const machine: uim.Machine = .{
             .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
             .actions = &.{
                 .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
+                // Its text is selected and copied as in the other views; it grows by nothing.
+                .{
+                    .name = .@"diff.text.contextMenu",
+                    .do = .to(.DiffTextContextMenu),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSide,
+                },
+                .{
+                    .name = .@"diff.text.select",
+                    .do = .to(.@"Op.SelectDiffText"),
+                    .when = .diffShown,
+                    .payload = t.DiffTextSelection,
+                },
                 .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
                 .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
             },
@@ -794,14 +852,18 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Right-click on diff text: Copy, Select All, Expand Whole File.
+        // Right-click on diff text (params: the side clicked in the split layout): Copy and Select
+        // All, global; Expand Whole File, or Collapse Expanded Lines once it is, as GitHub Desktop
+        // offers them (docs/decisions.md).
         .{
             .name = .DiffTextContextMenu,
             .kind = .menu,
             .global = true,
+            .params = t.DiffTextSide,
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+                .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -2204,6 +2266,14 @@ pub const machine: uim.Machine = .{
         },
         // Show the commits ahead or behind of the comparison, which holds both.
         .{ .name = .@"Op.ShowCompareTab", .then = .stay, .mode = .concurrent },
+        // Select text of the diff shown, or all of it; from its menu, the menu closes. A selection
+        // of rows a diff read again no longer has selects nothing, and says nothing.
+        .{
+            .name = .@"Op.SelectDiffText",
+            .then = .back,
+            .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+            .mode = .concurrent,
+        },
         // Update which files/hunks/lines are included in the next commit.
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
         // Set the text of the filter of the changed files, toggle one of its options, or clear it.
@@ -2867,9 +2937,27 @@ pub const conditions = struct {
         return view == .DiffTextContextMenu or showsDiffOf(view, shown);
     }
 
+    /// The diff shown was asked for whole, and the lines around its hunks can be hidden again: in
+    /// the view that shows it, or in the menu over its text, as `diffCanExpand`.
+    pub fn diffExpandedWhole(view: View, of: ?t.FileOf, whole: bool) bool {
+        return diffCanExpand(view, of, whole);
+    }
+
     /// The diff of a file is shown in this view, the one of the file's kind.
     pub fn diffShown(view: View, of: ?t.FileOf) bool {
         return showsDiffOf(view, of orelse return false);
+    }
+
+    /// The text of the diff of a file is in this view: the view that shows it, or the menu over
+    /// its text.
+    pub fn diffTextShown(view: View, of: ?t.FileOf) bool {
+        const shown = of orelse return false;
+        return view == .DiffTextContextMenu or showsDiffOf(view, shown);
+    }
+
+    /// Text of the diff of a file is selected, in the view that shows it or the menu over its text.
+    pub fn diffTextSelected(view: View, of: ?t.FileOf, selected: bool) bool {
+        return selected and diffTextShown(view, of);
     }
 
     /// The diff of a file of one commit is shown in this view, the history: the menu of its gutter

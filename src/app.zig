@@ -118,6 +118,8 @@ pub const Selection = struct {
     /// the diff that is shown again asks for this, so a diff that was expanded
     /// stays so until another is selected.
     asked: Held(t.DiffRequest) = .{},
+    /// The text of the diff shown that is selected, which `diff.copy` copies.
+    diff_text: ?t.DiffTextSelection = null,
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
@@ -128,17 +130,19 @@ pub const Selection = struct {
     /// selected, or a diff shown, by the request the selection keeps as asked for last. No file
     /// selected is of the working tree: the kind of a file selected before says nothing of the
     /// commits selected after it, whose diff a stash that goes would clear. The files of commits
-    /// are those of the commits selected.
+    /// are those of the commits selected. Text selected is of the diff shown.
     pub fn consistent(selection: *const Selection) void {
         const diff = selection.diff.get();
         assert(selection.diff_shown == (diff != null));
         if (diff) |shown| {
             assert(selection.diff_read != 0);
             assert(selection.diff_can_expand == shown.canExpand());
+            if (selection.diff_text) |text| assert(diffs.selectionProblem(shown.hunks, text) == null);
         } else {
             assert(selection.diff_read == 0);
             assert(!selection.diff_can_expand);
             assert(!selection.diff_hid_whitespace);
+            assert(selection.diff_text == null);
         }
         if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
         if (selection.file.get() == null) assert(selection.file_of == .working);
@@ -1190,6 +1194,11 @@ pub const Window = struct {
                 .file = app.selection.file.get(),
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
+                .diffExpandedWhole = app.diffShownOf() != null and if (app.selection.asked.get()) |asked|
+                    asked.extent == .wholeFile
+                else
+                    false,
+                .diffTextSelected = app.diffShownOf() != null and app.selection.diff_text != null,
                 .diffSelectable = app.selectableDiff() != null,
                 .diffOfOneCommit = app.diffShownOf() == .commit and
                     if (app.selection.commits.get()) |shas| shas.len == 1 else false,
@@ -1688,6 +1697,7 @@ pub const Window = struct {
         app.selection.file_of = .working;
         app.selection.diff_shown = false;
         app.selection.diff_can_expand = false;
+        app.selection.diff_text = null;
         app.selection.diff.clear();
         app.selection.diff_hid_whitespace = false;
         app.selection.diff_read = 0;
@@ -1781,8 +1791,14 @@ pub const Window = struct {
     /// each line, and whether a click in the gutter toggles it. Only a change has them.
     pub fn marks(app: *const Window, a: Allocator, of: FileOf) diffs.Marks {
         // The stash view expands nothing (docs/adr/index.md#0102).
-        if (of != .working) return .{ .grows = of != .stash };
-        return .{ .picks = app.shownPicks(a), .toggles = app.selectableDiff() != null, .grows = true };
+        const selection = app.selection.diff_text;
+        if (of != .working) return .{ .grows = of != .stash, .selection = selection };
+        return .{
+            .picks = app.shownPicks(a),
+            .toggles = app.selectableDiff() != null,
+            .grows = true,
+            .selection = selection,
+        };
     }
 
     /// The diff that is shown, if it is of a file of `of`: the view of that

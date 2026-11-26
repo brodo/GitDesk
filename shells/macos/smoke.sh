@@ -3,17 +3,18 @@
 # buttons and the clone dialog one opens, adding a
 # repository, including all files and none, the filter of the changed files by a text and by an
 # option, the diff of a changed file with a line wider than
-# the view, the hint of a long summary, and a commit with a description of two lines, ended by
-# Quit from the menu bar while the clone dialog is open; then a
+# the view, lines of it selected and copied (onto the user's clipboard), the menu of its text and
+# the whole file it shows and hides again, the hint of a long summary, and a commit with a
+# description of two lines, ended by Quit from the menu bar while the clone dialog is open; then a
 # session that picks lines of a
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, one
 # that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
 # the commit options and makes it; then a session that shows a
 # diff side by side, as the saved state says, a removed line beside the added one and a run of
 # more removed lines than added, light and dark, with a line of the new side left out from its
-# gutter; then two with the controls of hunks' headers and the row after the last hunk, side by
-# side and unified, light and dark, a short gap shown whole and a hunk grown down; then a third in
-# the history: its pages, a merge
+# gutter, and lines of the new side selected and copied; then two with the controls of hunks'
+# headers and the row after the last hunk, side by side and unified, light and dark, a short gap
+# shown whole and a hunk grown down; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes by the sidebar, and the window,
 # titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
 # hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window, the toolbar hidden
@@ -186,6 +187,33 @@ help expand.down:0 Expand down
 snapshot $tmp/3-diff.png
 click expand.down:0
 rows diff.lines 30
+# The text of the diff: a drag over the text of 199 and -200 selects the two lines, and ⌘C copies
+# them without the sign (onto the user's clipboard).
+textdrag diff.lines 3 4
+textselected diff.lines 3
+textselected diff.lines 4
+textunselected diff.lines 5
+key cmd+c
+pasteboard 199\n200
+# The menu of the text: Copy, Select All, and Expand Whole File, which shows the file whole; View
+# › Collapse Expanded Lines hides again what it showed.
+righttext diff.lines 6
+item menu.copy
+item menu.selectAll
+item menu.expandWholeFile Expand Whole File
+menu 4
+snapshot $tmp/3b-text-menu
+closemenu
+# The row after the last hunk is no text: a right click on it opens no menu (none open: -1).
+righttext diff.lines 29
+sleep 300
+menu -1
+righttext diff.lines 6
+item menu.expandWholeFile Expand Whole File
+pick menu.expandWholeFile
+rows diff.lines 402
+menubar menubar.diff.collapseExpanded
+rows diff.lines 10
 # A new file is shown whole: its hunk grows no way.
 click file:new.txt
 rows diff.lines 401
@@ -386,6 +414,26 @@ appearance light
 gutter diff.lines 4r
 mark diff.lines 4r on
 mark diff.lines 0 on
+# A drag over the text of the new side, from "+twelve to fourteen" to 15, selects its lines on
+# that side alone, over the rows where it has none; ⌘C copies them.
+textdrag diff.lines 11r 14r
+textselected diff.lines 11r
+textselected diff.lines 14r
+textunselected diff.lines 11
+textunselected diff.lines 14
+key cmd+c
+pasteboard twelve to fourteen\n15
+snapshot $tmp/6c-split-text.png
+# Select All from the menu of the new side's text selects that side's lines: the copy has "four"
+# after 3, and no 4.
+righttext diff.lines 4r
+item menu.selectAll
+snapshot $tmp/6d-split-text-menu
+pick menu.selectAll
+textselected diff.lines 1r
+textunselected diff.lines 4
+key cmd+c
+pasteboard 3\nfour\n6
 click file:new.txt
 rows diff.lines 401
 wait diff.right

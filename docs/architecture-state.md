@@ -54,6 +54,12 @@ The library's rule, applied to GitDesk:
     shows every one of them: a commit of the comparison's other tab, or one a merge took out of
     the tab, stays selected and shows nothing
     ([ADR 0144](adr/index.md#0144))
+- The text selected of the diff shown
+  - Owner: core
+  - Why: What a copy holds is the core's: the lines of one side in the split layout, without
+    their signs and numbers. The shell reports what the mouse selects, and draws the part of
+    each row the core says is selected. It is of the diff shown, and stays while a diff read
+    again has the same text, as a refresh of the same file has
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

@@ -1381,6 +1381,7 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.SwitchWorktree" => "Couldn't Switch Worktree",
         .@"Op.UndoCommit" => "Couldn't Undo the Commit",
         .@"Op.UpdatePartialSelection" => "Couldn't Select the Lines",
+        .@"Op.SelectDiffText" => "Couldn't Select the Text",
     };
 }
 

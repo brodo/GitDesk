@@ -679,7 +679,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expect(request.hideWhitespace and request.extent == .expanded);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, j.status(.{}));
-    j.send(.@"diff.text.contextMenu", {});
+    j.send(.@"diff.text.contextMenu", .{});
     j.send(.@"diff.expandWholeFile", {});
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expect(request.hideWhitespace and request.extent == .wholeFile);

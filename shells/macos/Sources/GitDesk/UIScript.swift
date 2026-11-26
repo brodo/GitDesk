@@ -52,6 +52,14 @@
 //   rightgutter <id> <row>  a right click there
 //   drag <id> <from> <to>  a drag in the gutter of the diff's table from one row to another, over
 //                        the side it starts on and ending on the side of <to>
+//   text <id> <row>      a mouse click near the leading edge of the text of the row of the diff's table
+//   righttext <id> <row>  a right click there
+//   textdrag <id> <from> <to>  a drag over the text of the diff's table from one row to another, as
+//                        drag goes over the gutter
+//   textselected <id> <row>  until the text of the row of the diff's table is tinted as selected
+//   textunselected <id> <row>  until it is not
+//   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line
+//                        break
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and drops it on the row of the outline that holds <target>,
 //                        through the data sources of the two as a drag of a hand goes; it fails
@@ -285,13 +293,17 @@ final class UIScript {
         return (row, new ? .new : .old)
     }
 
-    private func post(_ types: [NSEvent.EventType], at rows: [(row: Int, side: DiffSide)], in table: NSTableView) {
+    /// Posts mouse events of `types`, as `post(_:at:in:)` does, near the leading edge of the text
+    /// of each row's side, where `inText`, and of its gutter otherwise.
+    private func post(_ types: [NSEvent.EventType], at rows: [(row: Int, side: DiffSide)], in table: NSTableView,
+                      inText: Bool = false) {
         guard let window = table.window else { fail("the table is in no window") }
         for (index, type) in types.enumerated() {
             let (row, side) = rows[min(index, rows.count - 1)]
             if row < 0 || row >= table.numberOfRows { fail("the table has no row \(row)") }
             let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffCell
-            let x = cell.map { table.convert(NSPoint(x: $0.gutterX(side), y: 0), from: $0).x } ?? 4
+            let x = cell.map { table.convert(NSPoint(x: inText ? $0.textX(side) : $0.gutterX(side), y: 0), from: $0).x }
+                ?? 4
             let at = table.convert(NSPoint(x: x, y: table.rect(ofRow: row).midY), to: nil)
             guard let event = NSEvent.mouseEvent(
                 with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -501,23 +513,39 @@ final class UIScript {
         case "scroll":
             guard let table = find(argument) as? NSTableView, let row = Int(rest) else { fail("no table \(argument)") }
             table.scrollRowToVisible(row)
-        case "gutter", "rightgutter", "drag":
+        case "gutter", "rightgutter", "drag", "text", "righttext", "textdrag":
             let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
             guard let table = find(argument) as? NSTableView, let first = rows.first else {
                 fail("no table \(argument)")
             }
             if table.window?.attachedSheet != nil { return retry("\(argument) is under a sheet") }
+            let inText = command[0].hasSuffix("text") || command[0] == "textdrag"
             switch command[0] {
-            case "gutter": post([.leftMouseDown, .leftMouseUp], at: [first], in: table)
-            case "rightgutter": post([.rightMouseDown, .rightMouseUp], at: [first], in: table)
+            case "gutter", "text": post([.leftMouseDown, .leftMouseUp], at: [first], in: table, inText: inText)
+            case "rightgutter", "righttext":
+                post([.rightMouseDown, .rightMouseUp], at: [first], in: table, inText: inText)
             default:
                 guard rows.count == 2 else { fail("drag needs two rows") }
                 let step = rows[1].row >= first.row ? 1 : -1
                 // The rows between on the side the drag starts on, and the last on the side it ends on.
                 let over = stride(from: first.row, to: rows[1].row, by: step).map { ($0, first.side) } + [rows[1]]
                 post([.leftMouseDown] + over.map { _ in .leftMouseDragged } + [.leftMouseUp], at: [first] + over,
-                     in: table)
+                     in: table, inText: inText)
             }
+        case "textselected", "textunselected":
+            guard let table = find(argument) as? NSTableView, let (row, side) = UIScript.sideOf(Substring(rest)) else {
+                fail("no table \(argument)")
+            }
+            guard row < table.numberOfRows, let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false)
+                as? DiffCell else { return retry("\(argument) shows no row \(row)") }
+            if cell.selected(side) != (command[0] == "textselected") {
+                return retry("the text of row \(rest) is \(cell.selected(side) ? "" : "not ")selected")
+            }
+        case "pasteboard":
+            let words = rest.isEmpty ? argument : argument + " " + rest
+            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
+            let copied = NSPasteboard.general.string(forType: .string) ?? ""
+            if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "drop", "nodrop":
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")

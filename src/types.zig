@@ -1044,6 +1044,11 @@ pub const Selection = struct {
     diffOf: ?FileOf = null,
     /// The diff shown has lines of its file it doesn't show.
     diffCanExpand: bool,
+    /// The diff shown was asked for whole, by `diff.expandWholeFile`: the lines it shows around
+    /// its hunks can be hidden again.
+    diffExpandedWhole: bool = false,
+    /// Text of the diff shown is selected.
+    diffTextSelected: bool = false,
     /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
     /// change of the working tree (`DiffView.selectable`).
     diffSelectable: bool = false,
@@ -1368,6 +1373,37 @@ pub const DiffRow = struct {
     /// shorter than `diffs.intraline_limit`, as in GitHub Desktop; null where the part is empty
     /// (docs/decisions.md).
     changed: ?TextSpan = null,
+    /// The part of the row's text the selection of the diff's text holds (`DiffTextSelection`):
+    /// all of it where the selection runs on past the row both ways, which an empty line shows as
+    /// an empty span. Null for a row the selection doesn't reach, or a line of the other side.
+    selected: ?TextSpan = null,
+};
+
+/// A side of a diff: the old file's, its removed lines and those of context, or the new file's,
+/// its added lines and those of context. The header of a hunk is of both.
+pub const DiffSide = enum { old, new };
+
+/// A place in the text of a diff: before the byte `offset` of the text of the row `row` of
+/// `diffLines`, the first row being 1, at the start of a character.
+pub const TextPlace = struct {
+    row: u32,
+    offset: u32,
+};
+
+/// Text of the diff shown, selected from `start` to before `end`, the rows between whole: of
+/// every row in the unified layout, or of one side's in the split layout, as GitHub Desktop
+/// selects within the column a selection starts in (docs/decisions.md). The rows are those of
+/// `diffLines` in either layout. A match a search finds is text so too.
+pub const DiffTextSelection = struct {
+    /// The side whose lines the selection holds; null for every line.
+    side: ?DiffSide = null,
+    start: TextPlace,
+    end: TextPlace,
+};
+
+/// The side the text of a diff is selected on, or its menu opened on: null in the unified layout.
+pub const DiffTextSide = struct {
+    side: ?DiffSide = null,
 };
 
 /// The rows of a diff: how many there are, and the first of them. The
@@ -2614,7 +2650,6 @@ pub const CopyParams = struct {
     branch: ?[]const u8 = null,
     /// The remote of the branch of a remote's row menu: its name is copied as `origin/feature`.
     remote: ?[]const u8 = null,
-    text: ?[]const u8 = null,
 };
 
 pub const ClipboardText = struct {

@@ -263,6 +263,46 @@ diff is as tall as a line; one stands in the middle of the gutter. Its help is t
 GitHub Desktop's in sentence case: "Expand up", "Expand down", "Expand all". A control is enabled
 while the core offers to expand.
 
+## Selecting and copying a diff's text
+
+[Labels](https://developer.apple.com/design/human-interface-guidelines/labels),
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar),
+[Context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus)
+
+- **Text people may want elsewhere is selectable,** so it can be copied and pasted; text that is
+  only read can be selectable without being editable.
+- **Edit › Copy ⌘C and Select All ⌘A act on the view that has the focus,** which a click into it
+  gives; they are the platform's items, and are disabled where that view has nothing to copy or
+  select. In a context menu Copy may show dimmed rather than hidden.
+- **A selection is tinted with the system's selection colour,** the accent colour's, and with
+  its unemphasized colour while the view or its window doesn't have the focus.
+- **A text view selects characters:** a drag from one place to another, a click with Shift
+  extending the selection from where it started, a double click a word and a triple click a
+  line.
+- The pages have no component for a comparison of two texts. Xcode's comparison of a file's
+  versions and FileMerge set each side in a text view of its own: a selection is of one side,
+  Copy copies its characters without the line numbers, and Select All selects that side's text.
+- The pages don't say what a selection over a gap of the other side or over the header of a
+  hunk copies. GitHub Desktop is the reference (`app/src/ui/diff/side-by-side-diff.tsx`,
+  `onCutOrCopy`, `selectingTextInRow`): the selection stays in the column it starts in, and a
+  copy has the lines' text without the signs and the numbers, the headers of hunks among them,
+  one line each.
+
+GitDesk: the text of a diff is selected whole lines at a time, as its rows are a table's rows of
+labels (`Diff.swift`): a click on a line's text selects the line and gives the diff the focus, a
+drag selects the lines between where it starts and the line under the pointer, and a click with
+Shift the lines from where the last selection started; in the split layout the selection is of
+the side the click is on, and a side with no line in a row is passed over. Selected lines are
+tinted with the selection colour on their side, unemphasized while the diff doesn't have the
+focus. Edit › Copy and ⌘C copy them as the core words them, without the signs and the numbers,
+and Edit › Select All and ⌘A select every line of the side clicked last. A right click on the
+text opens its menu: Copy, dimmed while nothing is selected, and Select All, the platform's
+words; then Expand Whole File, while a hunk can grow, or Collapse Expanded Lines once the file
+shows whole, which View has too. The row after the last hunk is no text: a click on it selects
+nothing, and a right click opens no menu. A selected header keeps its controls in its gutter,
+which the selection doesn't tint.
+
 ## A drop within a list
 
 [Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop),
@@ -341,8 +381,9 @@ captures the table's own line under a drag held over the same gaps beside the co
   called a contextual menu.
 
 GitDesk: the menus of a changed file, a file of a commit, a commit, a worktree, a branch and the
-gutter of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`); an item is
-there while the event offers its action, and absent otherwise. The menu shows no keys. A
+gutter and the text of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`);
+an item is there while the event offers its action, and absent otherwise, but for Copy in the
+menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has up to four groups: what changes the branch, making a branch or a tag, cherry
 picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
@@ -396,13 +437,15 @@ Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
-⌘3; Show Repository List ⌘T, Diff Settings…; View Conflicts), Repository, Branch, Window
+⌘3; Show Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
+Conflicts), Repository, Branch, Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help, which AppKit gives
 its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit, and Show Tab
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
 gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the responder that
-takes their action: Find acts on no view of GitDesk, as the diff has no search yet
-(issue 610666b), and is disabled. Help has no GitDesk
+takes their action: Copy and Select All act on the diff while it has the focus (see
+[Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)); Find acts on no
+view of GitDesk, as the diff has no search yet (issue 610666b), and is disabled. Help has no GitDesk
 Help until the help is built (issue 35ddaba). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view

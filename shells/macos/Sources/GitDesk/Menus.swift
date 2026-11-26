@@ -8,13 +8,13 @@ import CGitDesk
 
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
-    /// branch, a remote's branch, a worktree and the gutter of a diff, the remote's menu, the
-    /// strategies of the merge of a comparison, the options of the next commit, and the list of
-    /// repositories.
+    /// branch, a remote's branch, a worktree and the gutter and the text of a diff, the remote's
+    /// menu, the strategies of the merge of a comparison, the options of the next commit, and the
+    /// list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteBranchContextMenu, GD_VIEW_WorktreeContextMenu,
-         GD_VIEW_DiffGutterContextMenu,
+         GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_RepositoryListFoldout].contains(view)
     }
@@ -28,17 +28,21 @@ enum Menus {
         override init() {
             super.init()
             menu.delegate = self
+            // An item is enabled unless it says otherwise.
+            menu.autoenablesItems = false
         }
 
         /// Adds an item with the title `title` that runs `send`, if `shown` offers `action`; with
-        /// `subtitle` under it.
+        /// `subtitle` under it. Where `dims`, an item whose action is not offered is there and
+        /// dimmed, as the guidelines let Copy be.
         func add(_ title: String, id: String, action: gd_action_id, in shown: Shown, on: Bool = false,
-                 subtitle: String? = nil, send: @escaping () -> Void) {
-            guard shown.can(action) else { return }
+                 subtitle: String? = nil, dims: Bool = false, send: @escaping () -> Void) {
+            guard shown.can(action) || dims else { return }
             let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
             item.tag = sends.count
             item.identifier = NSUserInterfaceItemIdentifier(id)
+            item.isEnabled = shown.can(action)
             item.state = on ? .on : .off
             item.subtitle = subtitle
             sends.append(send)
@@ -101,6 +105,23 @@ enum Menus {
             // Over the diff of a commit, the commit its params name.
             if shown.can(GD_ACTION_commit_copySha) || shown.can(GD_ACTION_commit_copyTag) { open.separate() }
             copyCommitItems(open, shown: shown, core: core)
+        } else if gd_model_DiffTextContextMenu(top) != nil {
+            // Copy, dimmed with no text selected, and Select All of the side clicked, in the
+            // platform's words; showing the whole file, or hiding again what that showed.
+            let side = gd_view_params_DiffTextContextMenu(top)
+                .flatMap { optional($0.pointee.has_side, $0.pointee.side) }
+            open.add("Copy", id: "menu.copy", action: GD_ACTION_diff_copy, in: shown, dims: true) {
+                core.send(gd_send_diff_copy)
+            }
+            open.add("Select All", id: "menu.selectAll", action: GD_ACTION_diff_text_selectAll, in: shown) {
+                core.send(side: side, gd_send_diff_text_selectAll)
+            }
+            open.separate()
+            open.add(GD_TEXT_expand_whole_file, id: "menu.expandWholeFile", action: GD_ACTION_diff_expandWholeFile,
+                     in: shown) { core.send(gd_send_diff_expandWholeFile) }
+            open.add(GD_TEXT_collapse_expanded_lines, id: "menu.collapseExpanded",
+                     action: GD_ACTION_diff_collapseExpanded, in: shown) { core.send(gd_send_diff_collapseExpanded) }
+            open.trim()
         } else if gd_model_CommittedFileContextMenu(top) != nil {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
@@ -449,6 +470,10 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
                           key: "t"))
         view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
+        // The items of the menu of the diff's text that are no Edit's.
+        view.addItem(item(GD_TEXT_expand_whole_file, GD_ACTION_diff_expandWholeFile, gd_send_diff_expandWholeFile))
+        view.addItem(item(GD_TEXT_collapse_expanded_lines, GD_ACTION_diff_collapseExpanded,
+                          gd_send_diff_collapseExpanded))
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
