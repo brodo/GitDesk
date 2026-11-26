@@ -717,7 +717,9 @@ with what they name, the branches to pick from (all but the current one), and a 
 a branch is picked, with the commits the status counted, as GitHub Desktop's dialogs word it:
 "This will merge 2 commits from feature-x into main", "This will fast-forward main by 3 commits
 to match feature-x", "main is already up to date with feature-x"; without counts, what it does
-alone ("This will merge feature-x into main"). The label of a field is declared by
+alone ("This will merge feature-x into main"). Where the counts say the branch picked brings no
+commit, the merge and the rebase dialogs' forms are not valid, with nothing said of an error but
+the status line, so their primary button is off, as GitHub Desktop's is. The label of a field is declared by
 the form's fields type ([ADR 0076](../adr/index.md#0076)):
 `gd_CloneRepositoryDialog_label(GD_CloneRepositoryDialog_source)` is "URL". A confirmation has
 the model section 7.4 names.
@@ -835,7 +837,8 @@ the model section 7.4 names.
   - Fields / widgets: `BranchPickerList` with filter, a status line ("⚠ There will be 1 conflicted
     file when merging main into feature-x", "This will merge N commits", "already up to date"), and
     a split button with `MergeStrategyMenu`
-  - Primary: Create a merge commit / Squash and merge / Rebase
+  - Primary: Create a merge commit / Squash and merge / Rebase; off where the branch picked is
+    "already up to date"
 - `MergeStrategyMenu`
   - Fields / widgets: ✓ *Create a merge commit* – "The commits of feature-x are added to main
     with a merge commit" · *Squash and merge* – "The commits of feature-x are combined into one
@@ -848,7 +851,7 @@ the model section 7.4 names.
   - Fields / widgets: Branch picker. Status "This will update {current} by applying its N commits on
     top of {base}", "This will fast-forward {current} by N commits to match {base}" where it has
     none of its own, "{current} is already up to date with {base}" where the base has none
-  - Primary: Start rebase
+  - Primary: Start rebase; off where the base has no commit of its own
 - `ConfirmRebaseForcePushDialog`†
   - Title: Rebase will require force push
   - Primary: Begin rebase

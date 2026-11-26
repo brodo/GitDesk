@@ -17,6 +17,7 @@ const M = gitdesk.M;
 const t = gitdesk.types;
 const Rt = uim.Runtime(M);
 const Touched = @import("../app.zig").Touched;
+const texts = @import("texts.zig");
 const must = uim.must;
 
 /// What the validators read of the model.
@@ -42,7 +43,32 @@ pub const Facts = struct {
     /// core keeps.
     programs: t.Programs = .{},
     settings: t.StateSettings = .{},
+    /// The local branches the status counted against HEAD (`Status.branchCounts`).
+    counts: []const t.BranchCount = &.{},
 };
+
+/// The commits HEAD and the local branch `branch` each have that the other hasn't, as the status
+/// counted them in `counts`; null where it didn't.
+pub fn countsOf(counts: []const t.BranchCount, branch: []const u8) ?t.AheadBehind {
+    for (counts) |counted| if (std.mem.eql(u8, counted.branch, branch)) return counted.counts;
+    return null;
+}
+
+/// The counts say the branch `picked` has no commit HEAD hasn't: a merge of it or a rebase onto it
+/// has nothing to do, and the dialog's submit is off, as GitHub Desktop's `canStartOperation` has
+/// it. A branch not counted brings what it may.
+fn bringsNothing(facts: Facts, picked: ?[]const u8) bool {
+    const counted = countsOf(facts.counts, picked orelse return false) orelse return false;
+    return counted.behind == 0;
+}
+
+/// The branch of a merge or a rebase that brings nothing says nothing of its error: the dialog's
+/// status line says it already ("main is already up to date with feature-x"), and the form stays
+/// not valid. The error is kept for a check of the request, which names it.
+pub fn quietBringsNothing(comptime form: M.Form, facts: Facts, checked: *Rt.Checked(form)) void {
+    if (form != .MergeDialog and form != .RebaseDialog) return;
+    if (bringsNothing(facts, checked.fields.branch)) checked.quieten(.branch);
+}
 
 /// The two choices of a program the settings have
 /// (docs/adr/index.md#0207).
@@ -268,7 +294,8 @@ fn check(
             refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "renamed", .rename = true });
         },
         .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
-        .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch),
+        .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch) orelse
+            if (bringsNothing(facts, v.branch)) texts.upToDate(a, facts.branch, v.branch.?) else null,
         // Onto any branch but the one the history shows, any at all of a remote's (ADR 0215).
         .CherryPickDialog => errors.branch = branchPick(
             a,
@@ -632,6 +659,32 @@ test "a branch to merge or rebase onto is chosen before it is looked for" {
     try std.testing.expectEqualStrings("Choose a branch", none.errors.branch.?);
     const empty = validate(a, .RebaseDialog, no_facts, .{ .branch = "" });
     try std.testing.expectEqualStrings("Choose a branch", empty.errors.branch.?);
+}
+
+test "a merge or a rebase of a branch that brings nothing is not valid, and says so only in its status line" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var facts = no_facts;
+    facts.branches = &.{ "main", "behind", "ahead", "uncounted" };
+    facts.counts = &.{
+        .{ .branch = "behind", .tip = "b1", .counts = .{ .ahead = 2, .behind = 0 } },
+        .{ .branch = "ahead", .tip = "a1", .counts = .{ .ahead = 0, .behind = 1 } },
+        .{ .branch = "uncounted", .tip = "u1" },
+    };
+    inline for (.{ .MergeDialog, .RebaseDialog }) |form| {
+        var nothing = validate(a, form, facts, .{ .branch = "behind" });
+        try std.testing.expectEqualStrings("main is already up to date with behind", nothing.errors.branch.?);
+        quietBringsNothing(form, facts, &nothing);
+        try std.testing.expect(!nothing.valid());
+        try std.testing.expectEqual(.quiet, nothing.state(.branch));
+        try std.testing.expect(validate(a, form, facts, .{ .branch = "ahead" }).valid());
+        try std.testing.expect(validate(a, form, facts, .{ .branch = "uncounted" }).valid());
+        // The current branch is never counted: its error is its own.
+        var on_it = validate(a, form, facts, .{ .branch = "main" });
+        quietBringsNothing(form, facts, &on_it);
+        try std.testing.expectEqualStrings("Already on main", on_it.errors.branch.?);
+    }
 }
 
 test "a clone needs its source and its folder, each saying so, before the folder it makes is checked" {

@@ -128,7 +128,9 @@ The library's rule, applied to GitDesk:
     core keeps which fields the user edited since the form opened or the core set it
     (`Window.touched`); a field that is empty and untouched is quiet, so the form is not valid and
     a shell shows nothing under it
-    ([ADR 0101](adr/index.md#0101)). A
+    ([ADR 0101](adr/index.md#0101)). So is the branch of the merge or the rebase dialog that the
+    status's counts say brings no commit, whose status line says so
+    (`forms.quietBringsNothing`, [decisions](decisions.md)). A
     submit the form refused, by the runtime or as `prepare` checked it again, touches every
     field, so every error shows
     ([ADR 0126](adr/index.md#0126)). The form of a dialog that asks git's question, its password,

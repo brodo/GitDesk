@@ -1241,6 +1241,7 @@ pub const Window = struct {
             .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
             .programs = app.shared.programs.get() orelse t.Programs{},
             .settings = app.shared.settings,
+            .counts = s.branchCounts,
         };
     }
 
@@ -1392,11 +1393,14 @@ pub const Window = struct {
     /// The values of `form` as the model holds them, checked against the
     /// model as it is now. The runtime asks for the form of the top view,
     /// which is open. A field that is empty and untouched is quiet: it says
-    /// nothing yet, and the form is still not valid.
+    /// nothing yet, and the form is still not valid; so is the branch of a
+    /// merge or a rebase that brings nothing, which the status line words.
     pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
-        var checked = forms.validate(a, form, app.facts(), values);
+        const known = app.facts();
+        var checked = forms.validate(a, form, known, values);
         forms.quietUntouched(form, &checked, app.touched.get(form));
+        forms.quietBringsNothing(form, known, &checked);
         return checked;
     }
 

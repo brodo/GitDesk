@@ -60,8 +60,9 @@
 #                        patches stopped at commits not applied, skipped
 #   dialogs              the menu bar's shortcuts, the settings and About, the sidebar following
 #                        git, a merge stopped on a conflict, a side taken and undone, giving it
-#                        up, undoing a commit, a file's menu, a new branch by ⇧⌘N, deleting a
-#                        branch, and publishing to a slow remote, cancelled while it runs
+#                        up, the merge and the rebase of a branch that brings nothing, undoing a
+#                        commit, a file's menu, a new branch by ⇧⌘N, deleting a branch, and
+#                        publishing to a slow remote, cancelled while it runs
 #   remote               the remote's button, menu and last fetch, a published branch rebased, a
 #                        commit's details, files and diff, a tag made that waits for the next
 #                        push, the sha and tag copied from the diff's gutter, the stash made,
@@ -2016,7 +2017,7 @@ gone dialog.title
 send branch.merge.open
 expect dialog.title Merge into main
 click branch:other
-expect dialog.status This will merge other into main
+expect dialog.status This will merge 1 commit from other into main
 snapshot $out/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
@@ -2080,6 +2081,31 @@ click dialog.submit
 gone changes.banner
 gone dialog.title
 run git -C $tmp/repo branch -q -D gone
+# A branch main has every commit of: the merge and the rebase dialogs say main is up to date with
+# it, and their primary buttons are off; a branch that brings commits turns them on again.
+run git -C $tmp/repo branch -q older main~1
+wait sidebar.refs/heads/older
+send branch.merge.open
+expect dialog.title Merge into main
+click branch:older
+expect dialog.status main is already up to date with older
+disabled dialog.submit
+snapshot $out/10a-merge-up-to-date
+click branch:other
+wait dialog.submit
+click dialog.cancel
+gone dialog.title
+send branch.rebase.open
+expect dialog.title Rebase main
+click branch:older
+expect dialog.status main is already up to date with older
+disabled dialog.submit
+snapshot $out/10b-rebase-up-to-date
+click branch:other
+wait dialog.submit
+click dialog.cancel
+gone dialog.title
+run git -C $tmp/repo branch -q -D older
 # A commit and its undo, which asks first.
 rows changes.files 1
 type commit.summary Add new

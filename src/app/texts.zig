@@ -806,7 +806,7 @@ pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8, counts:
 }
 
 /// `current` has every commit of `other`: "main is already up to date with feature".
-fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8 {
+pub fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8 {
     return must(a.print("{s} is already up to date with {s}", .{ current, other }));
 }
 

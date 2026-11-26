@@ -715,35 +715,52 @@ test "a squash merge sends its strategy" {
 test "the merge and the rebase dialogs count the commits of the branch picked, as GitHub Desktop's do" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const branches: []const []const u8 = &.{ "main", "feature-x", "behind", "level" };
+    const branches: []const []const u8 = &.{ "main", "feature-x", "behind", "level", "uncounted" };
     const counts: []const t.BranchCount = &.{
         .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
         .{ .branch = "behind", .tip = "a1", .counts = .{ .ahead = 1, .behind = 0 } },
         .{ .branch = "level", .tip = "c3", .counts = .{ .ahead = 0, .behind = 3 } },
+        .{ .branch = "uncounted", .tip = "u4" }, // git couldn't count it
     };
     j.notify(.{ .status = j.status(.{ .branches = branches, .branchCounts = counts, .changes = no_changes }) });
     j.send(.@"branch.merge.open", {});
-    const Case = struct { []const u8, ?t.MergeOrSquash, []const u8 };
+    // The status line, and whether the primary button submits: not where the branch brings no commit,
+    // as GitHub Desktop's `canStartOperation` has it, and with nothing said of an error.
+    const Case = struct { []const u8, ?t.MergeOrSquash, []const u8, bool };
     const merges = [_]Case{
-        .{ "feature-x", .merge, "This will merge 2 commits from feature-x into main" },
-        .{ "feature-x", .squash, "This will squash 2 commits from feature-x into one commit on main" },
-        .{ "behind", .merge, "main is already up to date with behind" },
+        .{ "feature-x", .merge, "This will merge 2 commits from feature-x into main", true },
+        .{ "feature-x", .squash, "This will squash 2 commits from feature-x into one commit on main", true },
+        .{ "behind", .merge, "main is already up to date with behind", false },
+        .{ "behind", .squash, "main is already up to date with behind", false },
+        .{ "uncounted", .merge, "This will merge uncounted into main", true },
     };
     for (merges) |case| {
         j.edit(.{ .MergeDialog = .{ .branch = case[0], .mergeOrSquash = case[1] } });
         try expectEqualStrings(case[2], (try j.shown()).top().view_model.MergeDialog.status.?);
+        try expectEqual(case[3], try j.can(.@"dialog.submit"));
+        try expectEqual(null, (try j.form(.MergeDialog)).errors.branch);
     }
     j.send(.@"dialog.cancel", {});
     j.send(.@"branch.rebase.open", {});
     const rebases = [_]Case{
-        .{ "feature-x", null, "This will update main by applying its 1 commit on top of feature-x" },
-        .{ "level", null, "This will fast-forward main by 3 commits to match level" },
-        .{ "behind", null, "main is already up to date with behind" },
+        .{ "feature-x", null, "This will update main by applying its 1 commit on top of feature-x", true },
+        .{ "level", null, "This will fast-forward main by 3 commits to match level", true },
+        .{ "behind", null, "main is already up to date with behind", false },
+        .{ "uncounted", null, "This will update main by applying its commits on top of uncounted", true },
     };
     for (rebases) |case| {
         j.edit(.{ .RebaseDialog = .{ .branch = case[0] } });
         try expectEqualStrings(case[2], (try j.shown()).top().view_model.RebaseDialog.status.?);
+        try expectEqual(case[3], try j.can(.@"dialog.submit"));
+        try expectEqual(null, (try j.form(.RebaseDialog)).errors.branch);
     }
+    // A submit sent all the same is refused: nothing runs, and the status line still says why.
+    j.edit(.{ .RebaseDialog = .{ .branch = "behind" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    try expectEqual(null, (try j.form(.RebaseDialog)).errors.branch);
+    const after = (try j.shown()).top().view_model.RebaseDialog;
+    try expectEqualStrings("main is already up to date with behind", after.status.?);
 }
 
 test "rebasing a published branch warns about the force push first" {
