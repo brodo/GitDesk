@@ -323,7 +323,14 @@ none crosses as JSON text.
   app core checks out the local branch the status says tracks it, else asks `Git.Switch` for a
   `SwitchRequest` with `track`, which makes a branch of the remote's name from it, tracking it,
   in one `git switch --create --track`, and git refuses a name that is taken; the dialog over
-  changes names the local branch the switch goes to.
+  changes names the local branch the switch goes to. `Op.CheckoutBranch` brings the changes:
+  where git refuses to carry them, its executor stashes, switches and restores them in one step
+  (`docs/architecture-executors.md`, "Branches"). A restore that conflicted fails it on the
+  branch switched to: the status read after it names that branch and has conflicts, so it fails
+  as `Git.MergeConflict`, which closes the dialogs and shows the changes with their banner and
+  no notice, as GitHub Desktop shows its changes after such a checkout
+  ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A failure on
+  the branch left, conflicted files there among them, is git's words over the dialog.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
   (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as

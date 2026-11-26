@@ -81,7 +81,7 @@ pub fn ofBranch(listed: []const Entry, branch: []const u8) ?Entry {
 }
 
 /// The entry whose commit is `sha` among `listed`.
-fn bySha(listed: []const Entry, sha: []const u8) ?Entry {
+pub fn bySha(listed: []const Entry, sha: []const u8) ?Entry {
     for (listed) |entry| if (std.mem.eql(u8, entry.sha, sha)) return entry;
     return null;
 }
@@ -125,16 +125,22 @@ pub fn push(work: *Work) !t.Stashed {
     try work.inSubject();
     const r = &work.run;
     const branch = try stashingBranch(r);
-    const before = try newest(r);
-    const older = if (before != null) ofBranch(try entries(r), branch) else null;
-    _ = try r.out(&.{ "stash", "push", "--quiet", "--include-untracked", "-m", try messageOf(work.arena, branch) });
-    const after = try newest(r) orelse return .{ .stashed = false };
-    const was = before orelse return .{ .stashed = true };
-    if (std.mem.eql(u8, was, after)) return .{ .stashed = false };
+    const older = ofBranch(try entries(r), branch);
+    _ = try pushMarked(r, branch) orelse return .{ .stashed = false };
     if (older) |entry| if (bySha(try entries(r), entry.sha)) |moved| {
         _ = try r.out(&.{ "stash", "drop", "--quiet", moved.place });
     };
     return .{ .stashed = true };
+}
+
+/// Puts every change of the working tree on a new stash marked for `branch`, as `push` does, and
+/// drops none: the commit of the stash made, null where there was nothing to put away.
+pub fn pushMarked(r: *git.Run, branch: []const u8) !?[]const u8 {
+    const before = try newest(r);
+    _ = try r.out(&.{ "stash", "push", "--quiet", "--include-untracked", "-m", try messageOf(r.arena, branch) });
+    const after = try newest(r) orelse return null;
+    if (before) |was| if (std.mem.eql(u8, was, after)) return null;
+    return after;
 }
 
 /// The commit `refs/stash` names, without the end of its line; null where there is none.

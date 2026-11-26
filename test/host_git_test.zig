@@ -702,7 +702,7 @@ test "a rebase over changes whose restore conflicts shows the changes and their 
     try expectEqualStrings("Change a\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
 }
 
-test "a branch is created and checked out, renamed, refused a switch, and deleted while current" {
+test "a branch is created and checked out, renamed, switched to over changes, and deleted while current" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -734,21 +734,24 @@ test "a branch is created and checked out, renamed, refused a switch, and delete
     try expectEqual(null, renamed.failed);
     try expectEqualStrings("hotfix", renamed.status.branch);
 
-    // A change the switch would overwrite: git refuses, the error says why, and the branch stays.
+    // A change the switch would overwrite, which git refuses to carry: it is stashed, the branch
+    // switched, and the change restored there, where it conflicts. The dialog closes, and the
+    // changes show the conflict with its banner (ADR 0248).
     try s.write("work/a.txt", "a, changed\n");
     _ = try c.refresh(repo);
     const asked = try c.send(.@"branch.checkout", .{ .branch = "other" });
-    const refused = if (asked.view == .SwitchBranchDialog)
+    const brought = if (asked.view == .SwitchBranchDialog)
         try c.send(.@"branch.switch.submit", .{ .changes = .bring })
     else
         asked;
-    try expectEqualStrings("Git.Failed", refused.failed.?);
-    try expect(std.mem.find(u8, refused.cause, "would be overwritten") != null);
-    try expectEqualStrings("hotfix", refused.status.branch);
-    var seen = refused;
-    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", {});
+    try expectEqualStrings("Git.MergeConflict", brought.failed.?);
+    try expectEqual(.ChangesView, brought.view);
+    try expectEqualStrings("other", brought.status.branch);
+    try expectEqual(.conflictsLeft, brought.view_model.ChangesView.banner.?.operation);
+    try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
 
-    // Deleted while current: the default branch is checked out first, with the change along.
+    // Deleted while current, once the conflict is resolved as other has it: the default branch is
+    // checked out first, with the change along.
     _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
     try s.write("work/b.txt", "b\n");
     _ = try c.refresh(repo);

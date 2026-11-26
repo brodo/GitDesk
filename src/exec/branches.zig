@@ -1,15 +1,17 @@
 //! The executors of branches: making one, switching to one, renaming and
 //! deleting one, comparing the current one with another, and checking out a
 //! commit without one. Each runs in the working tree of the call's subject
-//! and fails with what git said: a name that is taken, changes a switch would
-//! overwrite, a branch that is not there. A name is given to git after
-//! `--end-of-options`, so none is read as an option.
+//! and fails with what git said: a name that is taken, a branch that is not
+//! there. A switch carries the changes, stashing them where git refuses to.
+//! A name is given to git after `--end-of-options`, so none is read as an
+//! option.
 
 const std = @import("std");
 const executors = @import("executors.zig");
 const status = @import("status.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
+const conflicts = @import("conflicts.zig");
 const Work = executors.Work;
 const t = executors.t;
 
@@ -34,19 +36,83 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
 /// Checks out the branch `request.branch`; with `request.track`, makes it first from that branch of
 /// a remote, by its full ref, with it as its upstream, whatever the config says of upstreams, in
 /// one command, which git refuses where the name is taken or the remote's branch is not there.
-/// Changes of the working tree come along; one the switch would overwrite makes it fail, and
-/// nothing changes
+/// Changes of the working tree come along
 /// (docs/adr/index.md#0215).
+///
+/// Where git refuses to carry a change, which the switch would overwrite, the changes are stashed,
+/// the switch runs again, and the stash is restored over the branch switched to, as GitHub
+/// Desktop's `checkoutAndBringChanges` does: the stash is marked for that branch and taken by its
+/// commit, so neither the stash of the branch left nor the one of the branch switched to is
+/// touched. A restore that conflicts leaves the conflicts and drops the stash, and fails as
+/// `stashPop` does, on the branch switched to. A switch that fails again restores the stash on the
+/// branch left and fails with git's words for it; one git refused for another reason, or where
+/// nothing was put away, fails with git's words for the first
+/// (`test/exec_test.zig`, "a switch git refuses over changes stashes them, switches and restores
+/// them over the branch switched to").
 pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     try work.inSubject();
-    const track = request.track orelse {
-        _ = try work.run.out(&.{ "switch", "--quiet", "--end-of-options", request.branch });
-        return;
-    };
-    const ref = try work.arena.print("refs/remotes/{s}/{s}", .{ track.remote, track.branch });
+    const r = &work.run;
+    const a = work.arena;
+    const target = if (request.track) |track|
+        try a.print("refs/remotes/{s}/{s}", .{ track.remote, track.branch })
+    else
+        try a.print("refs/heads/{s}", .{request.branch});
     // `--create` takes the name as its value, and the start point is a full ref: neither is read as
     // an option.
-    _ = try work.run.out(&.{ "switch", "--quiet", "--create", request.branch, "--track", ref });
+    const args: []const []const u8 = if (request.track != null)
+        try a.dupe([]const u8, &.{ "switch", "--quiet", "--create", request.branch, "--track", target })
+    else
+        try a.dupe([]const u8, &.{ "switch", "--quiet", "--end-of-options", request.branch });
+    const refused = try r.exec(args);
+    if (refused.code == 0) return;
+    if (!try overwritesChanges(work, target)) return r.failed(args, refused);
+    const made = try stash.pushMarked(r, request.branch) orelse return r.failed(args, refused);
+    const again = try r.exec(args);
+    const switched = again.code == 0;
+    const entry = stash.bySha(try stash.entries(r), made) orelse
+        return r.fail("the stash {s} made before the switch is gone", .{made});
+    if (switched) return conflicts.popEntry(r, entry);
+    const failure = r.failed(args, again);
+    const cause = r.cause;
+    try conflicts.popEntry(r, entry);
+    r.cause = cause;
+    r.git_failed = true;
+    return failure;
+}
+
+/// Whether git refused the switch to `target`, a full ref, over a change of the working tree: a
+/// file changed, or one git doesn't track, that differs between HEAD and `target`, or that lies
+/// where `target` has a folder, or in a folder where it has a file. It is read from what git prints
+/// for programs, not from its words; false where HEAD or `target` names no commit.
+fn overwritesChanges(work: *Work, target: []const u8) !bool {
+    const r = &work.run;
+    const a = work.arena;
+    const between = try r.exec(&.{ "diff", "--name-only", "-z", "--no-renames", "HEAD", target, "--" });
+    if (between.code != 0) return false;
+    var files: std.StringHashMapUnmanaged(void) = .empty;
+    var folders: std.StringHashMapUnmanaged(void) = .empty;
+    var differing = std.mem.splitScalar(u8, between.stdout, 0);
+    while (differing.next()) |path| {
+        if (path.len == 0) continue;
+        try files.put(a, path, {});
+        var end = path.len;
+        while (std.mem.findScalarLast(u8, path[0..end], '/')) |slash| : (end = slash) {
+            try folders.put(a, path[0..slash], {});
+        }
+    }
+    const changed = try r.out(&.{ "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames" });
+    var entries = std.mem.splitScalar(u8, changed, 0);
+    while (entries.next()) |entry| {
+        // `XY <path>`.
+        if (entry.len < 4) continue;
+        const path = entry[3..];
+        if (files.contains(path) or folders.contains(path)) return true;
+        var end = path.len;
+        while (std.mem.findScalarLast(u8, path[0..end], '/')) |slash| : (end = slash) {
+            if (files.contains(path[0..slash])) return true;
+        }
+    }
+    return false;
 }
 
 /// Checks out the commit `sha` without a branch. Changes of the working tree

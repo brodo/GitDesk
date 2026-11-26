@@ -523,8 +523,20 @@ fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.S
         kept.status_read = false;
         return .@"Git.StashPop";
     };
-    if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result, kept.restoring);
+    if (kept.failure) |failure| {
+        const restored = kept.restoring or switchedAndRestored(op, call, result);
+        kept.failure = conflictOr(op, failure, result, restored);
+    }
     return readAfter(app, op, call, .@"Git.Status");
+}
+
+/// Whether a switch that brings the changes failed on the branch it switched to, `after` says:
+/// the executor stashed the changes git refused to carry, switched, and restored them there, which
+/// conflicted where `after` has conflicts, as GitHub Desktop's `checkoutAndBringChanges` leaves
+/// them (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+fn switchedAndRestored(comptime op: M.Operation, call: Rt.StepCall(op), after: t.Status) bool {
+    if (comptime op == .@"Op.CheckoutBranch") return std.mem.eql(u8, after.branch, call.request.branch);
+    return false;
 }
 
 /// Whether a call of an operation that stashes before its command restores the stash once the

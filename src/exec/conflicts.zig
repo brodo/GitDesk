@@ -36,8 +36,11 @@ pub fn revert(work: *Work, sha: []const u8) !void {
 /// alone, and drops it by place").
 pub fn stashPop(work: *Work) !void {
     try work.inSubject();
-    const r = &work.run;
-    const entry = try stash.ofCurrentBranch(r);
+    try popEntry(&work.run, try stash.ofCurrentBranch(&work.run));
+}
+
+/// Brings the stash `entry` back into the working tree and drops it, as `stashPop` does.
+pub fn popEntry(r: *git.Run, entry: stash.Entry) !void {
     const args: []const []const u8 = &.{ "stash", "pop", "--quiet", entry.place };
     const popped = try r.exec(args);
     if (popped.code == 0) return;

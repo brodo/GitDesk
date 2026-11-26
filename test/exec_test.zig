@@ -1070,7 +1070,7 @@ test "a branch is made at the current commit or at another, and is not checked o
     try expectEqual(3, (try s.status(repo)).branches.len);
 }
 
-test "a switch brings the changes along, and one that would overwrite them is refused" {
+test "a switch brings the changes along, and one to a branch that is not there is refused" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1090,17 +1090,67 @@ test "a switch brings the changes along, and one that would overwrite them is re
     try s.call(.@"Git.Switch", repo, .{ .branch = "main" });
     try expectEqualStrings("main", (try s.status(repo)).branch);
 
-    // A change of a file the branches have differently would be lost: git refuses, and nothing changes.
+    // A change of a file the branches have differently, which git refuses to carry, is stashed
+    // and restored ("a switch git refuses over changes stashes them, …"); a branch that is not
+    // there is refused with the changes as they were, and no stash.
     try s.write("work/a.txt", "a, changed\n");
-    const blocked = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "topic" });
-    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "nowhere" });
+    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "--detach" });
     const stayed = try s.status(repo);
     try expectEqualStrings("main", stayed.branch);
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
+}
 
-    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "nowhere" });
-    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "--detach" });
-    try expectEqualStrings("main", (try s.status(repo)).branch);
+test "a switch git refuses over changes stashes them, switches and restores them over the branch switched to" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n4\n5\n6\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "1 on topic\n2\n3\n4\n5\n6\n", "Change a on topic");
+    try s.commitFile("work", "t.txt", "t\n", "Add t");
+    // Each branch has a stash of its own, which a switch that brings the changes leaves as it is.
+    try s.write("work/topic-stash.txt", "on topic\n");
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/main-stash.txt", "on main\n");
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+
+    // git refuses to carry a change of a file the branches have differently: it comes along,
+    // merged with what topic has, and so does an untracked file.
+    try s.write("work/a.txt", "1\n2\n3\n4\n5\n6 changed\n");
+    try s.write("work/n.txt", "new\n");
+    const refused = try s.gitOutput("work", &.{ "switch", "--quiet", "topic" });
+    try expect(refused.code != 0 and std.mem.find(u8, refused.stderr, "would be overwritten") != null);
+    try s.call(.@"Git.Switch", repo, .{ .branch = "topic" });
+    const on_topic = try s.status(repo);
+    try expectEqualStrings("topic", on_topic.branch);
+    try expectEqualStrings("1 on topic\n2\n3\n4\n5\n6 changed\n", try s.read("work/a.txt"));
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "n.txt", .kind = .untracked },
+    }, on_topic.changes);
+    try expectEqual(0, on_topic.conflicts.len);
+    // The stash made for the switch is gone; each branch keeps its own.
+    try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expect(on_topic.stash);
+    try expectEqualStrings("topic-stash.txt", on_topic.stashFiles[0].path);
+
+    // A restore that conflicts leaves the conflicts on the branch switched to, drops the stash
+    // made for the switch, and fails.
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "." });
+    _ = try s.git("work", &.{ "clean", "--quiet", "--force" });
+    try s.write("work/a.txt", "1 here\n2\n3\n4\n5\n6\n");
+    const conflicted = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "main" });
+    try expect(std.mem.find(u8, conflicted, "restored with conflicts") != null);
+    const on_main = try s.status(repo);
+    try expectEqualStrings("main", on_main.branch);
+    try expectEqual(1, on_main.conflicts.len);
+    try expectEqualStrings("a.txt", on_main.conflicts[0].path);
+    try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
+    try expect(on_main.stash);
+    try expectEqualStrings("main-stash.txt", on_main.stashFiles[0].path);
 }
 
 test "a commit is checked out without a branch, with the changes along" {
@@ -1614,21 +1664,25 @@ test "a switch --create --track is refused where the name is taken or the remote
     // A remote's branch that is not there.
     _ = try switchTrackFails(s, "gone", "origin", "gone");
     try expect(!try hasBranch(s, "work", "gone"));
-    // A change the switch would overwrite: no branch is made either.
-    try s.write("work/b.txt", "b, here\n");
-    _ = try s.git("work", &.{ "add", "--", "b.txt" });
-    _ = try switchTrackFails(s, "busy", "origin", "busy");
-    try expect(!try hasBranch(s, "work", "busy"));
-    try s.gitFails("work", &.{ "config", "--get", "branch.busy.remote" });
 
     const stayed = try s.status(repo);
     try expectEqualStrings("main", stayed.branch);
     try expectEqualStrings(main, try revParse(s, "work", "HEAD"));
-    try expectChanges(&.{
-        .{ .path = "b.txt", .kind = .added },
-        .{ .path = "new.txt", .kind = .untracked },
-    }, stayed.changes);
-    try expectEqualStrings("b, here\n", try s.read("work/b.txt"));
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, stayed.changes);
+
+    // A change the switch would overwrite, which git refuses to carry, is stashed and restored
+    // over the branch made, with its upstream: here a file added that the remote's branch has
+    // too, whose restore conflicts.
+    try s.write("work/b.txt", "b, here\n");
+    _ = try s.git("work", &.{ "add", "--", "b.txt" });
+    const conflicted = try switchTrackFails(s, "busy", "origin", "busy");
+    try expect(std.mem.find(u8, conflicted, "restored with conflicts") != null);
+    const busy = try s.status(repo);
+    try expectEqualStrings("busy", busy.branch);
+    try expectUpstream(s, "work", "busy", "origin", "refs/heads/busy");
+    try expectEqual(1, busy.conflicts.len);
+    try expectEqualStrings("b.txt", busy.conflicts[0].path);
+    try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
 }
 
 test "a switch --create --track makes that upstream whatever branch.autoSetupMerge and checkout.defaultRemote say" {

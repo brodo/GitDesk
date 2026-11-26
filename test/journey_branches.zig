@@ -242,6 +242,45 @@ test "checking out brings the changes along when the settings say so" {
     try j.expectStack(&.{.ChangesView});
 }
 
+test "a switch that brings changes and whose restore conflicts shows the changes on the branch switched to" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    j.send(.@"branch.switch.submit", .{ .changes = .bring });
+    // git refused to carry the changes: the executor stashed them, switched, and restored them
+    // over feature-x, which conflicted, as GitHub Desktop's `checkoutAndBringChanges` leaves it.
+    const restored = "The stash was restored with conflicts, and dropped.";
+    const left = j.status(.{
+        .branch = "feature-x",
+        .operation = .conflictsLeft,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.CheckoutBranch", .{ .name = .@"Git.Failed", .cause = restored }, left);
+    try j.expectSteps(&.{ .@"Git.Switch", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    // The switch dialog closes, and the changes show the conflicts with their banner, with no
+    // notice: the switch is done (ADR 0248).
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqual(null, changes.notice);
+    try expectEqualStrings("feature-x", j.app.st().branch);
+}
+
+test "a switch that brings changes and fails on the branch it left keeps the dialog under the error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    j.send(.@"branch.switch.submit", .{ .changes = .bring });
+    // Conflicted files on the branch left are no restore's: git's words show, as for any failure.
+    const refused = "error: you need to resolve your current index first";
+    const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.CheckoutBranch", .{ .name = .@"Git.Failed", .cause = refused }, conflicted);
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog, .ErrorDialog });
+    try expectEqualStrings("main", j.app.st().branch);
+}
+
 test "an executor that disagrees leaves the dialog under the error" {
     const j = try Journey.start(.{});
     defer j.destroy();

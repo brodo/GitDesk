@@ -352,7 +352,14 @@ How an executor works:
   [ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
-  the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
+  the working tree along. Where git refuses a switch to a branch over a change it would
+  overwrite, the executor of `Git.Switch` stashes the changes for the branch switched to, runs
+  the switch again and pops that stash there by its commit, as GitHub Desktop's
+  `checkoutAndBringChanges` does: the stash of neither branch is touched, a pop that conflicts
+  drops the stash and fails on the branch switched to, and a switch that fails again restores
+  the stash on the branch left. It tells that refusal from any other failure by what git prints
+  for programs: a change of the working tree, `git status --porcelain -z`, at a path that
+  differs between HEAD and the branch, `git diff --name-only -z`, or in its way. A renamed branch leaves its
   upstream: under its new name it is unpublished, and the remote keeps the old one. It takes its
   stash along: the stash's commit is made again with `git commit-tree` and a message of the new
   name, stored with `git stash store`, and the old entry dropped, as GitHub Desktop's

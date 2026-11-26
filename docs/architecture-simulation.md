@@ -305,7 +305,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   local branch. The status lists each remote's branches as the last fetch saw them, with the
   one its HEAD names and the local branch that tracks each; a switch with `track` makes the
   branch from the remote's with it as its upstream, and refuses, making nothing, where the name
-  is taken, the remote's branch is not there, or the checkout would overwrite a change.
+  is taken or the remote's branch is not there. A switch, with `track` or without, that git
+  refuses over a change it would overwrite stashes the changes for the branch switched to,
+  switches and pops them there, as the executor does, and the pop conflicts now and then.
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,

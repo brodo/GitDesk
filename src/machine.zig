@@ -2098,11 +2098,15 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // git switch, carrying uncommitted changes. A remote's branch checks out the local branch
-        // that tracks it, or makes one that does (ADR 0215).
+        // that tracks it, or makes one that does (ADR 0215). Where git refuses to carry them, the
+        // executor stashes them, switches and restores them, as GitHub Desktop does; a restore
+        // that conflicts closes the dialogs and shows the changes with their banner
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
         .{
             .name = .@"Op.CheckoutBranch",
             .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
             .then = .back,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
             .params = t.CheckoutParams,
             .request = t.SwitchRequest,
             .keeps = Kept,

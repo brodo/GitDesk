@@ -227,6 +227,69 @@ fn popConflict(repo: *const Repo, since: []const t.ChangedFile, file: t.ChangedF
     };
 }
 
+/// The stash at `place` of `repo` is popped, as git pops it. As in git, the stash's changes of
+/// tracked files are merged, and its untracked files restored, each on its own. The merge is
+/// refused where the working tree changed a file the stash holds beyond the index, and stops at a
+/// conflict, now and then, where the stash and the index or the commits since both changed one. A
+/// pop that conflicts brings the rest of the stash back and leaves the conflicted files with no
+/// operation. Untracked files are restored only if none is in the way. A pop that fails in any of
+/// these keeps the stash, but for one that conflicts with no untracked file in the way, which git
+/// says on stdout alone: the executor drops it then, as GitHub Desktop's `popStashEntry` does.
+pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize) Error!void {
+    const stash = &repo.git.stashes.items[place];
+    const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
+    const since = try diffTrees(a, base, world.headTree(repo));
+    const in_way = for (stash.files.items) |file| {
+        if (file.kind == .new and (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)))
+            break file.path;
+    } else null;
+    const overwritten = for (stash.files.items) |file| {
+        if (file.kind != .new and changed(repo, file.path) and !has(repo.staged.items, file.path))
+            break file.path;
+    } else null;
+    const stops = overwritten == null and for (stash.files.items) |file| {
+        if (world.popConflicts(repo, since, file)) break true;
+    } else false;
+    if (stops) {
+        repo.resolved.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
+    }
+    for (stash.files.items) |file| {
+        // A file git doesn't track comes back where nothing is in its way, though another is in
+        // the way of one; the others where no change of the working tree would be overwritten.
+        if (file.kind == .new) {
+            if (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)) continue;
+        } else if (overwritten != null) continue;
+        const conflicting = world.popConflicts(repo, since, file);
+        if (conflicting and conflictAt(repo.conflicts.items, file.path) == null)
+            try repo.conflicts.append(world.w(), popConflict(repo, since, file));
+        // Giving the conflicts up sets back what the merge changed, a change in the index before
+        // it among them, and keeps the untracked files.
+        if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
+            !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
+        if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+        if (has(stash.added.items, file.path) and !has(repo.staged.items, file.path))
+            try repo.staged.append(world.w(), file.path);
+        if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
+    }
+    if (overwritten == null and in_way == null) {
+        _ = repo.git.stashes.orderedRemove(place);
+        if (stops) return world.fail("The stash was restored with conflicts, and dropped.", .{});
+        return;
+    }
+    return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{
+        if (overwritten) |path| try world.w().print(
+            "error: Your local changes to the following files would be overwritten by merge:\n\t{s}\n" ++
+                "Please commit your changes or stash them before you merge.\nAborting\n",
+            .{path},
+        ) else "",
+        if (in_way) |path| try world.w().print(
+            "{s} already exists, no checkout\nerror: could not restore untracked files from stash\n",
+            .{path},
+        ) else "",
+    });
+}
+
 /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
 pub fn stop(world: *World, repo: *Repo, operation: t.Operation, pending: u32) Error {
     world.stopAt(repo, operation, pending) catch |e| return e;
@@ -1460,12 +1523,12 @@ pub fn run(
             if (at_ == null) return world.fail("fatal: not a valid object name: '{s}'", .{named});
             try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_.?);
         },
-        // `git switch` refuses while a file is conflicted or an operation waits.
+        // `git switch` refuses while a file is conflicted or an operation waits. Where git refuses
+        // to carry a change, the executor stashes, switches and restores (`switchBringing`).
         .@"Git.Switch" => {
             const repo = try world.subjectRepo(subject);
             try world.atRest(repo);
-            if (request.track) |track| return switchTrack(world, a, repo, request.branch, track);
-            try world.switchTo(a, repo, request.branch);
+            return switchBringing(world, a, repo, request);
         },
         .@"Git.BranchRename" => {
             const repo = try world.subjectRepo(subject);
@@ -1915,73 +1978,11 @@ pub fn run(
             };
             return .{ .stashed = made };
         },
-        // As in git, the stash's changes of tracked files are merged, and its untracked files
-        // restored, each on its own. The merge is refused where the working tree changed a
-        // file the stash holds beyond the index, and stops at a conflict, now and then, where
-        // the stash and the index or the commits since both changed one. A pop that conflicts
-        // brings the rest of the stash back and leaves the conflicted files with no
-        // operation. Untracked files are restored only if none is in the way. A pop that
-        // fails in any of these keeps the stash, but for one that conflicts with no untracked
-        // file in the way, which git says on stdout alone: the executor drops it then, as GitHub
-        // Desktop's `popStashEntry` does.
+        // As git pops it (`popStash`), the current branch's, by its place on git's stack (ADR 0247).
         .@"Git.StashPop" => {
             const repo = try world.subjectRepo(subject);
             try world.merged(repo);
-            // The current branch's, by its place on git's stack (ADR 0247).
-            const place = try foundBranchStash(world, repo);
-            const stash = &repo.git.stashes.items[place];
-            const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
-            const since = try diffTrees(a, base, world.headTree(repo));
-            const in_way = for (stash.files.items) |file| {
-                if (file.kind == .new and (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)))
-                    break file.path;
-            } else null;
-            const overwritten = for (stash.files.items) |file| {
-                if (file.kind != .new and changed(repo, file.path) and !has(repo.staged.items, file.path))
-                    break file.path;
-            } else null;
-            const stops = overwritten == null and for (stash.files.items) |file| {
-                if (world.popConflicts(repo, since, file)) break true;
-            } else false;
-            if (stops) {
-                repo.resolved.clearRetainingCapacity();
-                repo.applied.clearRetainingCapacity();
-            }
-            for (stash.files.items) |file| {
-                // A file git doesn't track comes back where nothing is in its way, though another
-                // is in the way of one; the others where no change of the working tree would be
-                // overwritten.
-                if (file.kind == .new) {
-                    if (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)) continue;
-                } else if (overwritten != null) continue;
-                const conflicting = world.popConflicts(repo, since, file);
-                if (conflicting and conflictAt(repo.conflicts.items, file.path) == null)
-                    try repo.conflicts.append(world.w(), popConflict(repo, since, file));
-                // Giving the conflicts up sets back what the merge changed, a change in the
-                // index before it among them, and keeps the untracked files.
-                if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
-                    !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
-                if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
-                if (has(stash.added.items, file.path) and !has(repo.staged.items, file.path))
-                    try repo.staged.append(world.w(), file.path);
-                if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
-            }
-            if (overwritten == null and in_way == null) {
-                _ = repo.git.stashes.orderedRemove(place);
-                if (stops) return world.fail("The stash was restored with conflicts, and dropped.", .{});
-                return;
-            }
-            return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{
-                if (overwritten) |path| try world.w().print(
-                    "error: Your local changes to the following files would be overwritten by merge:\n\t{s}\n" ++
-                        "Please commit your changes or stash them before you merge.\nAborting\n",
-                    .{path},
-                ) else "",
-                if (in_way) |path| try world.w().print(
-                    "{s} already exists, no checkout\nerror: could not restore untracked files from stash\n",
-                    .{path},
-                ) else "",
-            });
+            return popStash(world, a, repo, try foundBranchStash(world, repo));
         },
         // The current branch's stash, by its place on git's stack (ADR 0247).
         .@"Git.StashDrop" => {
@@ -2061,6 +2062,65 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
         return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
     try world.indexFree(a, repo);
     try world.checkout(a, repo, refIn(repo.git.branches.items, branch).?, branch);
+}
+
+/// The switch of `request`, as the executor runs it: where git refuses to carry a change of the
+/// working tree, which the switch would overwrite, the changes are stashed for the branch switched
+/// to, the switch runs again, and the stash is restored there, as GitHub Desktop's
+/// `checkoutAndBringChanges` does; a switch that fails again restores it on the branch left, and
+/// fails as it did. One refused for another reason, or without a commit to stash on, fails as git
+/// does.
+fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchRequest) Error!void {
+    // Named before the switch, which makes a branch only a remote has, where git makes none that
+    // fails.
+    const named = switchTarget(repo, request);
+    switchOnce(world, a, repo, request) catch |refused| {
+        if (refused != error.Failed) return refused;
+        const target = named orelse return refused;
+        if (tipOf(repo) == null or !try overwritesChange(world, a, repo, target)) return refused;
+        // The stash is refused where another git holds the lock of the index.
+        try world.indexFree(a, repo);
+        try world.stashChanges(repo, request.branch);
+        // The newest of git's stack, which nothing moves until it is popped.
+        const place = repo.git.stashes.items.len - 1;
+        switchOnce(world, a, repo, request) catch |again| {
+            if (again != error.Failed) return again;
+            const cause = world.cause;
+            const failed_with = world.failed_with;
+            const refused_before = world.refused;
+            try popStash(world, a, repo, place);
+            world.cause = cause;
+            world.failed_with = failed_with;
+            world.refused = refused_before;
+            return again;
+        };
+        return popStash(world, a, repo, place);
+    };
+}
+
+/// `git switch` to the branch of `request`, made from a remote's where it names one.
+fn switchOnce(world: *World, a: Allocator, repo: *Repo, request: t.SwitchRequest) Error!void {
+    if (request.track) |track| return switchTrack(world, a, repo, request.branch, track);
+    try world.switchTo(a, repo, request.branch);
+}
+
+/// The commit the switch of `request` checks out, as the executor names it by its full ref: the
+/// remote's branch it is made from, or the local branch; null where there is none.
+fn switchTarget(repo: *Repo, request: t.SwitchRequest) ?[]const u8 {
+    if (request.track) |track| {
+        const link = linkNamed(repo.git, track.remote) orelse return null;
+        return refIn(link.tracking.items, track.branch);
+    }
+    return refIn(repo.git.branches.items, request.branch);
+}
+
+/// Whether a checkout of the commit `target` in `repo` would overwrite a change: a file that
+/// differs between HEAD and it has one, as `checkout` refuses.
+fn overwritesChange(world: *World, a: Allocator, repo: *Repo, target: []const u8) !bool {
+    const to = world.commitOf(target) orelse return false;
+    const differing = try diffTrees(a, world.headTree(repo), to.tree);
+    for (differing) |file| if (changeOf(repo, file.path) != null) return true;
+    return false;
 }
 
 /// `git switch --create <name> --track refs/remotes/<remote>/<branch>`: the branch `name` made of
