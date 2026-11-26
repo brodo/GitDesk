@@ -618,3 +618,100 @@ test "a save of the settings whose window closes saves them to the end" {
     try expect(!j.state().settings.prompts.undoCommit);
     try expectEqualStrings("Ada Lovelace", j.core.shared.identity.get().?.name);
 }
+
+// ---- the commit form of a working tree ----
+
+test "a message written in one repository is not offered in the next, and is back on the return" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js", .description = "Why." } });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .signedOffBy });
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectEqual(0, (try j.modelOf(.ChangesView)).commitOptions.options.len);
+
+    try j.switchTo(demo, j.status(.{}));
+    try expectEqualStrings("Update app.js", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqualStrings("Why.", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectEqual(.signedOffBy, (try j.modelOf(.ChangesView)).commitOptions.options[0]);
+    // A message emptied by hand with no option on keeps no draft.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "", .description = "" } });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .signedOffBy });
+    try expectEqual(null, j.core.shared.draftOf(demo));
+}
+
+test "a window closed keeps the message of its repository, which the window that opens it next shows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Half done" } });
+    j.send(.@"window.close", {});
+    j.send(.@"window.new", {});
+    j.send(.@"repositoryList.open", {});
+    try j.switchToFromList(demo, j.status(.{}));
+    try expectEqualStrings("Half done", (try j.form(.CommitMessageForm)).fields.summary.?);
+}
+
+test "a commit empties the form of its working tree, and the message of another repository stays" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    const second = j.window.?;
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Other's" } });
+    // The first window's form is its own.
+    try expectEqualStrings("", j.core.ofId(first).draft().summary);
+    // The list stays open in the first window, over its form.
+    _ = j.rt.send(first, .dismiss, {}, null);
+    _ = j.rt.edit(first, .{ .CommitMessageForm = .{ .summary = "Demo's" } }, null);
+    try expectEqualStrings("Other's", j.core.ofId(second).draft().summary);
+    try expectEqualStrings("Demo's", j.core.ofId(first).draft().summary);
+    j.send(.@"commit.submit", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try expectEqual(null, j.core.shared.draftOf("/r/other"));
+    try expectEqualStrings("Demo's", j.core.shared.draftOf(demo).?.summary);
+}
+
+test "a commit whose window closed while it ran empties the form of its working tree" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
+    j.send(.@"commit.submit", {});
+    _ = try j.idOf(.@"Op.Commit");
+    j.send(.@"window.close", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{} }));
+    const left = j.core.shared.draftOf(demo).?;
+    try expectEqualStrings("", left.summary);
+    try expect(left.options.contains(.bypassHooks));
+}
+
+test "two windows on one working tree show one commit form" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    const review = "/r/demo-review";
+    const worktrees = [_]t.WorktreeInfo{
+        .{ .path = demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = review, .branch = "feature-x", .head = "f1" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    // The worktree, opened as a repository of its own in another window.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = review });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    const second = j.window.?;
+    try expect(second != first);
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Reviewed" } });
+    try expectEqualStrings("Reviewed", j.core.ofId(first).draft().summary);
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .allowEmpty });
+    try expect(j.core.ofId(first).commit_options.contains(.allowEmpty));
+}

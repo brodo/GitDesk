@@ -111,7 +111,8 @@ The library's rule, applied to GitDesk:
     repository opens the one that creates one with its path, does so through a call
     (`Op.CarryPath`) that keeps the value in the window (`Window.carried`) until the view it
     opens takes it as it opens: a form's value reaches no param of a view.
-    The commit message outlives `ChangesView`; another form is forgotten when its view closes
+    The commit message outlives `ChangesView`, and is of the working tree open (below); another
+    form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app
     core keeps which fields the user edited since the form opened or the core set it
@@ -151,13 +152,32 @@ The library's rule, applied to GitDesk:
     the filter hides every file and, in the popover, while an option is on
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
-  - Owner: core (`Window.commit_options`), not saved
+  - Owner: core (`Window.commit_options`), of the working tree open (below), not saved
   - Why: A commit's request reads them
     ([ADR 0171](adr/index.md#0171)), and
     `canCommit` reads whether an empty commit is allowed. `commitOptions.toggle` turns one on or
     off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
     `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
     on in that order, and counts them while one is: "1 option"
+- The commit form of each working tree: its message, which of its fields were edited, the options
+  of its next commit and amend mode
+  - Owner: core, as a `Draft` per working tree in `Shared.drafts`, kept while the app runs and not
+    saved ([ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). A window shows the draft of the
+    working tree open in its `CommitMessageForm`, `commit_options` and `amending`
+  - Why: Each working tree has its own HEAD and changes, so a message, the options and amend mode
+    are written for one: the main worktree and each linked one have their own, as GitHub
+    Desktop keeps them in the state of each repository and worktree. After each edit, refused
+    submit and step of a window, what its form holds is the draft of its working tree
+    (`App.shareDraft`), and every other window that shows that working tree, as a linked worktree
+    added as a repository of its own shows it, takes it: one working tree has one form. A switch
+    of repository or of worktree, and a window that opens one, shows the draft of the working
+    tree opened, or an empty form (`Window.setCurrent`). The core sets the fields, as it empties
+    them after a commit: a shell takes them once it has no edit the core has not had
+    ([ADR 0238](adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md)), and the
+    edits it counted are not changed. An empty draft, no message, no option on and no amend
+    mode, is none. A commit or an amend empties the message and ends amend mode of the working
+    tree it was made in, also where its window closed while it ran; a worktree removed, and a
+    repository removed from the list, take the drafts of their working trees with them
 - The area of the repository shown: the changes, the history or the stash
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
     `StashView`

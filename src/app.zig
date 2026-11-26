@@ -268,6 +268,38 @@ pub const FetchedRemote = struct {
     }
 };
 
+/// The commit form of a working tree: its message, the options of its next commit, and amend mode.
+/// Each working tree has its own while the app runs, which a window that shows it shows, and none is
+/// saved (docs/adr/index.md#0235).
+pub const Draft = struct {
+    summary: []const u8 = "",
+    description: []const u8 = "",
+    /// The fields of the message the user edited since the core last set them, so a field's error
+    /// shows as it did.
+    touched: Touched = .empty,
+    options: std.EnumSet(t.CommitOption) = .empty,
+    amending: bool = false,
+
+    /// It holds nothing a person would miss: no message, no option on, and no amend mode.
+    pub fn isEmpty(d: Draft) bool {
+        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and !d.amending;
+    }
+
+    /// The two show the same form. Two empty ones do, whatever is touched of them.
+    pub fn same(x: Draft, y: Draft) bool {
+        if (x.isEmpty() and y.isEmpty()) return true;
+        return eql(x.summary, y.summary) and eql(x.description, y.description) and
+            x.touched.eql(y.touched) and x.options.eql(y.options) and x.amending == y.amending;
+    }
+};
+
+/// The draft of the working tree `work_tree`, of the repository `repository` of the list.
+pub const KeptDraft = struct {
+    work_tree: []const u8,
+    repository: []const u8,
+    draft: Draft,
+};
+
 /// What the app core holds that is no window's: what every window reads of the app, and what the
 /// saved state keeps of it. One for the app core, which each window's model points to.
 pub const Shared = struct {
@@ -322,6 +354,56 @@ pub const Shared = struct {
     /// leaves them, and the file with the next change of them
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags_to_push: Held([]const t.RepositoryTags) = .{},
+    /// The commit form of each working tree that has one that is not empty, by its path: what a
+    /// window that shows the working tree shows of it. Not saved
+    /// (docs/adr/index.md#0235).
+    drafts: Held([]const KeptDraft) = .{},
+
+    /// The draft of the working tree `work_tree`; null where it has none, an empty form.
+    pub fn draftOf(shared: *const Shared, work_tree: []const u8) ?Draft {
+        return (shared.keptOf(work_tree) orelse return null).draft;
+    }
+
+    /// The draft of the working tree `work_tree`, with the repository it is of; null where it has
+    /// none.
+    pub fn keptOf(shared: *const Shared, work_tree: []const u8) ?KeptDraft {
+        for (shared.drafts.get() orelse &.{}) |kept| if (eql(kept.work_tree, work_tree)) return kept;
+        return null;
+    }
+
+    /// The draft of `work_tree`, of the repository `repository`, is `draft` from now on, a copy of
+    /// it; an empty one is no draft.
+    pub fn setDraft(shared: *Shared, work_tree: []const u8, repository: []const u8, draft: Draft) void {
+        var rest: std.ArrayList(KeptDraft) = .empty;
+        defer rest.deinit(shared.gpa);
+        for (shared.drafts.get() orelse &.{}) |kept| {
+            if (!eql(kept.work_tree, work_tree)) must(rest.append(shared.gpa, kept));
+        }
+        if (!draft.isEmpty()) {
+            must(rest.append(shared.gpa, .{ .work_tree = work_tree, .repository = repository, .draft = draft }));
+        }
+        shared.drafts.set(shared.gpa, rest.items);
+        assert(Draft.same(shared.draftOf(work_tree) orelse .{}, draft));
+    }
+
+    /// The working tree `work_tree` has no draft from now on: it is gone.
+    pub fn dropDraft(shared: *Shared, work_tree: []const u8) void {
+        shared.setDraft(work_tree, work_tree, .{});
+    }
+
+    /// The working trees of `repository`, its own folder among them, have no draft from now on:
+    /// it left the list.
+    pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {
+        var rest: std.ArrayList(KeptDraft) = .empty;
+        defer rest.deinit(shared.gpa);
+        for (shared.drafts.get() orelse &.{}) |kept| {
+            if (!eql(kept.repository, repository) and !eql(kept.work_tree, repository)) {
+                must(rest.append(shared.gpa, kept));
+            }
+        }
+        shared.drafts.set(shared.gpa, rest.items);
+        assert(shared.draftOf(repository) == null);
+    }
 
     /// The tags of the repository `repository` of the list that wait for its next push.
     pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
@@ -373,6 +455,7 @@ pub const Shared = struct {
         shared.home.clear();
         shared.config_home.clear();
         shared.tags_to_push.clear();
+        shared.drafts.clear();
     }
 };
 
@@ -1775,9 +1858,63 @@ pub const Window = struct {
         app.showHistory();
         app.filter.text.clear();
         app.filter.options = .empty;
-        app.amending = false;
         app.can_undo_commit = false;
         app.created_branch.clear();
+        // The commit form is that of the working tree opened: its draft, or an empty one.
+        app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
+    }
+
+    // ---- the commit form of the working tree open ----
+
+    /// What the commit form holds: the draft of the working tree open.
+    pub fn draft(app: *const Window) Draft {
+        const message = app.forms.get(.CommitMessageForm).?;
+        return .{
+            .summary = message.summary orelse "",
+            .description = message.description orelse "",
+            .touched = app.touched.get(.CommitMessageForm),
+            .options = app.commit_options,
+            .amending = app.amending,
+        };
+    }
+
+    /// The commit form shows `d`, as the core sets it: a shell takes its fields once it has sent
+    /// no edit the core has not had (docs/adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md).
+    pub fn showDraft(app: *Window, d: Draft) void {
+        app.forms.set(.CommitMessageForm, .{ .summary = d.summary, .description = d.description });
+        app.touched.set(.CommitMessageForm, d.touched);
+        app.commit_options = d.options;
+        app.amending = d.amending;
+        assert(Draft.same(app.draft(), d));
+    }
+
+    /// The working tree whose draft the commit form is: the one open, of a repository the list
+    /// holds. A window whose repository left the list, as a removal that stopped with its window
+    /// closing leaves it, keeps none.
+    fn draftTree(app: *const Window) ?[]const u8 {
+        const tree = app.workTree() orelse return null;
+        return if (forms.contains(app.repositoryList(), app.current.get().?)) tree else null;
+    }
+
+    /// The draft of the working tree open is what the commit form holds.
+    pub fn keepDraft(app: *const Window) void {
+        const tree = app.draftTree() orelse return;
+        const d = app.draft();
+        if (Draft.same(app.shared.draftOf(tree) orelse .{}, d)) return;
+        app.shared.setDraft(tree, app.current.get().?, d);
+    }
+
+    /// The commit form shows the draft of the working tree open, where it shows another.
+    pub fn takeDraft(app: *Window) void {
+        const tree = app.draftTree() orelse return;
+        const kept = app.shared.draftOf(tree) orelse Draft{};
+        if (!Draft.same(app.draft(), kept)) app.showDraft(kept);
+    }
+
+    /// The commit form shows the draft of the working tree open, where it keeps one.
+    pub fn showsItsDraft(app: *const Window) bool {
+        const tree = app.draftTree() orelse return true;
+        return Draft.same(app.draft(), app.shared.draftOf(tree) orelse .{});
     }
 
     // ---- hooks: view models ----
@@ -2000,6 +2137,19 @@ pub const App = struct {
         return out.items;
     }
 
+    /// What `w` did to its commit form is the draft of its working tree, which every other window
+    /// that shows that working tree shows too: a working tree has one form, whichever window shows
+    /// it. Each window shows the draft of its working tree after it.
+    fn shareDraft(app: *App, w: *const Window) void {
+        w.keepDraft();
+        for (app.windows.values()) |other| if (other != w) other.takeDraft();
+        if (app.none != w) app.none.takeDraft();
+        for (app.windows.values()) |each| assert(each.showsItsDraft());
+        // A draft is of a repository the list holds: one removed took its drafts.
+        const known = app.none.repositoryList();
+        for (app.shared.drafts.get() orelse &.{}) |kept| assert(forms.contains(known, kept.repository));
+    }
+
     fn acted(app: *App, w: *Window) void {
         // No window was acted in after the last act the app core counted.
         assert(w.acted <= app.acts);
@@ -2115,10 +2265,13 @@ pub const App = struct {
         const w = app.of(window);
         app.acted(w);
         w.edit(form, window, fields);
+        if (comptime form == .CommitMessageForm) app.shareDraft(w);
     }
 
     pub fn onRefused(app: *App, comptime form: M.Form, window: M.WindowRef) void {
-        app.of(window).onRefused(form, window);
+        const w = app.of(window);
+        w.onRefused(form, window);
+        if (comptime form == .CommitMessageForm) app.shareDraft(w);
     }
 
     pub fn validate(app: *const App, a: Allocator, comptime form: M.Form, window: M.WindowRef) Rt.Checked(form) {
@@ -2191,11 +2344,28 @@ pub const App = struct {
         call: Rt.StepCall(op),
         last: ?M.Last(op),
     ) M.Next(op) {
-        return app.of(call.window).step(a, op, call, last);
+        const w = app.of(call.window);
+        const asked = w.step(a, op, call, last);
+        // A commit made in a working tree its window shows no more, as the window closed while it
+        // ran, empties the form of that working tree as it would have emptied the window's.
+        if (asked == .done) switch (op) {
+            .@"Op.Commit", .@"Op.AmendCommit" => if (w.dropped(op, call.subject)) {
+                if (call.subject.?.repository) |tree| if (app.shared.keptOf(tree)) |kept| {
+                    app.shared.setDraft(tree, kept.repository, .{ .options = kept.draft.options });
+                };
+            },
+            // A worktree removed has no form left, whether its window stayed or closed.
+            .@"Op.RemoveWorktree" => app.shared.dropDraft(call.request.worktree),
+            else => {},
+        };
+        app.shareDraft(w);
+        return asked;
     }
 
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
-        app.of(call.window).applyError(op, call, err);
+        const w = app.of(call.window);
+        w.applyError(op, call, err);
+        app.shareDraft(w);
     }
 
     pub fn doing(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {

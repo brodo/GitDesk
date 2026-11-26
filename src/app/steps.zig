@@ -1920,6 +1920,8 @@ fn repositoryRemoved(app: *App, removed: []const u8) void {
     keepsOpen(app, removed, null);
     // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
     app.shared.setTagsWaiting(removed, &.{});
+    // Nor does any of its working trees keep a commit form.
+    app.shared.dropDraftsOf(removed);
     // The list holds it no more, and lost nothing else.
     assert(!forms.contains(app.repositoryList(), removed));
 }

@@ -427,3 +427,80 @@ test "a linked worktree is removed by what its row names it, after the prompt" {
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.worktree);
 }
+
+// ---- the commit form of a worktree ----
+
+test "the commit form is of the worktree it was written in, and comes back with it" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Fix the main", .description = "Why." } });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    // The worktree opened has a form of its own: empty at first, with no option on.
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqual(0, (try j.modelOf(.ChangesView)).commitOptions.options.len);
+    // A summary emptied by hand says it is required, and says so again once it is back.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "", .description = "In review." } });
+    try expectEqual(.@"error", (try j.form(.CommitMessageForm)).state(.summary));
+
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .worktrees = &worktrees }));
+    const back = try j.form(.CommitMessageForm);
+    try expectEqualStrings("Fix the main", back.fields.summary.?);
+    try expectEqualStrings("Why.", back.fields.description.?);
+    try expectEqual(.bypassHooks, (try j.modelOf(.ChangesView)).commitOptions.options[0]);
+
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    const again = try j.form(.CommitMessageForm);
+    try expectEqualStrings("In review.", again.fields.description.?);
+    try expectEqual(.@"error", again.state(.summary));
+    try expectEqual(0, (try j.modelOf(.ChangesView)).commitOptions.options.len);
+}
+
+test "amend mode is of the worktree it began in, and comes back with its message" {
+    const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1, .worktrees = &worktrees }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    try expect(j.state().repo.amending);
+
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    // The other worktree amends nothing, and offers no message of the commit amended.
+    try expect(!j.state().repo.amending);
+    try expectEqual(null, (try j.modelOf(.ChangesView)).amending);
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    const status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1, .worktrees = &worktrees });
+    try j.finishWith(.@"Op.SwitchWorktree", status);
+    try expect(j.state().repo.amending);
+    try expectEqualStrings("Amending: Add notes", (try j.modelOf(.ChangesView)).amending.?);
+    try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
+    // Left, amend mode keeps no draft.
+    j.send(.@"amend.stop", {});
+    try expectEqual(null, j.core.shared.draftOf(journey.demo));
+}
+
+test "a worktree removed takes its commit form with it" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Review" } });
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .worktrees = &worktrees }));
+    try expectEqualStrings("Review", j.core.shared.draftOf(review).?.summary);
+
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.remove", {});
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
+    try expectEqual(null, j.core.shared.draftOf(review));
+}
