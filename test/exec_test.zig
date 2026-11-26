@@ -3702,6 +3702,23 @@ test "a new repository starts on the default branch the global config names, els
     try expectEqualStrings("main", (try s.status(unnamed.path)).branch);
 }
 
+test "the settings write the branch a new repository starts on to the global config, which reads it back" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // The sandbox's global config names main.
+    try expectEqualStrings("main", (try s.call(.@"Git.Identity", null, {})).defaultBranch.?);
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .initDefaultBranch, .value = "trunk" });
+    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "defaultBranch = trunk") != null);
+    const read = try s.call(.@"Git.Identity", null, {});
+    try expectEqualStrings("trunk", read.defaultBranch.?);
+    try expectEqual(null, read.identity); // the identity is apart from it
+    const made = try s.call(.@"Git.Init", null, .{ .path = try s.path("made") });
+    try expectEqualStrings("trunk", (try s.status(made.path)).branch);
+
+    try s.write(sandbox.global_config, "");
+    try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).defaultBranch);
+}
+
 /// Expects `job` to have reported progress, the last report at 100% of a phase git names.
 fn expectProgress(comptime effect: sandbox.M.Effect, job: *const sandbox.Host.TestJob(effect)) !void {
     const reported = job.reported.items;

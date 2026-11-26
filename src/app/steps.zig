@@ -1012,6 +1012,10 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SaveAppSettings" => &.{
             if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
             if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+            if (r.defaultBranch) |branch|
+                .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
+            else
+                null,
             .{ .@"State.Settings" = r.settings },
         },
         .@"Op.RequestNotificationPermission" => &.{.@"Notifications.RequestPermission"},
@@ -1301,7 +1305,10 @@ fn fold(
             }
             shared.opens.set(app.gpa, restored.items);
         },
-        .@"Git.Identity" => app.shared.identity.setMaybe(app.gpa, result.identity),
+        .@"Git.Identity" => {
+            app.shared.identity.setMaybe(app.gpa, result.identity);
+            app.shared.default_branch.setMaybe(app.gpa, result.defaultBranch);
+        },
         .@"Git.TopLevel", .@"Git.Init" => {
             // The call finds the top of one working tree, once.
             assert(kept.top == null);
@@ -1477,6 +1484,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         .@"Op.SaveAppSettings" => {
             const r = call.request;
             app.shared.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
+            if (r.defaultBranch) |branch| app.shared.default_branch.set(app.gpa, branch);
         },
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
         // The path of the dialog that adds a repository, where it has one, for the dialog that

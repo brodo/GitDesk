@@ -38,13 +38,17 @@ pub fn readVersion(work: *Work) !t.GitVersion {
     return .{ .program = try work.arena.dupe(u8, program), .version = version };
 }
 
-/// The name and the email of git's global config; none if it has neither.
+/// The name and the email of git's global config, none if it has neither, and the branch a new
+/// repository starts on, if it names one.
 pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     try work.inGlobalConfig();
     const name = try configValue(work, "user.name");
     const email = try configValue(work, "user.email");
-    if (name.len == 0 and email.len == 0) return .{};
-    return .{ .identity = .{ .name = name, .email = email } };
+    const branch = try configValue(work, "init.defaultBranch");
+    return .{
+        .identity = if (name.len == 0 and email.len == 0) null else .{ .name = name, .email = email },
+        .defaultBranch = if (branch.len == 0) null else branch,
+    };
 }
 
 /// A value of git's global config, empty if it is not set: `git config --get` says so with exit code 1.
@@ -64,6 +68,7 @@ pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
     const key = switch (value.key) {
         .userName => "user.name",
         .userEmail => "user.email",
+        .initDefaultBranch => "init.defaultBranch",
     };
     _ = try work.run.out(&.{ "config", "--global", key, value.value });
 }
@@ -100,11 +105,8 @@ pub fn topLevel(work: *Work, path: []const u8) !t.Path {
     return .{ .path = top };
 }
 
-/// The branch a repository GitDesk makes starts on where the global config names none.
-pub const default_branch = "main";
-
 /// Makes the folder `path` a repository, on the branch `init.defaultBranch` of the global config
-/// names, else on `default_branch`; the top of its working tree as git names it.
+/// names, else on `t.new_repository_branch`; the top of its working tree as git names it.
 pub fn initialize(work: *Work, path: []const u8) !t.Path {
     const cwd = Io.Dir.cwd();
     const dot_git = try std.fs.path.join(work.arena, &.{ path, ".git" });
@@ -113,7 +115,7 @@ pub fn initialize(work: *Work, path: []const u8) !t.Path {
     } else |_| {}
     try work.inGlobalConfig();
     const configured = try configValue(work, "init.defaultBranch");
-    const branch = if (configured.len == 0) default_branch else configured;
+    const branch = if (configured.len == 0) t.new_repository_branch else configured;
     cwd.createDirPath(work.io, path) catch |e|
         return work.run.fail("the folder {s} can't be created: {t}", .{ path, e });
     try work.in(path);

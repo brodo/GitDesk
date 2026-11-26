@@ -69,6 +69,7 @@ enum FormFields {
             let error = errorLabel(identifier: "field:\(name).error")
             let hint = GitDesk.label(size: NSFont.smallSystemFontSize)
             hint.textColor = .secondaryLabelColor
+            hint.setAccessibilityIdentifier("field:\(name).hint")
             for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
             let view = column([title, control, error, hint], spacing: 4)
             view.setCustomSpacing(6, after: title)
@@ -443,8 +444,9 @@ enum FormFields {
         case GD_FORM_AppSettingsDialog:
             let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
                          hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)
-            // The identity of git's global config with the button that opens the file, a box per
-            // prompt, and what a branch switch does with the changes.
+            // The identity of git's global config and the branch a new repository starts on, with the
+            // button that opens the file, a box per prompt, and what a branch switch does with the
+            // changes.
             let prompts = [
                 f.flag("removingRepositories", GD_AppSettingsDialog_removingRepositories,
                        has: \.has_removingRepositories, value: \.removingRepositories,
@@ -497,6 +499,8 @@ enum FormFields {
                            edit: gd_edit_AppSettingsDialog_name),
                     f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
                            edit: gd_edit_AppSettingsDialog_email),
+                    f.text("defaultBranch", GD_AppSettingsDialog_defaultBranch, has: \.has_defaultBranch,
+                           value: \.defaultBranch, edit: gd_edit_AppSettingsDialog_defaultBranch),
                     button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
                            action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
                 ], spacing: 12),

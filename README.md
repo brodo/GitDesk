@@ -222,7 +222,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   that ends at an assertion names its session after the panic: its seed, the call that runs it
   again, and its messages or its history up to the one that failed.
 - **The executors** (`src/exec/`) run real git, one effect each:
-  the app's saved state with its settings, the identity in git's global config, the status of
+  the app's saved state with its settings, the identity and the branch a new repository starts
+  on in git's global config, the status of
   a repository, the top of a working tree, a new repository with a `.gitignore` and a
   license, a clone, the settings of a repository (the remote's URL, the ignored files, its
   own identity), when a repository was last fetched, a file of the working tree, the diff of a
@@ -320,7 +321,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0190](docs/adr/index.md#0190)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
   merge from it, the settings with the editor and the terminal chosen among those installed
-  ([ADR 0207](docs/adr/index.md#0207)), a
+  ([ADR 0207](docs/adr/index.md#0207)) and the default branch name for new repositories, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,

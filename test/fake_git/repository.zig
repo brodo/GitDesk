@@ -481,7 +481,12 @@ pub fn addNew(world: *World, path: []const u8, source: ?[]const u8) !*Repo {
     // A clone refuses a folder a command left files in; `git init` makes a repository of any.
     if (source != null and world.leftAt(path) == .half) return world.refuse(full, .{path});
     world.forgetLeftover(path);
-    const url = source orelse return world.addEmpty(path);
+    const url = source orelse {
+        // `git init` starts on the branch git's global config names, else on `main`.
+        const repo = try world.addEmpty(path);
+        if (world.default_branch) |branch| repo.branch = try world.keep(branch);
+        return repo;
+    };
     try world.reachRemote(url);
     return world.cloneOf(path, url);
 }

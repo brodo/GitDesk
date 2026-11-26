@@ -189,6 +189,16 @@ fn check(
             errors.email = required(v.email);
             if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
                 errors.email = "Not an email address";
+            // The branch a new repository starts on is saved as a name git takes, as GitHub
+            // Desktop's `RefNameTextBox` of its Git preferences says.
+            if (form == .AppSettingsDialog) if (v.defaultBranch) |raw| {
+                const clean = sanitizeRef(a, raw);
+                if (clean.len == 0) {
+                    errors.defaultBranch = "Required";
+                } else if (!std.mem.eql(u8, clean, raw)) {
+                    hints.defaultBranch = must(a.print("Will be saved as {s}", .{clean}));
+                }
+            };
             // A program is one the shell found, or the one the settings name (ADR 0207).
             if (form == .AppSettingsDialog) inline for (.{ ProgramKind.editor, ProgramKind.terminal }) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {

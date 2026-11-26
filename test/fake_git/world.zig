@@ -226,6 +226,9 @@ pub const World = struct {
     welcome_completed: bool = true,
     /// The name and email of git's global config, if it has them.
     identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
+    /// The branch a new repository starts on, `init.defaultBranch` of git's global config, if it
+    /// names one: `main`, as the global config of the tests against git does.
+    default_branch: ?[]const u8 = t.new_repository_branch,
     next_sha: u32 = 0x4e99f16,
     /// The number of the last tag or worktree made outside the app.
     made_outside: u32 = 0,
@@ -948,6 +951,10 @@ pub const World = struct {
             .CreateBranchDialog, .RenameBranchDialog, .CreateTagDialog => return .{ .bytes = &.{ "sample", "y" } },
             else => {},
         };
+        // The branch a new repository starts on: the usual ones, one git takes as another name, and
+        // none.
+        if (place == .form and eql(field, "defaultBranch") and place.form == .AppSettingsDialog)
+            return .{ .bytes = &.{ "main", "master", "my trunk", "" } };
         // The description of a new repository: none, one of one character, or more.
         if (place == .form and eql(field, "description") and place.form == .CreateRepositoryDialog)
             return .{ .bytes = &.{ "", "A", "sample" } };

@@ -88,7 +88,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   repository switched to. Removing the current repository goes the
   same way: none is current until the status of one of the others is read, the first of them
   first.
-  The identity is `user.name` and `user.email` of git's global config.
+  The identity is `user.name` and `user.email` of git's global config; `Git.Identity` reads with
+  it `init.defaultBranch`, the branch a new repository starts on, which the settings show.
 - **What git runs with** is named in `gd_settings`
   ([ADR 0056](adr/index.md#0056)): the
   core reads nothing of the process, links no libc for it, and its `Io` holds no environment.

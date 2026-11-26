@@ -30,7 +30,8 @@
 #   compare              the current branch compared with another in the history, its tabs, the
 #                        strategies of the merge, and the merge
 #   settings             a confirmation turned off by its box and on again in the settings, which
-#                        change what a branch switch does too, and the settings kept
+#                        change what a branch switch does too and the default branch name for
+#                        new repositories in git's global config, and the settings kept
 #   new-repository       the Repository menu's items, File › Clone Repository… cancelled, the
 #                        dialogs that create and add a repository opening a known one, the path
 #                        carried from the one that adds to the one that creates, and a repository
@@ -1142,6 +1143,11 @@ expect field:terminal Default
 option field:editor TextEdit
 option field:terminal Terminal
 expect field:name Ada Lovelace
+# The branch a new repository starts on, as git's global config names it; a name git doesn't take
+# is saved as one it does.
+expect field:defaultBranch main
+type field:defaultBranch my trunk
+expect field:defaultBranch.hint Will be saved as my-trunk
 # The button that opens git's global config in the editor, which is not clicked.
 expect settings.editGitConfig Edit your global Git config file
 expect field:discardingChanges Discarding changes
@@ -1158,6 +1164,7 @@ click dialog.submit
 gone dialog.title
 run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
 run grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
+run test "\$(git config --global init.defaultBranch)" = my-trunk
 run echo changed >> $tmp/repo/numbers.txt
 activate
 rows changes.files 2
@@ -1171,11 +1178,13 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- numbers.txt
-# The next start keeps the settings; the branch switch asks again.
+# The next start keeps the settings, and reads the branch a new repository starts on from git's
+# global config; the branch switch asks again.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 key cmd+,
 expect dialog.title Settings
+expect field:defaultBranch my-trunk
 state field:branchSwitchBehavior:1 on
 state field:discardingChanges on
 click field:branchSwitchBehavior:0

@@ -73,6 +73,8 @@ pub const Options = struct {
     worktrees: []const t.RepositoryWorktree = &.{},
     /// The tags the saved state says wait for a push.
     tags_to_push: []const t.RepositoryTags = &.{},
+    /// The branch a new repository starts on that git's global config names, if any.
+    new_repository_branch: ?[]const u8 = null,
     /// What the app core is created with: a shell that can do every case, unless a journey of what
     /// a shell can do says otherwise (ADR 0175).
     given: App.Given = .every,
@@ -243,7 +245,10 @@ pub const Journey = struct {
         try j.gitFound(options.git);
         try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
         const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
-        try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+        try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{
+            .identity = identity,
+            .defaultBranch = options.new_repository_branch,
+        } });
         // The window a quit saved opens, and reads its repository.
         if (!options.blank) {
             try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });

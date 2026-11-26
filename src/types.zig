@@ -852,6 +852,8 @@ pub const AppSettingsFields = struct {
     terminal: ?ProgramChoice = null,
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
+    /// The branch a new repository starts on, `init.defaultBranch` of git's global config.
+    defaultBranch: ?[]const u8 = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
     discardingChangesPermanently: ?bool = null,
@@ -863,7 +865,7 @@ pub const AppSettingsFields = struct {
     committingHiddenChanges: ?bool = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
 
-    pub const initial: AppSettingsFields = .{ .name = "", .email = "" };
+    pub const initial: AppSettingsFields = .{ .name = "", .email = "", .defaultBranch = new_repository_branch };
 
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
@@ -873,6 +875,7 @@ pub const AppSettingsFields = struct {
             .terminal => "Terminal",
             .name => "Name",
             .email => "Email",
+            .defaultBranch => "Default branch name for new repositories",
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
             inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
         };
@@ -1168,11 +1171,14 @@ pub const PromptOff = struct {
     prompt: Prompt,
 };
 
-/// What the app's settings save: the identity of git's global config, and the settings the core
-/// keeps.
+/// What the app's settings save: the identity of git's global config, the branch a new repository
+/// starts on where it changed, and the settings the core keeps.
 pub const AppSettingsRequest = struct {
     name: []const u8,
     email: []const u8,
+    /// `init.defaultBranch` of git's global config, written where the settings changed it; null
+    /// where they didn't, as GitHub Desktop writes it only then.
+    defaultBranch: ?[]const u8 = null,
     settings: StateSettings,
 };
 
@@ -2607,13 +2613,20 @@ pub const GitVersion = struct {
     version: Version,
 };
 
-/// The name and email of git's global config, if it has either.
+/// The name and email of git's global config, if it has either, and the branch a new repository
+/// starts on, `init.defaultBranch`, if it names one.
 pub const MaybeIdentity = struct {
     identity: ?Identity = null,
+    defaultBranch: ?[]const u8 = null,
 };
 
-/// A value of git's global config GitDesk writes.
-pub const ConfigKey = enum { userName, userEmail };
+/// The branch a repository GitDesk makes starts on where git's global config names none, as
+/// GitHub Desktop's `DefaultBranchInDesktop`.
+pub const new_repository_branch = "main";
+
+/// A value of git's global config GitDesk writes: `user.name`, `user.email`, and
+/// `init.defaultBranch`, the branch a new repository starts on.
+pub const ConfigKey = enum { userName, userEmail, initDefaultBranch };
 
 pub const ConfigValue = struct {
     key: ConfigKey,

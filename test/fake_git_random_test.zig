@@ -295,10 +295,11 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         },
         .@"Git.Init", .@"Git.TopLevel" => .{ .path = try view.folder(a, s.b) },
         .@"Git.Clone" => .{ .source = view.url, .path = try view.folder(a, s.b) },
-        .@"Git.SetGlobalConfig" => if (s.a % 2 == 0)
-            .{ .key = .userName, .value = "Grace Hopper" }
-        else
-            .{ .key = .userEmail, .value = "grace@example.com" },
+        .@"Git.SetGlobalConfig" => switch (s.a % 3) {
+            0 => .{ .key = .userName, .value = "Grace Hopper" },
+            1 => .{ .key = .userEmail, .value = "grace@example.com" },
+            else => .{ .key = .initDefaultBranch, .value = "trunk" },
+        },
         .@"Git.Fetch", .@"Git.Pull" => .{ .branch = view.status.branch },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 3))) },
         .@"Git.ResetHard",
@@ -461,10 +462,10 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
             try w.print("origin {?s}, ignored \"{s}\", ", .{ url, result.ignored });
             if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
         },
-        .@"Git.Identity" => if (result.identity) |who|
-            try w.print("{s} <{s}>", .{ who.name, who.email })
-        else
-            try w.writeAll("no one"),
+        .@"Git.Identity" => {
+            if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
+            try w.print(", new repositories on {?s}", .{result.defaultBranch});
+        },
         .@"Git.Diff" => {
             var added: usize = 0;
             var removed: usize = 0;

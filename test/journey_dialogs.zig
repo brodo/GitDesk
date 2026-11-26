@@ -231,6 +231,53 @@ test "the app settings start with git's identity and keep what is saved" {
     try expectEqualStrings("Ada Lovelace", (try j.form(.AppSettingsDialog)).fields.name.?);
 }
 
+test "the app settings set the branch a new repository starts on, writing it only where it changed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // git's global config names none: the settings show main, and saving them writes none.
+    try j.openSettings(.{});
+    var form = try j.form(.AppSettingsDialog);
+    try expectEqualStrings("main", form.fields.defaultBranch.?);
+    try expectEqualStrings("Default branch name for new repositories", M.labelOf(.AppSettingsDialog, .defaultBranch).?);
+    j.send(.@"dialog.submit", {});
+    try expectEqual(null, (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings".defaultBranch);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+
+    // A name git doesn't take is saved as one it does, as GitHub Desktop's preferences say; none
+    // can't be saved.
+    try j.openSettings(.{});
+    j.edit(.{ .AppSettingsDialog = .{ .defaultBranch = "" } });
+    try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.defaultBranch.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .AppSettingsDialog = .{ .defaultBranch = "my trunk" } });
+    form = try j.form(.AppSettingsDialog);
+    try expectEqual(null, form.errors.defaultBranch);
+    try expectEqualStrings("Will be saved as my-trunk", form.hints.defaultBranch.?);
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.SaveAppSettings", .@"Git.SetGlobalConfig"); // the name
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    _ = try j.step(.@"Op.SaveAppSettings", .@"Git.SetGlobalConfig"); // the email
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    const written = try j.step(.@"Op.SaveAppSettings", .@"Git.SetGlobalConfig");
+    try expectEqual(.initDefaultBranch, written.key);
+    try expectEqualStrings("my-trunk", written.value);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+
+    // The settings open with what was written.
+    try j.openSettings(.{});
+    try expectEqualStrings("my-trunk", (try j.form(.AppSettingsDialog)).fields.defaultBranch.?);
+}
+
+test "the app settings show the branch git's global config names for new repositories" {
+    const j = try Journey.start(.{ .new_repository_branch = "trunk" });
+    defer j.destroy();
+    try j.openSettings(.{});
+    try expectEqualStrings("trunk", (try j.form(.AppSettingsDialog)).fields.defaultBranch.?);
+    // Saved unchanged, it isn't written again.
+    j.send(.@"dialog.submit", {});
+    try expectEqual(null, (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings".defaultBranch);
+}
+
 test "the diff settings change how the diff is shown" {
     const j = try Journey.start(.{});
     defer j.destroy();

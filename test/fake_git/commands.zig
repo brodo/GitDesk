@@ -1066,12 +1066,16 @@ pub fn run(
         .@"State.PromptOff" => switch (request.prompt) {
             inline else => |prompt| @field(world.settings.prompts, @tagName(prompt)) = false,
         },
-        .@"Git.Identity" => return .{ .identity = world.identity },
+        .@"Git.Identity" => return .{ .identity = world.identity, .defaultBranch = world.default_branch },
         .@"Git.SetGlobalConfig" => {
             var identity: t.Identity = world.identity orelse .{ .name = "", .email = "" };
             switch (request.key) {
                 .userName => identity.name = try world.keep(request.value),
                 .userEmail => identity.email = try world.keep(request.value),
+                .initDefaultBranch => {
+                    world.default_branch = try world.keep(request.value);
+                    return;
+                },
             }
             world.identity = identity;
         },

@@ -103,7 +103,11 @@ The levels are the library's. GitDesk's tests at each level:
     of the index, and leave the index and the lock as they are
   - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
     the effects of a commit one after the other as the app core asks for them
-    (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`
+    (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`.
+    `zig build test-git` runs the tests of `test/core_test.zig`, those against git and the fake
+    git without the simulation, and `-Dtest-filter=<words>`, which may be given more than once,
+    keeps those whose names hold the words: the tests of an executor a step changed, in a slot,
+    `tools/slot.sh test zig build test-git -Dtest-filter=…`
 - Integration
   - What: From the first start to a commit, failures, and fetch, pull and push against a bare
     repository as the remote

@@ -1016,11 +1016,15 @@ The dialog has side tabs; Save writes all of them at once.
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
 GitDesk's form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
-email, a box per setting key of
+email, `defaultBranch` ("Default branch name for new repositories"), a box per setting key of
 section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
 git's global config and the settings to the core's saved state (`State.Settings`)
 ([ADR 0119](../adr/index.md#0119)).
+`defaultBranch` opens with the branch `init.defaultBranch` of git's global config names, which
+`Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
+an empty one the error "Required", and Save writes it (`Git.SetGlobalConfig`,
+`initDefaultBranch`) only where it changed, as GitHub Desktop does (docs/decisions.md).
 `app.settings.open` first runs `Op.ListPrograms`, which asks the shell for the editors and the
 terminals installed (`External.Programs`; "Opening the settings…" while it runs), and the dialog
 opens once they are read. A read that fails opens it all the same, with no error: each choice
@@ -1033,7 +1037,7 @@ marked "Not found". A choice of none of them says "GitDesk didn't find this prog
 an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
 with `Program.Missing`, which says to choose another in the settings
 ([ADR 0207](../adr/index.md#0207)).
-"Git" over the name and the email, "Notifications" over *Grant permission*
+"Git" over the name, the email and the default branch, "Notifications" over *Grant permission*
 (`notifications.grantPermission`) where the shell can notify, and "Prompts" over the boxes, which
 `GD_TEXT_show_confirmation_before` heads, and the branch switch. A shell that can't notify has no
 section of notifications

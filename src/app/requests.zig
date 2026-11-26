@@ -351,7 +351,16 @@ fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
                 @field(settings, @tagName(kind)),
         };
     }
-    return .{ .name = text(a, v.name), .email = text(a, v.email), .settings = settings };
+    // The branch a new repository starts on, as git takes it, is written where it changed, as
+    // GitHub Desktop's preferences write it.
+    const branch = forms.sanitizeRef(a, v.defaultBranch orelse "");
+    const changed = branch.len != 0 and !core.eql(branch, app.shared.defaultBranch());
+    return .{
+        .name = text(a, v.name),
+        .email = text(a, v.email),
+        .defaultBranch = if (changed) branch else null,
+        .settings = settings,
+    };
 }
 
 /// What the repository settings change: what the form holds that differs from what was read when

@@ -392,8 +392,14 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "http_remote", .module = http_remote_module },
             },
         }),
+        // The tests of a step that changed an executor, alone: `zig build test-git -Dtest-filter=…`.
+        .filters = b.option([]const []const u8, "test-filter", "Run only the tests against git whose " ++
+            "names hold one of these") orelse &.{},
     });
-    test_step.dependOn(&b.addRunArtifact(core_tests).step);
+    const run_core_tests = b.addRunArtifact(core_tests);
+    test_step.dependOn(&run_core_tests.step);
+    b.step("test-git", "Run the tests against git and the fake git, without the simulation")
+        .dependOn(&run_core_tests.step);
 }
 
 /// The library, GitDesk's machine, its layers and its app core, for `target`, built `optimize`.

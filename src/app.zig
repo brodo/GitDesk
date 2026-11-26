@@ -287,6 +287,9 @@ pub const Shared = struct {
     /// keeps them: a switch to one opens it there.
     open_worktrees: Held([]const t.RepositoryWorktree) = .{},
     identity: Held(t.Identity) = .{},
+    /// The branch a new repository starts on, as git's global config names it; null where it names
+    /// none, when it is `t.new_repository_branch`.
+    default_branch: Held([]const u8) = .{},
     /// The app's settings, as the saved state holds them: the defaults until it is read
     /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
@@ -338,6 +341,12 @@ pub const Shared = struct {
         assert(shared.tagsWaiting(repository).len == tags.len);
     }
 
+    /// The branch a new repository starts on: the one git's global config names, else
+    /// `t.new_repository_branch`, as GitHub Desktop's `getDefaultBranch`.
+    pub fn defaultBranch(shared: *const Shared) []const u8 {
+        return shared.default_branch.get() orelse t.new_repository_branch;
+    }
+
     /// The app's settings are `settings` from now on, a copy of them.
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
         shared.settings_held.set(shared.gpa, settings);
@@ -356,6 +365,7 @@ pub const Shared = struct {
         shared.aliases.clear();
         shared.open_worktrees.clear();
         shared.identity.clear();
+        shared.default_branch.clear();
         shared.programs.clear();
         shared.settings_held.clear();
         shared.opens.clear();
@@ -1334,11 +1344,13 @@ pub const Window = struct {
             .WelcomeConfigureGit => if (shared.identity.get()) |identity| {
                 app.forms.edit(.WelcomeConfigureGit, .{ .name = identity.name, .email = identity.email });
             },
-            // The settings the core keeps, and the identity (ADR 0119).
+            // The settings the core keeps, the identity (ADR 0119), and the branch a new repository
+            // starts on.
             .AppSettingsDialog => {
                 var fields: t.AppSettingsFields = .{
                     .editor = forms.choiceOf(shared.settings.editor),
                     .terminal = forms.choiceOf(shared.settings.terminal),
+                    .defaultBranch = shared.defaultBranch(),
                     .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
                 };
                 if (shared.identity.get()) |identity| {
