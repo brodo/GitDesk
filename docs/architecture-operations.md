@@ -123,7 +123,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **git's questions**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
   [ADR 0251](adr/0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The operations that
-  talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.Pull`, `Op.Push`, `Op.ForcePush`,
+  talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.Pull`, `Op.StashAndPull`, `Op.Push`,
+  `Op.ForcePush`,
   `Op.PublishBranch`, `Op.SaveRepositorySettings` and `Op.DeleteBranch`, ask with four dialogs
   (`asks`), which only their calls open, over whatever their window shows:
   - `SignInDialog` (params `CredentialsPrompt`: the host, and the username git named, which fills

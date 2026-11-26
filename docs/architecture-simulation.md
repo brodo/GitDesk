@@ -275,6 +275,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   The worlds of a maker share the commits of the ordinary history, of each length and with or
   without a `.gitignore` (`Histories` of `test/fake_git/world.zig`): a commit never changes, so
   the first world that makes a history keeps it, and those after take it in place of making it.
+- **A pull that rebases.** One world in three, drawn apart as the programs are, has a repository
+  whose config asks a pull to rebase: its status says so (`pullRebases`), and its pull rebases
+  onto what it fetched, which a change of a file git tracks refuses, as a rebase does.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and the commit HEAD names, so the same command

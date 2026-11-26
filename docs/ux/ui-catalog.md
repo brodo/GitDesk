@@ -179,13 +179,14 @@ One mode per value of `repo.remoteStatus` of the state:
   - Subtitle: Last fetched …
   - Icon: ↓
   - Badge: `N ↓`
-  - `remote.primary` resolves to: `Op.Pull`
+  - `remote.primary` resolves to: `Pull.Route`: `Op.Pull`, or `StashBeforeRebaseDialog` where a
+    pull that rebases is over changes
 - `diverged`
   - Title: Pull {remote}
   - Subtitle: Last fetched …
   - Icon: ↓
   - Badge: `N ↑ M ↓`
-  - `remote.primary` resolves to: `Op.Pull`
+  - `remote.primary` resolves to: `Pull.Route`, as `behind`
 - `busy`
   - Title: Fetching / Pushing to / Publishing / Refreshing Repository
   - Subtitle: Hang on…
@@ -841,9 +842,11 @@ the model section 7.4 names.
 - `StashBeforeRebaseDialog`
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
     `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
-    strategy *Rebase*, and by a reorder or a squash over changes, by a drag or by the keyboard
-    ([ADR 0210](../adr/index.md#0210))
-  - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash
+    strategy *Rebase*, by a reorder or a squash over changes, by a drag or by the keyboard
+    ([ADR 0210](../adr/index.md#0210)), and by a pull that rebases over changes, from the menu or
+    the remote's button
+  - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash /
+    Stash Changes and Pull
   - Fields / widgets: "Your changes are stashed on {current} before the rebase, and restored after
     it. If the rebase stops at a conflict, they stay stashed: restore them from the stashed changes
     once it is done." No box "Do not show this message again"

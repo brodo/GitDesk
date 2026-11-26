@@ -92,6 +92,7 @@ pub const Over = struct {
     unpushedTags: u32 = 0,
     goneTags: []const []const u8 = &.{},
     lastFetched: ?i64 = null,
+    pullRebases: bool = false,
     changes: []const t.Change = &.{
         .{ .path = "app.js", .kind = .modified },
         .{ .path = "notes.txt", .kind = .untracked },

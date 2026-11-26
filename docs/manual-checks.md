@@ -111,6 +111,9 @@ Not run by anyone:
 - [ ] A stash GitHub Desktop made on a branch, shown, restored and overwritten in GitDesk, and
   one GitDesk made shown in GitHub Desktop, on the same repository
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md))
+- [ ] Pull over changes in a repository whose config sets `pull.rebase`, in the app against a
+  remote: "Stash Changes and Pull", the window blocked while the changes are stashed, and the
+  changes back once pulled; no smoke part drives it
 - [ ] The buttons of a conflicted file that open it with the default program and reveal it in
   the Finder
 - [ ] A removed repository's folder moved to the trash by the shell's `Folder.Trash`

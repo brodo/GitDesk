@@ -409,7 +409,9 @@ fn succeeded(
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
     if (!dropped or apps) fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
-    kept.taken += 1;
+    // A command given up did not end: a stash pushed before it is restored as after one that failed
+    // (`restoresAfter`).
+    if (effect != .@"Git.GiveUp") kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
     // The index was set back after a command failed: the status follows.
     if (kept.failure != null) return status(app, op, call) orelse end(op, call);
@@ -542,7 +544,12 @@ fn restoresAfter(kept: *const Kept, after: t.Status) bool {
 /// The operations that stash the changes before a command, and restore them where it did nothing.
 pub fn restoresStash(comptime op: M.Operation) bool {
     return switch (op) {
-        .@"Op.StashAndCheckout", .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => true,
+        .@"Op.StashAndCheckout",
+        .@"Op.StashAndRebase",
+        .@"Op.StashAndReorder",
+        .@"Op.StashAndSquash",
+        .@"Op.StashAndPull",
+        => true,
         else => false,
     };
 }
@@ -1058,6 +1065,14 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // ---- the remote ----
         .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } }},
         .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
+        // The changes are stashed, the branch pulled, and the changes restored, as before a rewrite:
+        // a pull that fails, or stops at a conflict, ends the commands, and the stash stays
+        // (docs/adr/index.md#0210); restored only where the push made a stash (ADR 0218).
+        .@"Op.StashAndPull" => &.{
+            .@"Git.StashPush",
+            .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },
+            popped(op, kept),
+        },
         // A push names the tags that wait for it, and the saved state forgets them once it is done
         // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
         .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
@@ -1509,6 +1524,7 @@ fn canConflict(comptime op: M.Operation) bool {
         .@"Op.StashAndRebase",
         .@"Op.StashAndReorder",
         .@"Op.StashAndSquash",
+        .@"Op.StashAndPull",
         => true,
         else => false,
     };

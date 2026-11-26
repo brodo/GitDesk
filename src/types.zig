@@ -248,6 +248,10 @@ pub const Status = struct {
     /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
     /// (docs/adr/index.md#0152).
     lastFetched: ?i64 = null,
+    /// A pull of the current branch rebases it, as `branch.<name>.rebase`, else `pull.rebase`, of
+    /// git's config says, and git's rebase stashes no change itself (`rebase.autoStash`): git
+    /// refuses it over a change of a file it tracks. False on a detached HEAD.
+    pullRebases: bool = false,
     changes: []const Change,
     /// The current branch has a stash: the newest entry of git's stack whose message names it with
     /// GitHub Desktop's marker, `!!GitHub_Desktop<branch>`. A detached HEAD and a branch without a
@@ -1013,6 +1017,8 @@ pub const Repo = struct {
     /// such a branch has a stash
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
     onBranch: bool = false,
+    /// A pull of the current branch rebases it (`Status.pullRebases`).
+    pullRebases: bool = false,
     branchIsDefault: bool,
     /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
     /// current one) is the default branch.
@@ -1924,8 +1930,8 @@ pub const CommitDrag = struct {
 
 /// What a confirmation that stashes the changes of the working tree was opened for: the rewrite of
 /// the current branch that runs once they are stashed
-/// (docs/adr/index.md#0210), and, for the one that overwrites the branch's stash, the stash
-/// alone or the switch that leaves the changes
+/// (docs/adr/index.md#0210), a pull that rebases among them, and, for the one that overwrites the
+/// branch's stash, the stash alone or the switch that leaves the changes
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub const StashFor = enum {
     /// The rebase of the rebase dialog, onto the base its form holds.
@@ -1941,6 +1947,8 @@ pub const StashFor = enum {
     stash,
     /// A switch of branches that leaves the changes on the branch left.
     checkout,
+    /// A pull that rebases the current branch (`Status.pullRebases`).
+    pull,
 };
 
 /// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch

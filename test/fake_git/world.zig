@@ -337,6 +337,7 @@ pub const World = struct {
     pub const popConflicts = commands_file.popConflicts;
     pub const stop = commands_file.stop;
     pub const rebaseOnto = commands_file.rebaseOnto;
+    pub const rebaseOntoCommit = commands_file.rebaseOntoCommit;
     pub const noTrackedChanges = commands_file.noTrackedChanges;
     pub const noRebase = commands_file.noRebase;
     pub const atRest = commands_file.atRest;
@@ -686,6 +687,10 @@ pub const World = struct {
         if (one(p, 3)) world.settings.terminal = installed_terminals[0];
         // The repository's own name and email.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
+        // A pull that rebases, as one in three repositories' config asks: drawn apart, as the
+        // programs are.
+        var pull_prng: std.Random.DefaultPrng = .init(world.seed ^ 0xbb67ae8584caa73b);
+        if (one(pull_prng.random(), 3)) repo.pull_rebases = true;
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
         // The repository was given an alias in a session before, as one in four users have: the

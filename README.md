@@ -232,8 +232,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
-  squashing commits, a rebase, a reorder or a squash over changes that stashes them first and
-  restores them after
+  squashing commits, a rebase, a reorder, a squash or a pull that rebases over changes that
+  stashes them first and restores them after
   ([ADR 0210](docs/adr/index.md#0210)), listing, adding and removing worktrees, stashing, restoring and dropping
   the stash of the current branch, which GitHub Desktop's marker names in its message and a new
   one overwrites once asked, which a renamed branch takes along and a restore that conflicts

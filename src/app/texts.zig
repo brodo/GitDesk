@@ -532,7 +532,8 @@ fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.
         .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
         .reorder => .{ "Stash Changes and Reorder", "reorder" },
         .squash => .{ "Stash Changes and Squash", "squash" },
-        // The dialog asks before a rewrite alone; a stash of its own or before a switch asks nothing
+        .pull => .{ "Stash Changes and Pull", "pull" },
+        // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
         // there (ADR 0247).
         .stash, .checkout => unreachable,
     };
@@ -932,7 +933,7 @@ pub fn remoteButton(
     if (busy) |op| {
         const doing_now: []const u8 = switch (op) {
             .@"Op.Fetch" => named(a, "Fetching", remote),
-            .@"Op.Pull" => named(a, "Pulling", remote),
+            .@"Op.Pull", .@"Op.StashAndPull" => named(a, "Pulling", remote),
             .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
             .@"Op.PublishBranch" => "Publishing branch",
             .@"Op.CloneRepository" => "Cloning a repository",
@@ -1301,6 +1302,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.StashAndRebase" => "Couldn't rebase",
         .@"Op.StashAndReorder" => "Couldn't reorder the commits",
         .@"Op.StashAndSquash" => "Couldn't squash the commits",
+        .@"Op.StashAndPull" => "Couldn't pull",
         else => "Something went wrong",
     };
     if (cause.len == 0) return must(a.dupe(u8, what));
@@ -1355,7 +1357,7 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.OpenWindow", .@"Op.SwitchRepository" => "Couldn't Open the Repository",
         .@"Op.PublishBranch" => "Couldn't Publish the Branch",
-        .@"Op.Pull" => "Couldn't Pull",
+        .@"Op.Pull", .@"Op.StashAndPull" => "Couldn't Pull",
         .@"Op.Push" => "Couldn't Push",
         .@"Op.Rebase", .@"Op.StashAndRebase" => "Couldn't Rebase",
         .@"Op.RemoveAlias", .@"Op.SetRepositoryAlias" => "Couldn't Change the Alias",
@@ -1636,6 +1638,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
             else => "Rebasing\u{2026}",
+        },
+        .@"Op.StashAndPull" => switch (waits_for) {
+            .@"Git.StashPush" => "Stashing the changes\u{2026}",
+            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
+            else => "Pulling\u{2026}",
         },
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
         .@"Op.SkipPatch" => if (waiting == .rebase) "Skipping the commit\u{2026}" else "Skipping the patch\u{2026}",

@@ -219,7 +219,8 @@ How an executor works:
   - `Remote.Failed`: a command that talks to a remote failed, known by the command: a fetch, a
     push other than one the remote refuses (`Git.PushRejected`), a clone, a deletion of a branch
     of the remote, and the fetch of a pull, which the executor runs apart from its merge
-    (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `pull.rebase` asks for one). A
+    (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `branch.<name>.rebase`, else
+    `pull.rebase`, asks for one, as the status says in `pullRebases`). A
     branch without a commit to push and a folder to clone into that holds something are refused
     before git is asked, with `Git.Failed`.
   - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked
@@ -417,14 +418,20 @@ How an executor works:
   offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
   comparison, whose list is not the history the place moves in
   ([ADR 0184](adr/index.md#0184)).
-- **A rewrite over changes stashes them first.** Where the working tree has a change on a branch
-  with a commit (`changesOnBranch`), a rebase, a reorder and a squash ask before they run, in
-  `StashBeforeRebaseDialog`, a `ConfirmModel` worded by what was asked ("Stash Changes and
-  Rebase", "… and Reorder", "… and Squash"). `Rebase.Route` leads to it, after the warning of a
-  force push where the branch is published, whose submit (`RebaseConfirmed.Route`) puts it in
-  the warning's place; so does the comparison's button where its strategy is `rebase`
-  (`CompareMerge.Route`, reading `history.mergeStrategy`), and a drop into the list or onto a
-  commit, by a drag or by the keyboard (`Reorder.Route`, `Squash.Route`). The dialog's params
+- **A rewrite over changes stashes them first, and so does a pull that rebases.** Where the
+  working tree has a change on a branch with a commit (`changesOnBranch`), a rebase, a reorder
+  and a squash ask before they run, in `StashBeforeRebaseDialog`, a `ConfirmModel` worded by
+  what was asked ("Stash Changes and Rebase", "… and Reorder", "… and Squash", "… and Pull").
+  `Rebase.Route` leads to it, after the warning of a force push where the branch is published,
+  whose submit (`RebaseConfirmed.Route`) puts it in the warning's place; so does the
+  comparison's button where its strategy is `rebase` (`CompareMerge.Route`, reading
+  `history.mergeStrategy`), a drop into the list or onto a commit, by a drag or by the keyboard
+  (`Reorder.Route`, `Squash.Route`), and a pull, from the menu or the remote's button, where the
+  status says it rebases (`Pull.Route`, `pullRebasesOverChanges`): `Status.pullRebases` is read
+  with the remotes of the branches from git's config, `branch.<name>.rebase`, else
+  `pull.rebase`, and is false where `rebase.autoStash` has git stash the changes itself. The
+  question comes before the pull, as before a rewrite, where GitHub Desktop offers the stash
+  once git refused the pull ([decisions](decisions.md)). The dialog's params
   hold what it was opened for, `StashFor`, and the drag's commits and drop; where the branch has
   a stash, its submit asks first in `ConfirmOverwriteStashDialog`, as Stash All Changes and a
   switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
@@ -433,15 +440,20 @@ How an executor works:
   dialog, as GitHub Desktop's stack of popups has it; done, the call closes both, and the
   conflicts a rewrite stopped at show in place of both (`StashConflict.Route`) (ADR 0247). Its
   submit leads by
-  them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder` or
-  `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
-  operation they stand for with its request and its errors, and restore the changes
-  (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question, or the
-  compared branch; a reorder's commits are the drag's, or those moved by the keyboard. The pop
+  them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder`,
+  `Op.StashAndSquash` or `Op.StashAndPull`, which stash as a switch does (`Git.StashPush`), run
+  the command of the operation they stand for with its request and its errors, and restore the
+  changes (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question,
+  or the compared branch; a reorder's commits are the drag's, or those moved by the keyboard.
+  `Op.StashAndPull` blocks the window while the changes are stashed, where `Op.Pull` runs
+  beside it; git may ask it for credentials, over the question, and the remote's button says
+  "Pulling origin" while it runs. The pop
   runs only after a push that stashed (`Kept.stashed`). A command that stops at a conflict ends
   the commands: the stash stays on git's stack, and the user restores it from the stash view
   once the rebase is done; GitDesk restores no stash by itself later. One that fails without
-  stopping, or a refusal between the push and it, leaves nothing waiting: the status is read,
+  stopping, is cancelled, or whose question of git's is given up (`Git.GiveUp` ends no
+  command, `Kept.taken`), or a refusal between the push and it, leaves nothing waiting: the
+  status is read,
   the stash is restored, and the status is read again, and the call fails with the command's
   error, whose cause has the pop's words too where the pop fails as well
   ([ADR 0218](adr/index.md#0218)).
@@ -452,8 +464,8 @@ How an executor works:
   ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A switch
   that fails and whose restore conflicts ends the same way. Cancelling goes back to what
   asked, and ends a move by the
-  keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
-  branches is not read
+  keyboard. A cherry-pick doesn't ask, nor a pull that merges, which git refuses only where a
+  change is in the way, in its words; the setting of a switch of branches is not read
   ([ADR 0210](adr/index.md#0210)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it, and refuses one another worktree has checked out.

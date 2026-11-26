@@ -266,7 +266,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
+        // A pull that rebases over changes asks to stash them first, as a rebase does.
+        .{ .name = .pullRebasesOverChanges, .reads = &.{
+            .window(.@"repo.pullRebases"),
+            .window(.@"repo.hasChanges"),
+            .window(.@"repo.onBranch"),
+        } },
         .{ .name = .remoteAhead, .reads = &.{.window(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.window(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -418,7 +425,7 @@ pub const machine: uim.Machine = .{
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
         .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .remoteIdle },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
-        .{ .name = .@"remote.pull", .do = .to(.@"Op.Pull"), .when = .canPull },
+        .{ .name = .@"remote.pull", .do = .to(.@"Pull.Route"), .when = .canPull },
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
         .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
@@ -1213,8 +1220,9 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // A rebase, a reorder or a squash over changes of the working tree stashes them first, and
-        // restores them after it (params: what it was opened for, and a drag's drop). Cancelling
+        // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree
+        // stashes them first, and restores them after it (params: what it was opened for, and a
+        // drag's drop). Cancelling
         // goes back to what asked for it; a move by the keyboard ends
         // (docs/adr/index.md#0210).
         .{
@@ -1567,6 +1575,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog) },
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
+            .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashAll.Route", .cases = &.{
@@ -1578,9 +1587,10 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
+            .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.StashAll") },
-        // A rewrite that stashed stops at a conflict, once the top view closed. Where its restore
+        // A rewrite or a pull that stashed stops at a conflict, once the top view closed. Where its restore
         // left the conflicts, every dialog closes and the changes show them with their banner, as
         // after a Restore
         // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
@@ -1605,8 +1615,17 @@ pub const machine: uim.Machine = .{
             },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
             .{ .when = .remoteAhead, .do = .to(.@"Op.Push") },
-            .{ .when = .canPull, .do = .to(.@"Op.Pull") },
+            .{ .when = .canPull, .do = .to(.@"Pull.Route") },
         }, .otherwise = .to(.@"Op.Fetch") },
+        // A pull that rebases over changes of the working tree asks to stash them first, as a
+        // rebase does (docs/adr/index.md#0210), on a branch, which alone has a stash (ADR 0247).
+        .{ .name = .@"Pull.Route", .cases = &.{
+            .{
+                .when = .pullRebasesOverChanges,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .pull }),
+            },
+        }, .otherwise = .to(.@"Op.Pull") },
         // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
         // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
@@ -1987,6 +2006,29 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
             },
             .mode = .detached,
+            .cancellable = true,
+            .request = t.Branch,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Stash the changes, pull, and restore them, for a pull that rebases, which git refuses over
+        // changes. It blocks the window while the changes are stashed. A pull that stops at a
+        // conflict keeps the stash (docs/adr/index.md#0210); one that fails without stopping, is
+        // cancelled or whose question is given up restores it (docs/adr/index.md#0218). A restore
+        // that conflicts closes the dialogs and shows the changes with their banner, and a notice
+        // says why the pull failed where it did
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
+        // closes the dialogs that asked, the one that overwrites the branch's stash over the
+        // question's (ADR 0247).
+        .{
+            .name = .@"Op.StashAndPull",
+            .effects = &.{
+                .@"Git.StashPush", .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.StashPop",
+                .@"Git.Status",    .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
+            },
+            .asks = asked_by_git,
+            .then = .home,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
             .cancellable = true,
             .request = t.Branch,
             .keeps = Kept,
@@ -2744,7 +2786,8 @@ pub const Payload = M.Payload;
 /// ends: what the app core's `step` found on the way (src/app/steps.zig). It
 /// stays in the core. What it points to is allocated with the call's `keep`.
 pub const Kept = struct {
-    /// How many of its commands ended with a result.
+    /// How many of its commands ended with a result. The answer to a command's question ends that
+    /// command; giving it up ends none.
     taken: u32 = 0,
     /// The status that ends the call was read.
     status_read: bool = false,
@@ -3244,6 +3287,18 @@ pub const conditions = struct {
     /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.
     pub fn stashesForRebase(stashFor: t.StashFor) bool {
         return stashFor == .rebase or stashFor == .rebaseOntoCompared;
+    }
+
+    /// The dialog that stashes the changes was opened for a pull that rebases.
+    pub fn stashesForPull(stashFor: t.StashFor) bool {
+        return stashFor == .pull;
+    }
+
+    /// A pull of the current branch rebases it, which git refuses over changes, and the working
+    /// tree has changes on a branch with a commit, which alone has a stash
+    /// (docs/adr/index.md#0210, ADR 0247).
+    pub fn pullRebasesOverChanges(rebases: bool, changes: bool, onBranch: bool) bool {
+        return rebases and changes and onBranch;
     }
 
     /// The dialog that stashes the changes was opened for a switch that leaves them (ADR 0247).

@@ -1180,6 +1180,7 @@ pub const Window = struct {
                 .canUndoCommit = app.can_undo_commit,
                 .hasStash = s.stash,
                 .onBranch = !eql(s.branch, t.detached_head) and s.commits.len != 0,
+                .pullRebases = s.pullRebases,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
                 .selectedIsCurrent = if (app.selectedBranch()) |selected|
@@ -2209,6 +2210,7 @@ pub fn isRemoteOp(op: M.Operation) bool {
     return switch (op) {
         .@"Op.Fetch",
         .@"Op.Pull",
+        .@"Op.StashAndPull",
         .@"Op.Push",
         .@"Op.ForcePush",
         .@"Op.PublishBranch",

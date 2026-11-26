@@ -11,6 +11,7 @@ const std = @import("std");
 const Io = std.Io;
 const executors = @import("executors.zig");
 const branches = @import("branches.zig");
+const status = executors.status;
 const Work = executors.Work;
 const t = executors.t;
 
@@ -165,7 +166,8 @@ fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
 
 /// Pulls the upstream of the current branch from the remote of `request.branch`, as `git pull`
 /// does, in two commands: the fetch, then the merge of what the fetch marked for the current branch
-/// in `FETCH_HEAD`, or a rebase onto its upstream where git's config asks for one. The fetch is
+/// in `FETCH_HEAD`, or a rebase onto its upstream where git's config asks for one for the current
+/// branch (`pullsBy`). The fetch is
 /// apart, so a remote that fails is told from a merge that does
 /// (docs/adr/index.md#0165). Told to stop, by its
 /// Cancel or a quit, it kills its fetch, and stops between the fetch and the merge, leaving what a
@@ -200,24 +202,23 @@ pub fn pull(work: *Work, request: t.FetchRequest) !void {
     _ = try r.out(args.items);
 }
 
-/// How a pull brings the commits it fetched, as `pull.rebase` of git's config says: a merge where
-/// it says nothing.
-const PullBy = enum { merge, rebase, rebase_merges, interactive };
-
-fn pullsBy(work: *Work) !PullBy {
-    const value = try configOf(work, "pull.rebase") orelse return .merge;
-    const is = std.ascii.eqlIgnoreCase;
-    if (is(value, "merges") or is(value, "m")) return .rebase_merges;
-    if (is(value, "interactive") or is(value, "i")) return .interactive;
-    return if (isFalse(value)) .merge else .rebase;
+/// How a pull brings the commits it fetched, as git's config says for the current branch, as the
+/// status reads it (`status.pullConfigOf`): `branch.<name>.rebase`, else `pull.rebase`; a merge
+/// where neither says anything, and on a detached HEAD.
+fn pullsBy(work: *Work) !status.PullBy {
+    const branch = try branches.currentBranch(work) orelse return .merge;
+    const args = &status.branch_remotes_args;
+    const output = try work.run.exec(args);
+    const configured = switch (output.code) {
+        0 => output.stdout,
+        // None of the keys is set.
+        1 => "",
+        else => return work.run.failed(args, output),
+    };
+    return status.pullConfigOf(configured, branch).by;
 }
 
-/// Whether a value of git's config is false, as git reads a boolean.
-fn isFalse(value: []const u8) bool {
-    const is = std.ascii.eqlIgnoreCase;
-    if (is(value, "false") or is(value, "no") or is(value, "off")) return true;
-    return if (std.fmt.parseInt(i64, value, 10)) |number| number == 0 else |_| false;
-}
+const isFalse = status.isFalse;
 
 /// The value of `key` in git's config of the repository, null where it is not set.
 fn configOf(work: *Work, key: []const u8) !?[]const u8 {

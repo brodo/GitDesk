@@ -114,6 +114,210 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
     try expectEqual(1, j.state().repo.conflictedFiles);
 }
 
+// ---- a pull that rebases over changes stashes them first, as a rebase does ----
+// docs/adr/index.md#0210, docs/adr/index.md#0218,
+// docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md
+
+const made_stash: t.Stashed = .{ .stashed = true };
+const credentials: t.GitPrompt = .{ .credentials = .{ .host = "example.com" } };
+
+/// What git says where a pull or a restore of the stash stops at a conflict.
+const conflict: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" };
+
+/// The status a restore that conflicts leaves: the conflicts, and nothing that waits.
+fn conflictsLeft(j: *Journey) t.Status {
+    return j.status(.{ .pullRebases = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+}
+
+/// A pull that rebases main, one commit behind, over the changes of the journeys' start: the
+/// question of the stash opens over the changes.
+fn openPullStashQuestion(j: *Journey) !void {
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true }) });
+    j.send(.@"remote.pull", {});
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
+    try j.expectSteps(&.{});
+}
+
+test "a pull that rebases over changes asks to stash them, then stashes, pulls and restores them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openPullStashQuestion(j);
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    try expectEqualStrings("Stash Changes and Pull", asked.title);
+    try expectEqualStrings("Stash Changes and Pull", asked.primary);
+    try expect(!asked.destructive);
+    try expectEqual(0, j.unresolved());
+
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("main", (try j.request(.@"Op.StashAndPull")).request.@"Op.StashAndPull".branch);
+    try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    const pull = try j.step(.@"Op.StashAndPull", .@"Git.Pull");
+    try expectEqualStrings("main", pull.branch);
+    try expect(pull.mayAsk); // asked from a dialog of the window: git may ask
+    try expectEqualStrings("Pulling\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.StashAndPull", j.status(.{ .pullRebases = true }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(!j.state().repo.hasStash);
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a pull asks to stash only where it rebases over changes on a branch, from its button too" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A pull that merges runs over the changes: git merges them, or refuses in its words.
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.expectStack(&.{.ChangesView});
+    try j.finishWith(.@"Op.Pull", j.status(.{}));
+    // One that rebases with nothing changed asks nothing either.
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true, .changes = no_changes }) });
+    j.send(.@"remote.primary", {});
+    try j.expectStack(&.{.ChangesView});
+    try j.finishWith(.@"Op.Pull", j.status(.{ .pullRebases = true, .changes = no_changes }));
+    // Over changes, the remote's button asks as the menu does; cancelled, nothing runs.
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true }) });
+    j.send(.@"remote.primary", {});
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+}
+
+test "a pull over changes on a branch that has a stash asks first to overwrite it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true, .stash = true }) });
+    j.send(.@"remote.pull", {});
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
+    try j.finishWith(.@"Op.StashAndPull", j.status(.{ .pullRebases = true }));
+    // Done, both questions close (ADR 0247).
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a pull over changes that stops at a conflict keeps the stash, and one whose restore conflicts drops it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openPullStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    // The rebase of the pull stops: the restore is not run, and the stash stays on git's stack.
+    const stopped = j.status(.{
+        .pullRebases = true,
+        .changes = no_changes,
+        .stash = true,
+        .operation = .rebase,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndPull", conflict, stopped);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    // The conflicts take the question's place.
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expect(j.state().repo.hasStash);
+    j.send(.@"dialog.cancel", {});
+
+    // Pulled to its end, the restore conflicts: every dialog closes, the changes show the conflicts
+    // with their banner, and no notice: the pull is done (ADR 0248).
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true }) });
+    j.send(.@"remote.pull", {});
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
+    try j.failWith(.@"Op.StashAndPull", conflict, conflictsLeft(j));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqual(null, changes.notice);
+    try expect(!j.state().repo.hasStash);
+}
+
+test "a pull over changes that fails restores the stash, and a restore that conflicts then says why it failed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openPullStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    // The remote fails, and nothing waits: the stash is restored before the call ends.
+    const nothing_waits = j.status(.{ .behind = 1, .pullRebases = true, .changes = no_changes, .stash = true });
+    const refused = "fatal: unable to access 'https://example.com/': Could not resolve host";
+    try j.failWith(.@"Op.StashAndPull", .{ .name = .@"Remote.Failed", .cause = refused }, nothing_waits);
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .pullRebases = true }) });
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Remote.Failed", failure.name);
+    try expect(std.mem.indexOf(u8, failure.cause, refused) != null);
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ErrorDialog });
+    try expect(!j.state().repo.hasStash);
+    try expect(j.state().repo.hasChanges);
+    j.send(.@"dialog.cancel", {});
+
+    // Again, the restore conflicts: the changes show the conflicts, and a notice says why the pull
+    // failed (ADR 0248).
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    const locked = "fatal: Unable to create '.git/index.lock': File exists.";
+    try j.failWith(.@"Op.StashAndPull", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
+    try j.failWith(.@"Op.StashAndPull", conflict, conflictsLeft(j));
+    try j.expectStack(&.{.ChangesView});
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expectEqualStrings("Couldn't pull: " ++ locked ++ "\nCONFLICT in app.js", changes.notice.?.text);
+}
+
+test "a pull over changes whose question is cancelled, or that is cancelled, restores the stash and says nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openPullStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    // git asks over the question of the stash; cancelled, git is given up, and the stash restored.
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{ .prompt = credentials } });
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .SignInDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.GiveUp" = {} });
+    const nothing_waits = j.status(.{ .behind = 1, .pullRebases = true, .changes = no_changes, .stash = true });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = nothing_waits });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .pullRebases = true }) });
+    try j.expectSteps(&.{
+        .@"Git.StashPush", .@"Git.Pull", .@"Git.GiveUp", .@"Git.Status", .@"Git.StashPop", .@"Git.Status",
+    });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(!j.state().repo.hasStash);
+
+    // Cancelled while it fetches, it restores the stash the same way.
+    try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
+    j.cancel(try j.idOf(.@"Op.StashAndPull"));
+    try j.fail(.@"Op.StashAndPull", .{ .name = .Cancelled, .cause = "Op.StashAndPull was cancelled" });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = nothing_waits });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .pullRebases = true }) });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(!j.state().repo.hasStash);
+}
+
 test "the primary remote button does what the remote needs" {
     const j = try Journey.start(.{});
     defer j.destroy();

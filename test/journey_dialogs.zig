@@ -502,6 +502,12 @@ test "every confirmation says what it asks, names what it acts on and whether it
                 "conflict, they stay stashed: restore them from the stashed changes once it is done.",
             "Stash Changes and Squash",
         }, false) },
+        .{ .StashBeforeRebaseDialog, asks(.StashBeforeRebaseDialog, .{ .stashFor = .pull }, .{
+            "Stash Changes and Pull",
+            "Your changes are stashed on main before the pull, and restored after it. If the pull stops at a " ++
+                "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+            "Stash Changes and Pull",
+        }, false) },
         .{ .AmendRequiresForcePushDialog, asks(.AmendRequiresForcePushDialog, {}, .{
             "Amend Will Require Force Push",
             "The last commit of main is on the remote already. If you amend it, you will need to force push the " ++

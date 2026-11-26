@@ -5498,3 +5498,61 @@ test "a pull rebases where git's config asks for it" {
     try expectEqualStrings("Third", rebased.commits[0].summary);
     try expectEqualStrings("Second", rebased.commits[1].summary);
 }
+
+test "the status says a pull rebases as the branch's config, else pull.rebase, says, and git refuses it over changes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "First");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("other", "b.txt", "b\n", "Second");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Third");
+    try expect(!(try s.status(repo)).pullRebases); // git's config says nothing: a merge
+
+    // The branch's own key wins over pull.rebase, either way, as git reads them.
+    _ = try s.git("work", &.{ "config", "pull.rebase", "false" });
+    _ = try s.git("work", &.{ "config", "branch.main.rebase", "true" });
+    try expect((try s.status(repo)).pullRebases);
+    _ = try s.git("work", &.{ "config", "pull.rebase", "merges" });
+    _ = try s.git("work", &.{ "config", "branch.main.rebase", "false" });
+    try expect(!(try s.status(repo)).pullRebases);
+    _ = try s.git("work", &.{ "config", "--unset", "branch.main.rebase" });
+    try expect((try s.status(repo)).pullRebases);
+    // git's rebase stashes the changes itself where rebase.autoStash says so.
+    _ = try s.git("work", &.{ "config", "rebase.autoStash", "true" });
+    try expect(!(try s.status(repo)).pullRebases);
+    _ = try s.git("work", &.{ "config", "--unset", "rebase.autoStash" });
+    _ = try s.git("work", &.{ "config", "--unset", "pull.rebase" });
+    // A key set without a value is true; git can't write one, so it is written in the file.
+    try s.write("work/.git/config", try std.mem.concat(s.arena(), u8, &.{
+        try s.read("work/.git/config"),
+        "[pull]\n\trebase\n",
+    }));
+    try expect((try s.status(repo)).pullRebases);
+
+    // Over a change of a file git tracks, the rebase of the pull is refused once fetched.
+    try s.write("work/a.txt", "changed\n");
+    _ = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "main" });
+    try expectEqual(.{ 1, 1 }, .{ (try s.status(repo)).ahead, (try s.status(repo)).behind });
+    // Stashed first and restored after, as GitDesk's pull over changes does, it rebases.
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    try s.call(.@"Git.StashPop", repo, {});
+    const pulled = try s.status(repo);
+    try expectEqual(.{ 1, 0 }, .{ pulled.ahead, pulled.behind });
+    try expectEqualStrings("Third", pulled.commits[0].summary);
+    try expectEqualStrings("changed\n", try s.read("work/a.txt"));
+    try expect(!pulled.stash);
+
+    // On a detached HEAD, a pull rebases nothing.
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    try expect(!(try s.status(repo)).pullRebases);
+}

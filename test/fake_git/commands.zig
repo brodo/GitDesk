@@ -242,6 +242,20 @@ pub fn rebaseOnto(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, br
     try world.noTrackedChanges(repo, "rebase");
     const onto = refIn(repo.git.branches.items, branch) orelse
         return world.fail("there is no branch named {s}", .{branch});
+    return world.rebaseOntoCommit(a, repo, effect, onto, branch);
+}
+
+/// The current branch of `repo` is rebased onto the commit `onto`, which `named` names, as
+/// `rebaseOnto` does once git found it.
+pub fn rebaseOntoCommit(
+    world: *World,
+    a: Allocator,
+    repo: *Repo,
+    effect: M.Effect,
+    onto: []const u8,
+    named: []const u8,
+) Error!void {
+    const branch = named;
     const ours = tipOf(repo) orelse return world.fail("fatal: invalid upstream '{s}'", .{branch});
     // Up to date, though another git holds the lock of the index.
     if (try world.isAncestor(a, onto, ours)) return;
@@ -1414,13 +1428,20 @@ pub fn run(
                     "from the remote, but no such ref was fetched.",
                 .{upstream.?.merge},
             );
-            const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
-                upstream.?.merge, url, try into(a, repo),
-            });
-            world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary) catch |e| {
-                if (repo.operation == .merge) repo.pulling = true;
-                return e;
-            };
+            // Where the repository's config asks for a rebase, onto what was fetched, which git
+            // refuses over a change of a file it tracks.
+            if (mainOf(repo).pull_rebases) {
+                try world.noTrackedChanges(repo, "rebase");
+                try world.rebaseOntoCommit(a, repo, effect, theirs, upstream.?.merge);
+            } else {
+                const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
+                    upstream.?.merge, url, try into(a, repo),
+                });
+                world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary) catch |e| {
+                    if (repo.operation == .merge) repo.pulling = true;
+                    return e;
+                };
+            }
         },
         .@"Git.Push" => {
             const repo = try world.subjectRepo(subject);

@@ -205,6 +205,10 @@ pub const Repo = struct {
     hidden: std.ArrayList(t.ChangedFile) = .empty,
     /// The name and email of its own git config, which its commits have; null for git's global one.
     local_identity: ?t.Identity = null,
+    /// Its own git config has a pull rebase, as `pull.rebase` set to true does, and not stash the
+    /// changes: a pull rebases the current branch onto what it fetched, and git refuses it over a
+    /// change of a file it tracks.
+    pull_rebases: bool = false,
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
     /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
@@ -572,6 +576,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         // The app core counts the tags that wait for a push, as the executor leaves it (ADR 0253).
         .unpushedTags = 0,
         .lastFetched = repo.fetched,
+        .pullRebases = on_branch and mainOf(repo).pull_rebases,
         .changes = try statusChanges(world, a, repo),
         .stash = branchStash(repo) != null,
         .stashFiles = if (branchStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
