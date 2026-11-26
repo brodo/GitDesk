@@ -354,6 +354,61 @@ test "every command of the remote the person starts may ask, and asks with the d
     }
 }
 
+test "a force push that asks for a username and a password goes on with them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
+    j.send(.@"remote.forcePush", {});
+    j.send(.@"dialog.submit", {});
+    try asks(j, .@"Op.ForcePush", .@"Git.Push", credentials);
+    try j.expectStack(&.{ .ChangesView, .SignInDialog });
+    j.edit(.{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("secret", (try j.step(.@"Op.ForcePush", .@"Git.Answer")).credentials.password.text);
+    try j.answer(.@"Op.ForcePush", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.ForcePush", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
+test "the save of the repository settings that publishes asks with the dialog of each question" {
+    inline for (.{ passphrase, new_host, t.GitPrompt{ .other = .{ .text = "Verification code: " } } }) |prompt| {
+        inline for (.{ true, false }) |answered| {
+            const k = try Journey.start(.{ .status = null });
+            defer k.destroy();
+            k.notify(.{ .status = k.status(.{ .remote = false, .published = &.{} }) });
+            k.send(.@"remote.push", {});
+            try k.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+            k.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "git@example.com:ada/demo.git" } });
+            k.send(.@"dialog.submit", {});
+            try k.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
+            try asks(k, .@"Op.SaveRepositorySettings", .@"Git.Push", prompt);
+            const dialog: M.View = switch (prompt) {
+                .passphrase => .PassphraseDialog,
+                .host => .TrustHostDialog,
+                else => .GitQuestionDialog,
+            };
+            try k.expectStack(&.{ .ChangesView, .RepositorySettingsDialog, dialog });
+            if (answered) {
+                if (prompt == .passphrase) {
+                    k.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } });
+                }
+                k.send(.@"dialog.submit", {});
+                _ = try k.step(.@"Op.SaveRepositorySettings", .@"Git.Answer");
+                try k.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Answer" = .{} });
+                try k.finishWith(.@"Op.SaveRepositorySettings", k.status(.{}));
+                try k.expectStack(&.{.ChangesView});
+            } else {
+                k.send(.@"dialog.cancel", {});
+                _ = try k.step(.@"Op.SaveRepositorySettings", .@"Git.GiveUp");
+                try k.finishWith(.@"Op.SaveRepositorySettings", k.status(.{ .published = &.{} }));
+                try k.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
+            }
+            try expectEqual(null, (try k.shown()).@"error");
+        }
+    }
+}
+
 test "an AutoFetch gets no helper and fails with git's words as its notice; one that asks gives git up" {
     const j = try Journey.start(.{});
     defer j.destroy();

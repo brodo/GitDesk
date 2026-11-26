@@ -2,11 +2,12 @@
 //! each on a scheduler of the simulator's (`S.exploreScheduled`) and each going on from the place
 //! of a session that reached something new, with the invariants checked after every event
 //! (docs/architecture-simulation.md). The test fails on a violation, a point the maker names as
-//! one no round can reach and a round reached among them, and on a point no round reached that it
-//! does not accept. Built by `zig build test-sim-daily`, it explores seeds of the day in place of
-//! the fixed ones, says them first, and fails on a violation alone (docs/architecture-testing.md).
-//! Built by `zig build test-fast`, it explores two of the fixed seeds in brief, and fails on a
-//! violation alone.
+//! one no round can reach and a round reached among them, and on a point that neither a round
+//! nor a journey reached: it runs the journeys (test/journeys_test.zig) with a counter on each
+//! (`S.Counter`), and holds what they reached beside what the exploration did. Built by `zig build
+//! test-sim-daily`, it explores seeds of the day in place of the fixed ones, says them first, and
+//! fails on a violation alone (docs/architecture-testing.md). Built by `zig build test-fast`, it
+//! explores two of the fixed seeds in brief, and fails on a violation alone.
 
 const std = @import("std");
 const uim = @import("uim");
@@ -165,117 +166,40 @@ const Since = struct {
     }
 };
 
-/// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
-/// fake git from them, each with what a round needs to reach it and the journey that holds it.
-/// `zig build test -Dthin=4` says which seeds reach them. Which of them a budget reaches changes
-/// with the app core,
-/// the machine, the simulator and the fake git. The
-/// points no round can reach are the maker's `never`; the machine makes no point of a source on
-/// twice, as each has one run, nor of a report late for an effect that ends its call
-/// (docs/adr/index.md#0204).
-/// Every other point is reached by a seed.
-const unreached = [_]Point{
-    // A switch that stashed the changes fails with nothing waiting, and the restore of the stash
-    // after it conflicts (ADR 0218): a round needs a stash-and-switch whose push stashed, a switch
-    // git refuses, and a pop that stops at a conflict with what the refused switch left. The
-    // journey "a switch that fails and whose restore conflicts shows the conflicts, and keeps the
-    // stash" (test/journey_branches.zig) holds it.
-    .{ .op_error = .{ .op = .@"Op.StashAndCheckout", .@"error" = .@"Git.MergeConflict" } },
-    // A skip of a patch not applied whose next patch stops at a conflict: a round needs a `git am`
-    // or a rebase that applies patches stopped at a patch not applied, which only a session's start
-    // and a change from outside make, with a next patch to apply, and a skip that the seed stops
-    // at a conflict. One seed of four reaches it. The journey "a patch not applied skipped, whose
-    // next patch stops at a conflict, fails as a conflict and shows it" (test/journey_changes.zig)
-    // holds it.
-    .{ .op_error = .{ .op = .@"Op.SkipPatch", .@"error" = .@"Git.MergeConflict" } },
-    // Remove of a repository not found that another window opened since: a round needs a
-    // repository picked whose folder is gone, the folder made again from outside, another window
-    // that opens it in a window of its own, and Remove in the dialog of the first. The journey
-    // "Remove of a repository not found that another window opened since brings that window
-    // forward" (test/journey_windows.zig) holds it.
-    .{ .case = .{ .route = .@"RemoveMissing.Route", .case = 0 } },
-    // The questions of the save of the repository settings that publishes the branch: a round needs
-    // the settings opened from Publish or the remote's button over a repository with no remote, a
-    // URL saved, a session whose git asks (one in three), a push that asks with the dialog of the
-    // point, and that dialog answered or cancelled; no seed of this budget has the save's push ask,
-    // where the questions of the other commands are reached. The journey "every command of the
-    // remote the person starts may ask, and asks with the dialog of the question"
-    // (test/journey_asking.zig) holds a question of it, answered and cancelled.
-    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
-    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
-    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
-    .{ .question = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
-    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
-    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
-    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
-    .{ .answered = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .SignInDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .PassphraseDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .TrustHostDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.SaveRepositorySettings", .view = .GitQuestionDialog } },
-    // Sign In of a push or a force push answered: a round needs one that asks for a username and a
-    // password, a username and a password typed in, and Sign In, where most rounds edit one field,
-    // cancel or leave the dialog. The journeys "a username the URL names fills its field, which the
-    // dialog doesn't ask for" and "a fetch that asks for a username and a password asks in a dialog
-    // over the view, and goes on with them" (test/journey_asking.zig) hold it.
-    .{ .answered = .{ .op = .@"Op.Push", .view = .SignInDialog } },
-    .{ .answered = .{ .op = .@"Op.ForcePush", .view = .SignInDialog } },
-    // Sign In, the passphrase and the trust of a host of a deletion of a branch on its remote
-    // answered: a round needs the deletion dialog of a branch that is published, its box that
-    // deletes it on the remote ticked, a session whose git asks (one in three), the question of the
-    // dialog of the point, and its field filled and submitted. The journey "a deletion of a branch
-    // on its remote that asks goes on with a password, a passphrase, or a host trusted"
-    // (test/journey_asking.zig) holds the three.
-    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
-    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .PassphraseDialog } },
-    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .TrustHostDialog } },
-    // Remove Alias taken from the menu of a diff's gutter: a round needs a repository with an alias
-    // (one session in four), a diff shown, its gutter's menu open, and the global action of the menu
-    // bar taken over it. The journey "Remove Alias of the menu bar acts over the menu of a diff's
-    // gutter" (test/journey_changes.zig) holds it.
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"repository.alias.remove" } },
-    // The comparison's button over changes with the strategy Rebase (ADR 0210): a round needs a
-    // branch compared that has commits to bring, the strategy Rebase picked from its menu, and changes
-    // in the working tree as the button is clicked. The journey "a rebase from the comparison over
-    // changes asks to stash them first, and rebases onto the compared branch"
-    // (test/journey_history.zig) holds it.
-    .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
-    // A late report of the forgetting of a repository, and of the save of the diff settings: a round
-    // needs the step of one of them reported again once its call went on, which the session does
-    // now and then of a step its call left. The journeys "a report of the forgetting of a repository
-    // that comes once the removal went on is refused as stale" (test/journey_start.zig) and "a report
-    // of the save of the diff settings that comes once the call went on is refused as stale"
-    // (test/journey_dialogs.zig) hold them.
-    .{ .stale = .@"State.Forget" },
-    .{ .stale = .@"State.ShowDiffs" },
-    // A continue whose git fails and leaves a file conflicted: a round needs an operation that
-    // waits with its conflicts resolved, a continue that the seed fails, and the file conflicted
-    // again meanwhile. The journey "a continue git refuses at its own step, over a file conflicted
-    // again, shows the conflict it left" (test/journey_branches.zig) holds it.
-    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
-    // A rebase over changes whose base is gone once the question of the stash is confirmed: a round
-    // needs the rebase dialog with a branch picked, changes, the question of the stash open, and the
-    // branch deleted from outside before its submit. The journey "a base deleted while the question
-    // of the stash is open fails the rebase before anything is stashed" (test/journey_branches.zig)
-    // holds it.
-    .{ .case = .{ .route = .@"StashRefused.Route", .case = 0 } },
-    // A commit whose message is emptied once it is asked for: a round needs a commit over a filter
-    // that hides changes, its confirmation open, and the summary emptied under it. The journey "a
-    // message emptied under the confirmation fails the commit, which closes over the message"
-    // (test/journey_changes.zig) holds it.
-    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
-    // The questions of a deletion of a branch on its remote, as the answered ones above: a round
-    // needs a published branch's deletion dialog with its remote box ticked and a session whose git
-    // asks (one in three), and then the dialog of the point, shown, answered or cancelled. The
-    // journeys "every command of the remote the person starts may ask, and asks with the dialog of
-    // the question" (Sign In cancelled) and "a deletion of a branch on its remote that git asks
-    // another question goes on with OK, or gives up" (test/journey_asking.zig) hold them.
-    .{ .question = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
-    .{ .question = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
-    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
-    .{ .question_cancelled = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
-};
+// The journeys (test/journeys_test.zig), which the coverage test runs for the points they reach
+// (`journeyPoints`), and which run as tests of their own here too. The exploration in brief and
+// that of the day hold no coverage, and build none.
+test {
+    if (!options.brief and !options.daily) _ = @import("journeys_test.zig");
+}
+
+/// Is the test function `name` a journey's: one of a file `journey_*.zig`?
+fn isJourney(name: []const u8) bool {
+    return std.mem.startsWith(u8, name, "journey_");
+}
+
+/// The points the journeys reach, added to `out`: each journey of this test binary is run, as
+/// its own test runs it, with a counter on its runtime (test/journey.zig). Each runs here, where
+/// the exploration's test is, so the coverage is held against the journeys of the same build,
+/// never against a list another build left.
+fn journeyPoints(out: *S.PointSet) !usize {
+    const journey = @import("journey.zig");
+    journey.gathered = out;
+    defer journey.gathered = null;
+    var ran: usize = 0;
+    for (@import("builtin").test_functions) |t| {
+        if (!isJourney(t.name)) continue;
+        t.func() catch |e| switch (e) {
+            error.SkipZigTest => continue,
+            else => {
+                std.debug.print("the journey {s} failed: {t}\n", .{ t.name, e });
+                return e;
+            },
+        };
+        ran += 1;
+    }
+    return ran;
+}
 
 const WindowRoute = enum { cancel, any };
 
@@ -291,23 +215,6 @@ fn windowRoute(p: Point) ?WindowRoute {
     };
     if (!machine.takesWindowRoute(x.op, x.@"error")) return null;
     return if (x.@"error" == null) .any else .cancel;
-}
-
-fn isAccepted(p: Point) bool {
-    if (windowRoute(p) != null) return true;
-    for (unreached) |a| if (std.meta.eql(a, p)) return true;
-    return false;
-}
-
-test "the points the budget leaves out are points of the machine, each once" {
-    for (unreached, 0..) |a, i| {
-        const known = for (S.points) |p| {
-            if (std.meta.eql(a, p)) break true;
-        } else false;
-        if (!known) std.debug.print("not a point of the machine: {f}\n", .{a});
-        try std.testing.expect(known);
-        for (unreached[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
-    }
 }
 
 test "a change from outside spares the worktree a switch is opening" {
@@ -418,6 +325,35 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     }
     if (options.brief) return;
 
+    // Seeds other than the fixed ones are held to the invariants alone. What they missed is
+    // printed.
+    if (of_day != null) {
+        std.debug.print("{d} of {d} points reached, in {d} rounds; {d} ms, {d} ms of CPU\n", .{
+            found.coverage.reached.len,
+            S.points.len,
+            ran.rounds,
+            ran.wall,
+            ran.cpu,
+        });
+        var routes: usize = 0;
+        for (found.coverage.reached) |r| routes += @intFromBool(windowRoute(r.point) != null);
+        std.debug.print("routes of a window an operation takes: {d} reached\n", .{routes});
+        std.debug.print("missed:\n", .{});
+        for (found.coverage.missed) |p| if (windowRoute(p) == null) std.debug.print("    {f},\n", .{p});
+        return;
+    }
+
+    // What the journeys reach, beside the exploration.
+    var by_journeys: S.PointSet = .{};
+    const journeys = try journeyPoints(&by_journeys);
+    var journeys_alone: usize = 0;
+    for (found.coverage.missed) |p| journeys_alone += @intFromBool(windowRoute(p) == null and by_journeys.has(p));
+    std.debug.print("{d} journeys reach {d} points; {d} of them no round reached\n", .{
+        journeys,
+        by_journeys.count(),
+        journeys_alone,
+    });
+
     if (options.thin) |fewer_than| {
         var out: std.Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
@@ -438,42 +374,30 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         try w.print("rounds: {d}; wall: {d} ms; CPU: {d} ms\n", .{ ran.rounds, ran.wall, ran.cpu });
         // What the sessions through the host are read against (test/hosted_simulation_test.zig).
         for (found.coverage.missed) |p| try w.print("  not reached by the exploration: {f}\n", .{p});
+        try w.print("points the journeys alone reach:\n", .{});
+        for (found.coverage.missed) |p| if (windowRoute(p) == null and by_journeys.has(p)) {
+            try w.print("    {f},\n", .{p});
+        };
         std.debug.print("{s}", .{out.written()});
-    }
-
-    // Seeds other than the fixed ones are held to the invariants alone: `unreached` is the list
-    // of the fixed seeds. What they reached of the points the fixed seeds may miss, and what
-    // they missed of those the fixed seeds reach, is printed.
-    if (of_day != null) {
-        std.debug.print("{d} of {d} points reached, in {d} rounds; {d} ms, {d} ms of CPU\n", .{
-            found.coverage.reached.len,
-            S.points.len,
-            ran.rounds,
-            ran.wall,
-            ran.cpu,
-        });
-        var routes: usize = 0;
-        std.debug.print("reached of `unreached`, which the fixed seeds may miss:\n", .{});
-        for (found.coverage.reached) |r| {
-            if (windowRoute(r.point) != null) {
-                routes += 1;
-            } else if (isAccepted(r.point)) std.debug.print("    {f},\n", .{r.point});
-        }
-        std.debug.print("routes of a window an operation takes: {d} reached\n", .{routes});
-        std.debug.print("missed, which the fixed seeds reach:\n", .{});
-        for (found.coverage.missed) |p| if (!isAccepted(p)) std.debug.print("    {f},\n", .{p});
-        return;
     }
 
     var wrong = false;
     var routed: std.EnumSet(WindowRoute) = .empty;
     for (found.coverage.reached) |r| if (windowRoute(r.point)) |route| routed.insert(route);
+    for (S.points) |p| if (windowRoute(p)) |route| if (by_journeys.has(p)) routed.insert(route);
     if (routed.count() != 2) {
         std.debug.print("no operation reached a route of a window: {d} of the 2 were\n", .{routed.count()});
         wrong = true;
     }
-    for (found.coverage.missed) |p| if (!isAccepted(p)) {
-        if (!wrong) std.debug.print("points no round reached, which the test doesn't accept:\n", .{});
+    // A point a round missed is reached where a journey reached it. Where none did, a journey that
+    // reaches it is written, or the fake git is made to reach it, or the maker names it in its
+    // `never` where no round can.
+    for (found.coverage.missed) |p| if (windowRoute(p) == null and !by_journeys.has(p)) {
+        if (!wrong) std.debug.print(
+            "no round and no journey reached these points: write a journey that reaches each, or " ++
+                "name it in the maker's `never` where no round can (test/gitdesk_world.zig)\n",
+            .{},
+        );
         wrong = true;
         std.debug.print("    {f},\n", .{p});
     };

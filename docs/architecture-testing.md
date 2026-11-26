@@ -230,11 +230,21 @@ clock, and `-Ddate=2026-11-24` names another; the build script reads no clock, a
 of the build is cached and would keep the seeds of the day it was made, so the run is one with
 side effects, run each time. It prints its seeds first, with the command that runs them again,
 `zig build test-sim-daily -Dseeds=207800,207801,207802,207803`. With other seeds than the fixed
-ones a point not reached fails nothing, since `unreached` is the list of the fixed seeds: the
-run fails on a violation alone, and prints how many points it reached, the points of
-`unreached` it reached, how many routes of a window an operation takes it reached, and the
-points it missed that the fixed seeds reach. `-Dthin=N` prints what it prints for the fixed
-seeds. It runs in a slot, as the suite does: `tools/slot.sh test zig build test-sim-daily`.
+ones a point not reached fails nothing, and the journeys don't run: the run fails on a violation
+alone, and prints how many points it reached, how many routes of a window an operation takes it
+reached, and the points it missed. `-Dthin=N` prints the points fewer than N of its seeds
+reached. It runs in a slot, as the suite does: `tools/slot.sh test zig build test-sim-daily`.
+
+The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
+runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which
+counts the points it reaches as the simulator counts those of a session, from the same messages:
+every point but a change from outside that told the app core nothing, which only the fake git
+makes. The exploration's test runs the journeys itself, in its own binary, before it holds the
+coverage, so the points are those of the journeys of the same build and never a list another
+build left; `test-fast` runs the journeys with their counters too, and holds no coverage. The test
+fails on a point but the maker's `never` that no round and no journey reached, and names each:
+where it can be reached, a journey that reaches it is written. It prints how many points the
+journeys alone hold, and `-Dthin=N` lists them.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
 journeys and the layers: seeds 2 and 3, 25000 messages each, in Debug, held to the invariants

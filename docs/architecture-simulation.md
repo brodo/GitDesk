@@ -63,8 +63,10 @@ repository's settings, each the last step of its calls
 The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`
 of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
 exploration takes them as settled and ends once it reached every other point, and a round that
-reaches one is a violation. The test lists the points no round of this budget reached, as values
-of `Point`, each with why and the journey that holds it. The session sends a result, a failure or
+reaches one is a violation. A point a round of this budget may miss is held by a journey: the
+test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points
+it reaches as a session counts its own, and a point no round reached counts as reached where a
+journey reached it. The session sends a result, a failure or
 progress of a step its call
 has left now and then, as the shell, which must be refused as stale. One round in four, of the
 exploration and of the brief one, is replayed through its message log once it kept every
@@ -75,11 +77,11 @@ check differs is a violation that holds its line, as an app core that decides by
 letters would be. A replay costs about what its round does: the brief exploration takes 14 s
 with none, 17 s with one round in four and 27 s to 30 s with every round. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
-which replays to it; it is not made shorter. The test fails on a violation and on any other
-point no seed reached; one that only the budget leaves out may be reached. `zig build test
--Dthin=N` prints the points fewer than N seeds reached, how many each seed reached in how many rounds and
-messages, the points
-by kind, and the wall and CPU time the exploration took. `zig build test-sim` runs the
+which replays to it; it is not made shorter. The test fails on a violation and on a point that
+no seed and no journey reached, which it names as one a journey is written for. It prints how
+many points the journeys alone hold. `zig build test -Dthin=N` prints the points fewer than N
+seeds reached, how many each seed reached in how many rounds and messages, the points by kind,
+the wall and CPU time the exploration took, and the points the journeys alone hold. `zig build test-sim` runs the
 exploration and the sessions through the host alone, in a slot as the suite is, and with
 `-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. `zig build test-sim-daily`
 explores seeds of the day in `ReleaseSafe`, and fails on a violation alone

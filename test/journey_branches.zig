@@ -907,6 +907,24 @@ test "a base deleted while the question of the stash is open fails the rebase be
     try expectEqualStrings("Branch feature-x no longer exists", (try j.form(.RebaseDialog)).errors.branch.?);
 }
 
+test "a base deleted while the question that overwrites the stash is open closes both questions" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // main has a stash: the question to stash is followed by the one that overwrites it (ADR 0247).
+    j.notify(.{ .status = j.status(.{ .published = main_unpublished, .stash = true }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.notify(.{ .status = j.status(.{ .published = main_unpublished, .branches = &.{"main"}, .stash = true }) });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("Branch feature-x no longer exists", (try j.form(.RebaseDialog)).errors.branch.?);
+}
+
 // ---- a stash push says whether it stashed, and a stash is restored where nothing was rewritten ----
 // docs/adr/index.md#0218
 

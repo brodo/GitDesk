@@ -179,8 +179,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   through `uim.Host` against a fake git that answers each effect on every `zig build test`, with
   four seeds at once, each round a session on a scheduler of the simulator's that goes on from
   the place where an earlier session reached something new and prefers what no round had
-  reached; it fails on a point of the machine no round of any seed reached that the test does
-  not accept
+  reached; it fails on a point of the machine that no round of any seed reached and no journey
+  did either, as a counter of the library's on each journey's runtime counts them
   ([ADR 0180](docs/adr/index.md#0180)),
   and on a round that reaches a point the world's maker names as one no round can reach
   ([ADR 0205](docs/adr/index.md#0205)), and a violation names its round and the turns that run

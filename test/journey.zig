@@ -2,6 +2,11 @@
 //! sends an action, checks each effect its call asks for, resolves it with a
 //! prepared result, and checks the view, the view model and the state. The
 //! test is the shell and the executors.
+//!
+//! A counter of the simulator's listens to each journey's runtime (`S.Counter`), and counts the
+//! points of the machine the journey reaches: where `gathered` is set, a journey adds them to it
+//! as it ends, which the coverage test of the exploration holds beside what the exploration
+//! reached (test/simulation_test.zig).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -12,7 +17,11 @@ pub const Window = gitdesk_app.Window;
 pub const M = gitdesk_app.M;
 pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
+pub const S = uim.sim.Simulation(M);
 const must = uim.must;
+
+/// The points the journeys that ended reached, where a test gathers them: null for none.
+pub var gathered: ?*S.PointSet = null;
 
 /// A window of a repository, as a hook of a window's model is handed it: the model reads nothing
 /// of it.
@@ -137,6 +146,8 @@ pub const Journey = struct {
     handed: std.AutoHashMapUnmanaged(u64, u32) = .empty,
     /// Counts the status snapshots, as an executor does.
     version: u64 = 0,
+    /// Counts the points the journey reaches.
+    counter: S.Counter,
 
     /// A session that has loaded its state: in `ChangesView` of `demo`, unless `options` say otherwise.
     pub fn start(options: Options) !*Journey {
@@ -156,8 +167,16 @@ pub const Journey = struct {
         const gpa = std.testing.allocator;
         const j = try gpa.create(Journey);
         const core = App.create(gpa, given);
-        j.* = .{ .gpa = gpa, .arena = .init(gpa), .core = core, .app = core.none, .rt = undefined };
+        j.* = .{
+            .gpa = gpa,
+            .arena = .init(gpa),
+            .core = core,
+            .app = core.none,
+            .rt = undefined,
+            .counter = .init(gpa),
+        };
         j.rt = Rt.create(gpa, .of(j.core));
+        j.counter.listen(j.rt);
         j.ev = j.eventOf(j.rt.start());
         j.collect();
         return j;
@@ -204,8 +223,11 @@ pub const Journey = struct {
         return (j.last orelse return &.{}).windows;
     }
 
+    /// Ends the journey: the points it reached go to `gathered`, where it is set.
     pub fn destroy(j: *Journey) void {
+        if (gathered) |set| set.add(&j.counter.reached);
         j.rt.destroy();
+        j.counter.deinit();
         j.core.destroy();
         j.asked.deinit(j.gpa);
         j.handed.deinit(j.gpa);
