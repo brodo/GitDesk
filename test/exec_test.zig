@@ -1904,7 +1904,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const a = try revParse(s, "work", "HEAD~3");
+    const b = try revParse(s, "work", "HEAD~2");
     const d = try revParse(s, "work", "HEAD");
 
     // A rebase onto a base that is gone: nothing waits, HEAD is where it was, and the pop restores.
@@ -1925,7 +1925,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     // A reorder over an index another git locked: the same.
     try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try s.write("work/.git/index.lock", "");
-    _ = try s.expectError(.@"Git.Reorder", .@"Repository.Locked", repo, .{ .shas = &.{d}, .onto = a });
+    _ = try s.expectError(.@"Git.Reorder", .@"Repository.Locked", repo, .{ .shas = &.{d}, .before = b });
     try s.remove("work/.git/index.lock");
     const locked = try s.status(repo);
     try expectEqual(null, locked.operation);
@@ -4678,15 +4678,18 @@ fn fourCommits(s: *Sandbox) ![]const u8 {
     return repo;
 }
 
-test "commits move to just after another, or to the newest end, the first commit too" {
+test "commits move to right before another, under the first commit too, or to the newest end" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
     const a = try revParse(s, "work", "HEAD~3");
+    const b = try revParse(s, "work", "HEAD~2");
     const d = try revParse(s, "work", "HEAD");
 
-    // The newest commit goes after the oldest: the commits it passes are written again, the oldest stays.
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    // The newest commit goes right before `b`, under its row: the rebase starts at the parent of
+    // `b`, so the commits it passes are written again and `a` stays. Under the last row loaded,
+    // which has a parent, only the commits loaded are written again so.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     try expectEqualStrings("Add c\nAdd b\nAdd d\nAdd a\n", try summaries(s, "work"));
     try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
     const moved = try s.status(repo);
@@ -4696,31 +4699,40 @@ test "commits move to just after another, or to the newest end, the first commit
     // Two commits keep the order they have in the history, whatever order they are named in.
     const d2 = try revParse(s, "work", "HEAD~2");
     const c2 = try revParse(s, "work", "HEAD");
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{ d2, c2 }, .onto = null });
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{ d2, c2 }, .before = null });
     try expectEqualStrings("Add c\nAdd d\nAdd b\nAdd a\n", try summaries(s, "work"));
     // What comes before the oldest commit that moves keeps its sha.
     try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
 
-    // The first commit of the repository moves to the newest end, and back after another.
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{a}, .onto = null });
+    // The first commit of the repository moves to the newest end, and back right before another.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{a}, .before = null });
     try expectEqualStrings("Add a\nAdd c\nAdd d\nAdd b\n", try summaries(s, "work"));
     const root = try revParse(s, "work", "HEAD");
-    const first = try revParse(s, "work", "HEAD~3");
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{root}, .onto = first });
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{root}, .before = try revParse(s, "work", "HEAD~2") });
     try expectEqualStrings("Add c\nAdd d\nAdd a\nAdd b\n", try summaries(s, "work"));
     try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
 
+    // Under the first commit: the rebase starts at the root, and the commit moved is the first one.
+    const first = try revParse(s, "work", "HEAD~3");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{try revParse(s, "work", "HEAD")}, .before = first });
+    try expectEqualStrings("Add d\nAdd a\nAdd b\nAdd c\n", try summaries(s, "work"));
+    try expectEqualStrings("Add c\n", try s.git("work", &.{ "log", "--format=%s", "--max-parents=0", "HEAD" }));
+    try expectEqualStrings("c.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD~3" }));
+    try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
+    try expectEqual(null, (try s.status(repo)).operation);
+
     // What can't be moved: nothing, a commit next to itself, one of no history of the branch.
     const head = try revParse(s, "work", "HEAD");
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{}, .onto = null });
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .onto = head });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{}, .before = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .before = head });
     _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "elsewhere" });
     try s.commitFile("work", "x.txt", "x\n", "Add x elsewhere");
     const elsewhere = try revParse(s, "work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{elsewhere}, .onto = null });
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"0000000000"}, .onto = null });
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"--root"}, .onto = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{elsewhere}, .before = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"0000000000"}, .before = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"--root"}, .before = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .before = elsewhere });
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
     try expectEqual(null, (try s.status(repo)).operation);
 }
@@ -4733,18 +4745,18 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     try s.commitFile("work", "f.txt", "1\n", "One");
     try s.commitFile("work", "f.txt", "2\n", "Two");
     const before = try revParse(s, "work", "HEAD");
-    const base = try revParse(s, "work", "HEAD~2");
+    const one = try revParse(s, "work", "HEAD~1");
 
     // Changes of the working tree: git refuses, and nothing changes.
     try s.write("work/f.txt", "changed\n");
-    const refused = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    const refused = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
     try expect(std.mem.find(u8, refused, "unstaged changes") != null);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     try expectEqualStrings("changed\n", try s.read("work/f.txt"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "f.txt" });
 
     // `Two` changes what `One` wrote: moved before it, it conflicts, and the rebase waits.
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqualStrings("f.txt", stopped.conflicts[0].path);
@@ -4759,9 +4771,20 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "--no-ff", "side" });
     const merged = try revParse(s, "work", "HEAD");
-    const merge = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    const merge = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
     try expect(std.mem.find(u8, merge, "is a merge") != null);
     try expectEqualStrings(merged, try revParse(s, "work", "HEAD"));
+
+    // A commit after the merge moved right before the next one, under the row of the merge's
+    // child: the rebase starts at the merge, which stays, and with it the commits before it.
+    try s.commitFile("work", "h.txt", "h\n", "After");
+    try s.commitFile("work", "i.txt", "i\n", "Last");
+    try s.call(.@"Git.Reorder", repo, .{
+        .shas = &.{try revParse(s, "work", "HEAD")},
+        .before = try revParse(s, "work", "HEAD~1"),
+    });
+    try expectEqualStrings("After\nLast\n", try s.git("work", &.{ "log", "--format=%s", "-2" }));
+    try expectEqualStrings(merged, try revParse(s, "work", "HEAD~2"));
 }
 
 test "commits are squashed into another, which keeps its place and takes their messages" {
@@ -4850,13 +4873,13 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const a = try revParse(s, "work", "HEAD~3");
+    const b = try revParse(s, "work", "HEAD~2");
     const c = try revParse(s, "work", "HEAD~1");
     const d = try revParse(s, "work", "HEAD");
 
     // A change not added.
     try s.write("work/a.txt", "a, changed\n");
-    const reorder = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    const reorder = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     try expect(std.mem.find(u8, reorder, "unstaged changes") != null);
     const squash = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
     try expect(std.mem.find(u8, squash, "unstaged changes") != null);
@@ -4865,7 +4888,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
 
     // The same change added.
     _ = try s.git("work", &.{ "add", "a.txt" });
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
     const staged = try s.status(repo);
     try expectEqual(null, staged.operation);
@@ -4875,7 +4898,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
 
     // An untracked file alone: each goes on, and the file stays.
     try s.write("work/notes.txt", "notes\n");
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     try expectEqualStrings("Add c\nAdd b\nAdd d\nAdd a\n", try summaries(s, "work"));
     const moved = try s.status(repo);
     try expectEqual(null, moved.operation);

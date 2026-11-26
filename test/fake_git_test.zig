@@ -382,15 +382,18 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
         for (listed.commits, 0..) |commit, i| try expectEqual(i == 2, commit.merge);
     }
 
-    // Moved just after a commit before the merge, or squashed into the merge, it is written again.
-    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real[0..1], .onto = real_c });
-    try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .onto = fake_c });
+    // Moved right before the merge or a commit before it, or squashed into the merge, it is
+    // written again.
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real[0..1], .before = real[2] });
+    try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .before = faked[2] });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real[0..1], .before = real_c });
+    try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .before = fake_c });
     _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = real[1..2], .onto = real[2] });
     try f.fails(.@"Git.Squash", .{ .shas = faked[1..2], .onto = faked[2] });
 
-    // Moved just after the merge, only the commits after it are written again.
-    try s.call(.@"Git.Reorder", repo, .{ .shas = real[0..1], .onto = real[2] });
-    try f.call(.@"Git.Reorder", .{ .shas = faked[0..1], .onto = faked[2] });
+    // Moved right before the commit after the merge, only the commits after it are written again.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = real[0..1], .before = real[1] });
+    try f.call(.@"Git.Reorder", .{ .shas = faked[0..1], .before = faked[1] });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
         try std.testing.expectEqualStrings("Add d", after.commits[0].summary);
         try std.testing.expectEqualStrings("Add e", after.commits[1].summary);

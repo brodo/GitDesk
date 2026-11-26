@@ -571,7 +571,7 @@ fn moving(a: Allocator, app: *const App) ?t.Moving {
     const one = if (moved.len == 1) app.commitOf(moved[0]) else null;
     return .{
         .shas = moved,
-        .place = .{ .sha = app.placeAfter() },
+        .place = .{ .sha = app.placeBefore() },
         .hint = texts.moving(a, moved.len, if (one) |commit| commit.summary else null),
     };
 }

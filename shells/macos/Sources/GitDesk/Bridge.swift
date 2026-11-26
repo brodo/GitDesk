@@ -363,13 +363,15 @@ extension Core {
     }
 
     /// `commit.drag` of the commits `shas` dropped in the list of commits: with `tag`
-    /// `GD_DropTarget_commitList` just after the commit `sha`, with `GD_DropTarget_commit` onto it.
-    func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String) {
+    /// `GD_DropTarget_commitList` right before the commit `sha`, the one of the row above, or at
+    /// the newest end without one; with `GD_DropTarget_commit` onto it.
+    func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String?) {
         guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
-            let place = gd_MaybeSha(has_sha: 1, sha: text(sha))
-            let commit = gd_Commit(sha: text(sha))
+            let named = sha.map { text($0) }
+            let place = gd_MaybeSha(has_sha: sha == nil ? 0 : 1, sha: named)
+            let commit = gd_Commit(sha: named)
             withUnsafePointer(to: place) { place in
                 withUnsafePointer(to: commit) { commit in
                     pointers.withUnsafeBufferPointer { buffer in

@@ -267,33 +267,31 @@ fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]
             const reorder = op == .@"Op.ReorderCommits" or op == .@"Op.StashAndReorder";
             const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
             if (stashes and call.kept.taken > 1) return null;
-            if (!writesMergeAgain(app, r.shas, r.onto, reorder)) return null;
+            const named: ?[]const u8 = if (reorder) r.before else r.onto;
+            if (!writesMergeAgain(app, r.shas, named)) return null;
             return "a merge is among the commits this would write again, and a rebase leaves merges out";
         },
         else => null,
     };
 }
 
-/// Whether a reorder (`reorder` true) or a squash of `shas` onto `onto` writes a merge again, as
-/// the loaded history says: the rebase writes again the commits from the oldest it names up to
-/// HEAD, but for that oldest one when a reorder moves commits just after it. A commit that is not
-/// loaded is older than those loaded, which are then all written again; a merge among the commits
-/// not loaded is git's to refuse.
-fn writesMergeAgain(app: *const App, shas: []const []const u8, onto: ?[]const u8, reorder: bool) bool {
+/// Whether a reorder or a squash of `shas` that names the commit `also` too, the one a reorder
+/// moves them right before or the one a squash squashes them into, writes a merge again, as the
+/// loaded history says: the rebase writes again the commits from the oldest it names up to HEAD.
+/// A commit that is not loaded is older than those loaded, which are then all written again; a
+/// merge among the commits not loaded is git's to refuse. A reorder names only loaded commits,
+/// the place under the last row too, so it is counted exactly.
+fn writesMergeAgain(app: *const App, shas: []const []const u8, also: ?[]const u8) bool {
     const loaded = app.loadedCommits();
     var oldest: usize = 0;
     var all_loaded = true;
     for (shas) |sha| {
         if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
     }
-    var keeps_oldest = false;
-    if (onto) |target| {
-        if (app.commitIndex(target)) |i| {
-            keeps_oldest = reorder and i > oldest;
-            oldest = @max(oldest, i);
-        } else all_loaded = false;
+    if (also) |target| {
+        if (app.commitIndex(target)) |i| oldest = @max(oldest, i) else all_loaded = false;
     }
-    const written = if (!all_loaded) loaded.len else if (keeps_oldest) oldest else oldest + 1;
+    const written = if (!all_loaded) loaded.len else oldest + 1;
     return app.rewritableCount() < @min(written, loaded.len);
 }
 

@@ -2377,7 +2377,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.ReorderParams,
-            .request = t.CommitsOnto,
+            .request = t.CommitsBefore,
             .keeps = Kept,
             .subject = true,
         },
@@ -2407,7 +2407,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
             .params = t.StashedDrop,
-            .request = t.CommitsOnto,
+            .request = t.CommitsBefore,
             .keeps = Kept,
             .subject = true,
         },
@@ -2568,7 +2568,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
-        .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
+        .{ .name = .@"Git.Reorder", .request = t.CommitsBefore },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
     },
     .tasks = &.{
@@ -3089,7 +3089,7 @@ pub const conditions = struct {
         });
     }
 
-    /// The dragged commits were dropped into the list just after one of themselves, onto the one
+    /// The dragged commits were dropped into the list just under one of themselves, onto the one
     /// commit dragged (docs/adr/index.md#0108), or on the row of the branch the history is of
     /// (`history.branch`): the current one in History and in a comparison, where GitHub Desktop
     /// does nothing either (docs/decisions.md, docs/adr/index.md#0215). Nothing moves.

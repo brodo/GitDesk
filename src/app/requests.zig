@@ -197,7 +197,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         .@"Op.ReorderCommits" => switch (call.action) {
             .@"commit.drag" => |drag| .{
                 .shas = uim.typed.clone(a, p.shas orelse drag.shas),
-                .onto = switch (drag.dropTarget) {
+                .before = switch (drag.dropTarget) {
                     .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
                     .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
                 },
@@ -205,7 +205,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             // The commits moved by the keyboard, to the place the app core holds (ADR 0184).
             .@"reorder.drop" => .{
                 .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-                .onto = if (app.placeAfter()) |sha| dupe(a, sha) else null,
+                .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
             },
         },
         .@"Op.SquashCommits" => .{
@@ -220,13 +220,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
         .@"Op.StashAndReorder" => if (p.dropTarget) |target| .{
             .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
-            .onto = switch (target) {
+            .before = switch (target) {
                 .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
                 .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
             },
         } else .{
             .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-            .onto = if (app.placeAfter()) |sha| dupe(a, sha) else null,
+            .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
         },
         .@"Op.StashAndSquash" => .{
             .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),

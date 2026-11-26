@@ -375,27 +375,35 @@ How an executor works:
 - **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
   git through its sequence editor
   ([ADR 0090](adr/index.md#0090)).
-  Commits move to just after another, which is then their parent, or to the newest end, and
-  keep their order in the history. A squash keeps the commit squashed into in its place, with
-  the messages of all of them. Either is refused over changes of the working tree and across a
-  merge, and a conflict waits as a rebase. The history says which commit is a merge, and the
-  app core sends neither across a merge it has loaded, nor with commits dropped next to or onto
-  themselves, which is no action
-  ([ADR 0108](adr/index.md#0108)).
+  The place of a move is named by the commit above it: the commits move to right before it,
+  which is then the child of the newest of them, or to the newest end, which names none, and
+  keep their order in the history. Every place has a commit loaded to name, the place under the
+  last row loaded and under the first commit too. The rebase starts at the parent of the oldest
+  commit named, so under a last row that has a parent only commits loaded are written again,
+  and under the first commit it is a rebase from the root. A squash keeps the commit squashed
+  into in its place, with the messages of all of them. Either is refused over changes of the
+  working tree and across a merge, and a conflict waits as a rebase. The history says which
+  commit is a merge, and the app core sends neither across a merge it has loaded, the commit a
+  drop names being written again too, nor with commits dropped next to or onto themselves,
+  which is no action
+  ([ADR 0108](adr/index.md#0108)). GitHub Desktop names the place so (docs/decisions.md).
 - **Moving commits by the keyboard.** "Reorder Commit" of a commit's menu, `commit.reorder`,
   starts a move in the history (`Op.BeginReorder`), and opens no view: of the commit of the menu,
   or of the commits selected where it is one of them and each can be written again, as a drag
   takes them; the item counts them ("Reorder 3 Commits…"). The app core holds which commits are
-  moved and the place they would go, the row of the loaded commits it is just over, and the
-  history's model says both, `HistoryModel.moving`, with the place as a drop into the list has it
-  and the hint's words ("Moving: Fix it"), which name no key. The place starts just over the
-  newest commit moved, and `reorder.up` and `reorder.down` (`Op.MoveReorderPlace`) take it one
-  row towards the newest commit or the oldest, among the loaded commits that can be written
-  again: at an end, the state's `history.placeUp` or `history.placeDown` is false and the action
-  is not offered. `reorder.drop` leads where a drag's drop into the list leads (`Drop.Route`):
-  where the place is next to a commit moved (`history.placeByMoved`), nothing moves
+  moved and the place they would go, the row of the loaded commits it is just over or the place
+  under the last, and the history's model says both, `HistoryModel.moving`, with the place as a
+  drop into the list has it, by the commit of the row above, and the hint's words ("Moving: Fix
+  it"), which name no key. The place starts just over the newest commit moved, and `reorder.up`
+  and `reorder.down` (`Op.MoveReorderPlace`) take it one row towards the newest commit or the
+  oldest, under the loaded commits that can be written again, down to the place under the oldest
+  of them: at an end, the state's `history.placeUp` or `history.placeDown` is false and the
+  action is not offered. `reorder.drop` leads where a drag's drop into the list leads
+  (`Drop.Route`): where the place is just over or under a commit moved
+  (`history.placeByMoved`), nothing moves
   (`Op.StopReorder`), else `Reorder.Route`, as a drag's: `Op.ReorderCommits`, whose request the
-  app core makes from the move, or over changes the question below; `reorder.cancel` ends it. A move ends with what would make it stale: commits loaded that are
+  app core makes from the move, or over changes the question below; `reorder.cancel` ends it.
+  A move ends with what would make it stale: commits loaded that are
   not those it started with or more after them, another branch or working tree open, a
   comparison shown, or a reorder that starts. While one goes on (`history.moving`), the history
   offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a

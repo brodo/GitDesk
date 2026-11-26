@@ -246,6 +246,31 @@ test "a deletion of a branch on its remote that asks goes on with a password, or
     }
 }
 
+test "a deletion of a branch on its remote that git asks another question goes on with OK, or gives up" {
+    inline for (.{ true, false }) |answered| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+        j.send(.@"branch.delete.open", {});
+        j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
+        try asks(j, .@"Op.DeleteBranch", .@"Git.BranchDelete", .{ .other = .{ .text = "Verification code: " } });
+        try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .GitQuestionDialog });
+        try expectEqualStrings("Verification code:", (try j.shown()).top().view_model.GitQuestionDialog.message.?);
+        if (answered) {
+            j.send(.@"dialog.submit", {});
+            try expectEqualStrings("", (try j.step(.@"Op.DeleteBranch", .@"Git.Answer")).secret.text);
+            try j.answer(.@"Op.DeleteBranch", .{ .@"Git.Answer" = .{} });
+            try j.finishWith(.@"Op.DeleteBranch", j.status(.{ .branches = &.{"main"}, .published = &.{"main"} }));
+            try j.expectSteps(&.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.Status" });
+        } else {
+            j.send(.@"dialog.cancel", {});
+            _ = try j.step(.@"Op.DeleteBranch", .@"Git.GiveUp");
+            try j.finishWith(.@"Op.DeleteBranch", j.status(.{}));
+        }
+        try expectEqual(null, (try j.shown()).@"error");
+    }
+}
+
 test "every command of the remote the person starts may ask, and asks with the dialog of the question" {
     const Case = struct { over: journey.Over, action: M.Action, op: M.Operation, effect: M.Effect };
     const branches: []const []const u8 = &.{ "main", "feature-y" };

@@ -264,7 +264,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         },
         .@"Git.Reorder" => .{
             .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}),
-            .onto = if (s.b % 3 == 0) null else view.sha(s, s.b, 5),
+            .before = if (s.b % 3 == 0) null else view.sha(s, s.b, 5),
         },
         .@"Git.Squash" => .{ .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}), .onto = view.sha(s, s.b, 5) },
         .@"Git.Tag" => .{ .name = tag_names[s.a % tag_names.len], .sha = view.sha(s, s.b, 5) },

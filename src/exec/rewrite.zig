@@ -20,43 +20,38 @@ const steps_variable = "GITDESK_REBASE_STEPS";
 /// git runs the sequence editor with a shell, with the file of the steps after it.
 const sequence_editor = "f() { printf '%s' \"$" ++ steps_variable ++ "\" > \"$1\"; }; f";
 
-/// Moves the commits `request.shas` to just after the commit `request.onto`
-/// in the history of the current branch, so that it is their parent, or to
-/// its newest end without one. The commits that move keep the order they
-/// have in the history; every other commit keeps its place.
-pub fn reorder(work: *Work, request: t.CommitsOnto) !void {
+/// Moves the commits `request.shas` to right before the commit
+/// `request.before` in the history of the current branch, so that it is the
+/// child of the newest of them, or to its newest end without one. The
+/// commits that move keep the order they have in the history; every other
+/// commit keeps its place. The rebase starts at the parent of the oldest
+/// commit named, and at the first commit where that one has none.
+pub fn reorder(work: *Work, request: t.CommitsBefore) !void {
     try work.inSubject();
     const r = &work.run;
     if (request.shas.len == 0) return r.fail("no commit to move is named", .{});
-    if (request.onto) |onto| for (request.shas) |sha| {
-        if (sameCommit(sha, onto)) return r.fail("{s} is not moved next to itself", .{sha});
+    if (request.before) |before| for (request.shas) |sha| {
+        if (sameCommit(sha, before)) return r.fail("{s} is not moved next to itself", .{sha});
     };
-    const named = try work.arena.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
+    const named = try work.arena.alloc([]const u8, request.shas.len + @intFromBool(request.before != null));
     @memcpy(named[0..request.shas.len], request.shas);
-    if (request.onto) |onto| named[named.len - 1] = onto;
-    const oldest = try oldestOf(work, named);
-    // When the commits move to just after the oldest commit named, that one and those before it stay.
-    const after_oldest = if (request.onto) |onto| sameCommit(oldest, onto) else false;
-    const base = if (after_oldest) oldest else try parentOf(work, oldest);
+    if (request.before) |before| named[named.len - 1] = before;
+    const base = try parentOf(work, try oldestOf(work, named));
     const history = try historyAfter(work, base);
 
     const moves = try work.arena.alloc(bool, history.len);
     @memset(moves, false);
     for (request.shas) |sha| moves[try indexOf(work, history, sha)] = true;
-    const onto_at: ?usize = if (request.onto) |onto|
-        if (after_oldest) null else try indexOf(work, history, onto)
-    else
-        null;
+    const before_at: ?usize = if (request.before) |before| try indexOf(work, history, before) else null;
 
     var steps: std.Io.Writer.Allocating = .init(work.arena);
     const w = &steps.writer;
-    if (after_oldest) try moved(w, history, moves, "pick");
     for (history, moves, 0..) |sha, moving, i| {
         if (moving) continue;
+        if (before_at == i) try moved(w, history, moves, "pick");
         try w.print("pick {s}\n", .{sha});
-        if (onto_at == i) try moved(w, history, moves, "pick");
     }
-    if (request.onto == null) try moved(w, history, moves, "pick");
+    if (request.before == null) try moved(w, history, moves, "pick");
     try rebase(work, base, steps.written());
 }
 

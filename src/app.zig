@@ -172,9 +172,10 @@ pub const HistoryModel = struct {
     /// The commits moved by the keyboard, newest first, while a move goes on
     /// (docs/adr/index.md#0184).
     moving: Held([]const []const u8) = .{},
-    /// Where they would go: the row of the loaded commits the place is just over. Over the first
-    /// row it is the newest end, over another just after that row's commit. It stays among the
-    /// rows of the commits that can be written again; the move ends once the loaded commits are not
+    /// Where they would go: the row of the loaded commits the place is just over, or the count of
+    /// them for the place under the last. Over the first row it is the newest end, else right
+    /// before the commit of the row above, which a drop into the list names. It stays under rows
+    /// of the commits that can be written again; the move ends once the loaded commits are not
     /// those it started with, or more after them.
     place: usize = 0,
     /// The branch the sidebar selected, whose history is shown: the one asked for last, none for
@@ -191,8 +192,8 @@ pub const HistoryModel = struct {
 
     /// What holds of the history between two messages: a comparison shown is of a branch and has
     /// both its sides, and none shown has neither; a remote is that of a branch shown, and no
-    /// branch shown has no commits of its own; the commits moved are some, their place a row of
-    /// the commits loaded, and no move has no place.
+    /// branch shown has no commits of its own; the commits moved are some, their place under none
+    /// of the commits loaded or one that can be written again, and no move has no place.
     pub fn consistent(h: *const HistoryModel) void {
         assert(h.comparing == (h.compare_branch.get() != null));
         assert(h.comparing == (h.ahead.get() != null));
@@ -203,7 +204,7 @@ pub const HistoryModel = struct {
         }
         if (h.moving.get()) |moved| {
             assert(moved.len != 0);
-            assert(h.place < if (h.commits.get()) |loaded| loaded.len else 0);
+            assert(h.place <= h.commits.before_merge);
         } else assert(h.place == 0);
     }
 };
@@ -794,10 +795,11 @@ pub const Window = struct {
         return app.moved() != null and app.history.place > 0;
     }
 
-    /// The place can go one row towards the oldest commit: it stays among the rows of the commits
-    /// that can be written again.
+    /// The place can go one row towards the oldest commit: it stays under rows of the commits that
+    /// can be written again, and reaches the place under the oldest of them, the last loaded one
+    /// where none is a merge.
     pub fn placeDown(app: *const Window) bool {
-        return app.moved() != null and app.history.place + 1 < app.rewritableCount();
+        return app.moved() != null and app.history.place < app.rewritableCount();
     }
 
     /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
@@ -811,22 +813,26 @@ pub const Window = struct {
         app.history.consistent();
     }
 
-    /// The commit the place is just after, as a drop into the list names it: null at the newest
-    /// end, and while no move goes on.
-    pub fn placeAfter(app: *const Window) ?[]const u8 {
+    /// The commit the place is right before, the one of the row above it, as a drop into the list
+    /// names it: null at the newest end, and while no move goes on.
+    pub fn placeBefore(app: *const Window) ?[]const u8 {
         if (app.moved() == null or app.history.place == 0) return null;
         const loaded = app.loadedCommits();
-        return if (app.history.place < loaded.len) loaded[app.history.place].sha else null;
+        // The place is under a row of the commits loaded (`HistoryModel.consistent`).
+        assert(app.history.place <= loaded.len);
+        return loaded[app.history.place - 1].sha;
     }
 
-    /// The place is just after one of the commits moved, or at the newest end while HEAD is one of
-    /// them: a drop there moves nothing, as a drag's drop next to itself.
+    /// The place is next to one of the commits moved, just over or just under its row: a drop
+    /// there moves nothing, as a drag's drop next to itself.
     pub fn placeByMoved(app: *const Window) bool {
         const shas = app.moved() orelse return false;
         const loaded = app.loadedCommits();
-        // The place of a move is a row of the commits loaded (`HistoryModel.consistent`).
-        assert(app.history.place < loaded.len);
-        return forms.contains(shas, loaded[app.history.place].sha);
+        const place = app.history.place;
+        // The place is under a row of the commits loaded (`HistoryModel.consistent`).
+        assert(place <= loaded.len);
+        if (place < loaded.len and forms.contains(shas, loaded[place].sha)) return true;
+        return place > 0 and forms.contains(shas, loaded[place - 1].sha);
     }
 
     /// The hunks of the diff that is shown.

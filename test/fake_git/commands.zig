@@ -335,22 +335,15 @@ pub fn merged(world: *World, repo: *const Repo) Failed!void {
 
 /// The place in `chain`, the commits HEAD continues newest first, of the oldest of the commits
 /// `named`, which a reorder or a squash writes again from: each must be a commit of it, and no
-/// commit from it on a merge. When the oldest is `kept`, the commit a reorder moves commits
-/// just after, it keeps its sha, and only those after it are written again.
-pub fn rewritable(
-    world: *World,
-    chain: []const *const Commit,
-    named: []const []const u8,
-    kept: ?[]const u8,
-) Failed!usize {
+/// commit from it on a merge.
+pub fn rewritable(world: *World, chain: []const *const Commit, named: []const []const u8) Failed!usize {
     var oldest: usize = 0;
     // git says a commit that is not there is none; the executor refuses one off the branch.
     for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse {
         if (world.commitOf(one_named) == null) return world.fail("fatal: Not a valid commit name {s}", .{one_named});
         return world.refuse("{s} is not a commit of the current branch that can be written again", .{one_named});
     });
-    const keeps = if (kept) |onto| eql(chain[oldest].sha, onto) else false;
-    for (chain[0 .. oldest + @intFromBool(!keeps)]) |c| if (c.merge())
+    for (chain[0 .. oldest + 1]) |c| if (c.merge())
         return world.refuse("the commit {s} is a merge, and is not written again", .{c.sha});
     return oldest;
 }
@@ -1753,19 +1746,19 @@ pub fn run(
             try world.indexFree(a, repo);
             try world.checkout(a, repo, target.sha, null);
         },
-        // As the executor does: the commits move, in the order they have in the history, to just
-        // after `onto`, or to the newest end without one. The commits from the oldest named on
+        // As the executor does: the commits move, in the order they have in the history, to right
+        // before `before`, or to the newest end without one. The commits from the oldest named on
         // are written again, but for those that keep their place and their parent.
         .@"Git.Reorder" => {
             const repo = try world.subjectRepo(subject);
             if (request.shas.len == 0) return world.refuse("no commit to move is named", .{});
-            if (request.onto) |onto| if (has(request.shas, onto))
-                return world.refuse("{s} is not moved next to itself", .{onto});
-            const named = try a.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
+            if (request.before) |before| if (has(request.shas, before))
+                return world.refuse("{s} is not moved next to itself", .{before});
+            const named = try a.alloc([]const u8, request.shas.len + @intFromBool(request.before != null));
             @memcpy(named[0..request.shas.len], request.shas);
-            if (request.onto) |onto| named[named.len - 1] = onto;
+            if (request.before) |before| named[named.len - 1] = before;
             const chain = try world.firstParents(a, tipOf(repo));
-            _ = try world.rewritable(chain, named, request.onto);
+            _ = try world.rewritable(chain, named);
             try world.indexFree(a, repo);
             // The executor runs a rebase whatever moves, which refuses while another waits.
             try world.noRebase(repo);
@@ -1785,8 +1778,9 @@ pub fn run(
                 n -= 1;
                 _ = after.orderedRemove(at_moved.items[n]);
             }
-            const at_ = if (request.onto) |onto| for (after.items, 0..) |c, i| {
-                if (eql(c.sha, onto)) break i;
+            // Newest first, the place right before `before` is just after it.
+            const at_ = if (request.before) |before| for (after.items, 0..) |c, i| {
+                if (eql(c.sha, before)) break i + 1;
             } else unreachable else 0;
             try after.insertSlice(a, at_, moved.items);
             // Commits that keep their order are not written again: git has nothing to do.
@@ -1808,7 +1802,7 @@ pub fn run(
             @memcpy(named[0..request.shas.len], request.shas);
             named[named.len - 1] = request.onto;
             const chain = try world.firstParents(a, tipOf(repo));
-            _ = try world.rewritable(chain, named, null);
+            _ = try world.rewritable(chain, named);
             const others = for (request.shas) |wanted| {
                 if (!eql(wanted, request.onto)) break true;
             } else false;

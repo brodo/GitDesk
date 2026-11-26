@@ -251,6 +251,28 @@ const unreached = [_]Point{
     // again meanwhile. The journey "a continue git refuses at its own step, over a file conflicted
     // again, shows the conflict it left" (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
+    // A rebase over changes whose base is gone once the question of the stash is confirmed: a round
+    // needs the rebase dialog with a branch picked, changes, the question of the stash open, and the
+    // branch deleted from outside before its submit. The journey "a base deleted while the question
+    // of the stash is open fails the rebase before anything is stashed" (test/journey_branches.zig)
+    // holds it.
+    .{ .case = .{ .route = .@"StashRefused.Route", .case = 0 } },
+    // A commit whose message is emptied once it is asked for: a round needs a commit over a filter
+    // that hides changes, its confirmation open, and the summary emptied under it. The journey "a
+    // message emptied under the confirmation fails the commit, which closes over the message"
+    // (test/journey_changes.zig) holds it.
+    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    // The questions of a deletion of a branch on its remote, as the answered ones above: a round
+    // needs a published branch's deletion dialog with its remote box ticked and a session whose git
+    // asks (one in three), and then the dialog of the point, shown, answered or cancelled. The
+    // journeys "every command of the remote the person starts may ask, and asks with the dialog of
+    // the question" (Sign In cancelled) and "a deletion of a branch on its remote that git asks
+    // another question goes on with OK, or gives up" (test/journey_asking.zig) hold them.
+    .{ .question = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
+    .{ .question = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
+    .{ .answered = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.DeleteBranch", .view = .SignInDialog } },
+    .{ .question_cancelled = .{ .op = .@"Op.DeleteBranch", .view = .GitQuestionDialog } },
 };
 
 const WindowRoute = enum { cancel, any };

@@ -1709,9 +1709,9 @@ pub const HistoryModel = struct {
 pub const Moving = struct {
     /// The commits moved, newest first.
     shas: []const []const u8,
-    /// Where they would go, as a drop into the list has it: just after the commit `sha`, their new
-    /// parent, so just over its row, or at the newest end, over the first row, without one. A
-    /// shell draws it as the line a drag shows.
+    /// Where they would go, as a drop into the list has it: right before the commit `sha`, so just
+    /// under its row, or at the newest end, over the first row, without one. A shell draws it as
+    /// the line a drag shows.
     place: MaybeSha,
     /// What is moved, in words: "Moving: Fix it", "Moving 3 commits". The buttons drawn with it
     /// are worded `move_here` (`reorder.drop`) and `cancel` (`reorder.cancel`).
@@ -1790,7 +1790,8 @@ pub const Shas = struct {
 
 /// Where dragged commits were dropped.
 pub const DropTarget = union(enum) {
-    /// Into the list of commits: just after the commit `sha`, or at the newest end without one.
+    /// Into the list of commits: right before the commit `sha`, the one of the row above the place,
+    /// so under it, or at the newest end, over the first row, without one.
     commitList: MaybeSha,
     /// On a commit, which they are squashed into.
     commit: Commit,
@@ -2756,9 +2757,13 @@ pub const ReorderParams = struct {
     shas: ?[]const []const u8 = null,
 };
 
-pub const CommitsOnto = struct {
+/// The commits a reorder moves and their place: right before the commit `before`, the one above
+/// the place, which becomes the child of the newest of them, or at the newest end without one.
+/// Every place has a commit loaded to name, the one under the last row and the one under the
+/// first commit too.
+pub const CommitsBefore = struct {
     shas: []const []const u8,
-    onto: ?[]const u8 = null,
+    before: ?[]const u8 = null,
 };
 
 /// A page of the history of `from`: the `limit` commits after its first `offset`, newest first.

@@ -323,26 +323,36 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         return item
     }
 
-    /// A drop of commits of this list, each of which can be written again, just above a loaded row,
-    /// or on one that can be written again too.
+    /// The commit a drop at `row` names: on a row, its own; between two rows or under the last, the
+    /// one of the row above; none over the first row, the newest end.
+    private func dropTarget(_ row: Int, _ operation: NSTableView.DropOperation) -> gd_CommitInfo? {
+        operation == .on ? (row < loaded ? commit(row) : nil) : (row > 0 && row <= loaded ? commit(row - 1) : nil)
+    }
+
+    /// A drop of commits of this list, each of which can be written again, between two loaded rows,
+    /// over the first or under the last, or on one: the row it names can be written again too.
     func tableView(_: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
         guard (info.draggingSource as? NSTableView) === table, let shown, shown.can(GD_ACTION_commit_drag),
-              row < loaded, let target = commit(row) else { return [] }
+              row <= loaded, !(operation == .on && row == loaded) else { return [] }
         let items = info.draggingPasteboard.pasteboardItems ?? []
         guard items.allSatisfy({ $0.string(forType: HistoryScreen.rewritableType) == "1" }) else { return [] }
-        if operation == .on, target.rewritable == 0 { return [] }
+        let target = dropTarget(row, operation)
+        if operation == .on || row > 0 { guard let target, target.rewritable != 0 else { return [] } }
         return .move
     }
 
-    /// Sends `commit.drag`: above a row, the commits go just after the row's commit, their new
-    /// parent; on a row, they are squashed into its commit.
+    /// Sends `commit.drag`: between two rows or under the last, the commits go right before the
+    /// commit of the row above, so under it, and over the first row to the newest end; on a row,
+    /// they are squashed into its commit.
     func tableView(_: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
                    dropOperation operation: NSTableView.DropOperation) -> Bool {
         let shas = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: HistoryScreen.commitType) }
-        guard let shas, !shas.isEmpty, row < loaded, let target = commit(row) else { return false }
+        guard let shas, !shas.isEmpty, row <= loaded else { return false }
+        let target = dropTarget(row, operation)
+        if operation == .on || row > 0 { guard target != nil else { return false } }
         core.drag(commits: shas, operation == .on ? GD_DropTarget_commit : GD_DropTarget_commitList,
-                  sha: text(target.sha))
+                  sha: target.map { text($0.sha) })
         return true
     }
 
@@ -359,10 +369,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         moveHint.stringValue = text(move.hint)
         moveDrop.enable(shown)
         moveCancel.enable(shown)
-        // Just over the row of the commit the place is after; over the first at the newest end.
-        let after = optional(move.place.has_sha, move.place.sha)
-        let row = after.flatMap { sha in (0 ..< loaded).first { commit($0).map { text($0.sha) } == sha } } ?? 0
-        let top = loaded == 0 ? 0 : table.rect(ofRow: row).minY
+        // Just under the row of the commit the place is right before, so over the next row or
+        // under the last; over the first at the newest end.
+        let before = optional(move.place.has_sha, move.place.sha)
+        let above = before.flatMap { sha in (0 ..< loaded).first { commit($0).map { text($0.sha) } == sha } }
+        let row = above.map { min($0 + 1, loaded - 1) } ?? 0
+        let top = loaded == 0 ? 0 : above.map { table.rect(ofRow: $0).maxY } ?? table.rect(ofRow: 0).minY
         placeLine.frame = NSRect(x: 0, y: max(top - 4, 0), width: table.bounds.width, height: 8)
         table.addSubview(placeLine, positioned: .above, relativeTo: nil)
         // The row the place went to shows; another event leaves the list where it is scrolled.

@@ -47,6 +47,9 @@ in dark mode. What was done once says so.
 - [ ] A program picked in the section Integrations of the settings
 - [ ] Commits dragged in the history, between rows and onto one, which the UI script can't do:
   done once, with no file changed
+- [ ] A commit dragged under the last row of the history, with more to load and with the first
+  commit as the last row: it lands under that row, and under the first commit it is the new
+  first commit; under a merge's row the drop is not taken
 - [ ] Commits dragged from the history onto a local branch's row of the sidebar: the row
   highlighted as the target and the pointer's copy badge, none on a remote's branch, a remote or a
   folder; the UI script drops through the data sources and sees neither
