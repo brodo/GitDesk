@@ -19,12 +19,15 @@ hold for you; what follows is what a brief would otherwise repeat.
 ## While you work
 
 - Edit with the Edit and Write tools. Hooks refuse `sed -i`, `perl -i` and python that writes.
-- Run `zig build test-fast` as often as you like, and before each suite: the machine, the app
-  core, its journeys, the layers and a brief exploration, in half a minute, with no slot.
-- Run a suite and the smoke test in a slot, in the background, and wait for the notification:
-  `tools/slot.sh test zig build test`, in `uim/` `../tools/slot.sh test zig build test`,
-  `tools/slot.sh smoke zig build smoke`. A locked screen is the user's to unlock: say so and
-  stop.
+- Run `zig build test-fast` as often as you like: the machine, the app core, its journeys, the
+  layers and a brief exploration, in half a minute, with no slot.
+- Run no full suite (`zig build test`) and no smoke test (`zig build smoke`): they run once,
+  at the end of the milestone, by the main session. Where the step changes what the shell
+  draws or reports, run an end-to-end test of that feature alone, the part of
+  `shells/macos/smoke.sh` that drives it, in a slot, in the background:
+  `tools/slot.sh smoke …`. A locked screen is the user's to unlock: say so and stop.
+- Where the step changes `uim/`, run the library's suite in a slot, in the background:
+  in `uim/`, `../tools/slot.sh test zig build test`.
 - Never wait for a command in a shell loop.
 - Don't change `uim/` to make GitDesk's code easier: record it as an issue of `git issue` with
   the labels `todo` and `friction`.
@@ -42,13 +45,13 @@ hold for you; what follows is what a brief would otherwise repeat.
 
 ## When you are done
 
-- The step is done when `tools/slot.sh test zig build test` passes, and the library's suite
-  where you touched `uim/`. A change of docs and comments alone needs `zig build` and
-  `zig fmt --check` only.
+- The step is done when `zig build test-fast` passes, with the tests against real git of an
+  executor you changed (`test/exec_test.zig`), the end-to-end test of a feature of the shell
+  you changed, and the library's suite where you touched `uim/`. A change of docs and comments
+  alone needs `zig build` and `zig fmt --check` only.
 - Run `zig fmt` on what you changed. Keep README.md and `docs/manual-checks.md` current in the
   same commit, and the issues of `git issue` after it (CLAUDE.md, "Issues").
 - Commit on your branch: one commit, a subject of 72 characters at most, the rest in the body.
   Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result
-  of each check with its last lines and the commit it ran on, and what you left. The main
-  session runs a suite again only where the tree differs from that commit.
+  of each check with its last lines and the commit it ran on, and what you left.

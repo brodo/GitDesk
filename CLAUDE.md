@@ -65,7 +65,19 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 
 ## Commands
 
-Zig 0.17.1. A change is done when both test runs pass:
+Zig 0.17.1. A step is done when its checks pass, and a milestone when the full runs do.
+
+**A step** runs `zig build test-fast`: the tests of the machine, the app core, its journeys,
+the layers and a brief exploration in half a minute, with no slot and no git. It runs no full
+suite and no smoke test. Beside it:
+
+- a step that changes an executor runs the tests against real git of what it changed
+  (`test/exec_test.zig`);
+- a step that changes what the shell draws or reports runs an end-to-end test of that feature
+  alone: the part of `shells/macos/smoke.sh` that drives it, not the whole script;
+- a step that changes `uim/` runs the library's suite, the one run the library has.
+
+**A milestone** ends with the full runs, each once, on `main` with every step of it merged:
 
 ```bash
 zig build test
@@ -75,9 +87,11 @@ zig build test
 cd uim; zig build test
 ```
 
-While a step is in the making, `zig build test-fast` runs the tests of the machine, the app
-core, its journeys, the layers and a brief exploration in half a minute, with no slot and no
-git. Run it before a suite: the exploration in brief finds most violations a step brings.
+```bash
+zig build smoke
+```
+
+What they find is fixed before the milestone is marked complete.
 
 `zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
 runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
@@ -98,9 +112,9 @@ over 120 characters is named after an edit.
   minutes alone takes twenty beside five others. `tools/slot.sh` holds that for every
   worktree: a suite and the smoke test are run through it, by the main session and by every
   sub-agent, and wait there for a slot (below).
-- **Commit when a step is done and the checks above pass**, without waiting to be asked. One
+- **Commit when a step is done and its checks above pass**, without waiting to be asked. One
   commit per step, and per step of an ADR that has steps. A commit of docs and
-  comments alone needs no suite: `zig build` and `zig fmt --check` where it touches a code
+  comments alone needs no test run: `zig build` and `zig fmt --check` where it touches a code
   file. Its subject is 72 characters at most and says what changed; what else there is to say
   is its body. Never push unless asked.
 - **A session that starts runs `git worktree list`** and tells the user of a worktree whose
@@ -182,9 +196,9 @@ over 120 characters is named after an edit.
 - For an ADR or an issue of some size, keep the main session as the orchestrator: hand
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
   carries the rules a brief would repeat, with the ADR or the issue as its brief, then check
-  its diff. Its suites and smoke test are not run again where it reports them passing on the
-  commit it made: run `zig build test-fast`, `zig fmt --check` on what it changed, and a suite
-  only after a rebase onto a `main` that moved, or a change of your own.
+  its diff. Run `zig build test-fast` and `zig fmt --check` on what it changed, and again after
+  a rebase onto a `main` that moved; the full suite and the smoke test wait for the end of the
+  milestone.
 - A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
   runs on.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
@@ -193,9 +207,10 @@ over 120 characters is named after an edit.
   waits for a line that is never printed, or matches its own command line, runs for hours. Run
   a command that takes long in the background and wait for its notification, or in the
   foreground with a timeout.
-- Run a suite and the smoke test in a slot, never bare: `tools/slot.sh test zig build test`,
-  in `uim/` `../tools/slot.sh test zig build test`, and
-  `tools/slot.sh smoke zig build smoke`. The script waits where no slot is free, so run it in
-  the background and wait for its notification. For the smoke test it wakes the display and
-  keeps it awake for the run; a locked screen is the user's to unlock: say so and wait.
+- Run a suite, the smoke test and an end-to-end test of one feature in a slot, never bare:
+  `tools/slot.sh test zig build test`, in `uim/` `../tools/slot.sh test zig build test`, and
+  `tools/slot.sh smoke …` for what drives the app on the display. The script waits where no
+  slot is free, so run it in the background and wait for its notification. For a run on the
+  display it wakes the display and keeps it awake; a locked screen is the user's to unlock:
+  say so and wait.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
