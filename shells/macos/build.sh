@@ -16,6 +16,8 @@ swift build -c "$configuration"
 app=.build/GitDesk.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
+# The icon icon.sh compiled: its layers, and flat images of them.
+cp Assets.car "$app/Contents/Resources/Assets.car"
 cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"

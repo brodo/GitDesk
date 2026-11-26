@@ -12,7 +12,12 @@ Why: [ADR 0045](adr/index.md#0045).
   which names with its license each part of the app GitDesk didn't write: Zig's standard library
   and compiler-rt, what they ported from musl and LLVM, and nightwatch
   ([ADR 0155](adr/index.md#0155)); the smoke test checks the bundle has it as the repository
-  does. The app ships no git, and links macOS's frameworks and Swift runtime. It has the askpass
+  does. The app ships no git, and links macOS's frameworks and Swift runtime. Its
+  icon is drawn in layers, the desk, the sheet and the branch, in the Icon Composer document
+  `shells/macos/GitDesk.icon`; `shells/macos/icon.sh` compiles it with Xcode's `actool` into
+  `Assets.car`, the layers macOS draws as glass, dark and tinted, which `CFBundleIconName` names,
+  and `GitDesk.icns`, flat images of them, and both are kept in the repository, so a build needs
+  no Xcode for them. It has the askpass
   helper `zig build` builds as `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a
   helper tool, beside the app's
   executable in `Contents/MacOS` and signed as it is, ad hoc by the linker
