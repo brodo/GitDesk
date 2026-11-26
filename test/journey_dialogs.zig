@@ -801,6 +801,19 @@ test "a folder is opened with a program the user chooses while the shell has a c
     }
 }
 
+test "a chooser of a program the person cancels opens nothing, and the view stays with no error" {
+    const j = try startCan(&.{.chooseProgram});
+    defer j.destroy();
+    j.send(.@"repository.openWith", {});
+    try expectOpens(.chooser, journey.demo, (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal");
+    // The shell resolves the effect with nothing chosen, as with a program chosen: no status is read.
+    try j.finishEmpty(.@"Op.OpenExternal");
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(true, try j.can(.@"repository.openWith"));
+}
+
 test "git's global config is opened from the files git keeps it in, in git's order" {
     const homes = [_]?[]const u8{ null, "/Users/ada/cfg" };
     const xdg = [_][]const u8{ "/Users/ada/.config/git/config", "/Users/ada/cfg/git/config" };

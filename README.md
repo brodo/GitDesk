@@ -560,6 +560,7 @@ GitDesk sets. In `can` a shell names what it can do of what a shell may lack, ca
 with. The core offers no action that
 needs a case the shell doesn't name
 ([ADR 0175](docs/adr/index.md#0175)),
-and the macOS shell names none. It names the folder `GITDESK_STATE_DIR` names, if it is set, else
+and the macOS shell names the chooser of a program, an open panel of applications behind
+Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if it is set, else
 `~/Library/Application Support/GitDesk`, and the first `git` on its `PATH`, else
 `/usr/bin/git`. The callbacks come with `gd_start`; a message sent before it is dropped.

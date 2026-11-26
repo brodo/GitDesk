@@ -100,6 +100,9 @@
 //   title <text>         until the main window's title is this text
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
+//   chooser <path>       until the panel that chooses the program a folder opens with is open, and
+//                        answers it with the application at the path, or cancels it where the path
+//                        is `cancel`, in place of a person
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
 //                        popover as <file>.popover.png, the open list of a combo box as
@@ -798,6 +801,9 @@ final class UIScript {
             case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
             default: fail("the appearance is light or dark, not \(argument)")
             }
+        case "chooser":
+            let application = argument == "cancel" ? nil : URL(fileURLWithPath: argument)
+            if !ProgramChooser.answer(application) { return retry("the program chooser is not open") }
         case "run":
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")

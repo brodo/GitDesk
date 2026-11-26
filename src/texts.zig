@@ -181,9 +181,12 @@ pub const compare_to_branch = "Compare to Branch";
 pub const copy_branch_name = "Copy Branch Name";
 // Repository › … for the repository open (`repository.openInEditor`, `repository.openInTerminal`,
 // `repository.copyName`, `repository.copyPath`), with `open_in_editor` and `open_in_terminal`; the
-// item that shows its folder names the platform's file manager (`repository.showInFinder`).
+// item that shows its folder names the platform's file manager (`repository.showInFinder`). Open
+// With… opens it with a program the person picks in the shell's chooser (`repository.openWith`),
+// in GitHub Desktop's words.
 pub const copy_repository_name = "Copy Repository Name";
 pub const copy_repository_path = "Copy Repository Path";
+pub const open_with_ellipsis = "Open With\u{2026}";
 // View › … (`repositoryList.open`, `diffSettings.open`). Its items of the areas are worded as the
 // sidebar's rows are (`gd_Area_text`).
 pub const show_repository_list = "Show Repository List";

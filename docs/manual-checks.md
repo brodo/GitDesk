@@ -113,6 +113,9 @@ Run by hand alone:
   Finder, the editor and the default program
 - [ ] The Repository menu's items that open the repository in the editor, in Terminal and in
   the Finder, by the menu and by ⇧⌘A, ⌃` and ⇧⌘F
+- [ ] Repository › Open With… and ⌥⇧⌘A: an application picked in the panel by a person, and its
+  Open, which open the repository's folder in it, where the smoke test answers the panel by
+  its UI script; Cancel, which opens nothing
 - [ ] Showing a worktree in the Finder
 - [ ] The settings' button that opens git's global config
 - [ ] The error dialog's *Open in Terminal*

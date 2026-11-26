@@ -31,9 +31,9 @@ Why: [ADR 0045](adr/index.md#0045).
   not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names the
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
-  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names no
-  case of `can`: the core offers neither installing the command-line tool nor opening a folder
-  with another program. It passes
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). Of `can` it names
+  `chooseProgram`, the chooser of the program a folder opens with: the core doesn't offer
+  installing the command-line tool. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
   the platform's calls can be stopped, so it runs each to its end
@@ -275,7 +275,8 @@ Why: [ADR 0045](adr/index.md#0045).
   Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its search), Finder
   and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, the standard buttons
-  (OK, Cancel, Choose…). The button that closes
+  (OK, Cancel, Choose…), and the labels of the panel that chooses a program, Choose Application
+  and Open, as Finder words them. The button that closes
   a dialog with nothing to cancel and the error dialog's, "Close", is the core's (`GD_TEXT_close`),
   as is the error dialog's title, which its model words by what failed, and so is the
   sentence it shows on a view it doesn't draw, beside the name of its id
@@ -314,7 +315,11 @@ Why: [ADR 0045](adr/index.md#0045).
   identifiers and finds installed with `NSWorkspace.urlForApplication(withBundleIdentifier:)`
   (`External.Programs`), each named by its bundle's display name: TextEdit, Visual Studio Code,
   Xcode, Sublime Text 4, Zed, BBEdit and Nova; Terminal, iTerm2, Ghostty, kitty, WezTerm and
-  Warp (ADR 0207). It
+  Warp (ADR 0207). A folder opened with a program the person picks (`chooser`) is opened with
+  the application chosen in the platform's open panel (`ProgramChooser`,
+  [conventions](ux/macos-conventions.md#open-panels)), and resolved with nothing opened where
+  the panel is cancelled, which is no failure; a UI script answers the panel in place of a
+  person. It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
   ([ADR 0161](adr/index.md#0161)). It fails one with
@@ -322,7 +327,7 @@ Why: [ADR 0045](adr/index.md#0045).
   the path is not there, `Program.Missing` where no application has the bundle identifier the
   request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
-  fails every other effect, and a case of `External.Open` it doesn't run (`help`, `chooser`), at
+  fails every other effect, and a case of `External.Open` it doesn't run (`help`), at
   once with
   `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` to each window of a repository whose

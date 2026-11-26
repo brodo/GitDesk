@@ -167,8 +167,8 @@ final class Session {
     /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
     /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`,
     ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none.
-    /// - The shell names no case of `gd_ShellCan`: it installs no command-line tool and has no
-    ///   chooser of a program, and the core offers neither.
+    /// - Of `gd_ShellCan`, the shell names the chooser of a program (`chooseProgram`). It installs
+    ///   no command-line tool, and the core doesn't offer it.
     /// - The askpass helper is `Contents/Helpers/gitdesk-askpass` of the app's bundle, by its
     ///   absolute path, so that git asks the person in a dialog; where the file isn't there, as in
     ///   a run of the executable outside the bundle, the shell names none, git asks nothing and a
@@ -189,10 +189,14 @@ final class Session {
             (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
             (git.has_noSystemConfig, git.noSystemConfig) = variable("GIT_CONFIG_NOSYSTEM")
             let (hasAskpass, askpass) = text.optional(askpassHelper())
-            var settings = gd_settings(
-                stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git,
-                can: nil, can_len: 0, has_askpass: hasAskpass, askpass: askpass)
-            return gd_create(&settings)
+            let can: [gd_ShellCan] = [GD_ShellCan_chooseProgram]
+            return can.withUnsafeBufferPointer { can in
+                var settings = gd_settings(
+                    stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])),
+                    gitEnvironment: git, can: can.baseAddress, can_len: can.count, has_askpass: hasAskpass,
+                    askpass: askpass)
+                return gd_create(&settings)
+            }
         }
     }
 

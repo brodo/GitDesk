@@ -1168,8 +1168,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
   (`repository.remove.open`), Edit Alias… (`repository.alias.edit`), Remove Alias
   (`repository.alias.remove`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
-  With… (`repository.openWith`), New Worktree… (`worktree.new.open`), Repository Settings…
-  (`repository.settings.open`)
+  With… ⌥⇧⌘A (`repository.openWith`, offered while the shell names `chooseProgram`), New
+  Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`)
 - Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'
   `checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
   [ADR 0215](../adr/index.md#0215)),

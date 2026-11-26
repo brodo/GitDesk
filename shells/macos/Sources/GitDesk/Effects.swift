@@ -114,11 +114,14 @@ enum Effects {
     /// The case its tag names holds the path; the others are NULL. Git's global config is opened
     /// in the editor, from the file the core names. An editor or a terminal is the one the request
     /// names by its bundle identifier, or the system's default; one that is not installed opens
-    /// nothing. A help topic is not opened: no place of the help is known.
+    /// nothing. A folder opened with a program the person picks is opened with the application
+    /// chosen in `ProgramChooser`'s panel, and with none where the panel is cancelled, which is no
+    /// failure. A help topic is not opened: no place of the help is known.
     private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
         let named: String? = switch request.tag {
         case GD_OpenRequest_fileManager: request.fileManager.map { text($0) }
         case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
+        case GD_OpenRequest_chooser: request.chooser.map { text($0) }
         case GD_OpenRequest_editor: request.editor.map { text($0.pointee.path) }
         case GD_OpenRequest_terminal: request.terminal.map { text($0.pointee.path) }
         case GD_OpenRequest_gitConfig: request.gitConfig.flatMap { gitConfig($0.pointee) }
@@ -147,6 +150,11 @@ enum Effects {
             done(nil)
         case GD_OpenRequest_defaultProgram:
             done(workspace.open(url) ? nil : refused)
+        case GD_OpenRequest_chooser:
+            ProgramChooser.choose { application in
+                guard let application else { return done(nil) }
+                open(url, with: application, done)
+            }
         case GD_OpenRequest_editor, GD_OpenRequest_gitConfig, GD_OpenRequest_terminal:
             if let program {
                 guard let chosen = workspace.urlForApplication(withBundleIdentifier: program) else {
@@ -172,5 +180,48 @@ enum Effects {
             let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
             DispatchQueue.main.async { done(failure) }
         }
+    }
+}
+
+/// The chooser of the program a folder opens with: the platform's open panel, as Finder's Open
+/// With › Other… shows it, on the Applications folder, where only applications can be chosen, in
+/// the platform's words. It is a sheet of the key window, else a window of its own where that
+/// window has a sheet or there is none. A UI script answers it in place of a person (`answer`).
+enum ProgramChooser {
+    /// The panel that is open, and what it calls with the application chosen, or nil.
+    private static var open: (panel: NSOpenPanel, chosen: (URL?) -> Void)?
+
+    /// Opens the panel, and calls `chosen` on the main thread with the application chosen in it,
+    /// or nil where it is cancelled.
+    static func choose(_ chosen: @escaping (URL?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Application"
+        panel.prompt = "Open"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
+        open = (panel, chosen)
+        let ended: (NSApplication.ModalResponse) -> Void = { response in
+            guard let (shown, chosen) = open, shown === panel else { return }
+            open = nil
+            chosen(response == .OK ? panel.url : nil)
+        }
+        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
+            panel.beginSheetModal(for: window, completionHandler: ended)
+        } else {
+            panel.begin(completionHandler: ended)
+        }
+    }
+
+    /// Closes the panel that is open as if the application at `application` was chosen in it, or
+    /// as its Cancel does where that is nil: a UI script's answer. False where none is open.
+    static func answer(_ application: URL?) -> Bool {
+        guard let (panel, chosen) = open else { return false }
+        open = nil
+        panel.cancel(nil)
+        chosen(application)
+        return true
     }
 }

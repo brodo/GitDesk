@@ -72,6 +72,8 @@
 #                        which git refuses
 #   copying              what the menus copy, the help of controls and of a merge stopped on
 #                        conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu and ⇧⌘U
+#   open-with            Repository › Open With…: the program chooser cancelled, and answered by
+#                        the UI script with an application of the part's folder, which opens it
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
 #   repositories         two repositories more: the filter with a selection and a commit of a file
@@ -103,7 +105,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying clone-cancel repositories git-asks"
+remote-branches copying open-with clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2605,6 +2607,59 @@ git merge-base --is-ancestor "$up2" feature
 test "$(git rev-list --merges --count "$main"..feature)" = 2
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 git branch -q -D clash
+}
+
+# ---- the repository's folder opened with a program the person picks ----
+part_open_with() {
+begin open-with
+numbers_repo
+open_repo
+# The application the chooser is answered with: one of the part's folder, whose program says it
+# ran by a file beside it; LaunchServices hands it the folder by an event, not in its arguments.
+opener="$tmp/Opener.app"
+mkdir -p "$opener/Contents/MacOS"
+cat > "$opener/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>opener</string>
+<key>CFBundleIdentifier</key><string>local.gitdesk.smoke.opener.$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')</string>
+<key>CFBundleName</key><string>Opener</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+printf '#!/bin/sh\ntouch "%s"\n' "$tmp/opened" > "$opener/Contents/MacOS/opener"
+chmod +x "$opener/Contents/MacOS/opener"
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+trap 'failed $? "$BASH_COMMAND"; "$lsregister" -u "$opener" 2> /dev/null || true' ERR
+# Repository › Open With… opens the chooser, whose Cancel opens nothing and shows no error; its
+# answer opens the folder with the application chosen.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubartitle menubar.repository.openWith Open With…
+menubarmenu Repository
+item menubar.repository.openWith Open With…
+snapshot $out/38-open-with-menu
+closemenu
+menubar menubar.repository.openWith
+sleep 500
+snapshot $out/38a-open-with-chooser
+chooser cancel
+sleep 300
+gone dialog.title
+rows changes.files 1
+run test ! -e $tmp/opened
+key cmd+alt+shift+a
+chooser $opener
+# The program runs once LaunchServices has started it.
+sleep 3000
+gone dialog.title
+rows changes.files 1
+run test -e $tmp/opened
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+"$lsregister" -u "$opener" 2> /dev/null || true
 }
 
 # ---- a clone cancelled, and a folder the Trash refuses ----

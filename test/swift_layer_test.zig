@@ -116,6 +116,10 @@ const platform_words = [_][]const u8{
     "Choose…",
     "Choose",
     "Settings",
+    // The labels of the open panel that chooses the program a folder opens with, as Finder's
+    // Open With › Other… words it.
+    "Choose Application",
+    "Open",
 };
 
 /// The files that do IO, each for what only it does.

@@ -506,6 +506,9 @@ enum MainMenu {
                                 gd_send_repository_showInFinder, key: "f", modifiers: shifted))
         repository.addItem(item(GD_TEXT_open_in_editor, GD_ACTION_repository_openInEditor,
                                 gd_send_repository_openInEditor, key: "a", modifiers: shifted))
+        // A program the person picks in the shell's chooser, under GitHub Desktop's key.
+        repository.addItem(item(GD_TEXT_open_with_ellipsis, GD_ACTION_repository_openWith,
+                                gd_send_repository_openWith, key: "a", modifiers: [.command, .option, .shift]))
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))

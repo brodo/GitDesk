@@ -633,6 +633,29 @@ GitHub Desktop's Switch Branch dialog does over a stash. The diff settings and t
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them, and each change in them is sent as it is made.
 
+## Open panels
+
+[File management](https://developer.apple.com/design/human-interface-guidelines/file-management)
+
+- **The platform's file browser is used to open,** unless there is a strong reason for one of the
+  app's own; people know it, with its sidebar, its search and its views.
+- **It starts in a place that suits the task,** such as Documents or the folder used last, and
+  people can browse the rest of the file system from there.
+- **Its button is titled by the task,** as Insert, in place of Open where Open says less.
+- **It shows the items the task can use,** as only PDFs for a reader of PDFs.
+- The page doesn't say whether an open panel is a sheet or a window of its own. Finder's Open With
+  › Other… opens one titled Choose Application, on the Applications folder, where only
+  applications can be chosen, with Open.
+
+GitDesk: a folder's field has Choose…, an open panel of folders alone with Choose, a sheet of the
+dialog (see
+[Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)).
+Repository › Open With… ⌥⇧⌘A opens the chooser of a program (`ProgramChooser` in
+`Effects.swift`) as Finder's Open With › Other… does: titled Choose Application, on the
+Applications folder, applications alone, one at a time, with Open; a sheet of the repository's
+window, or a window of its own where that window has a sheet. Open opens the repository's folder
+with the application chosen; Cancel opens nothing, and nothing says so.
+
 ## Buttons, text fields, pop-up buttons and toggles
 
 [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
