@@ -302,7 +302,6 @@ pub const machine: uim.Machine = .{
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/index.md#0175).
         .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
-        .{ .name = .shellNotifies, .reads = &.{.state(.@"app.can.notify")} },
         // The shell chooses the program to open the repository open with.
         .{ .name = .shellChoosesProgram, .reads = &.{
             .state(.@"app.can.chooseProgram"),
@@ -1336,7 +1335,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Settings: Integrations, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.
+        // Settings: Integrations, Git, Appearance, Prompts, Advanced, Accessibility. It asks for no
+        // permission to notify, as GitDesk shows no notification (ADR 0257).
         // The view of the window of the settings, which Save and Cancel close.
         .{
             .name = .AppSettingsDialog,
@@ -1346,11 +1346,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .close },
-                .{
-                    .name = .@"notifications.grantPermission",
-                    .do = .to(.@"Op.RequestNotificationPermission"),
-                    .when = .shellNotifies,
-                },
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
@@ -1824,15 +1819,6 @@ pub const machine: uim.Machine = .{
         },
         // Tick or clear the box "Do not show this message again" of the confirmation shown.
         .{ .name = .@"Op.ToggleDontShowAgain", .then = .stay, .mode = .concurrent },
-        // Ask the OS for notification permission.
-        .{
-            .name = .@"Op.RequestNotificationPermission",
-            .then = .stay,
-            .keeps = Kept,
-            .subject = true,
-            .reads = true,
-            .effects = &.{.@"Notifications.RequestPermission"},
-        },
         // Install the command-line helper.
         .{
             .name = .@"Op.InstallCLI",
@@ -2703,7 +2689,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Answer", .request = t.Answer, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.GiveUp" },
         // ---- the shell's: the platform ----
-        .{ .name = .@"Notifications.RequestPermission", .ends_call = true },
         .{ .name = .@"CLI.Install", .ends_call = true },
         .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
         // The editors and the terminals installed (ADR 0207).
@@ -3422,10 +3407,6 @@ pub const conditions = struct {
     // absent, with no reason: it is not withheld, and no model shows it.
 
     pub fn shellInstallsCLI(can: bool) bool {
-        return can;
-    }
-
-    pub fn shellNotifies(can: bool) bool {
         return can;
     }
 

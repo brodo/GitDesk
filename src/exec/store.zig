@@ -20,6 +20,10 @@ const t = gitdesk.types;
 
 pub const file_name = "state.json";
 
+/// How the file is read: a field GitDesk doesn't know is skipped, so the file of another version
+/// reads.
+const read_options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+
 /// What the file holds. A field it lacks has its default, and one it has
 /// that GitDesk doesn't know is skipped, so the file of another version reads.
 pub const Saved = struct {
@@ -107,10 +111,7 @@ pub const Store = struct {
                 else => |other| return other,
             };
         }
-        return std.json.parseFromSliceLeaky(Saved, arena, store.text.?, .{
-            .ignore_unknown_fields = true,
-            .allocate = .alloc_always,
-        }) catch |e| switch (e) {
+        return std.json.parseFromSliceLeaky(Saved, arena, store.text.?, read_options) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 // The next start reads the file again.
@@ -339,6 +340,14 @@ test "a file without settings has the defaults, and one with some has the rest b
     , options);
     try expect(!some.settings.prompts.undoCommit and some.settings.prompts.discardingStash);
     try expectEqual(.stash, some.settings.branchSwitchBehavior);
+    // A field GitDesk doesn't keep, such as one of notifications, is skipped as the store reads the
+    // file, and the rest read (docs/adr/0257-gitdesk-asks-for-no-permission-to-notify.md).
+    const notified = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"welcomeCompleted":true,"notifications":{"enabled":true},
+        \\"settings":{"notifications":true,"branchSwitchBehavior":"bring"}}
+    , read_options);
+    try expect(notified.welcomeCompleted);
+    try expectEqual(.bring, notified.settings.branchSwitchBehavior);
     // Without the editor and the terminal, each is the default
     // (docs/adr/index.md#0207).
     try expectEqual(null, some.settings.editor);

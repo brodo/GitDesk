@@ -57,7 +57,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   say `reads`: loading a diff, a page of the history, a comparison or the status
   (`Op.LoadDiff`, `Op.LoadHistory`, `Op.LoadCompare`, `Op.RefreshStatus`), loading the app's
   state, and the shell's effects that touch no repository (opening something, copying,
-  notifications, the command-line helper). A call of one starts when it is made, and
+  the command-line helper). A call of one starts when it is made, and
   no call waits for it. git runs with `GIT_OPTIONAL_LOCKS=0`, and the diff of a file of the
   working tree is read with `git diff-index`, which leaves the index alone: a read takes no lock
   a command beside it needs. What a read brings may be a state between two commands of a call

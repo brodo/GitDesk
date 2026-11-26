@@ -1062,11 +1062,10 @@ marked "Not found". A choice of none of them says "GitDesk didn't find this prog
 an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
 with `Program.Missing`, which says to choose another in the settings
 ([ADR 0207](../adr/index.md#0207)).
-"Git" over the name, the email and the default branch, "Notifications" over *Grant permission*
-(`notifications.grantPermission`) where the shell can notify, and "Prompts" over the boxes, which
-`GD_TEXT_show_confirmation_before` heads, and the branch switch. A shell that can't notify has no
-section of notifications
-([ADR 0175](../adr/index.md#0175)). The
+"Git" over the name, the email and the default branch, and "Prompts" over the boxes, which
+`GD_TEXT_show_confirmation_before` heads, and the branch switch. The settings have no section of
+notifications: GitDesk shows no notification, so it asks for no permission to
+([ADR 0257](../adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). The
 other tabs hold nothing of the core yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
@@ -1118,7 +1117,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
-- `AppSettingsDialog`: `notifications.grantPermission`, `git.config.edit`
+- `AppSettingsDialog`: `git.config.edit`
 - `ErrorDialog`†: `error.openInTerminal`
 - `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`
 

@@ -758,7 +758,6 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("New Branch\u{2026}", M.texts.new_branch_ellipsis);
     try expectEqualStrings("Discard All Changes\u{2026}", M.texts.discard_all_changes_ellipsis);
     try expectEqualStrings("Open in Terminal", M.texts.open_in_terminal);
-    try expectEqualStrings("Grant permission", M.texts.grant_permission);
     try expectEqualStrings("Edit your global Git config file", M.texts.edit_git_config);
     j.send(.@"changes.discardAll", {});
     const asked = (try j.shown()).top().view_model.ConfirmDiscardAllChangesDialog.confirmation;
@@ -779,20 +778,18 @@ test "installing the command-line tool is offered while the shell can" {
     }
 }
 
-test "the settings have a section of notifications, and ask for their permission, while the shell can notify" {
-    for ([_]bool{ false, true }) |can| {
-        const j = try startCan(if (can) &.{.notify} else &.{});
+test "the settings have the same sections whatever the shell can do, and none asks to notify" {
+    // GitDesk shows no notification, so it asks for no permission to (ADR 0257).
+    const every = comptime std.enums.values(t.ShellCan);
+    for ([_][]const t.ShellCan{ &.{}, every }) |can| {
+        const j = try startCan(can);
         defer j.destroy();
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
-        try expectEqual(can, try j.can(.@"notifications.grantPermission"));
-        try expectEqual(null, try j.withheld(.@"notifications.grantPermission"));
         const sections = (try j.shown()).top().view_model.AppSettingsDialog.sections.?;
-        const all: []const t.SettingsSection = &.{ .integrations, .git, .notifications, .prompts };
-        const without: []const t.SettingsSection = &.{ .integrations, .git, .prompts };
-        try std.testing.expectEqualSlices(t.SettingsSection, if (can) all else without, sections);
+        const all: []const t.SettingsSection = &.{ .integrations, .git, .prompts };
+        try std.testing.expectEqualSlices(t.SettingsSection, all, sections);
     }
-    try expectEqualStrings("Notifications", t.SettingsSection.notifications.text());
 }
 
 test "a folder is opened with a program the user chooses while the shell has a chooser" {

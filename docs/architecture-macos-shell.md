@@ -32,8 +32,8 @@ Why: [ADR 0045](adr/index.md#0045).
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names no
-  case of `can`: the core offers neither installing the command-line tool, nor notifications,
-  nor opening a folder with another program. It passes
+  case of `can`: the core offers neither installing the command-line tool nor opening a folder
+  with another program. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
   the platform's calls can be stopped, so it runs each to its end

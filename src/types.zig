@@ -445,8 +445,6 @@ pub const CoreSettings = struct {
 pub const ShellCan = enum {
     /// `CLI.Install`: a command-line tool to install.
     installCLI,
-    /// `Notifications.RequestPermission`: the system's notifications.
-    notify,
     /// The `chooser` of `External.Open`: a chooser of the program a folder opens with.
     chooseProgram,
 };
@@ -2385,8 +2383,6 @@ pub const SettingsSection = enum {
     integrations,
     /// The identity of git's global config, and the button that opens the file.
     git,
-    /// The button that asks the system to show notifications, while the shell can notify.
-    notifications,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
 
@@ -2394,7 +2390,6 @@ pub const SettingsSection = enum {
         return switch (section) {
             .integrations => "Integrations",
             .git => "Git",
-            .notifications => "Notifications",
             .prompts => "Prompts",
         };
     }

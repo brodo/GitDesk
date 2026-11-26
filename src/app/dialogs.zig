@@ -246,15 +246,11 @@ pub fn formDialog(
             if (app.aliasOf(repository) == null) break :worded creates;
             break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
         },
-        // A shell that can't notify has no section of notifications (ADR 0175). The editor and the
-        // terminal list the programs the shell found (ADR 0207).
+        // The editor and the terminal list the programs the shell found (ADR 0207).
         .AppSettingsDialog => .{
             .title = title,
             .primary = primary,
-            .sections = if (app.shared.can.contains(.notify))
-                &.{ .integrations, .git, .notifications, .prompts }
-            else
-                &.{ .integrations, .git, .prompts },
+            .sections = &.{ .integrations, .git, .prompts },
             .editors = programItems(a, app, .editor),
             .terminals = programItems(a, app, .terminal),
         },

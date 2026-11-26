@@ -221,15 +221,14 @@ pub const open_in_command_line = "Open in command line";
 pub const about_title = "About GitDesk";
 pub const about_version = "Version " ++ @import("gitdesk_options").version;
 
-// The settings, whose sections are titled by `SettingsSection.text`: the button of notifications,
-// the one that opens git's global config, and the heading of the confirmations' boxes. The choices
-// of the editor and the terminal are their model's (`FormDialogModel.editors`, `.terminals`): the
-// first is `default_program`, and a program the settings name that the shell didn't find is marked
+// The settings, whose sections are titled by `SettingsSection.text`: the button that opens git's
+// global config, and the heading of the confirmations' boxes. The choices of the editor and the
+// terminal are their model's (`FormDialogModel.editors`, `.terminals`): the first is
+// `default_program`, and a program the settings name that the shell didn't find is marked
 // `program_not_found`
 // (docs/adr/index.md#0207).
 pub const default_program = "Default";
 pub const program_not_found = "Not found";
-pub const grant_permission = "Grant permission";
 pub const edit_git_config = "Edit your global Git config file";
 pub const show_confirmation_before = "Show a confirmation dialog before";
 

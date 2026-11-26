@@ -2532,11 +2532,11 @@ fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {
 }
 
 test "a shell that names a case can, and one that names none can't" {
-    const twice: []const t.ShellCan = &.{ .notify, .notify };
+    const twice: []const t.ShellCan = &.{ .installCLI, .installCLI };
     const named = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .can = twice });
     const cans = shellCans(named.can);
-    try std.testing.expect(cans.notify);
-    try std.testing.expect(!cans.installCLI and !cans.chooseProgram);
+    try std.testing.expect(cans.installCLI);
+    try std.testing.expect(!cans.chooseProgram);
     const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{} });
     try std.testing.expectEqual(0, none.can.count());
 }

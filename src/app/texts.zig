@@ -1447,7 +1447,6 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.RemoveRepository" => "Couldn't Remove the Repository",
         .@"Op.RemoveWorktree" => "Couldn't Remove the Worktree",
         .@"Op.RenameBranch" => "Couldn't Rename the Branch",
-        .@"Op.RequestNotificationPermission" => "Couldn't Ask to Show Notifications",
         .@"Op.ResetToCommit" => "Couldn't Reset to the Commit",
         .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
         .@"Op.RestoreStash" => "Couldn't Restore the Stash",
@@ -1518,7 +1517,6 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
         .@"Clipboard.Copy" => "copy to the clipboard",
         // The trash is the platform's word (docs/adr/index.md#0122).
         .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
-        .@"Notifications.RequestPermission" => "ask to show notifications",
         .@"CLI.Install" => "install the command-line tool",
         else => "do this",
     };

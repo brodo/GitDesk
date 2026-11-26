@@ -495,7 +495,6 @@ enum FormFields {
             }
             // Three sections of the model's, with the core's titles: Integrations, Git, and Prompts
             // with the confirmations under a heading of their own and what a branch switch does.
-            // The shell can't notify, so the model has no section of notifications.
             return [
                 heading(text(gd_SettingsSection_text(GD_SettingsSection_integrations)),
                         identifier: "section:integrations"),

@@ -13,7 +13,6 @@ const M = @import("gitdesk_machine").M;
 /// machine.
 const todos = [_]report.Todo{
     .{ .name = "app.cli.install", .issue = "4047174" },
-    .{ .name = "notifications.grantPermission", .issue = "4047174" },
     .{ .name = "repository.openWith", .issue = "4047174" },
     .{ .name = "help.open", .issue = "35ddaba" },
     .{ .name = "addRepositoryMenu.open", .issue = "8efff4e" },

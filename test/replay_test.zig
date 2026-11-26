@@ -117,7 +117,7 @@ const Shell = struct {
     }
 };
 
-/// What the recording shell can do: two of the cases, so a replay that made its app core without
+/// What the recording shell can do: every case, so a replay that made its app core without
 /// them would offer other actions, and its checks would differ.
 const can = [_]h.gd_ShellCan{ h.GD_ShellCan_installCLI, h.GD_ShellCan_chooseProgram };
 
@@ -203,7 +203,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
     // The app core of the replay can do what the recording shell could, and offers what it offered.
-    try expect(replay.app.shared.can.contains(.chooseProgram) and !replay.app.shared.can.contains(.notify));
+    try expect(replay.app.shared.can.contains(.chooseProgram) and replay.app.shared.can.contains(.installCLI));
 
     // Every message replayed, every check holding, the stale one refused again, and nothing broke.
     try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);

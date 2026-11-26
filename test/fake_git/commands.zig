@@ -473,7 +473,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
-        .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
+        .@"Clipboard.Copy", .@"External.Open" => true,
         .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
     };
@@ -807,7 +807,7 @@ pub fn leaveWork(
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
-        .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
+        .@"Clipboard.Copy", .@"External.Open" => {},
         .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
@@ -2040,10 +2040,7 @@ pub fn run(
         // ---- the platform ----
         .@"Folder.Trash" => trash(world, request.path),
         // Nothing the world holds changes.
-        .@"Notifications.RequestPermission",
-        .@"CLI.Install",
-        .@"Clipboard.Copy",
-        => {},
+        .@"CLI.Install", .@"Clipboard.Copy" => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens
         // nothing (docs/adr/index.md#0207).
         .@"External.Programs" => return world.programs,
