@@ -397,7 +397,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
-        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
+        .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
     };
 }
@@ -731,7 +731,7 @@ pub fn leaveWork(
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
-        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => {},
+        .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
@@ -1993,7 +1993,6 @@ pub fn run(
         .@"Folder.Trash" => trash(world, request.path),
         // Nothing the world holds changes.
         .@"Notifications.RequestPermission",
-        .@"Updates.Check",
         .@"CLI.Install",
         .@"Clipboard.Copy",
         => {},

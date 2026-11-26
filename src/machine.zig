@@ -278,7 +278,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/index.md#0175).
-        .{ .name = .shellChecksForUpdates, .reads = &.{.state(.@"app.can.checkForUpdates")} },
         .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
         .{ .name = .shellNotifies, .reads = &.{.state(.@"app.can.notify")} },
         // The shell chooses the program to open the repository open with.
@@ -1257,17 +1256,13 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
-        // † Version, release notes, check for updates: the view of the window About.
+        // † Version and release notes: the view of the window About. It checks for no updates
+        // (ADR 0254).
         .{
             .name = .AboutDialog,
             .kind = .main,
             .view_model = t.AboutModel,
             .actions = &.{
-                .{
-                    .name = .@"about.checkForUpdates",
-                    .do = .to(.@"Op.CheckForUpdates"),
-                    .when = .shellChecksForUpdates,
-                },
                 .{ .name = .@"dialog.cancel", .do = .close },
             },
         },
@@ -1719,15 +1714,6 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .reads = true,
             .effects = &.{.@"Notifications.RequestPermission"},
-        },
-        // Check for a newer app version.
-        .{
-            .name = .@"Op.CheckForUpdates",
-            .then = .stay,
-            .keeps = Kept,
-            .subject = true,
-            .reads = true,
-            .effects = &.{.@"Updates.Check"},
         },
         // Install the command-line helper.
         .{
@@ -2558,7 +2544,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.GiveUp" },
         // ---- the shell's: the platform ----
         .{ .name = .@"Notifications.RequestPermission", .ends_call = true },
-        .{ .name = .@"Updates.Check", .ends_call = true },
         .{ .name = .@"CLI.Install", .ends_call = true },
         .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
         // The editors and the terminals installed (ADR 0207).
@@ -3239,10 +3224,6 @@ pub const conditions = struct {
 
     // What the shell can do (ADR 0175). An action whose effect needs a case the shell can't is
     // absent, with no reason: it is not withheld, and no model shows it.
-
-    pub fn shellChecksForUpdates(can: bool) bool {
-        return can;
-    }
 
     pub fn shellInstallsCLI(can: bool) bool {
         return can;

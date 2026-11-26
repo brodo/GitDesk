@@ -188,7 +188,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(63, with_subject);
+    try std.testing.expectEqual(62, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -570,12 +570,13 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBounded(g);
     // The bound is the deepest of them: the changes with five dialogs over them, in a window of a
-    // repository; the settings and the about window hold their view with the error over it.
+    // repository; the settings hold their view with the error over it, and the about window its
+    // view alone, as nothing it offers can fail.
     const listed = uim.stacks.listing(g, .{});
     const depths = [_]usize{
         listed.deepest(@backingInt(g.WindowKind.Repository)).len,
         listed.deepest(@backingInt(g.WindowKind.Settings)).len,
         listed.deepest(@backingInt(g.WindowKind.About)).len,
     };
-    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 2 }, &depths);
+    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 1 }, &depths);
 }

@@ -1324,7 +1324,6 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.StopReorder",
         .@"Op.StashAndReorder",
         => "Couldn't Reorder the Commits",
-        .@"Op.CheckForUpdates" => "Couldn't Check for Updates",
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Couldn't Switch Branch",
         .@"Op.CheckoutCommit" => "Couldn't Check Out the Commit",
         .@"Op.CherryPick" => "Couldn't Cherry-Pick",
@@ -1433,7 +1432,6 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
         // The trash is the platform's word (docs/adr/index.md#0122).
         .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
         .@"Notifications.RequestPermission" => "ask to show notifications",
-        .@"Updates.Check" => "check for updates",
         .@"CLI.Install" => "install the command-line tool",
         else => "do this",
     };

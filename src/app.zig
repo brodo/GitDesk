@@ -2237,7 +2237,7 @@ test "a shell that names a case can, and one that names none can't" {
     const named = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .can = twice });
     const cans = shellCans(named.can);
     try std.testing.expect(cans.notify);
-    try std.testing.expect(!cans.checkForUpdates and !cans.installCLI and !cans.chooseProgram);
+    try std.testing.expect(!cans.installCLI and !cans.chooseProgram);
     const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{} });
     try std.testing.expectEqual(0, none.can.count());
 }

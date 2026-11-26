@@ -403,8 +403,6 @@ pub const CoreSettings = struct {
 /// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.
 /// Opening a web page or a file, git's config among them, is no case: every shell can.
 pub const ShellCan = enum {
-    /// `Updates.Check`: a feed of GitDesk's releases to check for a newer one against.
-    checkForUpdates,
     /// `CLI.Install`: a command-line tool to install.
     installCLI,
     /// `Notifications.RequestPermission`: the system's notifications.
@@ -2249,12 +2247,10 @@ pub const MissingRepositoryModel = struct {
     details: []const u8,
 };
 
-/// The view model of `AboutDialog`. Its title and the core's version are texts of the machine.
+/// The view model of `AboutDialog`. Its title and the core's version are texts of the machine, and
+/// it offers no check for updates (docs/adr/0254-gitdesk-checks-for-no-updates.md).
 pub const AboutModel = struct {
     notice: ?Notice = null,
-    /// The words of the button that checks for updates, "Check for Updates"; null while the shell
-    /// can't check (docs/adr/index.md#0175).
-    checkForUpdates: ?[]const u8 = null,
 };
 
 /// The view model of `ErrorDialog`: its title says what failed, as "Couldn't Push"; the error that

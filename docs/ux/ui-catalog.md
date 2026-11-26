@@ -1037,9 +1037,9 @@ other tabs hold nothing of the core yet.
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
 Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
 repository, [ADR 0191](../adr/index.md#0191)),
-`AboutDialog` (version, *Check for Updates*, release notes; the title and the version are texts
-of the machine, and the version is the core's; its model, `AboutModel`, words the button where
-the shell can check for updates, and has no line about them where it can't),
+`AboutDialog` (version, release notes, *Close*; the title and the version are texts of the
+machine, and the version is the core's; GitDesk checks for no updates,
+[ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
 `InstallCLIResultDialog`,
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; *Close*; optional *Open in Terminal* / *Try
@@ -1075,7 +1075,6 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `notifications.grantPermission`, `git.config.edit`
-- `AboutDialog`†: `about.checkForUpdates`
 - `ErrorDialog`†: `error.openInTerminal`
 - `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`
 

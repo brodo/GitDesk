@@ -48,6 +48,13 @@ or a gap among the issues of `git issue`.
 - **While white space is hidden, no line can be picked:** the lines shown are no patch of the
   file, and hiding white space or showing it again leaves out a file included in part.
 
+## The app
+
+- **GitDesk checks for no updates.** About has no Check for Updates, and nothing looks for a
+  newer version: it is got where GitDesk was got. A check needs signed releases to check
+  against, and signing the app is no task. GitHub Desktop and Tower check
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)).
+
 ## The macOS shell
 
 - **Menu items have no symbols.**

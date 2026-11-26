@@ -32,8 +32,8 @@ Why: [ADR 0045](adr/index.md#0045).
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names no
-  case of `can`: the core offers neither checking for updates, nor installing the command-line
-  tool, nor notifications, nor opening a folder with another program. It passes
+  case of `can`: the core offers neither installing the command-line tool, nor notifications,
+  nor opening a folder with another program. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
   the platform's calls can be stopped, so it runs each to its end
@@ -229,9 +229,9 @@ Why: [ADR 0045](adr/index.md#0045).
   about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
   which the build hands the machine, and the header's generator, in the module of options
   `gitdesk_options`
-  ([ADR 0183](adr/index.md#0183)); its
-  button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for
-  this shell, and the settings have the three sections their `FormDialogModel` lists for it,
+  ([ADR 0183](adr/index.md#0183)); its one button is Close, as GitDesk checks for no updates
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the three
+  sections their `FormDialogModel` lists for it,
   Integrations, Git and Prompts, titled by
   `gd_SettingsSection_text`
   ([ADR 0175](adr/index.md#0175)).

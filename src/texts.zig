@@ -214,7 +214,6 @@ pub const open_in_command_line = "Open in command line";
 // hands the machine as an option.
 pub const about_title = "About GitDesk";
 pub const about_version = "Version " ++ @import("gitdesk_options").version;
-pub const check_for_updates = "Check for Updates";
 
 // The settings, whose sections are titled by `SettingsSection.text`: the button of notifications,
 // the one that opens git's global config, and the heading of the confirmations' boxes. The choices

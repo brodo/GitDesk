@@ -40,8 +40,8 @@
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
 # commit not applied, which it skips, and at the next, which it skips too; then a
 # session with the menu bar's shortcuts,
-# the settings and About in windows of their own, About without a button that checks for updates,
-# the sidebar and the changes following a branch git switches to, the
+# the settings and About in windows of their own, About with its version and Close alone, the sidebar
+# and the changes following a branch git switches to, the
 # repository settings, a merge that stops on a conflict with
 # its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
 # undoing a commit, the menu of a file, the diff settings, the default branch's marks, a
@@ -1366,8 +1366,7 @@ click dialog.cancel
 gone dialog.title
 send app.about.open
 expect dialog.title About GitDesk
-# The shell can't check for updates: the window has no button for it.
-gone about.check
+expect dialog.message Version 0.1.0
 snapshot $tmp/9-about
 click dialog.cancel
 gone dialog.title

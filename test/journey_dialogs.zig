@@ -689,11 +689,11 @@ test "the about dialog says the core's version, and the controls that open dialo
     defer j.destroy();
     j.send(.@"app.about.open", {});
     try j.expectStack(&.{.AboutDialog});
-    try expect(try j.can(.@"about.checkForUpdates"));
+    // It closes, and checks for no updates (docs/adr/0254-gitdesk-checks-for-no-updates.md).
+    try expect(try j.can(.@"dialog.cancel"));
     try expectEqualStrings("About GitDesk", M.texts.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
     try expectEqualStrings("Version 0.1.0", M.texts.about_version);
-    try expectEqualStrings("Check for Updates", M.texts.check_for_updates);
     j.send(.@"dialog.cancel", {});
     // The tabs, and the controls of the changes view and the menus that open a dialog.
     try expectEqualStrings("Changes", M.texts.changes);
@@ -712,19 +712,6 @@ test "the about dialog says the core's version, and the controls that open dialo
 /// A session whose shell can do `can` and nothing else of what a shell may lack.
 fn startCan(can: []const t.ShellCan) !*Journey {
     return Journey.start(.{ .given = .{ .can = .initMany(can) } });
-}
-
-test "checking for updates is offered, and the about dialog has a line about them, while the shell can" {
-    for ([_]bool{ false, true }) |can| {
-        const j = try startCan(if (can) &.{.checkForUpdates} else &.{});
-        defer j.destroy();
-        j.send(.@"app.about.open", {});
-        try j.expectStack(&.{.AboutDialog});
-        try expectEqual(can, try j.can(.@"about.checkForUpdates"));
-        try expectEqual(null, try j.withheld(.@"about.checkForUpdates")); // absent, not withheld
-        const line = (try j.shown()).top().view_model.AboutDialog.checkForUpdates;
-        if (can) try expectEqualStrings("Check for Updates", line.?) else try expectEqual(null, line);
-    }
 }
 
 test "installing the command-line tool is offered while the shell can" {

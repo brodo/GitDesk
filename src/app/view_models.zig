@@ -79,11 +79,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
-        // No line about updates where the shell can't check for them (ADR 0175).
         t.ErrorModel => .{ .title = texts.errorTitle(app.failed_op) },
-        t.AboutModel => .{
-            .checkForUpdates = if (app.shared.can.contains(.checkForUpdates)) M.texts.check_for_updates else null,
-        },
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };

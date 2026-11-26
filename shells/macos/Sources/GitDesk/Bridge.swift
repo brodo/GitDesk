@@ -167,9 +167,8 @@ final class Session {
     /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
     /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`,
     ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none.
-    /// - The shell names no case of `gd_ShellCan`: it checks for no updates, installs no
-    ///   command-line tool, shows no notifications and has no chooser of a program, and the core
-    ///   offers none of them.
+    /// - The shell names no case of `gd_ShellCan`: it installs no command-line tool, shows no
+    ///   notifications and has no chooser of a program, and the core offers none of them.
     /// - The askpass helper is `Contents/Helpers/gitdesk-askpass` of the app's bundle, by its
     ///   absolute path, so that git asks the person in a dialog; where the file isn't there, as in
     ///   a run of the executable outside the bundle, the shell names none, git asks nothing and a

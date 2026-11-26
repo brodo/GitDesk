@@ -144,7 +144,7 @@ pub fn lasting(
     const writes = switch (effect) {
         .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => false,
-        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => false,
+        .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
         else => true,
     };
