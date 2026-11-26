@@ -378,7 +378,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   an editor, a terminal or the Finder, and give it an alias or remove its alias, and the Branch
   menu's that copies the current branch's name; the items of the context menus of a changed
   file, a file of a commit and a commit in File, Branch and Commit, acting on what is selected
-  ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); the
+  ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); Help ›
+  GitDesk Help and Report Issue…, which open the repository of GitDesk and its issues on the
+  web in the default browser; the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
@@ -510,8 +512,9 @@ of a changed file, a branch, a commit and a committed file copy, and Branch › 
 a commit's menu and the banner of conflicts, the help of some controls and
 of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the UI script posts, and
 *Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
-the app, Edit, View, Branch and Repository menus, the last with its keys; a clone a hook holds,
-cancelled
+the app, Edit, View, Branch and Repository menus, the last with its keys; the Help menu, whose
+pages of the web the UI script answers in place of a browser, as opened and as refused; a clone
+a hook holds, cancelled
 from the overlay, and a move to the Trash the system refuses; the notice of a status that can't
 be read, between a file's path and its diff, unified and side by side, over the find bar, under
 the filter's popover and a file's menu that stay open as it comes, and left out of an error

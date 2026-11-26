@@ -1507,7 +1507,7 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
             .fileManager => |path| must(a.print("show {s}", .{path})),
             .defaultProgram => |path| must(a.print("open {s}", .{path})),
             .chooser => |path| must(a.print("open {s} with another program", .{path})),
-            .help => "open the help",
+            .web => |address| must(a.print("open {s}", .{address})),
             .gitConfig => if (program) |name|
                 must(a.print("open git's config file in {s}", .{name}))
             else
@@ -1773,9 +1773,9 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
         "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
         shellFailure(a, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
     );
-    const help: M.Request = .{ .@"External.Open" = .{ .help = .logs } };
+    const help: M.Request = .{ .@"External.Open" = .{ .web = "https://github.com/brodo/GitDesk" } };
     try expectEqualStrings(
-        "Couldn't open the help: this version of GitDesk can't do it.",
+        "Couldn't open https://github.com/brodo/GitDesk: this version of GitDesk can't do it.",
         shellFailure(a, .@"Shell.Unsupported", help, null, ""),
     );
     // The editor or the terminal the settings name, by its name (ADR 0207).

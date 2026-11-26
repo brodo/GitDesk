@@ -232,6 +232,12 @@ pub const about_version = "Version " ++ @import("gitdesk_options").version;
 pub const release_notes = "Release Notes";
 pub const third_party_notices = "Third-Party Notices";
 
+// The items of the Help menu that open a page of the web (`help.open`): the help, which the
+// guidelines make the menu's first item, and the issues, in GitHub Desktop's words on macOS. The
+// addresses are the app core's (`requests.helpPage`).
+pub const gitdesk_help = "GitDesk Help";
+pub const report_issue_ellipsis = "Report Issue\u{2026}";
+
 // The settings, whose sections are titled by `SettingsSection.text`: the button that opens git's
 // global config, and the heading of the confirmations' boxes. The choices of the editor and the
 // terminal are their model's (`FormDialogModel.editors`, `.terminals`): the first is

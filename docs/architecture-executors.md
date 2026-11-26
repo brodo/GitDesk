@@ -43,8 +43,11 @@ Why: [ADR 0042](adr/index.md#0042).
     which moves a repository's folder to the trash of the platform
     ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI
-  - A request to open something names its target: a path, a help topic or the global git config.
-    It carries no URL ([ADR 0040](adr/index.md#0040)). An editor, a
+  - A request to open something names its target: a path, an address on the web or the global
+    git config ([ADR 0040](adr/index.md#0040)). The address is a page of the help, which the core
+    names for the topic of `help.open`: `https://github.com/brodo/GitDesk` for GitDesk Help and
+    its `/issues` for Report Issue…; the shell opens it in the default browser and holds no table
+    of topics. An editor, a
     terminal and git's config name the program the settings name, by the id the shell gave it, or
     none for the system's default
     ([ADR 0207](adr/index.md#0207))
@@ -267,7 +270,7 @@ How an executor works:
 
   What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
   editor", "in a terminal", "in *program*" where the request names one the model knows, or "with
-  another program", "open the help", "open git's config file" (with "in *program*" likewise),
+  another program", "open *address*", "open git's config file" (with "in *program*" likewise),
   "copy to the clipboard", and "do this" for a command of git the shell is handed. The error
   goes its route like any other: to the error dialog, or for a concurrent call to a notice. The app
   core keeps which call failed, its task and its error (`App.Failure`); the view model's

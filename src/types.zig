@@ -1264,7 +1264,16 @@ pub const State = struct {
     settings: StateSettings,
 };
 
-pub const HelpTopic = enum { reportIssue, contactSupport, userGuides, keyboardShortcuts, logs };
+/// What `help.open` opens: the help is the repository of GitDesk on the web, and the keyboard
+/// shortcuts are shown in the app.
+pub const HelpTopic = enum {
+    /// Help › Report Issue…: the issues of the repository.
+    reportIssue,
+    /// Help › GitDesk Help: the repository.
+    userGuides,
+    /// Help › Keyboard Shortcuts, a view of the app: no page of the web.
+    keyboardShortcuts,
+};
 
 pub const HelpOpen = struct {
     topic: HelpTopic,
@@ -3271,8 +3280,8 @@ pub const OpenRequest = union(enum) {
     fileManager: []const u8,
     defaultProgram: []const u8,
     chooser: []const u8,
-    /// The help page or folder of the topic.
-    help: HelpTopic,
+    /// An address on the web, in the default browser: a page of the help, which the core names.
+    web: []const u8,
     /// The global git config file, in the editor the settings name.
     gitConfig: GitConfigIn,
 };

@@ -105,6 +105,9 @@
 //   chooser <path>       until the panel that chooses the program a folder opens with is open, and
 //                        answers it with the application at the path, or cancels it where the path
 //                        is `cancel`, in place of a person
+//   browser <address>    until an address of the web is asked to open, which no browser opens under
+//                        a script, and answers it as opened; it fails where it is another address
+//   browserrefuses <address> <said>  the same, answered as the system refusing it with these words
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
 //                        popover as <file>.popover.png, the open list of a combo box as
@@ -825,6 +828,10 @@ final class UIScript {
         case "chooser":
             let application = argument == "cancel" ? nil : URL(fileURLWithPath: argument)
             if !ProgramChooser.answer(application) { return retry("the program chooser is not open") }
+        case "browser", "browserrefuses":
+            let said = command[0] == "browser" ? nil : rest
+            guard let address = Browser.answer(refusing: said) else { return retry("no address is asked to open") }
+            if address != argument { fail("the address asked to open is \(address)") }
         case "run":
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")

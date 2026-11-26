@@ -434,6 +434,19 @@ fn cherryPick(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CherryPick")) R
     return .{ .request = .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, branch) } };
 }
 
+/// The repository of GitDesk on the web, which is its help.
+const repository_page = "https://github.com/brodo/GitDesk";
+
+/// The page of the web `topic` opens: the repository, and its issues to report one; null for the
+/// keyboard shortcuts, which the app shows.
+fn helpPage(topic: t.HelpTopic) ?[]const u8 {
+    return switch (topic) {
+        .userGuides => repository_page,
+        .reportIssue => repository_page ++ "/issues",
+        .keyboardShortcuts => null,
+    };
+}
+
 /// What an action opens outside GitDesk, and whether it is a file of the repository.
 const Opened = struct { target: t.ExternalTarget, file: bool = false };
 
@@ -449,7 +462,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
             .@"file.openInEditor" => .{ .target = .editor, .file = true },
             .@"file.reveal" => .{ .target = .fileManager, .file = true },
             .@"file.openDefault" => .{ .target = .defaultProgram, .file = true },
-            .@"help.open" => .{ .target = .help },
+            .@"help.open" => .{ .target = .web },
             .@"git.config.edit" => .{ .target = .gitConfig },
         },
         .@"Op.OpenConflictExternally" => switch (action) {
@@ -473,7 +486,11 @@ fn external(
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
     switch (opened.target) {
-        .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
+        .web => {
+            const topic = p.topic orelse return invalid(op, "no help topic is named");
+            const address = helpPage(topic) orelse return invalid(op, "the keyboard shortcuts are no page of the web");
+            return .{ .request = .{ .web = address } };
+        },
         // The editor and the terminal are those the settings name as the call starts
         // (docs/adr/index.md#0207).
         .gitConfig => return .{ .request = .{ .gitConfig = .{

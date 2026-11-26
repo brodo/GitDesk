@@ -465,17 +465,37 @@ test "a submit the form refuses shows every error, until the dialog opens again"
     try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));
 }
 
-test "help opens what the payload names" {
+test "Help › GitDesk Help and Report Issue open the repository and its issues on the web" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"help.open", .{ .topic = .keyboardShortcuts });
+    j.send(.@"help.open", .{ .topic = .userGuides });
     const request = try j.request(.@"Op.OpenExternal");
-    try expectEqual(.keyboardShortcuts, request.call.params.@"Op.OpenExternal".topic.?);
+    try expectEqual(.userGuides, request.call.params.@"Op.OpenExternal".topic.?);
     try expectEqual(.@"help.open", request.call.action.?);
-    // The case of the help holds its topic, and no path.
-    try expectEqual(t.OpenRequest{ .help = .keyboardShortcuts }, request.request.@"Op.OpenExternal");
+    // The request carries the address: the shell holds no table of topics.
+    try expectEqualStrings("https://github.com/brodo/GitDesk", request.request.@"Op.OpenExternal".web);
     try j.finishEmpty(.@"Op.OpenExternal");
     try j.expectStack(&.{.ChangesView});
+
+    j.send(.@"help.open", .{ .topic = .reportIssue });
+    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", (try opened(j)).web);
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a page of the help that doesn't open says which, and why" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"help.open", .{ .topic = .reportIssue });
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Refused", .cause = "No browser is set." });
+    try expectFailure(
+        j,
+        open_failed,
+        .@"Shell.Refused",
+        "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.",
+    );
+    // The keyboard shortcuts are no page of the web.
+    j.send(.@"help.open", .{ .topic = .keyboardShortcuts });
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
 }
 
 test "every view has a view model, and a view with a form holds its values while it is open" {
@@ -937,7 +957,7 @@ fn opened(j: *Journey) !t.OpenRequest {
 fn expectOpens(target: t.ExternalTarget, path: []const u8, request: t.OpenRequest) !void {
     try expectEqual(target, std.meta.activeTag(request));
     const opens = switch (request) {
-        .help, .gitConfig => return error.TestExpectedPath,
+        .web, .gitConfig => return error.TestExpectedPath,
         .editor, .terminal => |in| in: {
             try expectEqual(null, in.program);
             break :in in.path;

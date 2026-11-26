@@ -613,15 +613,24 @@ enum MainMenu {
         commit.addItem(item(GD_TEXT_copy_sha, GD_ACTION_commit_copySha, gd_send_commit_copySha))
         commit.addItem(item(GD_TEXT_copy_tag, GD_ACTION_commit_copyTag, gd_send_commit_copyTag))
 
-        // The platform's Window and Help menus with their standard items: AppKit adds the windows
-        // to the one, and the search of the menus to the other.
+        // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
         window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)),
                        keyEquivalent: "")
+        // Help: GitDesk Help first, to which AppKit adds the search of the menus, then the issues
+        // after a separator. Each opens the page of the web the core names for its topic. Neither
+        // has a key: ⇧⌘/ is the system's, which opens the search of the Help menu.
         let help = NSMenu(title: "Help")
+        func helpItem(_ title: String, _ topic: gd_HelpTopic, name: String) -> NSMenuItem {
+            add(title, Entry(action: GD_ACTION_help_open, send: { $0.openHelp(topic) }),
+                id: "\(text(gd_action_name(GD_ACTION_help_open))).\(name)", key: "", modifiers: .command)
+        }
+        help.addItem(helpItem(GD_TEXT_gitdesk_help, GD_HelpTopic_userGuides, name: "userGuides"))
+        help.addItem(.separator())
+        help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
 
         for menu in [app, file, edit, view, repository, branch, commit, window, help] {
             let item = NSMenuItem()

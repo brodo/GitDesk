@@ -116,8 +116,11 @@ enum Effects {
     /// names by its bundle identifier, or the system's default; one that is not installed opens
     /// nothing. A folder opened with a program the person picks is opened with the application
     /// chosen in `ProgramChooser`'s panel, and with none where the panel is cancelled, which is no
-    /// failure. A help topic is not opened: no place of the help is known.
+    /// failure. An address on the web opens in the default browser (`Browser`).
     private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
+        if request.tag == GD_OpenRequest_web, let address = request.web {
+            return Browser.open(text(address), done)
+        }
         let named: String? = switch request.tag {
         case GD_OpenRequest_fileManager: request.fileManager.map { text($0) }
         case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
@@ -180,6 +183,39 @@ enum Effects {
             let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
             DispatchQueue.main.async { done(failure) }
         }
+    }
+}
+
+/// The default browser, which opens the addresses of the web the core names. While a UI script
+/// drives the app it opens none: the script answers each in place of the system (`answer`), so
+/// that no browser opens and nothing leaves the machine.
+enum Browser {
+    /// The address asked to be opened under a UI script, and what it calls with why it couldn't,
+    /// or nil.
+    private static var asked: (address: String, done: (Failure?) -> Void)?
+
+    /// Opens `address` in the default browser, and calls `done` on the main thread with why it
+    /// couldn't, or nil.
+    static func open(_ address: String, _ done: @escaping (Failure?) -> Void) {
+        guard let url = URL(string: address) else { return done(Failure(error: GD_ERROR_Shell_Refused)) }
+        if UIScript.drives {
+            asked = (address, done)
+            return
+        }
+        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
+            DispatchQueue.main.async { done(failure) }
+        }
+    }
+
+    /// Answers the address asked to be opened as opened, or, where `said` is not nil, as the
+    /// system refusing it with these words: a UI script's answer. It gives the address, nil where
+    /// none was asked.
+    static func answer(refusing said: String?) -> String? {
+        guard let (address, done) = asked else { return nil }
+        asked = nil
+        done(said.map { Failure(error: GD_ERROR_Shell_Refused, said: $0) })
+        return address
     }
 }
 

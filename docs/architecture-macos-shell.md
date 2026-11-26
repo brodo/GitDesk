@@ -174,7 +174,10 @@ Why: [ADR 0045](adr/index.md#0045).
   the controls that open a dialog. The menus Repository and Branch of the menu bar are the
   app's, and so are their names and items
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
-  `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
+  `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, Help ›
+  GitDesk Help and Report Issue… after a separator, which send `help.open` with their topic
+  (`GD_TEXT_gitdesk_help`, `GD_TEXT_report_issue_ellipsis`) and have no key, as ⇧⌘/ is the
+  system's search of the Help menu, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
   ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
@@ -335,7 +338,9 @@ Why: [ADR 0045](adr/index.md#0045).
   the application chosen in the platform's open panel (`ProgramChooser`,
   [conventions](ux/macos-conventions.md#open-panels)), and resolved with nothing opened where
   the panel is cancelled, which is no failure; a UI script answers the panel in place of a
-  person. It
+  person. An address on the web (`web`) opens in the default browser with `NSWorkspace.open`
+  (`Browser`); under a UI script no browser opens, and the script answers the address as opened or
+  as refused. It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
   ([ADR 0161](adr/index.md#0161)). It fails one with
@@ -343,9 +348,7 @@ Why: [ADR 0045](adr/index.md#0045).
   the path is not there, `Program.Missing` where no application has the bundle identifier the
   request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
-  fails every other effect, and a case of `External.Open` it doesn't run (`help`), at
-  once with
-  `Shell.Unsupported` and no cause.
+  fails every other effect at once with `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` to each window of a repository whose
   event lists the action when the app becomes active.
 - **Windows** ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).

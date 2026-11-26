@@ -76,6 +76,8 @@
 #                        and ⇧⌘U
 #   open-with            Repository › Open With…: the program chooser cancelled, and answered by
 #                        the UI script with an application of the part's folder, which opens it
+#   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
+#                        UI script answers in place of a browser, as opened and as refused
 #   about                About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
 #   notices              the notice of a status that can't be read, between a file's path and its
@@ -113,7 +115,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with about notices clone-cancel repositories git-asks"
+remote-branches copying open-with help about notices clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2749,6 +2751,40 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 "$lsregister" -u "$opener" 2> /dev/null || true
+}
+
+# ---- the Help menu, whose pages of the web the UI script answers ----
+part_help() {
+begin help
+numbers_repo
+open_repo
+# GitDesk Help first, then Report Issue… after a separator. Each asks to open the page of the web
+# the core names, which no browser opens under the script: the script answers it as opened, and as
+# refused by the system, which the error dialog words.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubartitle menubar.help.open.userGuides GitDesk Help
+menubartitle menubar.help.open.reportIssue Report Issue…
+menubarmenu Help
+item menubar.help.open.userGuides GitDesk Help
+item menubar.help.open.reportIssue Report Issue…
+snapshot $out/38b-help-menu
+closemenu
+menubar menubar.help.open.userGuides
+browser https://github.com/brodo/GitDesk
+gone dialog.title
+rows changes.files 1
+menubar menubar.help.open.reportIssue
+browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+expect dialog.title Couldn't Open It
+expect error.cause Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.
+snapshot $out/38c-help-failed
+key return
+gone dialog.title
+rows changes.files 1
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
 }
 
 # ---- About, and the texts the app ships ----

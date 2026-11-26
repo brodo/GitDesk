@@ -42,6 +42,9 @@ in dark mode. What was done once says so.
   Enter Full Screen, Show Toolbar in the settings' window disabled, and the Help menu's search
   (the smoke test's snapshots show a copy of each menu popped up in the window, which has no
   Help search)
+- [ ] Help › GitDesk Help and Report Issue… open `https://github.com/brodo/GitDesk` and its
+  issues in the default browser (under the smoke test's UI script no browser opens: the script
+  answers the address)
 - [ ] VoiceOver on the dialogs of git's questions: the secure fields read as secure, with no
   character spoken, and their labels and the explanation read
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))

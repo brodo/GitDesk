@@ -1216,8 +1216,11 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag
   (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Window: Standard macOS items
-- Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
-  in Finder → `help.open` (with a `topic`)
+- Help: GitDesk Help (topic `userGuides`), then after a separator Report Issue… (`reportIssue`)
+  → `help.open` (with a `topic`), whose request is the page of the web the core names: the
+  repository, `https://github.com/brodo/GitDesk`, and its issues. AppKit adds the search of the
+  menus. There is no Contact Support and no Show Logs
+  ([decisions](../decisions.md))
 
 The menus Repository and Branch, and the items of each that are the app's, are texts of the
 machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_TEXT_pull`,
@@ -1290,7 +1293,7 @@ conventions on top of it:
   `diff.hunk.discard` sets the param `wholeHunk`, so the confirmation dialog passes on that the hunk
   is meant. Everything opened
   outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
-  `defaultProgram` or `chooser` for a path; `help` for a `topic`; `gitConfig`
+  `defaultProgram` or `chooser` for a path; `web` for the address of a page of the help; `gitConfig`
   ([ADR 0040](../adr/index.md#0040)).
 * **Results.** A git operation returns a `StatusResult`, or a type that holds a status and
   more: `Op.UndoCommit` the message of the commit it undid, for the commit form, and

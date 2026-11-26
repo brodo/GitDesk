@@ -452,6 +452,13 @@ extension Core {
         gd_send_area_select(core, window, revision, &payload)
     }
 
+    /// `help.open`: the core names the page of the topic.
+    func openHelp(_ topic: gd_HelpTopic) {
+        guard case let (window, revision)? = shown else { return }
+        var payload = gd_HelpOpen(topic: topic)
+        gd_send_help_open(core, window, revision, &payload)
+    }
+
     /// `diffSettings.layout.set`.
     func setLayout(_ layout: gd_Layout) {
         guard case let (window, revision)? = shown else { return }
