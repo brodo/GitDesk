@@ -131,10 +131,21 @@ The levels are the library's. GitDesk's tests at each level:
     program of `tools/http_remote.zig`: a remote over HTTP that wants a password, which the
     tests of what git asks answer with too (`test/remotes_that_ask.zig`); an ssh of the
     script's asks what OpenSSH asks and runs git's command on the machine. It gives the app a
-    state and a home of its own, and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
-    ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of `zig build test`: it needs an
-    awake display, and leaves a folder in the user's Trash
+    state and a home of its own, and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the
+    person's or the machine's
+    ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of
+    `zig build test`: it needs an awake display, and leaves a folder in the user's Trash
     ([ADR 0140](adr/index.md#0140))
+  - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
+    `history`; the comment at its top says what each drives, and `shells/macos/smoke.sh --list`
+    names them. `zig build smoke` runs them all, one after the other, and
+    `tools/slot.sh smoke zig build smoke -- <part> …` the parts named alone, in the order named:
+    the end-to-end test of a step that changes what the shell draws or reports. A part starts
+    from nothing, in a folder of its own: it builds its repository with git and the script's
+    shared functions, finishes the onboarding and adds the repository in a first session, and
+    sets the saved state it needs, such as the diffs' layout. So each part passes alone and in
+    any order, and a whole run is each part alone. The snapshots of every part land in the run's
+    folder, by the same names whichever parts run, and the script prints the time each part took
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts

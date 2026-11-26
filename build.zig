@@ -282,9 +282,11 @@ pub fn build(b: *std.Build) void {
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
         // Not a part of `test`: the app draws on the screen, so the display must be awake.
-        // The script serves the remote that asks for a password with the program it is handed.
+        // The script serves the remote that asks for a password with the program it is handed,
+        // and runs the parts named after `--`, or all of them: `zig build smoke -- history`.
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
         smoke.addArtifactArg(http_remote);
+        smoke.addPassthruArgs();
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
         b.step(

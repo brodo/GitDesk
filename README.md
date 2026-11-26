@@ -465,8 +465,9 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 23 sessions of
-the built app without a person, in a temporary folder: the onboarding, a repository, the filter
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
+without a person in 23 parts, each in sessions of its own on a repository and a state of its
+own, in a temporary folder: the onboarding, a repository, the filter
 of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
 a diff side by side, its removed lines beside the added ones, light and dark; the history; a
 `git am` stopped at a patch that is not applied, which is skipped, and then at the next one,
@@ -488,9 +489,10 @@ through the askpass helper of the bundle: a clone from a remote over HTTP that w
 signed in, a fetch that asks for the password alone, cancelled, and the questions of an ssh of
 the script's, a new host trusted, a key's passphrase typed and another question cancelled, the
 recorded log holding none of what was typed into them; with a PNG of each step. It needs the
-display awake. A failure names the
-line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script
-and why, with a PNG of the window.
+display awake. `zig build smoke -- <part> …` runs the parts named alone, such as `split` or
+`history`, and `shells/macos/smoke.sh --list` names them all. A failure names the part, the
+command of `smoke.sh` that failed and the folder of the part, and a failed session the command
+of its UI script and why, with a PNG of the window.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
 is done, so a session that crashes leaves every message but the last

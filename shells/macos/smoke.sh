@@ -1,103 +1,231 @@
 #!/bin/sh
-# Runs GitDesk through its first session without a person: the onboarding, the blank slate's
-# buttons and the clone dialog one opens, adding a
-# repository, including all files and none, the filter of the changed files by a text and by an
-# option, the diff of a changed file with a line wider than
-# the view, lines of it selected and copied (onto the user's clipboard), the menu of its text and
-# the whole file it shows and hides again, the hint of a long summary, and a commit with a
-# description of two lines, ended by Quit from the menu bar while the clone dialog is open; then a
-# session that picks lines of a
-# file in the diff's gutter by a click, a hunk's header and a drag, and commits them, one
-# that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
-# the commit options and makes it; then a session that shows a
-# diff side by side, as the saved state says, a removed line beside the added one and a run of
-# more removed lines than added, light and dark, with a line of the new side left out from its
-# gutter, and lines of the new side selected and copied; then two with the controls of hunks'
-# headers and the row after the last hunk, side by side and unified, light and dark, a short gap
-# shown whole and a hunk grown down; then a third in the history: its pages, a merge
-# marked, a selected commit, and the way back to the changes by the sidebar, and the window,
-# titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
-# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window, the toolbar hidden
-# and shown by the View menu and ⌥⌘T, and the app, Edit, View and Branch menus; then one with the
-# sidebar's branches in folders, their marks, a branch's history shown by selecting its row and
-# History again, and checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu; then one with a
-# linked worktree: the sidebar's group of worktrees and their marks, switching to one by a double
-# click and back by its row's menu, a worktree's menu, and adding one with the group's button and
-# the dialog and removing it; then one that compares the current branch
-# with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
-# and the merge; then one that turns a confirmation off with its box "Do not show this message
-# again" and on again in the settings, which also change what a branch switch does, and one that
-# finds the settings kept; then one that opens File › Clone Repository… and cancels it, finds the
-# Repository menu's items of the repository open and copies its name and path (onto the user's
-# clipboard), and creates a repository from File › New Repository… with a
-# .gitignore and a license and removes it, its folder moved to the Trash of a disk image of its
-# own; then one with the repository settings: publishing without a remote, the URL of the remote,
-# the ignored files and a local identity, read-only while the global config is picked; then one that deletes one
-# of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
-# the cherry-pick dialog offers, and amend mode entered and left; then one that holds a drag of a
-# commit over the gaps of the history, where the table draws its drop line, and moves commits by
-# the keys to the same gaps, light and dark, moves ended by Escape first, and moves a commit by the
-# keys, and one that does a drag and a move again in another accent color; then one with a `git am` stopped at a
-# patch that is not applied, which it skips, and at
-# the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
-# continuing says why it is withheld, and one with a rebase that applies patches stopped at a
-# commit not applied, which it skips, and at the next, which it skips too; then a
-# session with the menu bar's shortcuts,
-# the settings and About in windows of their own, About with its version and Close alone, the sidebar
-# and the changes following a branch git switches to, the
-# repository settings, a merge that stops on a conflict with
-# its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
-# undoing a commit, the menu of a file, the diff settings, the default branch's marks, a
-# new branch by ⇧⌘N and switching to it, deleting a branch, and publishing to a slow remote, cancelled
-# while it runs; then a fifth with the remote's button, its help, its menu and when it last
-# fetched, before and after a fetch, a branch's menu,
-# rebasing a published branch from the Branch menu, a commit of the history with its details,
-# author, files and diff, the menu of a file of the commit, a tag made, which the remote's badge
-# counts as waiting for the next push, and offered for deletion from a commit's menu, the
-# commit's sha and tag copied from the menu of its diff's gutter (onto the user's clipboard), the
-# stash made, shown from the menu bar and the sidebar's row, made again over it once Overwrite
-# Stash? is confirmed, the warning of a switch that would overwrite it, and the row gone once it
-# is restored, the badge of the changed files, and a file in a folder, its folder and its name apart; then one with the
-# remote's branches in the sidebar: their marks, one fetched and its history, its menu, its commit
-# dropped on a local branch's row, and checkouts by a double click and the menu, one of which git
-# refuses; then one that copies a changed file's paths, a branch's
-# name, a commit's sha and tag and a committed file's paths from their menus (onto the user's
-# clipboard), reads the help of a few controls and that of continuing a merge stopped on two
-# conflicts, then on one, presses ⌘T, ⇧⌘O and ⌘⌫, the last also while the summary is typed, and
-# updates the branch from main from the Branch menu and by ⇧⌘U; then one that cancels a clone a
-# hook holds from the overlay's Cancel, back to its dialog with no error, and fails to move a
-# repository to the Trash from a folder that can't be written; then a last one with two
-# repositories more: the filter with a selected file, the box that includes all and a commit of a
-# file it hides, an option
-# ticked with its popover open, and switching between the repositories from their list, which the
-# toolbar's repository button, naming the one open, and the View menu open, and an alias the
-# Repository menu gives the one open and removes, which the toolbar names it by. It runs
-# in a temporary folder with a state and a
-# home of its own: git, the app's and that of this script, finds its global config there, and
-# reads no system config. It
-# drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
-# step in the folder it prints, and the log of the first session, which it records, as
-# session.log (`zig build replay -- <folder>/session.log` replays it).
+# Runs GitDesk without a person, in parts, each one or more sessions of the built app:
+#
+#   first-session        the onboarding, the blank slate's buttons and the clone dialog one opens,
+#                        adding a repository, including all files and none, the filter of the
+#                        changed files by a text and by an option, the diff of a changed file with
+#                        a line wider than the view, lines of it selected and copied, the menu of
+#                        its text and the whole file it shows and hides again, the hint of a long
+#                        summary, and a commit with a description of two lines, ended by Quit from
+#                        the menu bar while the clone dialog is open; the session is recorded
+#   lines                lines picked in the diff's gutter by a click, a hunk's header and a drag,
+#                        and committed; a line discarded from the gutter's menu
+#   commit-options       an empty commit allowed in the menu of the commit options, and made
+#   split                a diff side by side, as the saved state says, a removed line beside the
+#                        added one and a run of more removed lines than added, light and dark, a
+#                        line of the new side left out from its gutter, and lines of the new side
+#                        selected and copied
+#   hunk-controls        the controls of hunks' headers and the row after the last hunk, side by
+#                        side and unified, light and dark, a short gap shown whole and a hunk
+#                        grown down
+#   diff-settings        the diff settings: side by side, and hiding white space
+#   history              the history's pages, a merge marked, a selected commit and the way back;
+#                        the window titled by the repository, wide and 800 points wide, the
+#                        sidebar and the toolbar hidden and shown, and the app, Edit, View and
+#                        Branch menus
+#   branches             the sidebar's branches in folders, their marks, a branch's history, and
+#                        checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu
+#   worktrees            a linked worktree in the sidebar, switching to it and back, and one added
+#                        by the group's button and removed
+#   compare              the current branch compared with another in the history, its tabs, the
+#                        strategies of the merge, and the merge
+#   settings             a confirmation turned off by its box and on again in the settings, which
+#                        change what a branch switch does too, and the settings kept
+#   new-repository       the Repository menu's items, File › Clone Repository… cancelled, and a
+#                        repository created with a .gitignore and a license and removed to the
+#                        Trash of a disk image of its own
+#   repository-settings  publishing without a remote, the remote's URL, the ignored files and a
+#                        local identity
+#   tags                 one of a commit's two tags deleted from its menu, the cherry-pick dialog's
+#                        new branch, and amend mode entered and left
+#   reorder              a drag of a commit held over the history's gaps and moves by the keys to
+#                        the same gaps, light and dark and in another accent color, and a move
+#                        that stashes first
+#   patches              a `git am` stopped at patches that are not applied, skipped; a rebase's
+#                        `edit` stop; a stash restored over a conflict; and a rebase that applies
+#                        patches stopped at commits not applied, skipped
+#   dialogs              the menu bar's shortcuts, the settings and About, the sidebar following
+#                        git, a merge stopped on a conflict, a side taken and undone, giving it
+#                        up, undoing a commit, a file's menu, a new branch by ⇧⌘N, deleting a
+#                        branch, and publishing to a slow remote, cancelled while it runs
+#   remote               the remote's button, menu and last fetch, a published branch rebased, a
+#                        commit's details, files and diff, a tag made that waits for the next
+#                        push, the sha and tag copied from the diff's gutter, the stash made,
+#                        overwritten and restored, and a file in a folder
+#   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
+#                        and menu, its commit dropped on a local branch, and checkouts, one of
+#                        which git refuses
+#   copying              what the menus copy, the help of controls and of a merge stopped on
+#                        conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu and ⇧⌘U
+#   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
+#                        the system refuses
+#   repositories         two repositories more: the filter with a selection and a commit of a file
+#                        it hides, switching between them from the list of repositories, and an
+#                        alias given and removed
+#   git-asks             git's questions through the askpass helper of the bundle, over HTTP and
+#                        ssh, answered and cancelled, in a recorded session that holds none of
+#                        what was typed into a secure field
+#
+#   smoke.sh --list                       the names of the parts, in the order of a whole run
+#   smoke.sh <http-remote>                every part, in that order
+#   smoke.sh <http-remote> <part> ...     the parts named, in the order named
+#
+# Each part is a function `part_<name>`, dashes as underscores, and starts from nothing: a folder
+# of its own in the run's, with a repository, a state and a home of its own, where git, the app's
+# and that of this script, finds its global config, with no system config. It builds what it
+# needs with the functions below (numbers_repo, open_repo and the others), and starts the app on
+# it, so it passes alone and in any order; a whole run is each part alone, one after the other.
+# A part runs in a subshell, which ends with it. A new part is written so, and named in `parts`.
+#
+# The script drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of
+# each step in the folder it prints, by the same names whichever parts run, and the logs of the
+# sessions it records, session.log and asking.log (`zig build replay -- <folder>/session.log`
+# replays one). Copies land on the user's clipboard.
+#
 # Build first: `zig build shell`. Its argument is the program that serves a remote over HTTP
-# that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it.
+# that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
+# with what follows `--`: `zig build smoke -- history`.
 set -e
+parts="first-session lines commit-options split hunk-controls diff-settings history branches
+worktrees compare settings new-repository repository-settings tags reorder patches dialogs remote
+remote-branches copying clone-cancel repositories git-asks"
+usage() {
+    echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
+    exit 64
+}
+if [ "${1:-}" = --list ]; then
+    printf '%s\n' $parts
+    exit 0
+fi
+[ $# -ge 1 ] || usage
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
-remote="${1:?usage: smoke.sh <http-remote>; zig build smoke builds it and runs this script}"
-remote="$(cd "$(dirname "$remote")" && pwd)/$(basename "$remote")"
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
-mkdir "$tmp/state" "$tmp/repo" "$tmp/home"
-export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
-# git reads no system config, such as the credential helper beside Apple's git (ADR 0250); the
-# global config names the branch a repository this script makes starts on, as the tests' does.
-export GIT_CONFIG_NOSYSTEM=1
-printf '[init]\n\tdefaultBranch = main\n' > "$tmp/home/.gitconfig"
-# A command that fails says which line of this script it is, and where the folder of the run is.
-# A session that fails ends the app with exit code 1, after the UI script printed the command
-# and why, and left the window as $tmp/script.failed.png beside the script it ran; an app the
-# system killed ends with 137.
-trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2' ERR
+remote="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+shift
+chosen="${*:-$parts}"
+for part in $chosen; do
+    case " $(echo $parts) " in *" $part "*) ;; *) echo "smoke: no part $part" >&2 && usage ;; esac
+done
+out="$(cd "$(mktemp -d)" && pwd -P)"
 
-cd "$tmp/repo"
+# The folder of a part, $tmp, in the run's: the repository, the state of the app and a home of
+# its own, where git, the app's and that of this script, finds its global config. git reads no
+# system config, such as the credential helper beside Apple's git (ADR 0250); the global config
+# names the branch a repository this script makes starts on, as the tests' does.
+begin() {
+    tmp="$out/$1"
+    mkdir "$tmp" "$tmp/state" "$tmp/repo" "$tmp/home"
+    export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
+    export GIT_CONFIG_NOSYSTEM=1
+    printf '[init]\n\tdefaultBranch = main\n' > "$tmp/home/.gitconfig"
+    cd "$tmp/repo"
+}
+
+# The identity the onboarding of the first session writes into the global config.
+identity() {
+    git config --global user.name "Ada Lovelace"
+    git config --global user.email ada@example.com
+}
+
+# The repository the first session leaves: numbers.txt, with 200 spelled in the last commit, and
+# new.txt, of 400 lines, not tracked. The identity is that of the onboarding.
+numbers_repo() {
+    identity
+    git init -q -b main .
+    seq 1 400 > numbers.txt
+    git add numbers.txt
+    git commit -q -m "Add numbers"
+    sed -i '' "s/^200\$/$(printf 'two hundred %.0s' $(seq 1 40))/" numbers.txt
+    git commit -qam "Spell a number"
+    seq 1 400 > new.txt
+}
+
+# numbers_repo, with lines.txt of 1 to 30, committed, and committed again without line 5.
+lines_repo() {
+    numbers_repo
+    seq 1 30 > lines.txt
+    git add lines.txt
+    git commit -qm "Add lines"
+    seq 1 30 | sed '5d' > lines.txt
+    git commit -qam "Remove five"
+}
+
+# lines_repo, with more commits than a page of the history holds over a merge, $merge: the newest
+# is "Commit 60".
+history_repo() {
+    lines_repo
+    git commit -q --allow-empty -m "Nothing changed"
+    git checkout -q -b side
+    git commit -q --allow-empty -m "Side"
+    git checkout -q main
+    git merge -q --no-ff -m "Merge side" side
+    git branch -q -d side
+    merge="$(git rev-parse HEAD)"
+    for i in $(seq 1 60); do git commit -q --allow-empty -m "Commit $i"; done
+}
+
+# numbers_repo, with moved.txt committed on main as "Main moves", $main, and tagged v1; the
+# branch feature over it, which commits new.txt and is checked out; both pushed to the bare
+# repository $tmp/remote.git, origin, which they track, whose default branch is main; and two
+# changes: moved.txt changed, and docs/notes.txt not tracked.
+published_repo() {
+    numbers_repo
+    echo moved > moved.txt
+    git add moved.txt
+    git commit -qm "Main moves"
+    git tag v1
+    main="$(git rev-parse HEAD)"
+    git checkout -q -b feature
+    git add new.txt
+    git commit -qm "Add new"
+    git init -q --bare "$tmp/remote.git"
+    git remote add origin "$tmp/remote.git"
+    git push -q -u origin main feature
+    # The remote's default branch, which a fetch in the app would have read.
+    git remote set-head origin main > /dev/null
+    echo more >> moved.txt
+    mkdir docs
+    echo notes > docs/notes.txt
+}
+
+# A session that finishes the onboarding, from the global config, and adds the repository of
+# the part: the app starts on it from then on.
+open_repo() {
+    cat > "$tmp/script" <<SCRIPT
+expect welcome.name Ada Lovelace
+click welcome.finish
+wait blank.addLocal
+click blank.addLocal
+type field:path $tmp/repo
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+wait changes.filesLabel
+quit
+SCRIPT
+    GITDESK_UI_SCRIPT="$tmp/script" "$app"
+}
+
+# The saved state shows diffs side by side, or unified.
+layout() {
+    case $1 in split) was=unified ;; unified) was=split ;; esac
+    sed -i '' "s/\"$was\"/\"$1\"/" "$tmp/state/state.json"
+    grep -q "\"$1\"" "$tmp/state/state.json"
+}
+
+# A command that fails says which part it is of and what it is, as the script has it (the shell
+# gives no line in a function), and where the folder of the part is; one of a command
+# substitution, whose status the part tests itself, says nothing. A session that fails ends the
+# app with exit code 1, after the UI script printed the command and why, and left the window as
+# script.failed.png beside the script it ran, in the part's folder; an app the system killed ends
+# with 137.
+failed() {
+    [ "$BASH_SUBSHELL" -gt 1 ] ||
+        echo "smoke: $part: \`$2\` failed with exit code $1; the part is in $tmp" >&2
+}
+
+# ---- the first session ----
+part_first_session() {
+begin first-session
 git init -q -b main .
 seq 1 400 > numbers.txt
 git add .
@@ -111,7 +239,7 @@ wait welcome.name
 type welcome.name Ada Lovelace
 type welcome.email ada@example.com
 wait welcome.finish
-snapshot $tmp/1-welcome.png
+snapshot $out/1-welcome.png
 click welcome.finish
 wait blank.addLocal
 expect blank.create New Repository
@@ -119,7 +247,7 @@ expect blank.clone Clone Repository
 wait blank.settings
 wait blank.about
 wait blank.quit
-snapshot $tmp/1a-blank.png
+snapshot $out/1a-blank.png
 # With no repository, Branch › Update from Default Branch shows, disabled.
 menubartitle menubar.branch.updateFromDefault Update from Default Branch
 menubardisabled menubar.branch.updateFromDefault
@@ -134,7 +262,7 @@ expect dialog.title Add Local Repository
 expect dialog.createRepository New Repository
 type field:path $tmp/repo
 wait dialog.submit
-snapshot $tmp/2-add
+snapshot $out/2-add
 click dialog.submit
 rows changes.files 2
 expect changes.filesLabel 2 changed files
@@ -164,7 +292,7 @@ wait changesFilter.clear
 # The list under the popover follows the option while the popover is open.
 rows changes.files 1
 expect file:new.txt new.txt
-snapshot $tmp/3-filter
+snapshot $out/3-filter
 closepopover
 rows changes.files 1
 expect file:new.txt new.txt
@@ -175,7 +303,7 @@ state filter:2 off
 rows changes.files 2
 closepopover
 rows changes.files 2
-snapshot $tmp/3-changes.png
+snapshot $out/3-changes.png
 click file:numbers.txt
 # The header of the first hunk grows it up, and the row after it grows it down.
 rows diff.lines 10
@@ -184,7 +312,7 @@ wait expand.up:0
 help expand.up:0 Expand up
 wait expand.down:0
 help expand.down:0 Expand down
-snapshot $tmp/3-diff.png
+snapshot $out/3-diff.png
 click expand.down:0
 rows diff.lines 30
 # The text of the diff: a drag over the text of 199 and -200 selects the two lines, and ⌘C copies
@@ -202,7 +330,7 @@ item menu.copy
 item menu.selectAll
 item menu.expandWholeFile Expand Whole File
 menu 4
-snapshot $tmp/3b-text-menu
+snapshot $out/3b-text-menu
 closemenu
 # The row after the last hunk is no text: a right click on it opens no menu (none open: -1).
 righttext diff.lines 29
@@ -221,12 +349,12 @@ gone expand.up:0
 gone expand.down:0
 scroll diff.lines 400
 sleep 300
-snapshot $tmp/4-long-diff.png
+snapshot $out/4-long-diff.png
 click include:new.txt
 state changes.includeAll mixed
 type commit.summary This summary is a good deal longer than git would like it
 expect commit.hint Summary is longer than 50 characters
-snapshot $tmp/4a-hint.png
+snapshot $out/4a-hint.png
 type commit.summary Spell a number
 gone commit.hint
 type commit.description Two hundred is words now.\nIt was a number.
@@ -235,30 +363,35 @@ expect commit.submit Commit 1 file to main
 click commit.submit
 expect commit.last Committed: Spell a number
 rows changes.files 1
-snapshot $tmp/5-committed.png
+snapshot $out/5-committed.png
 menubar menubar.repository.clone.open
 expect dialog.title Clone a Repository
 menubar menubar.app.quit
 sleep 5000
 wait the.app.did.not.end.at.the.quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
+GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/session.log" "$app"
 
 # The session was recorded, a line as each message was done: the machine, then `start`. Quit
 # from the menu bar while a dialog was open, which the core took, ended it: the shell sent it to
 # the app, with no window, and the core saved the windows open before it ended.
-test -s "$tmp/session.log"
-head -1 "$tmp/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
-sed -n 2p "$tmp/session.log" | grep -q '^{"message":{"start":{}},"check":{'
-grep -q '^{"message":{"send":{"window":null,"action":"app.quit"' "$tmp/session.log"
-tail -1 "$tmp/session.log" | grep -q '"result":{"State.Windows":{}}'
+test -s "$out/session.log"
+head -1 "$out/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
+sed -n 2p "$out/session.log" | grep -q '^{"message":{"start":{}},"check":{'
+grep -q '^{"message":{"send":{"window":null,"action":"app.quit"' "$out/session.log"
+tail -1 "$out/session.log" | grep -q '"result":{"State.Windows":{}}'
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"
 # The onboarding wrote the identity into the global config in the home of the test.
 grep -q "name = Ada Lovelace" "$tmp/home/.gitconfig"
+}
 
 # ---- lines of a file ----
+part_lines() {
+begin lines
+numbers_repo
+open_repo
 # A file with a changed line in each of two hunks. Rows of the diff, from 0: the header of the
 # first hunk, 3 lines of context, -5, +five, 3 lines of context; the header of the second hunk,
 # 3 lines of context, -25, +twenty-five, 3 lines of context.
@@ -297,7 +430,7 @@ drag diff.lines 13 14
 mark diff.lines 13 on
 mark diff.lines 14 on
 mark diff.lines 9 on
-snapshot $tmp/5a-lines.png
+snapshot $out/5a-lines.png
 gutter diff.lines 9
 mark diff.lines 9 off
 mark diff.lines 14 off
@@ -308,7 +441,7 @@ expect commit.submit Commit 1 file to main
 click commit.submit
 expect commit.last Committed: Remove five
 state include:lines.txt on
-snapshot $tmp/5b-lines-committed.png
+snapshot $out/5b-lines-committed.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -330,7 +463,7 @@ item menu.discardLines Discard Line
 item menu.discardHunk Discard Hunk
 pick menu.discardLines
 expect dialog.title Discard Changes
-snapshot $tmp/5c-discard-line
+snapshot $out/5c-discard-line
 click dialog.submit
 gone dialog.title
 rows diff.lines 10
@@ -340,7 +473,13 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d; s/^25$/twenty-five/')"
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
+}
 
+# ---- the options of the next commit ----
+part_commit_options() {
+begin commit-options
+numbers_repo
+open_repo
 # The options of the next commit: their menu by the commit button, an empty commit allowed in it,
 # marked there and counted on the button, and the commit made with nothing included.
 cat > "$tmp/script" <<SCRIPT
@@ -361,7 +500,7 @@ expect commit.options 1 option
 wait commit.submit
 click commit.options
 checked commitOption:2
-snapshot $tmp/5d-commit-options.png
+snapshot $out/5d-commit-options.png
 closemenu
 expect commit.options 1 option
 click commit.submit
@@ -373,14 +512,19 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
+}
 
-# A second session, with the diffs side by side as the saved state says. One hunk of lines.txt,
-# which has no line 5 since the commit above, with two runs: 4 replaced by "four", a removed line
-# beside an added one, and 12 to 14 by one line, the two removed lines left beside nothing. Its
-# rows, from 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13,
-# -14, 15 to 17.
-sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"
-grep -q '"split"' "$tmp/state/state.json"
+# ---- a diff side by side ----
+part_split() {
+begin split
+lines_repo
+open_repo
+# A session with the diffs side by side as the saved state says. One hunk of lines.txt, which has
+# no line 5 since its last commit, with two runs: 4 replaced by "four", a removed line beside an
+# added one, and 12 to 14 by one line, the two removed lines left beside nothing. Its rows, from
+# 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13, -14, 15
+# to 17.
+layout split
 { seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
@@ -407,9 +551,9 @@ mark diff.lines 0 mixed
 markhelp diff.lines 4r Left out of the next commit
 state include:lines.txt mixed
 appearance light
-snapshot $tmp/6a-split-pairs-light.png
+snapshot $out/6a-split-pairs-light.png
 appearance dark
-snapshot $tmp/6b-split-pairs-dark.png
+snapshot $out/6b-split-pairs-dark.png
 appearance light
 gutter diff.lines 4r
 mark diff.lines 4r on
@@ -423,12 +567,12 @@ textunselected diff.lines 11
 textunselected diff.lines 14
 key cmd+c
 pasteboard twelve to fourteen\n15
-snapshot $tmp/6c-split-text.png
+snapshot $out/6c-split-text.png
 # Select All from the menu of the new side's text selects that side's lines: the copy has "four"
 # after 3, and no 4.
 righttext diff.lines 4r
 item menu.selectAll
-snapshot $tmp/6d-split-text-menu
+snapshot $out/6d-split-text-menu
 pick menu.selectAll
 textselected diff.lines 1r
 textunselected diff.lines 4
@@ -437,13 +581,20 @@ pasteboard 3\nfour\n6
 click file:new.txt
 rows diff.lines 401
 wait diff.right
-snapshot $tmp/6-split.png
+snapshot $out/6-split.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
+}
 
+# ---- the controls of the hunks' headers ----
+part_hunk_controls() {
+begin hunk-controls
+numbers_repo
+open_repo
+layout split
 # The controls of the hunks' headers, side by side and then unified, light and dark. Three hunks
 # of numbers.txt, of 27 to 33, 57 to 63 and 72 to 78: the first's header grows it up; 23 lines
 # are hidden between it and the second, whose header grows the first down and the second up; 8
@@ -464,9 +615,9 @@ gone expand.all:1
 gone expand.up:2
 help expand.all:2 Expand all
 appearance light
-snapshot $tmp/6c-hunk-controls-split-light.png
+snapshot $out/6c-hunk-controls-split-light.png
 appearance dark
-snapshot $tmp/6d-hunk-controls-split-dark.png
+snapshot $out/6d-hunk-controls-split-dark.png
 appearance light
 # Expand all shows the 8 lines, and the second hunk and the third are one, of 57 to 78.
 click expand.all:2
@@ -478,7 +629,7 @@ wait expand.down:1
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
-sed -i '' 's/"split"/"unified"/' "$tmp/state/state.json"
+layout unified
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 click file:numbers.txt
@@ -489,9 +640,9 @@ wait expand.up:1
 wait expand.all:2
 wait expand.down:2
 appearance light
-snapshot $tmp/6e-hunk-controls-unified-light.png
+snapshot $out/6e-hunk-controls-unified-light.png
 appearance dark
-snapshot $tmp/6f-hunk-controls-unified-dark.png
+snapshot $out/6f-hunk-controls-unified-dark.png
 appearance light
 # The first hunk grows down by 20 lines, to 53: three lines are hidden above the second, which
 # one control shows now.
@@ -502,20 +653,43 @@ gone expand.up:1
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
-sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"
 git checkout -q -- numbers.txt
 test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- the diff settings ----
+part_diff_settings() {
+begin diff-settings
+numbers_repo
+open_repo
+# The diff settings: side by side, and hiding white space.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click file:new.txt
+rows diff.lines 401
+gone diff.right
+click diff.settings
+wait diffSettings.hideWhitespace
+click layout:1
+wait diff.right
+click diffSettings.hideWhitespace
+state diffSettings.hideWhitespace on
+snapshot $out/15-settings.png
+closepopover
+gone diffSettings.hideWhitespace
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+grep -q '"split"' "$tmp/state/state.json"
+}
 
 # ---- the history ----
+part_history() {
+begin history
+history_repo
+open_repo
 # A session on more commits than a page holds, a merge among them: switch to the history, load
 # the next page, find the merge marked, select a commit, and switch back to the changes.
-git checkout -q -b side
-git commit -q --allow-empty -m "Side"
-git checkout -q main
-git merge -q --no-ff -m "Merge side" side
-git branch -q -d side
-merge="$(git rev-parse HEAD)"
-for i in $(seq 1 60); do git commit -q --allow-empty -m "Commit $i"; done
 total="$(git rev-list --count HEAD)"
 cat > "$tmp/script" <<SCRIPT
 wait sidebar.history
@@ -530,41 +704,41 @@ expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
 expect commit:$merge Merge side
 wait merge:$merge
 help merge:$merge A merge commit
-snapshot $tmp/7-merge.png
+snapshot $out/7-merge.png
 scroll history.commits 0
 click commit:$(git rev-parse HEAD~1)
 selected history.commits 1
 sleep 300
 selected history.commits 1
-snapshot $tmp/7-history.png
+snapshot $out/7-history.png
 wait sidebar.changes
 select sidebar.changes
 wait changes.filesLabel
 wait sidebar.history
-snapshot $tmp/8-changes-again.png
+snapshot $out/8-changes-again.png
 # The window is titled by the repository. Its snapshots, looked at before a change of its layout:
 # in a wide window and in one of 800 points, in the changes and in the history, with the sidebar
 # shown and hidden. View › Hide Sidebar and Show Sidebar say what they do; below the width of the
 # three panes the sidebar collapses, and showing it makes the window as wide as the three.
 title repo
 gone sidebar.stash
-snapshot $tmp/8a-window-changes-1100.png
+snapshot $out/8a-window-changes-1100.png
 menubartitle menubar.view.sidebar Hide Sidebar
 menubar menubar.view.sidebar
 gone sidebar.changes
 menubartitle menubar.view.sidebar Show Sidebar
 sleep 600
-snapshot $tmp/8b-window-changes-1100-hidden.png
+snapshot $out/8b-window-changes-1100-hidden.png
 menubar menubar.view.sidebar
 wait sidebar.history
 sleep 600
 select sidebar.history
 wait history.commits
-snapshot $tmp/8c-window-history-1100.png
+snapshot $out/8c-window-history-1100.png
 key ctrl+cmd+s
 gone sidebar.history
 sleep 600
-snapshot $tmp/8d-window-history-1100-hidden.png
+snapshot $out/8d-window-history-1100-hidden.png
 key ctrl+cmd+s
 wait sidebar.history
 sleep 600
@@ -572,21 +746,21 @@ width 800
 gone sidebar.history
 menubartitle menubar.view.sidebar Show Sidebar
 sleep 600
-snapshot $tmp/8e-window-history-800-hidden.png
+snapshot $out/8e-window-history-800-hidden.png
 menubar menubar.view.sidebar
 wait sidebar.history
 sleep 600
-snapshot $tmp/8f-window-history-800-shown.png
+snapshot $out/8f-window-history-800-shown.png
 width 800
 gone sidebar.history
 key cmd+1
 wait changes.filesLabel
 sleep 600
-snapshot $tmp/8g-window-changes-800-hidden.png
+snapshot $out/8g-window-changes-800-hidden.png
 menubar menubar.view.sidebar
 wait sidebar.changes
 sleep 600
-snapshot $tmp/8h-window-changes-800-shown.png
+snapshot $out/8h-window-changes-800-shown.png
 width 1100
 wait sidebar.changes
 # View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
@@ -594,7 +768,7 @@ menubartitle menubar.view.toolbar Hide Toolbar
 menubar menubar.view.toolbar
 menubartitle menubar.view.toolbar Show Toolbar
 sleep 600
-snapshot $tmp/8k-window-changes-1100-no-toolbar.png
+snapshot $out/8k-window-changes-1100-no-toolbar.png
 key alt+cmd+t
 menubartitle menubar.view.toolbar Hide Toolbar
 sleep 600
@@ -606,27 +780,32 @@ item menubar.app.services Services
 item menubar.app.hide Hide GitDesk
 item menubar.app.hideOthers Hide Others
 item menubar.app.showAll Show All
-snapshot $tmp/8l-menubar-app
+snapshot $out/8l-menubar-app
 closemenu
 menubarmenu Edit
 item menubar.edit.delete Delete
 item menubar.edit.findMenu Find
-snapshot $tmp/8m-menubar-edit
+snapshot $out/8m-menubar-edit
 closemenu
 menubarmenu View
 item menubar.view.toolbar Hide Toolbar
 item menubar.view.sidebar Hide Sidebar
-snapshot $tmp/8n-menubar-view
+snapshot $out/8n-menubar-view
 closemenu
 menubarmenu Branch
 item menubar.branch.updateFromDefault Update from main
-snapshot $tmp/8o-menubar-branch
+snapshot $out/8o-menubar-branch
 closemenu
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
+}
 
 # ---- the branches of the sidebar ----
+part_branches() {
+begin branches
+history_repo
+open_repo
 # Branches with slashes, in folders of the tree: the folders start closed and open by a click,
 # the branch checked out is marked, a row's marks give way in a narrow sidebar, and selecting a
 # branch shows its history, titled by it, until History is selected again. The changed file comes
@@ -676,7 +855,7 @@ gone commit:$(git rev-parse HEAD)
 wait sidebar.refs/heads/main.current
 menubartitle menubar.branch.checkoutSelected Check Out feature/a
 sleep 600
-snapshot $tmp/8i-window-history-branch-1100.png
+snapshot $out/8i-window-history-branch-1100.png
 select sidebar.history
 rowselected sidebar.history
 rowunselected sidebar.refs/heads/feature/a
@@ -686,7 +865,7 @@ menubartitle menubar.branch.checkoutSelected Check Out Branch
 select sidebar.changes
 wait changes.filesLabel
 sleep 600
-snapshot $tmp/8j-window-changes-branches-1100.png
+snapshot $out/8j-window-changes-branches-1100.png
 # A double click checks a branch out.
 doubleclick sidebar.refs/heads/feature/a
 expect dialog.title Switch Branch
@@ -742,8 +921,13 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git branch --show-current)" = "main"
 test "$(git status --porcelain)" = "?? new.txt"
 git branch -q -D feature/a feature/b/c release-next
+}
 
 # ---- worktrees ----
+part_worktrees() {
+begin worktrees
+numbers_repo
+open_repo
 # A linked worktree made with git, on a branch of its own with a file of its own: the sidebar's
 # group lists the worktrees, the one open marked, a double click switches to one and its menu back,
 # its menu offers neither the switch nor the removal while it is open, and the group's button adds
@@ -787,7 +971,7 @@ expect changes.branchLabel Branch: review
 rows changes.files 1
 wait file:review.txt
 sleep 600
-snapshot $tmp/9a-worktree.png
+snapshot $out/9a-worktree.png
 rightclick sidebar.worktree:$tmp/review
 item menu.showInFinder
 menu 1
@@ -800,7 +984,7 @@ type field:path $tmp
 choose field:branch spare
 expect field:branch spare
 wait dialog.submit
-snapshot $tmp/9b-add-worktree
+snapshot $out/9b-add-worktree
 click dialog.submit
 gone dialog.title
 run test "\$(git -C $tmp/spare-tree branch --show-current)" = spare
@@ -812,7 +996,7 @@ item menu.showInFinder
 menu 4
 pick menu.removeWorktree
 expect dialog.title Remove Worktree
-snapshot $tmp/9c-remove-worktree
+snapshot $out/9c-remove-worktree
 click dialog.submit
 gone dialog.title
 gone sidebar.worktree:$tmp/spare-tree
@@ -835,8 +1019,13 @@ test ! -e "$tmp/spare-tree"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
 git branch -q -D review spare
+}
 
 # ---- comparing branches ----
+part_compare() {
+begin compare
+numbers_repo
+open_repo
 # A branch with two commits main hasn't, and main with one the branch hasn't: the history compares
 # them, each tab lists its commits, a commit of the comparison shows its details, the menu of the
 # strategies picks one, and the merge button brings the branch in.
@@ -868,7 +1057,7 @@ expect compare.mergeStatus This will merge 2 commits from topic into main
 click commit:$topic
 expect history.summary Topic two
 expect history.author Ada Lovelace
-snapshot $tmp/9d-compare.png
+snapshot $out/9d-compare.png
 click compare.ahead
 state compare.ahead on
 rows history.commits 1
@@ -893,7 +1082,7 @@ expect compare.empty Your branch is up to date with the compared branch (topic)
 rows history.commits 0
 # The commit selected before the merge is no longer in the tab: its details are gone.
 gone history.summary
-snapshot $tmp/9e-merged.png
+snapshot $out/9e-merged.png
 help compare.clear End the comparison
 click compare.clear
 gone compare.behind
@@ -904,8 +1093,13 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git merge-base --is-ancestor topic main
 test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
 git branch -q -d topic
+}
 
 # ---- the settings and a confirmation's box ----
+part_settings() {
+begin settings
+numbers_repo
+open_repo
 # Discarding a file's changes asks; with "Do not show this message again" ticked, it asks no more,
 # and the state keeps that. The settings turn the prompt on again, and change what a branch switch
 # does with the changes.
@@ -921,7 +1115,7 @@ expect dialog.dontShowAgain Do not show this message again
 state dialog.dontShowAgain off
 click dialog.dontShowAgain
 state dialog.dontShowAgain on
-snapshot $tmp/14a-dont-show-again
+snapshot $out/14a-dont-show-again
 click dialog.submit
 rows changes.files 1
 gone dialog.title
@@ -957,7 +1151,7 @@ state field:discardingChanges on
 click field:branchSwitchBehavior:1
 state field:branchSwitchBehavior:1 on
 state field:branchSwitchBehavior:0 off
-snapshot $tmp/14b-settings
+snapshot $out/14b-settings
 click dialog.submit
 gone dialog.title
 run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
@@ -990,8 +1184,13 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
+}
 
 # ---- a new repository, and removing it to the Trash ----
+part_new_repository() {
+begin new-repository
+numbers_repo
+open_repo
 # A repository made with a .gitignore and a license, on a disk image of the test's own, which is
 # then removed and moved to the Trash. A folder of a volume goes to that volume's Trash, which goes
 # with the image: the run leaves nothing in the Trash of the user. The volume's name is random, as
@@ -1002,8 +1201,7 @@ volume="$(diskutil image attach --mountOptions nobrowse "$tmp/trash.dmg" |
   awk -F'\t' '$NF ~ /^\/Volumes\// {print $NF}')"
 test -d "$volume"
 # A run that fails leaves the image detached.
-trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2
-  hdiutil detach -quiet -force "$volume"' ERR
+trap 'failed $? "$BASH_COMMAND"; hdiutil detach -quiet -force "$volume"' ERR
 trash=gitdesk-smoke-trash
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -1051,7 +1249,7 @@ choose field:license MIT License
 expect field:year 2026
 gone field:license.error
 wait dialog.submit
-snapshot $tmp/14c-create
+snapshot $out/14c-create
 click dialog.submit
 gone dialog.title
 rows changes.files 0
@@ -1069,7 +1267,7 @@ expect dialog.box Also move this repository to the Trash
 expect dialog.dontShowAgain Do not show this message again
 click dialog.box
 state dialog.box on
-snapshot $tmp/14d-remove
+snapshot $out/14d-remove
 click dialog.submit
 gone dialog.title
 run test ! -e $volume/$trash
@@ -1080,11 +1278,16 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test ! -e "$volume/$trash"
 hdiutil detach -quiet "$volume"
-trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2' ERR
+trap 'failed $? "$BASH_COMMAND"' ERR
 rm "$tmp/trash.dmg"
 test "$(git status --porcelain)" = "?? new.txt"
+}
 
 # ---- the repository settings ----
+part_repository_settings() {
+begin repository-settings
+numbers_repo
+open_repo
 # Without a remote, the remote's button opens them to publish the branch; with one, they show its
 # URL, write the ignored files to .gitignore and set the repository's own identity.
 cat > "$tmp/script" <<SCRIPT
@@ -1093,7 +1296,7 @@ click toolbar.remote
 expect dialog.title Repository Settings
 expect dialog.explanation This repository has no remote
 expect dialog.submit Save and Publish Branch
-snapshot $tmp/14e-publish
+snapshot $out/14e-publish
 click dialog.cancel
 gone dialog.title
 run git -C $tmp/repo remote add origin $tmp/elsewhere.git
@@ -1113,7 +1316,7 @@ wait field:name
 type field:name Local Name
 type field:email local@example.com
 wait dialog.submit
-snapshot $tmp/14f-repository-settings
+snapshot $out/14f-repository-settings
 click dialog.submit
 gone dialog.title
 rows changes.files 2
@@ -1128,8 +1331,13 @@ rm .gitignore
 git config --local --unset user.name
 git config --local --unset user.email
 git remote remove origin
+}
 
 # ---- a commit with two tags ----
+part_tags() {
+begin tags
+numbers_repo
+open_repo
 # Its menu deletes one of them; the Branch menu words the update from the default branch. The
 # cherry-pick dialog offers a new branch, and amend mode is entered from the commit's menu and left.
 git commit -q --allow-empty -m "Over the merge"
@@ -1147,7 +1355,7 @@ item menu.deleteTag:v0.1 Delete Tag v0.1
 item menu.deleteTag:v0.2 Delete Tag v0.2
 pick menu.deleteTag:v0.2
 expect dialog.message v0.2
-snapshot $tmp/14g-delete-tag
+snapshot $out/14g-delete-tag
 send dialog.submit
 gone dialog.title
 rightclick commit:$head
@@ -1158,7 +1366,7 @@ rightclick commit:$head
 pick menu.cherryPick
 wait dialog.newBranch
 expect dialog.newBranch New Branch
-snapshot $tmp/14h-cherry-pick
+snapshot $out/14h-cherry-pick
 click dialog.cancel
 gone dialog.title
 # Amending the last commit: the form says what it amends, and amend mode is left.
@@ -1168,7 +1376,7 @@ expect commit.amending Amending: Over the merge
 expect amend.stop Cancel Amend
 expect commit.submit Amend last commit
 expect commit.summary Over the merge
-snapshot $tmp/14j-amend.png
+snapshot $out/14j-amend.png
 click amend.stop
 gone amend.stop
 gone commit.amending
@@ -1179,8 +1387,20 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
+}
 
 # ---- commits moved by the keyboard ----
+part_reorder() {
+begin reorder
+numbers_repo
+git checkout -q -b topic
+git commit -q --allow-empty -m "Topic one"
+git checkout -q main
+git commit -q --allow-empty -m "Main only"
+git merge -q --no-ff -m "Merge branch 'topic'" topic
+git branch -q -d topic
+git commit -q --allow-empty -m "Over the merge"
+open_repo
 # HEAD is a commit over two over the merge of the comparison: the three can be written again. A
 # drag of the newest held over the gaps the keys take it to, as the table draws its own line, and
 # the move by the keys at the same places: the line copied and the rows carried, at the newest end,
@@ -1200,23 +1420,23 @@ looks() {
 click commit:$newest
 selected history.commits 1
 dragover commit:$newest 0
-snapshot $tmp/14i-drop-line-newest-end-$1.png
+snapshot $out/14i-drop-line-newest-end-$1.png
 dragend
 dragover commit:$newest 2
-snapshot $tmp/14i-drop-line-between-$1.png
+snapshot $out/14i-drop-line-between-$1.png
 dragend
 dragover commit:$newest 3
-snapshot $tmp/14i-drop-line-under-last-$1.png
+snapshot $out/14i-drop-line-under-last-$1.png
 dragend
 rightclick commit:$newest
 pick menu.reorder
 wait reorder.carried
-snapshot $tmp/14i-move-newest-end-$1.png
+snapshot $out/14i-move-newest-end-$1.png
 key down
 key down
-snapshot $tmp/14i-move-between-$1.png
+snapshot $out/14i-move-between-$1.png
 key down
-snapshot $tmp/14i-move-under-last-$1.png
+snapshot $out/14i-move-under-last-$1.png
 key escape
 gone reorder.hint
 LOOKS
@@ -1238,7 +1458,7 @@ expect reorder.hint Moving 2 commits
 key down
 key down
 key down
-snapshot $tmp/14i-move-two-under-last-light.png
+snapshot $out/14i-move-two-under-last-light.png
 key escape
 gone reorder.hint
 click commit:$over
@@ -1257,10 +1477,10 @@ pick menu.reorder
 wait reorder.hint
 key up
 key up
-snapshot $tmp/14i-move.png
+snapshot $out/14i-move.png
 key return
 expect dialog.title Stash Changes and Reorder
-snapshot $tmp/14i-stash-before-reorder.png
+snapshot $out/14i-stash-before-reorder.png
 click dialog.submit
 gone dialog.title
 gone commit:$over
@@ -1279,13 +1499,13 @@ wait history.count
 click commit:$newest
 selected history.commits 1
 dragover commit:$newest 2
-snapshot $tmp/14i-drop-line-between-orange.png
+snapshot $out/14i-drop-line-between-orange.png
 dragend
 rightclick commit:$newest
 pick menu.reorder
 wait reorder.carried
 key down
-snapshot $tmp/14i-move-between-orange.png
+snapshot $out/14i-move-between-orange.png
 key escape
 gone reorder.hint
 quit
@@ -1293,8 +1513,13 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app" -AppleAccentColor 1
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
+}
 
 # ---- a patch that is not applied, and an edit stop ----
+part_patches() {
+begin patches
+numbers_repo
+open_repo
 # Three patches made from commits of a branch, the first two of which main's changes of the same
 # lines keep from applying: `git am` stops at the first with nothing applied. The banner and the
 # conflicts dialog say so, the dialog offers no continue, and skipping it stops at the second,
@@ -1324,7 +1549,7 @@ expect conflicts.abort Abort Applying Patches
 expect conflicts.skip Skip Patch
 gone dialog.submit
 gone conflicts.elsewhere
-snapshot $tmp/14k-patch-not-applied
+snapshot $out/14k-patch-not-applied
 click conflicts.skip
 # The next patch doesn't apply either: the skip is done, with no failure, the dialog stays, and it
 # and the banner name that patch (ADR 0187).
@@ -1333,7 +1558,7 @@ expect dialog.title Patch not applied
 expect changes.banner The patch “Spell one hundred” is not applied: skip it, or abort applying patches
 gone dialog.error
 gone dialog.submit
-snapshot $tmp/14k-next-patch-not-applied
+snapshot $out/14k-next-patch-not-applied
 run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
 click conflicts.skip
 gone changes.banner
@@ -1360,7 +1585,7 @@ help dialog.submit Commit or discard your changes to tracked files to continue t
 # No file was conflicted: the dialog says nothing of resolving.
 gone dialog.message
 gone conflicts.elsewhere
-snapshot $tmp/14l-edit-stop
+snapshot $out/14l-edit-stop
 click dialog.cancel
 gone dialog.title
 quit
@@ -1385,7 +1610,7 @@ click stash.restore
 expect changes.banner 1 conflicted file left
 gone dialog.title
 gone sidebar.stash
-snapshot $tmp/14n-stash-restored-with-conflicts.png
+snapshot $out/14n-stash-restored-with-conflicts.png
 click banner.conflicts
 expect dialog.title Resolve conflicts
 wait conflict.incoming:numbers.txt
@@ -1436,14 +1661,14 @@ expect conflicts.abort Abort Rebase
 expect conflicts.skip Skip Commit
 gone dialog.submit
 gone conflicts.elsewhere
-snapshot $tmp/14m-commit-not-applied
+snapshot $out/14m-commit-not-applied
 click conflicts.skip
 expect dialog.message None of the changes of “Make numbers not executable” are in the base
 expect dialog.title Commit not applied
 expect changes.banner The commit “Make numbers not executable” is not applied: skip it, or abort the rebase
 gone dialog.error
 gone dialog.submit
-snapshot $tmp/14m-next-commit-not-applied
+snapshot $out/14m-next-commit-not-applied
 run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
 click conflicts.skip
 gone changes.banner
@@ -1460,8 +1685,13 @@ git checkout -q main
 git branch -q -D executable
 git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
+}
 
 # ---- dialogs, menus, the toolbar and activity ----
+part_dialogs() {
+begin dialogs
+numbers_repo
+open_repo
 # A branch whose change of a line conflicts with one on main, for a merge that stops.
 git checkout -q -b other
 sed -i '' 's/^1$/one/' numbers.txt
@@ -1479,13 +1709,13 @@ wait changes.files
 key cmd+,
 expect dialog.title Settings
 expect field:name Ada Lovelace
-snapshot $tmp/9-settings
+snapshot $out/9-settings
 click dialog.cancel
 gone dialog.title
 send app.about.open
 expect dialog.title About GitDesk
 expect dialog.message Version 0.1.0
-snapshot $tmp/9-about
+snapshot $out/9-about
 click dialog.cancel
 gone dialog.title
 # The sidebar and the changes follow the repository: a branch git switches to is marked and
@@ -1493,7 +1723,7 @@ gone dialog.title
 run git -C $tmp/repo checkout -q -b aside
 wait sidebar.refs/heads/aside.current
 expect changes.branchLabel Branch: aside
-snapshot $tmp/9-sidebar.png
+snapshot $out/9-sidebar.png
 run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
 wait sidebar.refs/heads/main.current
 gone sidebar.refs/heads/aside
@@ -1512,7 +1742,7 @@ send branch.merge.open
 expect dialog.title Merge into main
 click branch:other
 expect dialog.status This will merge other into main
-snapshot $tmp/10-merge
+snapshot $out/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
@@ -1524,7 +1754,7 @@ expect conflicts.elsewhere Resolve the files with your tool of choice
 help dialog.submit Resolve 1 conflicted file first
 wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
-snapshot $tmp/11-conflicts
+snapshot $out/11-conflicts
 # A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
 # conflicted again.
 click conflict.head:numbers.txt
@@ -1534,14 +1764,14 @@ expect resolved.undo:numbers.txt Undo
 gone conflict.head:numbers.txt
 expect dialog.message All conflicted files have been resolved
 gone conflicts.elsewhere
-snapshot $tmp/11b-resolved
+snapshot $out/11b-resolved
 click resolved.undo:numbers.txt
 wait conflict.head:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on other
 gone resolved:numbers.txt
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
-snapshot $tmp/12-banner.png
+snapshot $out/12-banner.png
 click banner.conflicts
 wait conflicts.abort
 click conflicts.abort
@@ -1562,7 +1792,7 @@ expect dialog.title Resolve conflicts before Merge
 expect conflict.sides:numbers.txt Modified on main, deleted on gone
 expect conflict.head:numbers.txt Use the modified file from main
 expect conflict.incoming:numbers.txt Delete the file, as gone did
-snapshot $tmp/11a-conflict-deleted
+snapshot $out/11a-conflict-deleted
 # The side that deleted the file taken, and undone: the conflict is made again.
 click conflict.incoming:numbers.txt
 wait resolved.undo:numbers.txt
@@ -1583,7 +1813,7 @@ rows changes.files 0
 wait commit.undo
 click commit.undo
 expect dialog.title Undo Commit
-snapshot $tmp/13-undo
+snapshot $out/13-undo
 click dialog.cancel
 gone dialog.title
 click commit.undo
@@ -1595,25 +1825,13 @@ expect commit.summary Add new
 rightclick file:new.txt
 pick menu.discard
 expect dialog.title Discard Changes
-snapshot $tmp/14-discard
+snapshot $out/14-discard
 # No button of a destructive confirmation is the default: Return discards nothing.
 key return
 sleep 300
 expect dialog.title Discard Changes
 click dialog.cancel
 gone dialog.title
-# The diff settings: side by side, and hiding white space.
-click file:new.txt
-rows diff.lines 401
-click diff.settings
-wait diffSettings.hideWhitespace
-click layout:1
-wait diff.right
-click diffSettings.hideWhitespace
-state diffSettings.hideWhitespace on
-snapshot $tmp/15-settings.png
-closepopover
-gone diffSettings.hideWhitespace
 # Without a remote, the default branch has its mark, and no branch is published.
 sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
@@ -1626,10 +1844,10 @@ menubartitle menubar.branch.new.open New Branch
 key cmd+shift+n
 expect dialog.title Create a Branch
 type field:name feature
-snapshot $tmp/16-branch
+snapshot $out/16-branch
 click dialog.submit
 expect dialog.title Switch Branch
-snapshot $tmp/17-switch
+snapshot $out/17-switch
 click choice:1
 click dialog.submit
 wait sidebar.refs/heads/feature.current
@@ -1637,7 +1855,7 @@ expect changes.branchLabel Branch: feature
 # Deleting the branch asks first.
 send branch.delete.open
 expect dialog.title Delete Branch
-snapshot $tmp/18-delete
+snapshot $out/18-delete
 click dialog.cancel
 gone dialog.title
 # A remote that takes its time: publishing the branch runs beside the user, and is cancelled.
@@ -1647,7 +1865,7 @@ sleep 500
 click toolbar.remote
 wait activity.cancel
 expect activity.doing Publishing
-snapshot $tmp/19-activity.png
+snapshot $out/19-activity.png
 click activity.cancel
 gone activity
 quit
@@ -1655,13 +1873,20 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git branch --show-current)" = "feature"
 test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
+}
 
 # ---- the remote, the menus Repository and Branch, a commit and the stash ----
-# The branch is published to a remote on the disk, and main moves on, for a rebase that rewrites
-# what was pushed.
+part_remote() {
+begin remote
+numbers_repo
+open_repo
+# The branch feature, which adds new.txt, is published to a remote on the disk, and main moves
+# on, for a rebase that rewrites what was pushed.
+git checkout -q -b feature
+git add new.txt
 git commit -qm "Add new"
 git init -q --bare "$tmp/remote.git"
-git remote set-url origin "$tmp/remote.git"
+git remote add origin "$tmp/remote.git"
 git push -q -u origin main feature
 git checkout -q main
 echo moved > moved.txt
@@ -1676,7 +1901,7 @@ expect toolbar.remote Fetch
 expect toolbar.remote.fetched Never fetched
 help toolbar.remote Fetch the latest changes from origin
 help toolbar.remoteMenu More actions of the remote
-snapshot $tmp/20-remote.png
+snapshot $out/20-remote.png
 click toolbar.remoteMenu
 menu 1
 pick menu.fetch
@@ -1698,15 +1923,15 @@ key cmd+shift+e
 expect dialog.title Rebase feature
 click branch:main
 wait dialog.submit
-snapshot $tmp/21-rebase
+snapshot $out/21-rebase
 click dialog.submit
 expect dialog.title Rebase will require force push
-snapshot $tmp/22-force-push
+snapshot $out/22-force-push
 click dialog.submit
 gone dialog.title
 # The branch and its remote diverged: the badge counts both, and the menu offers a force push.
 wait toolbar.remote.badge
-snapshot $tmp/23-diverged.png
+snapshot $out/23-diverged.png
 click toolbar.remoteMenu
 menu 2
 closemenu
@@ -1726,7 +1951,7 @@ expect history.filesLabel 1 changed file
 click commitFile:moved.txt
 rows diff.lines 2
 expect diff.name:moved.txt moved.txt
-snapshot $tmp/24-commit.png
+snapshot $out/24-commit.png
 # A committed file's menu: copying its path and opening it.
 rightclick commitFile:moved.txt
 menu 6
@@ -1751,7 +1976,7 @@ wait tag:v1
 # The tag waits for the next push: the remote's badge counts it with the commits ahead
 # (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 expect toolbar.remote.badge 3↑
-snapshot $tmp/24a-tag-waits.png
+snapshot $out/24a-tag-waits.png
 rightclick commit:$main
 item menu.deleteTag
 closemenu
@@ -1786,7 +2011,7 @@ expect stash.title Stashed Changes
 rows stash.files 1
 click stashFile:moved.txt
 rows diff.lines 3
-snapshot $tmp/25-stash.png
+snapshot $out/25-stash.png
 # Stashing again, where the branch has a stash, asks to overwrite it; the new stash takes its place
 # (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 select sidebar.changes
@@ -1796,7 +2021,7 @@ rows changes.files 1
 menubar menubar.changes.stashAll
 expect dialog.title Overwrite Stash?
 expect dialog.submit Overwrite
-snapshot $tmp/25b-overwrite-stash.png
+snapshot $out/25b-overwrite-stash.png
 click dialog.submit
 gone dialog.title
 rows changes.files 0
@@ -1808,7 +2033,7 @@ rows changes.files 1
 doubleclick sidebar.refs/heads/main
 expect dialog.title Switch Branch
 expect dialog.warning Your current stash will be overwritten by creating a new stash
-snapshot $tmp/25c-switch-over-stash.png
+snapshot $out/25c-switch-over-stash.png
 click choice:1
 gone dialog.warning
 click choice:0
@@ -1832,7 +2057,7 @@ expect file.folder:docs/notes.txt docs/
 expect file:docs/notes.txt notes.txt
 click file:docs/notes.txt
 expect diff.name.folder:docs/notes.txt docs/
-snapshot $tmp/26-folder.png
+snapshot $out/26-folder.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -1840,8 +2065,13 @@ git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+}
 
 # ---- the remote's branches of the sidebar ----
+part_remote_branches() {
+begin remote-branches
+published_repo
+open_repo
 # The remote's branches under its row: their marks, a branch pushed from another clone and
 # fetched, its history, its menu, and its commit dropped on a local branch, which picks it there;
 # then checkouts by a double click, of a branch a local one tracks and of one none does, which
@@ -1887,13 +2117,13 @@ expect commit:$topic Add topic
 wait sidebar.refs/heads/feature.current
 menubartitle menubar.branch.checkoutSelected Check Out origin/topic/x
 sleep 600
-snapshot $tmp/26a-remote-branches.png
+snapshot $out/26a-remote-branches.png
 # Its menu checks it out and copies its name, the remote's before it.
 rightclick sidebar.refs/remotes/origin/topic/x
 item menu.checkOut Check Out
 item menu.copyBranchName Copy Branch Name
 menu 3
-snapshot $tmp/26b-remote-branch-menu
+snapshot $out/26b-remote-branch-menu
 pick menu.copyBranchName
 sleep 300
 run test "\$(pbpaste)" = origin/topic/x
@@ -1908,7 +2138,7 @@ click sidebar.refs/heads/pick
 expect history.title pick
 wait history.count
 sleep 600
-snapshot $tmp/26c-dropped-on-branch.png
+snapshot $out/26c-dropped-on-branch.png
 # A double click on a branch a local one tracks checks that one out.
 doubleclick sidebar.refs/remotes/origin/feature
 wait sidebar.refs/heads/feature.current
@@ -1925,7 +2155,7 @@ doubleclick sidebar.refs/remotes/origin/lonely
 expect dialog.title Couldn't Switch Branch
 expect error.cause already exists
 expect dialog.submit Close
-snapshot $tmp/26d-remote-branch-refused
+snapshot $out/26d-remote-branch-refused
 click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/main.current
@@ -1942,8 +2172,13 @@ git branch -q -D pick lonely topic/x
 git push -q origin --delete topic/x lonely
 rm -rf "$tmp/other"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+}
 
 # ---- copying, Update from main, the shortcuts and the help ----
+part_copying() {
+begin copying
+published_repo
+open_repo
 # Main moves on twice: the second commit is held back, and set as main during the session. Two
 # files of the branch that a branch `clash` changes otherwise, for a merge that stops on two
 # conflicts. The menus copy onto the user's clipboard, which pbpaste reads.
@@ -2056,7 +2291,7 @@ help dialog.submit Resolve 2 conflicted files first
 click conflict.head:clash-a.txt
 wait resolved:clash-a.txt
 help dialog.submit Resolve 1 conflicted file first
-snapshot $tmp/30-withheld
+snapshot $out/30-withheld
 click conflicts.abort
 expect dialog.title Abort merge
 send dialog.submit
@@ -2069,8 +2304,13 @@ git merge-base --is-ancestor "$up2" feature
 test "$(git rev-list --merges --count "$main"..feature)" = 2
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 git branch -q -D clash
+}
 
 # ---- a clone cancelled, and a folder the Trash refuses ----
+part_clone_cancel() {
+begin clone-cancel
+published_repo
+open_repo
 # A hook that waits after the checkout holds the clone, which Cancel of the overlay ends: the
 # folder it made is gone. The hook is git's global config only for the clone, which the session
 # sets and unsets. Then a repository whose folder is in a folder that can't be written: removing
@@ -2092,7 +2332,7 @@ wait dialog.submit
 click dialog.submit
 wait busy.cancel
 expect busy.doing Cloning
-snapshot $tmp/31-clone.png
+snapshot $out/31-clone.png
 click busy.cancel
 gone busy
 run git config --global --unset core.hooksPath
@@ -2102,7 +2342,7 @@ expect dialog.title Clone a Repository
 expect field:source $tmp/remote.git
 # A cancel shows no error: the dialog comes back without its error box.
 gone dialog.error
-snapshot $tmp/31-clone-cancelled.png
+snapshot $out/31-clone-cancelled.png
 click dialog.cancel
 gone dialog.title
 # Added in a new window, of no repository, it opens there.
@@ -2124,7 +2364,7 @@ press dialog.submit
 # The error dialog's other button opens Terminal, and is not clicked.
 expect dialog.title Couldn't Remove the Repository
 expect error.cause Couldn't remove the folder $kept: the system didn't do it.
-snapshot $tmp/32-trash-refused
+snapshot $out/32-trash-refused
 # The error goes back to the dialog that led to it.
 click dialog.submit
 expect dialog.title Remove
@@ -2155,8 +2395,13 @@ test ! -e "$tmp/cloned/remote.git"
 test -z "$(git config --global core.hooksPath)"
 test -d "$kept/.git"
 test "$(grep -c untrashable "$tmp/state/state.json")" = 0
+}
 
 # ---- the filter, and two repositories ----
+part_repositories() {
+begin repositories
+published_repo
+open_repo
 # Two repositories more, each added in a new window, which takes it for its own, with a branch and
 # changes of its own.
 # In one, the filter of the changed files hides the selected file, the box that includes all acts
@@ -2252,7 +2497,7 @@ expect commit.submit Commit 1 file to main
 click commit.submit
 expect dialog.title Commit Hidden Changes
 expect dialog.message Some of the 1 file this commit includes are hidden by the filter
-snapshot $tmp/27-commit-hidden
+snapshot $out/27-commit-hidden
 click dialog.submit
 gone dialog.title
 expect commit.last Committed: Alpha more
@@ -2274,7 +2519,7 @@ select sidebar.changes
 rows changes.files 2
 click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
-snapshot $tmp/28-two.png
+snapshot $out/28-two.png
 # Back, while a diff shows.
 click toolbar.repository
 checked repository:$tmp/two
@@ -2297,7 +2542,7 @@ click filter:2
 state filter:2 on
 rows changes.files 0
 wait changes.filterHidesAll
-snapshot $tmp/29-option-open.png
+snapshot $out/29-option-open.png
 closepopover
 rows changes.files 0
 wait changes.filterHidesAll
@@ -2353,8 +2598,12 @@ test "$(git -C "$tmp/one" log -1 --format=%s)" = "Alpha more"
 test "$(git -C "$tmp/one" show --name-only --format= HEAD)" = "alpha.txt"
 test "$(git -C "$tmp/one" status --porcelain)" = " M beta.txt"
 test "$(git -C "$tmp/two" status --porcelain)" = "$(printf ' M gamma.txt\n?? delta.txt')"
+}
 
 # ---- git asks ----
+part_git_asks() {
+begin git-asks
+identity
 # git's questions in their dialogs, through the askpass helper of the bundle
 # (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), in a session recorded with a state of
 # its own. A remote over HTTP, the program `zig build smoke` hands this script, wants the password
@@ -2374,8 +2623,8 @@ git -C "$tmp/http/r.git" update-server-info
 password=smoke-password-4711
 passphrase="smoke passphrase 0815"
 answer=smoke-answer-1234
-# The remote runs until the script ends, however it ends: a shell holds it, and kills it once the
-# pipe the script holds open closes. It says its port first.
+# The remote runs until the part ends, however it ends: a shell holds it, and kills it once the
+# pipe the part holds open closes. It says its port first.
 mkfifo "$tmp/http-hold" "$tmp/http-port"
 sh -c '"$@" > "$0" & read -r _; kill $!' "$tmp/http-port" "$remote" "$tmp/http" ada "$password" < "$tmp/http-hold" &
 exec 3> "$tmp/http-hold"
@@ -2431,11 +2680,11 @@ wait field:username
 wait field:password
 focused field:username
 disabled dialog.submit
-snapshot $tmp/33-sign-in.png
+snapshot $out/33-sign-in.png
 type field:username ada
 type field:password $password
 wait dialog.submit
-snapshot $tmp/33-sign-in-typed.png
+snapshot $out/33-sign-in-typed.png
 key return
 expect toolbar.repository.name r.git
 gone dialog.title
@@ -2447,7 +2696,7 @@ expect dialog.title Sign in to 127.0.0.1:$port
 wait field:password
 gone field:username
 focused field:password
-snapshot $tmp/34-sign-in-password.png
+snapshot $out/34-sign-in-password.png
 key escape
 gone dialog.title
 sleep 1000
@@ -2459,7 +2708,7 @@ menubar menubar.remote.fetch
 expect dialog.title Trust trust.example?
 expect dialog.message SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
 expect dialog.submit Trust
-snapshot $tmp/35-trust-host.png
+snapshot $out/35-trust-host.png
 click dialog.submit
 gone dialog.title
 run git -C $tmp/asked/r.git remote set-url origin ssh://git@key.example$tmp/http/r.git
@@ -2471,7 +2720,7 @@ focused field:passphrase
 disabled dialog.submit
 type field:passphrase $passphrase
 wait dialog.submit
-snapshot $tmp/36-passphrase.png
+snapshot $out/36-passphrase.png
 click dialog.submit
 gone dialog.title
 sleep 1000
@@ -2484,18 +2733,33 @@ gone dialog.explanation
 focused field:answer
 type field:answer $answer
 wait dialog.submit
-snapshot $tmp/37-git-asks.png
+snapshot $out/37-git-asks.png
 click dialog.cancel
 gone dialog.title
 sleep 1000
 gone dialog.title
 quit
 SCRIPT
-GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/asking.log" "$app"
+GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/asking.log" "$app"
 exec 3>&-
 test "$(git -C "$tmp/asked/r.git" rev-parse origin/main)" = "$(git -C "$tmp/asked-source" rev-parse main)"
 # The secure fields' text reached the core, which answered git with it, and is in no line of the log.
-grep -q '"SignInDialog"' "$tmp/asking.log"
-grep -q '"PassphraseDialog"' "$tmp/asking.log"
-test "$(grep -c -F -e "$password" -e "$passphrase" -e "$answer" "$tmp/asking.log")" = 0
-echo "ok: $tmp"
+grep -q '"SignInDialog"' "$out/asking.log"
+grep -q '"PassphraseDialog"' "$out/asking.log"
+test "$(grep -c -F -e "$password" -e "$passphrase" -e "$answer" "$out/asking.log")" = 0
+}
+
+# Each part chosen, in a subshell of its own, which a failure ends, and the run with it. The ERR
+# trap reaches the part's functions (-E) and says the command that failed; the run's end says the
+# part.
+set -E
+trap '[ $? -eq 0 ] || echo "smoke: the part $part failed; the run is in $out" >&2' EXIT
+for part in $chosen; do
+    started=$(date +%s)
+    (
+        trap 'failed $? "$BASH_COMMAND"' ERR
+        "part_$(echo "$part" | tr - _)"
+    )
+    echo "smoke: $part passed in $(($(date +%s) - started)) s"
+done
+echo "ok: $out"
