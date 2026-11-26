@@ -2581,8 +2581,10 @@ run git -C $tmp/repo update-ref refs/heads/main $up2
 activate
 key cmd+shift+u
 expect commit:$up2 Upstream two
-# A commit's menu copies its sha and its tag; a committed file's menu copies its paths.
+# A commit's menu copies its sha and its tag; a committed file's menu copies its paths. Its item
+# that opens the dialog of a new branch ends with an ellipsis.
 rightclick commit:$main
+item menu.createBranch Create Branch from Commit…
 item menu.copySha Copy SHA
 pick menu.copySha
 sleep 300
@@ -2607,6 +2609,9 @@ select sidebar.changes
 run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
 activate
 expect changes.banner Resolve 2 conflicted files to continue the merge
+# The banner's button and View › View Conflicts… open a dialog, and end with an ellipsis.
+expect banner.conflicts View Conflicts…
+menubartitle menubar.conflicts.view View Conflicts…
 click banner.conflicts
 expect dialog.title Resolve conflicts before Merge
 help dialog.submit Resolve 2 conflicted files first

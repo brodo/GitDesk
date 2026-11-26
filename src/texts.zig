@@ -200,7 +200,7 @@ pub const reset_to_commit_ellipsis = "Reset to Commit\u{2026}";
 pub const checkout_commit = "Checkout Commit";
 pub const reorder_commit = "Reorder Commit";
 pub const revert_changes_in_commit = "Revert Changes in Commit";
-pub const create_branch_from_commit = "Create Branch from Commit";
+pub const create_branch_from_commit_ellipsis = "Create Branch from Commit\u{2026}";
 pub const create_tag_ellipsis = "Create Tag\u{2026}";
 pub const cherry_pick_commit_ellipsis = "Cherry-pick Commit\u{2026}";
 pub const copy_sha = "Copy SHA";
@@ -212,8 +212,9 @@ pub const restore = "Restore";
 pub const discard = "Discard";
 pub const restore_explanation = "Restore will move your stashed files to the Changes list.";
 
-// The banner of an operation that waits, or of conflicted files a command left.
-pub const view_conflicts = "View Conflicts";
+// The banner's button of an operation that waits, or of conflicted files a command left, and View
+// › View Conflicts…: each opens the conflicts dialog.
+pub const view_conflicts_ellipsis = "View Conflicts\u{2026}";
 
 // The conflicts dialog. Its title, the count of the files, the items that take one side, its
 // buttons and the line under its rows are its model's; undoing a choice is `undo`.

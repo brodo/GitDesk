@@ -83,7 +83,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         hidesAllBox = column([hidesAll, clearFilter], spacing: 8)
         undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo") { core.send(gd_send_commit_undo) }
         undo.stands = GD_ACTION_commit_undo
-        conflicts = ActionButton(GD_TEXT_view_conflicts, identifier: "banner.conflicts") {
+        conflicts = ActionButton(GD_TEXT_view_conflicts_ellipsis, identifier: "banner.conflicts") {
             core.send(gd_send_conflicts_view)
         }
         conflicts.stands = GD_ACTION_conflicts_view

@@ -630,7 +630,7 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 | Checkout Commit           | `commit.checkout`     | not HEAD                   |
 | Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
-| Create Branch from Commit | `commit.createBranch` | –                          |
+| Create Branch from Commit… | `commit.createBranch` | –                         |
 | Create Tag…               | `commit.createTag`    | –                          |
 | Delete tag {name}         | `tag.delete`          | the commit has a local tag |
 | Delete Tag {name}, a tag each | `tag.deleteOne` {tag} | the commit has several tags |
@@ -1127,8 +1127,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 
 - `MergeConflictsBanner`
   - Text: "⚠ Resolve 2 conflicted files to continue the merge", "All conflicts are resolved:
-    continue the merge" when none is left, and *View Conflicts*. The view model's `banner.text`
-    words it
+    continue the merge" when none is left, and *View Conflicts…*
+    (`GD_TEXT_view_conflicts_ellipsis`), which opens the conflicts dialog. The view model's
+    `banner.text` words the text
   - Actions: `conflicts.view`
 - `RebaseConflictsBanner`†, `CherryPickConflictsBanner`†
   - Text: Same, for rebase, cherry-pick or revert, and "… to continue applying patches" for a
@@ -1202,7 +1203,7 @@ sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2 and
 worded by `gd_Area_text`, each sending `area.select` with its area, enabled while the event
 offers `area.select` and the main view's `sidebar` lists its area, the stash's while there is
 one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
-`GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts
+`GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts…
 ([ADR 0213](../adr/index.md#0213)). No
 item lists the branches or the worktrees, which are the sidebar's
 ([ADR 0215](../adr/index.md#0215),

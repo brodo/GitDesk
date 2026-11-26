@@ -504,7 +504,7 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
 ⌘3; Show Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
-Conflicts), Repository, Branch, Window
+Conflicts…), Repository, Branch, Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help, which AppKit gives
 its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit, and Show Tab
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system

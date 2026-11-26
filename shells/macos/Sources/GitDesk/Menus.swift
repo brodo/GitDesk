@@ -250,8 +250,8 @@ enum Menus {
         }
         open.separate()
         if let sha {
-            open.add(GD_TEXT_create_branch_from_commit, id: "menu.createBranch", action: GD_ACTION_commit_createBranch,
-                     in: shown) { core.createBranch(from: sha) }
+            open.add(GD_TEXT_create_branch_from_commit_ellipsis, id: "menu.createBranch",
+                     action: GD_ACTION_commit_createBranch, in: shown) { core.createBranch(from: sha) }
         }
         open.add(GD_TEXT_create_tag_ellipsis, id: "menu.createTag", action: GD_ACTION_commit_createTag, in: shown) {
             core.send(gd_send_commit_createTag)
@@ -477,7 +477,7 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_collapse_expanded_lines, GD_ACTION_diff_collapseExpanded,
                           gd_send_diff_collapseExpanded))
         view.addItem(.separator())
-        view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
+        view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
         let repository = NSMenu(title: GD_TEXT_repository_menu)
         // ⌘P and ⇧⌘P are Print and Page Setup in Apple's table, which GitDesk doesn't have.
