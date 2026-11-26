@@ -3,7 +3,9 @@
 //! can be turned off.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const uim = @import("uim");
+const app_texts = @import("gitdesk_app").texts;
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const M = journey.M;
@@ -1323,4 +1325,19 @@ test "the box of a confirmation is kept apart from the operation that is not mad
         &.{},
     );
     try expectEqual(null, asked.dontShowAgain);
+    try expectEqual(null, asked.moveToTrash);
+}
+
+test "the box that moves a removed repository to the trash names the trash of the core's platform" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.remove.open", {});
+    const box = (try j.shown()).top().view_model.RemoveRepositoryDialog.moveToTrash.?;
+    // The core of a test is built for the host, whose trash is the Trash where it isn't Windows.
+    const trash = if (builtin.target.os.tag == .windows) "Recycle Bin" else "Trash";
+    try expectEqualStrings("Also move this repository to the " ++ trash, box);
+    // GitHub Desktop's `TrashNameLabel` (ADR 0256).
+    try expectEqualStrings("Trash", app_texts.trashName(.macos));
+    try expectEqualStrings("Trash", app_texts.trashName(.linux));
+    try expectEqualStrings("Recycle Bin", app_texts.trashName(.windows));
 }

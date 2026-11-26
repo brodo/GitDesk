@@ -138,12 +138,6 @@ const apart = [_][]const u8{"UIScript.swift"};
 /// What stays reported, and why.
 const exceptions = [_]Exception{
     .{
-        .path = "Sheets.swift",
-        .rule = .wording,
-        .what = "\"Also move this repository to the Trash\"",
-        .why = "names the platform's trash, a word the shell keeps (ADR 0122, ADR 0229)",
-    },
-    .{
         .path = "main.swift",
         .rule = .io,
         .what = "Bundle",

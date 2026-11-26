@@ -767,12 +767,14 @@ the model section 7.4 names.
     ([ADR 0121](../adr/index.md#0121))
 - `RemoveRepositoryDialog`
   - Title: Remove Repository
-  - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash, ☐ Do not show this
-    message again
+  - Fields / widgets: Warning text, path, ☐ Also move this repository to the Trash (the Recycle
+    Bin on Windows), ☐ Do not show this message again
   - Primary: Remove (secondary style; Cancel is the default), `repository.remove.submit` with
     the choice
-  - Model: `ConfirmModel`, whose message names the repository and its path. The box that moves
-    the folder names the trash of the platform, so the shell words it; the shell moves the
+  - Model: `ConfirmModel`, whose message names the repository and its path, and whose
+    `moveToTrash` words the box that moves the folder, with the name of the trash of the
+    platform the core is built for
+    ([ADR 0256](../adr/0256-the-core-words-the-remove-dialogs-box.md)); the shell moves the
     folder (`Folder.Trash`), and a folder it can't move keeps the repository
     ([ADR 0122](../adr/index.md#0122)).
     It removes the repository open (`repository.remove.open`)

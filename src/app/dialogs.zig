@@ -93,12 +93,14 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
     return texts.confirmation(a, asked);
 }
 
-/// The model of the confirmation `view`: what it asks, and its box "Do not show this message
+/// The model of the confirmation `view`: what it asks, the box of the dialog that removes a
+/// repository that moves it to the trash (ADR 0256), and its box "Do not show this message
 /// again" where a setting can turn it off
 /// (docs/adr/index.md#0119).
 pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.ConfirmModel {
     return .{
         .confirmation = confirmation(a, view, params, app),
+        .moveToTrash = if (view == .RemoveRepositoryDialog) texts.move_to_trash else null,
         .dontShowAgain = if (comptime promptOf(view)) |prompt| .{
             .prompt = prompt,
             .text = texts.dont_show_again,

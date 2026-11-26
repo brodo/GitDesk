@@ -2367,14 +2367,16 @@ pub const Confirmation = struct {
     destructive: bool,
 };
 
-/// The view model of a dialog that asks before it acts, and whose submit
-/// carries no choice the core words. The submit of `RemoveRepositoryDialog`
-/// carries whether the repository goes to the trash, a box the shell words,
-/// since it names the trash of its platform
-/// (docs/adr/index.md#0122).
+/// The view model of a dialog that asks before it acts. The submit of
+/// `RemoveRepositoryDialog` carries whether the repository goes to the trash,
+/// the state of the box `moveToTrash` words (ADR 0256).
 pub const ConfirmModel = struct {
     notice: ?Notice = null,
     confirmation: Confirmation,
+    /// The box of `RemoveRepositoryDialog` that also moves the folder to the trash: "Also move this
+    /// repository to the Trash", with the name of the trash of the platform the core is built for;
+    /// null for any other confirmation (ADR 0256).
+    moveToTrash: ?[]const u8 = null,
     /// The box "Do not show this message again", for a confirmation a setting can turn off; null
     /// for one that has no setting
     /// (docs/adr/index.md#0119).

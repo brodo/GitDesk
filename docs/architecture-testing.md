@@ -53,10 +53,8 @@ The levels are the library's. GitDesk's tests at each level:
       and is checked for IO alone
 
     The literals in an interpolation are checked as the others. What the check still reports is
-    listed in it, by file and literal or name, with why: the box of the dialog that removes a
-    repository, "Also move this repository to the Trash", which names the platform's trash
-    ([ADR 0122](adr/index.md#0122)), and the app's icon, which `main.swift` reads from its
-    bundle. A test fails on an exception nothing needs any more and on a word of the platform the
+    listed in it, by file and literal or name, with why: the app's icon, which `main.swift` reads
+    from its bundle. A test fails on an exception nothing needs any more and on a word of the platform the
     shell doesn't say.
     Left to review: a rule on a model's text (`==`, `hasPrefix`, `contains` on what the core
     sent), a heuristic with false alarms; and state, since what a stored property is for needs a

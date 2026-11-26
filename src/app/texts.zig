@@ -3,6 +3,7 @@
 //! The words that never change are the machine's `texts` (src/texts.zig).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -661,6 +662,17 @@ pub const save_alias = "Save";
 
 /// The box of a confirmation that a setting can turn off.
 pub const dont_show_again = "Do not show this message again";
+
+/// The box of the dialog that removes a repository, which also moves its folder to the trash of
+/// the platform the core is built for, as GitHub Desktop words it in
+/// `confirm-remove-repository.tsx` (ADR 0256).
+pub const move_to_trash = "Also move this repository to the " ++ trashName(builtin.target.os.tag);
+
+/// The name of the trash on the operating system `os`: "Recycle Bin" on Windows, "Trash" on any
+/// other, as GitHub Desktop's `TrashNameLabel` (ADR 0256).
+pub fn trashName(os: std.Target.Os.Tag) []const u8 {
+    return if (os == .windows) "Recycle Bin" else "Trash";
+}
 
 /// The item of the Branch menu that merges the default branch `branch` into the current one.
 pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {

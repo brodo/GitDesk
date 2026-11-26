@@ -219,9 +219,10 @@ Why: [ADR 0045](adr/index.md#0045).
   `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries;
   a choice of `SwitchBranchModel` may carry a `warning`, which the sheet shows under the choices
   while that choice is chosen, after a warning symbol (ADR 0247).
-  The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
-  platform, a word the shell keeps
-  ([ADR 0122](adr/index.md#0122)).
+  The `ConfirmModel` of `RemoveRepositoryDialog` has `moveToTrash`, the words of the box that
+  moves the folder to the trash, with the name of the trash of the platform the core is built
+  for; the sheet shows the box while the dialog offers `repository.remove.submit`
+  ([ADR 0256](adr/0256-the-core-words-the-remove-dialogs-box.md)).
   A dialog with a form has a `FormDialogModel` (title, primary button, a message the sheet draws
   over the fields, an explanation it draws under them, and for the
   repository settings whether their name and email can be edited, which they can't while git's

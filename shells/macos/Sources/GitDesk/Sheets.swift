@@ -152,9 +152,9 @@ class DialogFrame: NSObject, Sheet {
 
 /// A confirmation: `ConfirmModel`, and the two that carry a choice with their submit, the
 /// changes of `SwitchBranchModel` and the box of `DeleteBranchModel`. The box of
-/// `RemoveRepositoryDialog` that moves the folder names the Trash, a word of the platform
-/// (ADR 0122). A confirmation that a setting turns off has the box "Do not show this message
-/// again", which the core keeps (ADR 0119).
+/// `RemoveRepositoryDialog` that moves the folder to the trash is worded by the core (ADR 0256).
+/// A confirmation that a setting turns off has the box "Do not show this message again", which
+/// the core keeps (ADR 0119).
 final class ConfirmSheet: DialogFrame {
     private let choices: NSStackView
     /// What the choice chosen overwrites, under the choices: a symbol of warning and the words of
@@ -212,8 +212,10 @@ final class ConfirmSheet: DialogFrame {
         } else if let model = gd_model_as_ConfirmModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = shown.can(GD_ACTION_repository_remove_submit) ? .removeRepository : .confirm
-            boxShown = submits == .removeRepository
-            box.title = "Also move this repository to the Trash"
+            if let words = optional(model.has_moveToTrash, model.moveToTrash), submits == .removeRepository {
+                boxShown = true
+                box.title = words
+            }
             if let offer = optional(model.has_dontShowAgain, model.dontShowAgain),
                shown.can(GD_ACTION_prompt_dontShowAgain_toggle) {
                 dontShowAgain.isHidden = false
