@@ -7,7 +7,7 @@
 import AppKit
 import CGitDesk
 
-final class CompareBar: NSObject, NSComboBoxDelegate {
+final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
     /// The header row with the field and the button that ends the comparison.
     let field: NSView
     /// The header row with the tabs, while a comparison is shown.
@@ -28,6 +28,8 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
     private var shown: Shown?
     /// The branches the field's list offers, in its order.
     private var branches: [String] = []
+    /// The counts of each of `branches` against the current one, as the core words them: "2↓ 1↑".
+    private var badges: [String?] = []
     /// The branch compared, as the last event drawn has it.
     private var compared: String?
     /// The branch the user picked last, sent once.
@@ -70,6 +72,8 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
         branchField.setAccessibilityIdentifier("compare.field")
         branchField.completes = true
         branchField.numberOfVisibleItems = 12
+        branchField.usesDataSource = true
+        branchField.dataSource = self
         branchField.delegate = self
         branchField.target = self
         branchField.action = #selector(entered)
@@ -115,12 +119,14 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
             for part in [tabs, empty, mergeBar] { part.isHidden = true }
             return false
         }
-        let names = list(compare.branches, compare.branches_len).map { text($0.name) }
-        if names != branches {
+        let items = list(compare.branches, compare.branches_len)
+        let names = items.map { text($0.name) }
+        let counts = items.map { optional($0.has_badge, $0.badge) }
+        if names != branches || counts != badges {
             branches = names
+            badges = counts
             applying = true
-            branchField.removeAllItems()
-            branchField.addItems(withObjectValues: names)
+            branchField.reloadData()
             applying = false
         }
         branchField.placeholderString = text(compare.placeholder)
@@ -168,7 +174,48 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
     func comboBoxSelectionDidChange(_: Notification) {
         let index = branchField.indexOfSelectedItem
         guard !applying, index >= 0, index < branches.count else { return }
-        pick(branches[index])
+        let branch = branches[index]
+        pick(branch)
+        // The field takes the row it shows, counts and all: it holds the name alone.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.branchField.stringValue != branch else { return }
+            self.branchField.stringValue = branch
+        }
+    }
+
+    // The list of the field: a row per branch, its name and, at the trailing end in secondary text,
+    // its counts against the current branch, as GitHub Desktop's row shows them; the field and its
+    // completion take the name alone.
+
+    func numberOfItems(in _: NSComboBox) -> Int {
+        branches.count
+    }
+
+    func comboBox(_ box: NSComboBox, objectValueForItemAt index: Int) -> Any? {
+        guard index >= 0, index < branches.count else { return nil }
+        let row = NSMutableAttributedString(string: branches[index])
+        if let badge = badges[index] {
+            let counts = NSAttributedString(string: "\t" + badge, attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+            ])
+            row.append(counts)
+            // The counts end where the row's text ends, inside the list's margins; a name too long
+            // for the row is cut in its middle.
+            let style = NSMutableParagraphStyle()
+            style.tabStops = [NSTextTab(textAlignment: .right, location: max(box.bounds.width - 40, 60))]
+            style.lineBreakMode = .byTruncatingMiddle
+            row.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: row.length))
+        }
+        return row
+    }
+
+    func comboBox(_: NSComboBox, indexOfItemWithStringValue string: String) -> Int {
+        branches.firstIndex(of: string) ?? NSNotFound
+    }
+
+    func comboBox(_: NSComboBox, completedString string: String) -> String? {
+        branches.first { $0.hasPrefix(string) }
     }
 
     /// Return in the field: the name typed, which the core compares with where a branch has it.

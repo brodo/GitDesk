@@ -30,7 +30,7 @@ const status_args = [_][]const u8{
 };
 const refs_args = [_][]const u8{
     "for-each-ref",
-    "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)",
+    "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)",
     "refs/heads",
     "refs/remotes",
 };
@@ -120,6 +120,8 @@ fn goneOf(a: Allocator, refs: Refs, tags: []const []const u8) Allocator.Error![]
 /// in, and the worktree `listed.git`, the repository's own folder, is named `listed.named`
 /// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Of `tags`, those the
 /// repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+/// The branches whose tips `counted` names with HEAD have its counts, and are not counted again
+/// (`countBranches`).
 pub fn snapshot(
     r: *Run,
     version: u64,
@@ -127,6 +129,7 @@ pub fn snapshot(
     listed: Named,
     first_page: u32,
     tags: []const []const u8,
+    counted: t.Counted,
 ) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
@@ -185,12 +188,18 @@ pub fn snapshot(
     // While a merge waits, the local branches at the commit it brings, which name its side
     // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
     var merged_read = if (kept == .merge) io.async(Run.outAlone, .{ r.*, &merged_branches_args }) else null;
+    // The counts of the other branches against HEAD, of those the app core doesn't hold.
+    const current: ?[]const u8 = if (is_detached) null else branch;
+    const counts_args = .{ r.*, refs, tree.oid, current, counted };
+    var counts_read = if (!tree.unborn) io.async(BranchCounts.read, counts_args) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     const stash_out: ?BranchStash = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?Run.Alone = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?Answer = if (index_read) |*f| f.await(io) else null;
     const merged_out: ?Run.Alone = if (merged_read) |*f| f.await(io) else null;
+    const counts_out: ?BranchCounts = if (counts_read) |*f| f.await(io) else null;
     const history = try history_read;
+    const branch_counts = if (counts_out) |out| try out.take(r) else &.{};
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
     const patch = if (patches_wait) try patchSubject(r, paths) else null;
     const merged = if (merged_out) |out| onlyBranch(try out.take(r)) else null;
@@ -229,7 +238,8 @@ pub fn snapshot(
         .commits = history.commits,
         .totalCommits = history.total,
         .worktrees = worktrees,
-        .remoteBranches = try remoteBranchesOf(a, refs, remotes, if (is_detached) null else branch),
+        .remoteBranches = try remoteBranchesOf(a, refs, remotes, current),
+        .branchCounts = branch_counts,
     };
 }
 
@@ -505,6 +515,8 @@ fn localDefault(branches: []const []const u8, current: ?[]const u8) []const u8 {
 pub const Tree = struct {
     /// The name of the branch, or `(detached)`.
     head: []const u8 = "",
+    /// The sha of the commit HEAD is at; empty while it has none.
+    oid: []const u8 = "",
     /// The branch has no commit yet.
     unborn: bool = false,
     ahead: u32 = 0,
@@ -529,6 +541,7 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
                 const name = words.next() orelse continue;
                 if (std.mem.eql(u8, name, "branch.oid")) {
                     tree.unborn = std.mem.eql(u8, words.rest(), "(initial)");
+                    if (!tree.unborn) tree.oid = words.rest();
                 } else if (std.mem.eql(u8, name, "branch.head")) {
                     tree.head = words.rest();
                 } else if (std.mem.eql(u8, name, "branch.ab")) {
@@ -614,6 +627,8 @@ fn count(word: ?[]const u8) u32 {
 
 pub const Refs = struct {
     branches: []const []const u8 = &.{},
+    /// The sha of the tip of each of `branches`, in its order: empty where git printed none.
+    tips: []const []const u8 = &.{},
     /// The branches whose upstream exists.
     published: []const []const u8 = &.{},
     /// The branch the HEAD of a remote names, of `origin` if it has one.
@@ -629,6 +644,109 @@ pub const Refs = struct {
     tags: []const []const u8 = &.{},
 };
 
+// ---- the counts of the branches against HEAD ----
+
+/// The local branches of `refs` but `current`, each with its tip and the commits it and `head`, the
+/// commit HEAD is at, each have that the other hasn't: those `counted` names with `head` have the
+/// counts it names, and a branch at `head` has none. git counts the others with one `git for-each-ref` and its
+/// `%(ahead-behind:)`, as GitHub Desktop's `getAheadBehind` counts one with `git rev-list
+/// --left-right --count`, which a git older than 2.41, which has no such field, runs for each. A
+/// branch git can't count has no counts, and the status reads on.
+pub fn countBranches(
+    r: *Run,
+    refs: Refs,
+    head: []const u8,
+    current: ?[]const u8,
+    counted: t.Counted,
+) git.Error![]const t.BranchCount {
+    const a = r.arena;
+    var known: std.StringHashMapUnmanaged(t.AheadBehind) = .empty;
+    if (counted.head) |of| if (std.mem.eql(u8, of, head)) {
+        for (counted.tips) |tip| try known.put(a, tip.tip, tip.counts);
+    };
+    var out: std.ArrayList(t.BranchCount) = .empty;
+    var asked: std.ArrayList(usize) = .empty;
+    for (refs.branches, 0..) |branch, i| {
+        const tip = if (i < refs.tips.len) refs.tips[i] else "";
+        if (tip.len == 0) continue;
+        if (current) |name| if (std.mem.eql(u8, name, branch)) continue;
+        const none: t.AheadBehind = .{ .ahead = 0, .behind = 0 };
+        const counts = if (std.mem.eql(u8, tip, head)) none else known.get(tip);
+        if (counts == null) try asked.append(a, out.items.len);
+        try out.append(a, .{ .branch = branch, .tip = tip, .counts = counts });
+    }
+    if (asked.items.len == 0) return out.items;
+
+    var args: std.ArrayList([]const u8) = .empty;
+    const format = try a.print("--format=%(refname)%00%(objectname)%00%(ahead-behind:{s})", .{head});
+    try args.appendSlice(a, &.{ "for-each-ref", format });
+    for (asked.items) |i| try args.append(a, try std.mem.concat(a, u8, &.{ "refs/heads/", out.items[i].branch }));
+    if (r.out(args.items)) |text| {
+        readAheadBehind(text, out.items, asked.items);
+        return out.items;
+    } else |e| if (e != error.GitFailed) return e;
+    // A git older than 2.41 counts a branch at a time.
+    for (asked.items) |i| {
+        const branch = &out.items[i];
+        const range = try a.print("{s}...{s}", .{ head, branch.tip });
+        const text = r.out(&.{ "rev-list", "--left-right", "--count", "--end-of-options", range, "--" }) catch |e| {
+            if (e != error.GitFailed) return e;
+            continue;
+        };
+        var words = std.mem.tokenizeAny(u8, text, " \t\r\n");
+        const ahead = std.fmt.parseInt(u32, words.next() orelse continue, 10) catch continue;
+        const behind = std.fmt.parseInt(u32, words.next() orelse continue, 10) catch continue;
+        branch.counts = .{ .ahead = ahead, .behind = behind };
+    }
+    return out.items;
+}
+
+/// Sets the counts of the branches of `counts` at `asked` from `text`, a line per ref of
+/// `%(refname)%00%(objectname)%00%(ahead-behind:<head>)`: the commits the ref has that HEAD hasn't,
+/// a space, and those HEAD has that it hasn't. A ref that moved since its tip was read takes the
+/// tip counted. git lists the refs in the order of `asked`, its own, and may list more: a ref asked
+/// for is a prefix of those under it.
+pub fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const usize) void {
+    var next: usize = 0;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| {
+        var fields = std.mem.splitScalar(u8, line, 0);
+        const branch = cut(fields.next() orelse continue, "refs/heads/") orelse continue;
+        const tip = fields.next() orelse continue;
+        var words = std.mem.tokenizeScalar(u8, fields.next() orelse continue, ' ');
+        const theirs = std.fmt.parseInt(u32, words.next() orelse continue, 10) catch continue;
+        const ours = std.fmt.parseInt(u32, words.next() orelse continue, 10) catch continue;
+        for (asked[next..], next..) |i, at| if (std.mem.eql(u8, counts[i].branch, branch)) {
+            counts[i].tip = tip;
+            counts[i].counts = .{ .ahead = ours, .behind = theirs };
+            next = at + 1;
+            break;
+        };
+    }
+}
+
+/// What `countBranches` read on a copy of the run, beside the other commands.
+const BranchCounts = struct {
+    result: git.Error![]const t.BranchCount,
+    cause: []const u8,
+    git_failed: bool,
+
+    fn read(r: Run, refs: Refs, head: []const u8, current: ?[]const u8, counted: t.Counted) BranchCounts {
+        var own = r;
+        own.progress = null;
+        const result = countBranches(&own, refs, head, current, counted);
+        return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+    }
+
+    fn take(read_on: BranchCounts, r: *Run) git.Error![]const t.BranchCount {
+        return read_on.result catch |e| {
+            r.cause = read_on.cause;
+            r.git_failed = read_on.git_failed;
+            return e;
+        };
+    }
+};
+
 /// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
 pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
 
@@ -636,10 +754,11 @@ pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
 pub const Tracking = struct { branch: []const u8, upstream: []const u8 };
 
 /// Reads the output of `git for-each-ref` with the format
-/// `%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)`.
+/// `%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)`.
 pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var refs: Refs = .{};
     var branches: std.ArrayList([]const u8) = .empty;
+    var tips: std.ArrayList([]const u8) = .empty;
     var published: std.ArrayList([]const u8) = .empty;
     var remote_refs: std.ArrayList(RemoteRef) = .empty;
     var upstreams: std.ArrayList(Tracking) = .empty;
@@ -651,8 +770,10 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         const symref = fields.next() orelse "";
         const upstream = fields.next() orelse "";
         const track = fields.next() orelse "";
+        const tip = fields.next() orelse "";
         if (cut(name, "refs/heads/")) |branch| {
             try branches.append(a, branch);
+            try tips.append(a, tip);
             if (upstream.len != 0) try upstreams.append(a, .{ .branch = branch, .upstream = upstream });
             if (upstream.len != 0 and !std.mem.eql(u8, track, "[gone]")) try published.append(a, branch);
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
@@ -669,6 +790,7 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     }
     refs.tags = tags.items;
     refs.branches = branches.items;
+    refs.tips = tips.items;
     refs.published = published.items;
     refs.remote_refs = remote_refs.items;
     refs.upstreams = upstreams.items;
@@ -1268,6 +1390,27 @@ test "the refs say which branches there are, which are published and which is th
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
     try expect(!local.has_remote_refs);
+}
+
+test "the counts of ahead-behind are of the branches asked, theirs second, with the tip git counted" {
+    var counts = [_]t.BranchCount{
+        .{ .branch = "a", .tip = "a1" },
+        .{ .branch = "b", .tip = "b1", .counts = .{ .ahead = 0, .behind = 0 } },
+        .{ .branch = "c", .tip = "c1" },
+        .{ .branch = "d", .tip = "d1" },
+    };
+    // `b` is not asked about, `d` git can't count, and `c` moved since its tip was read.
+    const text = "refs/heads/a\x00a1\x003 1\n" ++ "refs/heads/c\x00c2\x000 2\n" ++ "refs/heads/d\x00d1\x00\n";
+    readAheadBehind(text, &counts, &.{ 0, 2, 3 });
+    try expectEqual(t.AheadBehind{ .ahead = 1, .behind = 3 }, counts[0].counts.?);
+    try expectEqual(t.AheadBehind{ .ahead = 0, .behind = 0 }, counts[1].counts.?);
+    try expectEqual(t.AheadBehind{ .ahead = 2, .behind = 0 }, counts[2].counts.?);
+    try expectEqualStrings("c2", counts[2].tip);
+    try expectEqual(null, counts[3].counts);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const refs = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\x00f00d\n");
+    try expectEqualStrings("f00d", refs.tips[0]);
 }
 
 test "a pull rebases as the branch's key, else pull.rebase, says, the last value of each, unless git stashes" {

@@ -55,6 +55,8 @@ in dark mode. What was done once says so.
 - [ ] A double click on a worktree's row, which the outline never selects
 - [ ] The combo boxes of a worktree's branch and of a comparison, and the popups and radio
   buttons of the forms
+- [ ] The comparison's list picked with the mouse and with the keys: the counts of each row end
+  inside the list as the sidebar narrows and widens, and the field takes the name alone
 - [ ] A program picked in the section Integrations of the settings
 - [ ] Commits dragged in the history, between rows and onto one, which the UI script can't do:
   done once, with no file changed

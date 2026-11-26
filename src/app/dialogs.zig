@@ -297,8 +297,16 @@ fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), a
     };
 }
 
+/// The commits HEAD and the local branch `branch` each have that the other hasn't, as the status
+/// counted them; null where it didn't.
+fn countsOf(s: t.Status, branch: []const u8) ?t.AheadBehind {
+    for (s.branchCounts) |counted| if (core.eql(counted.branch, branch)) return counted.counts;
+    return null;
+}
+
 /// What the dialog `view` that picks a branch says: the branches to pick
-/// from, and what a submit does with the one its form holds.
+/// from, and what a submit does with the one its form holds, with the commits it brings where the
+/// status counted them.
 pub fn branchPick(
     a: Allocator,
     comptime view: M.View,
@@ -332,14 +340,17 @@ pub fn branchPick(
                 .title = texts.mergeInto(a, s.branch),
                 .primary = how.text(),
                 .branches = others.items,
-                .status = if (picked) |branch| texts.mergeStatus(a, how, branch, s.branch) else null,
+                .status = if (picked) |branch|
+                    texts.mergeStatus(a, how, branch, s.branch, countsOf(s, branch))
+                else
+                    null,
             };
         },
         .RebaseDialog => .{
             .title = texts.rebaseTitle(a, s.branch),
             .primary = texts.start_rebase,
             .branches = others.items,
-            .status = if (picked) |base| texts.rebaseStatus(a, s.branch, base) else null,
+            .status = if (picked) |base| texts.rebaseStatus(a, s.branch, base, countsOf(s, base)) else null,
         },
         .CherryPickDialog => .{
             .title = texts.cherryPickTitle(a, 1),

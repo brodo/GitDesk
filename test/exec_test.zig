@@ -1009,6 +1009,55 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     try expectEqual(1, try stashCount(s, "work"));
 }
 
+test "the status counts each other branch against HEAD, but those the read says are counted" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    // Names that sort around a folder, `-` and `0` on either side of `/`; `at-head` is where HEAD is.
+    for ([_][]const u8{ "a-b", "a/c", "a0", "at-head" }) |branch| _ = try s.git("work", &.{ "branch", branch });
+    _ = try s.git("work", &.{ "switch", "--quiet", "a/c" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.commitFile("work", "c.txt", "cc\n", "Change c");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "main\n", "Change a");
+    _ = try s.git("work", &.{ "branch", "--force", "at-head", "main" });
+
+    const read = try s.status(repo);
+    const Want = struct { []const u8, u32, u32 };
+    const wanted = [_]Want{ .{ "a-b", 1, 0 }, .{ "a/c", 1, 2 }, .{ "a0", 1, 0 }, .{ "at-head", 0, 0 } };
+    try expectEqual(wanted.len, read.branchCounts.len);
+    for (wanted, read.branchCounts) |want, got| {
+        try expectEqualStrings(want[0], got.branch);
+        try expectEqual(t.AheadBehind{ .ahead = want[1], .behind = want[2] }, got.counts.?);
+        const tip = try s.git("work", &.{ "rev-parse", "--verify", want[0] });
+        try expectEqualStrings(std.mem.trimEnd(u8, tip, "\n"), got.tip);
+    }
+
+    // The tips the read names with HEAD are not counted again: they have the counts it names, here
+    // made up to tell them apart. One at HEAD is none to count.
+    const head = read.commits[0].sha;
+    const made_up: t.AheadBehind = .{ .ahead = 9, .behind = 9 };
+    const tips: []const t.TipCount = &.{
+        .{ .tip = read.branchCounts[1].tip, .counts = made_up },
+        .{ .tip = read.branchCounts[3].tip, .counts = made_up },
+    };
+    var named = sandbox.readIn(repo);
+    named.counted = .{ .head = head, .tips = tips };
+    const again = try s.call(.@"Git.Status", null, named);
+    try expectEqual(t.AheadBehind{ .ahead = 1, .behind = 0 }, again.branchCounts[0].counts.?);
+    try expectEqual(made_up, again.branchCounts[1].counts.?);
+    try expectEqual(t.AheadBehind{ .ahead = 0, .behind = 0 }, again.branchCounts[3].counts.?);
+    // Once HEAD is another commit, every branch is counted again.
+    try s.commitFile("work", "a.txt", "later\n", "Change a again");
+    const moved = try s.call(.@"Git.Status", null, named);
+    try expectEqual(t.AheadBehind{ .ahead = 2, .behind = 2 }, moved.branchCounts[1].counts.?);
+    try expectEqual(t.AheadBehind{ .ahead = 1, .behind = 0 }, moved.branchCounts[3].counts.?);
+    // A branch without a commit counts nothing.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "empty" });
+    try expectEqual(0, (try s.status(repo)).branchCounts.len);
+}
+
 test "an executor acts on the repository of its subject, and on no repository around it" {
     const s = try Sandbox.create();
     defer s.destroy();

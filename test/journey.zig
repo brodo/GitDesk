@@ -120,6 +120,7 @@ pub const Over = struct {
         .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
         .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
     },
+    branchCounts: []const t.BranchCount = &.{},
 };
 
 /// An effect a call asked for.

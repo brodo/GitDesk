@@ -1745,6 +1745,21 @@ pub const Window = struct {
         return counted;
     }
 
+    /// The counts against its HEAD of the status held, by the tips of its branches, for a read of
+    /// the working tree `worktree`, in `a`, which answers them as they are, as GitHub Desktop's
+    /// `AheadBehindStore` keeps a count by the shas of both ends: none where the status held is of
+    /// another working tree, or has none. The read carries them, so its status is whole whichever
+    /// window takes it, and whatever that window holds by then.
+    pub fn countedBranches(app: *const Window, a: Allocator, worktree: []const u8) t.Counted {
+        const held = app.status.get() orelse return .{};
+        if (!eql(held.repository orelse return .{}, worktree) or held.commits.len == 0) return .{};
+        var tips: std.ArrayList(t.TipCount) = .empty;
+        for (held.branchCounts) |branch| if (branch.counts) |counts| {
+            must(tips.append(a, .{ .tip = branch.tip, .counts = counts }));
+        };
+        return .{ .head = held.commits[0].sha, .tips = tips.items };
+    }
+
     /// The tags of `repository` that wait for its next push changed: the status held counts them
     /// anew where it is that repository's, whether or not a read of the status follows.
     pub fn recountTagsWaiting(app: *Window, repository: []const u8) void {

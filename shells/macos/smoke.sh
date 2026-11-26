@@ -35,8 +35,9 @@
 #                        checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu
 #   worktrees            a linked worktree in the sidebar, switching to it and back, and one added
 #                        by the group's button and removed
-#   compare              the current branch compared with another in the history, its tabs, the
-#                        strategies of the merge, and the merge
+#   compare              the current branch compared with another in the history, the counts of
+#                        the branches to compare with, its tabs, the strategies of the merge, and
+#                        the merge
 #   settings             a confirmation turned off by its box and on again in the settings, which
 #                        change what a branch switch does too and the default branch name for
 #                        new repositories in git's global config, and the settings kept
@@ -1226,6 +1227,11 @@ gone sidebar.worktrees
 select sidebar.history
 wait compare.field
 options compare.field 1
+# The branch's row counts the commits it has that main hasn't, and main has that it hasn't.
+option compare.field topic 2↓ 1↑
+expand compare.field
+snapshot $out/9d-compare-list.png
+collapse compare.field
 gone compare.behind
 gone compare.merge
 choose compare.field topic

@@ -417,6 +417,107 @@ test "comparing a branch, picking a strategy and merging it" {
     try expectEqual(null, compare.empty);
 }
 
+test "the branches to compare with carry their counts, which a read counts again only once a tip moved" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-x", "topic" };
+    const counted: []const t.BranchCount = &.{
+        .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
+        .{ .branch = "topic", .tip = "t1" },
+    };
+    j.notify(.{ .status = j.status(.{ .branches = branches, .branchCounts = counted }) });
+    j.send(.@"area.select", .{ .area = .history });
+    // Behind first, as GitHub Desktop's row shows them; a branch git didn't count has none.
+    var compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqual(2, compare.branches.len);
+    try expectEqual(t.AheadBehind{ .ahead = 1, .behind = 2 }, compare.branches[0].counts.?);
+    try expectEqualStrings("2\u{2193} 1\u{2191}", compare.branches[0].badge.?);
+    try expectEqual(null, compare.branches[1].counts);
+    try expectEqual(null, compare.branches[1].badge);
+
+    // The next read carries the counts held against HEAD, by the tips of the branches, which the
+    // read answers as they are and doesn't count again: the status is taken as it comes.
+    j.send(.@"app.activated", {});
+    const read = try j.step(.@"Op.RefreshStatus", .@"Git.Status");
+    try expectEqualStrings("b2", read.counted.head.?);
+    try expectEqual(1, read.counted.tips.len);
+    try expectEqualStrings("f2", read.counted.tips[0].tip);
+    try expectEqual(t.AheadBehind{ .ahead = 1, .behind = 2 }, read.counted.tips[0].counts);
+    const answered: []const t.BranchCount = &.{
+        .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
+        .{ .branch = "topic", .tip = "t1", .counts = .{ .ahead = 0, .behind = 4 } },
+    };
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .branches = branches, .branchCounts = answered }));
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqualStrings("2\u{2193} 1\u{2191}", compare.branches[0].badge.?);
+    try expectEqualStrings("4\u{2193} 0\u{2191}", compare.branches[1].badge.?);
+    j.send(.@"app.activated", {});
+    try expectEqual(2, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).counted.tips.len);
+}
+
+test "a read carries the counts of its own working tree only, across a switch of worktree and of repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const review = "/r/demo-review";
+    const worktrees = [_]t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = review, .branch = "feature-x", .head = "b2" },
+    };
+    // Both worktrees are at b2, and list a branch at the same tip, f2: the counts of one are not
+    // the other's.
+    const of_demo: []const t.BranchCount = &.{
+        .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees, .branchCounts = of_demo }) });
+    j.send(.@"worktree.select", .{ .worktree = review });
+    const to_review = try j.step(.@"Op.SwitchWorktree", .@"Git.Status");
+    try expectEqualStrings(review, to_review.worktree);
+    try expectEqual(null, to_review.counted.head);
+    try expectEqual(0, to_review.counted.tips.len);
+    const of_review: []const t.BranchCount = &.{
+        .{ .branch = "main", .tip = "f2", .counts = .{ .ahead = 0, .behind = 5 } },
+    };
+    const in_review = j.status(.{
+        .repository = review,
+        .branch = "feature-x",
+        .worktrees = &worktrees,
+        .branchCounts = of_review,
+    });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = in_review });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    j.send(.@"app.activated", {});
+    const again = try j.step(.@"Op.RefreshStatus", .@"Git.Status");
+    try expectEqualStrings(review, again.worktree);
+    try expectEqual(t.AheadBehind{ .ahead = 0, .behind = 5 }, again.counted.tips[0].counts);
+    try j.finishWith(.@"Op.RefreshStatus", in_review);
+
+    // Back in the repository's own folder, nothing of review's is carried.
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    const back = try j.step(.@"Op.SwitchWorktree", .@"Git.Status");
+    try expectEqualStrings(journey.demo, back.worktree);
+    try expectEqual(0, back.counted.tips.len);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{
+        .worktrees = &worktrees,
+        .branchCounts = of_demo,
+    }) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    j.send(.@"area.select", .{ .area = .history });
+    const listed = (try j.shown()).top().view_model.HistoryView.compare.?.branches;
+    try expectEqualStrings("2\u{2193} 1\u{2191}", listed[0].badge.?);
+
+    // Another repository's read carries nothing of this one's, nor does this one's, read again.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = "/r/other" });
+    const other = try j.step(.@"Op.SwitchRepository", .@"Git.Status");
+    try expectEqualStrings("/r/other", other.worktree);
+    try expectEqual(0, other.counted.tips.len);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = journey.demo });
+    try expectEqual(0, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).counted.tips.len);
+}
+
 test "a rebase from the comparison over changes asks to stash them first, and rebases onto the compared branch" {
     // docs/adr/index.md#0210
     const j = try Journey.start(.{});

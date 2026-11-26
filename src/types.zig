@@ -306,6 +306,12 @@ pub const Status = struct {
     /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
     /// (docs/adr/index.md#0215).
     remoteBranches: []const RemoteBranchInfo = &.{},
+    /// Every local branch with a commit but the current one, in git's order, with the commits it
+    /// and HEAD have that the other hasn't, as GitHub Desktop's `getAheadBehind` counts them for the
+    /// rows of its comparison: empty while HEAD has no commit. The read counts only the branches
+    /// whose tip `StatusRead.counted` doesn't name with HEAD, and answers the counts it names of
+    /// the others.
+    branchCounts: []const BranchCount = &.{},
 
     /// Whether the file at `path` is conflicted.
     pub fn conflicted(s: Status, path: []const u8) bool {
@@ -359,6 +365,36 @@ pub const RemoteBranchInfo = struct {
     /// The local branch whose upstream it is: the current one if it is, else the first by name;
     /// null where none is.
     trackedBy: ?[]const u8 = null,
+};
+
+/// How many commits HEAD and a branch each have that the other hasn't.
+pub const AheadBehind = struct {
+    /// The commits HEAD has that the branch hasn't.
+    ahead: u32,
+    /// The commits the branch has that HEAD hasn't.
+    behind: u32,
+};
+
+/// A local branch of a status, its tip, and how it stands to HEAD.
+pub const BranchCount = struct {
+    branch: []const u8,
+    /// The sha of the commit it points to, which with HEAD's is what the counts are of.
+    tip: []const u8,
+    /// Null where git couldn't count them.
+    counts: ?AheadBehind = null,
+};
+
+/// The counts against the commit `head` the app core holds, by the tips of the branches, which a
+/// status read answers as they are and counts again only once HEAD is another commit.
+pub const Counted = struct {
+    head: ?[]const u8 = null,
+    tips: []const TipCount = &.{},
+};
+
+/// The counts of a branch whose tip is `tip`.
+pub const TipCount = struct {
+    tip: []const u8,
+    counts: AheadBehind,
 };
 
 /// What two branches have that the other hasn't: the commits of each, newest first, as the
@@ -2090,6 +2126,9 @@ pub const StatusRead = struct {
     /// the repository lacks one (`Status.goneTags`)
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags: []const []const u8 = &.{},
+    /// The counts of the branches the app core holds, which the status answers and doesn't count
+    /// again (`Status.branchCounts`).
+    counted: Counted = .{},
 };
 
 /// The repository a view or a call is about, or none for the current one.
@@ -2111,6 +2150,12 @@ pub const BranchItem = struct {
     /// The remote has it (`Status.published`). A row whose `published` is false is marked "Not
     /// published" (`texts.not_published`); a published one has no mark.
     published: bool,
+    /// The commits the current branch has that it hasn't, and it has that the current one hasn't,
+    /// as GitHub Desktop's row counts them; null while they are not counted.
+    counts: ?AheadBehind = null,
+    /// Both counts, behind first, as GitHub Desktop's row shows them: "0↓ 3↑"; null while they are
+    /// not counted.
+    badge: ?[]const u8 = null,
 };
 
 /// A worktree of the current repository, named by the absolute path of its folder, as

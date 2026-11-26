@@ -565,8 +565,9 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
   - Notes: Placeholder "Select Branch to Compare…" ("No Branches to Compare" when there is only one
     branch), the model's `compare.placeholder`. Focus opens `CompareBranchList` (groups as in the
     branch list), the model's `compare.branches`: every branch but the current one, as the branch
-    list has them. GitHub Desktop shows `0 ↓ 3 ↑` counts on each row; GitDesk counts only the
-    branch compared
+    list has them. Each row shows the commits it has that the current branch hasn't and those the
+    current one has that it hasn't, behind first, as GitHub Desktop's row does: "2↓ 1↑", the
+    item's `badge`, at the row's trailing end in secondary text; a branch not counted shows none
   - Actions: `compare.branch.select`, `compare.clear` (✕, with the help "End the comparison",
     `GD_TEXT_end_comparison`)
 - `CompareTabs`
@@ -713,7 +714,10 @@ beside the fields ("Your new branch will be based on your currently checked out 
 "main is on the remote. Renaming it here doesn't rename the branch on the remote."). `MergeDialog`,
 `RebaseDialog` and `CherryPickDialog` have a `BranchPickModel`: the title and the primary button
 with what they name, the branches to pick from (all but the current one), and a status line once
-a branch is picked ("This will merge feature-x into main"). The label of a field is declared by
+a branch is picked, with the commits the status counted, as GitHub Desktop's dialogs word it:
+"This will merge 2 commits from feature-x into main", "This will fast-forward main by 3 commits
+to match feature-x", "main is already up to date with feature-x"; without counts, what it does
+alone ("This will merge feature-x into main"). The label of a field is declared by
 the form's fields type ([ADR 0076](../adr/index.md#0076)):
 `gd_CloneRepositoryDialog_label(GD_CloneRepositoryDialog_source)` is "URL". A confirmation has
 the model section 7.4 names.
@@ -842,7 +846,8 @@ the model section 7.4 names.
 - `RebaseDialog`†
   - Title: Rebase {current}
   - Fields / widgets: Branch picker. Status "This will update {current} by applying its N commits on
-    top of {base}"
+    top of {base}", "This will fast-forward {current} by N commits to match {base}" where it has
+    none of its own, "{current} is already up to date with {base}" where the base has none
   - Primary: Start rebase
 - `ConfirmRebaseForcePushDialog`†
   - Title: Rebase will require force push

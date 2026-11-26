@@ -691,17 +691,29 @@ fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     return out;
 }
 
-/// The branches of the current repository but `except`, in the status's order, for the comparison.
+/// The branches of the current repository but `except`, in the status's order, for the comparison,
+/// each with its counts against the current branch where the status has them.
 fn branches(a: Allocator, app: *const App, except: []const u8) []const t.BranchItem {
     const s = app.st();
     var out: std.ArrayList(t.BranchItem) = .empty;
+    // The counts are in the order of the branches, without some of them: each is looked for from
+    // where the last was found.
+    var next: usize = 0;
     for (s.branches) |name| {
         if (core.eql(name, except)) continue;
+        const counts: ?t.AheadBehind = for (s.branchCounts[next..], next..) |branch, at| {
+            if (core.eql(branch.branch, name)) {
+                next = at + 1;
+                break branch.counts;
+            }
+        } else null;
         must(out.append(a, .{
             .name = name,
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
             .published = forms.contains(s.published, name),
+            .counts = counts,
+            .badge = if (counts) |c| texts.compareBadge(a, c) else null,
         }));
     }
     return out.items;

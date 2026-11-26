@@ -126,6 +126,18 @@ How an executor works:
   which has no entry of its own; and the local branch whose upstream it is, read as a full ref,
   the current one if it is, else the first by name
   ([ADR 0215](adr/index.md#0215)).
+  The same `git for-each-ref` reads the tip of each local branch, and `branchCounts` has every
+  one but the current with the commits it and HEAD each have that the other hasn't, which the
+  comparison's list and the merge and rebase dialogs show, as GitHub Desktop's `getAheadBehind`
+  counts them ([decisions](decisions.md)). The read is handed the counts against HEAD that the
+  app core holds of the working tree it reads, by the tips of the branches
+  (`StatusRead.counted`): it answers those as they are while HEAD is the same commit, and
+  counts the others only, beside the history: none while no branch moved and HEAD didn't, else
+  one `git for-each-ref` with `%(ahead-behind:<HEAD>)` of the branches left, or on a git older
+  than 2.41, which has no such field, a `git rev-list --left-right --count` of each. A branch at
+  HEAD has none to count, and one git can't count has no counts. The status answered is whole,
+  whichever window takes it, and what the app core holds grows with the branches and not with
+  their commits.
   A change has a kind of the status's own, `StatusKind`, which is what git says of the
   path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
   the last commit has not: `A` in the index, or `A` in the working tree of a file added with

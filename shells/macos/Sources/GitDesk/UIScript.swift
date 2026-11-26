@@ -37,8 +37,12 @@
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   choose <id> <text>   picks the item with this text from the list of a combo box or a popup
-//   option <id> <text>   until the list of a combo box or a popup offers an item with this text
+//   option <id> <text>   until the list of a combo box or a popup offers an item with this text, or
+//                        a row that says it: a name and what the list shows after it, a space between
 //   options <id> <count>  until the list of a combo box or a popup has this many items
+//   expand <id>          opens the list of a combo box, as VoiceOver or its button opens it, for its
+//                        snapshot
+//   collapse <id>        closes it
 //   expect <id> <text>   until the view shows a text that contains this one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   state <id> <state>   until the checkbox is on, off or mixed
@@ -95,7 +99,8 @@
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
-//                        popover as <file>.popover.png and an open menu as <file>.menu.png, where
+//                        popover as <file>.popover.png, the open list of a combo box as
+//                        <file>.list.png and an open menu as <file>.menu.png, where
 //                        the menu is a window of the app; each as the screen shows it, so a
 //                        sheet's picture has its window under it, and the window's its sheet
 //   sleep <ms>
@@ -212,13 +217,15 @@ final class UIScript {
     }
 
     /// Writes each window that is shown as a PNG: the main one to `path`, a sheet to
-    /// `<path>.sheet.png`, a popover to `<path>.popover.png` and an open menu to `<path>.menu.png`.
+    /// `<path>.sheet.png`, a popover to `<path>.popover.png`, the open list of a combo box to
+    /// `<path>.list.png` and an open menu to `<path>.menu.png`.
     /// A window is captured from the screen, as the window server draws it, with its glass; where
     /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
     private func snapshot(_ path: String) {
         for window in NSApp.windows where window.isVisible {
             let file = window.isSheet ? path + ".sheet.png"
                 : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
+                : String(describing: type(of: window)).contains("ComboBox") ? path + ".list.png"
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? path + ".menu.png"
                 : path
             if capture(window, to: file) { continue }
@@ -242,6 +249,15 @@ final class UIScript {
         guard (try? run.run()) != nil else { return false }
         run.waitUntilExit()
         return run.terminationStatus == 0 && FileManager.default.fileExists(atPath: file)
+    }
+
+    /// The rows of `box`'s list as text, from its items or from its data source.
+    private func comboRows(_ box: NSComboBox) -> [String] {
+        guard box.usesDataSource else { return box.objectValues.map { "\($0)" } }
+        return (0..<box.numberOfItems).map { index in
+            let value = box.dataSource?.comboBox?(box, objectValueForItemAt: index)
+            return (value as? NSAttributedString)?.string ?? value.map { "\($0)" } ?? ""
+        }
     }
 
     private func find(_ id: String) -> NSView? {
@@ -380,11 +396,16 @@ final class UIScript {
             let view = find(argument)
             let box = view as? NSComboBox
             let popup = view as? NSPopUpButton
-            guard let items = box.map({ $0.objectValues.map { "\($0)" } }) ?? popup?.itemTitles else {
+            // A row of a combo box is the name it offers, and what its list shows after a tab.
+            guard let rows = box.map(comboRows) ?? popup?.itemTitles else {
                 return retry("no combo box or popup \(argument)")
             }
+            let items = rows.map { String($0.split(separator: "\t", maxSplits: 1).first ?? "") }
             if command[0] == "options" {
                 if items.count != Int(rest) { return retry("\(argument) offers \(items.count) items, not \(rest)") }
+            } else if command[0] == "option",
+                      rows.contains(where: { $0.replacingOccurrences(of: "\t", with: " ") == rest }) {
+                // A row that says the name and what its list shows after it, a space between.
             } else if let index = items.firstIndex(of: rest) {
                 if command[0] == "choose" {
                     if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
@@ -396,7 +417,22 @@ final class UIScript {
                     }
                 }
             } else {
-                return retry("\(argument) offers \(items), not \"\(rest)\"")
+                return retry("\(argument) offers \(rows), not \"\(rest)\"")
+            }
+        case "expand", "collapse":
+            // The list of a combo box opens or closes, as VoiceOver opens it.
+            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
+            // The cell's own actions of its button, which AppKit doesn't publish: the accessibility
+            // value says the list is open without opening it.
+            let expand = command[0] == "expand"
+            let shown = {
+                NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("ComboBox") }
+            }
+            if shown() != expand, let cell = box.cell {
+                let action = NSSelectorFromString(expand ? "popUp:" : "dismissPopUp:")
+                if !cell.responds(to: action) { fail("the combo box \(argument) can't be opened or closed") }
+                cell.perform(action, with: nil)
+                if shown() != expand { return retry("the list of \(argument) didn't open or close") }
             }
         case "menubar":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }

@@ -770,17 +770,44 @@ pub fn cherryPickButton(a: Allocator, count: usize) []const u8 {
     return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "commit", "commits") }));
 }
 
-/// What a merge of `picked` into `current` does, as `how` says.
-pub fn mergeStatus(a: Allocator, how: t.MergeOrSquash, picked: []const u8, current: []const u8) []const u8 {
-    return switch (how) {
+/// What a merge of `picked` into `current` does, as `how` says, with the commits `counts` says
+/// `picked` brings, as GitHub Desktop's `MergeChooseBranchDialog` counts them; without counts, what
+/// it does alone.
+pub fn mergeStatus(
+    a: Allocator,
+    how: t.MergeOrSquash,
+    picked: []const u8,
+    current: []const u8,
+    counts: ?t.AheadBehind,
+) []const u8 {
+    const counted = counts orelse return switch (how) {
         .merge => must(a.print("This will merge {s} into {s}", .{ picked, current })),
         .squash => must(a.print("This will squash the commits of {s} into one commit on {s}", .{ picked, current })),
     };
+    if (counted.behind == 0) return upToDate(a, current, picked);
+    return compareMerge(a, switch (how) {
+        .merge => .merge,
+        .squash => .squash,
+    }, counted.behind, counted.ahead, picked, current);
 }
 
-/// What a rebase of `current` onto `base` does.
-pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8) []const u8 {
-    return must(a.print("This will update {s} by applying its commits on top of {s}", .{ current, base }));
+/// What a rebase of `current` onto `base` does, with the commits `counts` says each has, as GitHub
+/// Desktop's `RebaseChooseBranchDialog` words it; without counts, what it does alone.
+pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8, counts: ?t.AheadBehind) []const u8 {
+    const counted = counts orelse
+        return must(a.print("This will update {s} by applying its commits on top of {s}", .{ current, base }));
+    if (counted.behind == 0) return upToDate(a, current, base);
+    if (counted.ahead == 0) return must(a.print("This will fast-forward {s} by {d} {s} to match {s}", .{
+        current, counted.behind, plural(counted.behind, "commit", "commits"), base,
+    }));
+    return must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
+        current, counted.ahead, plural(counted.ahead, "commit", "commits"), base,
+    }));
+}
+
+/// `current` has every commit of `other`: "main is already up to date with feature".
+fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8 {
+    return must(a.print("{s} is already up to date with {s}", .{ current, other }));
 }
 
 /// What picking `commit`, by its name, onto `branch` does.
@@ -1074,6 +1101,12 @@ pub const no_branches_to_compare = "No Branches to Compare";
 /// A tab of a comparison with the number of its commits: "Ahead (1)", "Behind (2)".
 pub fn compareTab(a: Allocator, tab: t.CompareTab, count: usize) []const u8 {
     return must(a.print("{s} ({d})", .{ if (tab == .ahead) "Ahead" else "Behind", count }));
+}
+
+/// The counts of a branch to compare with, behind first, as GitHub Desktop's
+/// `CompareBranchListItem` shows them: "0↓ 3↑".
+pub fn compareBadge(a: Allocator, counts: t.AheadBehind) []const u8 {
+    return must(a.print("{d}↓ {d}↑", .{ counts.behind, counts.ahead }));
 }
 
 /// What the tab `tab` of the comparison with `branch` says while it lists no commit.

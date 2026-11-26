@@ -1097,6 +1097,15 @@ pub fn run(
             var gone: std.ArrayList([]const u8) = .empty;
             for (request.tags) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
             read.goneTags = gone.items;
+            // The branches whose tips the read names with HEAD are not counted again: they have the
+            // counts it names, as the executor answers them.
+            if (request.counted.head) |head| if (read.commits.len != 0 and eql(read.commits[0].sha, head)) {
+                const counts = try a.dupe(t.BranchCount, read.branchCounts);
+                for (counts) |*branch| for (request.counted.tips) |known| {
+                    if (eql(known.tip, branch.tip) and !eql(branch.tip, head)) branch.counts = known.counts;
+                };
+                read.branchCounts = counts;
+            };
             return read;
         },
         .@"Git.TopLevel" => {

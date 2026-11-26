@@ -601,7 +601,29 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
         .remoteBranches = try remoteBranchesOf(a, repo),
+        .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
     };
+}
+
+/// Every branch of `repo` but the current one, with the commits it and HEAD, at `head`, which
+/// reaches `mine`, each have that the other hasn't, in the order the status names them.
+fn branchCountsOf(
+    world: *World,
+    a: Allocator,
+    repo: *const Repo,
+    head: []const u8,
+    mine: Reached,
+) ![]const t.BranchCount {
+    var out: std.ArrayList(t.BranchCount) = .empty;
+    for (repo.git.branches.items) |ref| {
+        if (eql(ref.name, repo.branch)) continue;
+        const theirs = try world.reach(a, &.{ref.sha});
+        try out.append(a, .{ .branch = ref.name, .tip = ref.sha, .counts = if (eql(ref.sha, head))
+            .{ .ahead = 0, .behind = 0 }
+        else
+            .{ .ahead = countNotIn(mine, theirs), .behind = countNotIn(theirs, mine) } });
+    }
+    return out.items;
 }
 
 /// The branches of the remotes of `repo` as the last fetch saw them, as the status lists them: in

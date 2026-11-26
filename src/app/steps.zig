@@ -1250,7 +1250,14 @@ fn status(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.N
     assert(worktree.len != 0 and of.repository.len != 0);
     // The status says which of the tags that wait for a push are gone (ADR 0253).
     const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(of.repository));
-    return .{ .@"Git.Status" = .{ .worktree = worktree, .repository = of.repository, .tags = tags } };
+    // The counts of the branches the window holds of this working tree are not counted again.
+    const counted = uim.typed.clone(call.keep, app.countedBranches(call.keep, worktree));
+    return .{ .@"Git.Status" = .{
+        .worktree = worktree,
+        .repository = of.repository,
+        .tags = tags,
+        .counted = counted,
+    } };
 }
 
 /// The working tree `tree` with the repository of the list it is of: the current repository where

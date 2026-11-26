@@ -712,6 +712,40 @@ test "a squash merge sends its strategy" {
     try expectEqual(.squash, (try j.request(.@"Op.Merge")).request.@"Op.Merge".strategy);
 }
 
+test "the merge and the rebase dialogs count the commits of the branch picked, as GitHub Desktop's do" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-x", "behind", "level" };
+    const counts: []const t.BranchCount = &.{
+        .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
+        .{ .branch = "behind", .tip = "a1", .counts = .{ .ahead = 1, .behind = 0 } },
+        .{ .branch = "level", .tip = "c3", .counts = .{ .ahead = 0, .behind = 3 } },
+    };
+    j.notify(.{ .status = j.status(.{ .branches = branches, .branchCounts = counts, .changes = no_changes }) });
+    j.send(.@"branch.merge.open", {});
+    const Case = struct { []const u8, ?t.MergeOrSquash, []const u8 };
+    const merges = [_]Case{
+        .{ "feature-x", .merge, "This will merge 2 commits from feature-x into main" },
+        .{ "feature-x", .squash, "This will squash 2 commits from feature-x into one commit on main" },
+        .{ "behind", .merge, "main is already up to date with behind" },
+    };
+    for (merges) |case| {
+        j.edit(.{ .MergeDialog = .{ .branch = case[0], .mergeOrSquash = case[1] } });
+        try expectEqualStrings(case[2], (try j.shown()).top().view_model.MergeDialog.status.?);
+    }
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"branch.rebase.open", {});
+    const rebases = [_]Case{
+        .{ "feature-x", null, "This will update main by applying its 1 commit on top of feature-x" },
+        .{ "level", null, "This will fast-forward main by 3 commits to match level" },
+        .{ "behind", null, "main is already up to date with behind" },
+    };
+    for (rebases) |case| {
+        j.edit(.{ .RebaseDialog = .{ .branch = case[0] } });
+        try expectEqualStrings(case[2], (try j.shown()).top().view_model.RebaseDialog.status.?);
+    }
+}
+
 test "rebasing a published branch warns about the force push first" {
     const j = try Journey.start(.{});
     defer j.destroy();

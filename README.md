@@ -239,7 +239,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), making,
   switching, renaming and deleting a branch, a switch that brings changes git refuses to carry
   stashing, switching and restoring them, as GitHub Desktop does, checking out a commit, merging, rebasing,
-  cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
+  cherry-picking, resetting to a commit, reverting a commit, comparing branches, each branch to
+  compare with counting the commits it is ahead and behind, as GitHub Desktop's list does, and the
+  merge and rebase dialogs counting the commits they bring, reordering and
   squashing commits, a rebase, a reorder, a squash or a pull that rebases over changes, or a pull
   whose merge they are in the way of once it fetched, that stashes them first and restores them
   after

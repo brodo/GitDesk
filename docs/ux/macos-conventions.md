@@ -662,6 +662,27 @@ checkbox, an enum a pop-up button or radio buttons. The core checks a field at e
 says when its error shows. The commit's summary and description show their names as
 placeholders only (`ChangesScreen.swift`).
 
+## Combo boxes
+
+[Combo boxes](https://developer.apple.com/design/human-interface-guidelines/combo-boxes)
+
+- **A combo box is a text field with a list of choices under it,** on macOS only: people type a
+  value of their own or pick one of the list.
+- **Its field starts with a meaningful default from the list,** though it may start empty; the
+  default need not be the list's first item.
+- **An introductory label says what the list holds,** in title case, ending with a colon.
+- **The list offers the most likely choices.**
+- **An item of the list is no wider than the field,** which would cut it and make it hard to read.
+- The pages don't say what a row of the list may show beside its value.
+
+GitDesk: the history's field that picks the branch to compare with is a combo box
+(`Compare.swift`). It starts empty, with the core's placeholder in place of a label ("Select
+Branch to Compare…"), as GitHub Desktop's field does, and takes the name of the branch compared
+once one is. Its list has a row per branch to compare with: the branch's name and, at the row's
+trailing end inside the field's width, the core's counts against the current branch in small
+secondary text with digits of one width ("2↓ 1↑"), as GitHub Desktop's row has them. The field,
+its completion and a name typed take the name alone.
+
 ## Dialogs that ask for a password
 
 [Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
