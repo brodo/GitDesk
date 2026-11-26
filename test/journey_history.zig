@@ -368,7 +368,7 @@ test "comparing a branch, picking a strategy and merging it" {
 
     // A commit of the comparison shows its details and its files, as one of the history does.
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
-    const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Commit f1", model.commit.?.summary);
@@ -602,7 +602,7 @@ test "selecting commits and a file of a commit loads their diffs" {
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqualStrings("a1", request.plain.commits.shas[1]);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false } }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
     // The diff of commits without a file shows their files, and no diff of a file.
     try expect(j.state().selection.diffOf == null and j.state().selection.file == null);
     try expect(!try j.can(.@"diff.text.contextMenu"));
@@ -616,7 +616,6 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqualStrings("app.js", j.state().selection.file.?);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
-        .canExpand = true,
         .hunks = &.{.{
             .header = "@@ -4 +4 @@",
             .oldStart = 4,
@@ -624,6 +623,8 @@ test "selecting commits and a file of a commit loads their diffs" {
             .newStart = 4,
             .newLines = 1,
             .lines = &.{},
+            .growsUp = true,
+            .growsDown = true,
         }},
     } }, j.status(.{}));
     j.send(.@"diff.expand", .{ .hunk = 0 });
@@ -766,7 +767,7 @@ test "a dialog acts on the commit of its own menu, after another's menu and as t
 
     // A commit selected in the list is not the one a menu acts on: the menu's is.
     j.send(.@"commit.select", .{ .shas = &.{"c3"} });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = &.{} } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = &.{} } }, j.status(.{
         .commits = &more,
         .totalCommits = 3,
         .ahead = 1,
@@ -791,13 +792,12 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     try expect(!try j.can(.@"commitDiff.gutter.contextMenu"));
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
     const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
         .commits = authored,
     }));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
-        .canExpand = false,
         .hunks = &.{.{
             .header = "@@ -0,0 +1 @@",
             .oldStart = 0,
@@ -836,7 +836,6 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
     const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
     const diff: t.LoadedDiff = .{
         .path = "app.js",
-        .canExpand = false,
         .hunks = &.{.{
             .header = "@@ -0,0 +1 @@",
             .oldStart = 0,
@@ -849,7 +848,7 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
     // Two commits and a file of theirs: no commit is the one, and the menu is not offered; the
     // diff's other actions are.
     j.send(.@"commit.select", .{ .shas = &.{ "b2c3d4e5f6", "a1" } });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
         .commits = authored,
     }));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
@@ -866,7 +865,7 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
     // One commit and a file: the menu is offered, and names that commit.
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
     try expect(!j.state().selection.diffOfOneCommit); // no file's diff is shown yet
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
         .commits = authored,
     }));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
@@ -1651,7 +1650,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
         .{ .path = "app.js", .kind = .new },
         .{ .path = "notes.txt", .kind = .modified },
     };
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
         .commits = authored,
     }));
     model = (try j.shown()).top().view_model.HistoryView;
@@ -1668,14 +1667,15 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqual(.loading, std.meta.activeTag(model.diff));
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
-        .canExpand = true,
         .hunks = &.{.{
-            .header = "@@ -0,0 +1 @@",
-            .oldStart = 0,
+            .header = "@@ -3,0 +4 @@",
+            .oldStart = 3,
             .oldLines = 0,
-            .newStart = 1,
+            .newStart = 4,
             .newLines = 1,
-            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
+            .lines = &.{.{ .kind = .added, .newLine = 4, .text = "let app;" }},
+            .growsUp = true,
+            .growsDown = true,
         }},
     } }, j.status(.{ .commits = authored }));
     model = (try j.shown()).top().view_model.HistoryView;
@@ -1692,7 +1692,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     const rows = j.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
     try expectEqualStrings("let app;", rows[0].diffLines.text);
     // The history expands the diff of a commit's file, and offers the menu over its text.
-    try expect(diff.canExpand);
+    try expect(diff.lines.items[0].growsUp and diff.lines.items[0].growsDown);
     try expect(try j.can(.@"diff.expand"));
     try expect(try j.can(.@"diff.text.contextMenu"));
 
@@ -1784,7 +1784,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
     j.send(.dismiss, {});
 
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
-    const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
     try expectEqualStrings("Commit f1", (try j.shown()).top().view_model.HistoryView.commit.?.summary);
     // A file of the one commit picked shows its diff.
@@ -1797,7 +1797,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
         .newLines = 1,
         .lines = &.{},
     };
-    const diff: t.LoadedDiff = .{ .path = "app.js", .canExpand = false, .hunks = &.{hunk} };
+    const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{hunk} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{}));
     try expect(std.meta.activeTag((try j.shown()).top().view_model.HistoryView.diff) != .noCommitSelected);
     // The tab that doesn't list it shows nothing of it, and the one that does shows it again.

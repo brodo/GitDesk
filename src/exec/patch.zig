@@ -13,7 +13,7 @@ pub const context = 3;
 /// What a patch holds.
 pub const Patch = struct {
     /// The hunks of its files, one file after the other.
-    hunks: []const t.DiffHunk = &.{},
+    hunks: []t.DiffHunk = &.{},
     /// How many files it is of.
     files: u32 = 0,
     /// A file git shows no lines of.
@@ -136,15 +136,50 @@ fn utf8(a: Allocator, text: []const u8, replaced: *bool) Allocator.Error![]const
     return out.items;
 }
 
+/// The number of the first line of the new file after `hunk`. A hunk without a line of the new
+/// file is named by the line before it, as git does.
+fn lineAfter(hunk: t.DiffHunk) u32 {
+    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart + hunk.newLines;
+}
+
+/// The number of the first line of the new file `hunk` holds, or would hold.
+fn firstLine(hunk: t.DiffHunk) u32 {
+    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+}
+
+/// Whether the last of the `hunks` of a patch with `context` lines of context ends where the file
+/// does: it has fewer lines of context after its last change, or its last line says the file ends
+/// there. Null where its lines can't tell, as they end with `context` lines of context.
+pub fn lastEndsFile(hunks: []const t.DiffHunk) ?bool {
+    const last = if (hunks.len != 0) hunks[hunks.len - 1] else return true;
+    const lines = last.lines;
+    if (lines.len != 0 and lines[lines.len - 1].noNewline) return true;
+    var trailing: usize = 0;
+    while (trailing < lines.len and lines[lines.len - 1 - trailing].kind == .context) trailing += 1;
+    return if (trailing < context) true else null;
+}
+
+/// Whether the file has a line after the last of `hunks`, as the last of `more`, the hunks of the
+/// same patch with more context, reaches further.
+pub fn linesAfter(hunks: []const t.DiffHunk, more: []const t.DiffHunk) bool {
+    if (hunks.len == 0 or more.len == 0) return false;
+    return lineAfter(more[more.len - 1]) > lineAfter(hunks[hunks.len - 1]);
+}
+
+/// Says of each of the `hunks` of a patch whether it grows up and down: whether a line of the
+/// file is between it and the hunk before it, or the first line, and between it and the hunk
+/// after it, or the end of the file, which the last one reaches where `last_ends_file`.
+pub fn grow(hunks: []t.DiffHunk, last_ends_file: bool) void {
+    for (hunks, 0..) |*hunk, i| {
+        hunk.growsUp = firstLine(hunk.*) > if (i == 0) 1 else lineAfter(hunks[i - 1]);
+        hunk.growsDown = if (i + 1 < hunks.len) lineAfter(hunk.*) < firstLine(hunks[i + 1]) else !last_ends_file;
+    }
+}
+
 /// The hunks that show, of the `lines` of a whole file: every changed
 /// line, the `context` lines around it, and the lines of the new file in
-/// `shown`. `expandable` says whether a line is left that they don't show.
-pub fn expanded(
-    a: Allocator,
-    lines: []const t.DiffLine,
-    shown: []const t.LineSpan,
-    expandable: *bool,
-) Allocator.Error![]const t.DiffHunk {
+/// `shown`. Each says whether a line it doesn't show is right above it and right below it.
+pub fn expanded(a: Allocator, lines: []const t.DiffLine, shown: []const t.LineSpan) Allocator.Error![]const t.DiffHunk {
     const visible = try a.alloc(bool, lines.len);
     @memset(visible, false);
     // Forwards for the context after a change, backwards for the one before it.
@@ -168,16 +203,14 @@ pub fn expanded(
     var old: u32 = 0;
     var new: u32 = 0;
     var i: usize = 0;
-    expandable.* = false;
     while (i < lines.len) {
         if (!visible[i]) {
-            expandable.* = true;
             if (lines[i].oldLine) |n| old = n;
             if (lines[i].newLine) |n| new = n;
             i += 1;
             continue;
         }
-        const first = i;
+        const start = i;
         var counts: [2]u32 = .{ 0, 0 };
         const before: [2]u32 = .{ old, new };
         while (i < lines.len and visible[i]) : (i += 1) {
@@ -201,7 +234,10 @@ pub fn expanded(
             .oldLines = counts[0],
             .newStart = new_start,
             .newLines = counts[1],
-            .lines = lines[first..i],
+            .lines = lines[start..i],
+            // A line that is not shown is one of context, of both files.
+            .growsUp = start != 0,
+            .growsDown = i != lines.len,
         });
     }
     return hunks.items;
@@ -293,32 +329,93 @@ test "an expanded diff shows the changes, their context and the lines asked for"
             new += 1;
         }
     }
-    var expandable = false;
-    // With no line asked for, it is what git shows with three lines of context.
-    const plain = try expanded(a, lines.items, &.{}, &expandable);
-    try expect(expandable);
+    // With no line asked for, it is what git shows with three lines of context, and each hunk
+    // grows both ways.
+    const plain = try expanded(a, lines.items, &.{});
     try expectEqual(2, plain.len);
     try expectEqualStrings("@@ -7,7 +7,7 @@", plain[0].header);
     try expectEqualStrings("@@ -23,6 +23,7 @@", plain[1].header);
     try expectEqual(8, plain[0].lines.len);
+    for (plain) |hunk| try expect(hunk.growsUp and hunk.growsDown);
 
-    // The first hunk grown up to the first line, the second down to the last.
-    const grown = try expanded(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } }, &expandable);
-    try expect(expandable); // the lines 14 to 22 are still hidden
+    // The first hunk grown up to the first line, the second down to the last: the lines 14 to 22
+    // are still hidden, between them.
+    const grown = try expanded(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } });
     try expectEqualStrings("@@ -1,13 +1,13 @@", grown[0].header);
     try expectEqualStrings("@@ -23,8 +23,9 @@", grown[1].header);
+    try expectEqual(.{ false, true }, .{ grown[0].growsUp, grown[0].growsDown });
+    try expectEqual(.{ true, false }, .{ grown[1].growsUp, grown[1].growsDown });
 
-    // Hunks that meet are one, and a diff that shows every line can't be expanded.
-    const whole = try expanded(a, lines.items, &.{.{ .from = 1, .to = 31 }}, &expandable);
-    try expect(!expandable);
+    // Hunks that meet are one, and one that shows every line grows no way.
+    const whole = try expanded(a, lines.items, &.{.{ .from = 1, .to = 31 }});
     try expectEqual(1, whole.len);
     try expectEqualStrings("@@ -1,30 +1,31 @@", whole[0].header);
+    try expectEqual(.{ false, false }, .{ whole[0].growsUp, whole[0].growsDown });
 
     // Lines that were removed with nothing left around them.
     const gone: []const t.DiffLine = &.{
         .{ .kind = .removed, .oldLine = 1, .text = "a" },
         .{ .kind = .removed, .oldLine = 2, .text = "b" },
     };
-    const emptied = try expanded(a, gone, &.{}, &expandable);
+    const emptied = try expanded(a, gone, &.{});
     try expectEqualStrings("@@ -1,2 +0,0 @@", emptied[0].header);
+    try expectEqual(.{ false, false }, .{ emptied[0].growsUp, emptied[0].growsDown });
+}
+
+test "the hunks of a patch say whether they grow up and down, to the first line, the next hunk and the end" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A change at the first line, one at line 12 and one at line 30, the last of the file: lines
+    // are hidden between each two.
+    const read = try parse(a,
+        \\@@ -1,4 +1,4 @@
+        \\-1
+        \\+one
+        \\ 2
+        \\ 3
+        \\ 4
+        \\@@ -9,7 +9,7 @@
+        \\ 9
+        \\ 10
+        \\ 11
+        \\-12
+        \\+twelve
+        \\ 13
+        \\ 14
+        \\ 15
+        \\@@ -27,4 +27,4 @@
+        \\ 27
+        \\ 28
+        \\ 29
+        \\-30
+        \\+thirty
+        \\
+    );
+    // The last hunk has no context after its change: the file ends there.
+    try expectEqual(true, lastEndsFile(read.hunks));
+    grow(read.hunks, true);
+    const hunks = read.hunks;
+    try expectEqual(.{ false, true }, .{ hunks[0].growsUp, hunks[0].growsDown });
+    try expectEqual(.{ true, true }, .{ hunks[1].growsUp, hunks[1].growsDown });
+    try expectEqual(.{ true, false }, .{ hunks[2].growsUp, hunks[2].growsDown });
+
+    // Three lines of context after the last change can be the end of the file or not; the last
+    // line saying it has no line break can only be the end.
+    const three = try parse(a, "@@ -4,4 +4,4 @@\n-4\n+four\n 5\n 6\n 7\n");
+    try expectEqual(null, lastEndsFile(three.hunks));
+    const ending = try parse(a, "@@ -4,4 +4,4 @@\n-4\n+four\n 5\n 6\n 7\n\\ No newline at end of file\n");
+    try expectEqual(true, lastEndsFile(ending.hunks));
+    // With a line more of context, a last hunk that reaches further says a line is after it.
+    const more = try parse(a, "@@ -3,6 +3,6 @@\n 3\n-4\n+four\n 5\n 6\n 7\n 8\n");
+    try expect(linesAfter(three.hunks, more.hunks));
+    try expect(!linesAfter(three.hunks, three.hunks));
+    grow(three.hunks, false);
+    try expectEqual(.{ true, true }, .{ three.hunks[0].growsUp, three.hunks[0].growsDown });
+
+    // The lines of an emptied file, removed with nothing around them, grow no way.
+    const emptied = try parse(a, "@@ -1,2 +0,0 @@\n-a\n-b\n");
+    try expectEqual(true, lastEndsFile(emptied.hunks));
+    grow(emptied.hunks, true);
+    try expectEqual(.{ false, false }, .{ emptied.hunks[0].growsUp, emptied.hunks[0].growsDown });
 }

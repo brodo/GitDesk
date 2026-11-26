@@ -1266,7 +1266,7 @@ test "changes go to the stash and come back" {
     try expect(model.hasStash.?);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try expectEqualStrings("app.js", (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".plain.stash.path);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{
         .changes = no_changes,
         .stash = true,
     }));
@@ -1381,7 +1381,6 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     j.send(.@"stashFile.select", .{ .path = "new.txt" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "new.txt",
-        .canExpand = false,
         .hunks = &.{.{
             .header = "@@ -0,0 +1 @@",
             .oldStart = 0,

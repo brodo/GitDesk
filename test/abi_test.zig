@@ -42,7 +42,6 @@ const Seen = struct {
     /// The case of the diff area, and the file of a diff with lines.
     diff_area: u32 = 0,
     diff: ?[]const u8 = null,
-    diff_can_expand: bool = false,
     /// The rows of the diff the view model carries, and how many the diff has.
     rows: []const Row = &.{},
     rows_total: u32 = 0,
@@ -60,7 +59,7 @@ const Seen = struct {
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const AreaItem = struct { area: u32, selected: bool, badge: ?[]const u8 };
     const BranchRow = struct { kind: u32, id: []const u8, name: []const u8, parent: ?u32, current: bool };
-    const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
+    const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32, up: bool, down: bool };
 
     fn row(a: Allocator, from: h.gd_DiffRow) !Row {
         return .{
@@ -68,6 +67,8 @@ const Seen = struct {
             .text = try a.dupe(u8, std.mem.span(from.text)),
             .old = if (from.has_oldLine != 0) from.oldLine else null,
             .new = if (from.has_newLine != 0) from.newLine else null,
+            .up = from.growsUp != 0,
+            .down = from.growsDown != 0,
         };
     }
 };
@@ -202,7 +203,6 @@ const Shell = struct {
         if (model.diff.tag == h.GD_DiffArea_lines) {
             const diff: *const h.gd_DiffView = model.diff.lines;
             seen.diff = try a.dupe(u8, std.mem.span(diff.path));
-            seen.diff_can_expand = diff.canExpand != 0;
             seen.rows_total = diff.lines.total;
             const rows = try a.alloc(Seen.Row, diff.lines.items_len);
             for (rows, 0..) |*row, i| row.* = try Seen.row(a, diff.lines.items[i]);
@@ -349,7 +349,6 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_DiffArea_lines), seen.diff_area);
     try expectEqualStrings("a.txt", seen.diff.?);
-    try expect(seen.diff_can_expand);
     try expect(seen.files[0].selected and !seen.files[1].selected);
 
     // The lines of the diff: a header, three lines of context, the change, three more.
@@ -357,6 +356,9 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(9, seen.rows.len);
     try expectEqual(@as(u32, h.GD_DiffRowKind_hunk), seen.rows[0].kind);
     try expectEqualStrings("@@ -3,7 +3,7 @@", seen.rows[0].text);
+    // Lines of the file are above the hunk and below it: its header says it grows both ways.
+    try expectEqual(.{ true, true }, .{ seen.rows[0].up, seen.rows[0].down });
+    try expect(!seen.rows[1].up and !seen.rows[1].down);
     try expectEqual(@as(u32, h.GD_DiffRowKind_removed), seen.rows[4].kind);
     try expectEqualStrings("6", seen.rows[4].text);
     try expectEqual(.{ 6, null }, .{ seen.rows[4].old, seen.rows[4].new });

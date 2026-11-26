@@ -1283,7 +1283,7 @@ pub const DiffLine = struct {
 };
 
 /// A hunk of the diff of one file: where it starts in the old and the new
-/// file, how many lines of each it holds, and its lines.
+/// file, how many lines of each it holds, its lines, and whether it can still grow.
 pub const DiffHunk = struct {
     /// The line that begins the hunk in a patch: `@@ -4,7 +4,8 @@ fn main()`.
     header: []const u8,
@@ -1292,6 +1292,13 @@ pub const DiffHunk = struct {
     newStart: u32,
     newLines: u32,
     lines: []const DiffLine,
+    /// A line of the file right above the hunk is not shown: it is not at the first line, nor
+    /// right under the hunk before it. False in the diff of a file that is new or deleted, which
+    /// shows it whole.
+    growsUp: bool = false,
+    /// A line of the file right below the hunk is not shown: it is not at the last line, nor
+    /// right above the hunk after it.
+    growsDown: bool = false,
 };
 
 /// What a diff holds: the lines of a text file, or none, because the file
@@ -1305,6 +1312,11 @@ pub const DiffRow = struct {
     kind: DiffRowKind,
     /// The index of the hunk the row belongs to: what `diff.expand` names.
     hunk: u32,
+    /// The header of a hunk that `diff.expand` grows up, and down: a line of the file above it,
+    /// or below it, is not shown. False on a line, and in the stash's view, which expands nothing
+    /// (docs/adr/index.md#0102).
+    growsUp: bool = false,
+    growsDown: bool = false,
     oldLine: ?u32 = null,
     newLine: ?u32 = null,
     /// The header of the hunk, or the line without its sign.
@@ -1334,9 +1346,6 @@ pub const DiffView = struct {
     path: []const u8,
     folder: ?[]const u8 = null,
     name: []const u8,
-    /// The view that shows it offers `diff.expand`, and a line of the file is not shown. The
-    /// stash view expands nothing.
-    canExpand: bool,
     layout: Layout,
     hideWhitespace: bool,
     lines: DiffRows,
@@ -2644,7 +2653,6 @@ pub const LineSpan = struct {
 /// The diff of one file. A diff of commits without a file has no hunks.
 pub const LoadedDiff = struct {
     path: ?[]const u8 = null,
-    canExpand: bool,
     content: DiffContent = .text,
     hunks: []const DiffHunk = &.{},
     /// The files a diff of commits without a file changes, in the order git lists them; empty for
@@ -2654,6 +2662,12 @@ pub const LoadedDiff = struct {
     /// lines are no patch git applies, and none of them can be picked
     /// (docs/adr/index.md#0150).
     notUtf8: bool = false,
+
+    /// A line of the file is not shown: a hunk can still grow up or down.
+    pub fn canExpand(diff: LoadedDiff) bool {
+        for (diff.hunks) |hunk| if (hunk.growsUp or hunk.growsDown) return true;
+        return false;
+    }
 };
 
 pub const SaveDiffSettingsParams = struct {

@@ -174,11 +174,15 @@ snapshot $tmp/3-changes.png
 click file:numbers.txt
 rows diff.lines 9
 wider diff.lines
+wait expand.up:0
 snapshot $tmp/3-diff.png
 click expand.down:0
 rows diff.lines 29
+# A new file is shown whole: its hunk grows no way.
 click file:new.txt
 rows diff.lines 401
+gone expand.up:0
+gone expand.down:0
 scroll diff.lines 400
 sleep 300
 snapshot $tmp/4-long-diff.png

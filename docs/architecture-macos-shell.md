@@ -110,7 +110,8 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0171](adr/index.md#0171)). The
   diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
-  header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
+  header of a hunk has a button for each direction of `diff.expand` its row says the hunk grows
+  (`growsUp`, `growsDown`), enabled while the action is offered. What the diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):
   its case `lines` points to the diff with its rows, and the other cases say why there are none

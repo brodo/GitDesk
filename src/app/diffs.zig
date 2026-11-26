@@ -39,13 +39,15 @@ pub fn rowCount(hunks: []const t.DiffHunk) u32 {
     return @intCast(n);
 }
 
-/// What the rows of a diff say of the next commit (docs/adr/index.md#0112).
+/// What the rows of a diff say of the next commit (docs/adr/index.md#0112), and of growing.
 pub const Marks = struct {
     /// Whether the next commit includes each line of the hunks, in their order; null for a diff
     /// that is not of a change, whose rows say nothing of it.
     picks: ?[]const bool = null,
     /// A click in the gutter toggles a changed line or a hunk.
     toggles: bool = false,
+    /// The view offers `diff.expand`: the header of a hunk says which ways it grows.
+    grows: bool = false,
 };
 
 /// The rows `offset` to `offset + limit` of `hunks`, or those there are, with what `marks` says
@@ -68,6 +70,8 @@ pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize
         if (at >= offset) must(out.append(a, .{
             .kind = .hunk,
             .hunk = @intCast(index),
+            .growsUp = marks.grows and hunk.growsUp,
+            .growsDown = marks.grows and hunk.growsDown,
             .text = hunk.header,
             .inclusion = if (picks) |p| (if (has_change) lines.inclusionOf(hunk.lines, p) else null) else null,
             .toggles = marks.toggles and has_change,
@@ -132,15 +136,27 @@ test "the rows of a diff are the header of each hunk and its lines, in any range
             .{ .kind = .removed, .oldLine = 2, .text = "two" },
             .{ .kind = .added, .newLine = 2, .text = "2", .noNewline = true },
         } },
-        .{ .header = "@@ -9 +9 @@", .oldStart = 9, .oldLines = 1, .newStart = 9, .newLines = 1, .lines = &.{
-            .{ .kind = .context, .oldLine = 9, .newLine = 9, .text = "nine" },
-        } },
+        .{
+            .header = "@@ -9 +9 @@",
+            .oldStart = 9,
+            .oldLines = 1,
+            .newStart = 9,
+            .newLines = 1,
+            .growsUp = true,
+            .lines = &.{.{ .kind = .context, .oldLine = 9, .newLine = 9, .text = "nine" }},
+        },
     };
     try expectEqual(6, rowCount(hunks));
     const all = rows(a, hunks, 0, 100, .{});
     try expectEqual(6, all.len);
     try expectEqual(.hunk, all[0].kind);
     try expectEqualStrings("@@ -1,2 +1,2 @@", all[0].text);
+    // A view that expands nothing says no hunk grows; one that does says which ways each does.
+    try expect(!all[4].growsUp);
+    const growing = rows(a, hunks, 0, 100, .{ .grows = true });
+    try expectEqual(.{ false, false }, .{ growing[0].growsUp, growing[0].growsDown });
+    try expectEqual(.{ true, false }, .{ growing[4].growsUp, growing[4].growsDown });
+    try expect(!growing[5].growsUp); // a line, no header
     try expectEqual(.removed, all[2].kind);
     try expectEqual(2, all[2].oldLine.?);
     try expectEqual(null, all[2].newLine);

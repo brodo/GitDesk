@@ -383,11 +383,17 @@ none crosses as JSON text.
   file that is no change, deleted or conflicted, or a status that names an operation, includes
   the file whole, and so does a commit for every file.
 - **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
-  that show its changes, three lines of context around them and the lines the request names. A
-  diff can be expanded while a line of its file is not shown: not a file that is new or
-  deleted, not a binary one, not a diff of the whole file, and not one beyond the cap. The diff
-  of commits without a file is of several files: it has no lines and can't be expanded. The
-  changes view and the history expand their diffs; the stash view expands nothing.
+  that show its changes, three lines of context around them and the lines the request names.
+  Each hunk says whether it grows up and down: whether a line of the file not shown is right
+  above it, before the first line or the hunk above, and right below it, before the last line
+  or the hunk below. A diff with three lines of context says so from its hunks' numbers, and of
+  the last hunk from its lines: fewer than three lines of context after its last change, or a
+  last line without a line break, end the file; where its last three lines are of context, the
+  same patch with four tells. A file that is new or deleted, a binary one, a diff of the whole
+  file and one beyond the cap have no hunk that grows. The diff of commits without a file is of
+  several files: it has no lines and can't be expanded. `diff.expand` is offered while a hunk
+  grows, and a hunk and a direction it doesn't grow are refused. The changes view and the
+  history expand their diffs; the stash view expands nothing.
 - A diff followed by a status in which its file is no change any more is not shown.
 
 ## 7.5 Times worded by how long ago

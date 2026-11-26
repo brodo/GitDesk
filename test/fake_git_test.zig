@@ -501,7 +501,7 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
         try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
     }
     // A patch of a file that is no change applies in neither.
-    const none = try firstLine(s.arena(), .{ .canExpand = false, .hunks = &.{.{
+    const none = try firstLine(s.arena(), .{ .hunks = &.{.{
         .header = "",
         .oldStart = 1,
         .oldLines = 1,

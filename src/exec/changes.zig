@@ -21,27 +21,32 @@ const literal = "--literal-pathspecs";
 /// reported as one that can't be expanded.
 pub const diff_cap = 4 * 1024 * 1024;
 
-/// The lines of context around a change, and a patch that holds the whole file.
+/// The lines of context around a change, the same with a line more, and a patch that holds the
+/// whole file.
 const context = "-U3";
+const more_context = "-U4";
 const whole_file = "-U1000000";
 
-/// Adds the command `command` for a patch with `lines` of context, then `what` to compare.
-/// Every patch is asked for without a diff program of the user's and without colours.
+/// Adds the command `command` for a patch with `lines` of context, then `what` to compare, and
+/// returns the place of `lines` among `args`. Every patch is asked for without a diff program of
+/// the user's and without colours.
 fn patch(
     a: std.mem.Allocator,
     args: *std.ArrayList([]const u8),
     command: []const []const u8,
     lines: []const u8,
     what: []const []const u8,
-) !void {
+) !usize {
     try args.appendSlice(a, command);
     try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color", lines });
+    const at = args.items.len - 1;
     try args.appendSlice(a, what);
+    return at;
 }
 
-/// Reads the diff the request names: the hunks of its file, and whether
-/// more context can be asked for. A diff of commits without a file has no
-/// hunks: it is of several files, which it lists.
+/// Reads the diff the request names: the hunks of its file, each of which says whether it can
+/// still grow up and down. A diff of commits without a file has no hunks: it is of several
+/// files, which it lists.
 ///
 /// An expanded diff is cut out of the patch of the whole file: the changes,
 /// the context around them and the lines the request names.
@@ -56,37 +61,36 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     const a = work.arena;
     // A patch of a file that is not tracked ends with exit code 1: it differs from nothing.
     var differs_from_nothing = false;
-    switch (of) {
-        .working => |working| {
+    const lines_at = switch (of) {
+        .working => |working| at: {
             const path = working.path;
             const tracked = try r.succeeds(&.{ literal, "ls-files", "--error-unmatch", "--", path });
             if (!tracked) {
                 differs_from_nothing = true;
-                try patch(a, &args, &.{ "diff", "--no-index" }, lines, &.{ "--", "/dev/null", path });
-            } else {
-                // The file as the working tree has it, against the last commit, or against nothing
-                // on a branch without one. The plumbing command: `git diff` refreshes the index,
-                // and writes it under its lock.
-                const base = if (try hasHead(r)) "HEAD" else try emptyTree(r);
-                try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
+                break :at try patch(a, &args, &.{ "diff", "--no-index" }, lines, &.{ "--", "/dev/null", path });
             }
+            // The file as the working tree has it, against the last commit, or against nothing
+            // on a branch without one. The plumbing command: `git diff` refreshes the index,
+            // and writes it under its lock.
+            const base = if (try hasHead(r)) "HEAD" else try emptyTree(r);
+            break :at try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
         },
         .commits => |commits| return filesOf(r, commits.shas),
-        .commit => |commits| {
+        .commit => |commits| at: {
             const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});
-            if (shas.len == 1) {
-                // A merge commit against its first parent, as the list of its files is
-                // (docs/adr/index.md#0146).
-                const first_parent = "--diff-merges=first-parent";
-                try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]});
-            } else {
-                // The commits as the history lists them, newest first: from before the oldest to the newest.
+            // A merge commit against its first parent, as the list of its files is
+            // (docs/adr/index.md#0146). Several commits as the history lists them, newest first:
+            // from before the oldest to the newest.
+            const first_parent = "--diff-merges=first-parent";
+            const at = if (shas.len == 1)
+                try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]})
+            else
                 try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try beforeOldest(r, shas), shas[0] });
-            }
             try args.appendSlice(a, &.{ "--", commits.path });
+            break :at at;
         },
-        .stash => |stash| {
+        .stash => |stash| at: {
             // The stash of the current branch, by its commit
             // (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
             // It is a commit of the working tree on the commit it was made on, and the files it took
@@ -95,42 +99,62 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             const sha = (try stash_of.ofCurrentBranch(r)).sha;
             const untracked_of_stash = try a.print("{s}^3", .{sha});
             const untracked_file = try a.print("{s}:{s}", .{ untracked_of_stash, stash.path });
-            if (try r.succeeds(&.{ "cat-file", "-e", untracked_file })) {
-                const nothing = try emptyTree(r);
-                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ nothing, untracked_of_stash });
-            } else {
+            const at = if (try r.succeeds(&.{ "cat-file", "-e", untracked_file }))
+                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try emptyTree(r), untracked_of_stash })
+            else
                 try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try a.print("{s}^1", .{sha}), sha });
-            }
             try args.appendSlice(a, &.{ "--", stash.path });
+            break :at at;
         },
-    }
+    };
 
     const output = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
-        error.OutputTooLong => return .{ .path = file, .canExpand = false, .content = .tooLong },
+        error.OutputTooLong => return .{ .path = file, .content = .tooLong },
         else => |other| return other,
     };
     if (output.code != 0 and !(differs_from_nothing and output.code == 1)) return r.failed(args.items, output);
     const read = try patch_of.parse(a, output.stdout);
     var loaded: t.LoadedDiff = .{
         .path = file,
-        .canExpand = false,
         .content = if (read.binary) .binary else .text,
         .notUtf8 = read.not_utf8,
     };
     // The hunks of several files are no diff of one.
     if (file == null or read.files > 1 or read.binary) return loaded;
     loaded.hunks = read.hunks;
+    // A file that is new or deleted is shown whole, and so is the whole file: no hunk grows.
+    if (read.whole) return loaded;
     switch (request) {
-        .plain => loaded.canExpand = read.hunks.len != 0 and !read.whole,
+        .plain => {
+            // Where the lines of the last hunk can't tell whether the file goes on after it, the
+            // same patch with a line more of context can.
+            const ends = patch_of.lastEndsFile(read.hunks) orelse
+                !try linesAfter(r, args.items, lines_at, read.hunks);
+            patch_of.grow(read.hunks, ends);
+        },
         .wholeFile => {},
-        .expanded => |expanded| if (!read.whole) {
+        .expanded => |expanded| {
             // The patch of the whole file is one hunk.
             var all: std.ArrayList(t.DiffLine) = .empty;
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
-            loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown, &loaded.canExpand);
+            loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown);
         },
     }
     return loaded;
+}
+
+/// Whether the file of the patch `args` asks for, with `hunks`, has a line after the last of
+/// them: the same patch with a line more of context, the argument at `lines_at`, reaches further.
+/// One too long to read is taken to.
+fn linesAfter(r: *git.Run, args: []const []const u8, lines_at: usize, hunks: []const t.DiffHunk) !bool {
+    const more = try r.arena.dupe([]const u8, args);
+    more[lines_at] = more_context;
+    const output = r.execLimited(more, diff_cap) catch |e| switch (e) {
+        error.OutputTooLong => return true,
+        else => |other| return other,
+    };
+    if (output.code != 0) return r.failed(more, output);
+    return patch_of.linesAfter(hunks, (try patch_of.parse(r.arena, output.stdout)).hunks);
 }
 
 /// The diff of the commits `shas` without a file: the files they change, in git's order, with
@@ -154,7 +178,7 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
         try args.appendSlice(a, &.{ "--end-of-options", try beforeOldest(r, shas), shas[0], "--" });
     }
     const listing = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
-        error.OutputTooLong => return .{ .canExpand = false, .content = .tooLong },
+        error.OutputTooLong => return .{ .content = .tooLong },
         else => |other| return other,
     };
     if (listing.code != 0) return r.failed(args.items, listing);
@@ -165,7 +189,7 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
         const path = fields.next() orelse break;
         try files.append(a, .{ .path = path, .kind = status_of.kindOfStatus(status[0]) });
     }
-    return .{ .canExpand = false, .files = files.items };
+    return .{ .files = files.items };
 }
 
 /// What the commits `shas`, newest first, are diffed from: the parent of the oldest, or the empty

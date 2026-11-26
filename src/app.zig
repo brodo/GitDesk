@@ -132,7 +132,7 @@ pub const Selection = struct {
         assert(selection.diff_shown == (diff != null));
         if (diff) |shown| {
             assert(selection.diff_read != 0);
-            assert(selection.diff_can_expand == shown.canExpand);
+            assert(selection.diff_can_expand == shown.canExpand());
         } else {
             assert(selection.diff_read == 0);
             assert(!selection.diff_can_expand);
@@ -1756,8 +1756,9 @@ pub const Window = struct {
     /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
     /// each line, and whether a click in the gutter toggles it. Only a change has them.
     pub fn marks(app: *const Window, a: Allocator, of: FileOf) diffs.Marks {
-        if (of != .working) return .{};
-        return .{ .picks = app.shownPicks(a), .toggles = app.selectableDiff() != null };
+        // The stash view expands nothing (docs/adr/index.md#0102).
+        if (of != .working) return .{ .grows = of != .stash };
+        return .{ .picks = app.shownPicks(a), .toggles = app.selectableDiff() != null, .grows = true };
     }
 
     /// The diff that is shown, if it is of a file of `of`: the view of that

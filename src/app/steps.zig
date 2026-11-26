@@ -1655,7 +1655,7 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     assert(read >= selection.diff_read);
     defer selection.consistent();
     selection.diff_shown = true;
-    selection.diff_can_expand = diff.canExpand;
+    selection.diff_can_expand = diff.canExpand();
     selection.diff.set(app.gpa, diff);
     selection.diff_read = read;
     if (asked.of() == .working) linesReadAgain(app, asked.of().path().?, diff);

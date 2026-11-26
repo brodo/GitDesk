@@ -282,7 +282,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
             else => return error.TestExpectedLines,
         };
         try expectEqualStrings("a.txt", diff.path);
-        try expect(diff.canExpand);
+        try expect(diff.lines.items[0].growsUp and diff.lines.items[0].growsDown);
         try expect(fileNamed(selected.view_model.ChangesView.files.?, "a.txt").?.selected);
         try expectEqual(null, selected.view_model.ChangesView.notice);
 

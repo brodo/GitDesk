@@ -60,11 +60,20 @@ test "a change from outside reads the diff that is shown again" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
     try j.startTask(.ReadChanges);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).plain.working.path);
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } });
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1 +1 @@",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 1,
+        .lines = &.{.{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "x" }},
+        .growsDown = true,
+    };
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
     try expect(j.state().selection.diffCanExpand);
     try j.expectRunning(&.{});
 }

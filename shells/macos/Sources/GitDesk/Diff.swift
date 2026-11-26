@@ -89,8 +89,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var first: UnsafeBufferPointer<gd_DiffRow> = list(nil, 0)
     /// The ranges read since, by the index of their first row.
     private var ranges: [Int: ListRange] = [:]
-    /// Whether the diff's hunks have lines to show around them, and whether the event offers it.
-    private var expandable = false
+    /// Whether the event offers to grow a hunk; each header says which ways its hunk grows.
     private var canExpand = false
     private var split = false
     /// Whether the rows show the check column of the next commit's lines.
@@ -145,7 +144,6 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         total = count
         first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
         ranges = [:]
-        expandable = diff?.canExpand == 1
         canExpand = shown.can(GD_ACTION_diff_expand)
         let selectable = diff?.selectable == 1
         let split = diff?.layout == GD_Layout_split
@@ -211,7 +209,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private func show(_ index: Int, in cell: DiffCell) {
         let shownRow = row(index)
         cell.show(shownRow, selectable: selectable, highlighted: highlighted(index, shownRow),
-                  expandable: expandable, canExpand: canExpand) { [weak core] hunk, direction in
+                  canExpand: canExpand) { [weak core] hunk, direction in
             core?.expand(hunk: hunk, direction: direction)
         }
         fit(DiffCell.width(of: shownRow, split: split, selectable: selectable))
@@ -546,18 +544,17 @@ final class DiffCell: NSTableCellView {
     }
 
     /// Shows `row`; a row that could not be read is blank until the next event. The buttons of a
-    /// hunk show where the diff has more lines around it, and are enabled where the event offers it.
-    func show(_ row: gd_DiffRow?, selectable: Bool, highlighted: Bool, expandable: Bool, canExpand: Bool,
+    /// hunk show the ways its header says it grows, and are enabled where the event offers it.
+    func show(_ row: gd_DiffRow?, selectable: Bool, highlighted: Bool, canExpand: Bool,
               expand: @escaping (UInt32, gd_Direction?) -> Void) {
         self.expand = expand
         hunk = row?.hunk ?? 0
         let kind = row?.kind
         isHunk = kind == GD_DiffRowKind_hunk
         checkWidth = selectable ? DiffCell.check : 0
-        for button in [up, down] {
-            button.isHidden = !isHunk || !expandable
-            button.isEnabled = canExpand
-        }
+        up.isHidden = !isHunk || row?.growsUp != 1
+        down.isHidden = !isHunk || row?.growsDown != 1
+        for button in [up, down] { button.isEnabled = canExpand }
         up.setAccessibilityIdentifier("expand.up:\(hunk)")
         down.setAccessibilityIdentifier("expand.down:\(hunk)")
         old.stringValue = row.flatMap { optional($0.has_oldLine, $0.oldLine) }.map(String.init) ?? ""

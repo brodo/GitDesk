@@ -565,8 +565,17 @@ fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Pr
         .@"diff.expandWholeFile" => return .{ .request = .{ .wholeFile = shownDiff(a, app) } },
         .@"diff.expand" => {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
-            const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+            const hunks = app.shownHunks();
+            const index = p.hunk orelse 0;
+            const shown = diffs.spans(a, hunks, index, p.direction) orelse
                 return invalid(op, "the diff has no such hunk");
+            // Each way it grows shows a line that is not shown; both ways, one of them does.
+            const hunk = hunks[index];
+            const grows = if (p.direction) |way| switch (way) {
+                .up => hunk.growsUp,
+                .down => hunk.growsDown,
+            } else hunk.growsUp or hunk.growsDown;
+            if (!grows) return invalid(op, "the hunk shows every line of the file that way");
             return .{ .request = .{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } } };
         },
         .@"commitFile.select" => |file| .{ .commit, file.path },

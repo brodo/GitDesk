@@ -557,7 +557,7 @@ test "a save of the diff settings whose window closes shows diffs as it saved, a
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{} };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
@@ -575,7 +575,7 @@ test "a save of the diff settings under a quit shows diffs as it saved" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{} };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.hideWhitespace.toggle", {});

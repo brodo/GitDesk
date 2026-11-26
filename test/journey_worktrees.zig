@@ -219,7 +219,7 @@ test "another worktree opened shows no comparison, no commit and no filter of th
     j.send(.dismiss, {});
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{ .worktrees = &worktrees }));
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const compared: t.Compared = .{ .ahead = &.{}, .behind = j.status(.{}).commits[0..1] };
@@ -303,7 +303,7 @@ test "a read of the worktree left behind is dropped" {
     const id = try j.idOf(.@"Op.LoadDiff");
     j.send(.@"worktree.select", .{ .worktree = review });
     try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
-    j.resolve(id, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } } });
+    j.resolve(id, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js" } } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) } });
     try expectEqual(null, j.app.selection.file.get());
     try expectEqualStrings("feature-x", j.app.st().branch); // the status of demo is not taken

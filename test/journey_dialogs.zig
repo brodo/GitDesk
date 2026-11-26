@@ -242,7 +242,7 @@ test "the diff settings change how the diff is shown" {
         .newLines = 1,
         .lines = &.{.{ .kind = .added, .newLine = 1, .text = "x" }},
     };
-    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{hunk} };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{hunk} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     var model = (try j.shown()).top().view_model.DiffSettingsPopover;
@@ -388,7 +388,7 @@ test "every confirmation says what it asks, names what it acts on and whether it
     // The diff of app.js, whose rows the gutter names: a header, then a line of context and
     // three changed lines.
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false, .hunks = &.{.{
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{.{
         .header = "@@ -4,3 +4,4 @@",
         .oldStart = 4,
         .oldLines = 3,
@@ -981,7 +981,7 @@ test "a report of the save of the diff settings that comes once the call went on
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = false, .hunks = &.{} };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });

@@ -322,7 +322,8 @@ fn holdsAny(tags: []const []const u8, waiting: []const []const u8) bool {
 
 /// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `loading`
 /// while a call of `running` reads the diff of what is selected there, and `none` while no such
-/// diff is shown otherwise. It can be expanded where its view offers `diff.expand`.
+/// diff is shown otherwise. The header of a hunk says whether it grows up and down where its view
+/// offers `diff.expand`.
 fn diffArea(
     a: Allocator,
     app: *const App,
@@ -337,7 +338,6 @@ fn diffArea(
         .path = file.path,
         .folder = file.folder(),
         .name = file.name(),
-        .canExpand = app.selection.diff_can_expand and kind != .stash,
         .layout = app.shared.layout,
         .hideWhitespace = app.shared.hide_whitespace,
         .lines = .{

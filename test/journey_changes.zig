@@ -12,8 +12,9 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualSlices = std.testing.expectEqualSlices;
 
-fn diffOf(path: ?[]const u8, can_expand: bool) t.LoadedDiff {
-    return .{ .path = path, .canExpand = can_expand };
+/// A diff of `path` without lines.
+fn diffOf(path: ?[]const u8) t.LoadedDiff {
+    return .{ .path = path };
 }
 
 /// The newest Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
@@ -53,15 +54,17 @@ test "selecting a file highlights it at once and asks for its diff" {
     model = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("app.js", (try linesOf(model)).path);
     try expectEqualStrings("app.js", (try linesOf(model)).name);
-    try expect((try linesOf(model)).canExpand);
+    // The header of each hunk says which ways it grows.
+    const rows = (try linesOf(model)).lines.items;
+    try expectEqual(.{ true, true }, .{ rows[0].growsUp, rows[0].growsDown });
     try j.expectRunning(&.{});
     try expect(try j.can(.@"diff.expand"));
 }
 
-/// A diff of `app.js` with two hunks: the lines 7 to 13 and 50 to 57 of the new file.
+/// A diff of `app.js` with two hunks: the lines 7 to 13 and 50 to 57 of the new file, each of
+/// which grows both ways.
 const two_hunks: t.LoadedDiff = .{
     .path = "app.js",
-    .canExpand = true,
     .hunks = &.{
         .{
             .header = "@@ -7,7 +7,7 @@ function main() {",
@@ -69,6 +72,8 @@ const two_hunks: t.LoadedDiff = .{
             .oldLines = 7,
             .newStart = 7,
             .newLines = 7,
+            .growsUp = true,
+            .growsDown = true,
             .lines = &.{
                 .{ .kind = .context, .oldLine = 7, .newLine = 7, .text = "  const a = 1;" },
                 .{ .kind = .context, .oldLine = 8, .newLine = 8, .text = "  const b = 2;" },
@@ -86,12 +91,22 @@ const two_hunks: t.LoadedDiff = .{
             .oldLines = 7,
             .newStart = 50,
             .newLines = 8,
+            .growsUp = true,
+            .growsDown = true,
             .lines = &.{
                 .{ .kind = .context, .oldLine = 50, .newLine = 50, .text = "// end" },
                 .{ .kind = .added, .newLine = 51, .text = "// really", .noNewline = true },
             },
         },
     },
+};
+
+/// The first hunk of `two_hunks`, the file's only one, shown with every line of its file around it.
+const whole_hunk: [1]t.DiffHunk = whole: {
+    var hunk = two_hunks.hunks[0];
+    hunk.growsUp = false;
+    hunk.growsDown = false;
+    break :whole .{hunk};
 };
 
 test "the lines of a diff are kept, and the view lists them as rows" {
@@ -123,7 +138,7 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff);
     try expectEqual(null, j.slice(a, .diffLines, 0, 5, null));
-    try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = .binary });
+    try showDiff(j, .{ .path = "notes.txt", .content = .binary });
     try expectEqual(.binary, (try j.shown()).top().view_model.ChangesView.diff);
 }
 
@@ -146,7 +161,7 @@ test "the view model says what the diff area shows" {
     try expectEqualStrings("", t.DiffArea.text(try area(j))); // the rows say it
 
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     try expectEqual(.noLinesChanged, try area(j));
     try expectEqualStrings("No lines changed", t.DiffArea.text(try area(j)));
 
@@ -156,7 +171,7 @@ test "the view model says what the diff area shows" {
     };
     for (kinds) |kind| {
         j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-        try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = kind[0] });
+        try showDiff(j, .{ .path = "notes.txt", .content = kind[0] });
         try expectEqual(kind[1], try area(j));
         try expectEqualStrings(kind[2], t.DiffArea.text(try area(j)));
     }
@@ -176,7 +191,6 @@ test "a long diff shows its first rows, and the list has the rest" {
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try showDiff(j, .{
         .path = "notes.txt",
-        .canExpand = false,
         .hunks = &.{.{
             .header = "@@ -0,0 +1,500 @@",
             .oldStart = 0,
@@ -212,11 +226,15 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     );
 
     // The executor answers with the hunks as they are now; the next expansion starts from them.
+    // The second reached the last line of the file: its header grows up alone.
     var grown = two_hunks;
     var hunks = two_hunks.hunks[0..2].*;
     hunks[1].newLines = 28;
+    hunks[1].growsDown = false;
     grown.hunks = &hunks;
     try showDiff(j, grown);
+    const header = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[9];
+    try expectEqual(.{ .hunk, true, false }, .{ header.kind, header.growsUp, header.growsDown });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".expanded;
     try std.testing.expectEqualSlices(
@@ -235,6 +253,44 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings("the diff has no such hunk", (try j.shown()).@"error".?.cause);
+}
+
+test "a hunk grows only the ways a line of its file is not shown" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    // The hunk starts at the first line of the file, and lines are below it.
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1,4 +1,4 @@",
+        .oldStart = 1,
+        .oldLines = 4,
+        .newStart = 1,
+        .newLines = 4,
+        .lines = &.{
+            .{ .kind = .removed, .oldLine = 1, .text = "let a;" },
+            .{ .kind = .added, .newLine = 1, .text = "const a = 1;" },
+            .{ .kind = .context, .oldLine = 2, .newLine = 2, .text = "" },
+            .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "function main() {" },
+            .{ .kind = .context, .oldLine = 4, .newLine = 4, .text = "  return a;" },
+        },
+        .growsDown = true,
+    };
+    try showDiff(j, .{ .path = "app.js", .hunks = &.{hunk} });
+    const header = (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.items[0];
+    try expectEqual(.{ false, true }, .{ header.growsUp, header.growsDown });
+    try expect(try j.can(.@"diff.expand"));
+
+    // Both ways, it grows the way it can; up is refused.
+    j.send(.@"diff.expand", .{ .hunk = 0 });
+    const both = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".expanded;
+    try expectEqualSlices(t.LineSpan, &.{.{ .from = 1, .to = 24 }}, both.shown);
+    try showDiff(j, .{ .path = "app.js", .hunks = &.{hunk} });
+    j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    const refused = (try j.shown()).@"error".?;
+    try expectEqual(.@"Input.Invalid", refused.name);
+    try expectEqualStrings("the hunk shows every line of the file that way", refused.cause);
 }
 
 test "the app became active: the status is read again, and the diff that is shown with it" {
@@ -274,12 +330,12 @@ test "the app became active: the status is read again, and the diff that is show
 
     // The file was edited outside: the fresh diff replaces the one shown.
     var edited = two_hunks;
-    edited.hunks = two_hunks.hunks[0..1];
-    edited.canExpand = false;
+    edited.hunks = &whole_hunk;
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = edited });
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
-    try expect(!diff.canExpand);
+    try expect(!diff.lines.items[0].growsUp and !diff.lines.items[0].growsDown);
+    try expect(!try j.can(.@"diff.expand"));
 
     // A fresh diff of a file that is not the selected one any more is dropped. The selection
     // starts beside the refresh: both only read the repository.
@@ -289,7 +345,7 @@ test "the app became active: the status is read again, and the diff that is show
     try expectEqual(.@"Git.Diff", (try j.request(.@"Op.LoadDiff")).waitsFor());
     try expectEqualStrings("notes.txt", j.state().selection.file.?);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = two_hunks });
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     // The diff of notes.txt, which has no lines, is shown, not the rows of app.js.
     try expectEqual(.noLinesChanged, (try j.shown()).top().view_model.ChangesView.diff);
     try expectEqualStrings("notes.txt", j.state().selection.file.?);
@@ -363,8 +419,7 @@ fn pull(j: *Journey) void {
 /// `two_hunks` with its first hunk alone: the file as a pull left it.
 fn pulled() t.LoadedDiff {
     var diff = two_hunks;
-    diff.hunks = two_hunks.hunks[0..1];
-    diff.canExpand = false;
+    diff.hunks = &whole_hunk;
     return diff;
 }
 
@@ -384,7 +439,7 @@ test "a pull that changes the file shown reads its diff again once its status is
     try j.expectRunning(&.{});
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
-    try expect(!diff.canExpand);
+    try expect(!diff.lines.items[0].growsUp and !diff.lines.items[0].growsDown);
     try expectEqualStrings("app.js", j.state().selection.file.?);
 }
 
@@ -406,7 +461,7 @@ test "a pull reads no diff when none is shown, or its file is no change any more
     // The diff of a commit names it by its sha: it is not read again.
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    try showDiff(j, diffOf(null, false));
+    try showDiff(j, diffOf(null));
     pull(j);
     try j.finishWith(.@"Op.Pull", j.status(.{}));
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
@@ -498,7 +553,8 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
     try expectEqual(.stash, j.state().selection.diffOf.?);
     // The stash view expands nothing, though the diff could show more of its file.
-    try expect(!(try j.shown()).top().view_model.StashView.diff.lines.canExpand);
+    const header = (try j.shown()).top().view_model.StashView.diff.lines.lines.items[0];
+    try expect(j.state().selection.diffCanExpand and !header.growsUp and !header.growsDown);
     try expect(!try j.can(.@"diff.expand"));
 
     // Stashing again overwrites the branch's stash, once asked (ADR 0247): its file is read again.
@@ -539,7 +595,7 @@ test "a diff that comes with a status in which its file is no change is not show
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     // The change was taken back outside the app; the status read after the diff says so.
     const only_notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .untracked }};
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf("app.js") });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .changes = only_notes }) });
     const model = (try j.shown()).top().view_model.ChangesView;
     try expectEqual(1, model.files.?.len);
@@ -561,7 +617,7 @@ test "the latest file selection wins" {
     try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
     try expect(j.rt.awaits(first));
 
-    j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js", true) } });
+    j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js") } });
     // The late result is ignored: the newer call still reads the diff of the file selected.
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff);
     var notes = two_hunks;
@@ -587,7 +643,7 @@ test "a file selected during a push is selected at once, and its diff loads whil
     try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
 
     // The diff, and the status read after it, arrive while the push still runs.
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     try expectEqual(.noLinesChanged, (try j.shown()).top().view_model.ChangesView.diff);
     try j.expectRunning(&.{.@"Op.Push"});
     // The push ends with its own status, newer than the one the diff read: the file stays selected.
@@ -603,7 +659,7 @@ test "a file selected during a fetch has its diff loaded while the fetch runs" {
     j.send(.@"remote.fetch", {});
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(.begun, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     try expectEqualStrings("notes.txt", j.state().selection.file.?);
     try j.expectRunning(&.{.@"Op.Fetch"});
 }
@@ -624,7 +680,7 @@ test "a diff that can't be loaded is a notice, not a dialog" {
     try expectEqualStrings("Couldn't load the diff: unreadable", shown.top().view_model.ChangesView.notice.?.text);
 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf("app.js", true));
+    try showDiff(j, diffOf("app.js"));
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice); // the next load that works clears it
 }
 
@@ -632,7 +688,7 @@ test "a selected file that is no longer changed is not selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, diffOf("notes.txt", true));
+    try showDiff(j, diffOf("notes.txt"));
     j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
     const state = j.state();
     try expectEqual(null, state.selection.file);
@@ -1488,7 +1544,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     try expectEqualStrings("other", (try j.shown()).top().view_model.ChangesView.repository.?); // the toolbar names it
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
 
-    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = two_hunks } });
     j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{ .branch = "late" }) } });
     try expectEqual(.noChanges, (try j.shown()).top().view_model.ChangesView.diff);
     try expectEqualStrings("trunk", j.app.st().branch);
@@ -1504,7 +1560,7 @@ test "a diff that loads while the user switches away and back is not shown" {
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
     try j.switchTo(journey.demo, j.status(.{}));
     // The switch cleared the selection: the diff that loads was asked for before it.
-    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = two_hunks } });
     j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
     try expectEqual(null, j.state().selection.file);
     try expectEqual(.nothingSelected, (try j.shown()).top().view_model.ChangesView.diff);
@@ -1557,7 +1613,6 @@ test "a payload that holds what its type can't rule out fails the operation" {
 /// 9 removed.
 const picked_diff: t.LoadedDiff = .{
     .path = "app.js",
-    .canExpand = true,
     .hunks = &.{
         .{ .header = "@@ -1,3 +1,4 @@", .oldStart = 1, .oldLines = 3, .newStart = 1, .newLines = 4, .lines = &.{
             .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },
@@ -1694,7 +1749,7 @@ test "a commit adds the files included whole, then applies the lines of one incl
     try showDiff(j, picked_diff);
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 }); // "+2" stays out
     j.send(.@"changes.file.select", .{ .path = "notes.txt" }); // another diff: the lines stay picked
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     try expectEqual(.some, try inclusionOf(j, "app.js"));
 
     j.edit(.{ .CommitMessageForm = .{ .summary = "Part of app.js" } });
@@ -1781,7 +1836,7 @@ test "a diff read again keeps what each line was, and a file that is no change f
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 5, .to = 5 }); // "+2a" stays out
     // Read again, the file has a new line before the others, which moved down a line.
     j.send(.@"app.activated", {});
-    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .canExpand = true, .hunks = &.{.{
+    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .hunks = &.{.{
         .header = "@@ -1,3 +1,5 @@",
         .oldStart = 1,
         .oldLines = 3,
@@ -1954,7 +2009,7 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }));
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt"));
     try expect(!try j.can(.@"diff.gutter.contextMenu")); // no changed line to pick
 }
 

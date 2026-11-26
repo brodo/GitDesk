@@ -1040,12 +1040,18 @@ pub fn run(
                 .commits => |picked| try world.filesBetween(a, picked.shas),
                 .working, .commit, .stash => &.{},
             };
-            // A change of the working tree has its changed lines; a conflicted file has none.
+            // A change of the working tree has its changed lines; a conflicted file has none. The
+            // hunk of a modified file starts at its first line, and lines are after it until an
+            // expansion shows them.
             const hunks: []const t.DiffHunk = switch (request.of()) {
                 .working => |file| hunks: {
                     const change = changeOf(repo, file.path) orelse break :hunks &.{};
                     if (conflictAt(repo.conflicts.items, file.path) != null) break :hunks &.{};
-                    break :hunks try hunksOf(a, change.kind, linesOf(repo, file.path));
+                    const read = try hunksOf(a, change.kind, linesOf(repo, file.path));
+                    if (change.kind != .modified or request != .plain) break :hunks read;
+                    const grown = try a.dupe(t.DiffHunk, read);
+                    for (grown) |*hunk| hunk.growsDown = true;
+                    break :hunks grown;
                 },
                 .commits, .commit, .stash => &.{},
             };
@@ -1055,7 +1061,6 @@ pub fn run(
             };
             return .{
                 .path = request.of().path(),
-                .canExpand = request != .wholeFile,
                 .content = if (binary) .binary else .text,
                 .files = touched,
                 .hunks = hunks,
