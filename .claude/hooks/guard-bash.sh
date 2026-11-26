@@ -24,6 +24,8 @@ suite="${start}zig build (test|smoke)([^-[:alnum:]]|\$)"
 smoke="${start}([^[:space:]]*/)?smoke\\.sh"
 # What is quoted is no command: a pattern of grep or a commit's message may name a suite.
 bare=$(printf '%s' "$command" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
+# `smoke.sh --list` prints the names of the parts and runs none.
+bare=$(printf '%s' "$bare" | sed -E 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g')
 if printf '%s' "$bare" | grep -Eq -e "$suite|$smoke"; then
     deny "Run a suite and the smoke test in a slot: tools/slot.sh test zig build test, in uim/ \
 ../tools/slot.sh test zig build test, tools/slot.sh smoke zig build smoke. In the background, and \

@@ -74,7 +74,10 @@ suite and no smoke test. Beside it:
 - a step that changes an executor runs the tests against real git of what it changed
   (`test/exec_test.zig`);
 - a step that changes what the shell draws or reports runs an end-to-end test of that feature
-  alone: the part of `shells/macos/smoke.sh` that drives it, not the whole script;
+  alone: `tools/slot.sh smoke zig build smoke -- <part> …`, the parts of
+  `shells/macos/smoke.sh` that drive it, not the whole script. `shells/macos/smoke.sh --list`
+  names the parts ([docs/architecture-testing.md](docs/architecture-testing.md)), and a new
+  feature gets a part of its own;
 - a step that changes `uim/` runs the library's suite, the one run the library has.
 
 **A milestone** ends with the full runs, each once, on `main` with every step of it merged:
@@ -212,7 +215,8 @@ over 120 characters is named after an edit.
   foreground with a timeout.
 - Run a suite, the smoke test and an end-to-end test of one feature in a slot, never bare:
   `tools/slot.sh test zig build test`, in `uim/` `../tools/slot.sh test zig build test`, and
-  `tools/slot.sh smoke …` for what drives the app on the display. The script waits where no
+  `tools/slot.sh smoke …` for what drives the app on the display, such as
+  `tools/slot.sh smoke zig build smoke -- split`. The script waits where no
   slot is free, so run it in the background and wait for its notification. For a run on the
   display it wakes the display and keeps it awake; a locked screen is the user's to unlock:
   say so and wait.

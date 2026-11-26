@@ -23,9 +23,11 @@ hold for you; what follows is what a brief would otherwise repeat.
   layers and a brief exploration, in half a minute, with no slot.
 - Run no full suite (`zig build test`) and no smoke test (`zig build smoke`): they run once,
   at the end of the milestone, by the main session. Where the step changes what the shell
-  draws or reports, run an end-to-end test of that feature alone, the part of
-  `shells/macos/smoke.sh` that drives it, in a slot, in the background:
-  `tools/slot.sh smoke …`. A locked screen is the user's to unlock: say so and stop.
+  draws or reports, run an end-to-end test of that feature alone, its parts of
+  `shells/macos/smoke.sh`, in a slot, in the background:
+  `tools/slot.sh smoke zig build smoke -- <part> …`. `shells/macos/smoke.sh --list` names the
+  parts, and a new feature gets a part of its own, set up from the script's shared functions.
+  A locked screen is the user's to unlock: say so and stop.
 - Where the step changes `uim/`, run the library's suite in a slot, in the background:
   in `uim/`, `../tools/slot.sh test zig build test`.
 - Never wait for a command in a shell loop.
