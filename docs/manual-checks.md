@@ -70,9 +70,14 @@ in dark mode. What was done once says so.
   one side's gutter and goes to the other side: the lines between highlighted on both sides
 - [ ] The items that copy: a file's path and relative path, a branch's name and a commit's sha
   and tag were copied once
-- [ ] Lines of a diff selected by a drag on their text, with the mouse, past the top and the
-  bottom of the pane so it scrolls, and a click with Shift; their tint turned grey once another
-  view or window has the focus; the copy pasted in another app
+- [ ] Text of a diff selected by a drag with the mouse, from the middle of a line, past the top
+  and the bottom of the pane so it scrolls, in the split layout the other side scrolling with
+  it; a click with Shift, a triple click and Shift with the arrow keys; the I-beam over the text
+  and the arrow over the gutter; the selection's tint turned grey once another view or window
+  has the focus; the copy pasted in another app
+- [ ] A diff of tens of thousands of lines scrolled from the top to the bottom by its scroller
+  and the scroll wheel, and a summary typed beside it: the rows stay level with the gutter, and
+  neither the scroll nor the typing stalls
 
 ## To press on a real keyboard
 

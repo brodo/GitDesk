@@ -109,25 +109,30 @@ Why: [ADR 0045](adr/index.md#0045).
   `NSMenu` under it with an item per entry of its model, in the model's words and checked while
   it is on, and a pick sends `commitOptions.toggle` with the option
   ([ADR 0171](adr/index.md#0171)). The
-  diff is a table that makes views for the rows on screen: the event
-  carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. In the
-  split layout its rows are the core's pairs, `pairs` and the list `diffPairs`, each drawn as
-  one row: the line of the old file on the left beside the line of the new one, or the header
-  of a hunk across both. Each side has its own gutter, and a gesture in it names that side's
-  row of the unified rows, which the pair carries; the shell pairs nothing itself. The part of
-  a line that changed, `changed`, is tinted more in either layout. The
-  header of a hunk has the controls its row's `expansion` names, in its gutter before its text,
+  diff is a text view for each side
+  ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
+  unified layout one, the split layout one per side in scroll views that scroll up and down
+  together. A side's text has a line per row, each as tall as a row, laid out by TextKit as it
+  scrolls into view; the event carries the first rows, and the others are read with `gd_slice`
+  at once, and a side's text is laid out anew only where its lines changed. In the split layout
+  the rows are the core's pairs, `pairs` and the list `diffPairs`: the old side shows the line
+  of the old file, the new side the line of the new one, each a hunk's header, and an empty
+  line where it has none. What is not text is drawn under the lines and in each side's gutter,
+  the ruler of its scroll view, which stays as the text scrolls sideways: the tints, the signs,
+  the line numbers and the check column. A gesture in a side's gutter names that side's row of
+  the unified rows, which the pair carries; the shell pairs nothing itself. The part of a line
+  that changed, `changed`, is tinted more in either layout. The
+  header of a hunk has the controls its row's `expansion` names, in its gutter,
   enabled while `diff.expand` is offered, in either layout: a control that grows a hunk up sends
   the row's `hunk`, and one that grows a hunk down the row's `above`. The view model's `end` is
-  the row after the last hunk, which the table has after the rows of the list and draws as a
-  header without text, with the control that grows the last hunk down. A click or a
-  drag on the text sends `diff.text.select` with whole lines, on the side clicked in the split
-  layout, and the diff takes the focus; the shell tints the rows the core says are `selected`,
-  and keeps of the selection only the lines it started on and reached, for a click with Shift,
-  and the side clicked last, for Select All. The table takes Edit › Copy and Select All
-  (`copy:`, `selectAll:`) while it has the focus, enabled as the event offers `diff.copy` and
-  `diff.text.selectAll`, and a right click on the text sends `diff.text.contextMenu`; the row
-  after the last hunk is no text, and takes neither
+  the row after the last hunk, which a side's text has after the rows as an empty line drawn as
+  a header, with the control that grows the last hunk down. A text view selects characters as
+  the platform's do, and sends what it selects as `diff.text.select`: its UTF-16 offsets as
+  places of the unified rows, a row and a byte of its text, of its side in the split layout; it
+  shows the selection the rows say they hold, `selected`, and tints it itself. A text view takes
+  Edit › Copy and Select All (`copy:`, `selectAll:`) while it has the focus, enabled as the event
+  offers `diff.copy` and `diff.text.selectAll`, and a right click on the text sends
+  `diff.text.contextMenu`; the row after the last hunk is no text, and takes neither
   ([conventions](ux/macos-conventions.md#selecting-and-copying-a-diffs-text)). What the
   diff area shows
   is the view model's `diff`, a tagged union

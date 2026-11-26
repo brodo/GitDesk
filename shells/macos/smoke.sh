@@ -19,6 +19,10 @@
 #                        side and unified, light and dark, a short gap shown whole and a hunk
 #                        grown down
 #   diff-settings        the diff settings: side by side, and hiding white space
+#   text-selection       part of a line of the diff's text selected and copied, a word, the
+#                        characters from the middle of one line to the middle of another, a click
+#                        that selects nothing; side by side, part of a line of the new side, and a
+#                        drag that stays in the side it starts in
 #   history              the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View and
@@ -89,7 +93,7 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options split hunk-controls diff-settings history branches
+parts="first-session lines commit-options split hunk-controls diff-settings text-selection history branches
 worktrees compare settings new-repository repository-settings tags reorder patches dialogs remote
 remote-branches copying clone-cancel repositories git-asks"
 usage() {
@@ -318,9 +322,9 @@ help expand.down:0 Expand down
 snapshot $out/3-diff.png
 click expand.down:0
 rows diff.lines 30
-# The text of the diff: a drag over the text of 199 and -200 selects the two lines, and ⌘C copies
-# them without the sign (onto the user's clipboard).
-textdrag diff.lines 3 4
+# The text of the diff: a drag from the start of 199 to the end of -200 selects the two lines, and
+# ⌘C copies them without the sign (onto the user's clipboard).
+textdrag diff.lines 3 4:99
 textselected diff.lines 3
 textselected diff.lines 4
 textunselected diff.lines 5
@@ -561,9 +565,9 @@ appearance light
 gutter diff.lines 4r
 mark diff.lines 4r on
 mark diff.lines 0 on
-# A drag over the text of the new side, from "+twelve to fourteen" to 15, selects its lines on
-# that side alone, over the rows where it has none; ⌘C copies them.
-textdrag diff.lines 11r 14r
+# A drag over the text of the new side, from the start of "+twelve to fourteen" to the end of 15,
+# selects its lines on that side alone, over the rows where it has none; ⌘C copies them.
+textdrag diff.lines 11r 14r:99
 textselected diff.lines 11r
 textselected diff.lines 14r
 textunselected diff.lines 11
@@ -684,6 +688,84 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 grep -q '"split"' "$tmp/state/state.json"
+}
+
+# ---- selecting part of the diff's text ----
+part_text_selection() {
+begin text-selection
+lines_repo
+open_repo
+# The diff of numbers.txt, 50 spelled, unified. Its rows, from 0: the header, 47 to 49, -50,
+# "+fifty and then some", 51 to 53, and the row after the hunk.
+sed -i '' 's/^50$/fifty and then some/' numbers.txt
+{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+click file:numbers.txt
+rows diff.lines 10
+# A drag from the middle of a line to the middle of it selects those characters, and ⌘C copies
+# them (onto the user's clipboard).
+textdrag diff.lines 5:6 5:14
+textselection and then
+textselected diff.lines 5
+textunselected diff.lines 4
+key cmd+c
+pasteboard and then
+snapshot $out/16-text-part.png
+# A double click selects a word.
+textword diff.lines 3:1
+textselection 49
+key cmd+c
+pasteboard 49
+# A drag from the middle of one line to the middle of another selects the characters between,
+# the lines between whole, and the copy has no sign.
+textdrag diff.lines 2:1 4:1
+textselection 8\n49\n5
+textselected diff.lines 2
+textselected diff.lines 3
+textselected diff.lines 4
+textunselected diff.lines 1
+textunselected diff.lines 5
+menubar menubar.edit.copy
+pasteboard 8\n49\n5
+snapshot $out/16a-text-lines.png
+# A click puts the insertion point in the text, which selects nothing: Copy is disabled.
+text diff.lines 6:1
+textselection
+textunselected diff.lines 3
+menubardisabled menubar.edit.copy
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# Side by side: a selection stays in the side it starts in. Rows of lines.txt, from 0: the header,
+# 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13, -14, 15 to 17.
+layout split
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+click file:lines.txt
+rows diff.lines 18
+wait diff.right
+textdrag diff.lines 11r:2 11r:9
+textselection elve to
+textselected diff.lines 11r
+textunselected diff.lines 11
+key cmd+c
+pasteboard elve to
+snapshot $out/16b-text-split-part.png
+# A drag that goes over to the other side stays in the side it starts in.
+textdrag diff.lines 4r:1 6:1
+textselected diff.lines 4r
+textselected diff.lines 6r
+textunselected diff.lines 4
+textunselected diff.lines 6
+key cmd+c
+pasteboard our\n6
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git checkout -q -- numbers.txt lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- the history ----

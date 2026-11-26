@@ -95,6 +95,12 @@ test "lines of a diff selected are copied without their signs, and the selection
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("b = 3", try copied(j));
 
+    // A click in a text view puts the insertion point between two characters: nothing to copy,
+    // and the row it is on says where it is.
+    j.send(.@"diff.text.select", .{ .start = place(4, 4), .end = place(4, 4) });
+    try expect(!try j.can(.@"diff.copy"));
+    try expectEqual(t.TextSpan{ .start = 4, .end = 4 }, (try shown(j)).lines.items[3].selected.?);
+
     // Another file selected has none of it selected.
     j.send(.@"changes.file.select", .{ .path = "README.md" });
     try expect(!try j.can(.@"diff.copy"));

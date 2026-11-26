@@ -42,22 +42,28 @@
 //   expect <id> <text>   until the view shows a text that contains this one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   state <id> <state>   until the checkbox is on, off or mixed
-//   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways
-//   rows <id> <count>    until the table has this many rows
+//   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways;
+//                        of the diff's text, a side of it
+//   rows <id> <count>    until the table, or the diff's text, has this many rows
 //   selected <id> <count>  until the table has this many rows selected
-//   scroll <id> <row>    the table shows this row
-//   gutter <id> <row>    a mouse click at the left edge of the row of the diff's table, in its gutter;
+//   scroll <id> <row>    the table, or the diff's text, shows this row
+//   gutter <id> <row>    a mouse click at the left edge of the row of the diff's text, in its gutter;
 //                        a row followed by r, such as 4r, is the new side of the row of the split
-//                        layout, here and in the commands below
+//                        layout, here and in the commands below; the row is from 0, as shown, the
+//                        row after the last hunk last
 //   rightgutter <id> <row>  a right click there
-//   drag <id> <from> <to>  a drag in the gutter of the diff's table from one row to another, over
+//   drag <id> <from> <to>  a drag in the gutter of the diff's text from one row to another, over
 //                        the side it starts on and ending on the side of <to>
-//   text <id> <row>      a mouse click near the leading edge of the text of the row of the diff's table
+//   text <id> <row>      a mouse click before the first character of the row of the diff's text; a
+//                        row followed by :<n>, such as 4r:2, is before its character n, from 0, or
+//                        after its text where it has fewer, here and in the commands below
 //   righttext <id> <row>  a right click there
-//   textdrag <id> <from> <to>  a drag over the text of the diff's table from one row to another, as
-//                        drag goes over the gutter
-//   textselected <id> <row>  until the text of the row of the diff's table is tinted as selected
-//   textunselected <id> <row>  until it is not
+//   textdrag <id> <from> <to>  a drag over the diff's text from one row to another, over the side
+//                        it starts on and ending on the side of <to>
+//   textword <id> <row>  a double click there, which selects a word
+//   textselected <id> <row>  until the core says the selection of the diff's text reaches the row
+//   textunselected <id> <row>  until it does not
+//   textselection <text>  until the diff's text shows this text selected, with \n for a line break
 //   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line
 //                        break
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
@@ -71,7 +77,7 @@
 //                        hand is held there: the table draws its drop line, until `dragend`; it
 //                        fails where the table refuses the drop
 //   dragend              ends the drag `dragover` holds, with no drop
-//   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
+//   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
@@ -283,31 +289,41 @@ final class UIScript {
         NSApp.postEvent(down, atStart: false)
     }
 
-    /// Posts mouse events of `types` to the window of `table`, each at the left edge of a row of
-    /// `rows`, in turn: the first event at the first row, the last at the last.
-    /// A row of the diff's table and its side, as a command names them: `4` the row 4, or its old
-    /// side in the split layout, `4r` the new side of the row 4.
-    private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide)? {
-        let new = argument.hasSuffix("r")
-        guard let row = Int(new ? argument.dropLast() : argument) else { return nil }
-        return (row, new ? .new : .old)
+    /// A row of the diff's text, its side and a character of it, as a command names them: `4` the
+    /// row 4, or its old side in the split layout, `4r` the new side of the row 4, `4r:2` before
+    /// the character 2 of its text, from 0.
+    private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
+        let parts = argument.split(separator: ":", maxSplits: 1)
+        guard let first = parts.first else { return nil }
+        let new = first.hasSuffix("r")
+        guard let row = Int(new ? first.dropLast() : first) else { return nil }
+        let column = parts.count == 2 ? Int(parts[1]) : 0
+        guard let column else { return nil }
+        return (row, new ? .new : .old, column)
     }
 
-    /// Posts mouse events of `types`, as `post(_:at:in:)` does, near the leading edge of the text
-    /// of each row's side, where `inText`, and of its gutter otherwise.
-    private func post(_ types: [NSEvent.EventType], at rows: [(row: Int, side: DiffSide)], in table: NSTableView,
-                      inText: Bool = false) {
-        guard let window = table.window else { fail("the table is in no window") }
+    /// The points of the window of `rows` of the diff's `lines`, near the leading edge of the
+    /// gutter of each row's side, or in its text before its character where `inText`; nil where
+    /// one is not shown.
+    private func points(_ rows: [(row: Int, side: DiffSide, column: Int)], of lines: DiffLines,
+                        inText: Bool) -> [NSPoint]? {
+        var points: [NSPoint] = []
+        for (row, side, column) in rows {
+            if row < 0 || row >= lines.rowCount { fail("the diff has no row \(row)") }
+            guard let point = lines.point(row: row, side: side, inText: inText, column: column) else { return nil }
+            points.append(point)
+        }
+        return points
+    }
+
+    /// Posts mouse events of `types` to `window`, at `points` in turn: the first event at the first
+    /// point, the last at the last; each a click of `clicks`.
+    private func post(_ types: [NSEvent.EventType], at points: [NSPoint], in window: NSWindow, clicks: Int = 1) {
         for (index, type) in types.enumerated() {
-            let (row, side) = rows[min(index, rows.count - 1)]
-            if row < 0 || row >= table.numberOfRows { fail("the table has no row \(row)") }
-            let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffCell
-            let x = cell.map { table.convert(NSPoint(x: inText ? $0.textX(side) : $0.gutterX(side), y: 0), from: $0).x }
-                ?? 4
-            let at = table.convert(NSPoint(x: x, y: table.rect(ofRow: row).midY), to: nil)
             guard let event = NSEvent.mouseEvent(
-                with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                with: type, location: points[min(index, points.count - 1)], modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: clicks, pressure: 1)
             else { fail("no event") }
             NSApp.postEvent(event, atStart: false)
         }
@@ -488,6 +504,10 @@ final class UIScript {
             let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
             if name != rest { return retry("\(argument) is \(name), not \(rest)") }
         case "wider":
+            if let lines = find(argument) as? DiffLines {
+                if !lines.wider { return retry("no side of \(argument) is wider than it shows") }
+                break
+            }
             guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
                 fail("no scrolled view \(argument)")
             }
@@ -505,42 +525,62 @@ final class UIScript {
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
         case "rows":
-            let rows = (find(argument) as? NSTableView)?.numberOfRows ?? -1
+            let view = find(argument)
+            let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
             if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
         case "selected":
             let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
             if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
         case "scroll":
-            guard let table = find(argument) as? NSTableView, let row = Int(rest) else { fail("no table \(argument)") }
-            table.scrollRowToVisible(row)
-        case "gutter", "rightgutter", "drag", "text", "righttext", "textdrag":
-            let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
-            guard let table = find(argument) as? NSTableView, let first = rows.first else {
-                fail("no table \(argument)")
+            guard let row = Int(rest) else { fail("no row") }
+            if let lines = find(argument) as? DiffLines {
+                lines.scroll(toRow: row)
+                break
             }
-            if table.window?.attachedSheet != nil { return retry("\(argument) is under a sheet") }
-            let inText = command[0].hasSuffix("text") || command[0] == "textdrag"
-            switch command[0] {
-            case "gutter", "text": post([.leftMouseDown, .leftMouseUp], at: [first], in: table, inText: inText)
-            case "rightgutter", "righttext":
-                post([.rightMouseDown, .rightMouseUp], at: [first], in: table, inText: inText)
-            default:
+            guard let table = find(argument) as? NSTableView else { fail("no table \(argument)") }
+            table.scrollRowToVisible(row)
+        case "gutter", "rightgutter", "drag", "text", "righttext", "textdrag", "textword":
+            let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
+            guard let lines = find(argument) as? DiffLines, let window = lines.window, let first = rows.first else {
+                fail("no diff \(argument)")
+            }
+            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
+            let inText = command[0].hasPrefix("text") || command[0] == "righttext"
+            // The rows between on the side the drag starts on, and the last on the side it ends on.
+            var over = [first]
+            if command[0].hasSuffix("drag") {
                 guard rows.count == 2 else { fail("drag needs two rows") }
                 let step = rows[1].row >= first.row ? 1 : -1
-                // The rows between on the side the drag starts on, and the last on the side it ends on.
-                let over = stride(from: first.row, to: rows[1].row, by: step).map { ($0, first.side) } + [rows[1]]
-                post([.leftMouseDown] + over.map { _ in .leftMouseDragged } + [.leftMouseUp], at: [first] + over,
-                     in: table, inText: inText)
+                over += stride(from: first.row, to: rows[1].row, by: step).dropFirst().map { ($0, first.side, 0) }
+                    + [rows[1]]
+            }
+            guard let points = points(over, of: lines, inText: inText) else {
+                return retry("\(argument) does not show the row \(rest)")
+            }
+            switch command[0] {
+            case "gutter", "text": post([.leftMouseDown, .leftMouseUp], at: points, in: window)
+            case "rightgutter", "righttext": post([.rightMouseDown, .rightMouseUp], at: points, in: window)
+            case "textword":
+                post([.leftMouseDown, .leftMouseUp], at: points, in: window)
+                post([.leftMouseDown, .leftMouseUp], at: points, in: window, clicks: 2)
+            default:
+                post([.leftMouseDown] + points.dropFirst().map { _ in .leftMouseDragged } + [.leftMouseUp],
+                     at: points, in: window)
             }
         case "textselected", "textunselected":
-            guard let table = find(argument) as? NSTableView, let (row, side) = UIScript.sideOf(Substring(rest)) else {
-                fail("no table \(argument)")
+            guard let lines = find(argument) as? DiffLines, let (row, side, _) = UIScript.sideOf(Substring(rest)) else {
+                fail("no diff \(argument)")
             }
-            guard row < table.numberOfRows, let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false)
-                as? DiffCell else { return retry("\(argument) shows no row \(row)") }
-            if cell.selected(side) != (command[0] == "textselected") {
-                return retry("the text of row \(rest) is \(cell.selected(side) ? "" : "not ")selected")
+            let selected = lines.textSelected(row: row, side: side)
+            if selected != (command[0] == "textselected") {
+                return retry("the text of row \(rest) is \(selected ? "" : "not ")selected")
             }
+        case "textselection":
+            let words = rest.isEmpty ? argument : argument + " " + rest
+            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
+            guard let lines = find("diff.lines") as? DiffLines else { return retry("no diff is shown") }
+            let shown = lines.selectedText
+            if shown != wanted { return retry("the diff shows \"\(shown.prefix(80))\" selected") }
         case "pasteboard":
             let words = rest.isEmpty ? argument : argument + " " + rest
             let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
@@ -599,22 +639,23 @@ final class UIScript {
             self.held = nil
         case "mark":
             let parts = rest.split(separator: " ").map(String.init)
-            guard parts.count == 2, let (row, side) = UIScript.sideOf(Substring(parts[0])) else {
+            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
                 fail("mark needs a row and a state")
             }
-            let cell = (find(argument) as? NSTableView)?.view(atColumn: 0, row: row, makeIfNecessary: false)
-            guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
-            let state = cell.markState(side)
-            let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
+                return retry("\(argument) shows no row \(row)")
+            }
+            let name = lines.markState(row: row, side: side)
             if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
         case "markhelp":
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let (row, side) = UIScript.sideOf(Substring(parts[0])) else {
+            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
                 fail("markhelp needs a row and a text")
             }
-            let cell = (find(argument) as? NSTableView)?.view(atColumn: 0, row: row, makeIfNecessary: false)
-            guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
-            let help = cell.markHelp(side) ?? ""
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
+                return retry("\(argument) shows no row \(row)")
+            }
+            let help = lines.markHelp(row: row, side: side) ?? ""
             if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }

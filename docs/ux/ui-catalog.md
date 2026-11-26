@@ -499,8 +499,9 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`
   - Kind: code row
-  - Notes: `+` green, `-` red, context white; syntax highlighted. A click or a drag on the text
-    selects whole lines, of the side clicked in the split layout, tinted as selected
+  - Notes: `+` green, `-` red, context white; syntax highlighted. Each side is a text view: a drag
+    selects characters, from part of a line to many lines, a double click a word, of the side it
+    starts in in the split layout, tinted as the platform tints a selection
   - Actions: `diff.text.select`, `diff.text.contextMenu`
 - `DiffGutterContextMenu`
   - Kind: menu

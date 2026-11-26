@@ -1305,7 +1305,10 @@ pub const Window = struct {
                     asked.extent == .wholeFile
                 else
                     false,
-                .diffTextSelected = app.diffShownOf() != null and app.selection.diff_text != null,
+                .diffTextSelected = app.diffShownOf() != null and if (app.selection.diff_text) |text|
+                    !diffs.isEmpty(text)
+                else
+                    false,
                 .diffSelectable = app.selectableDiff() != null,
                 .diffOfOneCommit = app.diffShownOf() == .commit and
                     if (app.selection.commits.get()) |shas| shas.len == 1 else false,

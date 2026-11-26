@@ -216,15 +216,19 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
   rest of the longer side stands beside an empty one.
 
 GitDesk: in the split layout each row of the diff is a pair the core makes (`DiffPair`): the old
-side on the left, the new side on the right, each with its own gutter of a check column and its
-line number, then its text (`Diff.swift`). A line of context stands on both sides untinted; a
-removed line is tinted red on the left, an added line green on the right, and a side with no line
-is left blank, in the text's background, as Xcode and FileMerge leave a gap. The changed part of
-a line paired in a run as long on both sides is tinted more, on both sides and in the unified
-layout too, as GitHub Desktop marks it; the sign "+" or "-" before each changed line says its
-kind beside the tint. The header of a hunk runs across both sides. The tints are the system's
-green and red at a low opacity over the text background, so they follow the appearance. A
-click in a side's gutter toggles that side's line, a drag goes over the rows between where it
+side on the left, the new side on the right, each a text of its own in a scroll view of its own
+with its gutter of a check column and its line number at its leading edge (`Diff.swift`), as
+Xcode and FileMerge set them. The two sides are as wide as each other and scroll up and down
+together, a row of one level with the row of the other; each scrolls sideways on its own, its
+gutter staying where it is. A line of context stands on both sides untinted; a removed line is
+tinted red on the left, an added line green on the right, and a side with no line is left blank,
+in the text's background, as Xcode and FileMerge leave a gap. The changed part of a line paired
+in a run as long on both sides is tinted more, on both sides and in the unified layout too, as
+GitHub Desktop marks it; the sign "+" or "-" before each changed line, which is no part of its
+text, says its kind beside the tint. The header of a hunk is tinted across both sides, its text
+on each. The tints are the system's green and red at a low opacity over the text background, so
+they follow the appearance, and run to the trailing edge of the side however far it is scrolled.
+A click in a side's gutter toggles that side's line, a drag goes over the rows between where it
 starts and the side the pointer is on, and a right click opens the menu of that side's line.
 
 ## The controls of a diff's hunk header
@@ -279,29 +283,41 @@ while the core offers to expand.
   its unemphasized colour while the view or its window doesn't have the focus.
 - **A text view selects characters:** a drag from one place to another, a click with Shift
   extending the selection from where it started, a double click a word and a triple click a
-  line.
+  line; with the keyboard, Shift and the arrow keys extend it. A drag past the edge of the view
+  scrolls it.
+- **The pointer is an I-beam over text that can be selected,** and the arrow elsewhere
+  ([Pointers](https://developer.apple.com/design/human-interface-guidelines/pointing-devices)).
+- **A text view has the platform's Find** (Edit › Find, ⌘F, ⌘G), in a find bar over its text.
 - The pages have no component for a comparison of two texts. Xcode's comparison of a file's
   versions and FileMerge set each side in a text view of its own: a selection is of one side,
   Copy copies its characters without the line numbers, and Select All selects that side's text.
+  The line numbers stand in a gutter at the leading edge of each side, which stays as the text
+  scrolls sideways; the two sides scroll up and down together.
 - The pages don't say what a selection over a gap of the other side or over the header of a
   hunk copies. GitHub Desktop is the reference (`app/src/ui/diff/side-by-side-diff.tsx`,
   `onCutOrCopy`, `selectingTextInRow`): the selection stays in the column it starts in, and a
   copy has the lines' text without the signs and the numbers, the headers of hunks among them,
   one line each.
 
-GitDesk: the text of a diff is selected whole lines at a time, as its rows are a table's rows of
-labels (`Diff.swift`): a click on a line's text selects the line and gives the diff the focus, a
-drag selects the lines between where it starts and the line under the pointer, and a click with
-Shift the lines from where the last selection started; in the split layout the selection is of
-the side the click is on, and a side with no line in a row is passed over. Selected lines are
-tinted with the selection colour on their side, unemphasized while the diff doesn't have the
-focus. Edit › Copy and ⌘C copy them as the core words them, without the signs and the numbers,
-and Edit › Select All and ⌘A select every line of the side clicked last. A right click on the
-text opens its menu: Copy, dimmed while nothing is selected, and Select All, the platform's
-words; then Expand Whole File, while a hunk can grow, or Collapse Expanded Lines once the file
-shows whole, which View has too. The row after the last hunk is no text: a click on it selects
-nothing, and a right click opens no menu. A selected header keeps its controls in its gutter,
-which the selection doesn't tint.
+GitDesk: each side of a diff is a text view, one in the unified layout and one per side in the
+split layout (`Diff.swift`), which selects characters as any text view does: a drag from the
+middle of one line to the middle of another selects just those characters, a double click a
+word, a triple click a line, a click with Shift extends the selection, Shift and the arrow keys
+too, and a drag past the top or the bottom of the pane scrolls it. A click gives the side the
+focus and puts the insertion point where it is, which selects nothing. The pointer is an I-beam
+over the text and the arrow over the gutter. In the split layout a selection is of the side it
+starts in; a row where that side has no line is passed over, and the header of a hunk is of
+both. The text view tints the selection itself, with the selection colour, and unemphasized while
+the side or its window doesn't have the focus; it tints the characters selected and, on a line
+the selection runs past, the rest of the line, never the gutter nor the sign before a line. Edit
+› Copy and ⌘C copy the characters selected as the core words them, without the signs and the
+numbers, enabled while characters are selected; Edit › Select All and ⌘A select every line of
+the side that has the focus. A right click on the text opens its menu: Copy, dimmed while nothing
+is selected, and Select All, the platform's words; then Expand Whole File, while a hunk can grow,
+or Collapse Expanded Lines once the file shows whole, which View has too. The row after the last
+hunk is no text: a click on it selects nothing, and a right click opens no menu. A selected
+header keeps its controls in its gutter. Find stays off until the diff has its Find (issue
+610666b); a text view keeps the platform's find bar within reach for it.
 
 ## A drop within a list
 

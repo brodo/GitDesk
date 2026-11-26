@@ -1059,7 +1059,8 @@ pub const Selection = struct {
     /// The diff shown was asked for whole, by `diff.expandWholeFile`: the lines it shows around
     /// its hunks can be hidden again.
     diffExpandedWhole: bool = false,
-    /// Text of the diff shown is selected.
+    /// Text of the diff shown is selected: a selection of a character or more, not a place
+    /// between two, which a click in a text view puts the insertion point at.
     diffTextSelected: bool = false,
     /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
     /// change of the working tree (`DiffView.selectable`).

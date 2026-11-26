@@ -344,6 +344,11 @@ pub fn selectionProblem(hunks: []const t.DiffHunk, selection: t.DiffTextSelectio
     return null;
 }
 
+/// Whether `selection` holds no text: it starts where it ends, a place between two characters.
+pub fn isEmpty(selection: t.DiffTextSelection) bool {
+    return selection.start.row == selection.end.row and selection.start.offset == selection.end.offset;
+}
+
 /// Every row of `hunks` selected, the lines of `side` or all of them: from the start of the first
 /// row to the end of the last.
 pub fn selectAll(hunks: []const t.DiffHunk, side: ?t.DiffSide) t.DiffTextSelection {
@@ -798,6 +803,13 @@ test "a selection of a diff's text holds parts of its rows, of one side or of bo
     const all = selectAll(hunks, .new);
     try expectEqual(t.TextPlace{ .row = 6, .offset = 5 }, all.end);
     try expectEqualStrings("@@ -1,2 +1,2 @@\none\n2\n@@ -9 +9 @@\ncaf\u{e9}", selectedText(a, hunks, all));
+    try std.testing.expect(!isEmpty(all));
+
+    // The insertion point of a text view, between two characters: a selection of nothing.
+    const caret: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 1 }, .end = .{ .row = 3, .offset = 1 } };
+    try expectEqual(null, selectionProblem(hunks, caret));
+    try std.testing.expect(isEmpty(caret));
+    try expectEqualStrings("", selectedText(a, hunks, caret));
 
     // A selection the diff can't hold.
     const past: t.DiffTextSelection = .{ .start = .{ .row = 1, .offset = 0 }, .end = .{ .row = 7, .offset = 0 } };
