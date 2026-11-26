@@ -1291,6 +1291,7 @@ fn fold(
         .@"State.TagsToPush" => {
             const saved = call.step.?.@"State.TagsToPush";
             app.shared.setTagsWaiting(saved.repository, saved.tags);
+            app.recountTagsWaiting(saved.repository);
         },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),

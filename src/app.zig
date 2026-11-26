@@ -1555,6 +1555,16 @@ pub const Window = struct {
         return counted;
     }
 
+    /// The tags of `repository` that wait for its next push changed: the status held counts them
+    /// anew where it is that repository's, whether or not a read of the status follows.
+    pub fn recountTagsWaiting(app: *Window, repository: []const u8) void {
+        const current = app.current.get() orelse return;
+        if (!eql(current, repository)) return;
+        var held = app.status.get() orelse return;
+        held.unpushedTags = @intCast(app.shared.tagsWaiting(repository).len);
+        app.status.set(app.gpa, held);
+    }
+
     /// The tags of the repository open that wait for its next push.
     pub fn tagsWaiting(app: *const Window) []const []const u8 {
         return app.shared.tagsWaiting(app.current.get() orelse return &.{});

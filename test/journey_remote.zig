@@ -860,6 +860,19 @@ test "a tag that waits and is deleted outside GitDesk leaves the tags that wait 
     try expectEqualStrings("v2", pushed[0]);
 }
 
+test "a push whose status can't be read after it counts no tag it took" {
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{"v2"} }} });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = tagged(&.{"v2"}) }) });
+    try expectEqual(1, j.app.st().unpushedTags);
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
+    try j.answer(.@"Op.Push", .{ .@"State.TagsToPush" = {} });
+    try j.fail(.@"Op.Push", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
+    try expectEqual(0, j.app.st().unpushedTags);
+    try expectEqual(0, j.app.tagsWaiting().len);
+}
+
 test "the tags that wait survive a quit, and are counted when the window opens again" {
     const j = try Journey.begin();
     defer j.destroy();
