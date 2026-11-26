@@ -287,7 +287,8 @@ enum Menus {
 }
 
 /// The menu bar. Its items send actions through the shell, which enables each while the event
-/// offers its action; the keyboard shortcuts are those of GitHub Desktop on macOS. Each item that
+/// offers its action; the keyboard shortcuts are those of GitHub Desktop on macOS, but for Open
+/// in Terminal, which has none (docs/ux/macos-conventions.md, "Keyboard shortcuts"). Each item that
 /// sends an action has the identifier `menubar.<action>`, for the script that drives the app; an
 /// item of an area adds the area: `menubar.area.select.changes`.
 enum MainMenu {
@@ -479,6 +480,7 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
         let repository = NSMenu(title: GD_TEXT_repository_menu)
+        // ⌘P and ⇧⌘P are Print and Page Setup in Apple's table, which GitDesk doesn't have.
         repository.addItem(item(GD_TEXT_push, GD_ACTION_remote_push, gd_send_remote_push, key: "p"))
         repository.addItem(item(GD_TEXT_pull, GD_ACTION_remote_pull, gd_send_remote_pull, key: "p",
                                 modifiers: shifted))
@@ -500,8 +502,10 @@ enum MainMenu {
         repository.addItem(item(GD_TEXT_remove_alias, GD_ACTION_repository_alias_remove,
                                 gd_send_repository_alias_remove))
         repository.addItem(.separator())
+        // No key, as Xcode's Open Terminal at Location and Tower have none: GitHub Desktop's ⌃` takes
+        // Control, which the system uses, and ` with Command is the system's.
         repository.addItem(item(GD_TEXT_open_in_terminal, GD_ACTION_repository_openInTerminal,
-                                gd_send_repository_openInTerminal, key: "`", modifiers: .control))
+                                gd_send_repository_openInTerminal))
         repository.addItem(item("Show in Finder", GD_ACTION_repository_showInFinder,
                                 gd_send_repository_showInFinder, key: "f", modifiers: shifted))
         repository.addItem(item(GD_TEXT_open_in_editor, GD_ACTION_repository_openInEditor,

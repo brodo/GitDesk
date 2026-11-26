@@ -1168,9 +1168,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   Changes (`area.select` with the area `stash`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
-- Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
+- Repository: Push ⌘P (`remote.push`), Pull ⇧⌘P (`remote.pull`), Fetch ⇧⌘T (`remote.fetch`), Remove…
   (`repository.remove.open`), Edit Alias… (`repository.alias.edit`), Remove Alias
-  (`repository.alias.remove`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
+  (`repository.alias.remove`), Open in Terminal, which has no key, where GitHub Desktop's ⌃\`
+  takes Control; Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
   With… ⌥⇧⌘A (`repository.openWith`, offered while the shell names `chooseProgram`), New
   Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`)
 - Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'

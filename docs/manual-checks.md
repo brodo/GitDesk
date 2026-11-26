@@ -113,7 +113,7 @@ Run by hand alone:
 - [ ] The three items of the menu of a changed or a committed file that open it: in the
   Finder, the editor and the default program
 - [ ] The Repository menu's items that open the repository in the editor, in Terminal and in
-  the Finder, by the menu and by ⇧⌘A, ⌃` and ⇧⌘F
+  the Finder, by the menu, and the editor and the Finder by ⇧⌘A and ⇧⌘F
 - [ ] Repository › Open With… and ⌥⇧⌘A: an application picked in the panel by a person, and its
   Open, which open the repository's folder in it, where the smoke test answers the panel by
   its UI script; Cancel, which opens nothing

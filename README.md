@@ -370,7 +370,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   button with when the repository was last fetched and its menu
   ([ADR 0226](docs/adr/index.md#0226)); the
   branch the changes are on named over them; a menu bar with the
-  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the
+  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts,
+  but for Open in Terminal, which has none, the
   platform's Services, Hide, Close, Delete, Find and Show/Hide Toolbar among them, with
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, the
@@ -504,7 +505,8 @@ menu, its sha and tag copied from the menu of its diff's gutter, and the stash; 
 of a changed file, a branch, a commit and a committed file copy, the help of some controls and
 of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the UI script posts, and
 *Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
-the app, Edit, View and Branch menus; a clone a hook holds, cancelled
+the app, Edit, View, Branch and Repository menus, the last with its keys; a clone a hook holds,
+cancelled
 from the overlay, and a move to the Trash the system refuses; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's

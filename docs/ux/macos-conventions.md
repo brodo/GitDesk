@@ -854,12 +854,16 @@ repository
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘⌫,
-⇧⌘⌫, ⇧⌘N, ⌥⌘N, ⇧⌘O, ⇧⌘T, ⇧⌘F, ⇧⌘K, ⌃\` and ⌃⌘S. The table has no key with K.
+⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
+⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A and ⌃⌘S. The table has no key with K or R.
 
-GitDesk: the shell takes no key that is available everywhere in macOS, such as ⌘Space, and
-none that edits text: a key the system gives to text editing, such as ⌘⌫, is the text's while
-a text is edited. Any other key is free. Four keys of Apple's table of standard shortcuts
-name commands GitDesk doesn't have, and are GitDesk's: ⌘T (the Fonts
-window) shows the list of repositories, ⇧⌘A (Deselect All) opens the editor, ⇧⌘P (Page Setup)
-pulls, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and hides the sidebar, the key of the
-Finder and Mail.
+GitDesk: a key of GitDesk's doesn't clash with a key that is live at the same time. The keys
+the system takes everywhere, such as ⌘Space, ⌘Tab and ⌘\`, are never GitDesk's, and the keys
+that edit text are the text's while a text has the focus: an item whose key edits text, such
+as Remove… ⌘⌫, is disabled while a text is edited, so the key reaches the text. A key of
+Apple's table whose command GitDesk doesn't have is free, as the guidelines allow where the
+command makes no sense in the app: ⌘P (Print) pushes and ⇧⌘P (Page Setup) pulls, as GitDesk
+prints nothing; ⌘T (the Fonts window) shows the list of repositories, ⇧⌘A (Deselect All)
+opens the editor, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and hides the sidebar, the
+key of the Finder and Mail; no other key of GitDesk's takes Control, and Open in Terminal has
+none, as \` with Command is the system's.

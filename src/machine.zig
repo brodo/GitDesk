@@ -1671,7 +1671,7 @@ pub const machine: uim.Machine = .{
             .otherwise = .to(.StashBeforeRebaseDialog),
             .otherwise_params = .of(.{ .stashFor = .pullMerge }),
         },
-        // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
+        // Repository › Push: asks for the remote if there is none, publishes an unpublished
         // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
             .{

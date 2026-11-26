@@ -29,8 +29,8 @@
 #                        and dark
 #   history             the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
-#                        sidebar and the toolbar hidden and shown, and the app, Edit, View and
-#                        Branch menus
+#                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
+#                        Branch and Repository menus, the last with its keys
 #   branches             the sidebar's branches in folders, their marks, a branch's history, and
 #                        checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu
 #   worktrees            a linked worktree in the sidebar, switching to it and back, and one added
@@ -990,6 +990,16 @@ closemenu
 menubarmenu Branch
 item menubar.branch.updateFromDefault Update from main
 snapshot $out/8o-menubar-branch
+closemenu
+# The Repository menu, whose Push and Pull have GitHub Desktop's keys, Print's and Page Setup's in
+# Apple's table, which GitDesk doesn't have, and whose Open in Terminal has none.
+menubarkey menubar.remote.push cmd+p
+menubarkey menubar.remote.pull shift+cmd+p
+menubarkey menubar.repository.openInTerminal none
+menubarmenu Repository
+item menubar.remote.push Push
+item menubar.repository.openInTerminal Open in Terminal
+snapshot $out/8p-menubar-repository
 closemenu
 quit
 SCRIPT

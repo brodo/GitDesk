@@ -27,6 +27,8 @@
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
 //                        title contains the text
 //   menubardisabled <id>  until the item of the menu bar with this identifier is shown and disabled
+//   menubarkey <id> <keys>  the item of the menu bar with this identifier has this key, written as
+//                        `key` writes it (shift+cmd+p), or none
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
 //                        GitDesk) in the main window, as the open menu, for its snapshot; its
 //                        items are enabled and worded as in the menu bar, where AppKit adds no
@@ -177,6 +179,21 @@ final class UIScript {
         if target == nil { return false }
         return (target as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item)
             ?? (target as? NSMenuItemValidation)?.validateMenuItem(item) ?? true
+    }
+
+    /// The key of an item of the menu bar as `key` writes it, its modifiers in Apple's order:
+    /// `ctrl+alt+shift+cmd+p`, `cmd+delete`; `none` where it has none.
+    private static func keys(of item: NSMenuItem) -> String {
+        guard !item.keyEquivalent.isEmpty else { return "none" }
+        let flags = item.keyEquivalentModifierMask
+        let upper = item.keyEquivalent != item.keyEquivalent.lowercased()
+        var parts: [String] = []
+        if flags.contains(.control) { parts.append("ctrl") }
+        if flags.contains(.option) { parts.append("alt") }
+        if flags.contains(.shift) || upper { parts.append("shift") }
+        if flags.contains(.command) { parts.append("cmd") }
+        parts.append(item.keyEquivalent == "\u{8}" ? "delete" : item.keyEquivalent.lowercased())
+        return parts.joined(separator: "+")
     }
 
     /// The main window, which has the toolbar.
@@ -471,6 +488,10 @@ final class UIScript {
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             if item.isHidden { fail("\(argument) is hidden") }
             if validate(item) { return retry("\(argument) is enabled") }
+        case "menubarkey":
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            let has = Self.keys(of: item)
+            if has != rest { fail("\(argument) has the key \(has), not \(rest)") }
         case "menubarmenu":
             // A copy of the menu, as one without the menu bar over it can pop up; its items keep
             // their actions and targets, and are enabled as the menu bar's are.
