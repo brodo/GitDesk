@@ -4,7 +4,13 @@ const std = @import("std");
 const uim_build = @import("uim");
 
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
+    // On a Mac the core is built for macOS 26, the system the shell needs (ADR 0087), and not for
+    // the newer one it may be built on; `-Dtarget` names another.
+    var query = b.standardTargetOptionsQueryOnly(.{});
+    if (query.os_tag == null and query.os_version_min == null and b.graph.host.result.os.tag == .macos) {
+        query.os_version_min = .{ .semver = .{ .major = 26, .minor = 0, .patch = 0 } };
+    }
+    const target = b.resolveTargetQuery(query);
     // What ships is built `-Doptimize=ReleaseSafe`: with Zig's safety checks, where a failed
     // assertion ends the process (ADR 0242).
     const optimize = b.standardOptimizeOption(.{});

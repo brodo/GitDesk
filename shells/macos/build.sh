@@ -4,8 +4,8 @@
 # helper `zig build` built as Contents/Helpers/gitdesk-askpass, where a bundle keeps a helper
 # tool, signed as the linker signed it, as the app's executable is.
 # `zig build shell` and `zig build run` call it once the core is built, with the version
-# build.zig.zon states, which Info.plist takes. The app needs the system it is built on, as the
-# package's deployment target says (ADR 0087). The second argument is how Swift builds it, `debug`
+# build.zig.zon states, which Info.plist takes. The app needs macOS 26, as the
+# package's deployment target and the core's target say (ADR 0087). The second argument is how Swift builds it, `debug`
 # or `release`, as the core was built: the app that ships is a `release` on a core built
 # `ReleaseSafe` (`zig build shell -Doptimize=ReleaseSafe`).
 set -e
@@ -20,7 +20,7 @@ cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
-plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
+plutil -replace LSMinimumSystemVersion -string 26.0 "$app/Contents/Info.plist"
 # The binary goes in as a new file, never written over the one there: the system keeps the
 # signature of a file it ran, and kills at once a process of that file whose code differs from it.
 rm -f "$app/Contents/MacOS/GitDesk" "$app/Contents/Helpers/gitdesk-askpass"

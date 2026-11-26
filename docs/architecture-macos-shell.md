@@ -22,7 +22,11 @@ Why: [ADR 0045](adr/index.md#0045).
   the shell as Zig builds the core: for debugging, or with `-Doptimize=ReleaseSafe` as a
   release on a core with Zig's safety checks, which is the app that ships. `build.zig` builds
   no core without them
-  ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)).
+  ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). The app is built
+  for macOS 26, whatever newer system it is built on: `Package.swift` names it as the
+  deployment target, `build.zig` as the least system of the core's and the helper's target, and
+  `build.sh` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
+  it is built on, and what ships is built on Apple silicon.
 - **A core that ends.** The core runs in the shell's process. Where an assertion of it fails,
   it writes what failed and where to the standard error and aborts, and the process ends with
   it: the shell does nothing more, and macOS writes its crash report. The app starts again on
