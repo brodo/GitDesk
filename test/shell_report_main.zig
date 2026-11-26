@@ -12,7 +12,6 @@ const M = @import("gitdesk_machine").M;
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
 const todos = [_]report.Todo{
-    .{ .name = "app.cli.install", .issue = "4047174" },
     .{ .name = "help.open", .issue = "35ddaba" },
     .{ .name = "addRepositoryMenu.open", .issue = "8efff4e" },
     .{ .name = "AddRepositoryMenu", .issue = "8efff4e" },

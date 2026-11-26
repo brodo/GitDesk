@@ -74,8 +74,7 @@ condition reads the view and a flag of the state, and holds there for no value o
 ([ADR 0077](adr/index.md#0077)); nor a source on twice,
 as each of GitDesk's three sources has one run, for which the app core answers one request or
 none; nor a report late for a step of an effect that ends every call that asks for it
-(`ends_call`): the saved state a call writes,
-the install of the command line tool, a page opened, the clipboard and the read of a
+(`ends_call`): the saved state a call writes, a page opened, the clipboard and the read of a
 repository's settings, each the last step of its calls
 ([ADR 0204](adr/index.md#0204)).
 The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`

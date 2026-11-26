@@ -1429,7 +1429,6 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.FilterChanges", .@"Op.RefreshStatus" => "Couldn't Read the Changes",
         .@"Op.ForcePush" => "Couldn't Force Push",
         .@"Op.IgnorePath" => "Couldn't Ignore the File",
-        .@"Op.InstallCLI" => "Couldn't Install the Command-Line Tool",
         .@"Op.ListPrograms" => "Couldn't List the Editors and Terminals",
         .@"Op.LoadAppState", .@"Op.SaveWindows" => "Couldn't Restore the Windows",
         .@"Op.LoadCompare", .@"Op.ShowCompareTab" => "Couldn't Compare the Branches",
@@ -1517,7 +1516,6 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
         .@"Clipboard.Copy" => "copy to the clipboard",
         // The trash is the platform's word (docs/adr/index.md#0122).
         .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
-        .@"CLI.Install" => "install the command-line tool",
         else => "do this",
     };
     if (said.len == 0) return must(a.print("Couldn't {s}: {s}", .{ what, why }));

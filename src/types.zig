@@ -443,8 +443,6 @@ pub const CoreSettings = struct {
 /// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.
 /// Opening a web page or a file, git's config among them, is no case: every shell can.
 pub const ShellCan = enum {
-    /// `CLI.Install`: a command-line tool to install.
-    installCLI,
     /// The `chooser` of `External.Open`: a chooser of the program a folder opens with.
     chooseProgram,
 };

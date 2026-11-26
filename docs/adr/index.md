@@ -713,9 +713,10 @@ way to quit sends `app.quit`; the shell ends the app at the core's quit event by
 safe calls and waits for git commands that rewrite the repository.
 
 <a id="0175"></a>**ADR 0175: A shell says what it can do, and the core offers nothing it can't.** The settings a shell
-starts the core with carry `can`, a set of `ShellCan` (`installCLI`, `chooseProgram`; its case
-`checkForUpdates` is gone with [ADR 0254](0254-gitdesk-checks-for-no-updates.md), and `notify` with
-[ADR 0257](0257-gitdesk-asks-for-no-permission-to-notify.md)); machine conditions offer the matching actions, and models omit their parts, only where the shell names the case. Part
+starts the core with carry `can`, a set of `ShellCan` (`chooseProgram`; its case
+`checkForUpdates` is gone with [ADR 0254](0254-gitdesk-checks-for-no-updates.md), `notify` with
+[ADR 0257](0257-gitdesk-asks-for-no-permission-to-notify.md), and `installCLI` with
+[ADR 0258](0258-gitdesk-ships-no-command-line-tool.md)); machine conditions offer the matching actions, and models omit their parts, only where the shell names the case. Part
 of [ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md).
 
 <a id="0177"></a>**ADR 0177: A patch that is not applied is skipped by its own action.** The status gains

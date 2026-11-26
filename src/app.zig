@@ -2532,13 +2532,13 @@ fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {
 }
 
 test "a shell that names a case can, and one that names none can't" {
-    const twice: []const t.ShellCan = &.{ .installCLI, .installCLI };
+    const twice: []const t.ShellCan = &.{ .chooseProgram, .chooseProgram };
     const named = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .can = twice });
-    const cans = shellCans(named.can);
-    try std.testing.expect(cans.installCLI);
-    try std.testing.expect(!cans.chooseProgram);
+    try std.testing.expect(shellCans(named.can).chooseProgram);
+    try std.testing.expectEqual(1, named.can.count());
     const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{} });
     try std.testing.expectEqual(0, none.can.count());
+    try std.testing.expect(!shellCans(none.can).chooseProgram);
 }
 
 /// A commit of the tests, named `sha`.

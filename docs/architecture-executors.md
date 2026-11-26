@@ -39,8 +39,8 @@ Why: [ADR 0042](adr/index.md#0042).
     from on to off. No source is the shell's.
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
-    `External.Programs`, the editors and the terminals installed, `CLI.Install`, and
-    `Folder.Trash`, which moves a repository's folder to the trash of the platform
+    `External.Programs`, the editors and the terminals installed, and `Folder.Trash`,
+    which moves a repository's folder to the trash of the platform
     ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
@@ -63,13 +63,13 @@ Why: [ADR 0042](adr/index.md#0042).
 
     | Case            | Effect                     | Action                | Condition             |
     | --------------- | -------------------------- | --------------------- | --------------------- |
-    | `installCLI`    | `CLI.Install`              | `app.cli.install`     | `shellInstallsCLI`    |
     | `chooseProgram` | `External.Open`, `chooser` | `repository.openWith` | `shellChoosesProgram` |
 
-    GitDesk checks for no updates and shows no notification, so it asks for no permission to,
-    and no case is for either
+    GitDesk checks for no updates, asks for no permission to notify, as it shows no
+    notification, and ships no command-line tool: no case is for any of them
     ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md),
-    [ADR 0257](adr/0257-gitdesk-asks-for-no-permission-to-notify.md)).
+    [ADR 0257](adr/0257-gitdesk-asks-for-no-permission-to-notify.md),
+    [ADR 0258](adr/0258-gitdesk-ships-no-command-line-tool.md)).
 
     A case the settings don't name is one the shell can't: the action is absent, with no
     reason, and no model shows it. Opening a web page or a file, git's config among them, is no
@@ -268,9 +268,8 @@ How an executor works:
   What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
   editor", "in a terminal", "in *program*" where the request names one the model knows, or "with
   another program", "open the help", "open git's config file" (with "in *program*" likewise),
-  "copy to the clipboard", "install the command-line tool",
-  and "do this" for a command of git the shell is handed. The error goes its
-  route like any other: to the error dialog, or for a concurrent call to a notice. The app
+  "copy to the clipboard", and "do this" for a command of git the shell is handed. The error
+  goes its route like any other: to the error dialog, or for a concurrent call to a notice. The app
   core keeps which call failed, its task and its error (`App.Failure`); the view model's
   notice carries the text alone. Only
   `Git.Failed` is read as more: a status read after it that has conflicts makes it

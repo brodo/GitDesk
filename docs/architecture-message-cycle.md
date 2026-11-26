@@ -84,7 +84,7 @@ The cycle is the library's. What GitDesk adds:
   folder is back. The list is a global view: over the blank slate it offers the menu bar's
   actions but those that act on the repository open, whose conditions read the window's
   `repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
-  Quit and a new window, which act in no window, installing the command line tool, creating,
+  Quit and a new window, which act in no window, creating,
   cloning and adding a repository, the list, the help) are offered whether one is open or not
   ([ADR 0191](adr/index.md#0191)).
 - **A row of the list of repositories has no menu.** The list opens a repository in the window

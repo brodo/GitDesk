@@ -301,7 +301,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/index.md#0175).
-        .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
         // The shell chooses the program to open the repository open with.
         .{ .name = .shellChoosesProgram, .reads = &.{
             .state(.@"app.can.chooseProgram"),
@@ -352,7 +351,6 @@ pub const machine: uim.Machine = .{
         // waits for the calls of the window
         // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
         .{ .name = .@"window.close", .do = .close },
-        .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
         // The app became active again: the working tree of the window may have changed behind its
         // back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
@@ -1819,15 +1817,6 @@ pub const machine: uim.Machine = .{
         },
         // Tick or clear the box "Do not show this message again" of the confirmation shown.
         .{ .name = .@"Op.ToggleDontShowAgain", .then = .stay, .mode = .concurrent },
-        // Install the command-line helper.
-        .{
-            .name = .@"Op.InstallCLI",
-            .then = .back,
-            .keeps = Kept,
-            .subject = true,
-            .reads = true,
-            .effects = &.{.@"CLI.Install"},
-        },
         // Open in editor/terminal/Finder/browser/default program (what, from the action and params).
         .{
             .name = .@"Op.OpenExternal",
@@ -2689,7 +2678,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Answer", .request = t.Answer, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.GiveUp" },
         // ---- the shell's: the platform ----
-        .{ .name = .@"CLI.Install", .ends_call = true },
         .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
         // The editors and the terminals installed (ADR 0207).
         .{ .name = .@"External.Programs", .result = t.Programs, .ends_call = true },
@@ -3405,10 +3393,6 @@ pub const conditions = struct {
 
     // What the shell can do (ADR 0175). An action whose effect needs a case the shell can't is
     // absent, with no reason: it is not withheld, and no model shows it.
-
-    pub fn shellInstallsCLI(can: bool) bool {
-        return can;
-    }
 
     /// The shell chooses a program, and a repository is open to open with it.
     pub fn shellChoosesProgram(can: bool, open: bool) bool {

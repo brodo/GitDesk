@@ -48,8 +48,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 63 views, 78 operations,
-  67 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 63 views, 77 operations,
+  66 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -556,9 +556,10 @@ what git runs with, field by field: the search path, the home folder and the oth
 a variable of the shell's environment (docs/architecture-core-abi.md has the table). The
 core reads nothing of the process itself, and git gets only those variables and the ones
 GitDesk sets. In `can` a shell names what it can do of what a shell may lack, cases of
-`gd_ShellCan`: installing the command-line tool and a chooser of the program a folder opens
-with. The core offers no action that
-needs a case the shell doesn't name
+`gd_ShellCan`, whose one case is a chooser of the program a folder opens with; GitDesk ships no
+command-line tool, so no case is for one
+([ADR 0258](docs/adr/0258-gitdesk-ships-no-command-line-tool.md)). The core offers no action
+that needs a case the shell doesn't name
 ([ADR 0175](docs/adr/index.md#0175)),
 and the macOS shell names the chooser of a program, an open panel of applications behind
 Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if it is set, else

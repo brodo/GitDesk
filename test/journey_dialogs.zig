@@ -769,15 +769,6 @@ fn startCan(can: []const t.ShellCan) !*Journey {
     return Journey.start(.{ .given = .{ .can = .initMany(can) } });
 }
 
-test "installing the command-line tool is offered while the shell can" {
-    for ([_]bool{ false, true }) |can| {
-        const j = try startCan(if (can) &.{.installCLI} else &.{});
-        defer j.destroy();
-        try expectEqual(can, try j.can(.@"app.cli.install"));
-        try expectEqual(null, try j.withheld(.@"app.cli.install"));
-    }
-}
-
 test "the settings have the same sections whatever the shell can do, and none asks to notify" {
     // GitDesk shows no notification, so it asks for no permission to (ADR 0257).
     const every = comptime std.enums.values(t.ShellCan);

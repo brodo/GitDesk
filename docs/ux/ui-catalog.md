@@ -1080,7 +1080,6 @@ repository, [ADR 0191](../adr/index.md#0191)),
 `AboutDialog` (version, release notes, *Close*; the title and the version are texts of the
 machine, and the version is the core's; GitDesk checks for no updates,
 [ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
-`InstallCLIResultDialog`,
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; *Close*; optional *Open in Terminal* / *Try
 Again*), `PushRejectedDialog`
@@ -1154,8 +1153,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 
 ## 9. Application menu bar (macOS)
 
-- GitHub Desktop: About (`app.about.open`), Settings… ⌘, (`app.settings.open`), Install Command Line
-  Tool… (`app.cli.install`), Hide / Quit (`app.quit`)
+- GitHub Desktop: About (`app.about.open`), Settings… ⌘, (`app.settings.open`), Hide / Quit
+  (`app.quit`). It has no Install Command Line Tool…: GitDesk ships no command-line tool
+  ([ADR 0258](../adr/0258-gitdesk-ships-no-command-line-tool.md))
 - File: New Repository… (`repository.create.open`), Add Local Repository…
   (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`)
 - Edit: Standard text editing items (no app-specific actions)

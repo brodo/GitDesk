@@ -119,7 +119,7 @@ const Shell = struct {
 
 /// What the recording shell can do: every case, so a replay that made its app core without
 /// them would offer other actions, and its checks would differ.
-const can = [_]h.gd_ShellCan{ h.GD_ShellCan_installCLI, h.GD_ShellCan_chooseProgram };
+const can = [_]h.gd_ShellCan{h.GD_ShellCan_chooseProgram};
 
 /// The settings of the sandbox as a shell passes them to `gd_create`, with what it can do.
 fn settingsOf(s: *Sandbox) !h.gd_settings {
@@ -199,11 +199,11 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqualStrings(s.git_program, settings.git);
     try expect(uim.typed.eql(s.git_environment, settings.gitEnvironment));
     const ShellCan = @import("gitdesk_machine").types.ShellCan;
-    try std.testing.expectEqualSlices(ShellCan, &.{ .installCLI, .chooseProgram }, settings.can);
+    try std.testing.expectEqualSlices(ShellCan, &.{.chooseProgram}, settings.can);
     const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
     // The app core of the replay can do what the recording shell could, and offers what it offered.
-    try expect(replay.app.shared.can.contains(.chooseProgram) and replay.app.shared.can.contains(.installCLI));
+    try expect(replay.app.shared.can.contains(.chooseProgram));
 
     // Every message replayed, every check holding, the stale one refused again, and nothing broke.
     try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
@@ -235,7 +235,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     defer out.deinit();
     try replay.report(&out.writer);
     try expect(std.mem.find(u8, out.written(), "recorded with: state ") != null);
-    try expect(std.mem.find(u8, out.written(), "\nthe shell could: installCLI chooseProgram\n") != null);
+    try expect(std.mem.find(u8, out.written(), "\nthe shell could: chooseProgram\n") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
     try expect(std.mem.find(u8, out.written(), "differs") == null);
     // The report names each window: the one window, of none at first, which took the repository
