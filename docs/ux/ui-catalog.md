@@ -501,7 +501,9 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Kind: code row
   - Notes: `+` green, `-` red, context white; syntax highlighted. Each side is a text view: a drag
     selects characters, from part of a line to many lines, a double click a word, of the side it
-    starts in in the split layout, tinted as the platform tints a selection
+    starts in in the split layout, tinted as the platform tints a selection. Edit › Find opens the
+    platform's find bar over the side that has the focus, whose match is a selection
+    ([conventions](macos-conventions.md#finding-in-a-view-of-text))
   - Actions: `diff.text.select`, `diff.text.contextMenu`
 - `DiffGutterContextMenu`
   - Kind: menu

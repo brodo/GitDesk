@@ -75,6 +75,12 @@ in dark mode. What was done once says so.
   it; a click with Shift, a triple click and Shift with the arrow keys; the I-beam over the text
   and the arrow over the gutter; the selection's tint turned grey once another view or window
   has the focus; the copy pasted in another app
+- [ ] The find bar of the diff on a real keyboard: ⌘F, typing, Return and ⇧Return in its field,
+  ⌘G and ⇧⌘G while its field has the focus, ⌘E with a selection, ⌥⌘F, and Escape; the matches
+  in sight shown by the bar while it finds, the find indicator on the match, its options menu
+  (Ignore Case, Contains and Starts With) and no Replace; VoiceOver reading the bar; in the
+  split layout the rows staying level as the bar opens and closes on one side, scrolled to the
+  bottom too, and with a bar open on both sides
 - [ ] A diff of tens of thousands of lines scrolled from the top to the bottom by its scroller
   and the scroll wheel: the rows stay level with the gutter, and the scroll doesn't stall
 - [ ] A summary typed beside a diff of tens of thousands of lines, in the app built

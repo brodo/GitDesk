@@ -6,7 +6,7 @@
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
-//   click <id>           a mouse click in the middle of the view
+//   click <id>           a mouse click in the middle of the view, once it is there
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
@@ -66,6 +66,12 @@
 //   textselection <text>  until the diff's text shows this text selected, with \n for a line break
 //   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line
 //                        break
+//   findbar <id> <side>  until the find bar of the diff's text shows over the side old or new alone,
+//                        over its text and within the diff, the rows of the two sides level, or
+//                        until none shows where the side is none
+//   findtype <text>      the text typed into the search field of the find bar that has the focus,
+//                        as a person types it, in place of what it holds; it lands on the user's
+//                        find pasteboard, as a person's search does
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and drops it on the row of the outline that holds <target>,
 //                        or on the row of <target> in the same table, through the data sources as
@@ -457,7 +463,8 @@ final class UIScript {
             guard let id = action(named: argument) else { fail("no action \(argument)") }
             core?.send(action: id)
         case "click", "rightclick", "doubleclick", "secondclick":
-            guard let view = find(argument), let window = view.window else { fail("no view \(argument)") }
+            // A table may count a row before it has made the row's view.
+            guard let view = find(argument), let window = view.window else { return retry("no view \(argument)") }
             if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
             // A sheet that is still closing takes the clicks of its window.
             if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
@@ -587,6 +594,35 @@ final class UIScript {
             let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
             let copied = NSPasteboard.general.string(forType: .string) ?? ""
             if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
+        case "findbar":
+            guard let lines = find(argument) as? DiffLines else { return retry("no diff \(argument)") }
+            let wanted: [DiffSide] = switch rest {
+            case "old": [.old]
+            case "new": [.new]
+            case "none": []
+            default: fail("the side is old, new or none, not \(rest)")
+            }
+            if lines.findBars != wanted { return retry("the find bars shown are of \(lines.findBars)") }
+            let diff = lines.convert(lines.bounds, to: nil)
+            for (side, bar, text) in lines.findBarFrames
+                where !diff.insetBy(dx: -0.5, dy: -0.5).contains(bar) || bar.minY < text.maxY - 0.5 {
+                return retry("the find bar of \(side) is at \(bar), the diff at \(diff), its text at \(text)")
+            }
+            let tops = lines.textTops
+            if let first = tops.first, tops.contains(where: { abs($0 - first) >= 0.5 }) {
+                return retry("the sides' texts start at \(tops)")
+            }
+        case "findtype":
+            // The field editor of the bar's search field, which a find bar holds.
+            let words = rest.isEmpty ? argument : argument + " " + rest
+            guard let window = mainWindow, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+                  let field = editor.delegate as? NSView,
+                  sequence(first: field, next: \.superview).contains(where: { view in
+                      (view.superview as? NSScrollView)?.findBarView === view
+                  })
+            else { return retry("no find bar has the focus") }
+            editor.selectAll(nil)
+            editor.insertText(words, replacementRange: editor.selectedRange())
         case "drop", "nodrop":
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")

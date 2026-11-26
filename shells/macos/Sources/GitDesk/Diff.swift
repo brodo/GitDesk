@@ -91,7 +91,10 @@ enum DiffSide {
 /// on in the split layout; the text view shows the selection the rows say they hold, `selected`,
 /// and tints it itself as the platform does. Edit › Copy and Select All, ⌘C and ⌘A, send
 /// `diff.copy` and `diff.text.selectAll` of the side that has the focus, and a right click on the
-/// text `diff.text.contextMenu`, each while the event offers it.
+/// text `diff.text.contextMenu`, each while the event offers it. Edit › Find is the platform's
+/// find bar of the side that has the focus, over that side alone, which selects the match it
+/// marked as it closes, as the mouse selects; in the split layout the other side's text starts
+/// as far down, so the rows stay level.
 ///
 /// Where the diff is `selectable`, the gutter of a line that `toggles` takes the gestures of the
 /// next commit's lines, each while the event offers its action: a click on a line or a drag over
@@ -219,6 +222,10 @@ final class DiffLines: NSView {
                 self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: clip)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: clip)
+            side.scroll.findBarChanged = { [weak self, weak side] in
+                guard let self, let side else { return }
+                placeFindBars(changed: side)
+            }
         }
         new.scroll.isHidden = true
     }
@@ -280,6 +287,7 @@ final class DiffLines: NSView {
                 side.gutter.thickness((selectable ? DiffLines.check : 0)
                     + (split ? DiffLines.number : 2 * DiffLines.number))
             }
+            placeFindBars(changed: old)
             needsLayout = true
             layoutSubtreeIfNeeded()
         }
@@ -783,16 +791,39 @@ final class DiffLines: NSView {
     @objc private func scrolled(_ note: Notification) {
         guard let clip = note.object as? NSClipView else { return }
         if split, !syncing {
-            let other = clip === old.scroll.contentView ? new : old
-            let otherClip = other.scroll.contentView
-            if otherClip.bounds.origin.y != clip.bounds.origin.y {
-                syncing = true
-                otherClip.scroll(to: NSPoint(x: otherClip.bounds.origin.x, y: clip.bounds.origin.y))
-                other.scroll.reflectScrolledClipView(otherClip)
-                syncing = false
-            }
+            level(with: clip === old.scroll.contentView ? old : new)
         }
         for side in sides { side.gutter.needsDisplay = true }
+        placeControls()
+    }
+
+    /// Scrolls the other side of the split layout up or down so that its rows stand level with
+    /// those of `side`, its text's top at the same height in the window.
+    private func level(with side: DiffSideView) {
+        let other = side === old ? new : old
+        let otherClip = other.scroll.contentView
+        let offset = other.text.convert(side.text.convert(NSPoint.zero, to: nil), from: nil).y
+        guard abs(offset) >= 0.5 else { return }
+        syncing = true
+        otherClip.scroll(to: NSPoint(x: otherClip.bounds.origin.x, y: otherClip.bounds.origin.y - offset))
+        other.scroll.reflectScrolledClipView(otherClip)
+        syncing = false
+    }
+
+    /// A side's find bar showed, hid or changed its height: in the split layout the other side's
+    /// text starts as far down, below as much space as the taller bar, so that the rows stay
+    /// level; the rows stay where they were on the side whose bar changed.
+    private func placeFindBars(changed side: DiffSideView) {
+        let tallest = sides.map(\.scroll.findBarHeight).max() ?? 0
+        for shownSide in [old, new] {
+            let shown = sides.contains { $0 === shownSide }
+            var insets = shownSide.scroll.contentInsets
+            let top = shown ? tallest - shownSide.scroll.findBarHeight : 0
+            guard insets.top != top else { continue }
+            insets.top = top
+            shownSide.scroll.contentInsets = insets
+        }
+        if split { level(with: side.scroll.isHidden ? old : side) }
         placeControls()
     }
 
@@ -987,6 +1018,29 @@ final class DiffLines: NSView {
         return text(gd_Inclusion_text(inclusion))
     }
 
+    /// The sides whose find bar shows.
+    var findBars: [DiffSide] {
+        sides.filter { $0.scroll.findBarHeight > 0 }.map(\.side)
+    }
+
+    /// Where each find bar that shows is in the window, and the part of the window that shows its
+    /// side's text, inside the insets the bar leaves above it.
+    var findBarFrames: [(side: DiffSide, bar: NSRect, text: NSRect)] {
+        sides.compactMap { side in
+            guard side.scroll.findBarHeight > 0, let bar = side.scroll.findBarView else { return nil }
+            let clip = side.scroll.contentView
+            let insets = clip.contentInsets
+            let shown = NSRect(x: clip.bounds.minX, y: clip.bounds.minY + insets.top, width: clip.bounds.width,
+                               height: clip.bounds.height - insets.top - insets.bottom)
+            return (side.side, bar.convert(bar.bounds, to: nil), clip.convert(shown, to: nil))
+        }
+    }
+
+    /// The height in the window of the top of each side's text shown, the old side's first.
+    var textTops: [CGFloat] {
+        sides.map { $0.text.convert(NSPoint.zero, to: nil).y }
+    }
+
     /// Whether the core says the selection reaches the line of `side` in the row at `index`.
     func textSelected(row index: Int, side: DiffSide) -> Bool {
         line(index, side)?.selected != nil
@@ -1132,7 +1186,7 @@ private struct Line {
 /// A side of the diff: its text view in a scroll view, with its gutter as the scroll view's ruler.
 private final class DiffSideView {
     let side: DiffSide
-    let scroll = NSScrollView()
+    let scroll = DiffScrollView()
     let text: DiffTextView
     let gutter: DiffGutter
     /// How tall its lines are, and how wide the widest line laid out.
@@ -1164,6 +1218,36 @@ private final class DiffSideView {
         scroll.verticalRulerView = gutter
         scroll.hasVerticalRuler = true
         scroll.rulersVisible = true
+        scroll.findBarPosition = .aboveContent
+    }
+}
+
+/// The scroll view of a side of a diff, which holds the find bar of its text over the text and
+/// the gutter, and says when the bar shows, hides or changes its height. The bar hides as a
+/// person closes it, by Done or Escape: the focus goes back to the text, which the window would
+/// give to the next view in its key view loop.
+private final class DiffScrollView: NSScrollView {
+    var findBarChanged: (() -> Void)?
+
+    override var isFindBarVisible: Bool {
+        willSet {
+            guard !newValue, isFindBarVisible, !isHidden, let window else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let text = documentView, !isHidden else { return }
+                window.makeFirstResponder(text)
+            }
+        }
+        didSet { findBarChanged?() }
+    }
+
+    override func findBarViewDidChangeHeight() {
+        super.findBarViewDidChangeHeight()
+        findBarChanged?()
+    }
+
+    /// How tall its find bar is where it shows, else 0.
+    var findBarHeight: CGFloat {
+        isFindBarVisible && !isHidden ? findBarView?.frame.height ?? 0 : 0
     }
 }
 
@@ -1214,8 +1298,10 @@ private final class DiffTextView: NSTextView {
         importsGraphics = false
         allowsUndo = false
         usesRuler = false
-        usesFindBar = false
-        usesFindPanel = false
+        // The platform's find bar, in its scroll view over its text, which finds as a person types;
+        // a text that is not editable offers no Replace.
+        usesFindBar = true
+        isIncrementalSearchingEnabled = true
         drawsBackground = true
         backgroundColor = .textBackgroundColor
         // The sign of a changed line stands before its text, and as much space after the text.
@@ -1295,13 +1381,12 @@ private final class DiffTextView: NSTextView {
         lines?.selectAllText(side)
     }
 
-    /// Copy and Select All while the event offers them; the platform's Find stays off until the
-    /// diff has its Find (issue 610666b).
+    /// Copy and Select All while the event offers them; Find is the text view's own, its find
+    /// bar's.
     private func validates(_ action: Selector?) -> Bool? {
         switch action {
         case #selector(copy(_:)): lines?.can(GD_ACTION_diff_copy) == true
         case #selector(selectAll(_:)): lines?.can(GD_ACTION_diff_text_selectAll) == true
-        case #selector(performTextFinderAction(_:)), #selector(performFindPanelAction(_:)): false
         default: nil
         }
     }
@@ -1318,7 +1403,10 @@ private final class DiffTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        lines?.drawLines(side, in: rect.intersection(bounds), of: self)
+        // A rect outside the text, as the find bar's indicator asks for, intersects it in nothing.
+        let shown = rect.intersection(bounds)
+        guard !shown.isEmpty else { return }
+        lines?.drawLines(side, in: shown, of: self)
     }
 
     /// Where the character at the UTF-16 offset `location` starts.
@@ -1377,6 +1465,7 @@ private final class DiffGutter: NSRulerView, NSViewToolTipOwner {
 
     override func draw(_ rect: NSRect) {
         let shown = rect.intersection(bounds)
+        guard !shown.isEmpty else { return }
         NSColor.textBackgroundColor.setFill()
         shown.fill()
         drawHashMarksAndLabels(in: shown)

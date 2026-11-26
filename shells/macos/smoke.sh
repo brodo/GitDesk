@@ -23,7 +23,11 @@
 #                        characters from the middle of one line to the middle of another, a click
 #                        that selects nothing; side by side, part of a line of the new side, and a
 #                        drag that stays in the side it starts in
-#   history              the history's pages, a merge marked, a selected commit and the way back;
+#   find                 the find bar of the diff's text: a word found by typing, the next and the
+#                        previous match, and Escape, which selects the match as the core's
+#                        selection; side by side, over the side that has the focus alone, light
+#                        and dark
+#   history             the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View and
 #                        Branch menus
@@ -95,7 +99,7 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options split hunk-controls diff-settings text-selection history branches
+parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
 remote-branches copying clone-cancel repositories git-asks"
 usage() {
@@ -767,6 +771,97 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- numbers.txt lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- finding in the diff's text ----
+part_find() {
+begin find
+lines_repo
+open_repo
+# The diff of lines.txt, unified, in which "four" is twice. Its rows, from 0: the header, 1 to 3,
+# -4, +four, 6 to 11, -12, -13, -14, "+twelve to fourteen", 15 to 17, and the row after the hunk.
+{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+wait file:lines.txt
+click file:lines.txt
+rows diff.lines 20
+findbar diff.lines none
+# A click gives the text the focus; ⌘F opens the find bar over it, in the diff's pane; typing
+# shows the matches and marks the first "four", and ⌘G the next, in "twelve to fourteen".
+text diff.lines 1
+key cmd+f
+findbar diff.lines old
+findtype four
+key cmd+g
+appearance light
+snapshot $out/16c-find-unified-light.png
+appearance dark
+snapshot $out/16d-find-unified-dark.png
+appearance light
+# Escape closes the bar, gives the focus back to the text and selects the match marked, which the
+# core holds: Copy copies it, as the core words it.
+run printf nothing | pbcopy
+key escape
+findbar diff.lines none
+focused diff.text
+textselected diff.lines 15
+textunselected diff.lines 5
+textselection four
+key cmd+c
+pasteboard four
+# ⌘F again, and ⇧⌘G marks the match before the selection, which Escape selects.
+key cmd+f
+findbar diff.lines old
+key cmd+shift+g
+key escape
+findbar diff.lines none
+textselected diff.lines 5
+textunselected diff.lines 15
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# Side by side, the bar searches the side that has the focus and stands over it alone, the rows of
+# the other side level with it. Rows, from 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12
+# beside "+twelve to fourteen", -13, -14, 15 to 17.
+layout split
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+wait file:lines.txt
+click file:lines.txt
+rows diff.lines 18
+wait diff.right
+text diff.lines 1r
+key cmd+f
+findbar diff.lines new
+findtype four
+key cmd+g
+appearance light
+snapshot $out/16e-find-split-light.png
+appearance dark
+snapshot $out/16f-find-split-dark.png
+appearance light
+run printf nothing | pbcopy
+key escape
+findbar diff.lines none
+focused diff.right
+textselected diff.lines 11r
+textunselected diff.lines 4r
+textunselected diff.lines 11
+key cmd+c
+pasteboard four
+# A click into the old side and ⌘F search that side.
+text diff.lines 1
+key cmd+f
+findbar diff.lines old
+key escape
+findbar diff.lines none
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
 }
 

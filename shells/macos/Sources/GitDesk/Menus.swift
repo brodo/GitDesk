@@ -424,8 +424,8 @@ enum MainMenu {
         delete.identifier = NSUserInterfaceItemIdentifier("menubar.edit.delete")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
-        // The platform's Find, which acts on the text finder of the responder that has one, and
-        // is disabled where none has: the diff has no search (issue 610666b).
+        // The platform's Find, which acts on the text finder of the responder that has one, the
+        // find bar of the side of a diff that has the focus, and is disabled where none has.
         let find = NSMenu(title: "Find")
         let finds: [(String, NSTextFinder.Action, String, NSEvent.ModifierFlags, String)] = [
             ("Find…", .showFindInterface, "f", .command, "find"),

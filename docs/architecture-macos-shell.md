@@ -137,7 +137,14 @@ Why: [ADR 0045](adr/index.md#0045).
   Edit › Copy and Select All (`copy:`, `selectAll:`) while it has the focus, enabled as the event
   offers `diff.copy` and `diff.text.selectAll`, and a right click on the text sends
   `diff.text.contextMenu`; the row after the last hunk is no text, and takes neither
-  ([conventions](ux/macos-conventions.md#selecting-and-copying-a-diffs-text)). What the
+  ([conventions](ux/macos-conventions.md#selecting-and-copying-a-diffs-text)). Edit › Find is
+  each text view's own: its find bar (`usesFindBar`, `isIncrementalSearchingEnabled`), in its
+  scroll view above the text and the gutter, searches the text the shell holds of that side and,
+  as it closes, selects the match it marked as the mouse selects, which sends it as
+  `diff.text.select`; the core has no search of a diff. As the bar closes the text takes the
+  focus back. In the split layout the other side's scroll view starts its text as far
+  down (`contentInsets`), so the rows stay level
+  ([conventions](ux/macos-conventions.md#finding-in-a-view-of-text)). What the
   diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):

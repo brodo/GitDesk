@@ -287,7 +287,8 @@ while the core offers to expand.
   scrolls it.
 - **The pointer is an I-beam over text that can be selected,** and the arrow elsewhere
   ([Pointers](https://developer.apple.com/design/human-interface-guidelines/pointing-devices)).
-- **A text view has the platform's Find** (Edit › Find, ⌘F, ⌘G), in a find bar over its text.
+- **A text view has the platform's Find** (Edit › Find, ⌘F, ⌘G), in a find bar over its text
+  (see [Finding in a view of text](#finding-in-a-view-of-text)).
 - The pages have no component for a comparison of two texts. Xcode's comparison of a file's
   versions and FileMerge set each side in a text view of its own: a selection is of one side,
   Copy copies its characters without the line numbers, and Select All selects that side's text.
@@ -316,8 +317,57 @@ the side that has the focus. A right click on the text opens its menu: Copy, dim
 is selected, and Select All, the platform's words; then Expand Whole File, while a hunk can grow,
 or Collapse Expanded Lines once the file shows whole, which View has too. The row after the last
 hunk is no text: a click on it selects nothing, and a right click opens no menu. A selected
-header keeps its controls in its gutter. Find stays off until the diff has its Find (issue
-610666b); a text view keeps the platform's find bar within reach for it.
+header keeps its controls in its gutter. Edit › Find finds in the side that has the focus (see
+[Finding in a view of text](#finding-in-a-view-of-text)).
+
+## Finding in a view of text
+
+[Searching](https://developer.apple.com/design/human-interface-guidelines/searching),
+[Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar),
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)
+
+- **Edit › Find is a submenu of the search of the document or the text container shown:** Find…,
+  Find and Replace…, Find Next, Find Previous, Use Selection for Find and Jump to Selection. It
+  goes in File instead where what is found is files or objects.
+- **The standard keys:** ⌘F opens the find interface, ⌘G finds the next occurrence and ⇧⌘G the
+  previous, ⌘E uses the selection for a find; ⌥⌘F goes to the search field.
+- **A menu always shows the same items;** an item that can't act is disabled, not hidden.
+- **The scope of a search is plain:** its placement, its placeholder or a title says what is
+  searched. A search that applies to one view sits next to that view, not with a search of the
+  whole app.
+- **A search starts as a person types,** and refines its results as the text grows.
+- AppKit: the find bar is `NSTextFinder`'s, which a text view uses with `usesFindBar`; the
+  items of Find all send `performTextFinderAction(_:)`, each with the tag of its action, down
+  the responder chain, so they act on the view that has the focus, and are disabled where no
+  responder takes them. The bar sits in its container, usually the scroll view of the text,
+  above its content (`NSScrollView.findBarPosition`, `.aboveContent`); with
+  `isIncrementalSearchingEnabled` it finds as a person types and shows every match in sight.
+  Replace is offered only where the text is editable. While the bar is open its matches are
+  marked by the find indicator, and the one marked is selected in the text as the bar closes,
+  by Done or Escape. The bar's words, its field's and its buttons', are AppKit's.
+- The pages have no component for a comparison of two texts, and don't say whether a search
+  of two texts side by side searches one of them or both. FileMerge has Find, Find Next, Find
+  Previous and Use Selection for Find in its Edit menu, with a find panel of its own. GitHub
+  Desktop's search of a diff (`showSearch`, `calcSearchTokens` in
+  `app/src/ui/diff/side-by-side-diff.tsx`) is a field over the diff that searches the lines
+  shown of both sides, row by row, ignoring case and the headers of hunks, and goes round from
+  the last match to the first.
+
+GitDesk: each text view of a diff has the platform's find bar, with incremental searching
+(`Diff.swift`). Edit › Find › Find… ⌘F opens it over the text of the side that has the focus,
+in the diff's pane under the file's path, not over the window; typing dims the text, shows the
+matches in sight and marks the first after the insertion point; Return, Find Next ⌘G and Find
+Previous ⇧⌘G mark the next or the one before, and round; Done or Escape closes the bar, selects
+the match marked and gives the focus back to the text. Use Selection for Find ⌘E takes the
+characters selected, and Jump to Selection ⌘J scrolls to them. The items are enabled while a
+side of a diff has the focus. The match the bar selects is selected as a selection by the mouse
+is: the core holds it, so Copy copies it. The text is not editable: the bar offers no Replace.
+In the split layout the bar searches the side that has the focus and stands over that side
+alone, so it shows which side is searched, as every other item of Edit acts on the view that
+has the focus; the other side starts as far down, so its rows stay level with the side
+searched. A click into the other side and ⌘F searches that side. The bar's words are AppKit's.
+It finds the lines shown, not those a hunk hides, as GitHub Desktop's search does.
 
 ## A drop within a list
 
@@ -460,8 +510,9 @@ its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
 gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the responder that
 takes their action: Copy and Select All act on the diff while it has the focus (see
-[Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)); Find acts on no
-view of GitDesk, as the diff has no search yet (issue 610666b), and is disabled. Help has no GitDesk
+[Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)), and Find on the
+find bar of the side of the diff that has the focus (see
+[Finding in a view of text](#finding-in-a-view-of-text)). Help has no GitDesk
 Help until the help is built (issue 35ddaba). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
