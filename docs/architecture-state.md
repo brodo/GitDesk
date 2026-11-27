@@ -81,7 +81,8 @@ The library's rule, applied to GitDesk:
     too, which draw none; a dialog draws it under its message, but for the error dialog whose
     error says what it does: the call failed for that alone, that the status after its command
     couldn't be read (`Failure.said`, of the number `Window.failures_said` gives each error a
-    dialog shows)
+    dialog shows), or its error's cause is the notice's (`Window.failed_cause`, the cause of the
+    error a dialog shows last, as the view model is handed no error)
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

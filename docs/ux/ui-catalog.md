@@ -1099,7 +1099,7 @@ it, and GitDesk checks for no updates,
 [ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; the window's notice, but where its error says
-the same; *Close*; optional *Open in Terminal* / *Try Again*), `PushRejectedDialog`
+the same or has the same cause; *Close*; optional *Open in Terminal* / *Try Again*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too
 ([ADR 0109](../adr/index.md#0109))).

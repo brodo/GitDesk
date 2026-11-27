@@ -513,8 +513,9 @@ of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the
 the app, Edit, View, Branch and Repository menus, the last with its keys; a clone a hook holds,
 cancelled
 from the overlay, and a move to the Trash the system refuses; the notice of a status that can't
-be read, over the diff, under the filter's popover and a file's menu that stay open as it comes,
-and in an error dialog; and two
+be read, between a file's path and its diff, unified and side by side, over the find bar, under
+the filter's popover and a file's menu that stay open as it comes, and left out of an error
+dialog whose cause is its own; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's
 repository button and the View menu open, the button naming the one open; and git's questions,

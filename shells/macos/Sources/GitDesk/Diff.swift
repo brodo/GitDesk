@@ -13,8 +13,15 @@ final class DiffPane {
     private let path = FileName(size: NSFont.smallSystemFontSize, weight: .medium)
     private let empty: NSStackView
     private let placeholder = label(size: NSFont.systemFontSize)
+    /// The window's notice, between the path and the text, which it pushes down; the changes show
+    /// it here, as the find bar takes its own room over the text.
+    private let noticeBar: NoticeBar?
+    private var linesUnderHeader: NSLayoutConstraint!
+    private var linesUnderNotice: NSLayoutConstraint?
 
-    init(core: Core) {
+    /// `notice` names the notice's text where the pane shows one.
+    init(core: Core, notice: String? = nil) {
+        noticeBar = notice.map { NoticeBar(identifier: $0) }
         lines.core = core
         header = paneHeader([symbol("doc.text"), path], spacing: 6)
         placeholder.textColor = .secondaryLabelColor
@@ -31,7 +38,6 @@ final class DiffPane {
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            lines.topAnchor.constraint(equalTo: header.bottomAnchor),
             lines.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             lines.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             lines.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -39,11 +45,27 @@ final class DiffPane {
             empty.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
             empty.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
         ])
+        linesUnderHeader = lines.topAnchor.constraint(equalTo: header.bottomAnchor)
+        linesUnderHeader.isActive = true
+        if let noticeBar {
+            noticeBar.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(noticeBar)
+            NSLayoutConstraint.activate([
+                noticeBar.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+                noticeBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+                noticeBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            ])
+            linesUnderNotice = lines.topAnchor.constraint(equalTo: noticeBar.bottomAnchor, constant: 8)
+        }
     }
 
-    /// The bottom of the path's header, under which a notice floats.
-    var top: NSLayoutYAxisAnchor {
-        header.bottomAnchor
+    /// Shows the window's notice over the text, which moves down under it, or none.
+    func show(notice: String?) {
+        guard let noticeBar, let linesUnderNotice else { return }
+        noticeBar.show(notice)
+        linesUnderNotice.isActive = false
+        linesUnderHeader.isActive = noticeBar.isHidden
+        linesUnderNotice.isActive = !noticeBar.isHidden
     }
 
     /// Shows `area`, which `shown` holds: the folder and the name of its file over its text. The

@@ -57,7 +57,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var moving = false
     /// The row the place was drawn over last.
     private var placeRow: Int?
-    private let notice = errorLabel(identifier: "history.notice")
+    private let notice = NoticeBar(identifier: "history.notice")
     /// The notice, inset, which shows while the model has one.
     private var noticeBox: NSView?
     private let details: CommitDetailsView
@@ -208,7 +208,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         ])
 
         // The detail: the notice and the details over the files and the diff.
-        let noticeBox = column([notice], insets: Metrics.inset)
+        let noticeBox = column([notice], insets: 8)
+        notice.widthAnchor.constraint(equalTo: noticeBox.widthAnchor, constant: -16).isActive = true
         let right = column([noticeBox, details.view, detailsLine, bottom], spacing: 0)
         for part in right.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
@@ -239,8 +240,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         loaded = Int(commits?.loaded ?? 0)
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
         ranges = [:]
-        notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
-        noticeBox?.isHidden = model.has_notice == 0
+        notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
+        noticeBox?.isHidden = notice.isHidden
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)

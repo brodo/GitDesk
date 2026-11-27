@@ -565,6 +565,9 @@ pub const Window = struct {
     /// How many calls failed in a way the error dialog can show: the number of the last, which a
     /// notice that its error says is marked with (`Failure.said`).
     failures_said: u32 = 0,
+    /// Why the call that last failed in a way the error dialog can show failed, in git's words or
+    /// the app's: its error's cause, which a notice that says the same is left out beside.
+    failed_cause: Held([]const u8) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -670,6 +673,7 @@ pub const Window = struct {
         app.menu_remote_branch.clear();
         app.notice.clear();
         app.fetch_failed.clear();
+        app.failed_cause.clear();
         app.forms.deinit();
         const gpa = app.gpa;
         if (app.owns_shared) {
@@ -1698,15 +1702,20 @@ pub const Window = struct {
             else => {
                 app.failed_op = op;
                 app.failures_said += 1;
+                app.failed_cause.set(app.gpa, err.cause);
             },
         }
     }
 
     /// The notice a view of the window shows: none where the view is the error dialog whose error
-    /// says what the notice does.
+    /// says what the notice does, as it is the same failure, or another whose cause is the same.
     pub fn noticeOf(app: *const Window, view: M.View) ?t.Notice {
         const failure = app.notice.get() orelse return null;
-        if (view == .ErrorDialog and failure.said == app.failures_said) return null;
+        if (view == .ErrorDialog) {
+            if (failure.said == app.failures_said) return null;
+            const cause = app.failed_cause.get() orelse "";
+            if (cause.len != 0 and eql(failure.err.cause, cause)) return null;
+        }
         return .{ .text = failure.text };
     }
 

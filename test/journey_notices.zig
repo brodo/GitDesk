@@ -41,6 +41,29 @@ test "the error dialog shows the notice the window holds, which goes once the ca
     try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice);
 }
 
+test "an error dialog leaves out a notice of another failure whose cause is its own, and shows one that differs" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const broken = "fatal: .git/index: index file smaller than expected";
+    j.send(.@"app.activated", {});
+    try j.fail(.@"Op.RefreshStatus", .{ .name = .@"Git.Failed", .cause = broken });
+    try expectEqualStrings("Couldn't read the changes: " ++ broken, j.app.notice.get().?.text);
+    // git says the same of the stash: the dialog says it once.
+    j.send(.@"changes.stashAll", {});
+    try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = broken }, j.status(.{}));
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings(broken, (try j.shown()).@"error".?.cause);
+    try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice);
+    try expect((try j.shown()).modelOf(.ChangesView).?.notice != null); // the changes under it say it
+    j.send(.@"dialog.submit", {});
+    // git says something else of the next one: the dialog shows the notice under it.
+    j.send(.@"changes.stashAll", {});
+    try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{}));
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    const notice = (try j.shown()).top().view_model.ErrorDialog.notice.?;
+    try expectEqualStrings("Couldn't read the changes: " ++ broken, notice.text);
+}
+
 test "an error dialog that says the changes couldn't be read shows no notice that repeats it" {
     const j = try Journey.start(.{});
     defer j.destroy();

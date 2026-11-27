@@ -229,6 +229,38 @@ func errorLabel(identifier: String) -> NSTextField {
     return label
 }
 
+/// The window's notice in a main view: a box tinted red, as the banner of an operation that waits
+/// is tinted orange, with a symbol of warning before the core's words, which wrap. It takes room
+/// of its own over what it is of, which it covers none of (docs/ux/macos-conventions.md,
+/// "Notices"), and is hidden while there is none.
+final class NoticeBar: NSView {
+    let text = label(size: NSFont.smallSystemFontSize)
+
+    init(identifier: String) {
+        super.init(frame: .zero)
+        text.setAccessibilityIdentifier(identifier)
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        Fill(NSColor.systemRed.withAlphaComponent(0.12), radius: Metrics.radius).pin(to: self)
+        let warning = symbol("exclamationmark.triangle.fill", size: 13, color: .systemRed)
+        let stack = row([warning, text], spacing: 8)
+        stack.alignment = .top
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        stack.pin(to: self)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `notice`, or hides the bar where there is none.
+    func show(_ notice: String?) {
+        text.stringValue = notice ?? ""
+        isHidden = notice == nil
+    }
+}
+
 func column(_ views: [NSView], spacing: CGFloat = 8, insets: CGFloat = 0) -> NSStackView {
     let stack = NSStackView(views: views)
     stack.orientation = .vertical

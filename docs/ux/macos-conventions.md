@@ -701,11 +701,14 @@ outside closes them, and each change in them is sent as it is made.
 
 GitDesk: a call that runs beside the user and fails, an automatic fetch or a diff that can't be
 read, opens no dialog: the window's notice says it, in the core's words, in red, until it is
-over ([architecture-state.md](../architecture-state.md)). The changes show it in a glass pill
-that floats over the top of the diff, on one line cut at its end where it is wider than the
-diff, with the whole of it as its help; the history and the stash in a line over the detail. A
-dialog shows it under its message in secondary text, the error dialog too, but for the one whose
-error is the failure the notice says. A popover and a menu show none: they stay open as it
+over ([architecture-state.md](../architecture-state.md)). A main view shows it in a box of its
+own tinted red, as the banner of an operation that waits is tinted orange, with a symbol of
+warning before its words, which wrap; it covers nothing, and pushes down what is under it, as
+the find bar takes its own room over a diff's text: in the changes between the file's path and
+the diff, over the find bar where it is open, in the history over the commit's details, in the
+stash under the list's header. A dialog shows it under its message in secondary text, the error
+dialog too, but where its error is the failure the notice says, or one git gives the same
+cause, which would read as the same thing said twice. A popover and a menu show none: they stay open as it
 comes, and the main view under them, which they leave in sight, shows it. The welcome, the blank
 slate, the start that failed and About never hold one, as all a notice says is of a repository
 open, and show none.

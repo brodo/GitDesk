@@ -31,10 +31,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let branchLabel = headerLabel("changes.branchLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    /// The notice on one line, as wide as its text, which the pill takes its width from: a label
-    /// that wraps has no width of its own. One longer than the diff is cut at its end.
-    private let notice = NSTextField(labelWithString: "")
-    private let noticePill: GlassPanel
     /// The banner of an operation that waits, and the button that shows its conflicts.
     private let banner = label(size: NSFont.smallSystemFontSize)
     private let conflicts: ActionButton
@@ -93,8 +89,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
         cancelAmend.stands = GD_ACTION_amend_stop
         amendRow = row([amending, cancelAmend], spacing: 8)
-        noticePill = GlassPanel(notice, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16))
-        diff = DiffPane(core: core)
+        diff = DiffPane(core: core, notice: "changes.notice")
         super.init()
 
         files.table.dataSource = self
@@ -110,9 +105,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             text.setContentHuggingPriority(.init(1), for: .horizontal)
         }
         amendRow.isHidden = true
-        notice.textColor = .systemRed
-        notice.lineBreakMode = .byTruncatingTail
-        notice.setAccessibilityIdentifier("changes.notice")
         banner.setAccessibilityIdentifier("changes.banner")
         banner.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         includeAll.allowsMixedState = true
@@ -221,19 +213,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filesUnderBanner = files.scroll.topAnchor.constraint(equalTo: bannerBox.bottomAnchor, constant: 4)
         filesUnderHeader.isActive = true
         files.underBar = commitBar
-
-        // The detail: the diff, with a notice floating over it.
-        noticePill.translatesAutoresizingMaskIntoConstraints = false
-        diff.view.addSubview(noticePill)
-        NSLayoutConstraint.activate([
-            noticePill.centerXAnchor.constraint(equalTo: diff.view.centerXAnchor),
-            noticePill.widthAnchor.constraint(lessThanOrEqualTo: diff.view.widthAnchor, constant: -48),
-            noticePill.topAnchor.constraint(equalTo: diff.top, constant: 12),
-            // The glass sizes its content to itself: the pill takes its size from the notice and
-            // its padding, as the glass gives none of its own.
-            noticePill.widthAnchor.constraint(equalTo: notice.widthAnchor, constant: 32),
-            noticePill.heightAnchor.constraint(equalTo: notice.heightAnchor, constant: 16),
-        ])
     }
 
     var content: ScreenContent {
@@ -260,9 +239,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         hidesAll.stringValue = hidden ?? ""
         hidesAllBox.isHidden = hidden == nil
         clearFilter.enable(shown)
-        notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
-        notice.toolTip = notice.stringValue
-        noticePill.isHidden = model.has_notice == 0
+        diff.show(notice: optional(model.has_notice, model.notice).map { text($0.text) })
         banner.stringValue = model.has_banner != 0 ? text(model.banner.text) : ""
         bannerBox.isHidden = model.has_banner == 0
         filesUnderBanner.isActive = false

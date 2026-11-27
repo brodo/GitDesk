@@ -404,6 +404,12 @@ final class ActivityView {
         panel = GlassPanel(rows, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
         panel.isHidden = true
         panel.setAccessibilityIdentifier("activity")
+        // The glass sizes its content to itself and has no size of its own: the pill takes its
+        // size from the rows and its padding.
+        NSLayoutConstraint.activate([
+            panel.widthAnchor.constraint(equalTo: rows.widthAnchor, constant: 28),
+            panel.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 16),
+        ])
     }
 
     /// Floats the pill at the bottom of `parent`, the detail's pane, in the middle.

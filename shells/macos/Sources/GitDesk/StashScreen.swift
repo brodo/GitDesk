@@ -10,7 +10,7 @@ final class StashScreen: Screen {
     private let listPane = NSView()
     private let files: CommittedFileList
     private let diff: DiffPane
-    private let notice = errorLabel(identifier: "stash.notice")
+    private let notice = NoticeBar(identifier: "stash.notice")
     /// The notice, inset, which shows while the model has one.
     private var noticeBox: NSView?
     private let restore: ActionButton
@@ -46,7 +46,8 @@ final class StashScreen: Screen {
         let left = listPane
         // The title lines up with the names of the files under it.
         let header = paneHeader([symbol("archivebox", size: 12), title], spacing: 6, leading: 24)
-        let noticeBox = column([notice], insets: Metrics.inset)
+        let noticeBox = column([notice], insets: 8)
+        notice.widthAnchor.constraint(equalTo: noticeBox.widthAnchor, constant: -16).isActive = true
         let buttons = row([discard, restore], spacing: 8)
         buttons.distribution = .fillEqually
         let actions = column([explanation, buttons], spacing: 10)
@@ -84,8 +85,8 @@ final class StashScreen: Screen {
 
     func render(_ shown: Shown) {
         guard let model = gd_shown_StashView(shown.window)?.pointee else { return }
-        notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
-        noticeBox?.isHidden = model.has_notice == 0
+        notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
+        noticeBox?.isHidden = notice.isHidden
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_stashFile_select))
         diff.render(model.diff, of: shown)

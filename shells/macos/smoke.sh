@@ -78,8 +78,10 @@
 #                        the UI script with an application of the part's folder, which opens it
 #   about                About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
-#   notices              the notice of a status that can't be read, over the diff, under the
-#                        filter's popover and a file's menu as it comes, and in an error dialog
+#   notices              the notice of a status that can't be read, between a file's path and its
+#                        diff, unified and side by side, light and dark, over the find bar, under
+#                        the filter's popover and a file's menu as it comes, and left out of an
+#                        error dialog whose cause is its own
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
 #   repositories         two repositories more: the filter with a selection and a commit of a file
@@ -2811,9 +2813,9 @@ begin notices
 numbers_repo
 open_repo
 # The notice of a call that failed with no dialog to say so: a status that can't be read, as the
-# index is broken, while the app becomes active again. It shows over the diff of the changes, and
-# under the popover and the menu that are open as it comes, which stay; it goes once a status is
-# read. An error dialog shows it under its cause.
+# index is broken, while the app becomes active again. It shows between the file's path and the
+# diff, which it pushes down, and under the popover and the menu that are open as it comes, which
+# stay; it goes once a status is read. An error dialog whose cause is the notice's leaves it out.
 cat > "$tmp/script" <<SCRIPT
 appearance light
 rows changes.files 1
@@ -2823,7 +2825,36 @@ run cp $tmp/repo/.git/index $tmp/index
 run sh -c 'echo broken > $tmp/repo/.git/index'
 activate
 expect changes.notice Couldn't read the changes
+rows diff.lines 401
 snapshot $out/notice-changes.png
+appearance dark
+snapshot $out/notice-changes-dark.png
+appearance light
+# The find bar opens under the notice, over the text.
+text diff.lines 1
+key cmd+f
+findbar diff.lines old
+snapshot $out/notice-find.png
+key escape
+findbar diff.lines none
+run cp $tmp/index $tmp/repo/.git/index
+activate
+gone changes.notice
+# Side by side, the notice is over both sides, and the find bar of the new side under it.
+click diff.settings
+click layout:1
+wait diff.right
+closepopover
+run sh -c 'echo broken > $tmp/repo/.git/index'
+activate
+expect changes.notice Couldn't read the changes
+snapshot $out/notice-split.png
+text diff.lines 1r
+key cmd+f
+findbar diff.lines new
+snapshot $out/notice-split-find.png
+key escape
+findbar diff.lines none
 run cp $tmp/index $tmp/repo/.git/index
 activate
 gone changes.notice
@@ -2849,7 +2880,9 @@ closemenu
 expect changes.notice Couldn't read the changes
 menubar menubar.changes.stashAll
 expect dialog.title Couldn't Stash
-expect dialog.notice Couldn't read the changes
+# git says of the stash what the notice says of the changes: the dialog says it once.
+expect error.cause index file smaller than expected
+gone dialog.notice
 snapshot $out/notice-error-dialog
 click dialog.submit
 gone dialog.title
