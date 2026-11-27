@@ -103,9 +103,12 @@ The library's rule, applied to GitDesk:
     in windows, the one acted in last last (`Op.SaveWindows`, `State.Windows`), and the start opens
     them again (`.openEach`); a file of the GitDesk of one window names its current repository,
     whose window opens. A shell holds no setting and sends none: the settings come
-    with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
-    not show this message again" turns its prompt off
-    ([ADR 0119](adr/index.md#0119)).
+    with `State.Read`, the settings' window changes them as a form, each field applied at once,
+    and a confirmation's box "Do not show this message again" turns its prompt off
+    ([ADR 0119](adr/index.md#0119)). What a field applied waits to be saved in `Shared.pending`,
+    apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane
+    of the settings shown is `Shared.pane`, saved as `settings.pane`
+    ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
     The editor and the terminal are among them, each a program by the shell's id and its name, or
     none for the default; which programs are installed is the shell's, which lists them each time
     the settings open

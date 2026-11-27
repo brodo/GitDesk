@@ -645,7 +645,6 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
         .RenameBranchDialog => .{ "Rename Branch", "Rename" },
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
-        .AppSettingsDialog => .{ "Settings", "Save" },
         .SquashDialog => .{ "Squash Commits", "Squash Commits" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
@@ -1380,6 +1379,8 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.ShowBranch" => "Couldn't show the branch",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.Fetch" => "Couldn't fetch",
+        // A change of the settings, which applies at once (ADR 0260).
+        .@"Op.SaveSettings" => "Couldn't save the settings",
         // A command that failed, whose restore of the stash left conflicts (ADR 0248).
         .@"Op.StashAndCheckout" => "Couldn't switch branch",
         .@"Op.StashAndRebase" => "Couldn't rebase",
@@ -1451,7 +1452,9 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
         .@"Op.RestoreStash" => "Couldn't Restore the Stash",
         .@"Op.RevertCommit" => "Couldn't Revert the Commit",
-        .@"Op.SaveAppSettings",
+        .@"Op.ApplySetting",
+        .@"Op.ShowSettingsPane",
+        .@"Op.SaveSettings",
         .@"Op.SaveDiffSettings",
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
@@ -1734,7 +1737,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Publishing the branch\u{2026}"
         else
             "Saving the repository settings\u{2026}",
-        .@"Op.SaveAppSettings" => "Saving the settings\u{2026}",
+        .@"Op.SaveSettings" => "Saving the settings\u{2026}",
         .@"Op.ListPrograms" => "Opening the settings\u{2026}",
         else => "Working\u{2026}",
     };

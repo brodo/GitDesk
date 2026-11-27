@@ -160,9 +160,11 @@ final class Windows: NSObject, NSMenuItemValidation {
 }
 
 /// A window of the settings or of About: the view of the window drawn as the dialog it is, in a
-/// window of its own with no toolbar, which takes the size of what it shows and is neither
-/// minimized nor zoomed; a dialog over it is a sheet. Its close button, ⌘W and Escape ask the core
-/// to close it.
+/// window of its own, which takes the size of what it shows and is neither minimized nor zoomed; a
+/// dialog over it is a sheet. The settings draw their toolbar of panes and title the window by the
+/// pane shown (`SettingsSheet`); About has no toolbar. Its close button, ⌘W and Escape ask the
+/// core to close it, once a field being edited ended its editing, which applies a field of the
+/// settings.
 final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     let core: Core
     let window: NSWindow
@@ -177,6 +179,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
+        // The settings are titled by their pane once it shows.
         window.title = kind == GD_WINDOW_Settings ? "Settings" : GD_TEXT_about_title
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -190,10 +193,16 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         if main?.view != bottom {
             let made = Dialogs.make(shown, core: core)
             main = (bottom, made)
-            made.render(shown)
-            made.window.layoutIfNeeded()
-            window.contentView = made.window.contentView
-            window.setContentSize(made.window.frame.size)
+            if let settings = made as? SettingsSheet {
+                // It draws in this window, and sizes it to its pane.
+                settings.attach(to: window)
+                made.render(shown)
+            } else {
+                made.render(shown)
+                made.window.layoutIfNeeded()
+                window.contentView = made.window.contentView
+                window.setContentSize(made.window.frame.size)
+            }
             window.center()
         } else if shown.view == bottom {
             main?.sheet.render(shown)
@@ -221,12 +230,14 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
 
     /// The close button and ⌘W ask the core to close the window.
     func windowShouldClose(_: NSWindow) -> Bool {
+        window.makeFirstResponder(nil)
         if shown?.can(GD_ACTION_window_close) ?? true { core.send(gd_send_window_close) }
         return false
     }
 
-    /// Escape: the dialog's Cancel, which closes the window.
+    /// Escape: the dialog's Cancel, or the settings' close, which closes the window.
     @objc func cancelOperation(_: Any?) {
+        window.makeFirstResponder(nil)
         main?.sheet.window.cancelled()
     }
 
@@ -237,9 +248,17 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     }
 }
 
-/// The window of a `PanelShell`: Escape, which no view in it takes, is its shell's.
+/// The window of a `PanelShell`: Escape, which no view in it takes, is its shell's. The toolbar of
+/// the settings' panes always shows: View › Hide Toolbar hides nothing here.
 private final class PanelWindow: NSWindow {
     override func cancelOperation(_ sender: Any?) {
         (delegate as? PanelShell)?.cancelOperation(sender)
+    }
+
+    override func toggleToolbarShown(_: Any?) {}
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(toggleToolbarShown(_:)) { return false }
+        return super.validateUserInterfaceItem(item)
     }
 }

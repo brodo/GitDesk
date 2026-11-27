@@ -1195,6 +1195,9 @@ pub const StateSettings = struct {
     /// (docs/adr/index.md#0207).
     editor: ?Program = null,
     terminal: ?Program = null,
+    /// The pane the settings showed last, which they open at
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pane: SettingsPane = .integrations,
 };
 
 /// A program of the platform that a folder opens with, as the shell lists it.
@@ -1239,15 +1242,17 @@ pub const PromptOff = struct {
     prompt: Prompt,
 };
 
-/// What the app's settings save: the identity of git's global config, the branch a new repository
-/// starts on where it changed, and the settings the core keeps.
+/// What a change of the app's settings saves: what of git's global config waits to be written, the
+/// name, the email and the branch a new repository starts on, each null where it doesn't, and the
+/// settings the core keeps, null where none waits
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 pub const AppSettingsRequest = struct {
-    name: []const u8,
-    email: []const u8,
-    /// `init.defaultBranch` of git's global config, written where the settings changed it; null
-    /// where they didn't, as GitHub Desktop writes it only then.
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
+    /// `init.defaultBranch` of git's global config, written where the settings changed it, as
+    /// GitHub Desktop writes it only then.
     defaultBranch: ?[]const u8 = null,
-    settings: StateSettings,
+    settings: ?StateSettings = null,
 };
 
 /// What the filter of the changed files hides, which the app core keeps
@@ -2409,10 +2414,13 @@ pub const FormDialogModel = struct {
     /// Desktop does. Null for a dialog that signs in to none
     /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     asksUsername: ?bool = null,
-    /// The sections of the app's settings, in their order; null for another dialog. A section of
-    /// what the shell can't do is not among them
+    /// The panes of the app's settings, in their order, each a button of the window's toolbar;
+    /// null for another dialog. A pane of what the shell can't do is not among them
     /// (docs/adr/index.md#0175).
-    sections: ?[]const SettingsSection = null,
+    panes: ?[]const SettingsPane = null,
+    /// The pane of the app's settings shown, which titles the window; null for another dialog
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pane: ?SettingsPane = null,
     /// The choices of the app's settings for the editor and for the terminal, "Default" first;
     /// null for another dialog
     /// (docs/adr/index.md#0207).
@@ -2420,22 +2428,82 @@ pub const FormDialogModel = struct {
     terminals: ?[]const ProgramItem = null,
 };
 
-/// A section of the app's settings, with its title.
-pub const SettingsSection = enum {
+/// A pane of the app's settings, with its name, which titles the window while it shows
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+pub const SettingsPane = enum {
     /// The editor and the terminal things open in.
     integrations,
-    /// The identity of git's global config, and the button that opens the file.
+    /// The identity of git's global config, the branch a new repository starts on, and the button
+    /// that opens the file.
     git,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
 
-    pub fn text(section: SettingsSection) []const u8 {
-        return switch (section) {
+    pub fn text(pane: SettingsPane) []const u8 {
+        return switch (pane) {
             .integrations => "Integrations",
             .git => "Git",
             .prompts => "Prompts",
         };
     }
+
+    /// The pane the saved state names: one this GitDesk doesn't know, which a newer one wrote, is
+    /// the first, so the file still reads (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    pub fn jsonParse(
+        a: std.mem.Allocator,
+        source: anytype,
+        options: std.json.ParseOptions,
+    ) std.json.ParseError(@TypeOf(source.*))!SettingsPane {
+        const name = try std.json.innerParse([]const u8, a, source, options);
+        return std.meta.stringToEnum(SettingsPane, name) orelse .integrations;
+    }
+
+    pub fn jsonParseFromValue(
+        a: std.mem.Allocator,
+        source: std.json.Value,
+        options: std.json.ParseOptions,
+    ) std.json.ParseFromValueError!SettingsPane {
+        const name = try std.json.innerParseFromValue([]const u8, a, source, options);
+        return std.meta.stringToEnum(SettingsPane, name) orelse .integrations;
+    }
+};
+
+/// The pane of the settings to show, the payload of `settings.pane.select`.
+pub const SettingsPanePick = struct {
+    pane: SettingsPane,
+};
+
+/// A field of the app's settings, one per field of `AppSettingsFields`, in their order.
+pub const SettingsField = enum {
+    editor,
+    terminal,
+    name,
+    email,
+    defaultBranch,
+    removingRepositories,
+    discardingChanges,
+    discardingChangesPermanently,
+    discardingStash,
+    checkingOutCommit,
+    forcePushing,
+    undoCommit,
+    removingWorktrees,
+    committingHiddenChanges,
+    branchSwitchBehavior,
+
+    comptime {
+        const fields = @typeInfo(AppSettingsFields).@"struct".field_names;
+        const cases = @typeInfo(SettingsField).@"enum".field_names;
+        std.debug.assert(fields.len == cases.len);
+        for (fields, cases) |field, case| std.debug.assert(std.mem.eql(u8, field, case));
+    }
+};
+
+/// The field of the settings a control applies, the payload of `settings.apply`: a checkbox, a
+/// pop-up button or a radio button as it changes, a text field as it is left or Return is pressed
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+pub const SettingsApply = struct {
+    field: SettingsField,
 };
 
 /// The view model of `MissingRepositoryView`: the repository of the window that can't be found,

@@ -15,6 +15,7 @@ enum Dialogs {
         switch shown.view {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         case GD_VIEW_AboutDialog: return AboutSheet(core: core)
+        case GD_VIEW_AppSettingsDialog: return SettingsSheet(core: core)
         case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
         default: break

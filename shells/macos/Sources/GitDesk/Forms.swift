@@ -4,10 +4,12 @@
 // has a button that picks a folder with the platform's panel, and sends it as an edit; a field
 // whose values the model offers is a combo box, which sends a choice picked as an edit too. A
 // flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
-// each case worded by its `text`. Fields that belong together are a group, and a line parts the
-// groups of a long form. A field that applies only where the model says so, such as the year of a
-// license, is hidden while it doesn't. The settings have sections, whose titles are texts of the machine.
-// A secret, a password or a passphrase of git's questions, is a secure text field.
+// each case worded by its `text`. Fields that belong together are a group. A field that applies
+// only where the model says so, such as the year of a license, is hidden while it doesn't. The
+// settings have a list of rows per pane, which a `SettingsSheet` draws, and each of their controls
+// applies its field: a checkbox, a popup and a radio button as it changes, a text field once it is
+// left or Return is pressed in it. A secret, a password or a passphrase of git's questions, is a
+// secure text field.
 
 import AppKit
 import CGitDesk
@@ -88,11 +90,14 @@ enum FormFields {
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
                   editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
+                  applies: gd_SettingsField? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)", content: content) {
                 core.edit(id, $0, edit)
             }
+            // A field of the settings applies once it is left or Return is pressed (ADR 0260).
+            if let setting = applies { input.ended = { core.apply(setting: setting) } }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
@@ -151,12 +156,16 @@ enum FormFields {
             })
         }
 
-        /// A checkbox, whose title is the label.
+        /// A checkbox, whose title is the label; one of the settings applies as it changes.
         func flag(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, UInt8>,
+                  applies: gd_SettingsField? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UInt8) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
-            box.toggled = { core.edit(id, $0 ? 1 : 0, edit) }
+            box.toggled = {
+                core.edit(id, $0 ? 1 : 0, edit)
+                if let setting = applies { core.apply(setting: setting) }
+            }
             let error = errorLabel(identifier: "field:\(name).error")
             return Row(view: column([box, error], spacing: 4), render: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
@@ -189,7 +198,7 @@ enum FormFields {
         /// `field:<name>:<the case's raw value>`.
         func choice<Case: RawRepresentable & Equatable>(
             _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
-            has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>,
+            has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>, applies: gd_SettingsField? = nil,
             edit: @escaping (OpaquePointer?, UInt64, UInt64, Case) -> UInt64
         ) -> Row where Case.RawValue == UInt32 {
             let (id, core) = (self.id, self.core)
@@ -199,6 +208,7 @@ enum FormFields {
             let picked: (Int) -> Void = { index in
                 guard index >= 0, index < cases.count else { return }
                 core.edit(id, cases[index], edit)
+                if let setting = applies { core.apply(setting: setting) }
             }
             let control: NSView
             let select: (Int?) -> Void
@@ -230,6 +240,7 @@ enum FormFields {
         /// their names, with the mark of one the shell didn't find under its name, and the one
         /// the model says is chosen selected. Picking one sends its choice as an edit.
         func program(_ name: String, _ field: Field, items: @escaping (Shown) -> [gd_ProgramItem],
+                     applies: gd_SettingsField? = nil,
                      edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64)
             -> Row {
             let (id, core) = (self.id, self.core)
@@ -249,6 +260,7 @@ enum FormFields {
                         program: program.map { text($0) })
                     withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
                 }
+                if let setting = applies { core.apply(setting: setting) }
             }
             return row(name, field, control: popup, show: { shown, current in
                 let listed = items(shown)
@@ -285,25 +297,13 @@ enum FormFields {
         })
     }
 
-    /// A line between two groups of a form.
-    static func divider() -> Row {
-        Row(view: separator(vertical: false), render: { _, _ in })
-    }
-
-    /// The title of a section of a form, or with `small` of a group in a section: the core's words.
-    static func heading(_ title: String, identifier: String, small: Bool = false) -> Row {
-        let text = label(title, size: small ? NSFont.systemFontSize : NSFont.systemFontSize + 2, bold: !small)
-        if small { text.textColor = .secondaryLabelColor }
-        text.setAccessibilityIdentifier(identifier)
-        return Row(view: text, render: { _, _ in })
-    }
-
-    /// A button of a form that is no field: it sends `action`, enabled while offered.
+    /// A button of a form that is no field, as large as the fields: it sends `action`, enabled while
+    /// offered.
     static func button(_ title: String, identifier: String, action: gd_action_id,
                        send: @escaping () -> Void) -> Row {
         let button = ActionButton(title, identifier: identifier, run: send)
         button.stands = action
-        button.controlSize = .small
+        button.controlSize = .large
         let view = row([button, NSView()])
         return Row(view: view, render: { shown, _ in button.enable(shown) })
     }
@@ -454,79 +454,91 @@ enum FormFields {
                 f.lines("description", GD_SquashDialog_description, has: \.has_description, value: \.description,
                         monospaced: false, edit: gd_edit_SquashDialog_description),
             ]
-        case GD_FORM_AppSettingsDialog:
-            let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
-                         hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)
-            // The identity of git's global config and the branch a new repository starts on, with the
-            // button that opens the file, a box per prompt, and what a branch switch does with the
-            // changes.
-            let prompts = [
-                f.flag("removingRepositories", GD_AppSettingsDialog_removingRepositories,
-                       has: \.has_removingRepositories, value: \.removingRepositories,
-                       edit: gd_edit_AppSettingsDialog_removingRepositories),
-                f.flag("discardingChanges", GD_AppSettingsDialog_discardingChanges, has: \.has_discardingChanges,
-                       value: \.discardingChanges, edit: gd_edit_AppSettingsDialog_discardingChanges),
-                f.flag("discardingChangesPermanently", GD_AppSettingsDialog_discardingChangesPermanently,
-                       has: \.has_discardingChangesPermanently, value: \.discardingChangesPermanently,
-                       edit: gd_edit_AppSettingsDialog_discardingChangesPermanently),
-                f.flag("discardingStash", GD_AppSettingsDialog_discardingStash, has: \.has_discardingStash,
-                       value: \.discardingStash, edit: gd_edit_AppSettingsDialog_discardingStash),
-                f.flag("checkingOutCommit", GD_AppSettingsDialog_checkingOutCommit, has: \.has_checkingOutCommit,
-                       value: \.checkingOutCommit, edit: gd_edit_AppSettingsDialog_checkingOutCommit),
-                f.flag("forcePushing", GD_AppSettingsDialog_forcePushing, has: \.has_forcePushing,
-                       value: \.forcePushing, edit: gd_edit_AppSettingsDialog_forcePushing),
-                f.flag("undoCommit", GD_AppSettingsDialog_undoCommit, has: \.has_undoCommit, value: \.undoCommit,
-                       edit: gd_edit_AppSettingsDialog_undoCommit),
-                f.flag("removingWorktrees", GD_AppSettingsDialog_removingWorktrees, has: \.has_removingWorktrees,
-                       value: \.removingWorktrees, edit: gd_edit_AppSettingsDialog_removingWorktrees),
-                f.flag("committingHiddenChanges", GD_AppSettingsDialog_committingHiddenChanges,
-                       has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
-                       edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
-            ]
-            // The editor and the terminal, each of the choices the model lists (ADR 0207).
-            let model: (Shown) -> gd_FormDialogModel? = { gd_model_as_FormDialogModel($0.top)?.pointee }
-            let editors: (Shown) -> [gd_ProgramItem] = { shown in
-                guard let model = model(shown), model.has_editors != 0 else { return [] }
-                return Array(list(model.editors, model.editors_len))
-            }
-            let terminals: (Shown) -> [gd_ProgramItem] = { shown in
-                guard let model = model(shown), model.has_terminals != 0 else { return [] }
-                return Array(list(model.terminals, model.terminals_len))
-            }
-            // Three sections of the model's, with the core's titles: Integrations, Git, and Prompts
-            // with the confirmations under a heading of their own and what a branch switch does.
-            return [
-                heading(text(gd_SettingsSection_text(GD_SettingsSection_integrations)),
-                        identifier: "section:integrations"),
-                group([
-                    f.program("editor", GD_AppSettingsDialog_editor, items: editors,
-                              edit: gd_edit_AppSettingsDialog_editor),
-                    f.program("terminal", GD_AppSettingsDialog_terminal, items: terminals,
-                              edit: gd_edit_AppSettingsDialog_terminal),
-                ], spacing: 12),
-                divider(),
-                heading(text(gd_SettingsSection_text(GD_SettingsSection_git)), identifier: "section:git"),
-                group([
-                    f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
-                           edit: gd_edit_AppSettingsDialog_name),
-                    f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
-                           edit: gd_edit_AppSettingsDialog_email),
-                    f.text("defaultBranch", GD_AppSettingsDialog_defaultBranch, has: \.has_defaultBranch,
-                           value: \.defaultBranch, edit: gd_edit_AppSettingsDialog_defaultBranch),
-                    button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
-                           action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
-                ], spacing: 12),
-                divider(),
-                heading(text(gd_SettingsSection_text(GD_SettingsSection_prompts)), identifier: "section:prompts"),
-                group([heading(GD_TEXT_show_confirmation_before, identifier: "section:confirmations", small: true)]
-                    + prompts),
-                f.choice("branchSwitchBehavior", GD_AppSettingsDialog_branchSwitchBehavior,
-                         title: gd_BranchSwitchBehavior_text, radios: true, has: \.has_branchSwitchBehavior,
-                         value: \.branchSwitchBehavior, edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),
-            ]
         default:
             return []
         }
+    }
+
+    /// The rows of each pane of the settings, by the pane, each control applying its field as it
+    /// changes, a text field as it is left (ADR 0260): Integrations, the editor and the terminal of
+    /// the choices the model lists (ADR 0207); Git, the identity of git's global config and the
+    /// branch a new repository starts on, with the button that opens the file; Prompts, a box per
+    /// prompt under a label of its own, and what a branch switch does with the changes.
+    static func settings(core: Core) -> [gd_SettingsPane: [Row]] {
+        let form = GD_FORM_AppSettingsDialog
+        let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
+                     hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)
+        let prompts = [
+            f.flag("removingRepositories", GD_AppSettingsDialog_removingRepositories,
+                   has: \.has_removingRepositories, value: \.removingRepositories,
+                   applies: GD_SettingsField_removingRepositories,
+                   edit: gd_edit_AppSettingsDialog_removingRepositories),
+            f.flag("discardingChanges", GD_AppSettingsDialog_discardingChanges, has: \.has_discardingChanges,
+                   value: \.discardingChanges, applies: GD_SettingsField_discardingChanges,
+                   edit: gd_edit_AppSettingsDialog_discardingChanges),
+            f.flag("discardingChangesPermanently", GD_AppSettingsDialog_discardingChangesPermanently,
+                   has: \.has_discardingChangesPermanently, value: \.discardingChangesPermanently,
+                   applies: GD_SettingsField_discardingChangesPermanently,
+                   edit: gd_edit_AppSettingsDialog_discardingChangesPermanently),
+            f.flag("discardingStash", GD_AppSettingsDialog_discardingStash, has: \.has_discardingStash,
+                   value: \.discardingStash, applies: GD_SettingsField_discardingStash,
+                   edit: gd_edit_AppSettingsDialog_discardingStash),
+            f.flag("checkingOutCommit", GD_AppSettingsDialog_checkingOutCommit, has: \.has_checkingOutCommit,
+                   value: \.checkingOutCommit, applies: GD_SettingsField_checkingOutCommit,
+                   edit: gd_edit_AppSettingsDialog_checkingOutCommit),
+            f.flag("forcePushing", GD_AppSettingsDialog_forcePushing, has: \.has_forcePushing,
+                   value: \.forcePushing, applies: GD_SettingsField_forcePushing,
+                   edit: gd_edit_AppSettingsDialog_forcePushing),
+            f.flag("undoCommit", GD_AppSettingsDialog_undoCommit, has: \.has_undoCommit, value: \.undoCommit,
+                   applies: GD_SettingsField_undoCommit, edit: gd_edit_AppSettingsDialog_undoCommit),
+            f.flag("removingWorktrees", GD_AppSettingsDialog_removingWorktrees, has: \.has_removingWorktrees,
+                   value: \.removingWorktrees, applies: GD_SettingsField_removingWorktrees,
+                   edit: gd_edit_AppSettingsDialog_removingWorktrees),
+            f.flag("committingHiddenChanges", GD_AppSettingsDialog_committingHiddenChanges,
+                   has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
+                   applies: GD_SettingsField_committingHiddenChanges,
+                   edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
+        ]
+        let model: (Shown) -> gd_FormDialogModel? = { gd_model_as_FormDialogModel($0.top)?.pointee }
+        let editors: (Shown) -> [gd_ProgramItem] = { shown in
+            guard let model = model(shown), model.has_editors != 0 else { return [] }
+            return Array(list(model.editors, model.editors_len))
+        }
+        let terminals: (Shown) -> [gd_ProgramItem] = { shown in
+            guard let model = model(shown), model.has_terminals != 0 else { return [] }
+            return Array(list(model.terminals, model.terminals_len))
+        }
+        // The label of the boxes, as a field's label is drawn.
+        let before = GitDesk.label(GD_TEXT_show_confirmation_before)
+        before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        before.setAccessibilityIdentifier("settings.confirmations")
+        let confirmations = Row(view: before, render: { _, _ in })
+        return [
+            GD_SettingsPane_integrations: [
+                f.program("editor", GD_AppSettingsDialog_editor, items: editors, applies: GD_SettingsField_editor,
+                          edit: gd_edit_AppSettingsDialog_editor),
+                f.program("terminal", GD_AppSettingsDialog_terminal, items: terminals,
+                          applies: GD_SettingsField_terminal, edit: gd_edit_AppSettingsDialog_terminal),
+            ],
+            GD_SettingsPane_git: [
+                f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
+                       applies: GD_SettingsField_name, edit: gd_edit_AppSettingsDialog_name),
+                f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
+                       applies: GD_SettingsField_email, edit: gd_edit_AppSettingsDialog_email),
+                f.text("defaultBranch", GD_AppSettingsDialog_defaultBranch, has: \.has_defaultBranch,
+                       value: \.defaultBranch, applies: GD_SettingsField_defaultBranch,
+                       edit: gd_edit_AppSettingsDialog_defaultBranch),
+                button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
+                       action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
+            ],
+            GD_SettingsPane_prompts: [
+                group([confirmations] + prompts),
+                f.choice("branchSwitchBehavior", GD_AppSettingsDialog_branchSwitchBehavior,
+                         title: gd_BranchSwitchBehavior_text, radios: true, has: \.has_branchSwitchBehavior,
+                         value: \.branchSwitchBehavior, applies: GD_SettingsField_branchSwitchBehavior,
+                         edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),
+            ],
+        ]
     }
 }
 

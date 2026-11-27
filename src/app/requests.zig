@@ -43,7 +43,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
 
         // ---- the app and its repositories ----
         .@"Op.CompleteWelcome" => identity(a, formValues(.WelcomeConfigureGit, app)),
-        .@"Op.SaveAppSettings" => appSettings(a, app),
+        .@"Op.SaveSettings" => appSettings(a, app),
         .@"Op.CreateRepository" => create: {
             const v = formValues(.CreateRepositoryDialog, app);
             const name = forms.trimmed(v.name);
@@ -346,38 +346,43 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
     return .{ .name = text(a, values.name), .email = text(a, values.email) };
 }
 
-/// The identity and the settings of the app's settings, as the form holds them; a setting the
-/// form leaves out is as the core keeps it
-/// (docs/adr/index.md#0119).
+/// What of the app's settings waits to be saved, each value as it was applied, checked and as git
+/// takes it: the identity and the branch a new repository starts on, each where it waits, and the
+/// settings the core keeps with what waits of them over those saved, and the pane shown, where
+/// any of them waits. A call that replaced one in flight writes what that one would have, as what
+/// waits waits until a call that wrote it is done
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
-    const v = formValues(.AppSettingsDialog, app);
-    var settings = uim.typed.clone(a, app.shared.settings);
+    const shared = app.shared;
+    const v: t.AppSettingsFields = shared.pending.get() orelse .{};
+    var out: t.AppSettingsRequest = .{
+        .name = if (v.name) |name| dupe(a, name) else null,
+        .email = if (v.email) |email| dupe(a, email) else null,
+        .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
+    };
+    var waits = shared.pane_waits or v.branchSwitchBehavior != null or v.editor != null or v.terminal != null;
+    inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
+    if (!waits) return out;
+    var settings = uim.typed.clone(a, shared.settings);
+    settings.pane = shared.pane;
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }
     // A program chosen is kept with its name: the one the shell found, else the one the settings
     // name (docs/adr/index.md#0207).
-    const programs: t.Programs = app.shared.programs.get() orelse .{};
+    const programs: t.Programs = shared.programs.get() orelse .{};
     inline for (.{ forms.ProgramKind.editor, forms.ProgramKind.terminal }) |kind| {
         if (@field(v, @tagName(kind))) |choice| @field(settings, @tagName(kind)) = switch (choice) {
             .default => null,
-            .program => |id| if (forms.programOf(programs, app.shared.settings, kind, id)) |program|
+            .program => |id| if (forms.programOf(programs, shared.settings, kind, id)) |program|
                 uim.typed.clone(a, program)
             else
                 @field(settings, @tagName(kind)),
         };
     }
-    // The branch a new repository starts on, as git takes it, is written where it changed, as
-    // GitHub Desktop's preferences write it.
-    const branch = forms.sanitizeRef(a, v.defaultBranch orelse "");
-    const changed = branch.len != 0 and !core.eql(branch, app.shared.defaultBranch());
-    return .{
-        .name = text(a, v.name),
-        .email = text(a, v.email),
-        .defaultBranch = if (changed) branch else null,
-        .settings = settings,
-    };
+    out.settings = settings;
+    return out;
 }
 
 /// What the repository settings change: what the form holds that differs from what was read when

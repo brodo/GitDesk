@@ -385,7 +385,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
-  the settings and About are windows of their own, About with the app's name and version and
+  the settings and About are windows of their own, the settings a pane each for Integrations,
+  Git and Prompts under a toolbar, which open at the pane shown last and apply each change at
+  once, with no Save and no Cancel
+  ([ADR 0260](docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)),
+  About with the app's name and version and
   its release notes and third-party notices, each in a sheet; a close asks the core, which
   closes the window once its calls end, and the app stays with no window open
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). What

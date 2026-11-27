@@ -1024,14 +1024,15 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
             .@"State.Welcomed",
         },
-        .@"Op.SaveAppSettings" => &.{
-            if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
-            if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+        // What waits of git's global config, then the settings, where any waits (ADR 0260).
+        .@"Op.SaveSettings" => &.{
+            if (r.name) |name| .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = name } } else null,
+            if (r.email) |email| .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = email } } else null,
             if (r.defaultBranch) |branch|
                 .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
             else
                 null,
-            .{ .@"State.Settings" = r.settings },
+            if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
         .@"Op.ListPrograms" => &.{.@"External.Programs"},
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp" => &.{.{ .@"External.Open" = r }},
@@ -1199,6 +1200,8 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.ShowHistory",
         .@"Op.ToggleDontShowAgain",
         .@"Op.CarryPath",
+        .@"Op.ApplySetting",
+        .@"Op.ShowSettingsPane",
         => &.{},
     };
     var at: u32 = 0;
@@ -1312,6 +1315,8 @@ fn fold(
             shared.layout = saved.diff.layout;
             shared.hide_whitespace = saved.diff.hideWhitespace;
             shared.keepSettings(saved.settings);
+            // The settings open at the pane they showed last (ADR 0260).
+            shared.pane = saved.settings.pane;
             shared.open_worktrees.set(app.gpa, saved.worktrees);
             shared.tags_to_push.set(app.gpa, saved.tagsToPush);
             // The windows a quit saved open again, those of the repositories the list holds; with
@@ -1345,8 +1350,12 @@ fn fold(
             if (app.shared.hide_whitespace != call.request.hideWhitespace) app.leavePartialOut();
             app.shared.hide_whitespace = call.request.hideWhitespace;
         },
-        // The settings as they were saved (ADR 0119).
+        // The settings as they were saved (ADR 0119), and what of git's global config a change of
+        // them wrote, each as its step ends (ADR 0260).
         .@"State.Settings" => app.shared.keepSettings(call.step.?.@"State.Settings"),
+        .@"Git.SetGlobalConfig" => if (op == .@"Op.SaveSettings") {
+            app.shared.configWritten(call.step.?.@"Git.SetGlobalConfig");
+        },
         .@"State.PromptOff" => app.shared.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
         .@"State.TagsToPush" => {
             const saved = call.step.?.@"State.TagsToPush";
@@ -1503,11 +1512,15 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.shared.welcome_completed = true;
             app.shared.identity.set(app.gpa, call.request);
         },
-        .@"Op.SaveAppSettings" => {
-            const r = call.request;
-            app.shared.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
-            if (r.defaultBranch) |branch| app.shared.default_branch.set(app.gpa, branch);
+        // A change of the settings applies at once: it waits to be saved, and the save follows
+        // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+        .@"Op.ApplySetting" => switch (call.action) {
+            .@"settings.apply" => |applied| app.applySetting(applied.field),
         },
+        .@"Op.ShowSettingsPane" => switch (call.action) {
+            .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
+        },
+        .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
         // The path of the dialog that adds a repository, where it has one, for the dialog that
         // creates one (docs/decisions.md).
@@ -1543,7 +1556,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.LoadAppState",
         .@"Op.SaveWindows",
         .@"Op.CompleteWelcome",
-        .@"Op.SaveAppSettings",
+        .@"Op.SaveSettings",
         .@"Op.ListPrograms",
         .@"Op.OpenExternal",
         .@"Op.OpenHelp",

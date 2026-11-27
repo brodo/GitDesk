@@ -52,8 +52,8 @@ test "a name of one letter is a name: the welcome and the settings write it" {
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.openSettings(.{});
     j.edit(.{ .AppSettingsDialog = .{ .name = "B" } });
-    j.send(.@"dialog.submit", {});
-    const again = try j.step(.@"Op.SaveAppSettings", .@"Git.SetGlobalConfig");
+    j.send(.@"settings.apply", .{ .field = .name });
+    const again = try j.step(.@"Op.SaveSettings", .@"Git.SetGlobalConfig");
     try expectEqual(.userName, again.key);
     try expectEqualStrings("B", again.value);
 }

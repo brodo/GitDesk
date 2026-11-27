@@ -2317,6 +2317,20 @@ test "the cherry-pick dialog lists every branch but the one the history shows, t
     try expect((try j.form(.CherryPickDialog)).valid());
 }
 
+test "the branch shown is checked out by the menu bar over the menu of a changed file too" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try showFeature(j);
+    j.send(.@"area.select", .{ .area = .changes });
+    j.notify(.{ .status = j.status(.{}) });
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    try j.expectView(.ChangedFileContextMenu);
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    j.send(.@"branch.checkoutSelected", {});
+    try expect((try j.top()).view != .ChangedFileContextMenu);
+}
+
 test "a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion" {
     const j = try Journey.start(.{});
     defer j.destroy();

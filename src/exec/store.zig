@@ -68,6 +68,20 @@ pub const Error = error{
 } || Allocator.Error || Io.Cancelable || Io.Dir.ReadFileAllocError || Io.Dir.WriteFileError ||
     Io.File.SyncError || Io.Dir.RenameError || Io.Dir.CreateDirPathError;
 
+/// Why the file couldn't be written, `e` being what the write failed with, in words a person reads:
+/// what a failure to write the state says after the path of the file. Null for an error that is no
+/// failure of the disk, such as one of memory or a cancel.
+pub fn whyNotWritten(e: anyerror) ?[]const u8 {
+    return switch (e) {
+        error.AccessDenied, error.PermissionDenied => "GitDesk may not write in its folder",
+        error.NoSpaceLeft => "the disk is full",
+        error.DiskQuota => "the disk quota is used up",
+        error.ReadOnlyFileSystem => "the disk is read-only",
+        error.OutOfMemory, error.Canceled, error.StateUnreadable => null,
+        else => "the system didn't let GitDesk write it",
+    };
+}
+
 pub const Store = struct {
     gpa: Allocator,
     /// The folder of the file, absolute.
@@ -364,6 +378,22 @@ test "a file without settings has the defaults, and one with some has the rest b
     };
     const older_reads = try std.json.parseFromSliceLeaky(Older, arena, written, options);
     try expectEqual(.ask, older_reads.settings.branchSwitchBehavior);
+
+    // The pane the settings showed last: a file without it opens at the first, it is written and
+    // read back, an older GitDesk skips it, and one this GitDesk doesn't know reads as the first,
+    // so a file of a newer GitDesk still starts
+    // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    try expectEqual(.integrations, older.settings.pane);
+    const paned = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .pane = .prompts } }, .{});
+    try expectEqual(.prompts, (try std.json.parseFromSliceLeaky(Saved, arena, paned, read_options)).settings.pane);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, paned, options);
+    const newer = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"welcomeCompleted":true,"settings":{"pane":"appearance","branchSwitchBehavior":"stash"}}
+    , read_options);
+    try expectEqual(.integrations, newer.settings.pane);
+    try expectEqual(.stash, newer.settings.branchSwitchBehavior);
+    const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"appearance\"", .{});
+    try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });

@@ -3723,6 +3723,23 @@ test "the settings are saved with the state, and a prompt turned off stays off a
     try expect(std.mem.find(u8, try s.read("state/state.json"), "\"branchSwitchBehavior\": \"stash\"") != null);
 }
 
+test "a write of the saved state the disk refuses says which file and why, in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.call(.@"State.Settings", null, .{ .branchSwitchBehavior = .stash });
+    const cwd = std.Io.Dir.cwd();
+    try cwd.setFilePermissions(s.io, s.state_dir, @fromBackingInt(@intCast(0o500)), .{});
+    defer cwd.setFilePermissions(s.io, s.state_dir, .default_dir, .{}) catch {};
+    const cause = try s.expectError(.@"State.Settings", .Internal, null, .{ .branchSwitchBehavior = .bring });
+    const said = try s.arena().print("{s}/state.json can't be written, as GitDesk may not write in its folder", .{
+        s.state_dir,
+    });
+    try std.testing.expectEqualStrings(said, cause);
+    // What was saved stays.
+    try cwd.setFilePermissions(s.io, s.state_dir, .default_dir, .{});
+    try expectEqual(.stash, (try s.call(.@"State.Read", null, {})).settings.branchSwitchBehavior);
+}
+
 test "a new repository is made in its folder, where there is none yet" {
     const s = try Sandbox.create();
     defer s.destroy();

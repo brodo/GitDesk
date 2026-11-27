@@ -38,9 +38,11 @@
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
 #                        the merge
-#   settings             a confirmation turned off by its box and on again in the settings, which
-#                        change what a branch switch does too and the default branch name for
-#                        new repositories in git's global config, and the settings kept
+#   settings             a confirmation turned off by its box and on again in the settings, whose
+#                        panes, light and dark, change at once the editor, what a branch switch
+#                        does and the default branch name for new repositories in git's global
+#                        config, an email that is none not written, a change that fails to save,
+#                        and the settings kept with the pane shown last
 #   new-repository       the Repository menu's items, File › Clone Repository… cancelled, the
 #                        dialogs that create and add a repository opening a known one, the path
 #                        carried from the one that adds to the one that creates, and a repository
@@ -1346,41 +1348,92 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
+# The settings: a pane each for Integrations, Git and Prompts, switched by the window's toolbar,
+# which marks the one shown and titles the window; a first start shows Integrations. Each change
+# applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).
+appearance light
 key cmd+,
-expect dialog.title Settings
-expect section:git Git
-expect section:prompts Prompts
-expect section:confirmations Show a confirmation dialog before
+keytitle Integrations
+toolbarselected settings.pane.integrations
+gone dialog.submit
+gone dialog.cancel
 # The editor and the terminal: the default, and the programs installed, TextEdit and Terminal among
 # them on every Mac. Nothing is opened with them.
-expect section:integrations Integrations
 expect field:editor Default
 expect field:terminal Default
 option field:editor TextEdit
 option field:terminal Terminal
+gone field:name
+snapshot $out/14b-settings-integrations
+choose field:editor TextEdit
+sleep 500
+run grep -q '"com.apple.TextEdit"' $tmp/state/state.json
+toolbar settings.pane.git
+keytitle Git
+toolbarselected settings.pane.git
+gone field:editor
 expect field:name Ada Lovelace
 # The branch a new repository starts on, as git's global config names it; a name git doesn't take
-# is saved as one it does.
+# is saved as one it does, once the field is left.
 expect field:defaultBranch main
 type field:defaultBranch my trunk
 expect field:defaultBranch.hint Will be saved as my-trunk
+run test "\$(git config --global init.defaultBranch)" = main
+leave field:defaultBranch
+expect field:defaultBranch my-trunk
+sleep 500
+run test "\$(git config --global init.defaultBranch)" = my-trunk
+# An email that is none says so once left, and is not written.
+type field:email ada
+leave field:email
+expect field:email.error Not an email address
+run test "\$(git config --global user.email)" = ada@example.com
+type field:email ada@example.com
+leave field:email
+gone field:email.error
 # The button that opens git's global config in the editor, which is not clicked.
-expect settings.editGitConfig Edit your global Git config file
+expect settings.editGitConfig Edit Your Global Git Config File…
+snapshot $out/14c-settings-git
+toolbar settings.pane.prompts
+keytitle Prompts
+toolbarselected settings.pane.prompts
+expect settings.confirmations Show a confirmation dialog before
 expect field:discardingChanges Discarding changes
 state field:discardingChanges off
 state field:removingRepositories on
 state field:branchSwitchBehavior:0 on
 click field:discardingChanges
 state field:discardingChanges on
+sleep 500
+run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
 click field:branchSwitchBehavior:1
 state field:branchSwitchBehavior:1 on
 state field:branchSwitchBehavior:0 off
-snapshot $out/14b-settings
-click dialog.submit
-gone dialog.title
-run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
+sleep 500
 run grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
-run test "\$(git config --global init.defaultBranch)" = my-trunk
+snapshot $out/14d-settings-prompts
+appearance dark
+snapshot $out/14e-settings-prompts-dark
+appearance light
+# A change that fails to save, the state's folder not writable: the pane says so in its red bar,
+# naming the file, light and dark, and the box shows what was saved.
+run chmod 500 $tmp/state
+click field:undoCommit
+expect settings.notice Couldn't save the settings: $tmp/state/state.json can't be written
+expect settings.notice can't be written, as GitDesk may not write in its folder
+state field:undoCommit on
+snapshot $out/14f-settings-not-saved
+appearance dark
+snapshot $out/14g-settings-not-saved-dark
+appearance light
+run chmod 700 $tmp/state
+click field:undoCommit
+state field:undoCommit off
+gone settings.notice
+click field:undoCommit
+state field:undoCommit on
+key cmd+w
+gone settings.confirmations
 run echo changed >> $tmp/repo/numbers.txt
 activate
 rows changes.files 2
@@ -1394,23 +1447,27 @@ quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- numbers.txt
-# The next start keeps the settings, and reads the branch a new repository starts on from git's
-# global config; the branch switch asks again.
+# The next start keeps the settings and opens them at the pane shown last, and reads the branch a
+# new repository starts on from git's global config; the branch switch asks again.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 key cmd+,
-expect dialog.title Settings
-expect field:defaultBranch my-trunk
+keytitle Prompts
+toolbarselected settings.pane.prompts
 state field:branchSwitchBehavior:1 on
 state field:discardingChanges on
 click field:branchSwitchBehavior:0
 state field:branchSwitchBehavior:0 on
-click dialog.submit
-gone dialog.title
+toolbar settings.pane.git
+keytitle Git
+expect field:defaultBranch my-trunk
+key cmd+w
+gone field:defaultBranch
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
+grep -Eq '"pane": ?"git"' "$tmp/state/state.json"
 }
 
 # ---- a new repository, and removing it to the Trash ----
@@ -2013,11 +2070,11 @@ wait history.commits
 key cmd+1
 wait changes.files
 key cmd+,
-expect dialog.title Settings
-expect field:name Ada Lovelace
+keytitle Integrations
+expect field:editor Default
 snapshot $out/9-settings
-click dialog.cancel
-gone dialog.title
+key cmd+w
+gone field:editor
 send app.about.open
 expect about.name GitDesk
 expect about.version Version $version

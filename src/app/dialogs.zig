@@ -169,6 +169,7 @@ pub fn formDialog(
     app: *const App,
 ) t.FormDialogModel {
     if (comptime asksForGit(view)) return question(a, view, params, app);
+    if (comptime view == .AppSettingsDialog) return settings(a, app);
     const s = app.st();
     const title, const primary = texts.formDialog(view);
     return switch (view) {
@@ -253,15 +254,22 @@ pub fn formDialog(
             if (app.aliasOf(repository) == null) break :worded creates;
             break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
         },
-        // The editor and the terminal list the programs the shell found (ADR 0207).
-        .AppSettingsDialog => .{
-            .title = title,
-            .primary = primary,
-            .sections = &.{ .integrations, .git, .prompts },
-            .editors = programItems(a, app, .editor),
-            .terminals = programItems(a, app, .terminal),
-        },
         else => .{ .title = title, .primary = primary },
+    };
+}
+
+/// The settings: their panes, the one shown, which titles the window, and no primary button, as a
+/// change applies at once (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+/// The editor and the terminal list the programs the shell found (ADR 0207).
+fn settings(a: Allocator, app: *const App) t.FormDialogModel {
+    const pane = app.shared.pane;
+    return .{
+        .title = pane.text(),
+        .primary = "",
+        .panes = &.{ .integrations, .git, .prompts },
+        .pane = pane,
+        .editors = programItems(a, app, .editor),
+        .terminals = programItems(a, app, .terminal),
     };
 }
 

@@ -101,6 +101,11 @@
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
 //   title <text>         until the main window's title is this text
+//   leave <id>           the text field ends its editing, as when it is left or Return is pressed
+//   keytitle <text>     until the key window's title is this text, such as the settings' pane's
+//   toolbar <id>         chooses the item of the key window's toolbar with this identifier, as a
+//                        click on it does, once the toolbar has it
+//   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   chooser <path>       until the panel that chooses the program a folder opens with is open, and
@@ -825,6 +830,23 @@ final class UIScript {
             if title != command.dropFirst().joined(separator: " ") {
                 return retry("the window is titled \"\(title)\"")
             }
+        case "leave":
+            guard let field = find(argument) as? NSTextField else { fail("no text field \(argument)") }
+            field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification,
+                                                                   object: field))
+        case "keytitle":
+            let title = NSApp.keyWindow?.title ?? ""
+            if title != command.dropFirst().joined(separator: " ") {
+                return retry("the key window is titled \"\(title)\"")
+            }
+        case "toolbar":
+            guard let item = NSApp.keyWindow?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == argument }),
+                  let action = item.action
+            else { return retry("the key window's toolbar has no item \(argument)") }
+            NSApp.sendAction(action, to: item.target, from: item)
+        case "toolbarselected":
+            let selected = NSApp.keyWindow?.toolbar?.selectedItemIdentifier?.rawValue ?? "none"
+            if selected != argument { return retry("the toolbar marks \(selected), not \(argument)") }
         case "activate":
             shell?.activated()
         case "appearance":

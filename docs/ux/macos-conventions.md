@@ -583,31 +583,48 @@ from the list opens in the window, in place of the one it shows, as the guidelin
 against new windows by default; with Option held, its row's alternate opens it in a window of its
 own, and one open in another window brings that one forward. File › New Window (⌥⌘N, since ⌘N is
 New Repository… as in GitHub Desktop) opens the window of no repository. The settings and About
-are auxiliary windows (`Windows.swift`), titled "Settings" and "About GitDesk", with their close
-button alone. Closing a window, by its button or File › Close ⌘W, asks the core to close it, which
-it does once its calls end; the app stays with no window open, as an app of documents does. The
-core opens the windows a quit saved: the shell restores none, and sets nothing of tabs.
+are auxiliary windows (`Windows.swift`), the settings titled by the pane shown and About "About
+GitDesk", with their close button alone. Closing a window, by its button or File › Close ⌘W, asks
+the core to close it, which it does once its calls end; the app stays with no window open, as an
+app of documents does. The core opens the windows a quit saved: the shell restores none, and sets
+nothing of tabs.
 
 ## Settings
 
 [Settings](https://developer.apple.com/design/human-interface-guidelines/settings)
 
-- **Settings are a window,** opened by the Settings… item of the App menu and by ⌘,; no button
-  of a window's toolbar opens them.
-- **The window has a toolbar of panes,** each a group of related settings, which can't be
-  customized, always shows, and marks the pane shown.
-- **The window is titled by the pane shown,** or *App* Settings where there is one pane, and opens
-  at the pane used last. Its minimize and zoom buttons are dimmed: the window takes the size of
-  its pane.
+- **Settings are a window,** opened by the Settings… item of the App menu and by ⌘,, which opens
+  it again quickly, so it needn't stay in the Dock; no button of a window's toolbar opens them.
+- **The window has a toolbar of buttons that switch between panes,** each pane a group of
+  related settings. The toolbar can't be customized, always shows, and always marks the button of
+  the pane shown.
+- **The window is titled by the pane shown,** or *App* Settings where there is one pane.
+- **It opens at the pane viewed last,** as people often change related settings more than once.
+- **Its minimize and zoom buttons are dimmed:** the window takes the size of the pane shown, so
+  there is nothing to enlarge.
 - **Settings of a document are reached from the File menu,** not, or not only, from the App menu.
-- **Settings are few, with defaults that suit most people,** and repeat none of the system's.
-- The page doesn't say whether a change applies at once or waits for a button.
+- **Settings are few, with defaults that suit most people,** general ones that change rarely;
+  what belongs to a task is in the view it changes, and none repeats the system's.
+- The page doesn't say whether a change applies at once or waits for a button, nor where a
+  failure to save one is shown, nor anything of the text fields in a pane. The
+  [toolbar's page](#toolbars) says nothing of a toolbar of panes either.
 
 GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
-where it is open, titled "Settings", its minimize and zoom buttons dimmed and its size that of
-what it shows: a form in sections with Cancel and a button that saves them, which close it, as
-its close button, ⌘W and Escape do. The repository's settings are a sheet of its window, from
-Repository › Repository Settings….
+where it is open, with its close button alone, minimize and zoom dimmed
+([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
+in the system's style of a settings window, has a button per pane, Integrations, Git and Prompts,
+each with its symbol and its name, the one of the pane shown selected; it can't be customized or
+hidden. The window is titled by the pane shown, takes the size of that pane, and opens at the pane
+viewed last, which the core keeps with the settings. A pane is a column of its settings, a label
+over each field and a hint under it, with no button that saves and none that cancels: a change
+applies at once. A checkbox, a pop-up button and a radio button apply as they change; a text field
+when it is left or Return is pressed, and only a value that is valid, where an invalid one shows
+its error and saves nothing; a field left shows its value as it is saved, a branch's name as git
+takes it. A change that fails to save is the window's notice, in the red box with a symbol of
+warning a main view shows it in, at the foot of the pane ([Notices](#notices)), in the core's
+words, which name the file that couldn't be written; the field goes back to what was saved last.
+The close button, ⌘W and Escape close the window. The repository's settings are a sheet of its
+window, from Repository › Repository Settings….
 
 ## About
 
@@ -709,9 +726,11 @@ the diff, over the find bar where it is open, in the history over the commit's d
 stash under the list's header. A dialog shows it under its message in secondary text, the error
 dialog too, but where its error is the failure the notice says, or one git gives the same
 cause, which would read as the same thing said twice. A popover and a menu show none: they stay open as it
-comes, and the main view under them, which they leave in sight, shows it. The welcome, the blank
-slate, the start that failed and About never hold one, as all a notice says is of a repository
-open, and show none.
+comes, and the main view under them, which they leave in sight, shows it. A pane of the settings
+shows the notice of a change of it that failed to save as a main view does, in its red box at
+the foot of the pane, under the field it is of, until a change saves
+([Settings](#settings)). The welcome, the blank slate, the start that failed and About never
+hold one, as all a notice says there is of a repository open, and show none.
 
 ## Open panels
 

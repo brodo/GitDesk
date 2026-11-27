@@ -198,8 +198,10 @@ none crosses as JSON text.
     remove, the folder to add.
   - `OpenRepository`: the repository to switch to with the worktree it had open, and the current
     repository with the worktree to open in it; `State.Open` saves it.
-  - `Identity`: the name and email of the onboarding. `AppSettingsRequest`: those of the app
-    settings, with the settings the core keeps.
+  - `Identity`: the name and email of the onboarding. `AppSettingsRequest`: what of the app
+    settings waits to be saved, the name, the email and the branch a new repository starts on
+    each where it waits, and the settings the core keeps with what waits over them, where any
+    does; a call that replaced one in flight writes what that one would have (ADR 0260).
   - `RepositorySettingsRequest`: what the repository settings change of what they were read
     with, and the branch to publish once a remote is set.
   - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch

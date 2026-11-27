@@ -332,6 +332,14 @@ pub const Shared = struct {
     settings: t.StateSettings = .{},
     /// What the texts of `settings` point into: the settings as `keepSettings` was last handed them.
     settings_held: Held(t.StateSettings) = .{},
+    /// The fields of the settings applied and not saved yet, each null that doesn't wait: what the
+    /// next call of `Op.SaveSettings` writes. Null while nothing waits
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pending: Held(t.AppSettingsFields) = .{},
+    /// The pane of the settings shown, which the window opens at: the saved state's at the start.
+    pane: t.SettingsPane = .integrations,
+    /// The pane shown waits to be saved.
+    pane_waits: bool = false,
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
     /// (docs/adr/index.md#0207).
@@ -447,6 +455,86 @@ pub const Shared = struct {
         }
     }
 
+    /// The fields of the settings as they were saved: the settings the core keeps, the identity of
+    /// git's global config, and the branch a new repository starts on (ADR 0119).
+    pub fn savedFields(shared: *const Shared) t.AppSettingsFields {
+        const identity: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        var fields: t.AppSettingsFields = .{
+            .editor = forms.choiceOf(shared.settings.editor),
+            .terminal = forms.choiceOf(shared.settings.terminal),
+            .name = identity.name,
+            .email = identity.email,
+            .defaultBranch = shared.defaultBranch(),
+            .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
+        };
+        inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
+            @field(fields, name) = @field(shared.settings.prompts, name);
+        }
+        return fields;
+    }
+
+    /// What the settings show: the fields as they were saved, with what waits to be saved over them.
+    pub fn appliedFields(shared: *const Shared) t.AppSettingsFields {
+        var fields = shared.savedFields();
+        const waiting = shared.pending.get() orelse return fields;
+        inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
+            if (@field(waiting, name)) |value| @field(fields, name) = value;
+        }
+        return fields;
+    }
+
+    /// `value`, of the field `field` of the settings, waits to be saved, unless it is what was saved
+    /// and nothing else of it waits: a field left as it was writes nothing.
+    pub fn apply(shared: *Shared, comptime field: t.SettingsField, value: anytype) void {
+        const name = @tagName(field);
+        var waiting = shared.pending.get() orelse t.AppSettingsFields{};
+        const saved = @field(shared.savedFields(), name).?;
+        if (@field(waiting, name) == null and sameSetting(value, saved)) return;
+        @field(waiting, name) = value;
+        shared.pending.set(shared.gpa, waiting);
+    }
+
+    /// The pane of the settings shown is `pane` from now on, and waits to be saved where it is not
+    /// the one saved, or where another waits.
+    pub fn showPane(shared: *Shared, pane: t.SettingsPane) void {
+        shared.pane = pane;
+        if (pane != shared.settings.pane) shared.pane_waits = true;
+    }
+
+    /// git's global config holds what `written` set, as a call of the settings wrote it.
+    pub fn configWritten(shared: *Shared, written: t.ConfigValue) void {
+        const was: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        switch (written.key) {
+            .userName => shared.identity.set(shared.gpa, .{ .name = written.value, .email = was.email }),
+            .userEmail => shared.identity.set(shared.gpa, .{ .name = was.name, .email = written.value }),
+            .initDefaultBranch => shared.default_branch.set(shared.gpa, written.value),
+        }
+    }
+
+    /// A call of the settings that wrote `request` is done: what waits and is now saved waits no
+    /// more. What was applied since, and differs, waits for the call that follows it.
+    pub fn settingsSaved(shared: *Shared, request: t.AppSettingsRequest) void {
+        if (request.settings) |written| if (written.pane == shared.pane) {
+            shared.pane_waits = false;
+        };
+        var waiting = shared.pending.get() orelse return;
+        const saved = shared.savedFields();
+        var left = false;
+        inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
+            if (@field(waiting, name)) |value| {
+                if (sameSetting(value, @field(saved, name).?)) @field(waiting, name) = null else left = true;
+            }
+        }
+        if (left) shared.pending.set(shared.gpa, waiting) else shared.pending.clear();
+    }
+
+    /// A change of the settings failed to save: nothing waits any more, and the settings show what
+    /// was saved.
+    pub fn settingsNotSaved(shared: *Shared) void {
+        shared.pending.clear();
+        shared.pane_waits = false;
+    }
+
     fn deinit(shared: *Shared) void {
         shared.repositories.clear();
         shared.aliases.clear();
@@ -455,6 +543,7 @@ pub const Shared = struct {
         shared.default_branch.clear();
         shared.programs.clear();
         shared.settings_held.clear();
+        shared.pending.clear();
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
@@ -622,9 +711,10 @@ pub const Window = struct {
         if (app.workTree() == null) assert(!app.status_unread);
         // A notice that the status after a command couldn't be read goes once a status is taken.
         if (app.notice.get()) |failure| if (failure.unread) assert(app.status_unread);
-        // Every notice is of a working tree open: a window of none, as the blank slate, the
-        // welcome, the start that failed, the repository missing and About, holds none.
-        if (app.workTree() == null) assert(app.notice.get() == null);
+        // Every notice is of a working tree open, but a change of the settings that failed to
+        // save, which their window says: a window of none, as the blank slate, the welcome, the
+        // start that failed, the repository missing and About, holds none other (ADR 0260).
+        if (app.workTree() == null) if (app.notice.get()) |failure| assert(failure.op == .@"Op.SaveSettings");
         assert(app.excluded_index.count() <= if (app.excluded.get()) |paths| paths.len else 0);
         if (app.filter.text.get()) |text| assert(text.len != 0);
         assert(app.forms.get(.CommitMessageForm) != null);
@@ -1481,23 +1571,8 @@ pub const Window = struct {
                 app.forms.edit(.WelcomeConfigureGit, .{ .name = identity.name, .email = identity.email });
             },
             // The settings the core keeps, the identity (ADR 0119), and the branch a new repository
-            // starts on.
-            .AppSettingsDialog => {
-                var fields: t.AppSettingsFields = .{
-                    .editor = forms.choiceOf(shared.settings.editor),
-                    .terminal = forms.choiceOf(shared.settings.terminal),
-                    .defaultBranch = shared.defaultBranch(),
-                    .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
-                };
-                if (shared.identity.get()) |identity| {
-                    fields.name = identity.name;
-                    fields.email = identity.email;
-                }
-                inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
-                    @field(fields, name) = @field(shared.settings.prompts, name);
-                }
-                app.forms.edit(.AppSettingsDialog, fields);
-            },
+            // starts on, with what waits to be saved over them (ADR 0260).
+            .AppSettingsDialog => app.forms.edit(.AppSettingsDialog, shared.appliedFields()),
             // What the repository has, as it was read just before (ADR 0121).
             .RepositorySettingsDialog => if (app.repository_settings.get()) |read| {
                 const local = read.identity;
@@ -1612,7 +1687,7 @@ pub const Window = struct {
     /// config on that config.
     pub fn subject(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
         const named: ?[]const u8 = switch (op) {
-            .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => return .{ .globalConfig = true },
+            .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveSettings" => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
             .@"Op.OpenWindow" => call.params.repository,
             .@"Op.SwitchWorktree" => call.request.?.worktree orelse call.request.?.repository,
@@ -1673,6 +1748,7 @@ pub const Window = struct {
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
             app.noteFailed(op, call.mode, asked.fail);
+            if (op == .@"Op.SaveSettings") app.settingsNotSaved();
         }
         // What the step changed may have hidden the file selected: a status, an inclusion, the
         // filter, or a file selected that it hides (ADR 0153).
@@ -1693,7 +1769,53 @@ pub const Window = struct {
             .@"Form.Invalid" => if (submits(op, call.form)) |form| app.touchAll(form),
             else => {},
         }
+        // A save of the settings that waited for its turn and ends with its window: what waited
+        // is not saved. One a newer call replaced is saved by that one.
+        if (op == .@"Op.SaveSettings" and err.name != .Superseded) app.settingsNotSaved();
         app.noteFailed(op, call.mode, err);
+    }
+
+    /// A field of the settings applied, by `settings.apply`: its value waits to be saved where it
+    /// is valid; one that is not shows its error and waits for nothing
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pub fn applySetting(app: *Window, field: t.SettingsField) void {
+        const values = app.forms.get(.AppSettingsDialog) orelse return;
+        var arena: ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const checked = forms.validate(a, .AppSettingsDialog, app.facts(), values);
+        // Left or changed, its error shows.
+        app.touched.getPtr(.AppSettingsDialog).set(@backingInt(field));
+        switch (field) {
+            inline else => |f| {
+                const name = @tagName(f);
+                if (@field(checked.errors, name) != null) return;
+                const value = @field(values, name) orelse return;
+                // What git takes: the name and the email without the white space around them, the
+                // branch as it will be saved.
+                const normal = switch (f) {
+                    .name, .email => forms.trimmed(value),
+                    .defaultBranch => forms.sanitizeRef(a, value),
+                    else => value,
+                };
+                app.shared.apply(f, normal);
+                // A text field left shows what is saved of it: "my trunk" as my-trunk.
+                if (comptime @TypeOf(value) == []const u8) if (!eql(normal, value)) {
+                    var shown: t.AppSettingsFields = .{};
+                    @field(shown, name) = normal;
+                    app.forms.edit(.AppSettingsDialog, shown);
+                };
+            },
+        }
+    }
+
+    /// A change of the settings failed to save, or ended unsaved: nothing waits, and the form, if
+    /// this window has it, shows what was saved.
+    fn settingsNotSaved(app: *Window) void {
+        app.shared.settingsNotSaved();
+        if (app.forms.get(.AppSettingsDialog) == null) return;
+        app.forms.edit(.AppSettingsDialog, app.shared.savedFields());
+        app.untouch(.AppSettingsDialog);
     }
 
     /// The error dialog says which operation failed: `op`, unless its error shows no dialog. A
@@ -2626,6 +2748,20 @@ pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
 
 fn isCheckout(op: M.Operation) bool {
     return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
+}
+
+/// Two values of one field of the settings say the same.
+fn sameSetting(x: anytype, y: @TypeOf(x)) bool {
+    const T = @TypeOf(x);
+    if (T == []const u8) return eql(x, y);
+    if (T == t.ProgramChoice) return switch (x) {
+        .default => y == .default,
+        .program => |id| switch (y) {
+            .default => false,
+            .program => |other| eql(id, other),
+        },
+    };
+    return x == y;
 }
 
 pub fn eql(a: []const u8, b: []const u8) bool {

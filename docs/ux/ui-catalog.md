@@ -1054,33 +1054,44 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
+GitDesk's settings are a window with a pane each for Integrations, Git and Prompts, the pane
+shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
+open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,
+`.title`). There is no Save and no Cancel: each control applies its field at once with
+`settings.apply` and the field (`SettingsField`), a checkbox, a pop-up button and a radio button
+as they change, a text field once it is left or Return is pressed, and only a value that is
+valid; what is applied waits to be saved and `Op.SaveSettings` writes it, the identity to git's
+global config and the settings to the core's saved state (`State.Settings`). A change that fails
+to save is the notice of the pane, "Couldn't save the settings: …", and the fields show what was
+saved
+([ADR 0119](../adr/index.md#0119),
+[ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
+The form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
 email, `defaultBranch` ("Default branch name for new repositories"), a box per setting key of
 section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
-`BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
-git's global config and the settings to the core's saved state (`State.Settings`)
-([ADR 0119](../adr/index.md#0119)).
+`BranchSwitchBehavior.text`), and opens with what the core keeps.
 `defaultBranch` opens with the branch `init.defaultBranch` of git's global config names, which
 `Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
-an empty one the error "Required", and Save writes it (`Git.SetGlobalConfig`,
+an empty one the error "Required", and it is written (`Git.SetGlobalConfig`,
 `initDefaultBranch`) only where it changed, as GitHub Desktop does (docs/decisions.md).
 `app.settings.open` first runs `Op.ListPrograms`, which asks the shell for the editors and the
 terminals installed (`External.Programs`; "Opening the settings…" while it runs), and the dialog
 opens once they are read. A read that fails opens it all the same, with no error: each choice
 shows "Default", and a program the settings name is listed and chosen without a mark.
-Its model lists its sections, `FormDialogModel.sections`, each titled by `SettingsSection.text`:
-"Integrations" over "External editor" and "Terminal", each a choice of `FormDialogModel.editors`
+Its panes, each named by `SettingsPane.text`:
+"Integrations" with "External editor" and "Terminal", each a choice of `FormDialogModel.editors`
 or `.terminals`: "Default" first, the system's, then the programs the shell found by their
 names, and a program the settings name that the shell didn't find, by the name kept with it and
 marked "Not found". A choice of none of them says "GitDesk didn't find this program". An open in
 an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
 with `Program.Missing`, which says to choose another in the settings
 ([ADR 0207](../adr/index.md#0207)).
-"Git" over the name, the email and the default branch, and "Prompts" over the boxes, which
-`GD_TEXT_show_confirmation_before` heads, and the branch switch. The settings have no section of
+"Git" with the name, the email, the default branch and "Edit Your Global Git Config File…"
+(`git.config.edit`), and "Prompts" with the boxes, under the label
+`GD_TEXT_show_confirmation_before`, and the branch switch. The settings have no pane of
 notifications: GitDesk shows no notification, so it asks for no permission to
-([ADR 0257](../adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). The
-other tabs hold nothing of the core yet.
+([ADR 0257](../adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). GitHub Desktop's
+other tabs have no pane of GitDesk's yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
 - Accessibility: ☑ Underline links, ☑ Show check marks in the diff
@@ -1134,7 +1145,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
-- `AppSettingsDialog`: `git.config.edit`
+- `AppSettingsDialog`: `settings.pane.select`, `settings.apply` and `git.config.edit`, in place of
+  `dialog.submit` and `dialog.cancel`, which it hasn't: `window.close` closes it (ADR 0260)
 - `AboutDialog`†: `about.releaseNotes.open`, `about.notices.open`
 - `ErrorDialog`†: `error.openInTerminal`
 - `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`

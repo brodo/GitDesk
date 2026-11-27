@@ -39,7 +39,8 @@ in dark mode. What was done once says so.
   at the next start, the one used last in front
 - [ ] The menu bar opened by a real click: the services the system lists under GitDesk ›
   Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H and Show All, Edit › Delete in a text field, View ›
-  Enter Full Screen, Show Toolbar in the settings' window disabled, and the Help menu's search
+  Enter Full Screen, View › Hide Toolbar in the settings' window disabled and About's Show
+  Toolbar disabled, and the Help menu's search
   (the smoke test's snapshots show a copy of each menu popped up in the window, which has no
   Help search)
 - [ ] Help › GitDesk Help and Report Issue… open `https://github.com/brodo/GitDesk` and its
@@ -61,7 +62,13 @@ in dark mode. What was done once says so.
   buttons of the forms
 - [ ] The comparison's list picked with the mouse and with the keys: the counts of each row end
   inside the list as the sidebar narrows and widens, and the field takes the name alone
-- [ ] A program picked in the section Integrations of the settings
+- [ ] A program picked in the pane Integrations of the settings
+- [ ] The settings' panes by real clicks on the toolbar: each fits a 13-inch display at its
+  default resolution, the window grows and shrinks to the pane from its top, the button of the
+  pane shown is marked, and VoiceOver reads the buttons; a text field of the Git pane left by Tab,
+  by a click in another field and by a click on a toolbar button writes git's global config, and
+  ⌘W with a field still being edited writes it before the window closes
+  ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md))
 - [ ] Commits dragged in the history, between rows and onto one, which the UI script can't do:
   done once, with no file changed
 - [ ] A commit dragged under the last row of the history, with more to load and with the first

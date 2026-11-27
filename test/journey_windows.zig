@@ -294,7 +294,7 @@ test "each window has its own repository, history and selection, and a call of o
     try expectEqual(2, watched);
 }
 
-test "the settings are a window of their own, which Save closes, and the window of the repository stays" {
+test "the settings are a window of their own, which a change leaves open, and the window of the repository stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
     const repository = j.window.?;
@@ -305,11 +305,32 @@ test "the settings are a window of their own, which Save closes, and the window 
     j.ev = j.eventOf(j.rt.send(repository, .@"app.settings.open", {}, null));
     try expectEqual(2, j.windows().len);
     j.edit(.{ .AppSettingsDialog = .{ .undoCommit = false } });
-    j.send(.@"dialog.submit", {});
-    try j.finishEmpty(.@"Op.SaveAppSettings");
+    j.send(.@"settings.apply", .{ .field = .undoCommit });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(2, j.windows().len);
+    try expect(!j.state().settings.prompts.undoCommit);
+    // Its close closes it.
+    j.send(.@"window.close", {});
     try expectEqual(1, j.windows().len);
     try expectEqual(repository, j.window.?);
-    try expect(!j.state().settings.prompts.undoCommit);
+}
+
+test "the settings open at the pane shown last, after a restart too" {
+    const j = try Journey.start(.{ .settings = .{ .pane = .git } });
+    defer j.destroy();
+    try j.openSettings(.{});
+    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqual(.git, model.pane.?);
+    try expectEqualStrings("Git", model.title);
+    j.send(.@"settings.pane.select", .{ .pane = .prompts });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    // The next start reads the pane the settings saved.
+    const k = try Journey.start(.{ .settings = j.state().settings });
+    defer k.destroy();
+    try k.openSettings(.{});
+    model = (try k.shown()).top().view_model.AppSettingsDialog;
+    try expectEqual(.prompts, model.pane.?);
+    try expectEqualStrings("Prompts", model.title);
 }
 
 test "About is a window of its own, which closes" {
@@ -607,13 +628,14 @@ test "a save of the settings whose window closes saves them to the end" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
-    j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace", .undoCommit = false } });
-    j.send(.@"dialog.submit", {});
+    j.edit(.{ .AppSettingsDialog = .{ .undoCommit = false } });
+    j.send(.@"settings.apply", .{ .field = .undoCommit });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
+    j.send(.@"settings.apply", .{ .field = .name });
     _ = try close(j);
-    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
-    try expect((try j.request(.@"Op.SaveAppSettings")).stopping);
-    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
-    try j.answer(.@"Op.SaveAppSettings", .{ .@"State.Settings" = {} });
+    try expectEqual(2, j.windows().len); // closing, until its call is done
+    try j.answer(.@"Op.SaveSettings", .{ .@"Git.SetGlobalConfig" = {} });
     try expectEqual(1, j.windows().len);
     try expect(!j.state().settings.prompts.undoCommit);
     try expectEqualStrings("Ada Lovelace", j.core.shared.identity.get().?.name);

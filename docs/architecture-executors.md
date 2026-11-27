@@ -220,6 +220,10 @@ How an executor works:
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
   ([ADR 0109](adr/index.md#0109)).
+- **A write of the saved state the disk refuses** fails as the host fails any error that is none
+  of the machine's, `Internal`, with words for its cause: the file, and why, such as
+  "…/state.json can't be written, as GitDesk may not write in its folder" or "the disk is full"
+  (`store.whyNotWritten`); a file that can't be read fails the start as `Git.Failed`.
 - **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
   after the command failed, never by git's words, where the failure becomes an error
   (`Work.failureOf` in `src/exec/executors.zig`,

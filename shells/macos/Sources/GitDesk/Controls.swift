@@ -86,8 +86,15 @@ final class FormField: NSObject, NSTextFieldDelegate {
         field.delegate = self
     }
 
+    /// What the field does once it is left, or Return is pressed in it, after its last edit.
+    var ended: () -> Void = {}
+
     func controlTextDidChange(_: Notification) {
         edited(field.stringValue)
+    }
+
+    func controlTextDidEndEditing(_: Notification) {
+        ended()
     }
 
     /// Shows the value the core holds, if the event includes every edit sent.

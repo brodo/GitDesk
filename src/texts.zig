@@ -238,15 +238,15 @@ pub const third_party_notices = "Third-Party Notices";
 pub const gitdesk_help = "GitDesk Help";
 pub const report_issue_ellipsis = "Report Issue\u{2026}";
 
-// The settings, whose sections are titled by `SettingsSection.text`: the button that opens git's
-// global config, and the heading of the confirmations' boxes. The choices of the editor and the
-// terminal are their model's (`FormDialogModel.editors`, `.terminals`): the first is
-// `default_program`, and a program the settings name that the shell didn't find is marked
-// `program_not_found`
+// The settings, whose panes are named by `SettingsPane.text`: the button that opens git's global
+// config in another app, in title case and with its ellipsis, and the label of the confirmations'
+// boxes. The choices of the editor and the terminal are their model's (`FormDialogModel.editors`,
+// `.terminals`): the first is `default_program`, and a program the settings name that the shell
+// didn't find is marked `program_not_found`
 // (docs/adr/index.md#0207).
 pub const default_program = "Default";
 pub const program_not_found = "Not found";
-pub const edit_git_config = "Edit your global Git config file";
+pub const edit_git_config = "Edit Your Global Git Config File\u{2026}";
 pub const show_confirmation_before = "Show a confirmation dialog before";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.

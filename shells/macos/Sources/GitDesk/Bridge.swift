@@ -460,6 +460,20 @@ extension Core {
         gd_send_help_open(core, window, revision, &payload)
     }
 
+    /// `settings.apply`: the field of the settings a control applies, after its edit.
+    func apply(setting field: gd_SettingsField) {
+        guard case let (window, revision)? = shown else { return }
+        var payload = gd_SettingsApply(field: field)
+        gd_send_settings_apply(core, window, revision, &payload)
+    }
+
+    /// `settings.pane.select`: the pane of the settings to show.
+    func show(pane: gd_SettingsPane) {
+        guard case let (window, revision)? = shown else { return }
+        var payload = gd_SettingsPanePick(pane: pane)
+        gd_send_settings_pane_select(core, window, revision, &payload)
+    }
+
     /// `diffSettings.layout.set`.
     func setLayout(_ layout: gd_Layout) {
         guard case let (window, revision)? = shown else { return }

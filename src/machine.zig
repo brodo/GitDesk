@@ -1447,17 +1447,23 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Settings: Integrations, Git, Appearance, Prompts, Advanced, Accessibility. It asks for no
+        // The view of the window of the settings: a pane each for Integrations, Git and Prompts, the
+        // one shown picked by the window's toolbar. A change applies at once, and nothing saves or
+        // cancels: the window's close closes it
+        // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md). It asks for no
         // permission to notify, as GitDesk shows no notification (ADR 0257).
-        // The view of the window of the settings, which Save and Cancel close.
         .{
             .name = .AppSettingsDialog,
             .kind = .main,
             .form = .AppSettingsDialog,
             .view_model = t.FormDialogModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
-                .{ .name = .@"dialog.cancel", .do = .close },
+                .{
+                    .name = .@"settings.pane.select",
+                    .do = .to(.@"Op.ShowSettingsPane"),
+                    .payload = t.SettingsPanePick,
+                },
+                .{ .name = .@"settings.apply", .do = .to(.@"Op.ApplySetting"), .payload = t.SettingsApply },
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
@@ -1945,11 +1951,18 @@ pub const machine: uim.Machine = .{
             .then = .to(.AppSettingsDialog),
             .keeps = Kept,
         },
-        // Write git's global identity, and save the app's settings with the core's state (ADR 0119).
+        // A field of the settings applied, or a pane shown: what waits to be saved takes it, and the
+        // settings are saved with it
+        // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+        .{ .name = .@"Op.ApplySetting", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+        .{ .name = .@"Op.ShowSettingsPane", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+        // Write what waits of git's global identity, then save the app's settings with the core's
+        // state (ADR 0119). A call that replaces one in flight writes what that one would have.
         .{
-            .name = .@"Op.SaveAppSettings",
+            .name = .@"Op.SaveSettings",
             .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Settings" },
-            .then = .close,
+            .then = .stay,
+            .mode = .concurrent,
             .request = t.AppSettingsRequest,
             .keeps = Kept,
             .subject = true,

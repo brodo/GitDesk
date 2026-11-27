@@ -464,8 +464,23 @@ pub const Work = struct {
             error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
             error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
-            else => null,
+            // A write of the saved state the disk refused fails as the host fails any other error,
+            // with `Internal`, and says which file and why in words (`store.whyNotWritten`).
+            else => if (comptime writesState(effect)) written: {
+                const why = store.whyNotWritten(e) orelse break :written null;
+                const path = std.fs.path.join(work.arena, &.{ work.x.store.dir, store.file_name }) catch
+                    break :written null;
+                const cause = work.arena.print("{s} can't be written, as {s}", .{ path, why }) catch
+                    break :written null;
+                break :written .{ .name = .Internal, .cause = cause };
+            } else null,
         };
+    }
+
+    /// Whether `effect` writes the saved state.
+    fn writesState(comptime effect: M.Effect) bool {
+        const name = @tagName(effect);
+        return std.mem.startsWith(u8, name, "State.") and effect != .@"State.Read";
     }
 
     /// The error a failure of the work of `effect` ends with, as what is there after it says

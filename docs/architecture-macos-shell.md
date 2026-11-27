@@ -188,7 +188,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0192](adr/index.md#0192)); the worktree that has it and, on a remote's branch, the local
   branch that tracks it are the core's words of `BranchRow.worktree` and `BranchRow.trackedBy`.
   A case of an enum or a union has its text
-  (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
+  (`DiffArea.text`, `Layout.text`, `SettingsPane.text`, the name of a pane of the
   settings), and the text of an `Inclusion` is the help of a mark of the
   diff's gutter: what it says and what a click on it does
   ([ADR 0141](adr/index.md#0141)). What has values in
@@ -279,10 +279,15 @@ Why: [ADR 0045](adr/index.md#0045).
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
   Close, as the system's About panel has none, and no check for updates
   ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the three
-  sections their `FormDialogModel` lists for it,
-  Integrations, Git and Prompts, titled by
-  `gd_SettingsSection_text`
-  ([ADR 0175](adr/index.md#0175)).
+  panes their `FormDialogModel` lists for it, Integrations, Git and Prompts, named by
+  `gd_SettingsPane_text`
+  ([ADR 0175](adr/index.md#0175)). `SettingsSheet` (`Settings.swift`) draws them in the
+  window of the settings: a toolbar of the system's style of a settings window with a button
+  per pane, which sends `settings.pane.select` and can't be customized or hidden, the pane the
+  model shows marked, the window titled by the model and as large as the pane; each control of
+  a pane sends its edit and `settings.apply` with its field, a text field once it ends its
+  editing, which the window's close and Escape end first
+  ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
   Integrations has a popup each for the editor and the terminal, of the choices the model lists
   (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
   chosen selected
