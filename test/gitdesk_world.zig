@@ -188,13 +188,14 @@ pub const Maker = struct {
     /// The identity is the last step of the start, which reads no status: its call ends with it, so
     /// no report of it comes once the call went on
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
-    /// The window About starts with its view and offers only to close it, and an app action acts
-    /// in no window: no call of it runs, so no close of it waits for one.
+    /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
+    /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
     pub const never = [_]S.Point{
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
+        .{ .closing = .KeyboardShortcuts },
     };
 
     /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).

@@ -525,15 +525,15 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Checkout Commit,
 Reorder Commit, Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag), Window
-(Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help, which AppKit gives
-its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit, and Show Tab
+(Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
+Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start
+Dictation… and Emoji & Symbols to Edit, and Show Tab
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
 gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the responder that
 takes their action: Copy and Select All act on the diff while it has the focus (see
 [Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)), and Find on the
 find bar of the side of the diff that has the focus (see
-[Finding in a view of text](#finding-in-a-view-of-text)). Help has no GitDesk
-Help until the help is built (issue 35ddaba). Branch begins
+[Finding in a view of text](#finding-in-a-view-of-text)). Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
@@ -960,3 +960,37 @@ prints nothing; ⌘T (the Fonts window) shows the list of repositories, ⇧⌘A 
 opens the editor, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and hides the sidebar, the
 key of the Finder and Mail; no other key of GitDesk's takes Control, and Open in Terminal has
 none, as \` with Command is the system's.
+
+## The list of keyboard shortcuts
+
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar),
+[Windows](https://developer.apple.com/design/human-interface-guidelines/windows)
+
+- **The guidelines' list of an app's keys is the system's shortcut interface** of visionOS, shown
+  while Command is held: it is ordered as the menus are, by the system's categories such as File,
+  Edit and View, shows every category in one view, and lists in each only the commands that have
+  a key. macOS has no such interface: the menus show each item's key beside it.
+- **The list is flat,** without the titles of submenus, so an item's title says what it does
+  without its submenu.
+- **Modifiers are written in the order Control, Option, Shift, Command,** before the key, and the
+  upper character of a key is written as it is, not with Shift: ⌘? rather than ⇧⌘/.
+- **Help has few items:** the app's help first, then, after a separator, a few others.
+- **An auxiliary window is for one task or area,** and leads nowhere else.
+- The pages say nothing of a window that lists an app's keys on macOS, nor whether a list shows
+  the commands that can't act now.
+
+GitDesk: Help › Show Keyboard Shortcuts, after GitDesk Help and its separator and before Report
+Issue…, opens the list in a window of its own, titled "Keyboard Shortcuts", which comes forward
+where it is open, with its close button alone, as About has; the item acts whatever window is in
+front and with none, and has no key, as GitHub Desktop's has none and ⇧⌘/ is the system's search
+of the Help menu. The window shows one list in a view that scrolls: the menus of the menu bar in
+their order, each the title of its group, and under it the items of that menu that have a key,
+in the menu's order, a submenu's among them (Edit's Find… and Find Next), each with its title on
+the left and its key on the right, as the menu writes it (⇧⌘K). It lists every item that has a
+key, whether it can act now or not, as a menu shows them all, and leaves out a menu with none,
+such as Commit and Help. The titles and keys are those the menu bar is made with, so the list
+says what the menus do: "Check Out" and "Update from Default Branch", which the menus word by the
+branch, and "Hide Toolbar" and "Hide Sidebar" for the items that say which they do now. The items
+AppKit adds to the menus, such as Enter Full Screen, are the system's, and not listed. Nothing in
+it is selected, and the close button, ⌘W and Escape close it.

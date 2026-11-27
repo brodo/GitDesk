@@ -1108,6 +1108,10 @@ repository, [ADR 0191](../adr/index.md#0191)),
 title, the text the app ships and *Close*; the version is the core's, as `build.zig.zon` states
 it, and GitDesk checks for no updates,
 [ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
+`KeyboardShortcutsDialog` (the view of the window Keyboard Shortcuts, which Help › Show Keyboard
+Shortcuts opens (`app.keyboardShortcuts.open`): its `KeyboardShortcutsModel` words the title, and
+the shell lists under it the items of its menus that have a key with their keys, which are the
+shell's; it offers only its close),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; the window's notice, but where its error says
 the same or has the same cause; *Close*; *Open in Terminal* where a command of
@@ -1230,7 +1234,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag
   (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Window: Standard macOS items
-- Help: GitDesk Help (topic `userGuides`), then after a separator Report Issue… (`reportIssue`)
+- Help: GitDesk Help (topic `userGuides`), then after a separator Show Keyboard Shortcuts
+  (`app.keyboardShortcuts.open`, an action of the app that opens the window Keyboard Shortcuts,
+  or brings it to the front) and Report Issue… (`reportIssue`); GitDesk Help and Report Issue…
   → `help.open` (with a `topic`), an action of the app, offered whatever window is in front and
   with none, whose request is the page of the web the core names: the repository,
   `https://github.com/brodo/GitDesk`, and its issues. A page that doesn't open is the app's error,

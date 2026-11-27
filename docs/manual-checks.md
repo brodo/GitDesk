@@ -48,6 +48,9 @@ in dark mode. What was done once says so.
 - [ ] Help › GitDesk Help and Report Issue… open `https://github.com/brodo/GitDesk` and its
   issues in the default browser (under the smoke test's UI script no browser opens: the script
   answers the address)
+- [ ] Help › Show Keyboard Shortcuts against the menus opened by a real click: each key the
+  window lists is the one its menu item shows, the list scrolled to its end, and read by
+  VoiceOver, each item's title with its key
 - [ ] VoiceOver on the dialogs of git's questions: the secure fields read as secure, with no
   character spoken, and their labels and the explanation read
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))

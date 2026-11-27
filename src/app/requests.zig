@@ -443,21 +443,17 @@ fn cherryPick(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CherryPick")) R
 /// The repository of GitDesk on the web, which is its help.
 const repository_page = "https://github.com/brodo/GitDesk";
 
-/// The page of the web `topic` opens: the repository, and its issues to report one; null for the
-/// keyboard shortcuts, which the app shows.
-fn helpPage(topic: t.HelpTopic) ?[]const u8 {
+/// The page of the web `topic` opens: the repository, and its issues to report one.
+fn helpPage(topic: t.HelpTopic) []const u8 {
     return switch (topic) {
         .userGuides => repository_page,
         .reportIssue => repository_page ++ "/issues",
-        .keyboardShortcuts => null,
     };
 }
 
 /// The request of `Op.OpenHelp`: the address of the page of the topic.
 fn helpRequest(p: t.HelpOpen) Rt.Prepared(.@"Op.OpenHelp") {
-    const op = .@"Op.OpenHelp";
-    const address = helpPage(p.topic) orelse return invalid(op, "the keyboard shortcuts are no page of the web");
-    return .{ .request = .{ .web = address } };
+    return .{ .request = .{ .web = helpPage(p.topic) } };
 }
 
 /// What an action opens outside GitDesk, and whether it is a file of the repository.

@@ -1272,15 +1272,13 @@ pub const State = struct {
     settings: StateSettings,
 };
 
-/// What `help.open` opens: the help is the repository of GitDesk on the web, and the keyboard
-/// shortcuts are shown in the app.
+/// What `help.open` opens: the help is the repository of GitDesk on the web. The keyboard
+/// shortcuts are a window of the app (`app.keyboardShortcuts.open`).
 pub const HelpTopic = enum {
     /// Help › Report Issue…: the issues of the repository.
     reportIssue,
     /// Help › GitDesk Help: the repository.
     userGuides,
-    /// Help › Keyboard Shortcuts, a view of the app: no page of the web.
-    keyboardShortcuts,
 };
 
 pub const HelpOpen = struct {
@@ -2526,6 +2524,15 @@ pub const AboutModel = struct {
     name: []const u8 = "",
     /// "Version 0.1.0".
     version: []const u8 = "",
+};
+
+/// The view model of `KeyboardShortcutsDialog`, the view of the window Keyboard Shortcuts: its
+/// title. The shell lists in it the items of its menus that have a key, by the titles and with
+/// the keys its menus are made with: the keys are the shell's, and the core holds none of them.
+pub const KeyboardShortcutsModel = struct {
+    notice: ?Notice = null,
+    /// "Keyboard Shortcuts".
+    title: []const u8 = "",
 };
 
 /// The view model of a dialog that shows a text the app ships, `ReleaseNotesDialog` and

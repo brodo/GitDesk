@@ -45,7 +45,7 @@ test "start is the app-state load, in no window, and a window of a repository op
     try std.testing.expectEqual(g.Operation.@"Op.LoadAppState", @as(g.Operation, @fromBackingInt(start.operation)));
     const repository = g.machine.windows[@backingInt(g.WindowKind.Repository)].start;
     try std.testing.expectEqual(g.Operation.@"Op.OpenWindow", @as(g.Operation, @fromBackingInt(repository.operation)));
-    try std.testing.expectEqual(3, @typeInfo(g.WindowKind).@"enum".field_names.len);
+    try std.testing.expectEqual(4, @typeInfo(g.WindowKind).@"enum".field_names.len);
 }
 
 test "every target index is in range" {
@@ -571,12 +571,14 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     try uim.stacks.expectBounded(g);
     // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
     // repository; the settings hold their view with the error over it, and the about window its
-    // view with the release notes or the third-party notices over it.
+    // view with the release notes or the third-party notices over it; the keyboard shortcuts their
+    // view alone.
     const listed = uim.stacks.listing(g, .{});
     const depths = [_]usize{
         listed.deepest(@backingInt(g.WindowKind.Repository)).len,
         listed.deepest(@backingInt(g.WindowKind.Settings)).len,
         listed.deepest(@backingInt(g.WindowKind.About)).len,
+        listed.deepest(@backingInt(g.WindowKind.KeyboardShortcuts)).len,
     };
-    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 2 }, &depths);
+    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 2, 1 }, &depths);
 }

@@ -237,6 +237,11 @@ pub const third_party_notices = "Third-Party Notices";
 // addresses are the app core's (`requests.helpPage`).
 pub const gitdesk_help = "GitDesk Help";
 pub const report_issue_ellipsis = "Report Issue\u{2026}";
+// The item of the Help menu that opens the window of the keyboard shortcuts, in GitHub Desktop's
+// words on macOS, and the window's title. The shell lists the items of its menus with their keys
+// in it, as its menus have them.
+pub const show_keyboard_shortcuts = "Show Keyboard Shortcuts";
+pub const keyboard_shortcuts = "Keyboard Shortcuts";
 
 // The settings, whose panes are named by `SettingsPane.text`: the button that opens git's global
 // config in another app, in title case and with its ellipsis, and the label of the confirmations'

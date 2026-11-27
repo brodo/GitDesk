@@ -662,10 +662,40 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
     try expectEqual(null, j.last.?.@"error");
     // Were the error a window's, its dialog would say so.
     try expectEqualStrings("Couldn't Open the Page", app_texts.errorTitle(.@"Op.OpenHelp"));
+}
 
-    // The keyboard shortcuts are no page of the web.
-    j.send(.@"help.open", .{ .topic = .keyboardShortcuts });
-    try expectEqual(.@"Input.Invalid", j.last.?.@"error".?.name);
+test "Help › Show Keyboard Shortcuts opens a window of its own, whatever window is in front" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expectEqualStrings("Show Keyboard Shortcuts", M.texts.show_keyboard_shortcuts);
+    j.send(.@"app.keyboardShortcuts.open", {});
+    try expectEqual(2, j.windows().len);
+    try j.expectStack(&.{.KeyboardShortcutsDialog});
+    // Its model words the title; the keys are the shell's, and the core holds none.
+    const model = (try j.shown()).top().view_model.KeyboardShortcutsDialog;
+    try expectEqualStrings("Keyboard Shortcuts", model.title);
+    // It offers only its close, and the app's actions, the help among them.
+    try expect(try j.can(.@"dialog.cancel"));
+    try expect(try j.can(.@"help.open"));
+    // Opened again, it comes to the front: no second window.
+    j.send(.@"app.keyboardShortcuts.open", {});
+    try expectEqual(2, j.windows().len);
+    j.send(.@"dialog.cancel", {});
+    try expectEqual(1, j.windows().len);
+    try j.expectStack(&.{.ChangesView});
+
+    // Under a dialog, and with no window open.
+    j.send(.@"branch.new.open", {});
+    j.send(.@"app.keyboardShortcuts.open", {});
+    try j.expectStack(&.{.KeyboardShortcutsDialog});
+    j.send(.@"window.close", {});
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"window.close", {});
+    try expectEqual(0, j.windows().len);
+    j.send(.@"app.keyboardShortcuts.open", {});
+    try expectEqual(1, j.windows().len);
+    try j.expectStack(&.{.KeyboardShortcutsDialog});
 }
 
 test "every view has a view model, and a view with a form holds its values while it is open" {

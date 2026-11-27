@@ -686,9 +686,10 @@ const of_the_repository_open = [_]journey.M.Action{
 /// The global actions offered whether a repository is open or not: the app's own, the list and the
 /// help.
 const of_the_app = [_]journey.M.Action{
-    .@"app.settings.open",      .@"app.about.open",        .@"app.quit",
-    .@"repository.create.open", .@"repository.clone.open", .@"repository.addLocal.open",
-    .@"repositoryList.toggle",  .@"repositoryList.open",   .@"help.open",
+    .@"app.settings.open",          .@"app.about.open",        .@"app.quit",
+    .@"repository.create.open",     .@"repository.clone.open", .@"repository.addLocal.open",
+    .@"repositoryList.toggle",      .@"repositoryList.open",   .@"help.open",
+    .@"app.keyboardShortcuts.open",
 };
 
 test "a start whose saved window doesn't open shows the blank slate" {

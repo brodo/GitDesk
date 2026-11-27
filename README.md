@@ -115,7 +115,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the app's error; the header reads a window of an event and the views of a window
   ([ADR 0216](docs/adr/index.md#0216)).
   GitDesk's machine has the windows `Repository`, one per repository open and one of none, the
-  welcome and the blank slate, `Settings` and `About`; the start opens the windows a quit saved,
+  welcome and the blank slate, `Settings`, `About` and `KeyboardShortcuts`; the start opens the
+  windows a quit saved,
   and the macOS shell draws a window for each window of the event
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
@@ -383,7 +384,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); Help ›
   GitDesk Help and Report Issue…, which open the repository of GitDesk and its issues on the
   web in the default browser from any window and with none, a page that doesn't open said in an
-  alert of the app; the
+  alert of the app, and Show Keyboard Shortcuts, a window of its own that lists, menu by menu,
+  the items of the menu bar that have a key with their keys, read from the menu bar as it is
+  made; the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
@@ -521,7 +524,8 @@ of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the
 *Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
 the app, Edit, View, Branch and Repository menus, the last with its keys; the Help menu, whose
 pages of the web the UI script answers in place of a browser, as opened and as refused, from a
-repository's window, the settings and no window; a clone a hook holds, cancelled
+repository's window, the settings and no window; the window of the keyboard shortcuts, its
+menus and keys, light and dark, closed by Escape and ⌘W; a clone a hook holds, cancelled
 from the overlay, and a move to the Trash the system refuses; the notice of a status that can't
 be read, between a file's path and its diff, unified and side by side, over the find bar, under
 the filter's popover and a file's menu that stay open as it comes, and left out of an error

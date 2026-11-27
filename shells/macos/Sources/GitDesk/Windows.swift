@@ -180,7 +180,11 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         // The settings are titled by their pane once it shows.
-        window.title = kind == GD_WINDOW_Settings ? "Settings" : GD_TEXT_about_title
+        switch kind {
+        case GD_WINDOW_Settings: window.title = "Settings"
+        case GD_WINDOW_KeyboardShortcuts: window.title = GD_TEXT_keyboard_shortcuts
+        default: window.title = GD_TEXT_about_title
+        }
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self

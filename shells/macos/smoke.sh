@@ -81,7 +81,10 @@
 #   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
 #                        UI script answers in place of a browser, as opened and as refused, from
 #                        a repository's window, the settings and no window
-#   about                About from the welcome: the app's name and version, the release notes and
+#   shortcuts            Help › Show Keyboard Shortcuts: the window that lists the menus' items
+#                        with their keys, light and dark, closed by Escape and ⌘W, and opened with
+#                        no window
+#   about               About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
 #   notices              the notice of a status that can't be read, between a file's path and its
 #                        diff, unified and side by side, light and dark, over the find bar, under
@@ -119,7 +122,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with help about notices clone-cancel repositories git-asks"
+remote-branches copying open-with help shortcuts about notices clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2829,6 +2832,7 @@ menubartitle menubar.help.open.userGuides GitDesk Help
 menubartitle menubar.help.open.reportIssue Report Issue…
 menubarmenu Help
 item menubar.help.open.userGuides GitDesk Help
+item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 item menubar.help.open.reportIssue Report Issue…
 snapshot $out/38b-help-menu
 closemenu
@@ -2844,16 +2848,16 @@ gone apperror.message
 gone dialog.title
 rows changes.files 1
 key cmd+,
-expect dialog.title Settings
+keytitle Integrations
 menubarmenu Help
 item menubar.help.open.userGuides GitDesk Help
 snapshot $out/38d-help-menu-settings
 closemenu
 menubar menubar.help.open.reportIssue
 browser https://github.com/brodo/GitDesk/issues
-expect dialog.title Settings
+keytitle Integrations
 key cmd+w
-gone dialog.title
+keytitle repo
 key cmd+w
 gone changes.files
 menubarmenu Help
@@ -2868,6 +2872,58 @@ key return
 gone apperror.message
 menubar menubar.help.open.userGuides
 browser https://github.com/brodo/GitDesk
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+}
+
+# ---- the keyboard shortcuts ----
+part_shortcuts() {
+begin shortcuts
+numbers_repo
+open_repo
+# Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
+# that lists the menus with a key, each with its items that have one and their keys as the menus
+# write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
+# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 45 items.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+appearance light
+menubarmenu Help
+item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
+closemenu
+menubarkey menubar.app.keyboardShortcuts.open none
+menubar menubar.app.keyboardShortcuts.open
+rows shortcuts.list 52
+keytitle Keyboard Shortcuts
+expect shortcuts.menu:GitDesk GitDesk
+expect shortcuts.title:menubar.app.settings.open Settings…
+expect shortcuts.keys:menubar.app.settings.open ⌘,
+expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
+expect shortcuts.keys:menubar.window.new ⌥⌘N
+expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
+snapshot $out/40-shortcuts.png
+appearance dark
+snapshot $out/40a-shortcuts-dark.png
+appearance light
+scroll shortcuts.list 51
+expect shortcuts.menu:Window Window
+expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
+expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
+expect shortcuts.keys:menubar.branch.rebase.open ⇧⌘E
+expect shortcuts.keys:menubar.changes.discardAll ⇧⌘⌫
+gone shortcuts.menu:Commit
+gone shortcuts.menu:Help
+snapshot $out/40b-shortcuts-end.png
+key escape
+gone shortcuts.list
+rows changes.files 1
+key cmd+w
+gone changes.files
+menubar menubar.app.keyboardShortcuts.open
+rows shortcuts.list 52
+key cmd+w
+gone shortcuts.list
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"

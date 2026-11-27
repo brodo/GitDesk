@@ -635,9 +635,10 @@ enum MainMenu {
         window.addItem(.separator())
         window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)),
                        keyEquivalent: "")
-        // Help: GitDesk Help first, to which AppKit adds the search of the menus, then the issues
-        // after a separator. Each opens the page of the web the core names for its topic. Neither
-        // has a key: ⇧⌘/ is the system's, which opens the search of the Help menu.
+        // Help: GitDesk Help first, to which AppKit adds the search of the menus, then after a
+        // separator the keyboard shortcuts, a window of the app, and the issues. GitDesk Help and
+        // Report Issue… open the page of the web the core names for their topic. None has a key:
+        // ⇧⌘/ is the system's, which opens the search of the Help menu.
         let help = NSMenu(title: "Help")
         func helpItem(_ title: String, _ topic: gd_HelpTopic, name: String) -> NSMenuItem {
             add(title, Entry(action: GD_ACTION_help_open, send: { $0.openHelp(topic) }),
@@ -645,15 +646,63 @@ enum MainMenu {
         }
         help.addItem(helpItem(GD_TEXT_gitdesk_help, GD_HelpTopic_userGuides, name: "userGuides"))
         help.addItem(.separator())
+        help.addItem(item(GD_TEXT_show_keyboard_shortcuts, GD_ACTION_app_keyboardShortcuts_open,
+                          gd_send_app_keyboardShortcuts_open))
         help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
 
-        for menu in [app, file, edit, view, repository, branch, commit, window, help] {
+        let menus = [app, file, edit, view, repository, branch, commit, window, help]
+        for menu in menus {
             let item = NSMenuItem()
             item.submenu = menu
             main.addItem(item)
+        }
+        // Read before AppKit adds its items, and before a model words an item.
+        shortcuts = menus.compactMap { menu in
+            let items = keyed(menu)
+            return items.isEmpty ? nil : (menu.title, items)
         }
         NSApp.windowsMenu = window
         NSApp.helpMenu = help
         return main
     }
+
+    /// An item of the menu bar that has a key, as the window Keyboard Shortcuts lists it: its
+    /// title, its key as the menu writes it, and its identifier, where it has one.
+    struct Shortcut {
+        let title: String
+        let keys: String
+        let id: String?
+    }
+
+    /// The items of each menu that have a key, a submenu's among them, by the menu's title, in the
+    /// order of the menu bar, as the menu bar is made; a menu with none is left out. The window
+    /// Keyboard Shortcuts lists them, so it says what the menus do
+    /// (docs/ux/macos-conventions.md, "The list of keyboard shortcuts").
+    private(set) static var shortcuts: [(menu: String, items: [Shortcut])] = []
+
+    /// The items of `menu` that have a key, in its order, those of its submenus in their place.
+    private static func keyed(_ menu: NSMenu) -> [Shortcut] {
+        menu.items.flatMap { item -> [Shortcut] in
+            if let submenu = item.submenu { return keyed(submenu) }
+            if item.keyEquivalent.isEmpty || item.isSeparatorItem { return [] }
+            return [Shortcut(title: item.title, keys: keys(of: item), id: item.identifier?.rawValue)]
+        }
+    }
+
+    /// The key of `item` as a menu writes it: its modifiers in the order Control, Option, Shift,
+    /// Command, then the key. A capital letter is the key with Shift, as Redo's Z.
+    static func keys(of item: NSMenuItem) -> String {
+        let key = item.keyEquivalent
+        var modifiers = item.keyEquivalentModifierMask
+        if key != key.lowercased() { modifiers.insert(.shift) }
+        let symbols: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"),
+                                                          (.command, "⌘")]
+        let written = symbols.filter { modifiers.contains($0.0) }.map(\.1).joined()
+        return written + (keySymbols[key] ?? key.uppercased())
+    }
+
+    /// The keys a menu writes as a symbol.
+    private static let keySymbols: [String: String] = [
+        "\u{8}": "⌫", "\u{7f}": "⌫", "\u{F728}": "⌦", "\r": "↩", "\u{1b}": "⎋", "\t": "⇥",
+    ]
 }

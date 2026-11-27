@@ -30,6 +30,7 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms") },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
+        .{ .name = .KeyboardShortcuts, .state = t.WindowState, .start = .to(.KeyboardShortcutsDialog) },
     },
     // The deepest stack a window can hold, which the library lists: the changes with six dialogs
     // over them, the question a pull that merges asks once it fetched among them, which opens over
@@ -49,6 +50,9 @@ pub const machine: uim.Machine = .{
         // (`app.error.dismiss`).
         .{ .name = .@"help.open", .do = .to(.@"Op.OpenHelp"), .payload = t.HelpOpen },
         .{ .name = .@"app.error.dismiss", .do = .stay },
+        // Help › Show Keyboard Shortcuts: the window that lists the menus' items with their keys,
+        // which comes to the front if it is open.
+        .{ .name = .@"app.keyboardShortcuts.open", .do = .open(.KeyboardShortcuts) },
     },
     // The saved state: every effect that reads or writes it takes its turn for its step, and the
     // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -1475,6 +1479,16 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .close },
                 .{ .name = .@"about.releaseNotes.open", .do = .to(.ReleaseNotesDialog) },
                 .{ .name = .@"about.notices.open", .do = .to(.ThirdPartyNoticesDialog) },
+            },
+        },
+        // † The view of the window Keyboard Shortcuts: its title, under which the shell lists the
+        // items of its menus with their keys; the keys are the shell's. It offers only its close.
+        .{
+            .name = .KeyboardShortcutsDialog,
+            .kind = .main,
+            .view_model = t.KeyboardShortcutsModel,
+            .actions = &.{
+                .{ .name = .@"dialog.cancel", .do = .close },
             },
         },
         .{

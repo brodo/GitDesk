@@ -177,7 +177,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, Help ›
   GitDesk Help and Report Issue… after a separator, which send `help.open`, an action of the app,
   with their topic (`GD_TEXT_gitdesk_help`, `GD_TEXT_report_issue_ellipsis`), from any window
-  and with none, and have no key, as ⇧⌘/ is the system's search of the Help menu, the
+  and with none, and Help › Show Keyboard Shortcuts between them, after the separator, which
+  sends `app.keyboardShortcuts.open` (`GD_TEXT_show_keyboard_shortcuts`); none has a key, as
+  ⇧⌘/ is the system's search of the Help menu, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
   ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
@@ -362,8 +364,15 @@ Why: [ADR 0045](adr/index.md#0045).
   event lists the action when the app becomes active.
 - **Windows** ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   `Windows.swift` makes a window for each window of the event that shows a view: a `Shell` for
-  a window of a repository, and a `PanelShell` for the settings and About, which draws its view
-  as the dialog it is in a window of its own and a dialog over it as a sheet. It brings forward,
+  a window of a repository, and a `PanelShell` for the settings, About and the keyboard
+  shortcuts, which draws its view as the dialog it is in a window of its own and a dialog over
+  it as a sheet. The keyboard shortcuts' view (`KeyboardShortcutsSheet`, `Shortcuts.swift`) has a
+  model that words its title alone: the list under it is the shell's, read from the menu bar as
+  `MainMenu.make` makes it, before AppKit adds its items and a model words one
+  (`MainMenu.shortcuts`): per menu, in their order, its items that have a key, a submenu's among
+  them, each with its title and its key as a menu writes it, so the list can't say other than
+  the menus do
+  ([conventions](ux/macos-conventions.md#the-list-of-keyboard-shortcuts)). It brings forward,
   in the order of their numbers, the windows whose `front` grew, and closes those the event
   leaves out. A close button and ⌘W send `window.close` and keep the window; the core closes it.
   The app stays with no window open. The menu bar sends to the key window, and with none to the
