@@ -33,6 +33,21 @@ const first_remote: []const S.Step = settings_without_url ++ &[_]S.Step{
     .{ .edit = .{ .fields = .{ .RepositorySettingsDialog = .{ .remoteUrl = repo_file.demo_url } } } },
 };
 
+/// The first remote given with a name and email of the repository's own config: the submit sets
+/// the remote and the config, which the session ends as the shell, and asks for the push that
+/// publishes the branch, which it holds, so the call waits there past the script, where a report
+/// late for the config reaches the runtime and is refused as stale.
+const first_remote_and_config: []const S.Step = first_remote ++ &[_]S.Step{
+    .{ .edit = .{ .fields = .{ .RepositorySettingsDialog = .{
+        .gitConfig = .local,
+        .name = "Ada Lovelace",
+        .email = "ada@example.com",
+    } } } },
+    .{ .send = .{ .action = .@"dialog.submit" } },
+    .{ .effect = .{ .effect = .@"Git.SetLocalConfig" } },
+    .{ .hold = .@"Git.Push" },
+};
+
 /// The repository has an alias, and the diff of a changed file is shown: its menus offer to remove
 /// the alias, and its gutter to discard lines.
 const alias_and_diff: []const S.Step = &.{
@@ -57,6 +72,15 @@ const lines_to_commit: []const S.Step = &.{
     } },
     .settle,
     .{ .edit = .{ .fields = .{ .CommitMessageForm = .{ .summary = "Pick a line" } } } },
+};
+
+/// Those lines committed: the commit applies them to the index, which the session ends as the
+/// shell, and asks for the commit itself, which it holds, so the commit's call waits there past
+/// the script, where a report late for the apply reaches the runtime and is refused as stale.
+const lines_committing: []const S.Step = lines_to_commit ++ &[_]S.Step{
+    .{ .send = .{ .action = .@"commit.submit" } },
+    .{ .effect = .{ .effect = .@"Git.Apply" } },
+    .{ .hold = .@"Git.Commit" },
 };
 
 /// The history compares `feature-x`, which has a commit to bring, and the strategy is a rebase,
@@ -99,8 +123,13 @@ const commit_menu: []const S.Step = &.{
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
+    .{
+        .name = "the repository settings set the first remote and the config, and wait for the push",
+        .steps = first_remote_and_config,
+    },
     .{ .name = "the repository has an alias, and a diff of a change is shown", .steps = alias_and_diff },
     .{ .name = "the history compares a branch to rebase onto, over changes", .steps = compare_rebase },
     .{ .name = "the menu of a commit of the history is open", .steps = commit_menu },
     .{ .name = "lines of a changed file are picked to commit", .steps = lines_to_commit },
+    .{ .name = "the commit of picked lines applied them and waits for its commit", .steps = lines_committing },
 };

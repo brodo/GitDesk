@@ -34,14 +34,20 @@ as the remote's status or a prompt turned off
 with a new seed for the fake git. Beside those places it goes on from the end of each script of
 `test/scripts.zig`, the maker's `scripts` (`S.Script`): steps named by what they are, an action
 sent with its payload, a form edited, an effect ended as aimed at a question or with an error,
-a wait until the calls have ended, which the fake git answers as it answers any session, with
+an effect held in flight past the script, a wait until the calls have ended, which the fake git
+answers as it answers any session, with
 the invariants held after every event. Each brings a session to a place the rounds come to by a
 rare conjunction of choices, and the rounds that go on from there reach its points: the
 repository settings about to remove the remote, and opened again to give the repository its
-first remote, whose push asks where a round aims it at a question; an alias set while the diff
+first remote, whose push asks where a round aims it at a question, and given it with a name and
+email of the repository's own config, the config set as the shell and the push held, so a report
+late for the config comes; an alias set while the diff
 of a change is shown, whose menus offer to remove it; the history comparing `feature-x` to
 rebase onto, over changes; the menu of a commit open, the prompt to check one out turned off;
-and a line of a changed file picked to commit, which the commit applies first. Each script runs
+a line of a changed file picked to commit, which the commit applies first; and that commit sent,
+the apply ended as the shell and the commit itself held, so the call waits at it where a report
+late for the apply comes and is refused as stale
+([ADR 0264](adr/0264-a-script-holds-an-effect-past-its-end.md)). Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
 budget they take the points fewer than two seeds reach from 24 to 7, and those the journeys
