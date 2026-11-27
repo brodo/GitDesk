@@ -31,7 +31,11 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
     const s = app.st();
     const asked: texts.Asked = switch (view) {
         .ConfirmDiscardChangesDialog => discard: {
-            const path = params.path orelse break :discard .{ .discardFile = null };
+            // The file named, else the changed file selected, which Branch › Discard Changes…
+            // means (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+            const path = params.path orelse
+                (if (params.ofSelection == true) app.selectedChangedFile() else null) orelse
+                break :discard .{ .discardFile = null };
             const from = params.from orelse break :discard .{ .discardFile = path };
             // The rows of the diff shown, as the gutter named them.
             const hunks = app.shownHunks();

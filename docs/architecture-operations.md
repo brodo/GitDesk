@@ -307,6 +307,16 @@ none crosses as JSON text.
   reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
   offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
   ([ADR 0215](adr/index.md#0215)).
+- **The menu bar acts on what is selected.** Why:
+  [ADR 0259](adr/0259-the-menu-bar-acts-on-what-is-selected.md). The items of the menus of a
+  changed file and a file of a commit are actions of `ChangesView` and `HistoryView` too, offered
+  while such a file is selected (`selection.fileOf`, the conditions `changedFileSelected`,
+  `changedFileWithExtensionSelected` and `commitFileSelected`); a view's own action wins over the
+  global one of its name, which the menus keep with their `path`. An operation takes the file its
+  params name, else the one selected (`App.selectedChangedFile`, `App.selectedFile`).
+  `changes.file.discard` of `ChangesView` sets `ofSelection`, by which the discard and its
+  confirmation tell the file selected from every change, which no path names too. A status that
+  says the file is no change clears the selection, and the items with it.
 - **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
   branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
   branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and

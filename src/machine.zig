@@ -149,6 +149,15 @@ pub const machine: uim.Machine = .{
         .{ .name = .canAbort, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
         .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) } },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
+        // The file selected, which the items of the menu bar act on where no menu names one: a
+        // changed file's in the changes, a commit's in the history
+        // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+        .{ .name = .changedFileSelected, .reads = &.{.window(.@"selection.fileOf")} },
+        .{ .name = .changedFileWithExtensionSelected, .reads = &.{
+            .window(.@"selection.fileOf"),
+            .window(.@"selection.fileHasExtension"),
+        } },
+        .{ .name = .commitFileSelected, .reads = &.{.window(.@"selection.fileOf")} },
         .{ .name = .branchPublished, .reads = &.{.window(.@"repo.branchPublished")} },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
         .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
@@ -574,6 +583,25 @@ pub const machine: uim.Machine = .{
                     .when = .hasChanges,
                     .payload = t.Path,
                 },
+                // The items of the menu of a changed file, in the menu bar: they act on the changed
+                // file selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+                .{
+                    .name = .@"changes.file.discard",
+                    .do = .to(.@"Prompt.DiscardChanges"),
+                    .when = .changedFileSelected,
+                    .params = .of(.{ .ofSelection = true }),
+                },
+                .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .changedFileSelected },
+                .{
+                    .name = .@"changes.file.ignoreExtension",
+                    .do = .to(.@"Op.IgnorePath"),
+                    .when = .changedFileWithExtensionSelected,
+                },
+                .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .changedFileSelected },
+                .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .changedFileSelected },
+                .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .changedFileSelected },
+                .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .changedFileSelected },
+                .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .changedFileSelected },
                 .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
                 // The text of the filter of the changed files, its param: an action sent for a view
                 // stack that is gone is stale, as an edit of a form is
@@ -668,6 +696,13 @@ pub const machine: uim.Machine = .{
                     .payload = t.Commit,
                 },
                 .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
+                // The items of the menu of a file of a commit, in the menu bar: they act on the file
+                // selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+                .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .commitFileSelected },
+                .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .commitFileSelected },
+                .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .commitFileSelected },
+                .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .commitFileSelected },
+                .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .commitFileSelected },
                 // The menu of the gutter of a commit's diff, which names the commit (ADR 0166), over
                 // the diff of one commit only (ADR 0190).
                 .{
@@ -2402,7 +2437,8 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.IgnorePath",
             .effects = &.{ .@"File.AppendLine", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
-            .params = t.Path,
+            // The file of the menu, else the changed file selected.
+            .params = t.MaybePath,
             .request = t.IgnoreRequest,
             .keeps = Kept,
             .subject = true,
@@ -2986,6 +3022,21 @@ pub const conditions = struct {
     pub fn pathHasExtension(path: []const u8) bool {
         const file: t.Path = .{ .path = path };
         return file.extension() != null;
+    }
+
+    /// A changed file is selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    pub fn changedFileSelected(of: ?t.FileOf) bool {
+        return of == .working;
+    }
+
+    /// A changed file with an extension to ignore is selected.
+    pub fn changedFileWithExtensionSelected(of: ?t.FileOf, hasExtension: bool) bool {
+        return of == .working and hasExtension;
+    }
+
+    /// A file of a commit is selected.
+    pub fn commitFileSelected(of: ?t.FileOf) bool {
+        return of == .commit;
     }
 
     pub fn branchPublished(value: bool) bool {

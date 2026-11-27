@@ -367,7 +367,12 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
     ([ADR 0112](../adr/index.md#0112)). Path as its `folder`
     and `name` ([ADR 0103](../adr/index.md#0103)),
     `FileStatusIcon` (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
-  - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
+  - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`;
+    and, from the menu bar, the items of its menu for the changed file selected: `file.copyPath`,
+    `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,
+    `changes.file.discard`, `changes.file.ignore` and `changes.file.ignoreExtension`, offered
+    while one is selected and acting on it, as its menu acts on its file
+    ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
   - Notes: Only when a stash exists for this branch. GitDesk has no such button: the sidebar's
@@ -673,7 +678,10 @@ history and opens no view
 - `CommittedFileRow`
   - Kind: row
   - Notes: path as its `folder` and `name`, and `FileStatusIcon`
-  - Actions: `commitFile.select`, `commitFile.contextMenu`
+  - Actions: `commitFile.select`, `commitFile.contextMenu`; and, from the menu bar, the items of
+    its menu for the file of a commit selected: `file.copyPath`, `file.copyRelativePath`,
+    `file.reveal`, `file.openInEditor` and `file.openDefault`
+    ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `CommitDiff`
   - Kind: diff
   - Notes: Read-only, so no gutter check marks

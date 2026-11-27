@@ -1305,6 +1305,11 @@ pub const Window = struct {
             },
             .selection = .{
                 .file = app.selection.file.get(),
+                .fileOf = if (app.selection.file.get() != null) app.selection.file_of else null,
+                .fileHasExtension = if (app.selection.file.get()) |path|
+                    (t.Path{ .path = path }).extension() != null
+                else
+                    false,
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
                 .diffExpandedWhole = app.diffShownOf() != null and if (app.selection.asked.get()) |asked|
@@ -2052,6 +2057,22 @@ pub const Window = struct {
     pub fn shownDiffOf(app: *const Window, of: FileOf) ?t.LoadedDiff {
         if (app.diffShownOf() != of) return null;
         return app.selection.diff.get();
+    }
+
+    /// The changed file selected, which the items of the menu bar act on where no menu names a
+    /// file; null while none is
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
+        if (app.selection.file_of != .working) return null;
+        return app.selection.file.get();
+    }
+
+    /// The file selected, a changed file or a file of a commit, which the items of the menu bar
+    /// that open and copy a file act on where no menu names one; null while none is, or a file of
+    /// the stash is.
+    pub fn selectedFile(app: *const Window) ?[]const u8 {
+        if (app.selection.file_of == .stash) return null;
+        return app.selection.file.get();
     }
 
     /// The kind of the file whose diff is shown, which says the view that shows it; null while

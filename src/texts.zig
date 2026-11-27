@@ -242,6 +242,10 @@ pub const show_confirmation_before = "Show a confirmation dialog before";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.
 pub const discard_changes = "Discard Changes\u{2026}";
+// Branch › the item that ignores the extension of the changed file selected, while none with one
+// is: the changes' model names the extension otherwise (`ChangesModel.ignoreExtension`)
+// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+pub const ignore_extension_of_selected = "Ignore All Files of Its Extension (Add to .gitignore)";
 
 // The menu of a diff's gutter: the item that discards the hunk (`diff.hunk.discard`). The one that
 // discards the lines counts them and is its model's.

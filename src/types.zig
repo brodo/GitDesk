@@ -1098,6 +1098,12 @@ pub const Repo = struct {
 
 pub const Selection = struct {
     file: ?[]const u8 = null,
+    /// The kind of the file selected, a changed file's or a file of a commit, which the items of
+    /// the menu bar act on where no menu names one; null while none is selected
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    fileOf: ?FileOf = null,
+    /// The file selected has an extension, which a changed file's is ignored by.
+    fileHasExtension: bool = false,
     /// The kind of the file whose diff is shown, which says the view that shows it; null while
     /// none is. A diff's actions are offered in that view alone
     /// (docs/adr/index.md#0102).
@@ -1771,6 +1777,11 @@ pub const ChangesModel = struct {
     /// Branch" while it shows none
     /// (docs/adr/index.md#0215).
     checkoutSelected: []const u8 = "",
+    /// Branch › Ignore All *.txt Files (Add to .gitignore), which names the extension of the
+    /// changed file selected; null while no changed file with one is, and the item says
+    /// `ignore_extension_of_selected`
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    ignoreExtension: ?[]const u8 = null,
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     /// The changed files the filter shows.
@@ -2593,6 +2604,9 @@ pub const ConflictsModel = struct {
 
 pub const DiscardParams = struct {
     path: ?[]const u8 = null,
+    /// The changed file selected is meant, where no path is named: Branch › Discard Changes…, and
+    /// not every change (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    ofSelection: ?bool = null,
     from: ?u32 = null,
     to: ?u32 = null,
     /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.

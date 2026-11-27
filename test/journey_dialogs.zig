@@ -213,6 +213,81 @@ test "the copy actions copy what they name" {
     try expectEqualStrings(journey.demo, try copied(j));
 }
 
+test "the items of the menu bar act on the file selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Nothing is selected: the items of the menu bar that act on a file are not offered.
+    const file_items = [_]M.Action{
+        .@"file.copyPath",       .@"file.copyRelativePath",        .@"file.reveal",
+        .@"file.openInEditor",   .@"file.openDefault",             .@"changes.file.discard",
+        .@"changes.file.ignore", .@"changes.file.ignoreExtension",
+    };
+    for (file_items) |action| try expect(!try j.can(action));
+
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "notes.txt" } }, j.status(.{}));
+    try expectEqualStrings(
+        "Ignore All *.txt Files (Add to .gitignore)",
+        (try j.shown()).top().view_model.ChangesView.ignoreExtension.?,
+    );
+    j.send(.@"file.copyPath", {});
+    try expectEqualStrings("/r/demo/notes.txt", try copied(j));
+    j.send(.@"file.copyRelativePath", {});
+    try expectEqualStrings("notes.txt", try copied(j));
+    j.send(.@"file.reveal", {});
+    try expectOpens(.fileManager, "/r/demo/notes.txt", try opened(j));
+    j.send(.@"file.openInEditor", {});
+    try expectOpens(.editor, "/r/demo/notes.txt", try opened(j));
+    j.send(.@"file.openDefault", {});
+    try expectOpens(.defaultProgram, "/r/demo/notes.txt", try opened(j));
+    j.send(.@"changes.file.ignore", {});
+    try expectEqualStrings("notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLine" = {} });
+    try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.IgnorePath", .{ .@"Git.Diff" = .{ .path = "notes.txt" } });
+    // The menu of another file acts on its own.
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"file.copyRelativePath", {});
+    try expectEqualStrings("app.js", try copied(j));
+    j.send(.@"changes.file.ignoreExtension", {});
+    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    // The diff of the file selected is read again after the status.
+    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLine" = {} });
+    try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.IgnorePath", .{ .@"Git.Diff" = .{ .path = "notes.txt" } });
+
+    // Branch › Discard Changes… names the file selected, and discards it alone.
+    j.send(.@"changes.file.discard", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    const asked = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.confirmation;
+    try expect(std.mem.indexOf(u8, asked.message, "notes.txt") != null);
+    j.send(.@"dialog.submit", {});
+    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
+    try expectEqualStrings("notes.txt", discard.file.path);
+    // The file is no change any more: nothing is selected, and the items are not offered.
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
+    for (file_items) |action| try expect(!try j.can(action));
+
+    // In the history, the file of a commit selected; no changed file is.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    try expect(!try j.can(.@"file.copyPath"));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
+    try expect(!try j.can(.@"changes.file.discard") and !try j.can(.@"changes.file.ignore"));
+    j.send(.@"file.copyRelativePath", {});
+    try expectEqualStrings("app.js", try copied(j));
+    j.send(.@"file.openInEditor", {});
+    try expectOpens(.editor, "/r/demo/app.js", try opened(j));
+    j.send(.@"file.reveal", {});
+    try expectOpens(.fileManager, "/r/demo/app.js", try opened(j));
+    j.send(.@"file.openDefault", {});
+    try expectOpens(.defaultProgram, "/r/demo/app.js", try opened(j));
+    j.send(.@"file.copyPath", {});
+    try expectEqualStrings("/r/demo/app.js", try copied(j));
+}
+
 test "the app settings start with git's identity and keep what is saved" {
     const j = try Journey.start(.{});
     defer j.destroy();

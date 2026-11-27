@@ -182,7 +182,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         // Rows of the diff shown, or the hunk that holds the row `from`.
         .@"Op.DiscardChanges" => discard: {
-            const path = p.path orelse break :discard .all;
+            // Branch › Discard Changes… names the changed file selected; no file named and none
+            // meant is every change.
+            const path = p.path orelse if (p.ofSelection == true)
+                app.selectedChangedFile() orelse return invalid(op, "no changed file is selected")
+            else
+                break :discard .all;
             const whole_file: t.DiscardRequest = .{
                 .file = .{ .path = dupe(a, path), .committed = committed(app, path) },
             };
@@ -200,12 +205,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
         .@"Op.SelectDiffText" => return textSelected(app, call),
-        .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
-            .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
-                p.extension() orelse return invalid(op, "path has no extension"),
-            })),
-            .@"changes.file.ignore" => dupe(a, p.path),
-        } },
+        // The file of the menu, else the changed file selected.
+        .@"Op.IgnorePath" => ignore: {
+            const file: t.Path = .{ .path = p.path orelse app.selectedChangedFile() orelse
+                return invalid(op, "no changed file is selected") };
+            break :ignore .{ .pattern = switch (call.action) {
+                .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
+                    file.extension() orelse return invalid(op, "path has no extension"),
+                })),
+                .@"changes.file.ignore" => dupe(a, file.path),
+            } };
+        },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
         // The commit before the last is where the branch goes back to; its message goes into the form.
         .@"Op.UndoCommit" => undo: {
@@ -460,8 +470,11 @@ fn external(
             // The worktree the params name, else the working tree that is open.
             const repository = p.worktree orelse app.workTree() orelse
                 return invalid(op, "no repository is open");
+            // The file of the menu, else the one selected
+            // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+            const file = p.path orelse app.selectedFile();
             const path = if (opened.file)
-                must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
+                must(a.print("{s}/{s}", .{ repository, file orelse return invalid(op, "no file is named") }))
             else
                 dupe(a, repository);
             const value = switch (target) {
@@ -528,8 +541,9 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
             must(std.mem.join(a, ", ", tagged.tags))
         else
             "",
-        .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
-        .@"file.copyRelativePath" => p.path orelse "",
+        // The file of the menu, else the one selected.
+        .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse app.selectedFile() orelse "" })),
+        .@"file.copyRelativePath" => p.path orelse app.selectedFile() orelse "",
         // The action is offered while text of the diff shown is selected.
         .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.selection.diff_text.?),
     });

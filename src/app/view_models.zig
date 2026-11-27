@@ -487,6 +487,10 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .ignoreExtension = if (app.selectedChangedFile()) |path|
+            if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
+        else
+            null,
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
