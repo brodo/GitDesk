@@ -224,6 +224,14 @@ How an executor works:
   of the machine's, `Internal`, with words for its cause: the file, and why, such as
   "…/state.json can't be written, as GitDesk may not write in its folder" or "the disk is full"
   (`store.whyNotWritten`); a file that can't be read fails the start as `Git.Failed`.
+- **A file or a folder the disk or the system refuses** otherwise fails as `Git.Failed`, and its
+  cause names the file or folder and says why in words, never by the name of the error:
+  "notes.md can't be written, as GitDesk may not write there", ".gitignore can't be read, as
+  GitDesk may not read it", "the folder … can't be created, as the disk is full", "the patch
+  can't be written to …/GITDESK_PATCH, as the disk is read-only", "git could not be started in
+  …, as …", "… can't be watched, as …". The reasons are one function's (`disk.why` in
+  `src/exec/disk.zig`), which the saved state's share where they are the same; an error of
+  memory or a cancel is returned as it is, which the host fails as `Internal` or `Cancelled`.
 - **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
   after the command failed, never by git's words, where the failure becomes an error
   (`Work.failureOf` in `src/exec/executors.zig`,

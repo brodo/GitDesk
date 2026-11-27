@@ -27,6 +27,7 @@ const Io = std.Io;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 pub const git = @import("git.zig");
+pub const disk = @import("disk.zig");
 pub const status = @import("status.zig");
 pub const store = @import("store.zig");
 pub const repositories = @import("repositories.zig");
@@ -542,6 +543,7 @@ pub const Work = struct {
 
 test {
     _ = git;
+    _ = disk;
     _ = status;
     _ = store;
     _ = repositories;

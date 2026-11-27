@@ -11,6 +11,7 @@ const std = @import("std");
 const Io = std.Io;
 const executors = @import("executors.zig");
 const branches = @import("branches.zig");
+const disk = executors.disk;
 const status = executors.status;
 const Work = executors.Work;
 const t = executors.t;
@@ -49,8 +50,10 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     if (!std.fs.path.isAbsolute(path)) return work.run.fail("{s} is not an absolute path", .{path});
     const parent = std.fs.path.dirname(path) orelse return work.run.fail("{s} has no folder around it", .{path});
     const cwd = Io.Dir.cwd();
-    cwd.createDirPath(work.io, parent) catch |e|
-        return work.run.fail("the folder {s} can't be created: {t}", .{ parent, e });
+    cwd.createDirPath(work.io, parent) catch |e| {
+        const why = disk.why(e, .make) orelse return e;
+        return work.run.fail("the folder {s} can't be created, as {s}", .{ parent, why });
+    };
     const before = try folderOf(work.io, path);
     if (before == .full) return work.run.fail("{s} already exists, and is no empty folder", .{path});
     // The folder around the clone, with the environment of the repository it becomes.
@@ -111,7 +114,7 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
     const limit: Io.Limit = .limited(16 * 1024 * 1024);
     const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
         error.FileNotFound => "",
-        else => return work.run.fail(".gitignore can't be read: {t}", .{e}),
+        else => return work.run.fail(".gitignore can't be read, as {s}", .{disk.why(e, .read) orelse return e}),
     };
     return .{
         .remoteUrl = url,
@@ -251,7 +254,7 @@ fn fetchedForMerge(work: *Work) !bool {
     const limit: Io.Limit = .limited(64 * 1024 * 1024);
     const text = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
         error.FileNotFound => return false,
-        else => return work.run.fail("FETCH_HEAD can't be read: {t}", .{e}),
+        else => return work.run.fail("FETCH_HEAD can't be read, as {s}", .{disk.why(e, .read) orelse return e}),
     };
     var lines = std.mem.tokenizeAny(u8, text, "\r\n");
     while (lines.next()) |line| {

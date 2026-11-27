@@ -12,6 +12,7 @@ const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Environ = std.process.Environ;
+const disk = @import("disk.zig");
 pub const GitEnvironment = @import("gitdesk_machine").types.GitEnvironment;
 const Version = @import("gitdesk_machine").types.Version;
 
@@ -288,7 +289,8 @@ pub const Run = struct {
                 }
                 Io.Dir.cwd().access(r.io, r.cwd, .{}) catch
                     return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd});
-                return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e });
+                const why = disk.why(e, .start) orelse return e;
+                return r.fail("git could not be started in {s}, as {s}", .{ r.cwd, why });
             },
         };
         defer killGroup(r.io, &child);

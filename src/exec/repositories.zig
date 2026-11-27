@@ -116,8 +116,10 @@ pub fn initialize(work: *Work, path: []const u8) !t.Path {
     try work.inGlobalConfig();
     const configured = try configValue(work, "init.defaultBranch");
     const branch = if (configured.len == 0) t.new_repository_branch else configured;
-    cwd.createDirPath(work.io, path) catch |e|
-        return work.run.fail("the folder {s} can't be created: {t}", .{ path, e });
+    cwd.createDirPath(work.io, path) catch |e| {
+        const why = executors.disk.why(e, .make) orelse return e;
+        return work.run.fail("the folder {s} can't be created, as {s}", .{ path, why });
+    };
     try work.in(path);
     const setting = try std.mem.concat(work.arena, u8, &.{ "init.defaultBranch=", branch });
     _ = try work.run.out(&.{ "-c", setting, "init", "--quiet" });

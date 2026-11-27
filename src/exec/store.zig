@@ -17,6 +17,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const t = gitdesk.types;
+const disk = @import("disk.zig");
 
 pub const file_name = "state.json";
 
@@ -70,15 +71,13 @@ pub const Error = error{
 
 /// Why the file couldn't be written, `e` being what the write failed with, in words a person reads:
 /// what a failure to write the state says after the path of the file. Null for an error that is no
-/// failure of the disk, such as one of memory or a cancel.
+/// failure of the disk, such as one of memory or a cancel. Its folder is GitDesk's own, which a
+/// refusal names; the other reasons are those of any file (`disk.why`).
 pub fn whyNotWritten(e: anyerror) ?[]const u8 {
     return switch (e) {
         error.AccessDenied, error.PermissionDenied => "GitDesk may not write in its folder",
-        error.NoSpaceLeft => "the disk is full",
-        error.DiskQuota => "the disk quota is used up",
-        error.ReadOnlyFileSystem => "the disk is read-only",
-        error.OutOfMemory, error.Canceled, error.StateUnreadable => null,
-        else => "the system didn't let GitDesk write it",
+        error.StateUnreadable => null,
+        else => disk.why(e, .write),
     };
 }
 

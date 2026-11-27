@@ -3740,6 +3740,84 @@ test "a write of the saved state the disk refuses says which file and why, in wo
     try expectEqual(.stash, (try s.call(.@"State.Read", null, {})).settings.branchSwitchBehavior);
 }
 
+/// Sets the mode of the file or folder `name` of the sandbox to `mode`.
+fn setMode(s: *Sandbox, name: []const u8, mode: u32) !void {
+    try std.Io.Dir.cwd().setFilePermissions(s.io, try s.path(name), @fromBackingInt(@intCast(mode)), .{});
+}
+
+test "a file of the working tree the disk refuses to write says which and why, in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/locked/kept.txt", "kept\n");
+    try setMode(s, "work/locked", 0o500);
+    defer setMode(s, "work/locked", 0o755) catch {};
+    try expectEqualStrings(
+        "locked/notes.md can't be written, as GitDesk may not write there",
+        try s.expectFailure(.@"File.Write", repo, .{ .path = "locked/notes.md", .text = "# Notes\n" }),
+    );
+    try expectEqualStrings(
+        "locked/.gitignore can't be written, as GitDesk may not write there",
+        try s.expectFailure(.@"File.AppendLine", repo, .{ .path = "locked/.gitignore", .line = "*.log" }),
+    );
+}
+
+test "a file of the working tree the disk refuses to read says which and why, in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/.gitignore", "*.log\n");
+    try setMode(s, "work/.gitignore", 0o000);
+    defer setMode(s, "work/.gitignore", 0o644) catch {};
+    try expectEqualStrings(
+        ".gitignore can't be read, as GitDesk may not read it",
+        try s.expectFailure(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "build/" }),
+    );
+    try expectEqualStrings(
+        ".gitignore can't be read, as GitDesk may not read it",
+        try s.expectFailure(.@"Git.RepositorySettings", repo, {}),
+    );
+}
+
+test "the paths and the patch for git the disk refuses to write in the git folder say why, in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.write("work/a.txt", edited_lines);
+    const patch = try toStage(s, repo, "a.txt", &.{"2b"});
+    try setMode(s, "work/.git", 0o500);
+    defer setMode(s, "work/.git", 0o755) catch {};
+    const refused = "can't be written to {s}/.git/{s}, as GitDesk may not write there";
+    try expectEqualStrings(
+        try s.arena().print("the paths " ++ refused, .{ repo, "GITDESK_PATHS" }),
+        try s.expectFailure(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} }),
+    );
+    try expectEqualStrings(
+        try s.arena().print("the patch " ++ refused, .{ repo, "GITDESK_PATCH" }),
+        try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage }),
+    );
+}
+
+test "a folder the disk refuses to make for a repository or a clone says which and why, in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.write("locked/kept.txt", "kept\n");
+    try setMode(s, "locked", 0o500);
+    defer setMode(s, "locked", 0o755) catch {};
+    const refused = "the folder {s} can't be created, as GitDesk may not make a folder there";
+    const folder = try s.path("locked/projects/engine");
+    try expectEqualStrings(
+        try s.arena().print(refused, .{folder}),
+        try s.expectFailure(.@"Git.Init", null, .{ .path = folder }),
+    );
+    const around = try s.path("locked/projects");
+    try expectEqualStrings(try s.arena().print(refused, .{around}), try s.expectFailure(.@"Git.Clone", null, .{
+        .source = "https://example.com/ada/engine.git",
+        .path = folder,
+    }));
+}
+
 test "a new repository is made in its folder, where there is none yet" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -7,6 +7,7 @@ const Io = std.Io;
 const assert = std.debug.assert;
 const executors = @import("executors.zig");
 const git = @import("git.zig");
+const disk = @import("disk.zig");
 const status_of = @import("status.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
@@ -299,7 +300,7 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
     const where = try inGitFolder(work, paths_file);
     const cwd = Io.Dir.cwd();
     cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
-        return r.fail("the paths can't be written to {s}: {t}", .{ where, e });
+        return r.fail("the paths can't be written to {s}, as {s}", .{ where, disk.why(e, .write) orelse return e });
     defer cwd.deleteFile(work.io, where) catch {};
     const from = try a.print("--pathspec-from-file={s}", .{where});
     _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
@@ -337,7 +338,7 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     const where = try inGitFolder(work, patch_file);
     const cwd = Io.Dir.cwd();
     cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
-        return r.fail("the patch can't be written to {s}: {t}", .{ where, e });
+        return r.fail("the patch can't be written to {s}, as {s}", .{ where, disk.why(e, .write) orelse return e });
     defer cwd.deleteFile(work.io, where) catch {};
 
     switch (request.action) {
@@ -456,7 +457,12 @@ pub fn writeFile(work: *Work, request: t.FileText) !void {
     try work.inSubject();
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
     Io.Dir.cwd().writeFile(work.io, .{ .sub_path = path, .data = request.text }) catch |e|
-        return work.run.fail("{s} can't be written: {t}", .{ request.path, e });
+        return notWritten(work, request.path, e);
+}
+
+/// Fails the work as the file `path` of the working tree couldn't be written, `e` being why.
+fn notWritten(work: *Work, path: []const u8, e: Io.Dir.WriteFileError) (git.Error || Io.Dir.WriteFileError) {
+    return work.run.fail("{s} can't be written, as {s}", .{ path, disk.why(e, .write) orelse return e });
 }
 
 /// Adds the line `request.line` at the end of the file `request.path` of the working tree.
@@ -466,10 +472,13 @@ pub fn appendLine(work: *Work, request: t.FileLine) !void {
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
     const old = cwd.readFileAlloc(work.io, path, work.arena, .limited(16 * 1024 * 1024)) catch |e| switch (e) {
         error.FileNotFound => "",
-        else => return work.run.fail("{s} can't be read: {t}", .{ request.path, e }),
+        else => {
+            const why = disk.why(e, .read) orelse return e;
+            return work.run.fail("{s} can't be read, as {s}", .{ request.path, why });
+        },
     };
     const gap = if (old.len != 0 and old[old.len - 1] != '\n') "\n" else "";
     const text = try std.mem.concat(work.arena, u8, &.{ old, gap, request.line, "\n" });
     cwd.writeFile(work.io, .{ .sub_path = path, .data = text }) catch |e|
-        return work.run.fail("{s} can't be written: {t}", .{ request.path, e });
+        return notWritten(work, request.path, e);
 }

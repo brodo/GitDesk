@@ -93,7 +93,10 @@ pub const Watcher = struct {
         var backend = w.arm(r, watch) catch |e| {
             const cause = switch (e) {
                 error.GitFailed, error.GitNotFound => watch.cause,
-                else => @errorName(e),
+                error.NoGitDir => must(r.arena.print("git named no git folder of {s}", .{folder.path})),
+                else => must(r.arena.print("{s} can't be watched, as {s}", .{
+                    folder.path, executors.disk.why(e, .watch) orelse return e,
+                })),
             };
             return r.fail(.@"Git.Failed", cause);
         };
