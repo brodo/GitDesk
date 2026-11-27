@@ -1175,7 +1175,12 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`app.quit`). It has no Install Command Line Tool…: GitDesk ships no command-line tool
   ([ADR 0258](../adr/0258-gitdesk-ships-no-command-line-tool.md))
 - File: New Repository… (`repository.create.open`), Add Local Repository…
-  (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`)
+  (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`); and, GitDesk's own,
+  for the changed file or the file of a commit selected, Open File in Editor
+  (`file.openInEditor`, `GD_TEXT_open_file_in_editor`), Open File with Default Program
+  (`file.openDefault`), Reveal File in Finder (`file.reveal`), Copy File Path (`file.copyPath`)
+  and Copy Relative File Path (`file.copyRelativePath`)
+  ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Edit: Standard text editing items (no app-specific actions)
 - View: Show Changes ⌘1 and Show History ⌘2 (`area.select` with the area `changes`, `history`),
   Show Repository List (`repositoryList.open`), Show Branches List, Show Worktrees List, Go to
@@ -1197,7 +1202,19 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
   (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
   Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
-  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`)
+  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`);
+  and, GitDesk's own, for the changed file selected, Discard Changes… (`changes.file.discard`),
+  Ignore File (Add to .gitignore) (`changes.file.ignore`) and Ignore All *.txt Files (Add to
+  .gitignore) (`changes.file.ignoreExtension`, worded by `ChangesModel.ignoreExtension`,
+  `GD_TEXT_ignore_extension_of_selected` while no file with an extension is selected)
+- Commit (`GD_TEXT_commit_menu`), GitDesk's own, for the commit the history has selected: Amend
+  Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Checkout Commit
+  (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by
+  `HistoryModel.reorder`), Revert Changes in Commit (`commit.revert`), Cherry-pick Commit…
+  (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranchFromSelection`), Create
+  Tag… (`commit.createTag`), Delete Tag (`tag.delete`, worded by `HistoryModel.deleteTag`,
+  `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag
+  (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Window: Standard macOS items
 - Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
   in Finder → `help.open` (with a `topic`)

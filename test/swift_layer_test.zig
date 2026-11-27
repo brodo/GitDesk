@@ -106,11 +106,13 @@ const platform_words = [_][]const u8{
     "Zoom",
     "Bring All to Front",
     "Help",
-    // The file manager and the default program, in the menu of a file and of a conflicted file
-    // and in the Repository menu.
+    // The file manager and the default program, in the menu of a file and of a conflicted file,
+    // in the Repository menu, and in File for the file selected.
     "Show in Finder",
     "Reveal in Finder",
     "Open with Default Program",
+    "Reveal File in Finder",
+    "Open File with Default Program",
     // The standard buttons, and the title of the settings' window.
     "Cancel",
     "Choose…",

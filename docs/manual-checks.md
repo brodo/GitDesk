@@ -111,7 +111,7 @@ Run by hand alone:
 
 - [ ] The folder picker, a panel another process draws
 - [ ] The three items of the menu of a changed or a committed file that open it: in the
-  Finder, the editor and the default program
+  Finder, the editor and the default program; and File's for the file selected
 - [ ] The Repository menu's items that open the repository in the editor, in Terminal and in
   the Finder, by the menu, and the editor and the Finder by ⇧⌘A and ⇧⌘F
 - [ ] Repository › Open With… and ⌥⇧⌘A: an application picked in the panel by a person, and its

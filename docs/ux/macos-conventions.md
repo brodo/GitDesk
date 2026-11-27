@@ -453,10 +453,12 @@ menu of a diff's text, which is dimmed while nothing is selected. The menu shows
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
 them; making a branch or a tag of it; and copying. The items of the menu of a diff's text are in
 Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
-Check Out acts on the branch shown and the others on the current branch; the items of the menus
-of a changed file, a file of a commit, a commit, a worktree and a diff's gutter, and a branch's
-Checkout in New Worktree…, are in no menu of the menu bar: the core offers them over their menu
-alone. A branch's menu, from
+Check Out acts on the branch shown and the others on the current branch. The items of the menus
+of a changed file and a file of a commit are in File and Branch, and a commit's in Commit, where
+they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
+and a branch's Checkout in New Worktree…, are in no menu of the menu bar, as their rows and lines
+have no selection
+([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
 is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
@@ -504,12 +506,16 @@ rows have no menu
 
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
 ⌘,, Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H, Show All and Quit GitDesk ⌘Q), File (New
-Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…, Close ⌘W), Edit (Undo,
+Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…, Close ⌘W; Open File in
+Editor, Open File with Default Program, Reveal File in Finder; Copy File Path, Copy Relative
+File Path), Edit (Undo,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
 ⌘3; Show Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
-Conflicts…), Repository, Branch, Window
+Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Checkout Commit,
+Reorder Commit, Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
+Tag…, Delete Tag; Copy SHA, Copy Tag), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help, which AppKit gives
 its search. AppKit adds AutoFill, Start Dictation… and Emoji & Symbols to Edit, and Show Tab
 Bar, Show All Tabs and Enter Full Screen to View. The items of the App menu that the system
@@ -523,7 +529,19 @@ with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login",
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
-Name, after Rename…, copies the current branch's name, as a branch's menu copies its own. An
+Name, after Rename…, copies the current branch's name, as a branch's menu copies its own.
+File's items after Close, Branch's Discard Changes…, Ignore File (Add to .gitignore) and Ignore
+All *.txt Files (Add to .gitignore), and Commit's act on what the key window has selected: a
+changed file in the changes, a file of a commit or a commit in the history, as the item of its
+context menu acts on its own. Each is disabled, not hidden, while nothing it acts on is
+selected, Commit's but Reorder while several commits are, and every one of Commit's while commits
+are moved by the keyboard; the one that ignores the extension says "Ignore All Files of Its
+Extension (Add to .gitignore)" while no file with one is selected, and Reorder counts the commits
+it moves. File's name the file, apart from Repository › Open in Editor and Show in Finder, which
+open the repository's folder; Commit has one Delete Tag, which names the tags of the commit
+selected and deletes them all, where the context menu has an item per tag. None of them has a
+key: Copy SHA's ⌘C would be Edit › Copy's, live at the same time
+([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). An
 item that
 sends an action sends it to the key window, and is disabled while that window's event doesn't
 offer it; with no window open, the app's items send to the app and the others are disabled.

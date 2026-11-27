@@ -70,8 +70,10 @@
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
-#   copying              what the menus copy, the help of controls and of a merge stopped on
-#                        conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu and ⇧⌘U
+#   copying              what the menus copy, the menus File, Branch and Commit with nothing
+#                        selected and acting on what is, the help of controls and of a merge
+#                        stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu
+#                        and ⇧⌘U
 #   open-with            Repository › Open With…: the program chooser cancelled, and answered by
 #                        the UI script with an application of the part's folder, which opens it
 #   about                About from the welcome: the app's name and version, the release notes and
@@ -2531,6 +2533,19 @@ rows changes.files 2
 help sidebar.changes Show the changes of the working tree
 help sidebar.refs/heads/main main
 help changes.filterOptions Show only some kinds of changed files
+# The items of the menu bar that act on a file selected are disabled while none is; that which
+# ignores its extension names none (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+menubardisabled menubar.file.copyPath
+menubardisabled menubar.changes.file.discard
+menubartitle menubar.changes.file.ignoreExtension Ignore All Files of Its Extension
+menubarmenu File
+item menubar.file.openInEditor Open File in Editor
+snapshot $out/31a-menubar-file-none
+closemenu
+menubarmenu Branch
+item menubar.changes.file.discard Discard Changes
+snapshot $out/31b-menubar-branch-none
+closemenu
 # A changed file's menu copies its path and its path in the working tree.
 rightclick file:docs/notes.txt
 item menu.copyPath Copy File Path
@@ -2544,6 +2559,19 @@ sleep 300
 run test "\$(pbpaste)" = docs/notes.txt
 click file:docs/notes.txt
 help diff.settings Change how diffs are shown
+# File and Branch act on the file selected: File › Copy Relative File Path copies its path.
+menubartitle menubar.changes.file.ignoreExtension Ignore All *.txt Files
+menubar menubar.file.copyRelativePath
+sleep 300
+run test "\$(pbpaste)" = docs/notes.txt
+menubarmenu File
+item menubar.file.reveal Reveal File in Finder
+snapshot $out/31c-menubar-file
+closemenu
+menubarmenu Branch
+item menubar.changes.file.ignore Ignore File
+snapshot $out/31d-menubar-branch
+closemenu
 # A branch's menu, from its row, copies its name.
 rightclick sidebar.refs/heads/main
 item menu.copyBranchName Copy Branch Name
@@ -2587,6 +2615,12 @@ run git -C $tmp/repo update-ref refs/heads/main $up2
 activate
 key cmd+shift+u
 expect commit:$up2 Upstream two
+# The menu Commit, its items disabled while no commit is selected.
+menubardisabled menubar.commit.copySha
+menubarmenu Commit
+item menubar.commit.copySha Copy SHA
+snapshot $out/31e-menubar-commit-none
+closemenu
 # A commit's menu in its three groups, looked at before a change of them: what writes a branch
 # with the commit, what makes a branch or a tag of it, and copying; from a row near the top, so
 # the whole menu shows.
@@ -2609,6 +2643,19 @@ sleep 300
 run test "\$(pbpaste)" = v1
 click commit:$main
 rows history.files 1
+# The menu Commit acts on the commit selected, and names its tag; File on its file selected.
+menubartitle menubar.tag.delete Delete Tag v1
+menubar menubar.commit.copySha
+sleep 300
+run test "\$(pbpaste)" = $main
+menubarmenu Commit
+item menubar.commit.copyTag Copy Tag
+snapshot $out/31f-menubar-commit
+closemenu
+click commitFile:moved.txt
+menubar menubar.file.copyRelativePath
+sleep 300
+run test "\$(pbpaste)" = moved.txt
 rightclick commitFile:moved.txt
 pick menu.copyPath
 sleep 300

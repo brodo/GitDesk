@@ -331,7 +331,21 @@ enum MainMenu {
                 ?? main.flatMap { gd_model_StashView($0) }.map { text($0.pointee.checkoutSelected) }
                 ?? GD_TEXT_check_out
         }
+        // The items for what is selected: the changes word the one that ignores the extension of
+        // the file selected, the history Reorder and the one that deletes tags (ADR 0259).
+        let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
+        ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
+            ?? GD_TEXT_ignore_extension_of_selected
+        let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
+        reorder?.title = history.map { text($0.reorder) }.flatMap { $0.isEmpty ? nil : $0 } ?? GD_TEXT_reorder_commit
+        deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
     }
+
+    /// Branch › Ignore All *.txt Files, Commit › Reorder Commit and Delete Tag, whose titles the
+    /// models of the main views give.
+    private static var ignoreExtension: NSMenuItem?
+    private static var reorder: NSMenuItem?
+    private static var deleteTag: NSMenuItem?
 
     /// Whether the entry can be chosen in `shown`: the event offers its action, and the sidebar of
     /// the model of the main view lists its area.
@@ -412,6 +426,16 @@ enum MainMenu {
         // The platform's Close, which asks the core to close the key window (`windowShouldClose`).
         let close = file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         close.identifier = NSUserInterfaceItemIdentifier("menubar.window.close")
+        // The items of the menu of a file, for the changed file or the file of a commit selected,
+        // after Close, as Finder has its items of the item selected; each names the file, apart
+        // from Repository's that open the repository's folder (ADR 0259).
+        file.addItem(.separator())
+        file.addItem(item(GD_TEXT_open_file_in_editor, GD_ACTION_file_openInEditor, gd_send_file_openInEditor))
+        file.addItem(item("Open File with Default Program", GD_ACTION_file_openDefault, gd_send_file_openDefault))
+        file.addItem(item("Reveal File in Finder", GD_ACTION_file_reveal, gd_send_file_reveal))
+        file.addItem(.separator())
+        file.addItem(item(GD_TEXT_copy_path, GD_ACTION_file_copyPath, gd_send_file_copyPath))
+        file.addItem(item(GD_TEXT_copy_relative_path, GD_ACTION_file_copyRelativePath, gd_send_file_copyRelativePath))
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -541,6 +565,15 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
         branch.addItem(.separator())
+        // The items of the menu of a changed file that change the changes, for the one selected
+        // (ADR 0259); the one that ignores its extension is worded by the changes' model.
+        branch.addItem(item(GD_TEXT_discard_changes, GD_ACTION_changes_file_discard, gd_send_changes_file_discard))
+        branch.addItem(item(GD_TEXT_ignore_file, GD_ACTION_changes_file_ignore, gd_send_changes_file_ignore))
+        let ignoreExtensionItem = item(GD_TEXT_ignore_extension_of_selected, GD_ACTION_changes_file_ignoreExtension,
+                                       gd_send_changes_file_ignoreExtension)
+        ignoreExtension = ignoreExtensionItem
+        branch.addItem(ignoreExtensionItem)
+        branch.addItem(.separator())
         // Worded by the model of a main view, and by the core's words while none is.
         let update = item(GD_TEXT_update_from_default_branch, GD_ACTION_branch_updateFromDefault,
                           gd_send_branch_updateFromDefault, key: "u", modifiers: shifted)
@@ -555,6 +588,31 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_rebase_current_branch_ellipsis, GD_ACTION_branch_rebase_open,
                             gd_send_branch_rebase_open, key: "e", modifiers: shifted))
 
+        // The items of a commit's menu for the commit the history has selected, in its three
+        // groups; Reorder for the commits selected, and one item that deletes every tag of the
+        // commit, as a menu always shows the same items (ADR 0259). No item has a key: Copy SHA's
+        // ⌘C would be Edit › Copy's.
+        let commit = NSMenu(title: GD_TEXT_commit_menu)
+        commit.addItem(item(GD_TEXT_amend_commit_ellipsis, GD_ACTION_commit_amend, gd_send_commit_amend))
+        commit.addItem(item(GD_TEXT_reset_to_commit_ellipsis, GD_ACTION_commit_reset, gd_send_commit_reset))
+        commit.addItem(item(GD_TEXT_checkout_commit, GD_ACTION_commit_checkout, gd_send_commit_checkout))
+        let reorderItem = item(GD_TEXT_reorder_commit, GD_ACTION_commit_reorder, gd_send_commit_reorder)
+        reorder = reorderItem
+        commit.addItem(reorderItem)
+        commit.addItem(item(GD_TEXT_revert_changes_in_commit, GD_ACTION_commit_revert, gd_send_commit_revert))
+        commit.addItem(item(GD_TEXT_cherry_pick_commit_ellipsis, GD_ACTION_commit_cherryPick,
+                            gd_send_commit_cherryPick))
+        commit.addItem(.separator())
+        commit.addItem(item(GD_TEXT_create_branch_from_commit_ellipsis, GD_ACTION_commit_createBranchFromSelection,
+                            gd_send_commit_createBranchFromSelection))
+        commit.addItem(item(GD_TEXT_create_tag_ellipsis, GD_ACTION_commit_createTag, gd_send_commit_createTag))
+        let deleteTagItem = item(GD_TEXT_delete_tag, GD_ACTION_tag_delete, gd_send_tag_delete)
+        deleteTag = deleteTagItem
+        commit.addItem(deleteTagItem)
+        commit.addItem(.separator())
+        commit.addItem(item(GD_TEXT_copy_sha, GD_ACTION_commit_copySha, gd_send_commit_copySha))
+        commit.addItem(item(GD_TEXT_copy_tag, GD_ACTION_commit_copyTag, gd_send_commit_copyTag))
+
         // The platform's Window and Help menus with their standard items: AppKit adds the windows
         // to the one, and the search of the menus to the other.
         let window = NSMenu(title: "Window")
@@ -565,7 +623,7 @@ enum MainMenu {
                        keyEquivalent: "")
         let help = NSMenu(title: "Help")
 
-        for menu in [app, file, edit, view, repository, branch, window, help] {
+        for menu in [app, file, edit, view, repository, branch, commit, window, help] {
             let item = NSMenuItem()
             item.submenu = menu
             main.addItem(item)

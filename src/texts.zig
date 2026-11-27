@@ -111,6 +111,9 @@ pub const cancel = "Cancel";
 // The app menu, File, Edit, View, Window and Help are the platform's.
 pub const repository_menu = "Repository";
 pub const branch_menu = "Branch";
+// The menu of the commit selected, after Branch, with the items of a commit's menu
+// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+pub const commit_menu = "Commit";
 
 // Items of the menus that open a dialog.
 // File › New Repository… and Clone Repository… (`repository.create.open`, `repository.clone.open`),
@@ -246,6 +249,13 @@ pub const discard_changes = "Discard Changes\u{2026}";
 // is: the changes' model names the extension otherwise (`ChangesModel.ignoreExtension`)
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 pub const ignore_extension_of_selected = "Ignore All Files of Its Extension (Add to .gitignore)";
+// File › the item that opens the file selected in the editor, named apart from Repository › Open
+// in Editor, which opens the repository's folder. Its neighbours that reveal the file and open it
+// with the default program name the platform's file manager, and are the shell's words.
+pub const open_file_in_editor = "Open File in Editor";
+// Commit › the item that deletes the tags of the commit selected, while it has none or none is
+// selected: `HistoryModel.deleteTag` names them otherwise.
+pub const delete_tag = "Delete Tag";
 
 // The menu of a diff's gutter: the item that discards the hunk (`diff.hunk.discard`). The one that
 // discards the lines counts them and is its model's.

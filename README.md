@@ -370,12 +370,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   button with when the repository was last fetched and its menu
   ([ADR 0226](docs/adr/index.md#0226)); the
   branch the changes are on named over them; a menu bar with the
-  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts,
+  menus File, Edit, View, Repository, Branch, Commit, Window and Help and GitHub Desktop's shortcuts,
   but for Open in Terminal, which has none, the
   platform's Services, Hide, Close, Delete, Find and Show/Hide Toolbar among them, with
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, and the Branch
-  menu's that copies the current branch's name, the
+  menu's that copies the current branch's name; the items of the context menus of a changed
+  file, a file of a commit and a commit in File, Branch and Commit, acting on what is selected
+  ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
