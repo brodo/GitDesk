@@ -1099,7 +1099,9 @@ it, and GitDesk checks for no updates,
 [ADR 0254](../adr/0254-gitdesk-checks-for-no-updates.md)),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the operation whose call failed last; message; the window's notice, but where its error says
-the same or has the same cause; *Close*; optional *Open in Terminal* / *Try Again*), `PushRejectedDialog`
+the same or has the same cause; *Close*; *Open in Terminal* where a command of
+git failed in the working tree open (`failedInGit`) / *Try
+Again*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too
 ([ADR 0109](../adr/index.md#0109))).
@@ -1217,10 +1219,12 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Window: Standard macOS items
 - Help: GitDesk Help (topic `userGuides`), then after a separator Report Issue… (`reportIssue`)
-  → `help.open` (with a `topic`), whose request is the page of the web the core names: the
-  repository, `https://github.com/brodo/GitDesk`, and its issues. AppKit adds the search of the
-  menus. There is no Contact Support and no Show Logs
-  ([decisions](../decisions.md))
+  → `help.open` (with a `topic`), an action of the app, offered whatever window is in front and
+  with none, whose request is the page of the web the core names: the repository,
+  `https://github.com/brodo/GitDesk`, and its issues. A page that doesn't open is the app's error,
+  "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it.", in an alert
+  whose OK sends `app.error.dismiss`. AppKit adds the search of the menus. There is no Contact
+  Support and no Show Logs ([decisions](../decisions.md))
 
 The menus Repository and Branch, and the items of each that are the app's, are texts of the
 machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_TEXT_pull`,

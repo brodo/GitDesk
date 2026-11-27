@@ -122,7 +122,7 @@ Run by hand alone:
   its UI script; Cancel, which opens nothing
 - [ ] Showing a worktree in the Finder
 - [ ] The settings' button that opens git's global config
-- [ ] The error dialog's *Open in Terminal*
+- [ ] The error dialog's *Open in Terminal*, offered after a command of git failed
 - [ ] A long notice over the diff of a window at its least width, which wraps within its box and
   pushes the diff down; VoiceOver reading the notice of a dialog and of
   the changes

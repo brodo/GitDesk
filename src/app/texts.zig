@@ -1437,6 +1437,7 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
+        .@"Op.OpenHelp" => "Couldn't Open the Page",
         .@"Op.OpenWindow", .@"Op.SwitchRepository" => "Couldn't Open the Repository",
         .@"Op.PublishBranch" => "Couldn't Publish the Branch",
         .@"Op.Pull", .@"Op.StashAndPull" => "Couldn't Pull",

@@ -114,6 +114,7 @@ const platform_words = [_][]const u8{
     "Reveal File in Finder",
     "Open File with Default Program",
     // The standard buttons, and the title of the settings' window.
+    "OK",
     "Cancel",
     "Choose…",
     "Choose",

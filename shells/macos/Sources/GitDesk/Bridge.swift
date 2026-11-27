@@ -452,7 +452,8 @@ extension Core {
         gd_send_area_select(core, window, revision, &payload)
     }
 
-    /// `help.open`: the core names the page of the topic.
+    /// `help.open`, an action of the app sent from any window or none: the core names the page of
+    /// the topic.
     func openHelp(_ topic: gd_HelpTopic) {
         guard case let (window, revision)? = shown else { return }
         var payload = gd_HelpOpen(topic: topic)

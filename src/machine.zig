@@ -44,6 +44,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"app.about.open", .do = .open(.About) },
         // File › New Window: the window of no repository, which comes to the front if it is open.
         .{ .name = .@"window.new", .do = .open(.Repository) },
+        // Help › GitDesk Help and Report Issue…: the page of the web of the topic, whatever window
+        // is in front; a page that doesn't open is the app's error, which its OK clears
+        // (`app.error.dismiss`).
+        .{ .name = .@"help.open", .do = .to(.@"Op.OpenHelp"), .payload = t.HelpOpen },
+        .{ .name = .@"app.error.dismiss", .do = .stay },
     },
     // The saved state: every effect that reads or writes it takes its turn for its step, and the
     // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -347,6 +352,9 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.remoteStatus"),
         } },
         .{ .name = .repositoryOpen, .reads = &.{.window(.repositoryOpen)} },
+        // The error shown is a failure of a command of git in the working tree open, which a
+        // terminal there can look into.
+        .{ .name = .failedInGit, .reads = &.{ .window(.failedInGit), .window(.repositoryOpen) } },
         // The open repository has an alias (ADR 0172).
         .{ .name = .openRepositoryHasAlias, .reads = &.{ .window(.aliases), .window(.repositoryOpen) } },
         .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
@@ -392,7 +400,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .PassphraseDialog, .type = t.PassphraseFields },
         .{ .name = .GitQuestionDialog, .type = t.AnswerFields },
     },
-    // The app's own, the list of repositories and the help are offered whether a repository is open
+    // The app's own and the list of repositories are offered whether a repository is open
     // or not; those that act on the repository open, only while one is
     // (docs/adr/index.md#0191). A row of the list has no
     // menu: what is done to a repository is done to the one open
@@ -516,7 +524,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
-        .{ .name = .@"help.open", .do = .to(.@"Op.OpenExternal"), .payload = t.HelpOpen },
         .{ .name = .@"repository.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"repository.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
@@ -1491,7 +1498,7 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .back },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal") },
+                .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal"), .when = .failedInGit },
                 // The status after a command couldn't be read: it is read again
                 // (docs/adr/index.md#0137).
                 .{
@@ -1959,6 +1966,17 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
             .reads = true,
+        },
+        // Open the page of the web of a topic of the help, in no window: a failure is the app's
+        // error, which no window shows.
+        .{
+            .name = .@"Op.OpenHelp",
+            .effects = &.{.@"External.Open"},
+            .then = .stay,
+            .errors = &.{.{ .name = .any, .do = .stay }},
+            .params = t.HelpOpen,
+            .request = t.OpenRequest,
+            .keeps = Kept,
         },
         // Copy a name, path, SHA, tag or diff text (what from params).
         .{
@@ -3571,6 +3589,10 @@ pub const conditions = struct {
 
     pub fn repositoryOpen(open: bool) bool {
         return open;
+    }
+
+    pub fn failedInGit(failed: bool, open: bool) bool {
+        return failed and open;
     }
 
     pub fn openRepositoryHasAlias(aliases: t.KnownAliases, open: bool) bool {

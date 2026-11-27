@@ -175,9 +175,9 @@ Why: [ADR 0045](adr/index.md#0045).
   app's, and so are their names and items
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, Help ›
-  GitDesk Help and Report Issue… after a separator, which send `help.open` with their topic
-  (`GD_TEXT_gitdesk_help`, `GD_TEXT_report_issue_ellipsis`) and have no key, as ⇧⌘/ is the
-  system's search of the Help menu, the
+  GitDesk Help and Report Issue… after a separator, which send `help.open`, an action of the app,
+  with their topic (`GD_TEXT_gitdesk_help`, `GD_TEXT_report_issue_ellipsis`), from any window
+  and with none, and have no key, as ⇧⌘/ is the system's search of the Help menu, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
   ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
@@ -358,7 +358,10 @@ Why: [ADR 0045](adr/index.md#0045).
   in the order of their numbers, the windows whose `front` grew, and closes those the event
   leaves out. A close button and ⌘W send `window.close` and keep the window; the core closes it.
   The app stays with no window open. The menu bar sends to the key window, and with none to the
-  app (`Core` of the window 0).
+  app (`Core` of the window 0). The app's error, which no window shows (a page of the help that
+  didn't open), is an alert of `AppError.swift` whose message is the error's cause, as the core
+  words it: a sheet of the key window, else a window of its own. Its OK sends
+  `app.error.dismiss`, which clears it; an error the core clears otherwise closes the alert.
 - **Quitting** ([ADR 0200](adr/index.md#0200)).
   The Quit item, its key and the system asking the app to end (`applicationShouldTerminate`,
   answered later) each send `app.quit` to the app, which saves the windows open and then quits;

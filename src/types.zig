@@ -966,6 +966,9 @@ pub const WindowState = struct {
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.
     missing: bool = false,
+    /// The call the error dialog shows the failure of failed in a command of git in the working
+    /// tree.
+    failedInGit: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,
@@ -2801,7 +2804,6 @@ pub const Identity = struct {
 pub const OpenExternalParams = struct {
     path: ?[]const u8 = null,
     worktree: ?[]const u8 = null,
-    topic: ?HelpTopic = null,
 };
 
 pub const CopyParams = struct {

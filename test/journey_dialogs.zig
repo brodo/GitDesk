@@ -469,33 +469,67 @@ test "Help › GitDesk Help and Report Issue open the repository and its issues 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"help.open", .{ .topic = .userGuides });
-    const request = try j.request(.@"Op.OpenExternal");
-    try expectEqual(.userGuides, request.call.params.@"Op.OpenExternal".topic.?);
-    try expectEqual(.@"help.open", request.call.action.?);
+    const request = try j.request(.@"Op.OpenHelp");
+    try expectEqual(.userGuides, request.call.params.@"Op.OpenHelp".topic);
+    // The help is the app's: its call is made in no window.
+    try expectEqual(null, request.call.window);
     // The request carries the address: the shell holds no table of topics.
-    try expectEqualStrings("https://github.com/brodo/GitDesk", request.request.@"Op.OpenExternal".web);
-    try j.finishEmpty(.@"Op.OpenExternal");
+    try expectEqualStrings("https://github.com/brodo/GitDesk", request.request.@"Op.OpenHelp".web);
+    try j.finishEmpty(.@"Op.OpenHelp");
     try j.expectStack(&.{.ChangesView});
 
     j.send(.@"help.open", .{ .topic = .reportIssue });
-    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", (try opened(j)).web);
+    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", try helpOpened(j));
     try j.expectStack(&.{.ChangesView});
+
+    // Under a dialog, in the settings and with no window open too.
+    j.send(.@"branch.new.open", {});
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
+    j.send(.@"help.open", .{ .topic = .userGuides });
+    try expectEqualStrings("https://github.com/brodo/GitDesk", try helpOpened(j));
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.openSettings(.{});
+    j.send(.@"help.open", .{ .topic = .reportIssue });
+    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", try helpOpened(j));
+    try j.expectStack(&.{.AppSettingsDialog});
+    j.send(.@"window.close", {});
+    j.send(.@"window.close", {});
+    try expectEqual(0, j.windows().len);
+    j.send(.@"help.open", .{ .topic = .userGuides });
+    try expectEqualStrings("https://github.com/brodo/GitDesk", try helpOpened(j));
 }
 
-test "a page of the help that doesn't open says which, and why" {
+/// The address the last call of `help.open` asked to open, which it opens.
+fn helpOpened(j: *Journey) ![]const u8 {
+    const address = (try j.request(.@"Op.OpenHelp")).request.@"Op.OpenHelp".web;
+    const kept = try j.arena.allocator().dupe(u8, address);
+    try j.finishEmpty(.@"Op.OpenHelp");
+    return kept;
+}
+
+test "a page of the help that doesn't open is the app's error, worded by the core, until its OK" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"help.open", .{ .topic = .reportIssue });
-    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Refused", .cause = "No browser is set." });
-    try expectFailure(
-        j,
-        open_failed,
-        .@"Shell.Refused",
+    try j.fail(.@"Op.OpenHelp", .{ .name = .@"Shell.Refused", .cause = "No browser is set." });
+    // No window shows it: the window shows what it showed, with no error.
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+    const failed = j.last.?.@"error".?;
+    try expectEqual(.@"Shell.Refused", failed.name);
+    try expectEqualStrings(
         "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.",
+        failed.cause,
     );
+    j.send(.@"app.error.dismiss", {});
+    try expectEqual(null, j.last.?.@"error");
+    // Were the error a window's, its dialog would say so.
+    try expectEqualStrings("Couldn't Open the Page", app_texts.errorTitle(.@"Op.OpenHelp"));
+
     // The keyboard shortcuts are no page of the web.
     j.send(.@"help.open", .{ .topic = .keyboardShortcuts });
-    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqual(.@"Input.Invalid", j.last.?.@"error".?.name);
 }
 
 test "every view has a view model, and a view with a form holds its values while it is open" {
@@ -1011,7 +1045,31 @@ fn expectFailure(j: *Journey, title: []const u8, name: M.Error, cause: []const u
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings(title, (try j.modelOf(.ErrorDialog)).title);
     try expectEqual(0, j.unresolved()); // the platform's effects are the whole call: no status is read
+    // No command of git failed: a terminal helps nothing.
+    try expect(!try j.can(.@"error.openInTerminal"));
     j.send(.@"dialog.submit", {});
+}
+
+test "the error dialog offers a terminal for a failure of git in the working tree, and for no other" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.merge.open", {});
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.failWith(.@"Op.Merge", .{ .name = .@"Git.Failed", .cause = "fatal: refusing to merge" }, j.status(.{}));
+    try j.expectView(.ErrorDialog);
+    try expect(try j.can(.@"error.openInTerminal"));
+    j.send(.@"error.openInTerminal", {});
+    try expectOpens(.terminal, journey.demo, try opened(j));
+    try j.expectStack(&.{ .ChangesView, .MergeDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // A file the platform couldn't show: no command of git failed.
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.reveal", {});
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Path.Missing" });
+    try j.expectView(.ErrorDialog);
+    try expect(!try j.can(.@"error.openInTerminal"));
 }
 
 test "a shell fails an effect of the platform with an error, and the core words it" {

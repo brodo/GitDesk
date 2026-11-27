@@ -77,7 +77,8 @@
 #   open-with            Repository › Open With…: the program chooser cancelled, and answered by
 #                        the UI script with an application of the part's folder, which opens it
 #   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
-#                        UI script answers in place of a browser, as opened and as refused
+#                        UI script answers in place of a browser, as opened and as refused, from
+#                        a repository's window, the settings and no window
 #   about                About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
 #   notices              the notice of a status that can't be read, between a file's path and its
@@ -2760,7 +2761,10 @@ numbers_repo
 open_repo
 # GitDesk Help first, then Report Issue… after a separator. Each asks to open the page of the web
 # the core names, which no browser opens under the script: the script answers it as opened, and as
-# refused by the system, which the error dialog words.
+# refused by the system, which the core words in an alert of the app, a sheet of the window in
+# front, else a window of its own. The help is the app's: offered with the settings in front and
+# with no window open.
+failed="Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set."
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.help.open.userGuides GitDesk Help
@@ -2772,16 +2776,40 @@ snapshot $out/38b-help-menu
 closemenu
 menubar menubar.help.open.userGuides
 browser https://github.com/brodo/GitDesk
-gone dialog.title
 rows changes.files 1
 menubar menubar.help.open.reportIssue
 browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
-expect dialog.title Couldn't Open It
-expect error.cause Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.
+expect apperror.message $failed
 snapshot $out/38c-help-failed
 key return
+gone apperror.message
 gone dialog.title
 rows changes.files 1
+key cmd+,
+expect dialog.title Settings
+menubarmenu Help
+item menubar.help.open.userGuides GitDesk Help
+snapshot $out/38d-help-menu-settings
+closemenu
+menubar menubar.help.open.reportIssue
+browser https://github.com/brodo/GitDesk/issues
+expect dialog.title Settings
+key cmd+w
+gone dialog.title
+key cmd+w
+gone changes.files
+menubarmenu Help
+item menubar.help.open.reportIssue Report Issue…
+snapshot $out/38e-help-menu-no-window
+closemenu
+menubar menubar.help.open.reportIssue
+browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+expect apperror.message $failed
+snapshot $out/38f-help-failed-no-window
+key return
+gone apperror.message
+menubar menubar.help.open.userGuides
+browser https://github.com/brodo/GitDesk
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"

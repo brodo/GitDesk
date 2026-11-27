@@ -30,7 +30,8 @@
 //   menubarkey <id> <keys>  the item of the menu bar with this identifier has this key, written as
 //                        `key` writes it (shift+cmd+p), or none
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
-//                        GitDesk) in the main window, as the open menu, for its snapshot; its
+//                        GitDesk) in the key window, else the main one, or at the top left of
+//                        the screen with no window, as the open menu, for its snapshot; its
 //                        items are enabled and worded as in the menu bar, where AppKit adds no
 //                        items of its own to the copy, such as the Help menu's search
 //   closemenu           closes the open menu without a choice, until the view under it shows
@@ -499,11 +500,18 @@ final class UIScript {
             // A copy of the menu, as one without the menu bar over it can pop up; its items keep
             // their actions and targets, and are enabled as the menu bar's are.
             guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == argument }),
-                  let open = menu.copy() as? NSMenu, let view = mainWindow?.contentView
+                  let open = menu.copy() as? NSMenu
             else { fail("the menu bar has no menu \(argument)") }
             menuBarMenu = open
+            // In the key window, the settings or About too, else the main one; with no window, at
+            // the top left of the screen's visible frame.
+            let key = NSApp.keyWindow.flatMap { $0.isSheet ? nil : $0 }
+            let view = (key ?? mainWindow)?.contentView
+            let screen = NSScreen.main?.visibleFrame ?? .zero
+            let at = view.map { NSPoint(x: 40, y: $0.bounds.height - 8) }
+                ?? NSPoint(x: screen.minX + 40, y: screen.maxY - 8)
             RunLoop.main.perform {
-                open.popUp(positioning: nil, at: NSPoint(x: 40, y: view.bounds.height - 8), in: view)
+                open.popUp(positioning: nil, at: at, in: view)
                 if self.menuBarMenu === open { self.menuBarMenu = nil }
             }
         case "press":

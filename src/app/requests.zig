@@ -118,6 +118,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.OpenExternal" => return external(a, op, app, openedBy(op, call.action), p),
         .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
+        .@"Op.OpenHelp" => return helpRequest(p),
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
 
         // ---- branches ----
@@ -447,6 +448,13 @@ fn helpPage(topic: t.HelpTopic) ?[]const u8 {
     };
 }
 
+/// The request of `Op.OpenHelp`: the address of the page of the topic.
+fn helpRequest(p: t.HelpOpen) Rt.Prepared(.@"Op.OpenHelp") {
+    const op = .@"Op.OpenHelp";
+    const address = helpPage(p.topic) orelse return invalid(op, "the keyboard shortcuts are no page of the web");
+    return .{ .request = .{ .web = address } };
+}
+
 /// What an action opens outside GitDesk, and whether it is a file of the repository.
 const Opened = struct { target: t.ExternalTarget, file: bool = false };
 
@@ -462,7 +470,6 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
             .@"file.openInEditor" => .{ .target = .editor, .file = true },
             .@"file.reveal" => .{ .target = .fileManager, .file = true },
             .@"file.openDefault" => .{ .target = .defaultProgram, .file = true },
-            .@"help.open" => .{ .target = .web },
             .@"git.config.edit" => .{ .target = .gitConfig },
         },
         .@"Op.OpenConflictExternally" => switch (action) {
@@ -486,11 +493,8 @@ fn external(
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
     switch (opened.target) {
-        .web => {
-            const topic = p.topic orelse return invalid(op, "no help topic is named");
-            const address = helpPage(topic) orelse return invalid(op, "the keyboard shortcuts are no page of the web");
-            return .{ .request = .{ .web = address } };
-        },
+        // A page of the web is the help's, which `Op.OpenHelp` opens (`helpRequest`).
+        .web => unreachable,
         // The editor and the terminal are those the settings name as the call starts
         // (docs/adr/index.md#0207).
         .gitConfig => return .{ .request = .{ .gitConfig = .{

@@ -568,6 +568,9 @@ pub const Window = struct {
     /// Why the call that last failed in a way the error dialog can show failed, in git's words or
     /// the app's: its error's cause, which a notice that says the same is left out beside.
     failed_cause: Held([]const u8) = .{},
+    /// That call failed in a command of git that ran in the working tree, which a terminal there
+    /// can run again or look into.
+    failed_in_git: bool = false,
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -1290,6 +1293,7 @@ pub const Window = struct {
             else
                 false,
             .missing = app.missing,
+            .failedInGit = app.failed_in_git,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
@@ -1701,6 +1705,7 @@ pub const Window = struct {
             .Cancelled, .Busy, .Superseded, .@"Form.Invalid" => {},
             else => {
                 app.failed_op = op;
+                app.failed_in_git = inGit(err.name);
                 app.failures_said += 1;
                 app.failed_cause.set(app.gpa, err.cause);
             },
@@ -1717,6 +1722,21 @@ pub const Window = struct {
             if (cause.len != 0 and eql(failure.err.cause, cause)) return null;
         }
         return .{ .text = failure.text };
+    }
+
+    /// Whether `err` is a failure of a command of git in the working tree: git failed or stopped
+    /// at conflicts, its index is locked, its remote failed, or changes are in the way of a pull.
+    /// Git that can't be started, a repository that is gone, and the platform's failures are not.
+    fn inGit(err: M.Error) bool {
+        return switch (err) {
+            .@"Git.Failed",
+            .@"Git.MergeConflict",
+            .@"Repository.Locked",
+            .@"Remote.Failed",
+            .@"Pull.ChangesInTheWay",
+            => true,
+            else => false,
+        };
     }
 
     /// The call of `op` failed with `err`: its subject, stack, mode and task

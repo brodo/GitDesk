@@ -1034,7 +1034,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             .{ .@"State.Settings" = r.settings },
         },
         .@"Op.ListPrograms" => &.{.@"External.Programs"},
-        .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => &.{.{ .@"External.Open" = r }},
+        .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp" => &.{.{ .@"External.Open" = r }},
         .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
 
         // ---- repositories ----
@@ -1546,6 +1546,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.SaveAppSettings",
         .@"Op.ListPrograms",
         .@"Op.OpenExternal",
+        .@"Op.OpenHelp",
         .@"Op.CopyToClipboard",
         .@"Op.OpenConflictExternally",
         => false,

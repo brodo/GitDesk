@@ -77,6 +77,7 @@ final class Windows: NSObject, NSMenuItemValidation {
             if listedWindow.front > front[listedWindow.id] ?? 0 { forward.append((listedWindow.front, window)) }
             front[listedWindow.id] = listedWindow.front
         }
+        AppError.render(shown.error?.pointee, app: app)
         // Once a menu that tracks the pointer has closed: ordered while it tracks, a window goes
         // back behind the one of the menu.
         let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window)
