@@ -76,9 +76,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   A tagged union crosses as a tag and a pointer per case, NULL but for the case the tag names
   ([ADR 0061](docs/adr/index.md#0061)),
   as GitDesk's diff area and the request to open something outside do.
-  The app's words are in the core: the machine's texts and the text of an enum's or a union's
-  case are constants of the header, and a view model carries the words with values in them
-  ([ADR 0058](docs/adr/index.md#0058)).
+  The app's words are in the core: the machine's texts, every word of an enum's or a union's
+  case and every word of a form's field, such as its label, are constants of the header, and a
+  view model carries the words with values in them
+  ([ADR 0058](docs/adr/index.md#0058),
+  [ADR 0263](docs/adr/0263-the-header-has-every-word-of-a-forms-field.md)).
   The library holds the envelope of a form, builds the store an app core keeps the values of
   its forms in, and the app core validates the fields
   ([ADR 0054](docs/adr/index.md#0054)). The core
