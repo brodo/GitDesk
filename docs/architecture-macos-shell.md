@@ -218,8 +218,7 @@ Why: [ADR 0045](adr/index.md#0045).
   Repository List
   ([ADR 0164](adr/index.md#0164)); after the repositories the list, a menu, has Clone
   Repository…, New Repository… and Add Local Repository…, the File menu's, which it offers as a
-  global view; the machine's `AddRepositoryMenu`, a menu of those three under the list, the
-  macOS shell doesn't draw, as a menu drawn from a menu would close the list (docs/decisions.md);
+  global view;
   Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
   with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
   "Save" for a repository that has one and "Create Alias" for one without, and Repository ›

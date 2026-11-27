@@ -879,7 +879,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.select", .do = .to(.@"Select.Route"), .payload = t.Repository },
                 // The repository opens in a window of its own.
                 .{ .name = .@"repository.openInNewWindow", .do = .open(.Repository), .payload = t.Repository },
-                .{ .name = .@"addRepositoryMenu.open", .do = .to(.AddRepositoryMenu) },
                 .{ .name = .@"repositoryList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -891,18 +890,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .view_model = t.RemoteMenuModel,
             .actions = &.{
-                .{ .name = .dismiss, .do = .back },
-            },
-        },
-        // 'Add ▾' menu in RepositoryListFoldout.
-        .{
-            .name = .AddRepositoryMenu,
-            .kind = .menu,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
-                .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
-                .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
                 .{ .name = .dismiss, .do = .back },
             },
         },

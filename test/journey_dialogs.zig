@@ -146,7 +146,7 @@ test "a row of the list of repositories has no menu, and what acts on a reposito
     j.send(.@"repositoryList.toggle", {});
     try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
     // The list switches and adds; its rows open no menu.
-    try expect(try j.can(.@"repository.select") and try j.can(.@"addRepositoryMenu.open"));
+    try expect(try j.can(.@"repository.select") and try j.can(.@"repository.clone.open"));
     // The menu bar's actions over it act on the repository open, which has no alias, whatever
     // alias another repository of the list has.
     try expect(try j.can(.@"repository.alias.edit") and !try j.can(.@"repository.alias.remove"));

@@ -241,10 +241,10 @@ title and a description. An item is there while the event offers its action.
   - Kind: search field
   - Notes: Filters the list
   - Actions: `repositoryList.filter`
-- `AddRepositoryButton`
-  - Kind: drop-down button "Add ▾"
-  - Notes: Opens `AddRepositoryMenu`
-  - Actions: `addRepositoryMenu.open`
+- The items that add a repository, after the repositories
+  - Kind: menu items
+  - Notes: *Clone Repository…*, *New Repository…*, *Add Local Repository…*, the File menu's
+  - Actions: `repository.clone.open`, `repository.create.open`, `repository.addLocal.open`
 - `RepositoryGroupHeader`
   - Kind: header
   - Notes: Grouped by owner (`brodo`) or "Other"
@@ -253,9 +253,6 @@ title and a description. An item is there while the event offers its action.
   - Notes: `RepositoryKindIcon`, name, `RepositoryStatusIndicator` (blue dot = uncommitted changes,
     `↓`/`↑` pill = behind/ahead), checked/selected = current
   - Actions: `repository.select`
-
-`AddRepositoryMenu`: *Clone Repository…* (`repository.clone.open`), *Create New Repository…*
-(`repository.create.open`), *Add Existing Repository…* (`repository.addLocal.open`).
 
 In GitDesk the list's model, `RepositoryListModel`, has a `RepositoryItem` per repository, its
 `name` (its alias or the last part of its path, as the toolbar names the open one) and its `path`,
