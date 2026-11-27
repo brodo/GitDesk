@@ -2202,10 +2202,27 @@ pub const Window = struct {
         comptime condition: M.Condition,
         _: M.WindowRef,
         reason: M.ReasonOf(condition),
-        _: M.Action,
+        action: M.Action,
     ) []const u8 {
+        const conflicted: u32 = @intCast(app.st().conflicts.len);
         return switch (condition) {
-            .canContinue => texts.continueWithheld(a, reason, app.st().operation, @intCast(app.st().conflicts.len)),
+            .canContinue => texts.continueWithheld(a, reason, app.st().operation, conflicted),
+            .canFetch => texts.fetchWithheld(reason),
+            .canPull => texts.pullWithheld(reason),
+            .canPush => texts.pushWithheld(reason),
+            .changesOnBranch => texts.stashWithheld(reason),
+            .actsOnNonDefaultBranch => texts.deleteBranchWithheld(reason),
+            .canCommit => texts.commitWithheld(a, reason, conflicted),
+            .canMergeCompared => texts.mergeComparedWithheld(reason),
+            .notShowingOther => texts.otherBranchWithheld(action),
+            .oneCommitSelected,
+            .oneCommitOfCurrentSelected,
+            .selectedCommitIsHead,
+            .selectedCommitIsNotHead,
+            .selectedCommitNotPushed,
+            .selectedCommitTagged,
+            .selectedCommitsReorderable,
+            => texts.selectedCommitsWithheld(M.ReasonOf(condition), reason),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
         };

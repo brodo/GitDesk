@@ -138,7 +138,7 @@ class DialogFrame: NSObject, Sheet {
         self.primary.explain(shown)
         self.primary.keyEquivalent = destructive ? "" : "\r"
         cancel.keyEquivalent = ""
-        cancel.isEnabled = shown.can(GD_ACTION_dialog_cancel)
+        cancel.enable(GD_ACTION_dialog_cancel, in: shown)
         fit()
     }
 

@@ -43,6 +43,7 @@ enum Menus {
             item.tag = sends.count
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.isEnabled = shown.can(action)
+            item.explain(action, in: shown)
             item.state = on ? .on : .off
             item.subtitle = subtitle
             sends.append(send)

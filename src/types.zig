@@ -211,6 +211,69 @@ pub const ContinueWithheld = enum {
     patchNotApplied,
 };
 
+// Why an action of a control is not offered, by the condition of its `when`: the reasons the
+// app core words for the control's help (docs/adr/0230-the-ui-machine-and-its-format.md). A
+// global action's are given in the list of repositories over the blank slate too, with no
+// repository open (`noRepository`). A call of the remote that runs keeps Fetch, Pull and Push out
+// by itself, with no reason.
+
+/// Why Fetch is not offered: the condition `canFetch`.
+pub const FetchWithheld = enum { noRepository, noRemote };
+
+/// Why Pull is not offered: the condition `canPull`.
+pub const PullWithheld = enum { noRepository, noRemote, unpublished, upToDate, ahead };
+
+/// Why Push is not offered: the condition `canPush`.
+pub const PushWithheld = enum { noRepository, upToDate, behind, diverged };
+
+/// Why stashing every change is not offered: the condition `changesOnBranch`. HEAD is detached,
+/// or on a branch without a commit, which has no stash (ADR 0247).
+pub const StashWithheld = enum { noRepository, noChanges, notOnBranch };
+
+/// Why deleting the current branch is not offered: the condition `actsOnNonDefaultBranch`.
+pub const DeleteBranchWithheld = enum { noRepository, defaultBranch };
+
+/// Why the commit is not offered: the condition `canCommit`.
+pub const CommitWithheld = enum {
+    /// No changed file is included, and the commit is no amend and allows no empty one.
+    nothingIncluded,
+    conflicted,
+};
+
+/// Why merging the branch compared is not offered: the condition `canMergeCompared`.
+pub const MergeComparedWithheld = enum { notComparing, nothingBehind };
+
+/// Why what acts on the current branch's history is not offered while the history shows another
+/// branch: the condition `notShowingOther`.
+pub const OtherBranchWithheld = enum { showsOther };
+
+// The reasons of the items of the menu Commit, which act on the commits the history has selected
+// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): commits are moved by the keyboard
+// (`moving`), the history shows a branch not checked out (`otherBranch`), a comparison is shown
+// (`comparing`), and no commit or several are selected (`notOne`).
+
+/// The condition `oneCommitSelected`.
+pub const OneCommitWithheld = enum { moving, notOne };
+
+/// The condition `oneCommitOfCurrentSelected`.
+pub const RevertWithheld = enum { moving, otherBranch, notOne };
+
+/// The condition `selectedCommitIsHead`: the commit selected is not the latest one, or none is.
+pub const AmendWithheld = enum { moving, otherBranch, notHead };
+
+/// The condition `selectedCommitIsNotHead`.
+pub const CheckoutCommitWithheld = enum { moving, notOne, head };
+
+/// The condition `selectedCommitNotPushed`.
+pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
+
+/// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
+/// them up to HEAD.
+pub const ReorderWithheld = enum { moving, otherBranch, comparing, noneSelected, notRewritable };
+
+/// The condition `selectedCommitTagged`.
+pub const TagWithheld = enum { moving, notOne, untagged };
+
 /// How many commits a page of the history holds. A status carries the first
 /// page, and `Op.LoadHistory` asks for the next ones.
 pub const page_size = 50;

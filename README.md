@@ -381,7 +381,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   an editor, a terminal or the Finder, and give it an alias or remove its alias, and the Branch
   menu's that copies the current branch's name; the items of the context menus of a changed
   file, a file of a commit and a commit in File, Branch and Commit, acting on what is selected
-  ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); Help ›
+  ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md)); an item of the menu
+  bar and a control that are dimmed say why as their help, where the reason is not in sight:
+  Push, Pull, Fetch, Stash All Changes, Delete… of the default branch, the commit, the
+  comparison's merge and its branch field, and Commit's items; Help ›
   GitDesk Help and Report Issue…, which open the repository of GitDesk and its issues on the
   web in the default browser from any window and with none, a page that doesn't open said in an
   alert of the app, and Show Keyboard Shortcuts, a window of its own that lists, menu by menu,

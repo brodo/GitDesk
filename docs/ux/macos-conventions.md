@@ -505,7 +505,11 @@ rows have no menu
 - **Help:** *App* Help, which opens the help book, to which the system adds a search field; few
   other items, after a separator.
 - **A menu always shows the same items.** An item that can't act is disabled, not hidden, so
-  people learn what the app can do; a menu whose items are all disabled still opens.
+  people learn what the app can do; a menu whose items are all disabled still opens. An item
+  that is unavailable is dimmed and doesn't respond. The pages say nothing of a tooltip on a
+  menu item; AppKit gives one (`NSMenuItem.toolTip`), and a tooltip may differ by the state of
+  what it is on ([Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help):
+  "Consider offering context-sensitive tooltips").
 - **An item that shows or hides something says which it does now:** Show Toolbar while the
   toolbar is hidden, Hide Toolbar while it shows. A checkmark marks an attribute in effect.
 - **An item that needs more input before it acts ends with an ellipsis.** Labels are verbs or

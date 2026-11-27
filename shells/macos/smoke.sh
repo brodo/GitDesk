@@ -73,9 +73,9 @@
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
 #   copying              what the menus copy, the menus File, Branch and Commit with nothing
-#                        selected and acting on what is, the help of controls and of a merge
-#                        stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫, and Update from main by the menu
-#                        and ⇧⌘U
+#                        selected and acting on what is, the help of controls, of items of the
+#                        menu bar withheld and of a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫,
+#                        and Update from main by the menu and ⇧⌘U
 #   open-with            Repository › Open With…: the program chooser cancelled, and answered by
 #                        the UI script with an application of the part's folder, which opens it
 #   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
@@ -2683,8 +2683,10 @@ run git -C $tmp/repo update-ref refs/heads/main $up2
 activate
 key cmd+shift+u
 expect commit:$up2 Upstream two
-# The menu Commit, its items disabled while no commit is selected.
+# The menu Commit, its items disabled while no commit is selected, each saying why as its help.
 menubardisabled menubar.commit.copySha
+menubarhelp menubar.commit.copySha Select one commit
+menubarhelp menubar.commit.reorder Select the commits to reorder
 menubarmenu Commit
 item menubar.commit.copySha Copy SHA
 snapshot $out/31e-menubar-commit-none
@@ -2713,6 +2715,7 @@ click commit:$main
 rows history.files 1
 # The menu Commit acts on the commit selected, and names its tag; File on its file selected.
 menubartitle menubar.tag.delete Delete Tag v1
+menubarhelp menubar.commit.amend Only the latest commit of the branch can be amended
 menubar menubar.commit.copySha
 sleep 300
 run test "\$(pbpaste)" = $main
@@ -2737,6 +2740,8 @@ select sidebar.changes
 run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
 activate
 expect changes.banner Resolve 2 conflicted files to continue the merge
+# The commit is withheld too, and its button says why.
+help commit.submit Resolve 2 conflicted files first
 # The banner's button and View › View Conflicts… open a dialog, and end with an ellipsis.
 expect banner.conflicts View Conflicts…
 menubartitle menubar.conflicts.view View Conflicts…

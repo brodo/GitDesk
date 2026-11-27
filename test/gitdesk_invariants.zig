@@ -29,12 +29,9 @@ pub fn check(state: gitdesk.types.WindowState, view: g.View, problems: *uim.sim.
     );
     if ((history.placeUp or history.placeDown or history.placeByMoved) and !history.moving)
         try problems.add("PlaceNeedsMove: the place of a move is only while commits are moved", .{});
-    const of_repository = switch (view) {
-        .ChangesView, .HistoryView, .StashView => true,
-        else => false,
-    };
-    if (of_repository and !state.repositoryOpen) try problems.add(
-        "RepositoryViewsNeedRepository: the repository's main views are only shown while a repository is open",
+    if (gitdesk.showsRepository(view) and !state.repositoryOpen) try problems.add(
+        "RepositoryViewsNeedRepository: the repository's main views, and the menus and popovers over them, " ++
+            "are only shown while a repository is open",
         .{},
     );
 }

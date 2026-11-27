@@ -232,7 +232,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if filter.currentEditor() == nil, filter.stringValue != text(model.filter) {
             filter.stringValue = text(model.filter)
         }
-        filter.isEnabled = shown.can(GD_ACTION_changes_filter)
+        filter.enable(GD_ACTION_changes_filter, in: shown)
         filterOptions.enable(shown)
         showOptions(on: model.filterOptionOn != 0)
         let hidden = optional(model.has_filterHidesAll, model.filterHidesAll)
@@ -256,7 +256,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             files.table.deselectAll(nil)
         }
         applying = false
-        includeAll.isEnabled = shown.can(GD_ACTION_changes_includeAll_toggle)
+        includeAll.enable(GD_ACTION_changes_includeAll_toggle, in: shown)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
 
         diff.render(model.diff, of: shown)
@@ -517,7 +517,7 @@ final class ChangesFilterView: NSObject, PopoverContent {
         for (box, choice) in zip(options.arrangedSubviews.compactMap { $0 as? CheckBox }, given) {
             box.title = text(choice.title)
             box.state = choice.on != 0 ? .on : .off
-            box.isEnabled = shown.can(GD_ACTION_changesFilter_toggle)
+            box.enable(GD_ACTION_changesFilter_toggle, in: shown)
         }
         clear.isHidden = !shown.can(GD_ACTION_changes_filter_clear)
     }

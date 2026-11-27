@@ -126,9 +126,25 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
         .{ .name = .remoteIdle, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
-        .{ .name = .canFetch, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
-        .{ .name = .canPull, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
-        .{ .name = .canPush, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
+        // A condition of an action whose control is drawn dimmed while it is not offered names
+        // the reasons it fails for, which the control's help says; `needs_no_reason` in
+        // test/gitdesk_machine_test.zig says why each other one needs none
+        // (docs/adr/0230-the-ui-machine-and-its-format.md).
+        .{
+            .name = .canFetch,
+            .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
+            .why = t.FetchWithheld,
+        },
+        .{
+            .name = .canPull,
+            .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
+            .why = t.PullWithheld,
+        },
+        .{
+            .name = .canPush,
+            .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
+            .why = t.PushWithheld,
+        },
         .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         // What takes a local branch, the one of a row's menu, else the current one, is not offered
@@ -138,7 +154,7 @@ pub const machine: uim.Machine = .{
             .view,
             .window(.@"repo.actsOnDefaultBranch"),
             .window(.repositoryOpen),
-        } },
+        }, .why = t.DeleteBranchWithheld },
         .{ .name = .branchIsNotDefault, .reads = &.{
             .window(.@"repo.branchIsDefault"),
             .window(.repositoryOpen),
@@ -151,7 +167,7 @@ pub const machine: uim.Machine = .{
         } },
         // The history shows no branch that is not checked out: what writes on the current branch
         // from where a commit is in it, and the comparison, are offered (ADR 0215).
-        .{ .name = .notShowingOther, .reads = &.{.window(.@"history.showsOther")} },
+        .{ .name = .notShowingOther, .reads = &.{.window(.@"history.showsOther")}, .why = t.OtherBranchWithheld },
         .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
         .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
         .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
@@ -173,38 +189,40 @@ pub const machine: uim.Machine = .{
         .{ .name = .oneCommitSelected, .reads = &.{
             .window(.@"selection.commits"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.OneCommitWithheld },
         .{ .name = .oneCommitOfCurrentSelected, .reads = &.{
             .window(.@"selection.commits"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.RevertWithheld },
         .{ .name = .selectedCommitIsHead, .reads = &.{
             .window(.@"selection.commitIsHead"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.AmendWithheld },
         .{ .name = .selectedCommitIsNotHead, .reads = &.{
             .window(.@"selection.commits"),
             .window(.@"selection.commitIsHead"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.CheckoutCommitWithheld },
         .{ .name = .selectedCommitNotPushed, .reads = &.{
             .window(.@"selection.commits"),
             .window(.@"selection.commitPushed"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.ResetWithheld },
         .{ .name = .selectedCommitTagged, .reads = &.{
+            .window(.@"selection.commits"),
             .window(.@"selection.commitTagged"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.TagWithheld },
         .{ .name = .selectedCommitsReorderable, .reads = &.{
+            .window(.@"selection.commits"),
             .window(.@"selection.commitsRewritable"),
             .window(.@"history.comparing"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
-        } },
+        }, .why = t.ReorderWithheld },
         // Amend from the menu bar: the commit selected is pushed, which the route reads where no
         // menu names the commit.
         .{ .name = .selectedCommitPushed, .reads = &.{ .view, .window(.@"selection.commitPushed") } },
@@ -242,14 +260,14 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.hasIncludedChanges"),
             .window(.@"repo.allowEmptyCommit"),
             .window(.@"repo.conflictedFiles"),
-        } },
+        }, .why = t.CommitWithheld },
         .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
         .{ .name = .comparing, .reads = &.{.window(.@"history.comparing")} },
         .{ .name = .canMergeCompared, .reads = &.{
             .window(.@"history.comparing"),
             .window(.@"history.compareBehind"),
-        } },
+        }, .why = t.MergeComparedWithheld },
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
@@ -259,10 +277,11 @@ pub const machine: uim.Machine = .{
         // Only a branch with a commit has a stash: changes are stashed there alone, and a switch
         // from a detached HEAD brings them along (ADR 0247).
         .{ .name = .changesOnBranch, .reads = &.{
+            .view,
             .window(.@"repo.hasChanges"),
             .window(.@"repo.onBranch"),
             .window(.repositoryOpen),
-        } },
+        }, .why = t.StashWithheld },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.onBranch")} },
         // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
@@ -3061,18 +3080,44 @@ pub const conditions = struct {
         return open and remoteStatus != .busy;
     }
 
-    pub fn canFetch(remoteStatus: t.RemoteStatus, open: bool) bool {
-        return open and !(remoteStatus == .noRemote or remoteStatus == .busy);
+    // Fetch, Pull and Push hold while a call of the remote runs (`busy`): the call keeps each out
+    // by itself, as each leads to a detached operation, and the status of the remote is not known
+    // meanwhile.
+    //
+    // A condition with reasons of a global action gives `noRepository` in the list of repositories
+    // alone: every other view that accepts the global actions shows a repository, which is open
+    // there (`showsRepository`), so no reason is given there that can't be.
+
+    /// No repository is open in the window of `view`: the list of repositories over the blank
+    /// slate, or a route reached with no view open yet. A route reads some of these conditions too.
+    fn noneOpen(view: ?View, open: bool) bool {
+        return !open and !(if (view) |shown| showsRepository(shown) else false);
     }
 
-    pub fn canPull(remoteStatus: t.RemoteStatus, open: bool) bool {
-        return open and (remoteStatus == .behind or remoteStatus == .diverged);
+    pub fn canFetch(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.FetchWithheld) {
+        if (noneOpen(view, open)) return .{ .no = .noRepository };
+        if (remoteStatus == .noRemote) return .{ .no = .noRemote };
+        return .yes;
     }
 
-    pub fn canPush(remoteStatus: t.RemoteStatus, open: bool) bool {
-        return open and switch (remoteStatus) {
-            .ahead, .unpublishedBranch, .noRemote => true,
-            else => false,
+    pub fn canPull(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.PullWithheld) {
+        if (noneOpen(view, open)) return .{ .no = .noRepository };
+        return switch (remoteStatus) {
+            .behind, .diverged, .busy => .yes,
+            .noRemote => .{ .no = .noRemote },
+            .unpublishedBranch => .{ .no = .unpublished },
+            .upToDate => .{ .no = .upToDate },
+            .ahead => .{ .no = .ahead },
+        };
+    }
+
+    pub fn canPush(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.PushWithheld) {
+        if (noneOpen(view, open)) return .{ .no = .noRepository };
+        return switch (remoteStatus) {
+            .ahead, .unpublishedBranch, .noRemote, .busy => .yes,
+            .upToDate => .{ .no = .upToDate },
+            .behind => .{ .no = .behind },
+            .diverged => .{ .no = .diverged },
         };
     }
 
@@ -3088,8 +3133,16 @@ pub const conditions = struct {
         return open and view != .RemoteBranchContextMenu;
     }
 
-    pub fn actsOnNonDefaultBranch(view: View, actsOnDefaultBranch: bool, open: bool) bool {
-        return actsOnLocalBranch(view, open) and !actsOnDefaultBranch;
+    /// The default branch can't be deleted. Over the menu of a remote's branch the condition can't
+    /// hold, so its function is not called there, and Delete… is absent with no reason.
+    pub fn actsOnNonDefaultBranch(
+        view: View,
+        actsOnDefaultBranch: bool,
+        open: bool,
+    ) uim.Holds(t.DeleteBranchWithheld) {
+        if (noneOpen(view, open)) return .{ .no = .noRepository };
+        if (actsOnDefaultBranch or view == .RemoteBranchContextMenu) return .{ .no = .defaultBranch };
+        return .yes;
     }
 
     pub fn branchIsNotDefault(branchIsDefault: bool, open: bool) bool {
@@ -3101,8 +3154,8 @@ pub const conditions = struct {
         return open and selectedIsCurrent == false;
     }
 
-    pub fn notShowingOther(showsOther: bool) bool {
-        return !showsOther;
+    pub fn notShowingOther(showsOther: bool) uim.Holds(t.OtherBranchWithheld) {
+        return if (showsOther) .{ .no = .showsOther } else .yes;
     }
 
     /// Commits of a branch not checked out were dropped into the list or on a commit: a reorder or
@@ -3158,40 +3211,77 @@ pub const conditions = struct {
         return of == .commit;
     }
 
+    // What fails for the whole history comes first, the selection last: commits moved by the
+    // keyboard, then the history of a branch not checked out, then the comparison.
+
     /// One commit is selected in the history, and none is moved by the keyboard.
-    pub fn oneCommitSelected(commits: u32, isMoving: bool) bool {
-        return commits == 1 and !isMoving;
+    pub fn oneCommitSelected(commits: u32, isMoving: bool) uim.Holds(t.OneCommitWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (commits != 1) return .{ .no = .notOne };
+        return .yes;
     }
 
     /// One commit is selected, of the history of the current branch.
-    pub fn oneCommitOfCurrentSelected(commits: u32, showsOther: bool, isMoving: bool) bool {
-        return commits == 1 and !showsOther and !isMoving;
+    pub fn oneCommitOfCurrentSelected(commits: u32, showsOther: bool, isMoving: bool) uim.Holds(t.RevertWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (showsOther) return .{ .no = .otherBranch };
+        if (commits != 1) return .{ .no = .notOne };
+        return .yes;
     }
 
     /// The commit selected is HEAD, of the history of the current branch: it is amended.
-    pub fn selectedCommitIsHead(head: bool, showsOther: bool, isMoving: bool) bool {
-        return head and !showsOther and !isMoving;
+    pub fn selectedCommitIsHead(head: bool, showsOther: bool, isMoving: bool) uim.Holds(t.AmendWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (showsOther) return .{ .no = .otherBranch };
+        if (!head) return .{ .no = .notHead };
+        return .yes;
     }
 
     /// The commit selected is not HEAD: it is checked out.
-    pub fn selectedCommitIsNotHead(commits: u32, head: bool, isMoving: bool) bool {
-        return commits == 1 and !head and !isMoving;
+    pub fn selectedCommitIsNotHead(commits: u32, head: bool, isMoving: bool) uim.Holds(t.CheckoutCommitWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (commits != 1) return .{ .no = .notOne };
+        if (head) return .{ .no = .head };
+        return .yes;
     }
 
     /// No remote holds the commit selected, of the history of the current branch: it is reset to.
-    pub fn selectedCommitNotPushed(commits: u32, pushed: bool, showsOther: bool, isMoving: bool) bool {
-        return commits == 1 and !pushed and !showsOther and !isMoving;
+    pub fn selectedCommitNotPushed(
+        commits: u32,
+        pushed: bool,
+        showsOther: bool,
+        isMoving: bool,
+    ) uim.Holds(t.ResetWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (showsOther) return .{ .no = .otherBranch };
+        if (commits != 1) return .{ .no = .notOne };
+        if (pushed) return .{ .no = .pushed };
+        return .yes;
     }
 
     /// A tag points at the commit selected.
-    pub fn selectedCommitTagged(tagged: bool, isMoving: bool) bool {
-        return tagged and !isMoving;
+    pub fn selectedCommitTagged(commits: u32, tagged: bool, isMoving: bool) uim.Holds(t.TagWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (commits != 1) return .{ .no = .notOne };
+        if (!tagged) return .{ .no = .untagged };
+        return .yes;
     }
 
     /// The commits selected can be moved by the keyboard, as `commitReorderable` holds of the
     /// commit of a menu.
-    pub fn selectedCommitsReorderable(rewritable: bool, isComparing: bool, showsOther: bool, isMoving: bool) bool {
-        return rewritable and !isComparing and !showsOther and !isMoving;
+    pub fn selectedCommitsReorderable(
+        commits: u32,
+        rewritable: bool,
+        isComparing: bool,
+        showsOther: bool,
+        isMoving: bool,
+    ) uim.Holds(t.ReorderWithheld) {
+        if (isMoving) return .{ .no = .moving };
+        if (showsOther) return .{ .no = .otherBranch };
+        if (isComparing) return .{ .no = .comparing };
+        if (commits == 0) return .{ .no = .noneSelected };
+        if (!rewritable) return .{ .no = .notRewritable };
+        return .yes;
     }
 
     /// The history is on top, and the commit selected is pushed: an amend from the menu bar warns
@@ -3271,8 +3361,15 @@ pub const conditions = struct {
 
     /// There is something to commit, and no file is conflicted: git commits no index that holds
     /// one (docs/adr/index.md#0107).
-    pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool, conflictedFiles: u32) bool {
-        return conflictedFiles == 0 and (isAmending or hasIncludedChanges or allowEmptyCommit);
+    pub fn canCommit(
+        isAmending: bool,
+        hasIncludedChanges: bool,
+        allowEmptyCommit: bool,
+        conflictedFiles: u32,
+    ) uim.Holds(t.CommitWithheld) {
+        if (conflictedFiles != 0) return .{ .no = .conflicted };
+        if (!(isAmending or hasIncludedChanges or allowEmptyCommit)) return .{ .no = .nothingIncluded };
+        return .yes;
     }
 
     pub fn canUndoCommit(value: bool) bool {
@@ -3288,8 +3385,10 @@ pub const conditions = struct {
     }
 
     /// A comparison is shown, and the compared branch has commits to bring into the current one.
-    pub fn canMergeCompared(isComparing: bool, compareBehind: bool) bool {
-        return isComparing and compareBehind;
+    pub fn canMergeCompared(isComparing: bool, compareBehind: bool) uim.Holds(t.MergeComparedWithheld) {
+        if (!isComparing) return .{ .no = .notComparing };
+        if (!compareBehind) return .{ .no = .nothingBehind };
+        return .yes;
     }
 
     pub fn worktreeRemovable(removable: bool) bool {
@@ -3316,8 +3415,11 @@ pub const conditions = struct {
 
     /// The working tree has changes, and HEAD is on a branch with a commit, which alone has a stash
     /// (ADR 0247).
-    pub fn changesOnBranch(changes: bool, onBranch: bool, open: bool) bool {
-        return open and changes and onBranch;
+    pub fn changesOnBranch(view: ?View, changes: bool, onBranch: bool, open: bool) uim.Holds(t.StashWithheld) {
+        if (noneOpen(view, open)) return .{ .no = .noRepository };
+        if (!changes) return .{ .no = .noChanges };
+        if (!onBranch) return .{ .no = .notOnBranch };
+        return .yes;
     }
 
     /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
@@ -3650,6 +3752,30 @@ fn areaOf(payload: Payload) ?t.Area {
     return switch (payload) {
         .AreaChoice => |choice| choice.area,
         else => null,
+    };
+}
+
+/// Whether `view` shows the repository open in its window: a main view of it, or a menu or a
+/// popover over one. Of the views that accept the global actions, the list of repositories alone
+/// shows over the blank slate too, with none open (test/gitdesk_invariants.zig).
+pub fn showsRepository(view: View) bool {
+    return switch (view) {
+        .ChangesView,
+        .HistoryView,
+        .StashView,
+        .RemoteActionMenu,
+        .BranchContextMenu,
+        .RemoteBranchContextMenu,
+        .WorktreeContextMenu,
+        .ChangedFileContextMenu,
+        .CommittedFileContextMenu,
+        .DiffGutterContextMenu,
+        .DiffTextContextMenu,
+        .CommitContextMenu,
+        .ChangesFilterPopover,
+        .DiffSettingsPopover,
+        => true,
+        else => false,
     };
 }
 

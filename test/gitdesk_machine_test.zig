@@ -11,6 +11,97 @@ const invariants = @import("gitdesk_invariants.zig");
 /// gitdesk.h, as a C compiler reads it.
 const h = @import("gitdesk_h");
 
+const Name = @TypeOf(gitdesk.machine.conditions[0].name);
+
+/// The conditions of the `when` of an action that name no reasons, each with why its action needs
+/// none: its control is not drawn dimmed while it fails, as an item a context menu leaves out, a
+/// button the view hides or a gesture; or what fails is in sight, as nothing selected; or it
+/// fails only where no control of it is shown. Every other condition of an action's `when` names
+/// its reasons, which the dimmed control's help says
+/// (docs/adr/0230-the-ui-machine-and-its-format.md).
+const needs_no_reason = [_]struct { Name, []const u8 }{
+    .{ .actsOnLocalBranch, "fails over a remote's branch's menu, which leaves the item out" },
+    .{ .amending, "Cancel Amend is hidden while no amend is under way" },
+    .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
+    .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
+    .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
+    .{ .changedFileSelected, "nothing is selected" },
+    .{ .changedFileWithExtensionSelected, "nothing is selected, or its item says it has no extension" },
+    .{ .changesShow, "the list shows that there are no changes, or that the filter hides them" },
+    .{ .commitFileSelected, "nothing is selected" },
+    .{ .commitHasTag, "the menu of a commit leaves the item out" },
+    .{ .commitIsHead, "the menu of a commit leaves the item out" },
+    .{ .commitIsNotHead, "the menu of a commit leaves the item out" },
+    .{ .commitNotPushed, "the menu of a commit leaves the item out" },
+    .{ .commitReorderable, "the menu of a commit leaves the item out" },
+    .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
+    .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },
+    .{ .diffCanExpand, "no diff is shown, or it shows the whole file already" },
+    .{ .diffExpandedWhole, "no diff is shown, or it shows no expanded lines" },
+    .{ .diffOfOneCommitShown, "a gesture on the gutter, which has no control" },
+    .{ .diffSelectable, "a gesture on the gutter, which has no control" },
+    .{ .diffShown, "no diff is shown" },
+    .{ .diffTextSelected, "no text is selected" },
+    .{ .diffTextShown, "no diff is shown" },
+    .{ .failedInGit, "the error dialog hides Open in Terminal" },
+    .{ .filterHidesEveryFile, "Clear Filter is hidden while the filter hides nothing" },
+    .{ .filterOptionOn, "the popover's Clear is hidden while no option is on" },
+    .{ .hasChanges, "the changes list shows that there are none" },
+    .{ .hasPath, "a menu's own, which no view but the menu holds" },
+    .{ .hasRepositories, "the blank slate says there are none" },
+    .{ .hasSha, "a menu's own, which no view but the menu holds" },
+    .{ .historyHasMore, "loaded by scrolling, with no control" },
+    .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
+    .{ .moving, "keys of the history while commits are moved, with no control" },
+    .{ .notMoving, "a gesture on a commit's row, which has no control" },
+    .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
+    .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
+    .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
+    .{ .pathHasExtension, "the menu of a changed file leaves the item out" },
+    .{ .placeCanGoDown, "a key of the history while commits are moved, with no control" },
+    .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
+    .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
+    .{ .remoteIdle, "the remote's button is kept out while a call of the remote runs, and says so" },
+    .{ .repositoryOpen, "fails only in the list of repositories over the blank slate, a menu" },
+    .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
+    .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
+    .{ .statusUnread, "the error dialog hides Read Again" },
+    .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
+    .{ .worktreeRemovable, "the menu of a worktree leaves the item out" },
+};
+
+fn namedByWhen(comptime name: Name) bool {
+    const d = gitdesk.machine;
+    for (d.views) |v| for (v.actions) |a| if (a.when) |w| if (w == name) return true;
+    for (d.global) |a| if (a.when) |w| if (w == name) return true;
+    for (d.app) |a| if (a.when) |w| if (w == name) return true;
+    return false;
+}
+
+fn needsNoReason(comptime name: Name) bool {
+    for (needs_no_reason) |entry| if (entry[0] == name) return true;
+    return false;
+}
+
+test "every condition of an action's when names its reasons, or says why it needs none" {
+    const problems = comptime blk: {
+        @setEvalBranchQuota(1_000_000);
+        var out: []const u8 = "";
+        for (gitdesk.machine.conditions) |c| {
+            if (!namedByWhen(c.name)) continue;
+            if (c.why == null and !needsNoReason(c.name))
+                out = out ++ @tagName(c.name) ++ " names no reasons and is not in `needs_no_reason`\n";
+            if (c.why != null and needsNoReason(c.name))
+                out = out ++ @tagName(c.name) ++ " names reasons and is in `needs_no_reason`\n";
+        }
+        for (needs_no_reason) |entry| if (!namedByWhen(entry[0])) {
+            out = out ++ @tagName(entry[0]) ++ " is in `needs_no_reason`, but no action's when names it\n";
+        };
+        break :blk out;
+    };
+    try std.testing.expectEqualStrings("", problems);
+}
+
 test "enums and tables have the same order" {
     const mach = g.machine;
     inline for (.{

@@ -3,6 +3,69 @@
 import AppKit
 import CGitDesk
 
+/// The help of a control enabled from an event: why the event withholds its action, in the app
+/// core's words, while it does, and the control's own help otherwise. A control's tooltip is
+/// context-sensitive so, as the guidelines allow (docs/ux/macos-conventions.md, "Buttons, text
+/// fields, pop-up buttons and toggles"); every control and item of the menu bar that an event
+/// enables shows it from here.
+extension NSView {
+    private static var ownKey: UInt8 = 0
+    private static var withheldKey: UInt8 = 0
+
+    /// The view's own help, its tooltip while the event doesn't withhold its action. It is the
+    /// tooltip the view had when it was first explained, until it is set.
+    var ownHelp: String? {
+        get { objc_getAssociatedObject(self, &NSView.ownKey) as? String }
+        set {
+            objc_setAssociatedObject(self, &NSView.ownKey, newValue, .OBJC_ASSOCIATION_COPY_NONATOMIC)
+            showHelp()
+        }
+    }
+
+    /// Why the event withholds the view's action, its help meanwhile.
+    private var withheldWhy: String? {
+        get { objc_getAssociatedObject(self, &NSView.withheldKey) as? String }
+        set { objc_setAssociatedObject(self, &NSView.withheldKey, newValue, .OBJC_ASSOCIATION_COPY_NONATOMIC) }
+    }
+
+    /// Shows why `shown` withholds `action` as the view's help, and its own help while it doesn't.
+    func explain(_ action: gd_action_id?, in shown: Shown) {
+        let why = action.flatMap(shown.why)
+        let was = withheldWhy
+        // A tooltip set by other means stays while nothing is withheld.
+        if why == nil, was == nil { return }
+        if why != nil, was == nil, ownHelp == nil, let had = toolTip {
+            objc_setAssociatedObject(self, &NSView.ownKey, had, .OBJC_ASSOCIATION_COPY_NONATOMIC)
+        }
+        withheldWhy = why
+        showHelp()
+    }
+
+    private func showHelp() {
+        let shows = withheldWhy ?? ownHelp
+        guard toolTip != shows else { return }
+        toolTip = shows
+        setAccessibilityHelp(shows)
+    }
+}
+
+extension NSControl {
+    /// Enables the control while `shown` offers `action` and `also` holds, and explains it.
+    func enable(_ action: gd_action_id, in shown: Shown, also: Bool = true) {
+        isEnabled = shown.can(action) && also
+        explain(action, in: shown)
+    }
+}
+
+extension NSMenuItem {
+    /// Shows why `shown` withholds `action` as the item's help while it does, and none otherwise:
+    /// an item of a menu has no help of its own.
+    func explain(_ action: gd_action_id, in shown: Shown?) {
+        let why = shown.flatMap { $0.why(action) }
+        if toolTip != why { toolTip = why }
+    }
+}
+
 /// A button that sends what it stands for when it is clicked: `run`, which sends `stands`, if set.
 final class ActionButton: NSButton {
     var run: () -> Void = {}
@@ -10,10 +73,9 @@ final class ActionButton: NSButton {
     var stands: gd_action_id?
     /// The button's own help, its tooltip while the event doesn't withhold its action.
     var help: String? {
-        didSet { showHelp() }
+        get { ownHelp }
+        set { ownHelp = newValue }
     }
-    /// Why the event withholds the action the button stands for, its help meanwhile.
-    private var withheld: String?
 
     /// Enables the button if `shown` offers the action it stands for, and explains it.
     func enable(_ shown: Shown) {
@@ -21,18 +83,9 @@ final class ActionButton: NSButton {
         explain(shown)
     }
 
-    /// Shows why `shown` withholds the action the button stands for as its help, in the app core's
-    /// words, and its own help while the action is not withheld.
+    /// Shows why `shown` withholds the action the button stands for as its help.
     func explain(_ shown: Shown) {
-        withheld = stands.flatMap(shown.why)
-        showHelp()
-    }
-
-    private func showHelp() {
-        let shows = withheld ?? help
-        guard toolTip != shows else { return }
-        toolTip = shows
-        setAccessibilityHelp(shows)
+        explain(stands, in: shown)
     }
 
     convenience init(_ title: String, identifier: String, run: @escaping () -> Void) {

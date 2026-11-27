@@ -140,12 +140,15 @@ final class Windows: NSObject, NSMenuItemValidation {
     /// of an area while the model's sidebar lists that area too (`MainMenu.enabled`); with no
     /// window, while the app offers it. One whose key the system's text editing uses is not while a
     /// text is being edited: a disabled item lets its key through, so ⌘⌫ deletes to the start of
-    /// the line there, as the Finder's does while a name is edited.
+    /// the line there, as the Finder's does while a name is edited. A disabled item whose action the
+    /// key window's event withholds says why as its help.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let entry = MainMenu.entry(of: item) else { return true }
         if Windows.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
         MainMenu.render(key?.shown)
-        return target(of: entry) != nil
+        let enabled = target(of: entry) != nil
+        item.explain(entry.action, in: enabled ? nil : key?.shown)
+        return enabled
     }
 
     /// Whether the key of `item` is one the system's text editing uses: Delete with Command alone.

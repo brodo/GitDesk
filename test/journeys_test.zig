@@ -16,4 +16,5 @@ test {
     _ = @import("journey_quit.zig");
     _ = @import("journey_windows.zig");
     _ = @import("journey_notices.zig");
+    _ = @import("journey_withheld.zig");
 }

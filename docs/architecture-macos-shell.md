@@ -243,7 +243,9 @@ Why: [ADR 0045](adr/index.md#0045).
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries, and why an action is withheld,
   which its entry in the event's `withheld` carries, worded by the `whyNot` hook
-  ([ADR 0178](adr/index.md#0178)). A dialog of a kind that many
+  ([ADR 0178](adr/index.md#0178)): every control and item of the menu bar an event enables
+  shows it as its help while it is dimmed, and its own help otherwise, through one place
+  (`NSView.explain`, `NSControl.enable` and `NSMenuItem.explain` in `Controls.swift`). A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
   all ([ADR 0075](adr/index.md#0075)), and reads
   the model of its entry by its type, `gd_model_as_<Type>`, naming none of the views

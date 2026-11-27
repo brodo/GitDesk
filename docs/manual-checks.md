@@ -9,6 +9,8 @@ in dark mode. What was done once says so.
 ## To look at on a screen
 
 - [ ] Hover states, tooltips, and the popups of the forms
+- [ ] The help of a dimmed item of the menu bar, such as Repository › Push while the branch is
+  up to date, shown on a pause over the item; the UI script reads it as text alone
 - [ ] An app started from the Finder whose core ends at a failed assertion: macOS's dialog that
   GitDesk quit unexpectedly, and the windows that open again at its Reopen
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end

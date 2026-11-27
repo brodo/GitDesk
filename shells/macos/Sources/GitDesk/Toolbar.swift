@@ -285,10 +285,10 @@ final class DiffSettingsView: NSObject, PopoverContent {
         }
         for case let radio as NSButton in layouts.arrangedSubviews where radio.tag < given.count {
             radio.state = given[radio.tag].selected != 0 ? .on : .off
-            radio.isEnabled = shown.can(GD_ACTION_diffSettings_layout_set)
+            radio.enable(GD_ACTION_diffSettings_layout_set, in: shown)
         }
         hide.state = model.hideWhitespace != 0 ? .on : .off
-        hide.isEnabled = shown.can(GD_ACTION_diffSettings_hideWhitespace_toggle)
+        hide.enable(GD_ACTION_diffSettings_hideWhitespace_toggle, in: shown)
     }
 
     @objc private func choose(_ radio: NSButton) {

@@ -102,8 +102,8 @@ final class WelcomeScreen: Screen {
             nameError.isHidden = nameError.stringValue.isEmpty
             emailError.isHidden = emailError.stringValue.isEmpty
         }
-        finish.isEnabled = shown.can(GD_ACTION_dialog_submit)
-        quit.isEnabled = shown.can(GD_ACTION_app_quit)
+        finish.enable(GD_ACTION_dialog_submit, in: shown)
+        quit.enable(GD_ACTION_app_quit, in: shown)
     }
 }
 
@@ -201,8 +201,8 @@ final class StartErrorScreen: Screen {
 
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
-        retry.isEnabled = shown.can(GD_ACTION_start_retry)
-        quit.isEnabled = shown.can(GD_ACTION_start_quit)
+        retry.enable(GD_ACTION_start_retry, in: shown)
+        quit.enable(GD_ACTION_start_quit, in: shown)
     }
 }
 
@@ -234,8 +234,8 @@ final class MissingRepositoryScreen: Screen {
         let model = gd_model_MissingRepositoryView(shown.main)?.pointee
         title.stringValue = model.map { text($0.title) } ?? ""
         details.stringValue = model.map { text($0.details) } ?? ""
-        remove.isEnabled = shown.can(GD_ACTION_missing_remove)
-        again.isEnabled = shown.can(GD_ACTION_missing_checkAgain)
+        remove.enable(GD_ACTION_missing_remove, in: shown)
+        again.enable(GD_ACTION_missing_checkAgain, in: shown)
     }
 }
 

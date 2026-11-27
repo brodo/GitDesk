@@ -27,6 +27,8 @@
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
 //                        title contains the text
 //   menubardisabled <id>  until the item of the menu bar with this identifier is shown and disabled
+//   menubarhelp <id> <text>  until the item of the menu bar with this identifier is disabled, and its
+//                        help, why its action is withheld, contains the text
 //   menubarkey <id> <keys>  the item of the menu bar with this identifier has this key, written as
 //                        `key` writes it (shift+cmd+p), or none
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
@@ -498,6 +500,11 @@ final class UIScript {
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             if item.isHidden { fail("\(argument) is hidden") }
             if validate(item) { return retry("\(argument) is enabled") }
+        case "menubarhelp":
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            if validate(item) { return retry("\(argument) is enabled") }
+            let help = item.toolTip ?? ""
+            if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
         case "menubarkey":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             let has = Self.keys(of: item)
