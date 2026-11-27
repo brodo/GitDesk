@@ -182,6 +182,21 @@ enum Menus {
                     core.send(repository: path, gd_send_repository_openInNewWindow)
                 }
             }
+            // After them, a group that adds one, as GitHub Desktop's Add button under its list
+            // offers, in its order and in the File menu's words (docs/decisions.md).
+            open.separate()
+            let adds: [(String, String, gd_action_id, Send)] = [
+                (GD_TEXT_clone_repository_ellipsis, "menu.cloneRepository", GD_ACTION_repository_clone_open,
+                 gd_send_repository_clone_open),
+                (GD_TEXT_new_repository_ellipsis, "menu.newRepository", GD_ACTION_repository_create_open,
+                 gd_send_repository_create_open),
+                (GD_TEXT_add_local_repository_ellipsis, "menu.addLocalRepository",
+                 GD_ACTION_repository_addLocal_open, gd_send_repository_addLocal_open),
+            ]
+            for (title, id, action, send) in adds {
+                open.add(title, id: id, action: action, in: shown) { core.send(send) }
+            }
+            open.trim()
         } else if gd_model_WorktreeContextMenu(top) != nil {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.
             open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,

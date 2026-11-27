@@ -127,74 +127,41 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 }
 
-/// The repository's button: a symbol, and the caption over the name of the repository open as a
-/// main view's model names it, or the caption alone while none is open; its help says what it does.
-/// A click sends `repositoryList.toggle`, which also closes the list while it is open
-/// (docs/adr/index.md#0164).
+/// The repository's button, a pull-down button of the toolbar: one line, the name of the repository
+/// open as a main view's model names it, or the caption "Current Repository" while none is, and
+/// the chevron of a button that opens a menu after it, in the height of the toolbar's other
+/// buttons. The caption is its accessibility label, and its help says what it does. A click sends
+/// `repositoryList.toggle`, which also closes the list while it is open (docs/adr/index.md#0164).
 final class RepositoryButton {
     let button: ActionButton
-    private let caption = NSTextField(labelWithString: GD_TEXT_current_repository)
-    private let name = NSTextField(labelWithString: "")
-    private let image = symbol("book.closed", size: 14, color: .labelColor)
 
-    /// How wide the name is at most: a longer one is cut at its end.
-    private static let widest: CGFloat = 200
+    /// How wide the button is at most: a longer name is cut at its end.
+    private static let widest: CGFloat = 220
 
     init(core: Core) {
         button = ActionButton("", identifier: "toolbar.repository") { core.send(gd_send_repositoryList_toggle) }
         button.stands = GD_ACTION_repositoryList_toggle
         button.bezelStyle = .toolbar
-        button.imagePosition = .noImage
+        button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        button.imagePosition = .imageTrailing
+        button.lineBreakMode = .byTruncatingTail
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.widthAnchor.constraint(lessThanOrEqualToConstant: RepositoryButton.widest).isActive = true
         button.help = GD_TEXT_current_repository_help
         button.setAccessibilityLabel(GD_TEXT_current_repository)
-        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
-        caption.setAccessibilityIdentifier("toolbar.repository.caption")
-        name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        name.lineBreakMode = .byTruncatingTail
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        name.setAccessibilityIdentifier("toolbar.repository.name")
-        name.widthAnchor.constraint(lessThanOrEqualToConstant: RepositoryButton.widest).isActive = true
-        // Both lines keep their height: the button grows to them, past the height of its bezel.
-        for line in [caption, name] { line.setContentCompressionResistancePriority(.required, for: .vertical) }
-        // The words lie on the button and take none of its clicks.
-        let words = Untouched(views: [caption, name])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = 0
-        let content = Untouched(views: [image, words])
-        content.orientation = .horizontal
-        content.spacing = 6
-        content.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
-            content.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
-            content.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            button.heightAnchor.constraint(greaterThanOrEqualTo: content.heightAnchor, constant: 2),
-        ])
         render(nil)
     }
 
     func enable(_ shown: Shown) {
         button.enable(shown)
-        let on = button.isEnabled
-        caption.textColor = on ? .secondaryLabelColor : .tertiaryLabelColor
-        name.textColor = on ? .labelColor : .disabledControlTextColor
-        image.contentTintColor = on ? .labelColor : .disabledControlTextColor
     }
 
     /// Shows the name of the repository open, nil while none is.
     func render(_ repository: String?) {
-        name.stringValue = repository ?? ""
-        name.isHidden = repository == nil
+        let title = repository ?? GD_TEXT_current_repository
+        if button.title != title { button.title = title }
         button.setAccessibilityValue(repository)
-    }
-}
-
-/// A stack of views that a click goes through, to the control under it.
-private final class Untouched: NSStackView {
-    override func hitTest(_: NSPoint) -> NSView? {
-        nil
     }
 }
 

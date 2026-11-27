@@ -367,7 +367,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/index.md#0219)), whose items
   give way to the system's overflow menu as the window narrows: the
-  repository open, which opens the list of repositories, the diff settings and the remote's
+  repository open, on one line with a pull-down's chevron, which opens the list of repositories
+  and after them its items that clone, create and add one, the diff settings and the remote's
   button with when the repository was last fetched and its menu
   ([ADR 0226](docs/adr/index.md#0226)); the
   branch the changes are on named over them; a menu bar with the
@@ -526,7 +527,9 @@ the filter's popover and a file's menu that stay open as it comes, and left out 
 dialog whose cause is its own; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's
-repository button and the View menu open, the button naming the one open; and git's questions,
+repository button and the View menu open, the button naming the one open in the height of the
+remote's, light and dark, and the list's items that clone and create one opening their dialogs;
+and git's questions,
 through the askpass helper of the bundle: a clone from a remote over HTTP that wants a password,
 signed in, a fetch that asks for the password alone, cancelled, and the questions of an ssh of
 the script's, a new host trusted, a key's passphrase typed and another question cancelled, the

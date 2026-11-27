@@ -90,8 +90,9 @@
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
 #   repositories         two repositories more: the filter with a selection and a commit of a file
-#                        it hides, switching between them from the list of repositories, and an
-#                        alias given and removed
+#                        it hides, the toolbar's repository button, light and dark, and its list
+#                        with the items that add a repository, switching between them from it, and
+#                        an alias given and removed
 #   git-asks             git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
@@ -3063,7 +3064,7 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 gone blank.addLocal
-expect toolbar.repository.name gitdesk-smoke-untrashable
+expect toolbar.repository gitdesk-smoke-untrashable
 run chmod 555 $tmp/locked
 menubar menubar.repository.remove.open
 expect dialog.title Remove
@@ -3081,7 +3082,7 @@ click dialog.cancel
 gone dialog.title
 run test -d $kept
 run chmod 755 $tmp/locked
-expect toolbar.repository.name gitdesk-smoke-untrashable
+expect toolbar.repository gitdesk-smoke-untrashable
 click toolbar.repository
 checked repository:$kept
 item repository:$tmp/repo repo
@@ -3095,7 +3096,7 @@ gone dialog.title
 # Its window shows none; closed by File › Close's ⌘W, the window of the other is in front.
 wait blank.addLocal
 key cmd+w
-expect toolbar.repository.name repo
+expect toolbar.repository repo
 rows changes.files 2
 quit
 SCRIPT
@@ -3137,10 +3138,37 @@ echo more >> "$tmp/two/gamma.txt"
 echo d > "$tmp/two/delta.txt"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
-# The toolbar names the repository open, under its caption.
-expect toolbar.repository.caption Current Repository
-expect toolbar.repository.name repo
+# The toolbar's button names the repository open, on one line in the height of the remote's.
+expect toolbar.repository repo
 help toolbar.repository Switch to another repository, or add one
+height toolbar.repository toolbar.remote
+snapshot $out/27a-repository-button.png
+# Its list has the repositories, then the items that add one, which open their dialogs.
+click toolbar.repository
+checked repository:$tmp/repo
+item menu.cloneRepository Clone Repository…
+item menu.newRepository New Repository…
+item menu.addLocalRepository Add Local Repository…
+menu 6
+snapshot $out/27b-repository-list
+closemenu
+appearance dark
+snapshot $out/27c-repository-button-dark.png
+click toolbar.repository
+checked repository:$tmp/repo
+snapshot $out/27d-repository-list-dark
+closemenu
+appearance light
+click toolbar.repository
+pick menu.cloneRepository
+expect dialog.title Clone a Repository
+click dialog.cancel
+gone dialog.title
+click toolbar.repository
+pick menu.newRepository
+wait dialog.title
+click dialog.cancel
+gone dialog.title
 menubar menubar.window.new
 wait blank.addLocal
 menubar menubar.repository.addLocal.open
@@ -3150,7 +3178,7 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 # The toolbar names the one added, and its button opens the list of repositories, which checks it.
-expect toolbar.repository.name two
+expect toolbar.repository two
 click toolbar.repository
 item repository:$tmp/repo repo
 checked repository:$tmp/two
@@ -3171,7 +3199,7 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 # The View menu's item opens the list too.
-expect toolbar.repository.name one
+expect toolbar.repository one
 menubar menubar.repositoryList.open
 checked repository:$tmp/one
 closemenu
@@ -3216,7 +3244,7 @@ click toolbar.repository
 checked repository:$tmp/one
 item repository:$tmp/two two
 pick repository:$tmp/two
-expect toolbar.repository.name two
+expect toolbar.repository two
 wait sidebar.refs/heads/trunk.current
 expect changes.branchLabel Branch: trunk
 rows changes.files 2
@@ -3233,7 +3261,7 @@ snapshot $out/28-two.png
 click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
-expect toolbar.repository.name one
+expect toolbar.repository one
 wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
 rows changes.files 1
@@ -3259,7 +3287,7 @@ wait changes.filterHidesAll
 # and back, the filter is as it was until it is cleared.
 click toolbar.repository
 pick repository:$tmp/two
-expect toolbar.repository.name two
+expect toolbar.repository two
 wait sidebar.refs/heads/trunk.current
 expect changes.branchLabel Branch: trunk
 rows changes.files 2
@@ -3267,7 +3295,7 @@ gone changes.filterHidesAll
 click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
-expect toolbar.repository.name one
+expect toolbar.repository one
 wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
 wait changes.filterHidesAll
@@ -3286,7 +3314,7 @@ type field:alias First app
 wait dialog.submit
 click dialog.submit
 gone dialog.title
-expect toolbar.repository.name First app
+expect toolbar.repository First app
 run grep -q '"First app"' $tmp/state/state.json
 menubar menubar.repository.alias.edit
 expect dialog.title Edit Alias
@@ -3295,7 +3323,7 @@ expect field:alias First app
 click dialog.cancel
 gone dialog.title
 menubar menubar.repository.alias.remove
-expect toolbar.repository.name one
+expect toolbar.repository one
 run ! grep -q '"First app"' $tmp/state/state.json
 click toolbar.repository
 checked repository:$tmp/one
@@ -3395,7 +3423,7 @@ type field:password $password
 wait dialog.submit
 snapshot $out/33-sign-in-typed.png
 key return
-expect toolbar.repository.name r.git
+expect toolbar.repository r.git
 gone dialog.title
 run test -f $tmp/asked/r.git/asked.txt
 # A URL that names the username: the dialog asks for the password alone, and Escape cancels.

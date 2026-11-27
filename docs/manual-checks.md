@@ -28,6 +28,8 @@ in dark mode. What was done once says so.
 - [ ] The filter's field of the changed files, its popover and the button that clears it
 - [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
   settings opened from an item there (they open where the pointer is)
+- [ ] The toolbar's repository button with VoiceOver: it says "Current Repository" and the name
+  of the repository open, and a long name is cut at its end with the chevron still shown
 - [ ] Hide Whitespace turned on over a file whose indentation alone changed, in the changes and
   in the history: the diff is read again and says "Only whitespace changes found", a file
   included in part is left out, and turned off the lines come back and can be picked

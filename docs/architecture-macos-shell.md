@@ -205,11 +205,15 @@ Why: [ADR 0045](adr/index.md#0045).
   items of the menu under it, which each main view's model carries
   ([ADR 0096](adr/index.md#0096)), the name of
   the repository open, its alias or the last part of its path, which those models carry as
-  `repository` for the toolbar's repository button, under its caption "Current Repository", and
+  `repository` for the toolbar's repository button, one line with a pull-down's chevron, whose
+  accessibility label is "Current Repository", and
   which the list of repositories gives each repository beside its path, the open one marked
   `current`; the button opens and closes the list, which opens under it, and so does View › Show
   Repository List
-  ([ADR 0164](adr/index.md#0164));
+  ([ADR 0164](adr/index.md#0164)); after the repositories the list, a menu, has Clone
+  Repository…, New Repository… and Add Local Repository…, the File menu's, which it offers as a
+  global view; the machine's `AddRepositoryMenu`, a menu of those three under the list, the
+  macOS shell doesn't draw, as a menu drawn from a menu would close the list (docs/decisions.md);
   Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
   with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
   "Save" for a repository that has one and "Create Alias" for one without, and Repository ›

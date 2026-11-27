@@ -29,6 +29,12 @@ words; "GitDesk:" starts what the shell does.
 - **A window has a useful title, which is not the app's name,** and is short, under 15
   characters. A title that says nothing can be left empty.
 - **Standard components are preferred,** and symbols over text where a symbol says it.
+- **A toolbar's item in macOS has no bezel of its own,** and a symbol in it is the system's,
+  without a border such as a circle around it: the section of the toolbar is its container.
+- **A button of two lines of text is a flexible-height push button,** of a view
+  ([Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)): a button
+  of the window's frame is a toolbar's item, of the standard height, with one line.
+- **Next to the title, the toolbar can have a menu of what acts on the document as a whole.**
 - The page says nothing of a toolbar's items in relation to the panes of a split view under it.
 
 - In AppKit, the standard items `.toggleSidebar` and `.sidebarTrackingSeparator` put the
@@ -50,7 +56,10 @@ and the worktrees are rows of the sidebar, not items of the toolbar. As the wind
 diff settings go to the system's overflow menu first, then the repository; the remote's button
 stays. An item in the overflow menu is an
 entry there that does what its button does. The window's title is not shown in the toolbar, as
-the repository's button names it. A main view of no repository shows none of the items.
+the repository's button names it. A main view of no repository shows none of the items. Each
+button has the toolbar's height and one line: the repository's button is a pull-down button
+(below) with the name of the repository open and a chevron, no symbol before it, and "Current
+Repository" as its accessibility label.
 
 ## Sidebars and split views
 
@@ -771,6 +780,16 @@ with the application chosen; Cancel opens nothing, and nothing says so.
   it: an email when people leave the field, a user name before they do.
 - **A pop-up button is for a flat list of exclusive choices,** with a useful default and a label
   that lets people guess its choices.
+- **A pull-down button opens a menu of commands or items of what the button is for,** such as an
+  Add button that asks what to add; exclusive choices that are no commands are a pop-up
+  button's. A view's primary actions are not hidden in one. Its menu has three items or more,
+  and not so many that one is hard to find; it needs no title. The page has nothing more for
+  macOS ([Pull-down buttons](https://developer.apple.com/design/human-interface-guidelines/pull-down-buttons)).
+- **A menu groups related items between separators,** ends an item that asks for more with an
+  ellipsis, marks with a checkmark what is in effect, and may be long where it lists what people
+  added. A submenu is used sparingly, one level deep, of about five items at most, and is
+  for a term that more than two items of a group repeat
+  ([Menus](https://developer.apple.com/design/human-interface-guidelines/menus)).
 - **Checkboxes, switches and radio buttons are in the window's body,** never in its toolbar. A
   checkbox is for one setting on or off; radio buttons for two to about five exclusive choices,
   a pop-up button for more. A switch is for a setting to stress, and doesn't replace a checkbox.
@@ -782,7 +801,10 @@ several lines is a text view in a box drawn as a text field's, monospaced for pa
 and in the system font for prose, such as the squash's description. A flag is a
 checkbox, an enum a pop-up button or radio buttons. The core checks a field at each edit and
 says when its error shows. The commit's summary and description show their names as
-placeholders only (`ChangesScreen.swift`).
+placeholders only (`ChangesScreen.swift`). The toolbar's repository button is a pull-down
+button: its menu lists the repositories, the open one checked, and after a separator Clone
+Repository…, New Repository… and Add Local Repository…, a group of its own rather than a
+submenu, which would hide them behind one more step (`Menus.swift`).
 
 ## Combo boxes
 

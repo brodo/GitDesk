@@ -51,6 +51,7 @@
 //   collapse <id>        closes it
 //   expect <id> <text>   until the view shows a text that contains this one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
+//   height <id> <other>  until the view is as tall as the other, such as two buttons of the toolbar
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways;
 //                        of the diff's text, a side of it
@@ -627,6 +628,10 @@ final class UIScript {
         case "help":
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
+        case "height":
+            guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
+            let (tall, its) = (view.frame.height, other.frame.height)
+            if tall != its { return retry("\(argument) is \(tall) points tall, \(rest) \(its)") }
         case "rows":
             let view = find(argument)
             let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
