@@ -11,6 +11,9 @@
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
 //   click <id>           a mouse click in the middle of the view, once it is there
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
+//   disclose <id>        the click of the control that opens and closes the row of an outline that
+//                        holds the view, such as a group's header, which AppKit shows only while
+//                        the pointer is over the row
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
 //                        second counted as the second of two
@@ -531,6 +534,16 @@ final class UIScript {
             guard let button = find(argument) as? NSButton else { fail("no button \(argument)") }
             if !button.isEnabled { fail("\(argument) is disabled") }
             button.performClick(nil)
+        case "disclose":
+            // The control AppKit makes, which it shows while the pointer is over the row.
+            guard let view = find(argument), let outline = enclosing(view) else {
+                return retry("no view \(argument) in an outline")
+            }
+            let row = outline.row(for: view)
+            guard row >= 0, let rowView = outline.rowView(atRow: row, makeIfNecessary: false),
+                  let control = Sidebar.disclosure(of: rowView)
+            else { fail("the row of \(argument) has no disclosure control") }
+            control.performClick(nil)
         case "closemenu":
             if closing == nil {
                 guard let open = menu() else { fail("no menu is open") }

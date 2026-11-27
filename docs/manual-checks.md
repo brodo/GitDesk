@@ -23,7 +23,11 @@ in dark mode. What was done once says so.
   2×, (0, 92, 215) light, (0, 81, 197) dark, (198, 82, 24) orange in dark, one off in a channel
   at the newest end, where the edge of the scroll view tints the table's
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
-- [ ] The group of worktrees in the sidebar and its "+" button
+- [ ] The group of worktrees in the sidebar and its "+" button, which shows with the group's
+  disclosure control while the pointer is over the header, just before it, and both go as the
+  pointer leaves; the smoke test's snapshots show neither, as no pointer is over a header
+- [ ] A group of the sidebar closed by its header, then a quit and a start: it is still closed,
+  for that repository alone
 - [ ] A tag made in GitDesk on a commit the remote has: the remote's button says Push with "1↑",
   the commit shows the mark of one not pushed, both stay after a quit and a start, and a push
   takes them away ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md))

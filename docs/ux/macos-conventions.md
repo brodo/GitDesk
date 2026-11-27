@@ -85,23 +85,47 @@ Repository" as its accessibility label.
 - **In macOS a sidebar may hide itself as its window gets narrower,** and show itself again as
   it widens, as Mail's does.
 - **A sidebar can be hidden,** by a button or by Show Sidebar and Hide Sidebar in the View
-  menu, whose title says which it does, and is not hidden to begin with. A pane that can be hidden has more than one way back:
-  a toolbar button, a menu command, a shortcut.
+  menu, whose title says which it does, and is not hidden to begin with. A pane that can be
+  hidden has more than one way back: a toolbar button, a menu command, a shortcut.
 - **Panes have a least and a greatest size** that keep the divider in sight, and the divider is
   the thin one.
 - **Nothing critical is at the bottom of a sidebar:** a window is often moved so that its
   bottom is off the screen.
-- The pages don't say whether a sidebar runs the full height of the window, nor how wide it is,
-  nor whether a group can be closed by its label. In AppKit a sidebar item of an
-  `NSSplitViewController` has the window's full height unless told otherwise
-  (`allowsFullHeightLayout`).
+- The pages don't say whether a sidebar runs the full height of the window, nor how wide it is.
+  In AppKit a sidebar item of an `NSSplitViewController` has the window's full height unless
+  told otherwise (`allowsFullHeightLayout`).
+- **A sidebar shown in a window too narrow for its panes widens the window** in AppKit: a
+  sidebar item that expands prefers to shrink the panes beside it, and breaks that preference
+  where they would go below their least widths
+  ([NSSplitViewItem.CollapseBehavior](https://developer.apple.com/documentation/appkit/nssplitviewitem/collapsebehavior-swift.enum)).
+  The pages have it collapse as the window narrows, as Mail's does, and float above content in
+  the Liquid Glass layer, with the content extending beneath it; they don't have it laid over
+  the panes beside it, and AppKit's split view has no item that is.
+- **A group of a sidebar opens and closes by a disclosure control,** which keeps the sidebar's
+  height manageable; it points to the trailing side while the group is closed and down while it
+  is open, and a click switches the two
+  ([Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)).
+  The pages don't say where a group's control sits nor when it shows. Finder's and Mail's sidebars
+  show it at the trailing end of the group's header while the pointer is over the header: "move
+  the pointer over the Smart Mailboxes section", Mail's help says, to find it
+  ([Mail User Guide](https://support.apple.com/guide/mail/mlhlp1190/mac)). AppKit draws that
+  control for a group row of a sidebar whose delegate shows the outline cell
+  (`outlineView(_:shouldShowOutlineCellForItem:)`; its identifier is
+  `NSOutlineView.showHideButtonIdentifier`), and without it the group can't be closed, by the
+  keyboard either.
 - **A button that acts on a view, such as one that adds or removes rows, is a square button**
   ([Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)): it holds a
   symbol, not text, needs no label to introduce it, sits close to its view, within it or beneath
   it, so people know which view it affects, and is in a view, never in the window's frame or a
   toolbar. Its tooltip, shown on hover, is a brief phrase that says what it does.
 - The pages don't say whether a group's header in a sidebar has a button, where in the header it
-  sits, nor whether it shows always or only while the pointer is over the header.
+  sits, nor whether it shows always or only while the pointer is over the header. Mail's header
+  of Favorites has one, Add Mailbox, "at the top of Favourites"
+  ([Mail User Guide](https://support.apple.com/guide/mail/mlhle2e8ce37/mac)), a symbol without a
+  border, which shows with the group's disclosure control while the pointer is over the header.
+- **A sidebar's rows have familiar symbols,** SF Symbols where one fits; Finder and Mail give a
+  folder the symbol `folder`. The pages don't say what marks a row at its trailing end; Mail has
+  a mailbox's count there in secondary text, and Finder a volume's eject button.
 
 GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
@@ -114,26 +138,35 @@ area shown is selected, and selecting a row shows its area. Under the areas, the
 deep as the names go: a departure from the two levels, since a branch is a place the list shows
 the commits of and its folders are the user's own hierarchy, which disclosure triangles group
 ([ADR 0215](../adr/index.md#0215)).
-The group is always open, and is shown while the repository has a branch. Selecting a
+The group is shown while the repository has a branch. Selecting a
 branch's row shows its history in the list; the row of the area shown or of the branch shown is
 selected, never both. Under it, the group "Remote Branches" lists a row for each remote with a
 branch known, titled by the remote's name with the symbol `network`, which holds that remote's
-branches as the same tree; the group is always open and shown while a remote has a branch, and a
-remote's row opens and closes as a folder does. Under the branches, the group "Worktrees" lists the worktrees of the
-repository while it has more than the one it was opened in, always open; a worktree's row is a
-place the whole window changes to, so it is never selected, and a double click switches to it
-([ADR 0225](../adr/index.md#0225)). The group's header has a "+" at its
-trailing end, a borderless button with the symbol alone, always shown, in secondary color, whose
-tooltip is the core's "New Worktree…": the square button, within the view it adds to; its
-place and that it always shows are not decided, the pages leaving them to the app. The list is
-content: the changed files, the commits or the stash's files, with the detail beside it, the diff, or the commit's details over its files and diff, a split view of its own
-(`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260 to 480
-(240 in the history), 320 to begin with; the detail at least 360 (520 in the history). Below
-the width of the three at their least, the sidebar collapses, and it comes back as the window
-widens unless the user hid it. The toolbar's button, View › Show Sidebar / Hide Sidebar and ⌃⌘S
-hide and show it. Whether the user hid it and the widths of the sidebar and the list, one for
-every area, are kept in the user defaults as the user leaves them. A main view of no repository
-fills the window, with no sidebar and no panes.
+branches as the same tree; the group is shown while a remote has a branch, and a
+remote's row opens and closes as a folder does. Under the branches, the group "Worktrees" lists
+the worktrees of the repository while it has more than the one it was opened in; a worktree's
+row is a place the whole window changes to, so it is never selected, and a double click switches
+to it ([ADR 0225](../adr/index.md#0225)). Each group opens and closes by AppKit's disclosure
+control at the trailing end of its header, shown while the pointer is over the header, as
+Finder's and Mail's are; a group is open until the user closes it, and the group of a branch
+selected opens, as a selection stays in sight. Which groups are closed is the shell's, as the
+folders open are, kept for each repository across launches. The header of "Worktrees" has a "+"
+just before that control, a borderless button with the symbol alone, in secondary color, whose
+tooltip is the core's "New Worktree…": the square button, within the view it adds to, shown
+with the control while the pointer is over the header, as Mail's Add Mailbox is, and there for
+VoiceOver all the while; Repository › New Worktree… does the same. A branch's row and a
+folder's have the symbols `arrow.triangle.branch` and `folder`, in the accent color as the
+areas' are. The list is content: the changed files, the commits or the stash's files, with the
+detail beside it, the diff, or the commit's details over its files and diff, a split view of
+its own (`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260
+to 480 (240 in the history), 320 to begin with; the detail at least 360 (520 in the history).
+Below the width of the three at their least, the sidebar collapses, and it comes back as the
+window widens unless the user hid it. The toolbar's button, View › Show Sidebar / Hide Sidebar
+and ⌃⌘S hide and show it; shown in a window narrower than the three panes, it widens the
+window to their width, as AppKit's split view does, and lies over no pane. Whether the user hid
+it and the widths of the sidebar and the list, one for every area, are kept in the user
+defaults as the user leaves them. A main view of no repository fills the window, with no
+sidebar and no panes.
 
 ## Outline views, lists and tables
 
@@ -179,8 +212,9 @@ points tall, one selected at most; the rows of commits 44 points, several select
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
 right click on a row asks the core for the row's menu. The sidebar is an outline view in the
 sidebar style (`Window.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
-areas, then the groups Branches and Remote Branches, whose remotes and folders have disclosure
-triangles. A remote or a folder starts closed; one that holds the branch checked out or the
+areas, then the groups Branches, Remote Branches and Worktrees, whose headers have the sidebar's
+disclosure control and whose remotes and folders have disclosure triangles. A remote or a folder
+starts closed; one that holds the branch checked out or the
 branch shown opens as that row shows. A click on its triangle or on its row opens or closes it,
 and Option opens or closes everything under it; a remote or a folder is never selected and has
 no menu. Those open are the shell's, kept by the row's id, for each repository, across
@@ -189,16 +223,18 @@ out, and a right click asks the core for the menu of the row clicked, whatever i
 typing selects the row whose title starts with what is typed. Commits dragged from the history
 and dropped on a local branch's row are cherry-picked onto it, the row highlighted as the drop
 target and the pointer showing a copy; a remote's branch, a remote and a folder take no drop.
-A branch's row has a symbol, its title, the last part of its name, with the whole name as its
-help, the marks of the core, "Default", "Not published" and the worktree that has it, or on a
-remote's branch "Default" and "Tracked by" the local branch, in secondary text, and a checkmark
-where it is checked out. The title comes first: a mark shows only
+A branch's row has a symbol, or a checkmark in its place where the branch is checked out, as
+GitHub Desktop marks the current branch ([decisions](../decisions.md)); its title, the last part
+of its name, with the whole name as its help; and the marks of the core, "Default", "Not
+published" and the worktree that has it, or on a remote's branch "Default" and "Tracked by" the
+local branch, in secondary text at its trailing end, as Mail has a mailbox's count. The title
+comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
-one by one, the last first; the checkmark stays. Only once no mark is left is the title cut, in
+one by one, the last first. Only once no mark is left is the title cut, in
 the middle, as the page advises over clipping. A worktree's row is drawn so too: a tree's
-symbol, the folder's name, its path as its help, the marks of the core, what it has checked out,
-"Locked" and "Folder missing", and the checkmark on the one open; a click on it does nothing, a
-double click switches to it, and a right click asks the core for its menu. The list of
+symbol, or the checkmark on the one open, the folder's name, its path as its help, and the
+marks of the core, what it has checked out, "Locked" and "Folder missing"; a click on it does
+nothing, a double click switches to it, and a right click asks the core for its menu. The list of
 repositories of the toolbar is a menu (see [Context menus](#context-menus)). The changed files'
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.

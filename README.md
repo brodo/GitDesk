@@ -348,8 +348,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and
   the detail
   ([ADR 0213](docs/adr/index.md#0213));
-  under the areas the local branches as a tree of folders that open and close, with their marks,
-  the default one and those not published among them
+  under the areas, in groups that open and close by their headers, the local branches as a tree
+  of folders that open and close, the one checked out with a checkmark for its symbol, with
+  their marks, the default one and those not published among them
   ([ADR 0192](docs/adr/index.md#0192)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its

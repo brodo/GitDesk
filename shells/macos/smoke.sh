@@ -31,10 +31,11 @@
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
-#   branches             the sidebar's branches in folders, their marks, a branch's history, and
-#                        checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu
-#   worktrees            a linked worktree in the sidebar, switching to it and back, and one added
-#                        by the group's button and removed
+#   branches             the sidebar's branches in folders, their marks, their group closed and
+#                        opened, a branch's history, and checkouts by a double click, the row's
+#                        menu, ⇧⌘K and the Branch menu
+#   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
+#                        to it and back, and one added by the group's button and removed
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
 #                        the merge
@@ -970,7 +971,13 @@ snapshot $out/8g-window-changes-800-hidden.png
 menubar menubar.view.sidebar
 wait sidebar.changes
 sleep 600
-snapshot $out/8h-window-changes-800-shown.png
+appearance light
+sleep 600
+snapshot $out/8h-window-changes-800-shown-light.png
+appearance dark
+sleep 600
+snapshot $out/8h-window-changes-800-shown-dark.png
+appearance light
 width 1100
 wait sidebar.changes
 # View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
@@ -1037,6 +1044,26 @@ git branch -q release-next HEAD~3
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect sidebar.branches Branches
+wait sidebar.refs/heads/main.current
+gone sidebar.refs/heads/main.symbol
+wait sidebar.refs/heads/release-next.symbol
+gone sidebar.refs/heads/release-next.current
+# The group closes and opens by its header's disclosure control, light and dark.
+appearance light
+sleep 600
+snapshot $out/8q-sidebar-open-light.png
+appearance dark
+sleep 600
+snapshot $out/8q-sidebar-open-dark.png
+disclose sidebar.branches
+gone sidebar.refs/heads/main
+wait sidebar.branches
+sleep 600
+snapshot $out/8r-sidebar-closed-dark.png
+appearance light
+sleep 600
+snapshot $out/8r-sidebar-closed-light.png
+disclose sidebar.branches
 wait sidebar.refs/heads/main.current
 # A row shows its marks while the sidebar has room for the whole name beside them, and none at
 # the sidebar's least width, where the name comes first; its help names it all the same.
@@ -1164,6 +1191,14 @@ help sidebar.worktrees.new New Worktree
 wait sidebar.worktree:$tmp/repo.current
 wait sidebar.worktree:$tmp/review
 gone sidebar.worktree:$tmp/review.current
+# The group closes and opens by its header's disclosure control; its button stays in the header.
+disclose sidebar.worktrees
+gone sidebar.worktree:$tmp/review
+wait sidebar.worktrees.new
+sleep 600
+snapshot $out/9c-worktrees-closed.png
+disclose sidebar.worktrees
+wait sidebar.worktree:$tmp/review
 help sidebar.worktree:$tmp/review $tmp/review
 # A row shows what its worktree has checked out while the sidebar has room for it.
 sidebarwidth 280

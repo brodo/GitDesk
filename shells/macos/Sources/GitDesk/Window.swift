@@ -230,7 +230,8 @@ private final class DraggedSplitView: NSSplitView {
 /// onto that branch; a remote's branch takes no drop. A click on a remote's or a folder's row opens
 /// or closes it, with Option everything under it; which are open is the sidebar's own, kept by the
 /// row's id
-/// (docs/adr/index.md#0215).
+/// (docs/adr/index.md#0215). A group opens and closes by the disclosure control of its header,
+/// and which are closed is the sidebar's own too, kept by the group's name.
 /// A worktree's row is not selected: a double click sends `worktree.select`, a right click
 /// `worktree.contextMenu`, each with its folder, and the button of the group's header
 /// `worktree.new.open` (docs/adr/index.md#0225).
@@ -251,14 +252,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
     private var worktreeNodes: [String: WorktreeNode] = [:]
-    private let group = Group()
-    private let remoteGroup = Group()
-    private let worktreeGroup = Group()
+    private let group = Group("branches")
+    private let remoteGroup = Group("remoteBranches")
+    private let worktreeGroup = Group("worktrees")
     /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
-    /// across launches (docs/adr/index.md#0215).
+    /// and its groups closed across launches (docs/adr/index.md#0215).
     private var repository: String?
     /// The remotes and the folders that are open, by their id.
     private var expanded: Set<String> = []
+    /// The groups the user closed, by their name; a group is open until then.
+    private var closed: Set<String> = []
     /// The branch checked out and the one selected when they were last drawn: a folder that
     /// holds either opens as it comes into the tree.
     private var marked: [String] = []
@@ -288,8 +291,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// A group's header.
-    private final class Group {}
+    /// A group's header, by the name of its identifier, `sidebar.<name>`, which keeps it closed.
+    private final class Group {
+        let name: String
+        init(_ name: String) {
+            self.name = name
+        }
+    }
 
     /// A row of `gd_WorktreeItem`, read out of the event.
     private struct WorktreeEntry: Equatable {
@@ -459,6 +467,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if !sameRepository {
             repository = givenRepository
             expanded = Set(Self.key(repository).flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? [])
+            closed = Set(Self.key(repository, of: "groups").flatMap { UserDefaults.standard.stringArray(forKey: $0) }
+                ?? [])
             marked = []
         }
         let same = sameRepository && given.map { ($0.area, optional($0.has_badge, $0.badge)) }
@@ -484,16 +494,23 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// Opens the groups, the remotes and folders the user left open, and those that hold the branch
-    /// checked out or the one selected where it is new in the tree.
+    /// Opens the groups the user didn't close, the remotes and folders the user left open, and
+    /// those that hold the branch checked out or the one selected where it is new in the tree; the
+    /// group of the branch selected opens too, as a selection stays in sight.
     private func open() {
-        if !worktrees.isEmpty { outline.expandItem(worktreeGroup) }
-        if !branches.rows.isEmpty { outline.expandItem(group) }
-        if !remoteBranches.rows.isEmpty { outline.expandItem(remoteGroup) }
         let trees = [branches, remoteBranches]
-        for tree in trees {
+        for (header, tree) in zip([group, remoteGroup], trees) {
             for row in tree.rows where (row.current || row.selected) && !marked.contains(row.id) {
                 expanded.formUnion(tree.holders(of: row))
+                if row.selected { closed.remove(header.name) }
+            }
+        }
+        for (header, rows) in [(worktreeGroup, worktrees.count), (group, branches.rows.count),
+                               (remoteGroup, remoteBranches.rows.count)] where rows > 0 {
+            if closed.contains(header.name) {
+                outline.collapseItem(header)
+            } else {
+                outline.expandItem(header)
             }
         }
         marked = trees.flatMap { $0.rows.filter { $0.current || $0.selected }.map(\.id) }
@@ -592,13 +609,25 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         item is Group
     }
 
-    /// A group is always open: it has no triangle, and doesn't close.
-    func outlineView(_: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {
-        !(item is Group)
+    /// A group opens and closes by the disclosure control the sidebar style draws at the trailing
+    /// end of its header while the pointer is over it, as Finder's and Mail's do.
+    func outlineView(_: NSOutlineView, shouldShowOutlineCellForItem _: Any) -> Bool {
+        true
     }
 
-    func outlineView(_: NSOutlineView, shouldCollapseItem item: Any) -> Bool {
-        !(item is Group)
+    /// The group's button stands before the control that opens and closes the group, which AppKit
+    /// makes for its header within the header's cell.
+    func outlineView(_ outline: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        guard outline.item(atRow: row) is Group else { return }
+        (rowView.view(atColumn: 0) as? GroupCell)?.stand(before: Sidebar.disclosure(of: rowView))
+    }
+
+    /// The control of a row that opens and closes it, which AppKit makes: a group's in the sidebar
+    /// style, a triangle otherwise.
+    static func disclosure(of rowView: NSTableRowView) -> NSButton? {
+        let keys: Set<NSUserInterfaceItemIdentifier> = [NSOutlineView.showHideButtonIdentifier,
+                                                        NSOutlineView.disclosureButtonIdentifier]
+        return rowView.subviews.first { view in view.identifier.map(keys.contains) == true } as? NSButton
     }
 
     /// An area and a branch are selected; a group, a remote, a folder and a worktree are not.
@@ -616,13 +645,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let header = item as? Group {
             let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
                 ?? GroupCell(core: core)
-            if header === worktreeGroup {
-                cell.show(GD_TEXT_worktrees, identifier: "sidebar.worktrees", adds: true)
-            } else if header === remoteGroup {
-                cell.show(GD_TEXT_remote_branches, identifier: "sidebar.remoteBranches", adds: false)
-            } else {
-                cell.show(GD_TEXT_branches, identifier: "sidebar.branches", adds: false)
-            }
+            let title = header === worktreeGroup ? GD_TEXT_worktrees
+                : header === remoteGroup ? GD_TEXT_remote_branches : GD_TEXT_branches
+            cell.show(title, identifier: "sidebar.\(header.name)", adds: header === worktreeGroup)
             if let shown { cell.enable(shown) }
             return cell
         }
@@ -681,27 +706,35 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.insert(node.id)
+        guard !applying else { return }
+        let item = notification.userInfo?["NSObject"]
+        if let node = item as? Node { expanded.insert(node.id) }
+        if let header = item as? Group { closed.remove(header.name) }
         keep()
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
-        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.remove(node.id)
+        guard !applying else { return }
+        let item = notification.userInfo?["NSObject"]
+        if let node = item as? Node { expanded.remove(node.id) }
+        if let header = item as? Group { closed.insert(header.name) }
         keep()
     }
 
-    /// Where the user defaults keep the folders open of the repository `repository`; none while a
-    /// UI script drives the app, whose sessions start with every folder closed (ADR 0154).
-    private static func key(_ repository: String?) -> String? {
+    /// Where the user defaults keep the folders open, or the groups closed, of the repository
+    /// `repository`; none while a UI script drives the app, whose sessions start with every folder
+    /// closed and every group open (ADR 0154).
+    private static func key(_ repository: String?, of kept: String = "folders") -> String? {
         guard let repository, !UIScript.drives else { return nil }
-        return "sidebar.folders." + repository
+        return "sidebar.\(kept)." + repository
     }
 
-    /// Writes the folders open of the repository drawn.
+    /// Writes the folders open and the groups closed of the repository drawn.
     private func keep() {
         if let key = Self.key(repository) { UserDefaults.standard.set(Array(expanded).sorted(), forKey: key) }
+        if let key = Self.key(repository, of: "groups") {
+            UserDefaults.standard.set(Array(closed).sorted(), forKey: key)
+        }
     }
 
     /// A click on a remote's or a folder's row, not on its triangle, which opens or closes it by
@@ -838,11 +871,18 @@ private final class AreaCell: NSTableCellView {
 }
 
 /// The header of a group, as the sidebar style draws a group's: its title, and for the group
-/// Worktrees the button that adds one, a symbol at its trailing end with the core's words as its
-/// help, which sends `worktree.new.open`.
+/// Worktrees the button that adds one, a symbol at its trailing end before the control that opens
+/// and closes the group, with the core's words as its help, which sends `worktree.new.open`. The
+/// button shows while the pointer is over the header, as the disclosure control does and as
+/// Mail's header shows Add Mailbox; it is there for VoiceOver and a click all the while.
 private final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
     private let add: ActionButton
+    /// The button at the cell's trailing end, while no disclosure control is beside it.
+    private var atEnd: NSLayoutConstraint?
+    /// The button just before the disclosure control of the row.
+    private var beforeDisclosure: NSLayoutConstraint?
+    private var hover: NSTrackingArea?
 
     init(core: Core) {
         add = ActionButton("", identifier: "") { core.send(gd_send_worktree_new_open) }
@@ -861,15 +901,18 @@ private final class GroupCell: NSTableCellView {
         add.setAccessibilityLabel(GD_TEXT_new_worktree_ellipsis)
         add.setContentHuggingPriority(.required, for: .horizontal)
         add.setContentCompressionResistancePriority(.required, for: .horizontal)
+        add.alphaValue = 0
         for part in [title, add] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
+        let atEnd = add.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
+        self.atEnd = atEnd
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
             add.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 6),
-            add.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            atEnd,
             add.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
@@ -879,11 +922,44 @@ private final class GroupCell: NSTableCellView {
         fatalError("not used")
     }
 
+    /// Puts the button just before `disclosure`, the control of the row that opens and closes the
+    /// group, or at the cell's trailing end without one.
+    func stand(before disclosure: NSView?) {
+        beforeDisclosure?.isActive = false
+        beforeDisclosure = nil
+        guard let disclosure else {
+            atEnd?.isActive = true
+            return
+        }
+        atEnd?.isActive = false
+        let before = add.trailingAnchor.constraint(equalTo: disclosure.leadingAnchor, constant: -2)
+        before.isActive = true
+        beforeDisclosure = before
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hover { removeTrackingArea(hover) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        hover = area
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        add.animator().alphaValue = 1
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        add.animator().alphaValue = 0
+    }
+
     /// Shows the title, its identifier `identifier`, and where `adds` the button, `<identifier>.new`.
     func show(_ title: String, identifier: String, adds: Bool) {
         textField?.stringValue = title
         textField?.setAccessibilityIdentifier(identifier)
         add.isHidden = !adds
+        add.alphaValue = 0
         add.setAccessibilityIdentifier("\(identifier).new")
     }
 
@@ -893,12 +969,12 @@ private final class GroupCell: NSTableCellView {
     }
 }
 
-/// A row of a branch or a folder: its symbol, in the accent color, its title, the core's marks of
-/// a branch in secondary text, and a checkmark where it is checked out.
+/// A row of a branch, a remote, a folder or a worktree: its symbol, in the accent color, or a
+/// checkmark in its place where it is checked out, as GitHub Desktop marks the current branch;
+/// its title; and the core's marks in secondary text at its trailing end.
 private final class BranchCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("branch")
     private let marks = NSStackView()
-    private let current = NSImageView()
 
     init() {
         super.init(frame: .zero)
@@ -912,17 +988,9 @@ private final class BranchCell: NSTableCellView {
         marks.spacing = BranchCell.spacing
         marks.setContentHuggingPriority(.required, for: .horizontal)
         marks.setContentCompressionResistancePriority(.required, for: .horizontal)
-        current.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
-        current.contentTintColor = .secondaryLabelColor
-        current.setContentHuggingPriority(.required, for: .horizontal)
-        current.setContentCompressionResistancePriority(.required, for: .horizontal)
         imageView = image
         textField = title
-        let trailing = NSStackView(views: [marks, current])
-        trailing.orientation = .horizontal
-        trailing.spacing = BranchCell.spacing
-        trailing.setContentHuggingPriority(.required, for: .horizontal)
-        for part in [image, title, trailing] {
+        for part in [image, title, marks] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
@@ -932,9 +1000,9 @@ private final class BranchCell: NSTableCellView {
             image.widthAnchor.constraint(equalToConstant: BranchCell.symbolWidth),
             title.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: BranchCell.gap),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
-            trailing.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: BranchCell.gap),
-            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -BranchCell.gap),
-            trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
+            marks.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: BranchCell.gap),
+            marks.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -BranchCell.gap),
+            marks.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 
@@ -951,19 +1019,14 @@ private final class BranchCell: NSTableCellView {
 
     /// Shows the marks while the row has room for the whole title beside them: they give way one
     /// by one from the trailing side, the last first, and the title is cut only once none is left.
-    /// The checkmark stays.
     private func fit() {
         guard let title = textField else { return }
         let words = marks.arrangedSubviews
-        // The symbol, the title and the space after the last of the trailing parts; the first of
-        // them stands a gap after the title, the others a spacing after the one before.
+        // The symbol, the title and the space after the last mark; the first mark stands a gap
+        // after the title, the others a spacing after the one before.
         var room = frame.width - BranchCell.leading - BranchCell.symbolWidth - 2 * BranchCell.gap
             - ceil(title.intrinsicContentSize.width)
         var before = BranchCell.gap
-        if !current.isHidden {
-            room -= before + ceil(current.intrinsicContentSize.width)
-            before = BranchCell.spacing
-        }
         var fits = true
         for mark in words {
             room -= before + ceil(mark.intrinsicContentSize.width)
@@ -980,10 +1043,11 @@ private final class BranchCell: NSTableCellView {
     }
 
     /// Shows the row: `marks` are the core's words, each with the name of its identifier,
-    /// `<identifier>.<name>`; the checkmark is `<identifier>.current`.
+    /// `<identifier>.<name>`; the checkmark, in the symbol's place, is `<identifier>.current`.
     func show(_ symbol: String, title: String, help: String?, current checkedOut: Bool,
               marks given: [(String, String)], identifier: String) {
-        imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        imageView?.image = NSImage(systemSymbolName: checkedOut ? "checkmark" : symbol, accessibilityDescription: nil)
+        imageView?.setAccessibilityIdentifier(checkedOut ? "\(identifier).current" : "\(identifier).symbol")
         textField?.stringValue = title
         toolTip = help
         marks.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -995,8 +1059,6 @@ private final class BranchCell: NSTableCellView {
             mark.setAccessibilityIdentifier("\(identifier).\(name)")
             marks.addArrangedSubview(mark)
         }
-        current.isHidden = !checkedOut
-        current.setAccessibilityIdentifier("\(identifier).current")
         setAccessibilityIdentifier(identifier)
         fit()
     }

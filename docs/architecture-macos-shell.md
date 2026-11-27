@@ -86,7 +86,9 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0215](adr/index.md#0215), [ADR 0154](adr/index.md#0154)). They are kept by the
   sidebar, not by `NSOutlineView.autosaveExpandedItems`, which keeps one set for the outline and
   restores it as it reloads, beside the remotes and folders the sidebar opens itself for the
-  branch checked out or selected. The view is drawn
+  branch checked out or selected. The groups the user closed by their headers' disclosure
+  control are the sidebar's too, kept so in `sidebar.groups.<path>` by the group's name; the
+  core lists a group's rows whether it is open or not. The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
   ([ADR 0169](adr/index.md#0169)), its controls
