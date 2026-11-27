@@ -54,8 +54,9 @@ enum AppError {
         return view.subviews.lazy.compactMap { message(in: $0, cause) }.first
     }
 
-    /// Closes the alert shown, which sends nothing.
-    private static func close() {
+    /// Closes the alert shown, which sends nothing: also as the app ends, so that no alert is
+    /// left over a window that closes, or in a window of its own.
+    static func close() {
         guard let (alert, _, _) = shown else { return }
         shown = nil
         if let parent = alert.window.sheetParent {

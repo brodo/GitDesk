@@ -98,6 +98,7 @@ final class Windows: NSObject, NSMenuItemValidation {
     /// The core is done: AppKit doesn't end an app whose window has a sheet, so each window goes
     /// first.
     private func end() {
+        AppError.close()
         for window in open.values { window.close() }
         open = [:]
         ended()
