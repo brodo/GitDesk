@@ -166,7 +166,8 @@ final class RepositoryButton {
 }
 
 /// The remote's button, `RemoteButton`: a symbol for what a click does, or a spinner while a call
-/// of the remote runs, the title on one line, with what a click does as its help, when the
+/// of the remote runs, the title on one line, with the model's help (what a click does, or to
+/// hang on while a call runs), when the
 /// repository was last fetched, as the model words it, and the badge with the commits the remote
 /// lacks or has. Beside it the button of the remote's menu, while the model says it has one.
 final class RemoteControl {

@@ -370,8 +370,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   give way to the system's overflow menu as the window narrows: the
   repository open, on one line with a pull-down's chevron, which opens the list of repositories
   and after them its items that clone, create and add one, the diff settings and the remote's
-  button with when the repository was last fetched and its menu
-  ([ADR 0226](docs/adr/index.md#0226)); the
+  button, on one line with when the repository was last fetched beside its title, its help
+  saying what GitHub Desktop's subtitle says ("Publish this branch to origin", "Hang on…"), and
+  its menu ([ADR 0226](docs/adr/index.md#0226)); the
   branch the changes are on named over them; a menu bar with the
   menus File, Edit, View, Repository, Branch, Commit, Window and Help and GitHub Desktop's shortcuts,
   but for Open in Terminal, which has none, the

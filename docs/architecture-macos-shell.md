@@ -222,8 +222,9 @@ Why: [ADR 0045](adr/index.md#0045).
   Remove Alias, offered while it has one,
   names it by the last part of its path again
   ([ADR 0172](adr/index.md#0172)),
-  the help of the remote's button
-  ([ADR 0104](adr/index.md#0104)) and when the
+  the help of the remote's button, which says what GitHub Desktop's subtitle says, as the
+  toolbar's button has one line: "Publish this branch to origin", "Hang on…" while a call of the
+  remote runs ([ADR 0104](adr/index.md#0104)) and when the
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
   long ago, and the initials of the author
   ([ADR 0105](adr/index.md#0105)), the count of the

@@ -1104,34 +1104,23 @@ fn useSide(a: Allocator, change: t.SideChange, side: SideName) []const u8 {
     };
 }
 
-/// The title and the subtitle of the remote's button: what a click does with the remote `remote`,
-/// named where it is known, or what the call of `busy` that runs does.
-pub fn remoteButton(
-    a: Allocator,
-    action: t.RemoteAction,
-    busy: ?M.Operation,
-    remote: ?[]const u8,
-) struct { []const u8, ?[]const u8 } {
-    if (busy) |op| {
-        const doing_now: []const u8 = switch (op) {
-            .@"Op.Fetch" => named(a, "Fetching", remote),
-            .@"Op.Pull", .@"Op.StashAndPull" => named(a, "Pulling", remote),
-            .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
-            .@"Op.PublishBranch" => "Publishing branch",
-            .@"Op.CloneRepository" => "Cloning a repository",
-            else => "Working",
-        };
-        return .{ doing_now, "Hang on\u{2026}" };
-    }
+/// The title of the remote's button: what a click does with the remote `remote`, named where it
+/// is known, or what the call of `busy` that runs does.
+pub fn remoteButton(a: Allocator, action: t.RemoteAction, busy: ?M.Operation, remote: ?[]const u8) []const u8 {
+    if (busy) |op| return switch (op) {
+        .@"Op.Fetch" => named(a, "Fetching", remote),
+        .@"Op.Pull", .@"Op.StashAndPull" => named(a, "Pulling", remote),
+        .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
+        .@"Op.PublishBranch" => "Publishing branch",
+        .@"Op.CloneRepository" => "Cloning a repository",
+        else => "Working",
+    };
     return switch (action) {
-        .addRemote => .{ "Add remote", "Enter the URL of this repository's remote" },
-        .publish => .{ "Publish branch", if (remote) |name|
-            must(a.print("Publish this branch to {s}", .{name}))
-        else
-            "Publish this branch to the remote" },
-        .push => .{ named(a, "Push", remote), null },
-        .pull => .{ named(a, "Pull", remote), null },
-        .fetch => .{ named(a, "Fetch", remote), null },
+        .addRemote => "Add remote",
+        .publish => "Publish branch",
+        .push => named(a, "Push", remote),
+        .pull => named(a, "Pull", remote),
+        .fetch => named(a, "Fetch", remote),
     };
 }
 
@@ -1144,8 +1133,17 @@ pub const Ahead = struct {
 
 /// What a click on the remote's button does, as its help, with the commits and the tags it moves
 /// and the remote `remote`, named where it is known: "Push 2 commits and 1 tag to origin", "Push 1
-/// tag to origin", "Fetch the latest changes from origin".
-pub fn remoteHelp(a: Allocator, action: t.RemoteAction, ahead: Ahead, behind: u32, remote: ?[]const u8) []const u8 {
+/// tag to origin", "Fetch the latest changes from origin"; "Hang on…" while a call of the remote
+/// runs, whose title says which, as GitHub Desktop's button says then.
+pub fn remoteHelp(
+    a: Allocator,
+    action: t.RemoteAction,
+    busy: bool,
+    ahead: Ahead,
+    behind: u32,
+    remote: ?[]const u8,
+) []const u8 {
+    if (busy) return "Hang on\u{2026}";
     const name = remote orelse "the remote";
     return switch (action) {
         .addRemote => "Add the URL of a remote, to publish this repository",
@@ -2104,24 +2102,28 @@ test "the remote's button and menu name the remote where it is known" {
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Fetch origin", remoteButton(a, .fetch, null, "origin")[0]);
-    try expectEqualStrings("Pull", remoteButton(a, .pull, null, null)[0]);
-    try expectEqualStrings("Publish this branch to origin", remoteButton(a, .publish, null, "origin")[1].?);
-    try expectEqualStrings("Pushing to upstream", remoteButton(a, .push, .@"Op.ForcePush", "upstream")[0]);
+    try expectEqualStrings("Fetch origin", remoteButton(a, .fetch, null, "origin"));
+    try expectEqualStrings("Pull", remoteButton(a, .pull, null, null));
+    try expectEqualStrings("Publish branch", remoteButton(a, .publish, null, "origin"));
+    try expectEqualStrings("Pushing to upstream", remoteButton(a, .push, .@"Op.ForcePush", "upstream"));
     try expectEqualStrings("2\u{2191} 1\u{2193}", remoteBadge(a, 2, 1).?);
     try std.testing.expectEqual(null, remoteBadge(a, 0, 0));
     try expectEqualStrings("Force push origin", remoteMenu(a, "origin")[1].title);
     try expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
     try expectEqualStrings("1 commit", commitCount(a, 1));
     try expectEqualStrings("3 changed files", changedFiles(a, 3));
-    try expectEqualStrings("Push 1 commit to origin", remoteHelp(a, .push, .{ .commits = 1 }, 0, "origin"));
+    try expectEqualStrings("Push 1 commit to origin", remoteHelp(a, .push, false, .{ .commits = 1 }, 0, "origin"));
     // The tags that wait for the push are counted with the commits (ADR 0253).
-    const both = remoteHelp(a, .push, .{ .commits = 2, .tags = 1 }, 0, "origin");
+    const both = remoteHelp(a, .push, false, .{ .commits = 2, .tags = 1 }, 0, "origin");
     try expectEqualStrings("Push 2 commits and 1 tag to origin", both);
-    try expectEqualStrings("Push 2 tags to origin", remoteHelp(a, .push, .{ .commits = 0, .tags = 2 }, 0, "origin"));
-    try expectEqualStrings("Pull 2 commits from the remote", remoteHelp(a, .pull, .{ .commits = 0 }, 2, null));
-    const fetch = remoteHelp(a, .fetch, .{ .commits = 0 }, 0, "origin");
+    const tags = remoteHelp(a, .push, false, .{ .commits = 0, .tags = 2 }, 0, "origin");
+    try expectEqualStrings("Push 2 tags to origin", tags);
+    try expectEqualStrings("Pull 2 commits from the remote", remoteHelp(a, .pull, false, .{ .commits = 0 }, 2, null));
+    const fetch = remoteHelp(a, .fetch, false, .{ .commits = 0 }, 0, "origin");
     try expectEqualStrings("Fetch the latest changes from origin", fetch);
+    const publish = remoteHelp(a, .publish, false, .{ .commits = 0 }, 0, "origin");
+    try expectEqualStrings("Publish this branch to origin", publish);
+    try expectEqualStrings("Hang on\u{2026}", remoteHelp(a, .push, true, .{ .commits = 1 }, 0, "origin"));
 }
 
 test "a banner names what waits and counts the conflicted files" {

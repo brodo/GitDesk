@@ -1081,12 +1081,10 @@ pub const RemoteAction = enum {
 pub const RemoteButton = struct {
     /// What a click does once no call of the remote runs; `remote.primary` is offered while none does.
     action: RemoteAction,
-    /// A call of the remote runs: the title and the subtitle say which.
+    /// A call of the remote runs: the title says which.
     busy: bool,
     /// "Fetch origin", "Push origin", "Publish branch", "Pushing to origin".
     title: []const u8,
-    /// "Publish this branch to origin"; null for nothing.
-    subtitle: ?[]const u8 = null,
     /// When the repository was last fetched, in words, worded as a commit's time is: "Last fetched
     /// 5 minutes ago", "Never fetched"; null without a remote
     /// (docs/adr/index.md#0152).
@@ -1097,7 +1095,8 @@ pub const RemoteButton = struct {
     behind: u32,
     /// Both counts, in words: "2↑ 1↓"; null while both are 0.
     badge: ?[]const u8 = null,
-    /// What a click does, as the button's help: "Push 2 commits to origin".
+    /// What a click does, as the button's help: "Push 2 commits to origin", "Publish this branch
+    /// to origin"; "Hang on…" while a call of the remote runs.
     help: []const u8,
     /// The button of the menu under it is shown: false without a remote, where the menu has no
     /// item to offer (docs/adr/index.md#0104).

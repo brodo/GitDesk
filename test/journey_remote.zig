@@ -751,26 +751,26 @@ test "the remote's button says what a click does, as the route takes it, and cou
     }
 }
 
-test "the remote's button words its subtitle and its counts" {
+test "the remote's button words its help and its counts" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .behind = 1 }) });
     var button = (try j.shown()).top().view_model.ChangesView.remote;
     try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
-    try expectEqual(null, button.subtitle);
     // Its help says what a click does, and the button of its menu is shown with a remote
     // (docs/adr/index.md#0104).
     try expectEqualStrings("Pull 1 commit from origin", button.help);
     try expect(button.hasMenu);
     j.notify(.{ .status = j.status(.{ .published = &.{} }) });
     button = (try j.shown()).top().view_model.ChangesView.remote;
-    try expectEqualStrings("Publish this branch to origin", button.subtitle.?);
+    try expectEqualStrings("Publish branch", button.title);
     try expectEqualStrings("Publish this branch to origin", button.help);
     try expectEqual(null, button.badge);
     try expect(button.hasMenu); // fetching is offered for a branch not published
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null }) });
     button = (try j.shown()).top().view_model.ChangesView.remote;
-    try expectEqualStrings("Enter the URL of this repository's remote", button.subtitle.?);
+    try expectEqualStrings("Add remote", button.title);
+    try expectEqualStrings("Add the URL of a remote, to publish this repository", button.help);
     try expect(!button.hasMenu);
     try expect(!try j.can(.@"remote.fetch") and !try j.can(.@"remote.forcePush"));
 }
@@ -811,7 +811,7 @@ test "while a call of the remote runs, the button says which, in every main view
     var button = (try j.shown()).top().view_model.ChangesView.remote;
     try expect(button.busy);
     try expectEqualStrings("Pushing to origin", button.title);
-    try expectEqualStrings("Hang on\u{2026}", button.subtitle.?);
+    try expectEqualStrings("Hang on\u{2026}", button.help);
     try expectEqual(.push, button.action); // what a click does once the push is over
     try expect(!try j.can(.@"remote.primary"));
 

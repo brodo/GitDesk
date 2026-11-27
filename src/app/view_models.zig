@@ -102,17 +102,15 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
     const s = app.st();
     const action = app.remoteAction();
     const busy = app.remoteCall(running);
-    const title, const subtitle = texts.remoteButton(a, action, busy, remoteName(app));
     return .{
         .action = action,
         .busy = busy != null,
-        .title = title,
-        .subtitle = subtitle,
+        .title = texts.remoteButton(a, action, busy, remoteName(app)),
         .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now) else null,
         .ahead = s.ahead,
         .behind = s.behind,
         .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
-        .help = texts.remoteHelp(a, action, .{
+        .help = texts.remoteHelp(a, action, busy != null, .{
             .commits = s.ahead,
             .tags = s.unpushedTags,
         }, s.behind, remoteName(app)),

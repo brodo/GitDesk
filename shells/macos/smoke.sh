@@ -2257,6 +2257,9 @@ sleep 500
 click toolbar.remote
 wait activity.cancel
 expect activity.doing Publishing
+# The remote's button says which call runs, and its help to hang on.
+expect toolbar.remote Publishing branch
+help toolbar.remote Hang on
 snapshot $out/19-activity.png
 click activity.cancel
 gone activity

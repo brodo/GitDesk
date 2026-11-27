@@ -149,47 +149,55 @@ and a checkmark on the one open ([ADR 0225](../adr/index.md#0225)).
 
 ### 3.1 `RemoteActionButton` modes
 
-One mode per value of `repo.remoteStatus` of the state:
+One mode per value of `repo.remoteStatus` of the state. GitHub Desktop draws a second line under
+the title, its subtitle; a toolbar's button of macOS has one line
+([macos-conventions.md](macos-conventions.md), Toolbars), so GitDesk says "Last fetched …"
+beside the title and what the subtitle says otherwise in the button's help:
 
 - `noRemote`
   - Title: Add remote
-  - Subtitle: Enter the URL of this repository's remote
+  - Help: Add the URL of a remote, to publish this repository
   - Icon: upload
   - `remote.primary` resolves to: `RepositorySettingsDialog`, once `Op.LoadRepositorySettings`
     read what it starts with; saved with a URL, it publishes the branch. This mode is GitDesk's
     own
 - `unpublishedBranch`
   - Title: Publish branch
-  - Subtitle: Publish this branch to {remote}
+  - Help: Publish this branch to {remote}
+  - Beside the title: Last fetched {relative time}
   - Icon: upload
   - `remote.primary` resolves to: `Op.PublishBranch`
 - `upToDate`
   - Title: Fetch {remote}
-  - Subtitle: Last fetched {relative time}
+  - Help: Fetch the latest changes from {remote}
+  - Beside the title: Last fetched {relative time}
   - Icon: sync
   - `remote.primary` resolves to: `Op.Fetch`
 - `ahead`
   - Title: Push {remote}
-  - Subtitle: Last fetched …
+  - Help: Push N commits (and M tags) to {remote}
+  - Beside the title: Last fetched …
   - Icon: ↑
   - Badge: `N ↑` (commits and/or tags)
   - `remote.primary` resolves to: `Op.Push`
 - `behind`
   - Title: Pull {remote}
-  - Subtitle: Last fetched …
+  - Help: Pull N commits from {remote}
+  - Beside the title: Last fetched …
   - Icon: ↓
   - Badge: `N ↓`
   - `remote.primary` resolves to: `Pull.Route`: `Op.Pull`, or `StashBeforeRebaseDialog` where a
     pull that rebases is over changes
 - `diverged`
   - Title: Pull {remote}
-  - Subtitle: Last fetched …
+  - Help: Pull M commits from {remote}
+  - Beside the title: Last fetched …
   - Icon: ↓
   - Badge: `N ↑ M ↓`
   - `remote.primary` resolves to: `Pull.Route`, as `behind`
 - `busy`
-  - Title: Fetching / Pushing to / Publishing / Refreshing Repository
-  - Subtitle: Hang on…
+  - Title: Fetching / Pushing to / Pulling / Publishing branch
+  - Help: Hang on…
   - Icon: spinner
   - `remote.primary` resolves to: disabled
 
@@ -198,15 +206,14 @@ as in "Fetch upstream/videotoolbox".
 
 The model of each main view (`ChangesModel`, `HistoryModel`, `StashModel`) carries the button as
 `remote`, a `RemoteButton`: `action`, what a click does (`addRemote`, `publish`, `push`, `pull`
-or `fetch`, the way `RemoteAction.Route` takes), `busy`, the `title` and `subtitle` worded
-above with the remote the status names ("Fetch origin"), the counts `ahead` and `behind`, and
+or `fetch`, the way `RemoteAction.Route` takes), `busy`, the `title` worded above with the
+remote the status names ("Fetch origin"), `fetched`, when the repository was last fetched
+("Last fetched 5 minutes ago", null without a remote), the counts `ahead` and `behind`, and
 `badge`, both in words ("2↑ 1↓"). While a call of the remote runs, the title says which
-("Pushing to origin") and the subtitle is "Hang on…". GitDesk keeps no time of the last fetch,
-so the subtitle "Last fetched …" is not there
-([ADR 0096](../adr/index.md#0096)). Its `help`
-says what a click does with the commits and the remote ("Push 2 commits to origin"), and
-`hasMenu` says that the button of the menu under it is shown: while the repository has a
-remote. The help of the other buttons of the toolbar is a text of the machine
+("Pushing to origin") ([ADR 0096](../adr/index.md#0096)). Its `help`
+says what a click does with the commits and the remote ("Push 2 commits to origin"), and "Hang
+on…" while a call of the remote runs; `hasMenu` says that the button of the menu under it is
+shown: while the repository has a remote. The help of the other buttons of the toolbar is a text of the machine
 (`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_repository_help`,
 `GD_TEXT_remote_menu_help`, `GD_TEXT_diff_settings_help`,
 [ADR 0104](../adr/index.md#0104)).
