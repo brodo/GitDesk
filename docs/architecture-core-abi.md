@@ -147,7 +147,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's
   machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,
-  `gd_shown_as_ConfirmModel`, …), as `zig-out/include/gitdesk.h`. None of them is checked in.
+  `gd_shown_as_ConfirmModel`, …), as `zig-out/include/gitdesk.h`, each struct, field, enum,
+  case and word with the doc comment of its Zig source
+  ([ADR 0262](adr/0262-the-header-carries-the-doc-comments-of-the-source.md)). None of them is
+  checked in.
   Every value of GitDesk's
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
   with the Zig side ([ADR 0017](adr/index.md#0017),
