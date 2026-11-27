@@ -195,7 +195,9 @@ Why: [ADR 0045](adr/index.md#0045).
   (`DiffArea.text`, `Layout.text`, `SettingsPane.text`, the name of a pane of the
   settings), and the text of an `Inclusion` is the help of a mark of the
   diff's gutter: what it says and what a click on it does
-  ([ADR 0141](adr/index.md#0141)). What has values in
+  ([ADR 0141](adr/index.md#0141)). A case has its other words too: a row of the sidebar's areas
+  is titled by `gd_Area_text` and has `gd_Area_help` as its help
+  ([ADR 0261](adr/0261-the-header-has-every-word-of-an-enum.md)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an
   operation that waits ("Resolve 2 conflicted files to continue the merge"), what each side did

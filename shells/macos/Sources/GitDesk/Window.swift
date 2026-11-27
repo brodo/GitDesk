@@ -442,13 +442,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    private static func help(_ area: gd_Area) -> String {
-        switch area {
-        case GD_Area_history: GD_TEXT_history_help
-        case GD_Area_stash: GD_TEXT_stash_help
-        default: GD_TEXT_changes_help
-        }
-    }
+    private static func help(_ area: gd_Area) -> String { text(gd_Area_help(area)) }
 
     /// Draws the rows of the sidebar of the main view `main` draws, as its model lists them.
     func render(_ main: Shown) {
