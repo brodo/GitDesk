@@ -185,7 +185,7 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     defer j.destroy();
     const branches: []const []const u8 = &.{ "main", "feature-y" };
     j.notify(.{ .status = j.status(.{ .branch = "feature-y", .branches = branches, .published = &.{"main"} }) });
-    j.send(.@"branch.publish", {});
+    j.send(.@"remote.push", {});
     try asks(j, .@"Op.PublishBranch", .@"Git.Push", new_host);
     try j.expectStack(&.{ .ChangesView, .TrustHostDialog });
     const asked = (try j.shown()).top().view_model.TrustHostDialog.confirmation;
@@ -288,7 +288,7 @@ test "every command of the remote the person starts may ask, and asks with the d
         },
         .{
             .over = .{ .branch = "feature-y", .branches = branches, .published = &.{"main"} },
-            .action = .@"branch.publish",
+            .action = .@"remote.push",
             .op = .@"Op.PublishBranch",
             .effect = .@"Git.Push",
         },

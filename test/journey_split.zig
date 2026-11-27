@@ -23,7 +23,7 @@ fn split(j: *Journey) !void {
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
 }
 
 /// The diff the changes view shows.
@@ -107,7 +107,7 @@ test "the unified layout has no pairs, the split one pairs a removed line with t
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .unified });
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     try expectEqual(0, (try shown(j)).pairs.total);
 }
 
@@ -317,7 +317,7 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     });
     hidden.growsDown = false;
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hidden} } });
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     const diff = try shown(j);
     try expect(diff.hideWhitespace and !diff.selectable);
     pairs = diff.pairs.items;

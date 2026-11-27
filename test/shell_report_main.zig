@@ -14,9 +14,6 @@ const M = @import("gitdesk_machine").M;
 const todos = [_]report.Todo{
     .{ .name = "addRepositoryMenu.open", .issue = "8efff4e" },
     .{ .name = "AddRepositoryMenu", .issue = "8efff4e" },
-    .{ .name = "branch.publish", .issue = "69c1637" },
-    .{ .name = "changesFilter.close", .issue = "69c1637" },
-    .{ .name = "diffSettings.close", .issue = "69c1637" },
 };
 
 /// The file of the shell that is no part of what it draws.

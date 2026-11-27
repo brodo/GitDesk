@@ -2059,7 +2059,7 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     try expectEqualStrings("app.js", hiding.extent.plain.working.path);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = picked_diff });
     try expectEqual(0, j.unresolved());
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     try expect(!j.state().selection.diffSelectable);
     try expect(!try j.can(.@"diff.hunk.toggleInclude"));
     try expect(!(try linesOf((try j.shown()).top().view_model.ChangesView)).selectable);
@@ -2074,7 +2074,7 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     try expect(!(try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff")).hideWhitespace);
     try expect(!j.state().selection.diffSelectable);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = picked_diff });
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     try expect(j.state().selection.diffSelectable);
 }
 
@@ -2339,7 +2339,7 @@ test "the options of one kind widen, and the kinds narrow" {
         try expectEqual(is_on, choice.on);
         try expectEqualStrings(title, choice.title);
     }
-    j.send(.@"changesFilter.close", {});
+    j.send(.dismiss, {});
     try expectEqualStrings("src/App.js notes.txt", try listed(j)); // new or modified
     try expect((try j.shown()).top().view_model.ChangesView.filterOptionOn);
 

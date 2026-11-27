@@ -774,7 +774,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     try expectEqualStrings("b2", again.extent.plain.commit.shas[0]);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = shown });
     try expectEqual(0, j.unresolved());
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
 
     // Each read hides it: the expanded, the whole file, the commits' and their file's.
     j.send(.@"diff.expand", .{ .hunk = 0 });

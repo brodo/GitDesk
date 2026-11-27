@@ -529,7 +529,7 @@ test "the diff settings change how the diff is shown" {
     try expect((try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = loaded });
     try expect((try j.shown()).top().view_model.DiffSettingsPopover.hideWhitespace);
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     const diff = try journey.linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(.split, diff.layout);
     try expect(diff.hideWhitespace);

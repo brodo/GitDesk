@@ -77,7 +77,7 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     defer j.destroy();
     const branches: []const []const u8 = &.{ "main", "feature-y" };
     j.notify(.{ .status = j.status(.{ .branch = "feature-y", .branches = branches, .published = &.{"main"} }) });
-    j.send(.@"branch.publish", {});
+    j.send(.@"remote.push", {});
     const publish = try j.step(.@"Op.PublishBranch", .@"Git.Push");
     try expectEqual(.publish, publish.kind);
     try j.failWith(
@@ -679,7 +679,7 @@ test "a cancelled push, force push, publish, fetch, pull or save of the settings
         .{ .over = .{ .ahead = 1, .behind = 1 }, .action = .@"remote.forcePush", .op = .@"Op.ForcePush" },
         .{
             .over = .{ .branch = "feature-y", .branches = branches, .published = &.{"main"} },
-            .action = .@"branch.publish",
+            .action = .@"remote.push",
             .op = .@"Op.PublishBranch",
         },
     };

@@ -422,9 +422,9 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
 
 `ChangesFilterPopover`: checkboxes *Included in commit (n)*, *Excluded from commit (n)*, *New files
 (n)*, *Modified files (n)*, *Deleted files (n)*, each counting the changed files it holds for
-without the filter, plus a close ✕ and *Clear Filter* while an option is on; its model is
+without the filter, and *Clear Filter* while an option is on; its model is
 `ChangesFilterModel`, and a toggle leaves it open. Actions: `changesFilter.toggle`,
-`changes.filter.clear`, `changesFilter.close`.
+`changes.filter.clear`, and `dismiss`, which closes it.
 
 `CommitOptionsMenu` (toggle items): *Bypass Commit Hooks*, *Add Signed-off-by*, *Allow Empty
 Commit*, each checked while it is on → `commitOptions.toggle`, which closes the menu. Its model is
@@ -451,7 +451,7 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Shortcut hint: ⌘P
 - `PublishBranchCard`
   - Shown when: branch not on remote
-  - Button → action: Publish branch → `branch.publish`
+  - Button → action: Publish branch → `remote.push`, which publishes it
   - Shortcut hint: ⌘P
 - `PushCommitsCard`
   - Shown when: local commits ahead
@@ -544,7 +544,7 @@ with `DiffDisplayRadio` (Unified | Split). The view model lists the layouts, eac
 selected, and whether white space is hidden. Turned on or off, white space hidden reads the diff
 shown again, and a file of white space alone says "Only whitespace changes found" in place of its
 rows. Actions: `diffSettings.hideWhitespace.toggle`,
-`diffSettings.layout.set`, `diffSettings.close`.
+`diffSettings.layout.set`, and `dismiss`, which closes it.
 
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
 `RestoreStashButton` (`stash.restore`), the help text "**Restore** will move your stashed files to

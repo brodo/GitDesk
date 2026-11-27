@@ -557,8 +557,8 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     const on_topic = try c.refresh(repo);
     try expectEqualStrings("topic", on_topic.status.branch);
-    try expect(on_topic.can(.@"branch.publish"));
-    const published = try c.send(.@"branch.publish", {});
+    try expect(on_topic.can(.@"remote.push"));
+    const published = try c.send(.@"remote.push", {});
     try expectEqual(null, published.failed);
     try expectEqual(2, published.status.published.len);
     try expectEqualStrings("origin/topic\n", try s.git("work", &.{ "rev-parse", "--abbrev-ref", "topic@{upstream}" }));

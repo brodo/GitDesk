@@ -375,7 +375,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   menus File, Edit, View, Repository, Branch, Commit, Window and Help and GitHub Desktop's shortcuts,
   but for Open in Terminal, which has none, the
   platform's Services, Hide, Close, Delete, Find and Show/Hide Toolbar among them, with
-  the Repository menu's items that copy the name and path of the repository open, open it in
+  Repository › Push, which publishes a branch that is not published, and the Repository
+  menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, and the Branch
   menu's that copies the current branch's name; the items of the context menus of a changed
   file, a file of a commit and a commit in File, Branch and Commit, acting on what is selected

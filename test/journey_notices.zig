@@ -119,7 +119,7 @@ test "a notice that comes while a menu or a popover is open is the main view's u
     try expectEqualStrings(offline, (try j.shown()).modelOf(.ChangesView).?.notice.?.text);
     try fetchWorks(j);
     try expectEqual(null, (try j.shown()).modelOf(.ChangesView).?.notice);
-    j.send(.@"changesFilter.close", {});
+    j.send(.dismiss, {});
 
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });

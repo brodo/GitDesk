@@ -490,7 +490,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"remote.pull", .do = .to(.@"Pull.Route"), .when = .canPull },
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
-        .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
         .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .actsOnLocalBranch },
         .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .actsOnLocalBranch },
         // The default branch can't be deleted.
@@ -1039,7 +1038,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"changesFilter.toggle", .do = .to(.@"Op.FilterChanges"), .payload = t.FilterOptionToggle },
                 .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterOptionOn },
-                .{ .name = .@"changesFilter.close", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -1052,7 +1050,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"diffSettings.hideWhitespace.toggle", .do = .to(.@"Op.SaveDiffSettings") },
                 .{ .name = .@"diffSettings.layout.set", .do = .to(.@"Op.SaveDiffSettings"), .payload = t.DiffLayout },
-                .{ .name = .@"diffSettings.close", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -1790,8 +1787,8 @@ pub const machine: uim.Machine = .{
             .otherwise = .to(.StashBeforeRebaseDialog),
             .otherwise_params = .of(.{ .stashFor = .pullMerge }),
         },
-        // Repository › Push: asks for the remote if there is none, publishes an unpublished
-        // branch, otherwise pushes.
+        // Repository › Push, which says Push whatever it does, as GitHub Desktop's does: asks for
+        // the remote if there is none, publishes an unpublished branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
             .{
                 .when = .hasNoRemote,

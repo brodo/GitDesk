@@ -161,7 +161,7 @@ test "the whole file, and the diff as it was, are asked for hiding white space w
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Status" = j.status(.{}) });
     try expect((try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = diffOf(j, lines, true) });
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
     j.send(.@"diff.text.contextMenu", .{});
     j.send(.@"diff.expandWholeFile", {});
     try expect((try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
@@ -234,7 +234,7 @@ test "in the split layout the lines of one side are selected and copied, and sho
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.@"diffSettings.close", {});
+    j.send(.dismiss, {});
 
     // The new side, from a to d: the removed line is left out.
     j.send(.@"diff.text.select", .{ .side = .new, .start = place(2, 0), .end = place(5, 1) });
