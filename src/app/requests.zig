@@ -123,7 +123,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // ---- branches ----
         .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
-            .from = if (p.startPoint) |start| dupe(a, start) else null,
+            // The start named, else the commit selected where Commit › Create Branch from Commit…
+            // means it, else the current branch.
+            .from = if (p.startPoint) |start|
+                dupe(a, start)
+            else if (p.ofSelection == true)
+                dupe(a, app.selectedCommit() orelse return invalid(op, "no commit is selected"))
+            else
+                null,
         },
         // A remote's branch checks out the local branch that tracks it, or makes one (ADR 0215).
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => uim.typed.clone(a, app.checkoutOf(p)),
@@ -226,7 +233,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .description = dupe(a, s.commits[0].description orelse ""),
             };
         },
-        .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
+        // The commit of the menu, else the one selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+        .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{
+            .sha = dupe(a, p.sha orelse app.selectedCommit() orelse return invalid(op, "no commit is selected")),
+        },
         .@"Op.ReorderCommits" => switch (call.action) {
             .@"commit.drag" => |drag| .{
                 .shas = uim.typed.clone(a, p.shas orelse drag.shas),
@@ -265,11 +275,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
-            .sha = dupe(a, p.sha),
+            .sha = dupe(a, p.sha orelse app.selectedCommit() orelse return invalid(op, "no commit is selected")),
         },
         // The one tag named, or every tag of the commit.
         .@"Op.DeleteTag" => tags: {
-            const all = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag");
+            const sha = p.sha orelse app.selectedCommit() orelse return invalid(op, "no commit is selected");
+            const all = tagsOf(a, app, sha) orelse return invalid(op, "the commit has no tag");
             const one = p.tag orelse break :tags .{ .tags = all };
             if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
             break :tags .{ .tags = uim.typed.clone(a, @as([]const []const u8, &.{one})) };
@@ -414,9 +425,12 @@ fn cherryPick(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CherryPick")) R
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
         },
     };
-    const one: [1][]const u8 = .{p.sha orelse ""};
+    // The commits a drag dropped, else the commit of the menu, else the one selected
+    // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    const sha = p.sha orelse app.selectedCommit();
+    const one: [1][]const u8 = .{sha orelse ""};
     const shas: []const []const u8 = p.shas orelse &one;
-    if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
+    if (p.shas == null and sha == null) return invalid(op, "no commit to pick is named");
     return .{ .request = .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, branch) } };
 }
 
@@ -535,9 +549,10 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
             (core.BranchOf{ .branch = branch, .remote = p.remote }).name(a)
         else
             app.st().branch,
-        .@"commit.copySha" => p.sha orelse "",
-        // The tags of the commit the menu names.
-        .@"commit.copyTag" => if (if (p.sha) |sha| app.commitOf(sha) else null) |tagged|
+        // The commit of the menu, else the one selected.
+        .@"commit.copySha" => p.sha orelse app.selectedCommit() orelse "",
+        // The tags of the commit the menu names, else of the one selected.
+        .@"commit.copyTag" => if (if (p.sha orelse app.selectedCommit()) |sha| app.commitOf(sha) else null) |tagged|
             must(std.mem.join(a, ", ", tagged.tags))
         else
             "",

@@ -316,7 +316,18 @@ none crosses as JSON text.
   params name, else the one selected (`App.selectedChangedFile`, `App.selectedFile`).
   `changes.file.discard` of `ChangesView` sets `ofSelection`, by which the discard and its
   confirmation tell the file selected from every change, which no path names too. A status that
-  says the file is no change clears the selection, and the items with it.
+  says the file is no change clears the selection, and the items with it. The items of a
+  commit's menu are actions of `HistoryView` too, for the one commit selected, and Reorder for
+  the commits selected: the state's `selection.commits` counts those the history lists, and
+  `selection.commitIsHead`, `commitPushed`, `commitTagged` and `commitsRewritable` say of them
+  what the projections say of the commit of a menu, which the conditions `oneCommitSelected`,
+  `selectedCommitIsHead` and the others read, none of them while commits are moved by the
+  keyboard. The dialogs and operations they lead to hold the commit as `MaybeSha`, and take the
+  one selected where none is named (`App.selectedCommit`); `Amend.Route` warns of a force push
+  by `selectedCommitPushed` too. Create Branch from Commit…, whose action carries the commit as
+  its payload, is `commit.createBranchFromSelection` in the history, which sets `ofSelection`
+  for `CreateBranchDialog` and `Op.CreateBranch`. `HistoryModel.reorder` and `deleteTag` word
+  the items whose words have values.
 - **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
   branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
   branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and

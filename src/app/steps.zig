@@ -1515,7 +1515,12 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             if (path.len != 0) app.carried.set(app.gpa, path);
         },
         // Commits moved by the keyboard (ADR 0184).
-        .@"Op.BeginReorder" => app.beginMove(call.params.sha),
+        // The commit of the menu, else the first of those selected, with which the others move
+        // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+        .@"Op.BeginReorder" => {
+            const selected = if (app.selection.commits.get()) |shas| shas[0] else null;
+            if (call.params.sha orelse selected) |sha| app.beginMove(sha);
+        },
         .@"Op.MoveReorderPlace" => app.movePlace(switch (call.action) {
             .@"reorder.up" => true,
             .@"reorder.down" => false,

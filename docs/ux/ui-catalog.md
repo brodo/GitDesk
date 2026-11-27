@@ -603,7 +603,11 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     shown
     ([ADR 0184](../adr/index.md#0184))
   - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`, `reorder.up`, `reorder.down`,
-    `reorder.drop`, `reorder.cancel`
+    `reorder.drop`, `reorder.cancel`; and, from the menu bar, the items of a commit's menu for
+    the one commit selected, each offered as its menu offers it, Create Branch from Commit… as
+    `commit.createBranchFromSelection`, and `commit.reorder` for the commits selected, worded by
+    `HistoryModel.reorder` and `deleteTag`; none while commits are moved by the keyboard
+    ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `CommitRow`
   - Kind: row
   - Notes: Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`),

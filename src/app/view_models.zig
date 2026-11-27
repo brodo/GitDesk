@@ -542,6 +542,8 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .reorder = texts.reorderCommits(a, @max(1, picked.len)),
+        .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, tagsOf(app, sha)) else null,
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
             .total = @intCast(total),

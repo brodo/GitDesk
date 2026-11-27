@@ -5,6 +5,7 @@
 const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
+const M = journey.M;
 const t = journey.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -831,7 +832,7 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha);
+    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha.?);
     const tag = (try j.request(.@"Op.CreateTag")).request.@"Op.CreateTag";
     try expectEqualStrings("v2", tag.name);
     try expectEqualStrings("b2", tag.sha);
@@ -1798,6 +1799,114 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).request.@"Op.CheckoutCommit".sha);
+}
+
+/// Three commits, the newest of which no remote holds and `v1` points at.
+fn threeCommits(j: *Journey) t.Status {
+    return j.status(.{ .ahead = 1, .totalCommits = 3, .commits = &.{
+        .{ .sha = "c3", .summary = "Work", .pushed = false, .tags = &.{"v1"} },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    } });
+}
+
+/// Selects the commits `shas` in the history, and shows their files.
+fn selectCommits(j: *Journey, shas: []const []const u8) !void {
+    j.send(.@"commit.select", .{ .shas = shas });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, threeCommits(j));
+}
+
+test "Commit › Amend Commit… of a commit a remote holds warns of the force push" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog });
+}
+
+test "the items of the menu bar act on the commit selected, and Reorder on the commits selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = threeCommits(j) });
+    j.send(.@"area.select", .{ .area = .history });
+    const items = [_]M.Action{
+        .@"commit.amend",     .@"commit.reset",                     .@"commit.checkout",
+        .@"commit.reorder",   .@"commit.revert",                    .@"commit.cherryPick",
+        .@"commit.createTag", .@"commit.createBranchFromSelection", .@"tag.delete",
+        .@"commit.copySha",   .@"commit.copyTag",
+    };
+    // Nothing is selected: none is offered.
+    for (items) |action| try expect(!try j.can(action));
+
+    // HEAD, which no remote holds and a tag points at.
+    try selectCommits(j, &.{"c3"});
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("Reorder Commit", model.reorder);
+    try expectEqualStrings("Delete Tag v1", model.deleteTag.?);
+    const of_c3 = [_]M.Action{
+        .@"commit.amend", .@"commit.reset",   .@"commit.reorder",
+        .@"tag.delete",   .@"commit.copyTag",
+    };
+    for (of_c3) |action| try expect(try j.can(action));
+    try expect(!try j.can(.@"commit.checkout")); // HEAD
+    j.send(.@"commit.copySha", {});
+    try expectEqualStrings("c3", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    j.send(.@"commit.copyTag", {});
+    try expectEqualStrings("v1", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    j.send(.@"commit.reset", {});
+    const reset = (try j.shown()).top().view_model.ConfirmResetToCommitDialog.confirmation;
+    try expect(std.mem.indexOf(u8, reset.message, "Work") != null);
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"commit.createTag", {});
+    const tag = (try j.shown()).top().view_model.CreateTagDialog;
+    try expect(std.mem.indexOf(u8, tag.explanation.?, "Work") != null);
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"tag.delete", {});
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("v1", (try j.request(.@"Op.DeleteTag")).request.@"Op.DeleteTag".tags[0]);
+    try j.finishWith(.@"Op.DeleteTag", threeCommits(j));
+
+    // A commit a remote holds, not HEAD: checked out, not reset to or amended.
+    try selectCommits(j, &.{"b2"});
+    try expect(!try j.can(.@"commit.amend") and !try j.can(.@"commit.reset") and !try j.can(.@"tag.delete"));
+    j.send(.@"commit.revert", {});
+    try expectEqualStrings("b2", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
+    try j.finishWith(.@"Op.RevertCommit", threeCommits(j));
+    j.send(.@"commit.checkout", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog });
+    const checkout = (try j.shown()).top().view_model.ConfirmCheckoutCommitDialog.confirmation;
+    try expect(std.mem.indexOf(u8, checkout.message, "b2") != null);
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"commit.createBranchFromSelection", {});
+    try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
+    try expectEqualStrings(
+        "Your new branch will be based on the commit b2 \u{201c}Add app.js\u{201d}.",
+        (try j.shown()).top().view_model.CreateBranchDialog.explanation.?,
+    );
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"commit.cherryPick", {});
+    try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    const picked = (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick";
+    try expectEqualStrings("b2", picked.shas[0]);
+    try expectEqual(1, picked.shas.len);
+    try j.finishWith(.@"Op.CherryPick", threeCommits(j));
+
+    // Several commits: Reorder moves them together, and the items of one commit are not offered.
+    try selectCommits(j, &.{ "c3", "b2" });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("Reorder 2 Commits\u{2026}", model.reorder);
+    try expectEqual(null, model.deleteTag);
+    for (items) |action| try expect(try j.can(action) == (action == .@"commit.reorder"));
+    j.send(.@"commit.reorder", {});
+    try expectEqual(2, j.app.moved().?.len);
+    // While they are moved, none is offered.
+    for (items) |action| try expect(!try j.can(action));
 }
 
 /// Who wrote the commits of `authored`: 2026-11-17 13:03 UTC, at +0100.

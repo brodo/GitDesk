@@ -158,6 +158,47 @@ pub const machine: uim.Machine = .{
             .window(.@"selection.fileHasExtension"),
         } },
         .{ .name = .commitFileSelected, .reads = &.{.window(.@"selection.fileOf")} },
+        // The commits the history has selected, which the items of the menu bar act on as the
+        // menu of a commit does on its own: not while commits are moved by the keyboard, which
+        // offers no menu of a commit either.
+        .{ .name = .oneCommitSelected, .reads = &.{
+            .window(.@"selection.commits"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .oneCommitOfCurrentSelected, .reads = &.{
+            .window(.@"selection.commits"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .selectedCommitIsHead, .reads = &.{
+            .window(.@"selection.commitIsHead"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .selectedCommitIsNotHead, .reads = &.{
+            .window(.@"selection.commits"),
+            .window(.@"selection.commitIsHead"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .selectedCommitNotPushed, .reads = &.{
+            .window(.@"selection.commits"),
+            .window(.@"selection.commitPushed"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .selectedCommitTagged, .reads = &.{
+            .window(.@"selection.commitTagged"),
+            .window(.@"history.moving"),
+        } },
+        .{ .name = .selectedCommitsReorderable, .reads = &.{
+            .window(.@"selection.commitsRewritable"),
+            .window(.@"history.comparing"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+        } },
+        // Amend from the menu bar: the commit selected is pushed, which the route reads where no
+        // menu names the commit.
+        .{ .name = .selectedCommitPushed, .reads = &.{ .view, .window(.@"selection.commitPushed") } },
         .{ .name = .branchPublished, .reads = &.{.window(.@"repo.branchPublished")} },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
         .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
@@ -703,6 +744,35 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .commitFileSelected },
                 .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .commitFileSelected },
                 .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .commitFileSelected },
+                // The items of the menu of a commit, in the menu bar: they act on the commit
+                // selected, Reorder on the commits selected
+                // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+                .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .selectedCommitIsHead },
+                .{
+                    .name = .@"commit.reset",
+                    .do = .to(.ConfirmResetToCommitDialog),
+                    .when = .selectedCommitNotPushed,
+                },
+                .{
+                    .name = .@"commit.checkout",
+                    .do = .to(.@"Prompt.CheckoutCommit"),
+                    .when = .selectedCommitIsNotHead,
+                },
+                .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .selectedCommitsReorderable },
+                .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .oneCommitOfCurrentSelected },
+                .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .oneCommitSelected },
+                // Its Create Branch from Commit… carries the commit as a payload, which the menu bar
+                // has none to give.
+                .{
+                    .name = .@"commit.createBranchFromSelection",
+                    .do = .to(.CreateBranchDialog),
+                    .when = .oneCommitSelected,
+                    .params = .of(.{ .ofSelection = true }),
+                },
+                .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected },
+                .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .selectedCommitTagged },
+                .{ .name = .@"commit.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .oneCommitSelected },
+                .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .selectedCommitTagged },
                 // The menu of the gutter of a commit's diff, which names the commit (ADR 0166), over
                 // the diff of one commit only (ADR 0190).
                 .{
@@ -1283,7 +1353,8 @@ pub const machine: uim.Machine = .{
             .name = .CreateTagDialog,
             .kind = .dialog,
             .form = .CreateTagDialog,
-            .params = t.Commit,
+            // The commit of the menu, else the one selected (ADR 0259).
+            .params = t.MaybeSha,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
@@ -1295,7 +1366,7 @@ pub const machine: uim.Machine = .{
             .name = .CherryPickDialog,
             .kind = .dialog,
             .form = .CherryPickDialog,
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .view_model = t.BranchPickModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
@@ -1481,7 +1552,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .ConfirmCheckoutCommitDialog,
             .kind = .dialog,
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
@@ -1538,7 +1609,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .ConfirmResetToCommitDialog,
             .kind = .dialog,
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToCommit") },
@@ -1736,9 +1807,15 @@ pub const machine: uim.Machine = .{
             .{ .when = .choseToLeaveChanges, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.CheckoutBranch") },
         // Amending a pushed commit warns about force push first.
-        .{ .name = .@"Amend.Route", .cases = &.{
-            .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
-        }, .otherwise = .to(.@"Op.BeginAmend") },
+        .{
+            .name = .@"Amend.Route",
+            .cases = &.{
+                .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
+                // From the menu bar, the commit selected.
+                .{ .when = .selectedCommitPushed, .do = .to(.AmendRequiresForcePushDialog) },
+            },
+            .otherwise = .to(.@"Op.BeginAmend"),
+        },
         // † Rebasing a published branch warns about force push first. A rebase over changes of the
         // working tree asks to stash them first, after that warning, so the rebase is confirmed once
         // for each: confirmed, the warning gives its place to the question
@@ -2521,7 +2598,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.ResetToCommit",
             .effects = &.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.ChangesView),
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .request = t.Commit,
             .keeps = Kept,
             .subject = true,
@@ -2531,7 +2608,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CheckoutCommit",
             .effects = &.{ .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
             .then = .to(.ChangesView),
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .request = t.Commit,
             .keeps = Kept,
             .subject = true,
@@ -2542,14 +2619,14 @@ pub const machine: uim.Machine = .{
             .effects = &.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .request = t.Commit,
             .keeps = Kept,
             .subject = true,
         },
         // Start moving commits by the keyboard in the history: the commit of the menu, or the
         // commits selected with it (ADR 0184).
-        .{ .name = .@"Op.BeginReorder", .then = .to(.HistoryView), .mode = .concurrent, .params = t.Commit },
+        .{ .name = .@"Op.BeginReorder", .then = .to(.HistoryView), .mode = .concurrent, .params = t.MaybeSha },
         // The place of the commits moved goes one row up or down.
         .{ .name = .@"Op.MoveReorderPlace", .then = .stay, .mode = .concurrent },
         // The move ends, and nothing moves.
@@ -2618,7 +2695,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CreateTag",
             .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status" },
             .then = .back,
-            .params = t.Commit,
+            .params = t.MaybeSha,
             .request = t.TagRequest,
             .keeps = Kept,
             .subject = true,
@@ -3037,6 +3114,48 @@ pub const conditions = struct {
     /// A file of a commit is selected.
     pub fn commitFileSelected(of: ?t.FileOf) bool {
         return of == .commit;
+    }
+
+    /// One commit is selected in the history, and none is moved by the keyboard.
+    pub fn oneCommitSelected(commits: u32, isMoving: bool) bool {
+        return commits == 1 and !isMoving;
+    }
+
+    /// One commit is selected, of the history of the current branch.
+    pub fn oneCommitOfCurrentSelected(commits: u32, showsOther: bool, isMoving: bool) bool {
+        return commits == 1 and !showsOther and !isMoving;
+    }
+
+    /// The commit selected is HEAD, of the history of the current branch: it is amended.
+    pub fn selectedCommitIsHead(head: bool, showsOther: bool, isMoving: bool) bool {
+        return head and !showsOther and !isMoving;
+    }
+
+    /// The commit selected is not HEAD: it is checked out.
+    pub fn selectedCommitIsNotHead(commits: u32, head: bool, isMoving: bool) bool {
+        return commits == 1 and !head and !isMoving;
+    }
+
+    /// No remote holds the commit selected, of the history of the current branch: it is reset to.
+    pub fn selectedCommitNotPushed(commits: u32, pushed: bool, showsOther: bool, isMoving: bool) bool {
+        return commits == 1 and !pushed and !showsOther and !isMoving;
+    }
+
+    /// A tag points at the commit selected.
+    pub fn selectedCommitTagged(tagged: bool, isMoving: bool) bool {
+        return tagged and !isMoving;
+    }
+
+    /// The commits selected can be moved by the keyboard, as `commitReorderable` holds of the
+    /// commit of a menu.
+    pub fn selectedCommitsReorderable(rewritable: bool, isComparing: bool, showsOther: bool, isMoving: bool) bool {
+        return rewritable and !isComparing and !showsOther and !isMoving;
+    }
+
+    /// The history is on top, and the commit selected is pushed: an amend from the menu bar warns
+    /// of the force push.
+    pub fn selectedCommitPushed(view: ?View, pushed: bool) bool {
+        return view == .HistoryView and pushed;
     }
 
     pub fn branchPublished(value: bool) bool {

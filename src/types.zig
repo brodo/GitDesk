@@ -1104,6 +1104,16 @@ pub const Selection = struct {
     fileOf: ?FileOf = null,
     /// The file selected has an extension, which a changed file's is ignored by.
     fileHasExtension: bool = false,
+    /// How many commits the history has selected, which the items of the menu bar act on where
+    /// no menu names a commit: one, but for Reorder, which moves several.
+    commits: u32 = 0,
+    /// The one commit selected, as the projections say the commit of a menu: it is HEAD, a
+    /// remote holds it, a tag points at it. False while none or several are selected.
+    commitIsHead: bool = false,
+    commitPushed: bool = false,
+    commitTagged: bool = false,
+    /// The commits selected can be written again by a reorder, every one of them.
+    commitsRewritable: bool = false,
     /// The kind of the file whose diff is shown, which says the view that shows it; null while
     /// none is. A diff's actions are offered in that view alone
     /// (docs/adr/index.md#0102).
@@ -1876,6 +1886,13 @@ pub const HistoryModel = struct {
     updateFromDefault: []const u8 = "",
     /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
     checkoutSelected: []const u8 = "",
+    /// The items of the menu Commit whose words have values, for the commits selected, as the
+    /// menu of a commit words them for its commit: Reorder counts the commits it moves, "Reorder
+    /// Commit", "Reorder 3 Commits…"; the item that deletes the tags of the one commit selected
+    /// names them, and is null while it has none, or none or several are selected
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    reorder: []const u8 = "",
+    deleteTag: ?[]const u8 = null,
     /// What the list lists, by name: the branch the sidebar selected, or of History the current
     /// branch, or for a detached HEAD "Detached at 4e99f16"
     /// (docs/adr/index.md#0215).
@@ -1980,7 +1997,8 @@ pub const Tag = struct {
 /// The params of the confirmation that deletes tags: the commit, and the one tag of it to delete,
 /// or null for all of them.
 pub const DeleteTagParams = struct {
-    sha: []const u8,
+    /// The commit of the menu; null for the one the history has selected.
+    sha: ?[]const u8 = null,
     tag: ?[]const u8 = null,
 };
 
@@ -2313,6 +2331,10 @@ pub const StartPoint = struct {
 /// The commit a new branch starts at, or none for the current branch.
 pub const MaybeStartPoint = struct {
     startPoint: ?[]const u8 = null,
+    /// The commit selected is the start, where none is named: Commit › Create Branch from
+    /// Commit…, and not the current branch
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    ofSelection: ?bool = null,
 };
 
 /// Where the changes go when the branch is switched: they stay on the

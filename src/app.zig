@@ -1310,6 +1310,17 @@ pub const Window = struct {
                     (t.Path{ .path = path }).extension() != null
                 else
                     false,
+                .commits = app.selectedCount(),
+                .commitIsHead = if (app.selectedCommit()) |sha| app.commitIsHead(sha) else false,
+                .commitPushed = if (app.selectedCommit()) |sha|
+                    if (app.commitOf(sha)) |commit| commit.pushed else false
+                else
+                    false,
+                .commitTagged = if (app.selectedCommit()) |sha|
+                    if (app.commitOf(sha)) |commit| commit.tags.len != 0 else false
+                else
+                    false,
+                .commitsRewritable = app.selectedRewritable(),
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
                 .diffExpandedWhole = app.diffShownOf() != null and if (app.selection.asked.get()) |asked|
@@ -2065,6 +2076,29 @@ pub const Window = struct {
     pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
         if (app.selection.file_of != .working) return null;
         return app.selection.file.get();
+    }
+
+    /// The one commit the history has selected, which the items of the menu bar act on where no
+    /// menu names a commit; null while none or several are selected, or one the history doesn't
+    /// list any more, as after a reorder that wrote it again.
+    pub fn selectedCommit(app: *const Window) ?[]const u8 {
+        const shas = app.selection.commits.get() orelse return null;
+        if (shas.len != 1 or app.commitOf(shas[0]) == null) return null;
+        return shas[0];
+    }
+
+    /// How many of the commits selected the history lists.
+    fn selectedCount(app: *const Window) u32 {
+        var count: u32 = 0;
+        for (app.selection.commits.get() orelse &.{}) |sha| count += @intFromBool(app.commitOf(sha) != null);
+        return count;
+    }
+
+    /// Every commit the history has selected can be written again by a reorder, and some are.
+    fn selectedRewritable(app: *const Window) bool {
+        const shas = app.selection.commits.get() orelse return false;
+        for (shas) |sha| if (!app.rewritable(sha)) return false;
+        return shas.len != 0;
     }
 
     /// The file selected, a changed file or a file of a commit, which the items of the menu bar
