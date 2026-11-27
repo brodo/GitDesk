@@ -255,6 +255,10 @@ pub const Failure = struct {
     /// It says that the status after a command couldn't be read (`statusNotRead`), which holds
     /// until a status is taken.
     unread: bool = false,
+    /// The failure the error dialog shows says what this says, where it is the one of this number
+    /// (`Window.failures_said`): the call that set it failed with no failure of its own but that
+    /// the status couldn't be read, and a dialog says why.
+    said: ?u32 = null,
 };
 
 /// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
@@ -558,6 +562,9 @@ pub const Window = struct {
     fetch_failed: Held(FetchedRemote) = .{},
     /// The operation whose call last failed in a way the error dialog can show, which titles it.
     failed_op: ?M.Operation = null,
+    /// How many calls failed in a way the error dialog can show: the number of the last, which a
+    /// notice that its error says is marked with (`Failure.said`).
+    failures_said: u32 = 0,
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -609,6 +616,9 @@ pub const Window = struct {
         if (app.workTree() == null) assert(!app.status_unread);
         // A notice that the status after a command couldn't be read goes once a status is taken.
         if (app.notice.get()) |failure| if (failure.unread) assert(app.status_unread);
+        // Every notice is of a working tree open: a window of none, as the blank slate, the
+        // welcome, the start that failed, the repository missing and About, holds none.
+        if (app.workTree() == null) assert(app.notice.get() == null);
         assert(app.excluded_index.count() <= if (app.excluded.get()) |paths| paths.len else 0);
         if (app.filter.text.get()) |text| assert(text.len != 0);
         assert(app.forms.get(.CommitMessageForm) != null);
@@ -1685,8 +1695,19 @@ pub const Window = struct {
         if (mode == .concurrent) return;
         switch (err.name) {
             .Cancelled, .Busy, .Superseded, .@"Form.Invalid" => {},
-            else => app.failed_op = op,
+            else => {
+                app.failed_op = op;
+                app.failures_said += 1;
+            },
         }
+    }
+
+    /// The notice a view of the window shows: none where the view is the error dialog whose error
+    /// says what the notice does.
+    pub fn noticeOf(app: *const Window, view: M.View) ?t.Notice {
+        const failure = app.notice.get() orelse return null;
+        if (view == .ErrorDialog and failure.said == app.failures_said) return null;
+        return .{ .text = failure.text };
     }
 
     /// The call of `op` failed with `err`: its subject, stack, mode and task
@@ -1738,13 +1759,15 @@ pub const Window = struct {
 
     /// The status after a command couldn't be read, as `cause` says: the status shown is from
     /// before it, which a notice says until a status is taken
-    /// (docs/adr/index.md#0137).
-    pub fn statusNotRead(app: *Window, cause: []const u8) void {
+    /// (docs/adr/index.md#0137). Where `said`, the call fails with that as its only failure and
+    /// an error dialog says it next, which then shows no notice that repeats it.
+    pub fn statusNotRead(app: *Window, cause: []const u8, said: bool) void {
         // The status that is not read is of the working tree open.
         assert(app.workTree() != null);
         app.status_unread = true;
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
         app.notice.value.?.unread = true;
+        if (said) app.notice.value.?.said = app.failures_said + 1;
     }
 
     /// A status from outside: the window takes it if it is of its working tree.
@@ -1918,8 +1941,9 @@ pub const Window = struct {
         app.worktree.setMaybe(app.gpa, worktree);
         app.status.clear();
         app.status_unread = false;
-        // A notice that the status before couldn't be read was of the working tree open before.
-        if (app.notice.get()) |failure| if (failure.unread) app.notice.clear();
+        // A notice is of the working tree open before: its diff, its status, its history, the
+        // fetch of its branch.
+        app.notice.clear();
         app.changed_index.clear();
         app.clearExcluded();
         app.clearFileSelection();

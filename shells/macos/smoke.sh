@@ -78,6 +78,8 @@
 #                        the UI script with an application of the part's folder, which opens it
 #   about                About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
+#   notices              the notice of a status that can't be read, over the diff, under the
+#                        filter's popover and a file's menu as it comes, and in an error dialog
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
 #   repositories         two repositories more: the filter with a selection and a commit of a file
@@ -109,7 +111,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with about clone-cancel repositories git-asks"
+remote-branches copying open-with about notices clone-cancel repositories git-asks"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2798,6 +2800,62 @@ wait about.name
 key escape
 gone about.name
 expect welcome.name Ada Lovelace
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+}
+
+# ---- the notice ----
+part_notices() {
+begin notices
+numbers_repo
+open_repo
+# The notice of a call that failed with no dialog to say so: a status that can't be read, as the
+# index is broken, while the app becomes active again. It shows over the diff of the changes, and
+# under the popover and the menu that are open as it comes, which stay; it goes once a status is
+# read. An error dialog shows it under its cause.
+cat > "$tmp/script" <<SCRIPT
+appearance light
+rows changes.files 1
+click file:new.txt
+rows diff.lines 401
+run cp $tmp/repo/.git/index $tmp/index
+run sh -c 'echo broken > $tmp/repo/.git/index'
+activate
+expect changes.notice Couldn't read the changes
+snapshot $out/notice-changes.png
+run cp $tmp/index $tmp/repo/.git/index
+activate
+gone changes.notice
+click changes.filterOptions
+wait filter:2
+run sh -c 'echo broken > $tmp/repo/.git/index'
+activate
+expect changes.notice Couldn't read the changes
+wait filter:2
+snapshot $out/notice-popover
+run cp $tmp/index $tmp/repo/.git/index
+activate
+gone changes.notice
+closepopover
+rightclick file:new.txt
+item menu.discard
+run sh -c 'echo broken > $tmp/repo/.git/index'
+activate
+expect changes.notice Couldn't read the changes
+item menu.discard
+snapshot $out/notice-menu
+closemenu
+expect changes.notice Couldn't read the changes
+menubar menubar.changes.stashAll
+expect dialog.title Couldn't Stash
+expect dialog.notice Couldn't read the changes
+snapshot $out/notice-error-dialog
+click dialog.submit
+gone dialog.title
+run cp $tmp/index $tmp/repo/.git/index
+activate
+gone changes.notice
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"

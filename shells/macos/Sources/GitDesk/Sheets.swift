@@ -645,8 +645,11 @@ final class ErrorSheet: DialogFrame {
     override func render(_ shown: Shown) {
         terminal.isHidden = !shown.can(GD_ACTION_error_openInTerminal)
         readAgain.isHidden = !shown.can(GD_ACTION_status_readAgain)
-        let title = gd_model_ErrorDialog(shown.top).map { text($0.pointee.title) } ?? ""
-        show(shown, title: title, message: shown.error?.cause, notice: nil, primary: GD_TEXT_close,
+        let model = gd_model_ErrorDialog(shown.top)?.pointee
+        let title = model.map { text($0.title) } ?? ""
+        // A notice the window holds, of another failure, under the cause, as every dialog shows it.
+        let notice = model.flatMap { optional($0.has_notice, $0.notice) }
+        show(shown, title: title, message: shown.error?.cause, notice: notice, primary: GD_TEXT_close,
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true

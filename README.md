@@ -337,7 +337,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
-  conflicts, errors titled by what failed, and git's questions: signing in, a key's passphrase
+  conflicts, errors titled by what failed, each with the window's notice where it holds one of
+  another failure, and git's questions: signing in, a key's passphrase
   and any other in secure text fields, and a new host to trust, asked through the askpass helper
   the app carries in `Contents/Helpers`, over a clone's progress as over a fetch's
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
@@ -511,7 +512,9 @@ of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the
 *Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
 the app, Edit, View, Branch and Repository menus, the last with its keys; a clone a hook holds,
 cancelled
-from the overlay, and a move to the Trash the system refuses; and two
+from the overlay, and a move to the Trash the system refuses; the notice of a status that can't
+be read, over the diff, under the filter's popover and a file's menu that stay open as it comes,
+and in an error dialog; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's
 repository button and the View menu open, the button naming the one open; and git's questions,

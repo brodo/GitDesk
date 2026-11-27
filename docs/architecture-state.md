@@ -70,6 +70,18 @@ The library's rule, applied to GitDesk:
     changes what rows are made of changes the key with them. Rows read again the same may have
     another key. The journeys hold it after every event: where a window's diff keeps its key in
     the same view, its rows read whole are the same
+- The notice: what a call that failed with no dialog to say so failed with
+  - Owner: core, one per window (`Window.notice`, a `Failure`)
+  - Why: A call that runs beside the user, a task's among them, opens no dialog: its failure is
+    the window's notice, which the model of every view of the window carries (`t.Notice`), until
+    a call of the same operation works, a status is read where it said none could be, or another
+    working tree opens in the window, as everything a notice says is of the one open. A window of
+    no working tree holds none: the welcome, the blank slate, the start that failed, a repository
+    that is missing, the settings and About. The main view draws it, under a menu and a popover
+    too, which draw none; a dialog draws it under its message, but for the error dialog whose
+    error says what it does: the call failed for that alone, that the status after its command
+    couldn't be read (`Failure.said`, of the number `Window.failures_said` gives each error a
+    dialog shows)
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

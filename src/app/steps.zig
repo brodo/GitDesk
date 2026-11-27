@@ -51,9 +51,11 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
         // A diff asked for now is newer than the one shown.
         assert(app.selection.diff_read < call.kept.diff_read);
     };
-    // The status after a command couldn't be read: the model says so (ADR 0137).
+    // The status after a command couldn't be read: the model says so (ADR 0137). A call that
+    // failed for that alone, with a dialog to say so, says it in that dialog.
     if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail) if (call.kept.status_unread) |cause| {
-        if (!app.dropped(op, call.subject)) app.statusNotRead(cause);
+        const said = call.mode != .concurrent and call.kept.failure == null;
+        if (!app.dropped(op, call.subject)) app.statusNotRead(cause, said);
     };
     if (comptime @TypeOf(call.kept.*) == Kept) inOrder(op, call.kept, asked);
     return asked;

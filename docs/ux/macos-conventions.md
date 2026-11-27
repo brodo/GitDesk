@@ -686,6 +686,30 @@ GitHub Desktop's Switch Branch dialog does over a stash. The diff settings and t
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them, and each change in them is sent as it is made.
 
+## Notices
+
+[Feedback](https://developer.apple.com/design/human-interface-guidelines/feedback),
+[Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts),
+[Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers),
+[Menus](https://developer.apple.com/design/human-interface-guidelines/menus)
+
+- **Status goes in the interface, near what it is of,** so people get it without acting on it or
+  leaving what they do; feedback is accurate, and none is given that isn't needed.
+- **An alert is for what is critical and can be acted on,** not for information alone.
+- **A popover warns of nothing,** and a menu holds commands, which close it as they act.
+- The guidelines name no component for a failure that happened beside what people do.
+
+GitDesk: a call that runs beside the user and fails, an automatic fetch or a diff that can't be
+read, opens no dialog: the window's notice says it, in the core's words, in red, until it is
+over ([architecture-state.md](../architecture-state.md)). The changes show it in a glass pill
+that floats over the top of the diff, on one line cut at its end where it is wider than the
+diff, with the whole of it as its help; the history and the stash in a line over the detail. A
+dialog shows it under its message in secondary text, the error dialog too, but for the one whose
+error is the failure the notice says. A popover and a menu show none: they stay open as it
+comes, and the main view under them, which they leave in sight, shows it. The welcome, the blank
+slate, the start that failed and About never hold one, as all a notice says is of a repository
+open, and show none.
+
 ## Open panels
 
 [File management](https://developer.apple.com/design/human-interface-guidelines/file-management)

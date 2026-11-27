@@ -31,7 +31,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let branchLabel = headerLabel("changes.branchLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let notice = label()
+    /// The notice on one line, as wide as its text, which the pill takes its width from: a label
+    /// that wraps has no width of its own. One longer than the diff is cut at its end.
+    private let notice = NSTextField(labelWithString: "")
     private let noticePill: GlassPanel
     /// The banner of an operation that waits, and the button that shows its conflicts.
     private let banner = label(size: NSFont.smallSystemFontSize)
@@ -109,6 +111,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         amendRow.isHidden = true
         notice.textColor = .systemRed
+        notice.lineBreakMode = .byTruncatingTail
         notice.setAccessibilityIdentifier("changes.notice")
         banner.setAccessibilityIdentifier("changes.banner")
         banner.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -226,6 +229,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             noticePill.centerXAnchor.constraint(equalTo: diff.view.centerXAnchor),
             noticePill.widthAnchor.constraint(lessThanOrEqualTo: diff.view.widthAnchor, constant: -48),
             noticePill.topAnchor.constraint(equalTo: diff.top, constant: 12),
+            // The glass sizes its content to itself: the pill takes its size from the notice and
+            // its padding, as the glass gives none of its own.
+            noticePill.widthAnchor.constraint(equalTo: notice.widthAnchor, constant: 32),
+            noticePill.heightAnchor.constraint(equalTo: notice.heightAnchor, constant: 16),
         ])
     }
 
@@ -254,6 +261,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         hidesAllBox.isHidden = hidden == nil
         clearFilter.enable(shown)
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
+        notice.toolTip = notice.stringValue
         noticePill.isHidden = model.has_notice == 0
         banner.stringValue = model.has_banner != 0 ? text(model.banner.text) : ""
         bannerBox.isHidden = model.has_banner == 0

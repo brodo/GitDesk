@@ -68,7 +68,7 @@ pub fn of(
             else => content(Model, a, app, running),
         },
     };
-    model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
+    model.notice = app.noticeOf(view);
     return model;
 }
 

@@ -120,6 +120,9 @@ Run by hand alone:
 - [ ] Showing a worktree in the Finder
 - [ ] The settings' button that opens git's global config
 - [ ] The error dialog's *Open in Terminal*
+- [ ] A long notice in the pill over the diff of a window at its least width, cut at its end
+  within the diff, with the whole in its help; VoiceOver reading the notice of a dialog and of
+  the changes
 
 Not run by anyone:
 
