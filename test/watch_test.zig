@@ -118,9 +118,7 @@ const Watching = struct {
     }
 };
 
-fn message(summary: []const u8) sandbox.t.CommitMessage {
-    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
-}
+const message = sandbox.message;
 
 /// A time long before a test runs, in seconds.
 const long_ago = 1_700_000_000;

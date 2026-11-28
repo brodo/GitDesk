@@ -36,9 +36,7 @@ fn expandedDiff(of: t.DiffOf, shown: []const t.LineSpan) t.DiffRequest {
     return .{ .extent = .{ .expanded = .{ .of = of, .shown = shown } } };
 }
 
-fn message(summary: []const u8) t.CommitMessage {
-    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
-}
+const message = sandbox.message;
 
 test "a repository without a commit has a branch, its changes and no history" {
     const s = try Sandbox.create();
@@ -1083,10 +1081,7 @@ test "an executor acts on the repository of its subject, and on no repository ar
 
 // ---- branches ----
 
-/// The commit `rev` of the repository `name` names.
-fn revParse(s: *Sandbox, name: []const u8, rev: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git(name, &.{ "rev-parse", "--verify", rev }), "\n");
-}
+const revParse = Sandbox.revParse;
 
 /// Whether the branch `branch` of the repository `name` exists.
 fn hasBranch(s: *Sandbox, name: []const u8, branch: []const u8) !bool {
@@ -3204,10 +3199,7 @@ fn resolvedInSeries(s: *Sandbox, series: Series, resolution: []const u8, hindran
 /// The hook `name` of `work`, a shell script that runs `body`.
 fn writeHook(s: *Sandbox, name: []const u8, body: []const u8) !void {
     const file = try s.arena().print("work/.git/hooks/{s}", .{name});
-    try s.write(file, try s.arena().print("#!/bin/sh\n{s}", .{body}));
-    var hook = try std.Io.Dir.cwd().openFile(s.io, try s.path(file), .{ .mode = .read_write });
-    defer hook.close(s.io);
-    try hook.setPermissions(s.io, .executable_file);
+    try s.writeScript(file, body);
 }
 
 test "a continue that commits its step and stops at the next one's conflict exits non-zero, at the next place" {

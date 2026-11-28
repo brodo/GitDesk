@@ -271,14 +271,6 @@ pub const knowing_helper =
     \\if [ "$1" = get ]; then printf 'username=ada\npassword=secret\n'; fi
 ;
 
-/// Writes the shell script `sub` of the sandbox with `body`, as a program that runs.
-pub fn writeScript(s: *Sandbox, sub: []const u8, body: []const u8) !void {
-    try s.write(sub, try s.arena().print("#!/bin/sh\n{s}\n", .{body}));
-    var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
-    defer file.close(s.io);
-    try file.setPermissions(s.io, .executable_file);
-}
-
 /// Runs `argv` in the sandbox and returns what it printed, failing where it failed.
 pub fn run(s: *Sandbox, argv: []const []const u8) ![]const u8 {
     if ((try runCode(s, argv)) != 0) {

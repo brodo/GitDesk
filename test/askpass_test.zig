@@ -118,7 +118,7 @@ test "a credential helper of the person's that knows the answer leaves git askin
     try h.start();
     defer h.stop();
     const s = h.s;
-    try remotes.writeScript(s, "helper", remotes.knowing_helper);
+    try s.writeScript("helper", remotes.knowing_helper);
     _ = try s.git("", &.{ "config", "--global", "credential.helper", try s.path("helper") });
     const repo = try s.init("work");
     _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });

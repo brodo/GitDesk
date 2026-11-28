@@ -58,7 +58,7 @@ const forgetful_helper =
 ;
 
 const knowing_helper = remotes.knowing_helper;
-const writeScript = remotes.writeScript;
+const writeScript = Sandbox.writeScript;
 
 /// The environment of git as the harness runs it, which has `GIT_TERMINAL_PROMPT=0` as the
 /// executors set it, with `GIT_ASKPASS` naming the script `askpass` of the sandbox. The caller

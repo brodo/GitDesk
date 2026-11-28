@@ -66,13 +66,7 @@ fn holdLine(s: *Sandbox) ![]const u8 {
     );
 }
 
-/// Writes the executable file `sub` of the sandbox: a shell script of `body`.
-fn writeScript(s: *Sandbox, sub: []const u8, body: []const u8) !void {
-    try s.write(sub, try s.arena().print("#!/bin/sh\n{s}\n", .{body}));
-    var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
-    defer file.close(s.io);
-    try file.setPermissions(s.io, .executable_file);
-}
+const writeScript = Sandbox.writeScript;
 
 /// Installs the hook `name` in the repository `repo`, which holds git where it runs.
 fn holdingHook(s: *Sandbox, repo: []const u8, name: []const u8) !void {

@@ -217,6 +217,19 @@ pub const Sandbox = struct {
         try cwd.writeFile(s.io, .{ .sub_path = file, .data = data });
     }
 
+    /// Writes the shell script `sub` of the sandbox with `body`, as a program that runs.
+    pub fn writeScript(s: *Sandbox, sub: []const u8, body: []const u8) !void {
+        try s.write(sub, try s.arena().print("#!/bin/sh\n{s}\n", .{body}));
+        try s.makeExecutable(sub);
+    }
+
+    /// Makes the file `sub` of the sandbox a program that runs.
+    pub fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
+        var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
+        defer file.close(s.io);
+        try file.setPermissions(s.io, .executable_file);
+    }
+
     pub fn read(s: *Sandbox, sub: []const u8) ![]const u8 {
         return Io.Dir.cwd().readFileAlloc(s.io, try s.path(sub), s.arena(), .limited(1 << 20));
     }
@@ -287,6 +300,27 @@ pub const Sandbox = struct {
             return polls.* > 600;
         }
     };
+
+    /// Runs `git <args>` in the folder `sub`: null if it succeeded, or what git said if it failed.
+    pub fn tryGit(s: *Sandbox, sub: []const u8, args: []const []const u8) !?[]const u8 {
+        var run: exec.git.Run = .{
+            .git = &s.executors.shared.git,
+            .io = s.io,
+            .arena = s.arena(),
+            .cwd = try s.path(sub),
+            .env = &s.harness_env,
+        };
+        _ = run.out(args) catch |e| switch (e) {
+            error.GitFailed => return run.cause,
+            else => return e,
+        };
+        return null;
+    }
+
+    /// The commit `rev` of the repository in the folder `sub` names.
+    pub fn revParse(s: *Sandbox, sub: []const u8, rev: []const u8) ![]const u8 {
+        return std.mem.trimEnd(u8, try s.git(sub, &.{ "rev-parse", "--verify", rev }), "\n");
+    }
 
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
@@ -430,6 +464,11 @@ pub const Sandbox = struct {
 /// asks nothing where nothing answers.
 pub fn Plain(comptime effect: M.Effect) type {
     return if (M.ResultOf(effect) == t.RemoteEnd) void else M.ResultOf(effect);
+}
+
+/// The message of a commit with `summary` and nothing else to it.
+pub fn message(summary: []const u8) t.CommitMessage {
+    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
 }
 
 /// The read of the status of the working tree `path`, which the list names as its repository.

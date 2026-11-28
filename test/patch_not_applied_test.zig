@@ -59,18 +59,7 @@ const Stop = enum {
 
 /// Runs `git <args>` in the repository: null if it succeeded, or what git said if it failed.
 fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path(repo_name),
-        .env = &s.harness_env,
-    };
-    _ = run.out(args) catch |e| switch (e) {
-        error.GitFailed => return run.cause,
-        else => return e,
-    };
-    return null;
+    return s.tryGit(repo_name, args);
 }
 
 fn trimmed(text: []const u8) []const u8 {

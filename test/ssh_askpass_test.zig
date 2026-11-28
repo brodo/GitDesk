@@ -15,7 +15,6 @@
 //! the config, and on Windows.
 
 const std = @import("std");
-const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const remotes = @import("remotes_that_ask.zig");
@@ -37,9 +36,7 @@ fn writeAskpass(s: *Sandbox, name: []const u8, cases: []const u8) !void {
         \\
     , .{cases});
     try s.write(name, body);
-    var file = try Io.Dir.cwd().openFile(s.io, try s.path(name), .{ .mode = .read_write });
-    defer file.close(s.io);
-    try file.setPermissions(s.io, .executable_file);
+    try s.makeExecutable(name);
 }
 
 fn asked(s: *Sandbox) ![]const u8 {

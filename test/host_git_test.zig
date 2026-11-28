@@ -369,7 +369,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
 
     // A commit a hook refuses fails with what the hook printed, and the change stays.
     try s.write("work/.git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
-    try makeExecutable(s, "work/.git/hooks/pre-commit");
+    try s.makeExecutable("work/.git/hooks/pre-commit");
     const failed = try c.commit("Change a");
     try expectEqualStrings("Git.Failed", failed.failed.?);
     try expect(std.mem.find(u8, failed.cause, "the hook says no") != null);
@@ -482,12 +482,6 @@ test "a file added with intent only is new, and discarding it deletes it and its
     try expectEqual(0, discarded.status.changes.len);
     try expect(!try s.exists("work/n.txt"));
     try expectEqualStrings("", try s.git("work", &.{ "ls-files", "--", "n.txt" }));
-}
-
-fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
-    var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
-    defer file.close(s.io);
-    try file.setPermissions(s.io, .executable_file);
 }
 
 test "fetch, pull and push against a remote, with a push the remote refuses" {
