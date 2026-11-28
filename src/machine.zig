@@ -31,7 +31,13 @@ pub const machine: uim.Machine = .{
             .start = .to(.@"Op.OpenWindow"),
             .errors = window_errors,
         },
-        .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms"), .errors = window_errors },
+        // No operation of a settings window is cancellable, so it routes no cancel.
+        .{
+            .name = .Settings,
+            .state = t.WindowState,
+            .start = .to(.@"Op.ListPrograms"),
+            .errors = &.{.{ .name = .any, .do = .to(.ErrorDialog) }},
+        },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
         .{ .name = .KeyboardShortcuts, .state = t.WindowState, .start = .to(.KeyboardShortcutsDialog) },
     },

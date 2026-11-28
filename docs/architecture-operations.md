@@ -188,9 +188,10 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   carries no error, and a dialog draws none; the app core is handed `Cancelled` as any error
   ([ADR 0208](adr/index.md#0208)).
 - **Where an error falls back.** An error an operation routes none of takes the routes of the
-  kind of the window its call was made in: `Repository` and `Settings` name the quiet cancel and
-  any other error to `ErrorDialog`. A call made in no window, a page of the help among them,
-  falls back to the machine's own, any error to `stay`: the app's error, which no window shows
+  kind of the window its call was made in: `Repository` names the quiet cancel and any other
+  error to `ErrorDialog`, and `Settings`, whose operations can't be cancelled, any error to it.
+  A call made in no window, a page of the help among them, falls back to the machine's own, any
+  error to `stay`: the app's error, which no window shows
   ([ADR 0268](adr/0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 
 ## 7.3 Typed requests, effects and results
