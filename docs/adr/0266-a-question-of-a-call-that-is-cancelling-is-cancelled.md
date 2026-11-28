@@ -120,6 +120,5 @@ and a blocking operation that ask:
 
 - Rests on [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) and
   [ADR 0231](0231-the-hooks-an-app-core-is-written-against.md); answers issue 3a44e75.
-- Impacts the proposal [an action cancels the calls of an operation](proposed/an-action-cancels-the-calls-of-an-operation.md):
-  a cancel by an action marks the calls as `cancel(id)` does, and a question that meets it follows
-  this rule.
+- Impacts the gap 12d30b7, "No action of a view cancels the calls of an operation": a cancel by an
+  action would mark the calls as `cancel(id)` does, and a question that meets it follows this rule.

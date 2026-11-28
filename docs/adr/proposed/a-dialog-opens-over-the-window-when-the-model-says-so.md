@@ -153,9 +153,8 @@ message.
 
 - Answers issue 423cac9; rests on [ADR 0230](../0230-the-ui-machine-and-its-format.md) and
   [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md).
-- Impacted by the proposal
-  [an action cancels the calls of an operation](an-action-cancels-the-calls-of-an-operation.md):
-  a dialog a condition opens about work that runs, such as "The server is not answering. Keep
-  Waiting / Stop", stops it with that target.
+- Impacted by the gap 12d30b7, "No action of a view cancels the calls of an operation": a dialog a
+  condition opens about work that runs, such as "The server is not answering. Keep Waiting / Stop",
+  can't stop it while that gap stands.
 - Impacts issue 3a0633e, "The view model of a view an error route opens can't read the error":
   both are about a view opened by something other than an action.
