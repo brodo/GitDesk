@@ -258,20 +258,20 @@ pub const OneCommitWithheld = enum { moving, notOne };
 /// The condition `oneCommitOfCurrentSelected`.
 pub const RevertWithheld = enum { moving, otherBranch, notOne };
 
-/// The condition `selectedCommitIsHead`: the commit selected is not the latest one, or none is.
+/// The condition `commitIsHead`: the commit selected is not the latest one, or none is.
 pub const AmendWithheld = enum { moving, otherBranch, notHead };
 
-/// The condition `selectedCommitIsNotHead`.
+/// The condition `commitIsNotHead`.
 pub const CheckoutCommitWithheld = enum { moving, notOne, head };
 
-/// The condition `selectedCommitNotPushed`.
+/// The condition `commitNotPushed`.
 pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
 pub const ReorderWithheld = enum { moving, otherBranch, comparing, noneSelected, notRewritable };
 
-/// The condition `selectedCommitTagged`.
+/// The condition `commitHasTag`.
 pub const TagWithheld = enum { moving, notOne, untagged };
 
 /// How many commits a page of the history holds. A status carries the first
@@ -553,7 +553,7 @@ pub const Progress = struct {
 };
 
 /// A concurrent request failed, and no dialog says so. Which call failed, and
-/// with which error, the app core keeps (`App.Failure`).
+/// with which error, the app core keeps (`Failure`, src/app.zig).
 pub const Notice = struct {
     /// What failed and why, in the app's words: "Couldn't load the diff: …".
     text: []const u8,
@@ -1180,7 +1180,7 @@ pub const Selection = struct {
     /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
     /// change of the working tree (`DiffView.selectable`).
     diffSelectable: bool = false,
-    /// The diff shown is of a file of one commit (`DiffOf.commit` with one sha): the menu of its
+    /// The diff shown is of a file of one commit (`DiffOf.commit` of one sha): the menu of its
     /// gutter names that commit
     /// (docs/adr/index.md#0190).
     diffOfOneCommit: bool = false,
@@ -2132,8 +2132,7 @@ pub const StashBeforeRebaseParams = struct {
 };
 
 /// What `Git.StashPush` did: it made a stash, where `refs/stash` names another commit after it
-/// than before, ADR 0218
-/// (docs/adr/index.md#0218).
+/// than before (docs/adr/index.md#0218).
 pub const Stashed = struct {
     stashed: bool,
 };

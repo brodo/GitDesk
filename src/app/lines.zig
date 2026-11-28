@@ -333,7 +333,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// `@@ -1,4 +1,4 @@`: one, two→2, three, +3a, four→4 cut.
+/// `@@ -1,4 +1,5 @@`: one, two→2, three, +3a, four; then `@@ -9,2 +10,1 @@`: nine, -ten.
 const sample: []const t.DiffHunk = &.{
     .{ .header = "@@ -1,4 +1,5 @@", .oldStart = 1, .oldLines = 4, .newStart = 1, .newLines = 5, .lines = &.{
         .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },

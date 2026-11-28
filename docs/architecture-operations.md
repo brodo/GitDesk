@@ -27,7 +27,7 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
   a notice such as "Couldn't fetch: offline". It says a remote that fails once: while
   `Remote.Failed` is the last result of a fetch of the remote of the working tree shown
-  (`App.fetch_failed`), an `AutoFetch` that fails the same way shows nothing new; a fetch that
+  (`Window.fetch_failed`), an `AutoFetch` that fails the same way shows nothing new; a fetch that
   succeeds or fails otherwise ends that, and one the user starts says its failure in the error
   dialog ([ADR 0165](adr/index.md#0165)).
   `ReadChanges: {op: Op.RefreshStatus, when:
@@ -86,7 +86,7 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **The hooks that only read take `*const App`**: `state`, `prepare`, `viewModel`, `validate`,
   `doing`, `whyNot`, `slice` and `subject`, and the functions they call, down to the request builders of
   `app/requests.zig`, the view models of `app/view_models.zig` and the checks of
-  `app/forms.zig`, and `App.dropped`, which the steps ask. The forms are read through
+  `app/forms.zig`, and `Window.dropped`, which the steps ask. The forms are read through
   `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as
   `step` ([ADR 0062](adr/index.md#0062),
   [ADR 0079](adr/index.md#0079)).
@@ -325,13 +325,13 @@ none crosses as JSON text.
   [ADR 0259](adr/0259-the-menu-bar-acts-on-what-is-selected.md), and how:
   [ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md). The items of the menus of
   a changed file and a file of a commit are actions of `ChangesView` and `HistoryView` too, each
-  given the file selected as a `MaybePath` (`Window.given`: `App.selectedChangedFile`,
-  `App.selectedCommitFile`), which the menu's conditions `hasPath` and `pathHasExtension` read
+  given the file selected as a `MaybePath` (`Window.given`: `Window.selectedChangedFile`,
+  `Window.selectedCommitFile`), which the menu's conditions `hasPath` and `pathHasExtension` read
   as they read the menu's `path`; a view's own action wins over the global one of its name, which
   the menus keep. What the action is given fills its context, so the operations and dialogs take
   the path as they take the menu's. A status that says the file is no change clears the
   selection, and the items with it. The items of a commit's menu are actions of `HistoryView`
-  too, each given the one commit selected as a `MaybeSha` (`App.selectedCommit`), null while
+  too, each given the one commit selected as a `MaybeSha` (`Window.selectedCommit`), null while
   none or several are, and read by the menu's conditions `commitIsHead`, `commitNotPushed`,
   `commitIsNotHead`, `commitHasTag`, `oneCommitSelected` and `oneCommitOfCurrentSelected`, with
   their reasons, none of them while commits are moved by the keyboard: they prove the commit
@@ -349,7 +349,7 @@ none crosses as JSON text.
   by `refs/remotes/<remote>/<name>`; a remote's branch is never checked out, so its history is
   always its own, and one gone from the status leaves History selected. A double click sends
   `remoteBranch.checkout`, and a right click `remoteBranch.contextMenu`, which opens
-  `RemoteBranchContextMenu` (`App.menu_remote_branch`), whose items are the global
+  `RemoteBranchContextMenu` (`Window.menu_remote_branch`), whose items are the global
   `branch.checkoutSelected` and `branch.copyName`, which copies `origin/feature`. While it is
   open, the global actions that take a local branch, `branch.checkout`, `branch.new.open`,
   `branch.rename.open` and `branch.delete.open`, are not offered (`actsOnLocalBranch`): its
@@ -380,7 +380,7 @@ none crosses as JSON text.
   a view the commit it names, the selection whether the list shows it, and a row whether a
   reorder or a squash can write it again, in constant time, however many commits are loaded. The
   simulation checks after each message that every place is the commit's and the count before the
-  first merge is the list's (`App.commitListsAgree`).
+  first merge is the list's (`Window.commitListsAgree`).
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page. A page that
   continues no history loaded when its call fails fails quietly: no notice says so
@@ -414,7 +414,7 @@ none crosses as JSON text.
   `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row
   ([ADR 0194](adr/index.md#0194)). The app core keeps the files included in
   part with the hunks of their diff as read last and whether each line is picked
-  (`App.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
+  (`Window.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
   included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed
   lines) and whether its gutter toggles it (`toggles`). `diff.line.toggleInclude` names rows of
   `diffLines`, the first being 1, and toggles their changed lines as the first of them says;

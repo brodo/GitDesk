@@ -19,8 +19,9 @@
 //! Each hook is called for one operation, view, form or list, known at
 //! compile time, with the types of that one. The calls in flight are the
 //! runtime's: `state` and `viewModel` are handed them. The hooks that only
-//! read (`state`, `subject`, `viewModel`, `slice`, `doing`, `validate`) take
-//! `*const Window`, and so do the functions they call.
+//! read (`state`, `prepare`, `subject`, `viewModel`, `slice`, `doing`,
+//! `whyNot`, `validate`) take `*const App`, and hand the model of the window
+//! they are about to the functions they call as `*const Window`.
 //!
 //! No IO happens here. Git facts arrive as data: a `Status` snapshot from the
 //! `Git.Status` that ends most operations (types.zig). A repository is
@@ -645,7 +646,7 @@ pub const Window = struct {
     /// act on (ADR 0215).
     menu_remote_branch: Held(t.RemoteBranch) = .{},
 
-    /// The last failure of a task or a concurrent operation, shown as a banner.
+    /// The last failure of a task or a concurrent operation, which no dialog says: the notice.
     notice: Held(Failure) = .{},
     /// The remote whose last fetch ended with `Remote.Failed`: a fetch GitDesk starts by itself
     /// that fails the same way says nothing new

@@ -52,12 +52,12 @@ pub fn of(
             .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)),
             .deleteTags = tagItems(a, tagsOf(app, params.sha)),
         },
-        // The lines of the rows the gutter named, which a discard takes back
-        // (docs/adr/index.md#0141); over a commit's diff, none.
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.
         .ReleaseNotesDialog => .{ .title = M.texts.release_notes, .text = shipped.release_notes },
         .ThirdPartyNoticesDialog => .{ .title = M.texts.third_party_notices, .text = shipped.third_party_notices },
+        // The lines of the rows the gutter named, which a discard takes back
+        // (docs/adr/index.md#0141); over a commit's diff, none.
         .DiffGutterContextMenu => .{
             .discardLines = if (params.sha == null)
                 texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to))

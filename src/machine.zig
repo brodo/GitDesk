@@ -1734,21 +1734,21 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
         // Remove of a repository that couldn't be opened: one another window opened since, its
-        // folder there again, is no longer one to forget, and its window comes to the front, as
+        // folder there again, is not one to forget, and its window comes to the front, as
         // when it is picked from the list. The dialog closes.
         .{ .name = .@"RemoveMissing.Route", .cases = &.{
             .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
         }, .otherwise = .to(.@"Op.RemoveRepository") },
-        // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
-        // stash, and shows the changes without one
-        // (docs/adr/index.md#0213).
-        // History while a branch is shown goes back to the history of the branch checked out
-        // (docs/adr/index.md#0222).
         // The worktree of `worktree.select`: the one open stays, as the area shown does; another is
         // switched to (docs/adr/index.md#0225).
         .{ .name = .@"Worktree.Route", .cases = &.{
             .{ .when = .worktreeShown, .do = .stay },
         }, .otherwise = .to(.@"Op.SwitchWorktree") },
+        // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
+        // stash, and shows the changes without one
+        // (docs/adr/index.md#0213).
+        // History while a branch is shown goes back to the history of the branch checked out
+        // (docs/adr/index.md#0222).
         .{ .name = .@"Area.Route", .cases = &.{
             .{ .when = .areaShown, .do = .stay },
             .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
@@ -3001,7 +3001,7 @@ pub const Kept = struct {
     /// the diff that is shown after it.
     failure: ?M.OpError = null,
     /// The number of the diff the call asked for last: diffs are numbered as they are asked for
-    /// (`App.diff_reads`), and one asked for later is newer.
+    /// (`Window.diff_reads`), and one asked for later is newer.
     diff_read: u64 = 0,
     /// The working tree the call found or made: the top of a folder, a new repository.
     top: ?[]const u8 = null,

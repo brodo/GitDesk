@@ -142,8 +142,8 @@ The cycle is the library's. What GitDesk adds:
     moved have a place among the commits loaded; the status held is of the working tree open,
     and the commits loaded start with its first page; without a status the model holds no
     commit and no changed path; the commit message is open;
-  - a window's model as it goes (`Window.destroy`): the window's start took what a call read
-    for it, in the message that opened the window;
+  - a window's model as it goes (`Window.step`): what a call read for the window is let go of by
+    the window's start, and by any call that took a step after its first;
   - the lines picked (`src/app/lines.zig`, `Window.pickLines`): a pick has a flag for each line
     of its hunks, a file is included as its picks say, a checkbox leaves no file included in
     part, and a patch of picked lines has on its kept side the lines the diff has there;

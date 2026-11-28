@@ -863,8 +863,7 @@ test "a run of a file rewritten in place pairs its lines in one pass" {
     defer arena.deinit();
     const a = arena.allocator();
     // 60,000 lines removed and 60,000 added, one run: each added line is paired with the removed
-    // line of its place. Reading these rows took time quadratic in the run, minutes in a debug
-    // build; it is linear now.
+    // line of its place, in time linear in the run.
     const n = 60_000;
     const run_lines = try a.alloc(t.DiffLine, 2 * n);
     for (0..n) |i| {
