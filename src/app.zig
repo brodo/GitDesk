@@ -2625,7 +2625,13 @@ pub const App = struct {
         return app.of(window).validate(a, form, window);
     }
 
-    pub fn onOpen(app: *App, comptime view: M.View, window: M.WindowRef, params: M.ViewParamsOf(view)) void {
+    pub fn onOpen(
+        app: *App,
+        comptime view: M.View,
+        window: M.WindowRef,
+        params: M.ViewParamsOf(view),
+        _: M.ErrorHeld(view),
+    ) void {
         const w = app.of(window);
         app.acted(w);
         w.onOpen(view, window, params);
@@ -2643,6 +2649,7 @@ pub const App = struct {
         comptime view: M.View,
         window: M.WindowRef,
         params: M.ViewParamsOf(view),
+        _: M.ErrorHeld(view),
         running: []const Running,
     ) M.ViewModelOf(view) {
         return app.of(window).viewModel(a, view, window, params, callsOf(a, running, window.id));
@@ -2655,6 +2662,7 @@ pub const App = struct {
         comptime list: M.List,
         window: M.WindowRef,
         params: M.ViewParamsOf(view),
+        _: M.ErrorHeld(view),
         offset: usize,
         limit: usize,
     ) ?[]const M.ItemOf(list) {

@@ -340,6 +340,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .state = &state,
             .view = @as(?g.View, at),
             .params = params,
+            .@"error" = err,
             .answers = Zeroes{},
             .window = window,
             .given = Blanks{},
@@ -514,6 +515,7 @@ const EmptyApp = struct {
         comptime view: g.View,
         _: g.WindowRef,
         _: g.ViewParamsOf(view),
+        _: g.ErrorHeld(view),
         _: []const R.Running,
     ) g.ViewModelOf(view) {
         return uim.typed.blank(g.ViewModelOf(view));

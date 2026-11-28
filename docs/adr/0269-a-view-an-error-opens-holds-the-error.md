@@ -71,9 +71,10 @@ nothing a shell passes and nothing a world of the simulator implements changes.
   (`M.FailedInto(view)`, as `M.ActionOf(op)` names the actions that reach an operation), the
   error's name, its cause and its data (`?M.Failure`). The hooks take `void` for a view no error
   route opens, `M.ErrorOf(view)` for one only error routes open, and `?M.ErrorOf(view)` for one
-  reached otherwise too, as the checks know of a required param. A concurrent operation follows
-  no error route, so it opens no view, and nor does an operation's route that never takes an
-  error.
+  reached otherwise too, as the checks know of a required param. A concurrent operation is among
+  them where its error routes open the view, as an error `prepare` returns, and one `step`
+  answers with at the first step, follow the route at once in every mode; an operation's route
+  that never takes an error opens no view.
 - **`.@"error"` is read in the `when` of a view's own actions and in its `requires`:** the error
   the view holds, `?ErrorInfo`, null where it holds none. In a view no error route opens it
   never holds, so such an action is never available there.
@@ -107,10 +108,11 @@ nothing a shell passes and nothing a world of the simulator implements changes.
   it copies its params.
 - What it relies on is tried first, on a small machine of an error dialog, a dialog a route opens
   and one opened otherwise too
-  ([uim/test/view_error_spike_test.zig](../../uim/test/view_error_spike_test.zig)): the enum
+  ([uim/test/view_error_test.zig](../../uim/test/view_error_test.zig)): the enum
   of the operations whose error routes open a view is worked out from the compiled tables at
-  compile time, through a route's case that replaces and its otherwise, without the concurrent
-  operation and the one whose own `.any` stays; the type is `void`, the error or `?` of it by how
+  compile time, through a route's case that replaces and its otherwise, with the concurrent
+  operation, whose error at once follows the machine's routes, and without the one whose own
+  `.any` stays; the type is `void`, the error or `?` of it by how
   the view is reached; and a view model words each operation in a `switch` with no `else`, the
   data of a declared error among what it reads.
 
