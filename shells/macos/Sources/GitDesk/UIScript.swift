@@ -335,6 +335,20 @@ final class UIScript {
         return table as? NSTableView
     }
 
+    /// What a drag of the row of `table` that holds `view` carries, written to the script's
+    /// pasteboard of a drag: that row, with the rows selected beside it where it is one of them,
+    /// as the table's data source writes them. It fails where the table drags none of them.
+    private func drag(_ view: NSView, of table: NSTableView) -> NSPasteboard {
+        let row = table.row(for: view)
+        let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
+        let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+        if writers.isEmpty { fail("\(view.accessibilityIdentifier()) is not dragged") }
+        let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
+        board.clearContents()
+        board.writeObjects(writers)
+        return board
+    }
+
     /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window. The event is made
     /// from the key's code on a US keyboard, as the keyboard's are: the menu bar matches a key
     /// with Shift, such as ⇧⌘O, only in such an event, and takes it for ⌘O in one made from its
@@ -605,9 +619,7 @@ final class UIScript {
             }
         case "rowselected", "rowunselected":
             guard let view = find(argument) else { return retry("no view \(argument)") }
-            var table = view.superview
-            while table != nil, !(table is NSTableView) { table = table?.superview }
-            guard let table = table as? NSTableView else { fail("\(argument) is in no table") }
+            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
             let row = table.row(for: view)
             let selected = row >= 0 && table.isRowSelected(row)
             if selected != (command[0] == "rowselected") {
@@ -750,13 +762,7 @@ final class UIScript {
             guard let table = enclosing(view), let target = enclosing(onto) else {
                 fail("\(argument) or \(rest) is in no table")
             }
-            let row = table.row(for: view)
-            let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
-            let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
-            if writers.isEmpty { fail("\(argument) is not dragged") }
-            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
-            board.clearContents()
-            board.writeObjects(writers)
+            let board = drag(view, of: table)
             let taken: NSDragOperation
             let accept: () -> Bool?
             if target === table, !(table is NSOutlineView) {
@@ -787,13 +793,7 @@ final class UIScript {
                 return retry("no view \(argument) in a table, or no row")
             }
             if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
-            let dragged = table.row(for: view)
-            let rows = table.isRowSelected(dragged) ? table.selectedRowIndexes : IndexSet(integer: dragged)
-            let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
-            if writers.isEmpty { fail("\(argument) is not dragged") }
-            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
-            board.clearContents()
-            board.writeObjects(writers)
+            let board = drag(view, of: table)
             // Just inside the edge of the row under the gap, or of the last row: the table takes a
             // point so near a gap for a drop between two rows.
             let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
@@ -829,9 +829,7 @@ final class UIScript {
             if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }
-            var table = view.superview
-            while table != nil, !(table is NSTableView) { table = table?.superview }
-            guard let table = table as? NSTableView else { fail("\(argument) is in no table") }
+            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
             if !table.isEnabled { return retry("the table of \(argument) is disabled") }
             let row = table.row(for: view)
             if row < 0 { fail("\(argument) is in no row") }

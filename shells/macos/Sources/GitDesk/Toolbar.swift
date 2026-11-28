@@ -74,17 +74,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         repository.enable(shown)
         remote.enable(shown)
         // The repository open and the remote's button, as the model of the main view words them now.
-        let entry = main.main
-        let (repositoryName, button): (String?, gd_RemoteButton?) =
-            if let model = gd_model_ChangesView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), model.remote)
-            } else if let model = gd_model_HistoryView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), model.remote)
-            } else if let model = gd_model_StashView(entry)?.pointee {
-                (optional(model.has_repository, model.repository), model.remote)
-            } else {
-                (nil, nil)
-            }
+        let model = RepositoryModel(main.main)
+        let repositoryName = model?.repository
+        let button = model?.remote
         remote.render(button)
         repository.render(repositoryName)
         // A main view of no repository, such as the onboarding, has none of the items, the

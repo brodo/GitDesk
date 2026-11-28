@@ -134,6 +134,43 @@ final class Shown {
     }
 }
 
+/// What every main view of a repository carries in its model beside its own, alike in
+/// `ChangesModel`, `HistoryModel` and `StashModel`: the sidebar, the repository open, the remote's
+/// button and the items of the Branch menu the model words. It points into the event it is read
+/// from, and is read for as long as the `Shown` that keeps the event.
+struct RepositoryModel {
+    let sidebar: gd_Sidebar
+    let repository: String?
+    let remote: gd_RemoteButton
+    let updateFromDefault: String
+    let checkoutSelected: String
+
+    /// Of the main view of `entry`; nil for a main view of no repository.
+    init?(_ entry: UnsafePointer<gd_open_view>) {
+        if let model = gd_model_ChangesView(entry)?.pointee {
+            self.init(model.sidebar, optional(model.has_repository, model.repository), model.remote,
+                      model.updateFromDefault, model.checkoutSelected)
+        } else if let model = gd_model_HistoryView(entry)?.pointee {
+            self.init(model.sidebar, optional(model.has_repository, model.repository), model.remote,
+                      model.updateFromDefault, model.checkoutSelected)
+        } else if let model = gd_model_StashView(entry)?.pointee {
+            self.init(model.sidebar, optional(model.has_repository, model.repository), model.remote,
+                      model.updateFromDefault, model.checkoutSelected)
+        } else {
+            return nil
+        }
+    }
+
+    private init(_ sidebar: gd_Sidebar, _ repository: String?, _ remote: gd_RemoteButton,
+                 _ updateFromDefault: UnsafePointer<CChar>?, _ checkoutSelected: UnsafePointer<CChar>?) {
+        self.sidebar = sidebar
+        self.repository = repository
+        self.remote = remote
+        self.updateFromDefault = text(updateFromDefault)
+        self.checkoutSelected = text(checkoutSelected)
+    }
+}
+
 /// The phase and the percent of a call's latest progress, if it reported a `gd_Progress`.
 func progress(of running: gd_running) -> (phase: String?, percent: Double?)? {
     withUnsafePointer(to: running) { pointer in

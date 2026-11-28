@@ -447,9 +447,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Draws the rows of the sidebar of the main view `main` draws, as its model lists them.
     func render(_ main: Shown) {
         shown = main
-        let entry = main.main
-        let sidebar = gd_model_ChangesView(entry)?.pointee.sidebar ?? gd_model_HistoryView(entry)?.pointee.sidebar
-            ?? gd_model_StashView(entry)?.pointee.sidebar
+        let sidebar = RepositoryModel(main.main)?.sidebar
         let given = sidebar.map { Array(list($0.areas, $0.areas_len)) } ?? []
         let givenBranches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
         let givenRemoteBranches = Tree(

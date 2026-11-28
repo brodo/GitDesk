@@ -187,12 +187,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         }
         content.sidebar.render(main)
         screen?.screen.render(main)
-        let entry = main.main
-        let repository = gd_model_ChangesView(entry)
-            .flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
-            ?? gd_model_HistoryView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
-            ?? gd_model_StashView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
-        window.title = repository ?? GD_TEXT_no_repository
+        window.title = RepositoryModel(main.main)?.repository ?? GD_TEXT_no_repository
     }
 
     private func closeSheet() {

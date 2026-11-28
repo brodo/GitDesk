@@ -332,18 +332,10 @@ enum MainMenu {
     /// the core's words alone: "Update from Default Branch" and "Check Out".
     static func render(_ shown: Shown?) {
         let main = shown?.main
-        if let item = updateFromDefault {
-            let title = main.flatMap { gd_model_ChangesView($0) }.map { text($0.pointee.updateFromDefault) }
-                ?? main.flatMap { gd_model_HistoryView($0) }.map { text($0.pointee.updateFromDefault) }
-                ?? main.flatMap { gd_model_StashView($0) }.map { text($0.pointee.updateFromDefault) }
-            item.title = title.flatMap { $0.isEmpty ? nil : $0 } ?? GD_TEXT_update_from_default_branch
-        }
-        if let item = checkOut {
-            item.title = main.flatMap { gd_model_ChangesView($0) }.map { text($0.pointee.checkoutSelected) }
-                ?? main.flatMap { gd_model_HistoryView($0) }.map { text($0.pointee.checkoutSelected) }
-                ?? main.flatMap { gd_model_StashView($0) }.map { text($0.pointee.checkoutSelected) }
-                ?? GD_TEXT_check_out
-        }
+        let model = main.flatMap(RepositoryModel.init)
+        updateFromDefault?.title = model.map(\.updateFromDefault).flatMap { $0.isEmpty ? nil : $0 }
+            ?? GD_TEXT_update_from_default_branch
+        checkOut?.title = model?.checkoutSelected ?? GD_TEXT_check_out
         // The items for what is selected: the changes word the one that ignores the extension of
         // the file selected, the history Reorder and the one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
@@ -365,10 +357,7 @@ enum MainMenu {
     static func enabled(_ entry: Entry, in shown: Shown) -> Bool {
         guard shown.can(entry.action) else { return false }
         guard let area = entry.area else { return true }
-        let main = shown.main
-        let sidebar = gd_model_ChangesView(main)?.pointee.sidebar ?? gd_model_HistoryView(main)?.pointee.sidebar
-            ?? gd_model_StashView(main)?.pointee.sidebar
-        guard let sidebar else { return false }
+        guard let sidebar = RepositoryModel(shown.main)?.sidebar else { return false }
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
     }
 
