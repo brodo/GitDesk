@@ -199,8 +199,23 @@ pub const Executors = struct {
 
     /// The executor of `effect`. Told to stop, by a cancel, a close or a quit, it kills the git of an
     /// effect that only reads or talks to a remote, and runs one that writes to its end, shielded
-    /// from the cancel of its task (`stoppingOf`).
+    /// from the cancel of its task (`stoppingOf`). An error that is none of the machine's and no
+    /// cancel fails it as `Internal`, with words for its cause (`disk.unexpected`): no name of an
+    /// error reaches the host.
     pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
+        return x.runEffect(effect, job, request) catch |e| {
+            const any: anyerror = e;
+            if (any == error.OpFailed) return e;
+            return job.fail(.Internal, disk.unexpected(e) orelse return e);
+        };
+    }
+
+    fn runEffect(
+        x: *Executors,
+        comptime effect: M.Effect,
+        job: *Job,
+        request: M.RequestOf(effect),
+    ) !M.ResultOf(effect) {
         switch (effect) {
             .@"Git.Answer" => {
                 const asking = x.asking orelse return job.fail(.@"Git.Failed", "no command of git waits for an answer");
@@ -457,7 +472,7 @@ pub const Work = struct {
     }
 
     /// The error of the machine an error of the work of `effect` is, and why; null for an error
-    /// that is none of them, which the host makes `Cancelled` or `Internal`.
+    /// that is none of them, which `Executors.run` words as `Internal`, or a cancel.
     fn failure(work: *Work, comptime effect: M.Effect, e: anyerror) ?struct { name: M.Error, cause: []const u8 } {
         return switch (e) {
             error.GitNotFound => .{ .name = .@"Git.Missing", .cause = work.run.cause },
@@ -465,8 +480,8 @@ pub const Work = struct {
             error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
             error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
-            // A write of the saved state the disk refused fails as the host fails any other error,
-            // with `Internal`, and says which file and why in words (`store.whyNotWritten`).
+            // A write of the saved state the disk refused fails as `run` fails any other error, with
+            // `Internal`, and says which file and why in words (`store.whyNotWritten`).
             else => if (comptime writesState(effect)) written: {
                 const why = store.whyNotWritten(e) orelse break :written null;
                 const path = std.fs.path.join(work.arena, &.{ work.x.store.dir, store.file_name }) catch

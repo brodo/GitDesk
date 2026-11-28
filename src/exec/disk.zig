@@ -64,3 +64,26 @@ test "a refusal of the disk says why in words, and an error of memory or a cance
     try std.testing.expectEqual(null, why(error.OutOfMemory, .write));
     try std.testing.expectEqual(null, why(error.Canceled, .read));
 }
+
+/// What an error that is none of the machine's says as the cause of `Internal`, in words, where no
+/// executor expected it: an error of memory, or of what the system allows, or one GitDesk didn't
+/// expect. Null for a cancel, which the host makes `Cancelled`.
+pub fn unexpected(e: anyerror) ?[]const u8 {
+    return switch (e) {
+        error.Canceled => null,
+        error.OutOfMemory => "GitDesk ran out of memory",
+        error.SystemResources,
+        error.ThreadQuotaExceeded,
+        error.LockedMemoryLimitExceeded,
+        => "the system is short of resources",
+        error.ProcessFdQuotaExceeded, error.SystemFdQuotaExceeded => "too many files are open",
+        else => "GitDesk met an error it didn't expect",
+    };
+}
+
+test "an error no executor expected says what happened in words, and a cancel says nothing" {
+    try std.testing.expectEqualStrings("GitDesk ran out of memory", unexpected(error.OutOfMemory).?);
+    try std.testing.expectEqualStrings("too many files are open", unexpected(error.SystemFdQuotaExceeded).?);
+    try std.testing.expectEqualStrings("GitDesk met an error it didn't expect", unexpected(error.Unexpected).?);
+    try std.testing.expectEqual(null, unexpected(error.Canceled));
+}

@@ -220,8 +220,8 @@ How an executor works:
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
   ([ADR 0109](adr/index.md#0109)).
-- **A write of the saved state the disk refuses** fails as the host fails any error that is none
-  of the machine's, `Internal`, with words for its cause: the file, and why, such as
+- **A write of the saved state the disk refuses** fails as an error no executor expected fails
+  (below), `Internal`, with words for its cause: the file, and why, such as
   "…/state.json can't be written, as GitDesk may not write in its folder" or "the disk is full"
   (`store.whyNotWritten`); a file that can't be read fails the start as `Git.Failed`.
 - **A file or a folder the disk or the system refuses** otherwise fails as `Git.Failed`, and its
@@ -231,7 +231,11 @@ How an executor works:
   can't be written to …/GITDESK_PATCH, as the disk is read-only", "git could not be started in
   …, as …", "… can't be watched, as …". The reasons are one function's (`disk.why` in
   `src/exec/disk.zig`), which the saved state's share where they are the same; an error of
-  memory or a cancel is returned as it is, which the host fails as `Internal` or `Cancelled`.
+  memory or a cancel is returned as it is.
+- **An error no executor expected,** one of memory among them, fails as `Internal` with words for
+  its cause, never the name of the error: "GitDesk ran out of memory", "too many files are open",
+  else "GitDesk met an error it didn't expect" (`disk.unexpected`, which `Executors.run` and the
+  watcher ask). A cancel is returned as it is, which the host fails as `Cancelled`.
 - **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
   after the command failed, never by git's words, where the failure becomes an error
   (`Work.failureOf` in `src/exec/executors.zig`,

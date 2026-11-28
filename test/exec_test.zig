@@ -3762,6 +3762,18 @@ test "a file of the working tree the disk refuses to write says which and why, i
     );
 }
 
+test "an executor that runs out of memory fails as Internal and says so in words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const job = s.job(.@"File.Write", repo, .{ .path = "notes.md", .text = "# Notes\n" });
+    var failing: std.testing.FailingAllocator = .init(s.arena(), .{ .fail_index = 0 });
+    job.job.arena = failing.allocator();
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"File.Write", job));
+    try expectEqual(.Internal, s.failure.?.name);
+    try expectEqualStrings("GitDesk ran out of memory", s.failure.?.cause);
+}
+
 test "a file of the working tree the disk refuses to read says which and why, in words" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -94,9 +94,11 @@ pub const Watcher = struct {
             const cause = switch (e) {
                 error.GitFailed, error.GitNotFound => watch.cause,
                 error.NoGitDir => must(r.arena.print("git named no git folder of {s}", .{folder.path})),
-                else => must(r.arena.print("{s} can't be watched, as {s}", .{
-                    folder.path, executors.disk.why(e, .watch) orelse return e,
-                })),
+                else => if (executors.disk.why(e, .watch)) |why|
+                    must(r.arena.print("{s} can't be watched, as {s}", .{ folder.path, why }))
+                else
+                    // An error of memory says so in words, as an executor's does; a cancel is returned.
+                    return r.fail(.Internal, executors.disk.unexpected(e) orelse return e),
             };
             return r.fail(.@"Git.Failed", cause);
         };
