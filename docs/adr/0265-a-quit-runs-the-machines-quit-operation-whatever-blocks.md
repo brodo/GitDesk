@@ -31,8 +31,8 @@ not be read; AppKit's headers in the SDK say the above.
 **What GitHub Desktop does.** It quits at once, whatever runs: its main process's `before-quit`
 only notes that the app is quitting, waits for nothing, and asks nothing; the one thing that
 holds a quit is an update being installed. GitDesk waits for the calls that run instead
-([ADR 0237](../0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), and this
-proposal keeps that.
+([ADR 0237](0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), and this
+decision keeps that.
 
 **What a person who writes a machine sees.** The library takes the action that quits on every
 view, whatever blocks, only where that action quits and does nothing else. An app that saves at
@@ -67,7 +67,7 @@ the format of every machine that names the operation.
   sent to, also for an app action sent to the window in front, and in no window for one sent to
   the app. It follows no target; its `step` hears every outcome, and may ask with the views of its
   `asks` in its window as any call that asks does
-  ([ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)). A quit's call of no
+  ([ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md)). A quit's call of no
   window asks nothing: a question there fails it with `Internal`, as it fails any call of no
   window.
 - **While the quit's call runs, the app is deciding to quit.** The runtime refuses every action as
@@ -95,7 +95,7 @@ the format of every machine that names the operation.
 
 ## Tried
 
-[uim/test/quit_saves_spike_test.zig](../../../uim/test/quit_saves_spike_test.zig), on a machine whose
+[uim/test/quit_saves_spike_test.zig](../../uim/test/quit_saves_spike_test.zig), on a machine whose
 start is a blocking call in no window and which quits two ways: an app action that saves and then
 quits, as GitDesk's ⌘Q is written, and one whose `do` is `.quit`.
 
@@ -110,7 +110,7 @@ quits, as GitDesk's ⌘Q is written, and one whose `do` is `.quit`.
   limit of branches on a machine whose 41 views accept 1240 actions, none of which quits. The
   simulator's search of every view's actions on that machine exceeds it, at
   `uim/src/sim.zig:275`: "evaluation exceeded 1000 backwards branches"
-  ([uim/test/refused/quit_searched_in_every_view.zig](../../../uim/test/refused/quit_searched_in_every_view.zig),
+  ([uim/test/refused/quit_searched_in_every_view.zig](../../uim/test/refused/quit_searched_in_every_view.zig),
   which the library's build expects to fail so). GitDesk's machine compiles its simulator because
   a view early in its list, the start that failed, has a button whose `do` is `.quit`.
 
@@ -123,7 +123,7 @@ window whose blocking call runs. A blocking call that asks blocks nothing but it
 - **The action that quits is taken whatever blocks wherever its target leads to a quit,** through
   an operation whose `then` is `.quit`. The operation is then reached while a slot is taken and
   fails with `Busy`, and a route to a question reaches a view that blocks open in no slot. It needs
-  the quit's call of this proposal and hides it behind a reading of targets. Refused.
+  the quit's call of this decision and hides it behind a reading of targets. Refused.
 - **An action marked to be taken whatever blocks,** beside the action whose `do` is `.quit`. The
   machine then has two quits, the simulator still can't tell which one ends a session, and the
   operation the marked one reaches must still run outside every slot. Refused.
@@ -140,7 +140,7 @@ window whose blocking call runs. A blocking call that asks blocks nothing but it
   and the model has what its `step` heard.
 - **The shell ends the app itself where the core offers no quit,** as GitDesk's does now. The core
   decides a close and a quit
-  ([ADR 0236](../0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)), and a shell
+  ([ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)), and a shell
   that ends the app kills what runs without the core hearing it. Refused.
 - **A quit's call that asks in every window,** one question per document. The quit's call asks in
   its own window; an app with several documents to save asks about all of them in one dialog, as
@@ -152,7 +152,7 @@ window whose blocking call runs. A blocking call that asks blocks nothing but it
   a route again; the runtime's quit loses its deciding part; the event and the C header lose the
   part of a quit and the count of quits withdrawn, which every shell reads; a log's check of each
   event changes, so a log recorded before does not replay its checks; the simulator's quit and its
-  points change, which every world meets. It is hard to undo, and waits for a yes.
+  points change, which every world meets. It is hard to undo.
 - A quit is never kept out while the core lives: a shell always sends it, and asks the platform to
   wait. A shell ends the app by itself only where the core failed.
 - The quit's call runs beside the start: an app core decides what it saves before its state has
@@ -199,8 +199,8 @@ window whose blocking call runs. A blocking call that asks blocks nothing but it
   yes at `finished` and no where `withdrawn` grew. The branch that ends the app at once where the
   core offers no quit goes; `Windows.quit` reads `quit` of the event.
 
-Relations: [ADR 0236](../0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md) (its
+Relations: [ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md) (its
 rule on the quit, "an app that asks first"),
-[ADR 0237](../0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md),
-[ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md),
-[ADR 0235](../0235-what-gitdesk-saves-on-disk.md); issue eadfec5 and the gap 442616b.
+[ADR 0237](0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md),
+[ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md),
+[ADR 0235](0235-what-gitdesk-saves-on-disk.md); issue eadfec5 and the gap 442616b.
