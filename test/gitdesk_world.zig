@@ -143,7 +143,7 @@ pub const Core = struct {
             try core.git.check(
                 sim.quiet(),
                 sim.settled(),
-                window.closing or shown.quitting,
+                window.closing or shown.quit == .waiting,
                 window,
                 shown.running,
                 state,

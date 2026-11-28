@@ -229,7 +229,8 @@ pub const Journey = struct {
                     .withheld = w.withheld,
                     .running = s.running,
                     .revision = w.revision,
-                    .quitting = s.quitting,
+                    .quit = s.quit,
+                    .withdrawn = s.withdrawn,
                 };
                 return .{ .shown = out };
             },

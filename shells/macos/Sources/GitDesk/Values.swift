@@ -86,7 +86,7 @@ final class Shown {
     }
     /// A quit waits for the calls of `running` to end, and the core ends the session after the last
     /// (docs/adr/index.md#0200).
-    var quitting: Bool { all.quitting != 0 }
+    var quitting: Bool { all.quit == GD_QUIT_WAITING }
 
     /// What the window waits for, in the app's words, or nil while nothing blocks: the `doing`
     /// of its blocking request among the event's `running`; while quitting, that of every call,

@@ -61,7 +61,7 @@ final class Windows: NSObject, NSMenuItemValidation {
     private func render(_ event: Event) {
         guard let shown = event.c.pointee.shown?.pointee else { return }
         appActions = Array(list(shown.app_actions, shown.app_actions_len))
-        quitting = shown.quitting != 0
+        quitting = shown.quit == GD_QUIT_WAITING
         let listed = Array(list(shown.windows, shown.windows_len))
         for (id, window) in open where !listed.contains(where: { $0.id == id }) {
             window.close()

@@ -95,9 +95,11 @@ the format of every machine that names the operation.
 
 ## Tried
 
-[uim/test/quit_saves_spike_test.zig](../../uim/test/quit_saves_spike_test.zig), on a machine whose
-start is a blocking call in no window and which quits two ways: an app action that saves and then
-quits, as GitDesk's ⌘Q is written, and one whose `do` is `.quit`.
+A spike on the runtime before this decision, on a machine whose start is a blocking call in no
+window and which quits two ways: an app action that saves and then quits, as GitDesk's ⌘Q is
+written, and one whose `do` is `.quit`. It became
+[uim/test/at_quit_test.zig](../../uim/test/at_quit_test.zig), the test of what is built, which
+holds the facts below as they are now.
 
 - While the start runs, the action that quits is taken, and the one that saves first is refused as
   `busy`.
@@ -109,14 +111,15 @@ quits, as GitDesk's ⌘Q is written, and one whose `do` is `.quit`.
 - Whether a machine quits is read from its app and global actions within the compiler's default
   limit of branches on a machine whose 41 views accept 1240 actions, none of which quits. The
   simulator's search of every view's actions on that machine exceeds it, at
-  `uim/src/sim.zig:275`: "evaluation exceeded 1000 backwards branches"
-  ([uim/test/refused/quit_searched_in_every_view.zig](../../uim/test/refused/quit_searched_in_every_view.zig),
-  which the library's build expects to fail so). GitDesk's machine compiles its simulator because
-  a view early in its list, the start that failed, has a button whose `do` is `.quit`.
+  `uim/src/sim.zig:275`: "evaluation exceeded 1000 backwards branches", in a case of
+  `uim/test/refused/` the library's build expected to fail so; that machine's simulator now
+  compiles, in the test above. GitDesk's machine compiled its simulator because a view early in
+  its list, the start that failed, had a button whose `do` is `.quit`.
 
-Not tried, as the runtime has no quit's call: a question of a call that holds no slot, over a
-window whose blocking call runs. A blocking call that asks blocks nothing but its slot already
-(ADR 0251); the quit's question is taken there as the actions of a view a call asks with are.
+Tried once built, in the same test: a question of the quit's call, which holds no slot, over a
+window whose blocking call runs. It opens over the window and takes its answer and its cancel,
+while the window's own actions stay out; a question another call asks meanwhile opens once the
+quit is withdrawn.
 
 ## Considered options
 

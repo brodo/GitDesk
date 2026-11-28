@@ -29,7 +29,7 @@ fn quit(j: *Journey, open: []const []const u8) !void {
 /// The core waits for the calls of `ops`, in that order, each with `words`, and offers nothing.
 fn expectQuitting(j: *Journey, ops: []const M.Operation, words: []const []const u8) !void {
     const shown = try j.shown();
-    try expect(shown.quitting);
+    try expect(shown.quit == .waiting);
     try expectEqual(0, shown.actions.len);
     try j.expectRunning(ops);
     for (shown.running, words) |r, doing| {
@@ -150,7 +150,7 @@ test "a quit during the removal of the current repository forgets it once its fo
     // The window, which took the repository added, is saved with it: the removal has forgotten
     // nothing yet.
     try quit(j, &.{"/r/other"});
-    try expect((try j.shown()).quitting);
+    try expect((try j.shown()).quit == .waiting);
     // The folder is in the trash: the saved state forgets the repository, and no status is read.
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
@@ -172,7 +172,7 @@ test "a removal while the quit saves the windows forgets the repository, and its
     // The save fails; the app quits all the same, once the removal, which stops now, forgot the
     // repository.
     try j.fail(.@"Op.SaveWindows", .{ .name = .@"Repository.Missing", .cause = "" });
-    try expect((try j.shown()).quitting);
+    try expect((try j.shown()).quit == .waiting);
     try expectEqualStrings(journey.demo, (try j.step(.@"Op.RemoveRepository", .@"State.Forget")).repository);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try expect(j.ev == .finished);
@@ -188,7 +188,7 @@ test "a quit during a switch whose status is killed records nothing, and the rep
     j.send(.@"repository.select", .{ .repository = "/r/other" });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).worktree);
     try quit(j, &.{journey.demo});
-    try expect((try j.shown()).quitting);
+    try expect((try j.shown()).quit == .waiting);
     // The switch wrote nothing and showed nothing: the saved state names what was shown.
     try j.fail(.@"Op.SwitchRepository", .{ .name = .Cancelled, .cause = "killed" });
     try expect(j.ev == .finished);

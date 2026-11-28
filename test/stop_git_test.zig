@@ -132,7 +132,7 @@ const Events = struct {
         }
         // The first window, which the start opens.
         switch (event) {
-            .shown => |shown| if (shown.quitting) {
+            .shown => |shown| if (shown.quit == .waiting) {
                 if (e.waits_len != null) return;
                 var w: Io.Writer = .fixed(&e.waits_for);
                 for (shown.running) |r| w.print("{s}\n", .{r.doing}) catch {};
