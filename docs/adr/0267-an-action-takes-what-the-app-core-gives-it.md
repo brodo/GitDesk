@@ -106,7 +106,7 @@ it is a condition and a context that the app core's answer fills.
 
 **What GitHub Desktop and Tower do there:** they decide nothing here, as this is the library's
 format. The commands of GitDesk it serves are those of
-[ADR 0259](../0259-the-menu-bar-acts-on-what-is-selected.md), which GitHub Desktop has in its
+[ADR 0259](0259-the-menu-bar-acts-on-what-is-selected.md), which GitHub Desktop has in its
 context menus alone, and the dialog that creates a repository from the one that adds one, as
 GitHub Desktop has it.
 
@@ -125,7 +125,7 @@ machine that gains one replays on its old digest only, as after any change of a 
 - **The shell passes the selected value with the action, as its payload.** It changes what a
   shell passes, and puts in the shell a rule of what can be acted on, which the shell can't dim
   an item by without evaluating the condition itself
-  ([ADR 0259](../0259-the-menu-bar-acts-on-what-is-selected.md) refused it).
+  ([ADR 0259](0259-the-menu-bar-acts-on-what-is-selected.md) refused it).
 - **A projection falls back to a value the app core names where the param is absent.** It
   serves the conditions alone: the dialogs and the commands still take the value as optional and
   from the app core, and a command whose menu item sends a payload is still a second command.
@@ -146,7 +146,7 @@ machine that gains one replays on its old digest only, as after any change of a 
   in another, the send's pointer means two things, and a menu's item and the menu bar's are two
   commands again.
 - **A field of the top view's form into the context by its name, declared beside the action,**
-  as `openFor` fills a field from a param the other way ([ADR 0066](../index.md#0066)). It
+  as `openFor` fills a field from a param the other way ([ADR 0066](index.md#0066)). It
   serves forms alone, and the value is often the app core's to shape, as a path is split into
   a folder and a name; the hook serves both, and the declaration can come later as a shorthand.
 - **What the action is given as a variable of its own, `.given`, beside the params.** Two ways
@@ -159,7 +159,7 @@ machine that gains one replays on its old digest only, as after any change of a 
 
 - **To undo:** as above; the machines and app cores that use it change, and nothing on disk or
   across the C ABI does.
-- Supersedes nothing; it adds to [ADR 0230](../0230-the-ui-machine-and-its-format.md), whose
+- Supersedes nothing; it adds to [ADR 0230](0230-the-ui-machine-and-its-format.md), whose
   "A view or an operation holds only the params it declares, taken from an action's context: the
   top view's params, the action's constants and its payload" gains "and what the app core gives
   the action". ADR 0230 refuses a value of the state as a constant of a way of a route, as "a
@@ -176,7 +176,7 @@ machine that gains one replays on its old digest only, as after any change of a 
 
 ## What changes, by name
 
-The spike, [uim/test/given_spike_test.zig](../../../uim/test/given_spike_test.zig), tries on
+The spike, [uim/test/given_spike_test.zig](../../uim/test/given_spike_test.zig), tries on
 today's library, from outside it, what the design relies on in the compiler, with a table of
 the places beside the machine where the format would hold them:
 
@@ -196,7 +196,7 @@ the places beside the machine where the format would hold them:
   null id, proves it; Copy, which holds with none, doesn't; one that reads a string beside it is
   not tried.
 
-**The format** ([ui-machine-format.md](../../../uim/docs/ui-machine-format.md)):
+**The format** ([ui-machine-format.md](../../uim/docs/ui-machine-format.md)):
 
 - `def.Action.given: ?type`, a struct; section 3.1 says it, section 3.2 puts it in the context,
   after the top view's params, and section 6 says that `.param(.name)` and a projection in an
