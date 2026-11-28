@@ -122,6 +122,25 @@ test "Cancel of git's question gives git up, and the fetch ends as a cancel does
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
 }
 
+test "Cancel pressed as git asks for a password opens no dialog: one Cancel gives git up" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
+    // Cancel in the progress, and git had asked already: the question meets the cancel.
+    j.cancel(try j.idOf(.@"Op.Fetch"));
+    try expect((try j.shown()).running[0].cancelling);
+    try asks(j, .@"Op.Fetch", .@"Git.Fetch", credentials);
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).running[0].asking);
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.Status" });
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
+}
+
 test "a clone that blocks asks over its dialog, lets the dialog's actions through, and blocks again" {
     const j = try Journey.start(.{});
     defer j.destroy();

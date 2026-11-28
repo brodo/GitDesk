@@ -102,8 +102,8 @@ question as it handles the dialog's Cancel today, and may read the new fact wher
 
 ## Tried
 
-[uim/test/cancel_mark_spike_test.zig](../../uim/test/cancel_mark_spike_test.zig), on a detached
-and a blocking operation that ask:
+A spike on a detached and a blocking operation that ask, whose cases are the test of the rule,
+[uim/test/asks_cancelling_test.zig](../../uim/test/asks_cancelling_test.zig):
 
 - a cancel while the command runs, and a result that asks: `step` asks, the dialog opens, the
   call's entry says both `asking` and `cancelling`, and the dialog's Cancel ends the call;
