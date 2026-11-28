@@ -410,12 +410,12 @@ test "a close while a call of the window runs waits for it, and the other window
     j.send(.@"remote.fetch", {});
     _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
     j.send(.@"window.close", {});
-    // The window waits for its call, closing, and offers nothing.
+    // The window waits for its call, closing, and offers the quit alone.
     const closing = for (j.windows()) |w| {
         if (w.id == second) break w;
     } else return error.TestExpectedWindow;
     try expect(closing.closing);
-    try expectEqual(0, closing.actions.len);
+    try std.testing.expectEqualSlices(M.Action, &.{.@"app.quit"}, closing.actions);
     // The other window takes actions meanwhile.
     j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
     try expect(j.ev == .shown);
