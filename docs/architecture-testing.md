@@ -239,22 +239,23 @@ A test with git runs in a temporary folder outside every repository, with the ap
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
 and writes a global config of the test's and never the user's, and they set `noSystemConfig`,
 so git reads no system config of the machine, such as the credential helper beside Apple's git
-([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). The commands the harness runs itself have `GIT_CEILING_DIRECTORIES`, which keeps git
-inside the folder. The harness finds git on the `PATH` of the test process, as a shell would,
-and a test is skipped if there is none. A test of one executor runs it on the library's
-`TestJob(effect)`, which records the progress it reports; the tests of fetch, pull and push read
-it. The tests through the C functions fill `gd_settings`, and set nothing in the environment
-of the process.
+([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). The commands the harness runs
+itself have `GIT_CEILING_DIRECTORIES`, which keeps git inside the folder. The harness finds git
+on the `PATH` of the test process, as a shell would, and a test is skipped if there is none. A
+test of one executor runs it on the library's `TestJob(effect)`, which records the progress it
+reports; the tests of fetch, pull and push read it. The tests through the C functions fill
+`gd_settings`, and set nothing in the environment of the process.
 
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
 It builds the test, the library, the machine and the app core `ReleaseSafe` whatever `-Doptimize`
-says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), where the exploration is five to ten
-times as fast as in Debug. The seeds of a day are four, its number of days since 1970-01-01, in
-UTC, and a digit: 2026-11-23, day 20780, has 207800 to 207803. The test reads the day from its
-clock, and `-Ddate=2026-11-24` names another; the build script reads no clock, as a configuration
-of the build is cached and would keep the seeds of the day it was made, so the run is one with
-side effects, run each time. It prints its seeds first, with the command that runs them again,
+says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)),
+where the exploration is five to ten times as fast as in Debug. The seeds of a day are four, its
+number of days since 1970-01-01, in UTC, and a digit: 2026-11-23, day 20780, has 207800 to
+207803. The test reads the day from its clock, and `-Ddate=2026-11-24` names another; the build
+script reads no clock, as a configuration of the build is cached and would keep the seeds of the
+day it was made, so the run is one with side effects, run each time. It prints its seeds first,
+with the command that runs them again,
 `zig build test-sim-daily -Dseeds=207800,207801,207802,207803`. With other seeds than the fixed
 ones a point not reached fails nothing, and the journeys don't run: the run fails on a violation
 alone, and prints how many points it reached and the points it missed. `-Dthin=N` prints the

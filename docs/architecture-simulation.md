@@ -390,9 +390,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   name of who the user is, the name of a branch or a tag the user makes and the description of a
   new repository are now and then of one character.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
-  of the `World` calls: conflicted files exist only while the status names an operation, lines
-  are picked only in the diff of a change while none does, and commits are moved by the keyboard
-  only while no comparison is shown, with a place only while they are.
+  of the `World` calls: a file is included in the next commit only while it is a change, a diff is
+  expanded only while the diff of a file is shown, conflicted files exist only while the status
+  names an operation, lines are picked only in the diff of a change while none does, a branch is
+  published only while there is a remote, commits are moved by the keyboard only while no
+  comparison is shown, with a place only while they are, and the repository's main views, and the
+  menus and popovers over them, are shown only while a repository is open.
 - **What the app core asserts**
   ([section 2](architecture-message-cycle.md),
   [ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)) is checked in every
