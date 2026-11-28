@@ -41,7 +41,9 @@ fn expectQuitting(j: *Journey, ops: []const M.Operation, words: []const []const 
     }
 }
 
-test "every view takes the quit, a dialog among them, and a quit with nothing in flight ends at once" {
+// Every view accepts the quit, as the machine's test holds of its tables
+// (test/gitdesk_machine_test.zig).
+test "a dialog takes the quit, and a quit with nothing in flight ends at once" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.clone.open", {});

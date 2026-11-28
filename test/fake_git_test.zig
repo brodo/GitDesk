@@ -1,7 +1,8 @@
 //! The fake git of the simulation (fake_git/) against real git: each
 //! test takes a repository of each through the same effects, as the app core
 //! asks for them, and expects the same outcome of both, where the fake models
-//! it. Real git runs in a sandbox (sandbox.zig).
+//! it. Real git runs in a sandbox (sandbox.zig). A test of the fake alone says so: what it holds
+//! has no command of git to compare with.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -17,10 +18,7 @@ const expectEqual = std.testing.expectEqual;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
 
-/// A commit with `summary` and nothing else to it.
-fn message(summary: []const u8) t.CommitMessage {
-    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
-}
+const message = sandbox.message;
 
 /// The fake git with one repository of its own, beside those it starts with.
 const Fake = struct {
@@ -92,8 +90,9 @@ const Fake = struct {
     }
 };
 
+/// The commit `rev` of git's repository names.
 fn revParse(s: *Sandbox, rev: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "--verify", rev }), "\n");
+    return s.revParse("work", rev);
 }
 
 test "the files of several commits are those from before the oldest to the newest, by path" {
@@ -152,6 +151,7 @@ test "the files of several commits are those from before the oldest to the newes
 }
 
 test "a revert makes a commit where it doesn't stop at a conflict, also after a resolved conflict was committed" {
+    // Of the fake alone: it stops at a conflict by the seed, where git stops by what the files hold.
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
@@ -1247,6 +1247,7 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
 }
 
 test "the fake kills, when it is told to stop, what the executors kill" {
+    // Of the fake against the executors' table, with no command run.
     const executors = @import("gitdesk_core").exec;
     const commands = @import("fake_git/commands.zig");
     inline for (comptime std.enums.values(M.Effect)) |effect| {

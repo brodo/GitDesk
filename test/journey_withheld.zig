@@ -261,4 +261,15 @@ test "the commit button and the comparison's merge say why they are not offered"
     // No changed file is included.
     j.send(.@"changes.includeAll.toggle", {});
     try expectEqualStrings("Include one or more changed files to commit", try why(j, .@"commit.submit"));
+
+    // No branch is compared yet, and then one whose commits the current branch has.
+    j.send(.@"branch.compare", {});
+    try expectEqualStrings("Choose a branch to compare first", try why(j, .@"compare.merge"));
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const behind_none: t.Compared = .{ .ahead = &.{}, .behind = &.{} };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = behind_none }, j.status(.{}));
+    try expectEqualStrings(
+        "The current branch has every commit of the branch compared",
+        try why(j, .@"compare.merge"),
+    );
 }
