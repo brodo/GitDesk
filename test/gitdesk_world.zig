@@ -143,7 +143,9 @@ pub const Core = struct {
             try core.git.check(
                 sim.quiet(),
                 sim.settled(),
-                window.closing or shown.quit == .waiting,
+                // GitDesk's quit asks nothing, so one the app decides is never withdrawn: a call
+                // that ends meanwhile follows no target, as one the quit stops follows none.
+                window.closing or shown.quit != .none,
                 window,
                 shown.running,
                 state,
@@ -190,7 +192,22 @@ pub const Maker = struct {
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
     /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
+    /// A commit's menu shares its conditions with the menu bar
+    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens on one commit and
+    /// only while no commit is being moved, and no move starts under it, so the reasons the menu
+    /// bar gives for no commit selected and for a move are never the menu's.
     pub const never = [_]S.Point{
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsHead = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .notOne } } },
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .stale = .@"Git.Identity" },
