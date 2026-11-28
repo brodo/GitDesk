@@ -50,9 +50,12 @@ on disk and nothing a world of the simulator implements changes.
 - **The app core's reading hook `appErrorModel(arena, err: M.AppError) M.AppErrorModel` builds
   it,** asked once when an event that carries the app's error is built. `M.AppError` is a struct
   of the operation, of the enum of the operations whose error can stay the app's
-  (`M.FailedInTheApp`): a blocking or a detached operation reached in no window, with a route it
-  takes there, not quiet, that goes on in no window to `.stay` or `.quit`; the error's name, its
-  cause and its data (`?M.Failure`), as a view an error opens holds them
+  (`M.FailedInTheApp`): an operation reached in no window, in any mode, as an error `prepare`
+  returns, and one at the first step, follow the route of a concurrent call too (format, section
+  5.2), with a route it takes there, not quiet, that goes on in no window: to `.stay` or `.quit`,
+  to an operation, whose call the app waits for with the error shown, to an `.openEach`, which
+  may open no window, or to a route with such a way; the error's name, its cause and its data
+  (`?M.Failure`), as a view an error opens holds them
   ([ADR 0269](0269-a-view-an-error-opens-holds-the-error.md)).
 - **The app's error keeps its operation,** beside its name and cause, until an accepted action of
   the app clears it, and the event carries the model beside it: `Shown.app_error_model` in Zig,
@@ -90,8 +93,8 @@ on disk and nothing a world of the simulator implements changes.
   nothing, and nor does one content with the cause.
 - An action of the app still reads no error in its condition: one offered beside the app's
   failure alone, such as Try Again, is a proposal of its own.
-- What it relies on is tried first, on a small machine of a window and three operations of the
-  app ([uim/test/app_error_spike_test.zig](../../uim/test/app_error_spike_test.zig)): the enum
+- What it relies on is tried first, on a small machine of a window and the operations of its
+  app's actions ([uim/test/app_error_test.zig](../../uim/test/app_error_test.zig)): the enum
   of the operations whose error can stay the app's is worked out from the compiled tables at
   compile time, without the start, whose error opens a window, and the window's operation, a quiet
   route left out; the hook words each in a `switch` with no `else`; and the model crosses as a
