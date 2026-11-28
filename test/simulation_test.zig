@@ -228,6 +228,12 @@ test "a change from outside spares the worktree a switch is opening" {
         var drawn: std.Random.DefaultPrng = .init(removes);
         if (drawn.random().uintLessThan(u8, 18) == 11) break;
     }
+    // The same change in a world that holds no call removes it.
+    var other: world.World = try .init(std.testing.allocator, j.core, null);
+    defer other.deinit();
+    var unheld: std.Random.DefaultPrng = .init(removes);
+    try other.changeOutside(a, other.find("/r/gitdesk-ux-test").?, unheld.random());
+    try std.testing.expect(other.find("/r/wt-2") == null);
     var prng: std.Random.DefaultPrng = .init(removes);
     try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);

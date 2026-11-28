@@ -1648,6 +1648,29 @@ test "a move by the keyboard over changes where the branch has a stash asks to o
     try j.expectStack(&.{.HistoryView});
 }
 
+test "a squash over changes where the branch has a stash asks to overwrite it, then stashes and squashes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    j.edit(.{ .SquashDialog = .{ .summary = "One commit" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    const squash = (try j.request(.@"Op.StashAndSquash")).request.@"Op.StashAndSquash";
+    try expectEqualStrings("b2", squash.shas[0]);
+    try expectEqualStrings("a1", squash.onto);
+    try expectEqualStrings("One commit", squash.summary);
+    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    const squashed: []const t.CommitInfo = &.{.{ .sha = "s1", .summary = "One commit", .pushed = false, .tags = &.{} }};
+    const after = j.status(.{ .ahead = 1, .behind = 2, .totalCommits = 1, .commits = squashed });
+    try j.finishWith(.@"Op.StashAndSquash", after);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Squash", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
 test "the comparison's rebase over changes asks to stash them first, and its merge asks nothing" {
     const j = try Journey.start(.{});
     defer j.destroy();
