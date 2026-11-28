@@ -146,7 +146,7 @@ of a cancel, which the host reads after each message to tell the jobs of calls t
   [ADR 0230](../0230-the-ui-machine-and-its-format.md) and
   [ADR 0231](../0231-the-hooks-an-app-core-is-written-against.md).
 - Impacted by the proposal
-  [a question of a call that is being cancelled is cancelled](a-question-of-a-call-that-is-cancelling-is-cancelled.md),
+  [a question of a call that is being cancelled is cancelled](../0266-a-question-of-a-call-that-is-cancelling-is-cancelled.md),
   which is decided first: a cancel by this action meets a question as `cancel(id)` does.
 - Impacts the proposal
   [a dialog opens over the window when the model says so](a-dialog-opens-over-the-window-when-the-model-says-so.md):

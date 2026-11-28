@@ -27,7 +27,7 @@ one thing of a call that a cancel does not reach.
 
 ## What ADR 0251 answers, and what is left
 
-[ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md) ends a question that is
+[ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) ends a question that is
 open with every cancel: the dialog's Cancel, the driver's cancel, the close of the window and a
 quit. It fails a question asked right after a question that was cancelled. What is left is a
 cancel that comes before the question, while the command that asks is still running.
@@ -102,7 +102,7 @@ question as it handles the dialog's Cancel today, and may read the new fact wher
 
 ## Tried
 
-[uim/test/cancel_mark_spike_test.zig](../../../uim/test/cancel_mark_spike_test.zig), on a detached
+[uim/test/cancel_mark_spike_test.zig](../../uim/test/cancel_mark_spike_test.zig), on a detached
 and a blocking operation that ask:
 
 - a cancel while the command runs, and a result that asks: `step` asks, the dialog opens, the
@@ -118,8 +118,8 @@ and a blocking operation that ask:
 
 ## Relations
 
-- Rests on [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md) and
-  [ADR 0231](../0231-the-hooks-an-app-core-is-written-against.md); answers issue 3a44e75.
-- Impacts the proposal [an action cancels the calls of an operation](an-action-cancels-the-calls-of-an-operation.md):
+- Rests on [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) and
+  [ADR 0231](0231-the-hooks-an-app-core-is-written-against.md); answers issue 3a44e75.
+- Impacts the proposal [an action cancels the calls of an operation](proposed/an-action-cancels-the-calls-of-an-operation.md):
   a cancel by an action marks the calls as `cancel(id)` does, and a question that meets it follows
   this rule.
