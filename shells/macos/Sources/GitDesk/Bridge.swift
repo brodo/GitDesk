@@ -104,9 +104,11 @@ final class Core {
     let window: UInt64
     private var revision: UInt64 = 0
     private var rendered = false
-    /// The window, and the revision of the event it rendered last: what the user sees there.
+    /// The window, and the revision of the event it rendered last: what the user sees there. Nil
+    /// once the core is destroyed, which no message reaches then.
     private var shown: (window: UInt64, revision: UInt64)? {
-        window == 0 || rendered ? (window, revision) : nil
+        guard !destroyed else { return nil }
+        return window == 0 || rendered ? (window, revision) : nil
     }
     /// The edits of each form sent, by the form's id. The core counts every edit it receives for
     /// a form of the window, those it refuses too. Main thread only.
@@ -474,6 +476,7 @@ extension Core {
 
     /// Asks the core to cancel the call `id`, an entry of an event's `running`.
     func cancel(_ id: UInt64) {
+        guard !destroyed else { return }
         gd_cancel(core, id)
     }
 
@@ -618,9 +621,11 @@ extension Core {
     }
 
     /// Reports that an effect is done with `result`, through `resolve`, the typed function of the
-    /// effect, which names the call and the step of it the effect was handed as.
+    /// effect, which names the call and the step of it the effect was handed as. An effect that
+    /// ends after the core is destroyed reports nothing.
     func finish<Result>(_ effect: Effect, result: UnsafePointer<Result>,
                         _ resolve: (OpaquePointer?, UInt64, UInt32, UnsafePointer<Result>?) -> UInt64) {
+        guard !destroyed else { return }
         _ = resolve(core, effect.c.pointee.request_id, effect.c.pointee.step, result)
     }
 
