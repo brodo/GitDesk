@@ -104,7 +104,7 @@ on disk and nothing a world of the simulator implements changes.
 
 **The compiled machine** (`compile.zig`): `FailedInTheApp`, `AppError` and `AppErrorModel`, from the
 routes each operation takes in no window
-([the fallbacks](an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
+([the fallbacks](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 
 **The runtime** (`runtime.zig`): the app's slot keeps the operation with its error, and
 `makeShown` asks `appErrorModel` for the event.
@@ -132,7 +132,7 @@ of the help's failure reads the title.
   routes, whatever routes it has": the operations whose error stays the app's are those that take
   a route of no window to `.stay` or `.quit`, which the checks read only once a fallback is
   followed where an operation leaves an error to it
-  ([the proposal](an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
+  ([the proposal](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 - impacted by 3a0633e "The view model of a view an error route opens can't read the error": the
   app's error is the same value as the one a view holds
   ([the proposal](a-view-an-error-opens-holds-the-error.md)).

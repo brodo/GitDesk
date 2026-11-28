@@ -114,7 +114,7 @@ a world of the simulator implements changes.
   operations that route every error themselves, compiles.
 - The exploration has fewer points: a fallback route is no longer a point per operation.
 - What it relies on is tried first, on a small machine of a window and the app
-  ([uim/test/fallbacks_spike_test.zig](../../../uim/test/fallbacks_spike_test.zig)): the
+  ([uim/test/fallbacks_spike_test.zig](../../uim/test/fallbacks_spike_test.zig)): the
   library's `check.places` reaches the window's error dialog in no window from operations that
   route every error themselves, the same tables read with a fallback followed only where an
   operation leaves an error reach it in the window alone, an operation of a window and of the
@@ -163,15 +163,15 @@ every point again, and the gap of the points few seeds reach (3644a14) loses its
 - impacts 3a0633e "The view model of a view an error route opens can't read the error": the
   operations whose errors reach a view are those that take a route to it where they run, which
   types the error the view is handed
-  ([the proposal](a-view-an-error-opens-holds-the-error.md)).
+  ([the proposal](proposed/a-view-an-error-opens-holds-the-error.md)).
 - impacts 5e9e320 "The app's error can be titled by what failed": the operations whose error
   stays the app's are those that take a route of no window to `.stay` or `.quit`
-  ([the proposal](the-apps-error-has-a-model-the-app-core-builds.md)).
-- [ADR 0230](../0230-the-ui-machine-and-its-format.md): "A detached operation's error routes only
+  ([the proposal](proposed/the-apps-error-has-a-model-the-app-core-builds.md)).
+- [ADR 0230](0230-the-ui-machine-and-its-format.md): "A detached operation's error routes only
   open views" holds per place, of the routes the operation takes there.
-- [ADR 0236](../0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md): a kind of window
+- [ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md): a kind of window
   gains routes of its own, beside its params, its state and its start.
-- [ADR 0240](../0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md): the listing
+- [ADR 0240](0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md): the listing
   takes the error routes an operation takes where it runs, not each of the machine's from every
   operation.
 - gap 3644a14 "Points few seeds of the exploration reach": the copies of a window's routes go.

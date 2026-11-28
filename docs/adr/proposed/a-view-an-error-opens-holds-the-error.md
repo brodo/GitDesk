@@ -122,7 +122,7 @@ which views hold the error; section 10 hands the hooks of a view the error.
 
 **The compiled machine** (`compile.zig`): `FailedInto(view)`, `ErrorOf(view)` and `ErrorHeld(view)`
 (`void`, the error or `?` of it), from the routes each operation takes where it runs
-([the fallbacks](an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
+([the fallbacks](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 
 **The runtime** (`runtime.zig`): `onError` keeps the operation beside the error it routes, and the
 frame a view opens with while an error is routed holds the error, with its cause and data in the
@@ -147,7 +147,7 @@ with the one the dialog holds (`noticeOf`).
 - impacted by 4e7a779 "An operation that runs in no window is held to the machine's error
   routes, whatever routes it has": the operations that open a view are those that take a route to
   it where they run
-  ([the proposal](an-error-falls-back-to-the-routes-of-where-its-call-runs.md)), decided first.
+  ([the proposal](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)), decided first.
 - impacts 5e9e320 "The app's error can be titled by what failed": the app's error is the same
   value, for the operations whose error stays the app's
   ([the proposal](the-apps-error-has-a-model-the-app-core-builds.md)).
