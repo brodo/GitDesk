@@ -113,14 +113,13 @@ a world of the simulator implements changes.
 - A machine refused for a fallback route that opens a view in no window, reached only from
   operations that route every error themselves, compiles.
 - The exploration has fewer points: a fallback route is no longer a point per operation.
-- What it relies on is tried first, on a small machine of a window and the app
-  ([uim/test/fallbacks_spike_test.zig](../../uim/test/fallbacks_spike_test.zig)): the
-  library's `check.places` reaches the window's error dialog in no window from operations that
-  route every error themselves, the same tables read with a fallback followed only where an
-  operation leaves an error reach it in the window alone, an operation of a window and of the
-  app takes the kind's routes in the window and the machine's in none, and the fallbacks are
-  three points by place where the copies are five routes of operations. It is worked out from
-  the compiled tables at compile time, as the checks are, and allocates nothing.
+- What it relies on is tried on a small machine of a window and the app
+  ([uim/test/fallbacks_test.zig](../../uim/test/fallbacks_test.zig)): read with a fallback
+  followed only where an operation leaves an error to it, the window's error dialog is reached
+  in the window alone, an operation of a window and of the app takes the kind's routes in the
+  window and the machine's in none, and the fallbacks are three points by place where copies
+  in the operations would be five routes of operations. It is worked out from the compiled
+  tables at compile time, as the checks are, and allocates nothing.
 
 ## In the library and in GitDesk
 
