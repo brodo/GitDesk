@@ -47,7 +47,7 @@ it from its model when the command is sent:
 ```
 
 ```zig
-pub fn given(app: *const App, comptime view: M.View, comptime action: M.Action, …) M.GivenOf(view, action) {
+pub fn given(app: *const App, _: Allocator, comptime view: ?M.View, comptime action: M.Action, …) M.GivenOf(…) {
     return switch (action) {
         .@"note.delete" => .{ .id = app.selected },                // the note selected, or none
         .@"note.create.open" => app.newNoteFrom(app.forms.get(.AddNote)),  // folder and name
@@ -176,7 +176,7 @@ machine that gains one replays on its old digest only, as after any change of a 
 
 ## What changes, by name
 
-The spike, [uim/test/given_spike_test.zig](../../uim/test/given_spike_test.zig), tries on
+The spike, which became [uim/test/given_test.zig](../../uim/test/given_test.zig), tried on
 today's library, from outside it, what the design relies on in the compiler, with a table of
 the places beside the machine where the format would hold them:
 
@@ -202,7 +202,8 @@ the places beside the machine where the format would hold them:
   after the top view's params, and section 6 says that `.param(.name)` and a projection in an
   action's `when` read its field of that name where it has one.
 - Section 10 has the reading hook `given(view, action, window, params, running)`, which answers
-  `M.GivenOf(view, action)`; `M.GivenOf` is `void` where the place is given nothing.
+  `M.GivenOf(view, action)`; `M.GivenOf` is `void` where the place is given nothing. The view is
+  a `?M.View`, null for an action of the app, which acts in no window, with no params.
 
 **The checks** (section 9): `given` is a struct, each field a param some view, operation or
 payload declares, of its type up to `?`; no field has the name of a field of the action's
