@@ -622,7 +622,9 @@ pub const Window = struct {
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
-    can_undo_commit: bool = false,
+    /// The commit just made in the working tree open, by its sha: it can be undone while it is HEAD
+    /// and no remote holds it (`canUndoCommit`).
+    undoable: Held([]const u8) = .{},
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
     filter: Filter = .{},
@@ -736,6 +738,7 @@ pub const Window = struct {
         app.excluded.clear();
         app.partial.clear();
         app.amends.clear();
+        app.undoable.clear();
         app.excluded_index.deinit(app.gpa);
         app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -1384,7 +1387,7 @@ pub const Window = struct {
                 .hasIncludedChanges = app.includedCount() != 0,
                 .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
                 .amending = app.amending(),
-                .canUndoCommit = app.can_undo_commit,
+                .canUndoCommit = app.canUndoCommit(),
                 .hasStash = s.stash,
                 .onBranch = !eql(s.branch, t.detached_head) and s.commits.len != 0,
                 .pullRebases = s.pullRebases,
@@ -2096,7 +2099,7 @@ pub const Window = struct {
         app.showHistory();
         app.filter.text.clear();
         app.filter.options = .empty;
-        app.can_undo_commit = false;
+        app.undoable.clear();
         app.created_branch.clear();
         // The commit form is that of the working tree opened: its draft, or an empty one.
         app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
@@ -2124,6 +2127,14 @@ pub const Window = struct {
         app.commit_options = d.options;
         app.amends.setMaybe(app.gpa, d.amends);
         assert(Draft.same(app.draft(), d));
+    }
+
+    /// The commit just made can be undone: it is HEAD as the status says, and no remote holds it.
+    /// A checkout, a pull, a reset or a push since, in GitDesk or outside it, leaves none to undo.
+    pub fn canUndoCommit(app: *const Window) bool {
+        const sha = app.undoable.get() orelse return false;
+        const commits = app.st().commits;
+        return commits.len != 0 and eql(commits[0].sha, sha) and !commits[0].pushed;
     }
 
     /// Amend mode is on.

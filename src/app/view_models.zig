@@ -509,7 +509,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             a,
             if (s.commits.len != 0 and std.mem.eql(u8, s.commits[0].sha, sha)) s.commits[0].summary else null,
         ) else null,
-        .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+        .lastCommit = if (app.canUndoCommit())
             texts.lastCommit(a, s.commits[0].summary)
         else
             null,

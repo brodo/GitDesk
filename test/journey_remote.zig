@@ -508,11 +508,30 @@ test "a pushed commit can't be undone" {
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.send(.@"commit.submit", {});
-    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    const made: t.CommitInfo = .{ .sha = "c3", .summary = "Update", .pushed = false, .tags = &.{} };
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1, .commits = &.{made} }));
     try expect(try j.can(.@"commit.undo"));
+    var pushed = made;
+    pushed.pushed = true;
     j.send(.@"remote.push", {});
-    try j.finishWith(.@"Op.Push", j.status(.{ .changes = &.{} }));
+    try j.finishWith(.@"Op.Push", j.status(.{ .changes = &.{}, .commits = &.{pushed} }));
     try expect(!try j.can(.@"commit.undo"));
+}
+
+test "a commit is undone only while it is HEAD" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", {});
+    const made: t.CommitInfo = .{ .sha = "c3", .summary = "Update", .pushed = false, .tags = &.{} };
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1, .commits = &.{made} }));
+    try expect(try j.can(.@"commit.undo"));
+    // Another branch checked out outside GitDesk: its HEAD is no commit made here, and the
+    // changes view names none.
+    const other: t.CommitInfo = .{ .sha = "f1", .summary = "Feature", .pushed = true, .tags = &.{} };
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .changes = &.{}, .commits = &.{other} }) });
+    try expect(!try j.can(.@"commit.undo"));
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.lastCommit);
 }
 
 test "AutoFetch fetches in the background and never navigates" {
