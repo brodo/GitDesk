@@ -34,15 +34,15 @@ pub const Saved = struct {
     /// The repositories open in windows at the last quit, the one in front last; null in a file
     /// that has none, which a quit has not written yet.
     windows: ?[]const []const u8 = null,
-    /// The repository that was current in a file of the GitDesk of one window, which names no
-    /// windows: its window opens. GitDesk writes it no more.
+    /// The repository that is current in a file of the GitDesk of one window, which names no
+    /// windows: its window opens. GitDesk reads it and never writes it (`Store.write`).
     current: ?[]const u8 = null,
     aliases: []const t.RepositoryAlias = &.{},
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const t.RepositoryWorktree = &.{},
-    /// The app's settings; a file written before they were kept has the defaults, and a setting
-    /// it lacks has its own
+    /// The app's settings; a file without them has the defaults, and a setting it lacks has its
+    /// own
     /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
     /// The tags made in GitDesk that wait for the next push, of each repository that has any
@@ -215,7 +215,7 @@ pub fn saveTagsToPush(saved: *Saved, arena: Allocator, waiting: t.RepositoryTags
     saved.tagsToPush = rest.items;
 }
 
-/// The windows open now are those of `open.windows`: what a quit saves.
+/// The windows open now are those of `open_now.windows`: what a quit saves.
 pub fn saveWindows(saved: *Saved, _: Allocator, open_now: t.OpenWindows) Allocator.Error!void {
     saved.windows = open_now.windows;
     saved.current = null;
@@ -245,7 +245,7 @@ pub fn saveSettings(saved: *Saved, _: Allocator, settings: t.StateSettings) Allo
     saved.settings = settings;
 }
 
-/// The confirmation of `off.prompt` is not shown any more.
+/// The confirmation of `off.prompt` is not shown.
 pub fn promptOff(saved: *Saved, _: Allocator, off: t.PromptOff) Allocator.Error!void {
     switch (off.prompt) {
         inline else => |prompt| @field(saved.settings.prompts, @tagName(prompt)) = false,
