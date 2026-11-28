@@ -1346,6 +1346,23 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     try expectEqual(2, (try s.status(repo)).published.len);
 }
 
+test "the current branch is deleted where a tag has its name: it is left first, and the tag stays" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "foo" });
+    try s.commitFile("work", "b.txt", "b\n", "Second");
+    // git's short name of the branch is then `heads/foo`.
+    _ = try s.git("work", &.{ "tag", "foo" });
+    try expectEqualStrings("heads/foo\n", try s.git("work", &.{ "symbolic-ref", "--short", "HEAD" }));
+
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "foo", .deleteRemote = false });
+    try expectEqualStrings("main", (try s.status(repo)).branch);
+    try expect(!try hasBranch(s, "work", "foo"));
+    try expectEqualStrings("foo\n", try s.git("work", &.{ "tag", "--list", "foo" }));
+}
+
 // ---- the branches of the sidebar and of the remotes (ADR 0215) ----
 
 /// The value of `key` in the config of the repository `name`, which must be set.
@@ -5745,6 +5762,35 @@ test "a pull rebases where git's config asks for it" {
     const rebased = try s.status(repo);
     try expectEqual(.{ 1, 0 }, .{ rebased.ahead, rebased.behind });
     try expectEqualStrings("Third", rebased.commits[0].summary);
+    try expectEqualStrings("Second", rebased.commits[1].summary);
+}
+
+test "a pull rebases as the current branch's config says where a tag has the branch's name" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "First");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main", "main:foo" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    _ = try s.git("work", &.{ "switch", "--quiet", "foo" });
+    // git's short name of the branch is then `heads/foo`.
+    _ = try s.git("work", &.{ "tag", "foo" });
+    _ = try s.git("work", &.{ "config", "branch.foo.rebase", "true" });
+    try s.commitFile("other", "b.txt", "b\n", "Second");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main:foo" });
+    try s.commitFile("work", "c.txt", "c\n", "Third");
+
+    try s.call(.@"Git.Pull", repo, .{ .branch = "foo" });
+    const rebased = try s.status(repo);
+    try expectEqualStrings("foo", rebased.branch);
+    try expectEqual(.{ 1, 0 }, .{ rebased.ahead, rebased.behind });
+    try expectEqualStrings("Third", rebased.commits[0].summary);
+    try expect(!rebased.commits[0].merge);
     try expectEqualStrings("Second", rebased.commits[1].summary);
 }
 
