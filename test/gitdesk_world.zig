@@ -190,12 +190,15 @@ pub const Maker = struct {
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
     /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
+    /// No operation a window of the settings runs is cancellable, so none of its calls ends
+    /// `Cancelled` by its window's route for it.
     pub const never = [_]S.Point{
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
+        .{ .kind_error = .{ .kind = .Settings, .@"error" = .Cancelled } },
     };
 
     /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).

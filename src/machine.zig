@@ -20,15 +20,18 @@ pub const machine: uim.Machine = .{
     // A repository opens in a window of its own, one window at most per repository; the window of
     // none is the welcome and the blank slate. The settings and About are windows of their own.
     // Every kind has the state of a window, which the views shown in each read
-    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md). A kind whose
+    // windows run operations takes the error routes of a window for an error an operation routes
+    // none of (docs/adr/0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md).
     .windows = &.{
         .{
             .name = .Repository,
             .params = t.RepositoryWindow,
             .state = t.WindowState,
             .start = .to(.@"Op.OpenWindow"),
+            .errors = window_errors,
         },
-        .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms") },
+        .{ .name = .Settings, .state = t.WindowState, .start = .to(.@"Op.ListPrograms"), .errors = window_errors },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
         .{ .name = .KeyboardShortcuts, .state = t.WindowState, .start = .to(.KeyboardShortcutsDialog) },
     },
@@ -56,7 +59,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"app.keyboardShortcuts.open", .do = .open(.KeyboardShortcuts) },
     },
     // Every quit saves the windows open first, beside whatever runs, the start among it.
-    .at_quit = at_quit,
+    .at_quit = .@"Op.SaveWindows",
     // The saved state: every effect that reads or writes it takes its turn for its step, and the
     // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     .turns = &.{.SavedState},
@@ -393,9 +396,10 @@ pub const machine: uim.Machine = .{
         } },
     },
     .holds = conditions,
-    // The machine's own error routes are none: an operation that runs in a window takes those of a
-    // window after its own (`withWindowErrors`), the start, which runs in none, routes every error
-    // itself, and the save a quit runs first has none.
+    // What runs in no window leaves an error to the machine's routes alone: it stays the app's
+    // error, which no window shows. The start routes every error itself, and the save a quit runs
+    // first has no routes.
+    .errors = &.{.{ .name = .any, .do = .stay }},
     // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/index.md#0119).
     .notifications = &.{
@@ -1909,9 +1913,9 @@ pub const machine: uim.Machine = .{
     .settings = t.CoreSettings,
     // An operation lists the effects its steps ask for; the app core orders them (src/app/steps.zig).
     // One that can change the working tree, the index, HEAD or the stash lists `Git.Diff` after its
-    // `Git.Status`: it reads the diff that is shown again once its commands are done. Each takes
-    // the error routes of a window after its own (`withWindowErrors`).
-    .operations = withWindowErrors(&.{
+    // `Git.Status`: it reads the diff that is shown again once its commands are done. An error it
+    // routes none of falls back to the routes of the kind of the window its call was made in.
+    .operations = &.{
         // Check git's version, then load the repositories, the settings and the identity, and open
         // the windows the last quit saved.
         .{
@@ -2001,12 +2005,11 @@ pub const machine: uim.Machine = .{
             .reads = true,
         },
         // Open the page of the web of a topic of the help, in no window: a failure is the app's
-        // error, which no window shows.
+        // error, which no window shows (the machine's `errors`).
         .{
             .name = .@"Op.OpenHelp",
             .effects = &.{.@"External.Open"},
             .then = .stay,
-            .errors = &.{.{ .name = .any, .do = .stay }},
             .params = t.HelpOpen,
             .request = t.OpenRequest,
             .keeps = Kept,
@@ -2790,7 +2793,7 @@ pub const machine: uim.Machine = .{
         // which the app core holds
         // (docs/adr/index.md#0222).
         .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
-    }),
+    },
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
@@ -2921,58 +2924,17 @@ pub const machine: uim.Machine = .{
     },
 };
 
-/// What an operation of a window does with an error it has no route of its own for: a cancel shows
-/// no error, and the view the call was made from comes back as it was
-/// (docs/adr/index.md#0208); any other shows the error in its dialog.
 /// The dialogs a call that talks to a remote asks git's questions with: the operations that list
 /// `Git.Answer` name them in `asks` (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
 const asked_by_git: []const uim.def.Name = &.{ .SignInDialog, .PassphraseDialog, .TrustHostDialog, .GitQuestionDialog };
 
+/// What a call made in a window does with an error its operation has no route of its own for: a
+/// cancel shows no error, and the view the call was made from comes back as it was
+/// (docs/adr/index.md#0208); any other shows the error in its dialog.
 const window_errors: []const uim.def.ErrorRoute = &.{
     .{ .name = .Cancelled, .do = .stay, .quiet = true },
     .{ .name = .any, .do = .to(.ErrorDialog) },
 };
-
-/// The operation a quit runs first, which has no error routes: however it ends, the quit goes on.
-const at_quit: uim.def.Name = .@"Op.SaveWindows";
-
-/// `operations`, each with the error routes of a window after its own, but one that routes every
-/// error itself (`.any`), the start, which runs in no window, and the one a quit runs first. The
-/// library holds an operation that runs in no window to the machine's own error routes, whatever
-/// routes it has (issue 4e7a779).
-fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.def.Operation {
-    var out: [operations.len]uim.def.Operation = undefined;
-    for (operations, &out) |op, *routed| {
-        routed.* = op;
-        if (op.name == at_quit) continue;
-        const own_any = for (op.errors) |e| {
-            if (e.name == .any) break true;
-        } else false;
-        if (!own_any) routed.errors = op.errors ++ window_errors;
-    }
-    const done = out;
-    return &done;
-}
-
-/// Whether the route of the operation `op` for the error `err` (null for `.any`) is one of a
-/// window's that `withWindowErrors` gave it for want of one of its own: what the machine would
-/// route by its own `errors`, once for every operation, were it not for the start.
-pub fn takesWindowRoute(op: M.Operation, err: ?M.Error) bool {
-    inline for (machine.operations) |o| if (op == @field(M.Operation, @tagName(o.name))) {
-        const n = o.errors.len;
-        if (n < window_errors.len) return false;
-        const own = o.errors[0 .. n - window_errors.len];
-        inline for (o.errors[n - window_errors.len ..], window_errors) |e, w| {
-            if (comptime !std.mem.eql(u8, @tagName(e.name), @tagName(w.name))) return false;
-        }
-        inline for (own) |e| if (comptime std.mem.eql(u8, @tagName(e.name), "any")) return false;
-        const named = err orelse return true;
-        if (named != .Cancelled) return false;
-        inline for (own) |e| if (comptime std.mem.eql(u8, @tagName(e.name), "Cancelled")) return false;
-        return true;
-    };
-    return false;
-}
 
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.

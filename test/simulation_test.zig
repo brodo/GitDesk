@@ -13,7 +13,6 @@
 const std = @import("std");
 const uim = @import("uim");
 const options = @import("simulation_options");
-const machine = @import("gitdesk_machine");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
 const Point = S.Point;
@@ -202,22 +201,6 @@ fn journeyPoints(out: *S.PointSet) !usize {
     return ran;
 }
 
-const WindowRoute = enum { cancel, any };
-
-/// The route of a window an operation takes for want of one of its own error route: a cancel, or
-/// any other error (`machine.takesWindowRoute`). Each would be a route of the machine's own, one
-/// point for every operation, were it not for the start, which runs in no window
-/// (issue 4e7a779): the test accepts those an operation misses, and holds each of
-/// the two reached by some operation.
-fn windowRoute(p: Point) ?WindowRoute {
-    const x = switch (p) {
-        .op_error => |x| x,
-        else => return null,
-    };
-    if (!machine.takesWindowRoute(x.op, x.@"error")) return null;
-    return if (x.@"error" == null) .any else .cancel;
-}
-
 test "a change from outside spares the worktree a switch is opening" {
     const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
@@ -355,11 +338,8 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
             ran.wall,
             ran.cpu,
         });
-        var routes: usize = 0;
-        for (found.coverage.reached) |r| routes += @intFromBool(windowRoute(r.point) != null);
-        std.debug.print("routes of a window an operation takes: {d} reached\n", .{routes});
         std.debug.print("missed:\n", .{});
-        for (found.coverage.missed) |p| if (windowRoute(p) == null) std.debug.print("    {f},\n", .{p});
+        for (found.coverage.missed) |p| std.debug.print("    {f},\n", .{p});
         return;
     }
 
@@ -367,7 +347,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     var by_journeys: S.PointSet = .{};
     const journeys = try journeyPoints(&by_journeys);
     var journeys_alone: usize = 0;
-    for (found.coverage.missed) |p| journeys_alone += @intFromBool(windowRoute(p) == null and by_journeys.has(p));
+    for (found.coverage.missed) |p| journeys_alone += @intFromBool(by_journeys.has(p));
     std.debug.print("{d} journeys reach {d} points; {d} of them no round reached\n", .{
         journeys,
         by_journeys.count(),
@@ -395,24 +375,17 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         // What the sessions through the host are read against (test/hosted_simulation_test.zig).
         for (found.coverage.missed) |p| try w.print("  not reached by the exploration: {f}\n", .{p});
         try w.print("points the journeys alone reach:\n", .{});
-        for (found.coverage.missed) |p| if (windowRoute(p) == null and by_journeys.has(p)) {
+        for (found.coverage.missed) |p| if (by_journeys.has(p)) {
             try w.print("    {f},\n", .{p});
         };
         std.debug.print("{s}", .{out.written()});
     }
 
     var wrong = false;
-    var routed: std.EnumSet(WindowRoute) = .empty;
-    for (found.coverage.reached) |r| if (windowRoute(r.point)) |route| routed.insert(route);
-    for (S.points) |p| if (windowRoute(p)) |route| if (by_journeys.has(p)) routed.insert(route);
-    if (routed.count() != 2) {
-        std.debug.print("no operation reached a route of a window: {d} of the 2 were\n", .{routed.count()});
-        wrong = true;
-    }
     // A point a round missed is reached where a journey reached it. Where none did, a journey that
     // reaches it is written, or the fake git is made to reach it, or the maker names it in its
     // `never` where no round can.
-    for (found.coverage.missed) |p| if (windowRoute(p) == null and !by_journeys.has(p)) {
+    for (found.coverage.missed) |p| if (!by_journeys.has(p)) {
         if (!wrong) std.debug.print(
             "no round and no journey reached these points: write a journey that reaches each, or " ++
                 "name it in the maker's `never` where no round can (test/gitdesk_world.zig)\n",

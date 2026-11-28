@@ -257,9 +257,9 @@ of the build is cached and would keep the seeds of the day it was made, so the r
 side effects, run each time. It prints its seeds first, with the command that runs them again,
 `zig build test-sim-daily -Dseeds=207800,207801,207802,207803`. With other seeds than the fixed
 ones a point not reached fails nothing, and the journeys don't run: the run fails on a violation
-alone, and prints how many points it reached, how many routes of a window an operation takes it
-reached, and the points it missed. `-Dthin=N` prints the points fewer than N of its seeds
-reached. It runs in a slot, as the suite does: `tools/slot.sh test zig build test-sim-daily`.
+alone, and prints how many points it reached and the points it missed. `-Dthin=N` prints the
+points fewer than N of its seeds reached. It runs in a slot, as the suite does:
+`tools/slot.sh test zig build test-sim-daily`.
 
 The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
 runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which
