@@ -107,7 +107,7 @@ nothing a shell passes and nothing a world of the simulator implements changes.
   it copies its params.
 - What it relies on is tried first, on a small machine of an error dialog, a dialog a route opens
   and one opened otherwise too
-  ([uim/test/view_error_spike_test.zig](../../../uim/test/view_error_spike_test.zig)): the enum
+  ([uim/test/view_error_spike_test.zig](../../uim/test/view_error_spike_test.zig)): the enum
   of the operations whose error routes open a view is worked out from the compiled tables at
   compile time, through a route's case that replaces and its otherwise, without the concurrent
   operation and the one whose own `.any` stays; the type is `void`, the error or `?` of it by how
@@ -122,7 +122,7 @@ which views hold the error; section 10 hands the hooks of a view the error.
 
 **The compiled machine** (`compile.zig`): `FailedInto(view)`, `ErrorOf(view)` and `ErrorHeld(view)`
 (`void`, the error or `?` of it), from the routes each operation takes where it runs
-([the fallbacks](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
+([the fallbacks](0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 
 **The runtime** (`runtime.zig`): `onError` keeps the operation beside the error it routes, and the
 frame a view opens with while an error is routed holds the error, with its cause and data in the
@@ -147,11 +147,11 @@ with the one the dialog holds (`noticeOf`).
 - impacted by 4e7a779 "An operation that runs in no window is held to the machine's error
   routes, whatever routes it has": the operations that open a view are those that take a route to
   it where they run
-  ([the proposal](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)), decided first.
+  ([the proposal](0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)), decided first.
 - impacts 5e9e320 "The app's error can be titled by what failed": the app's error is the same
   value, for the operations whose error stays the app's
-  ([the proposal](the-apps-error-has-a-model-the-app-core-builds.md)).
+  ([the proposal](proposed/the-apps-error-has-a-model-the-app-core-builds.md)).
 - impacts 90ffce9 "A notice is shown by every view": the model of `ErrorDialog` carries its
   message, and the notice beside it is compared with the error it holds.
-- [ADR 0231](../0231-the-hooks-an-app-core-is-written-against.md): the hooks of a view are handed
+- [ADR 0231](0231-the-hooks-an-app-core-is-written-against.md): the hooks of a view are handed
   the error it holds, and "The runtime is the one table of calls" holds of failures too.

@@ -163,7 +163,7 @@ every point again, and the gap of the points few seeds reach (3644a14) loses its
 - impacts 3a0633e "The view model of a view an error route opens can't read the error": the
   operations whose errors reach a view are those that take a route to it where they run, which
   types the error the view is handed
-  ([the proposal](proposed/a-view-an-error-opens-holds-the-error.md)).
+  ([ADR 0269](0269-a-view-an-error-opens-holds-the-error.md)).
 - impacts 5e9e320 "The app's error can be titled by what failed": the operations whose error
   stays the app's are those that take a route of no window to `.stay` or `.quit`
   ([the proposal](proposed/the-apps-error-has-a-model-the-app-core-builds.md)).

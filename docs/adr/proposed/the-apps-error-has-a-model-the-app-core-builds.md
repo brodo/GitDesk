@@ -53,7 +53,7 @@ on disk and nothing a world of the simulator implements changes.
   (`M.FailedInTheApp`): a blocking or a detached operation reached in no window, with a route it
   takes there, not quiet, that goes on in no window to `.stay` or `.quit`; the error's name, its
   cause and its data (`?M.Failure`), as a view an error opens holds them
-  ([the proposal](a-view-an-error-opens-holds-the-error.md)).
+  ([ADR 0269](../0269-a-view-an-error-opens-holds-the-error.md)).
 - **The app's error keeps its operation,** beside its name and cause, until an accepted action of
   the app clears it, and the event carries the model beside it: `Shown.app_error_model` in Zig,
   `app_shown.error_model` in C, which `<p>_app_error_model(shown)` reads as the C struct of its
@@ -77,7 +77,7 @@ on disk and nothing a world of the simulator implements changes.
   to do with.
 - **A model of every error an event carries, a window's too.** A window's error is shown by the
   view its route opens, or by its top view, whose model is handed it
-  ([the proposal](a-view-an-error-opens-holds-the-error.md)).
+  ([ADR 0269](../0269-a-view-an-error-opens-holds-the-error.md)).
 
 ## Consequences
 
@@ -135,7 +135,7 @@ of the help's failure reads the title.
   ([the proposal](../0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)).
 - impacted by 3a0633e "The view model of a view an error route opens can't read the error": the
   app's error is the same value as the one a view holds
-  ([the proposal](a-view-an-error-opens-holds-the-error.md)).
+  ([ADR 0269](../0269-a-view-an-error-opens-holds-the-error.md)).
 - [ADR 0231](../0231-the-hooks-an-app-core-is-written-against.md): a reading hook more, with the
   types of its case.
 - [ADR 0232](../0232-the-c-abi-and-the-header.md): `app_shown` carries the model of the app's error.
