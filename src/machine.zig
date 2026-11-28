@@ -400,6 +400,9 @@ pub const machine: uim.Machine = .{
     // error, which no window shows. The start routes every error itself, and the save a quit runs
     // first has no routes.
     .errors = &.{.{ .name = .any, .do = .stay }},
+    // The app's error has a model the app core words by what failed, an alert's title over the
+    // cause (docs/adr/0270-the-apps-error-has-a-model-the-app-core-builds.md).
+    .app_error_model = t.AppErrorModel,
     // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/index.md#0119).
     .notifications = &.{

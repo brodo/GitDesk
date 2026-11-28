@@ -658,10 +658,18 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
         "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.",
         failed.cause,
     );
+    // The alert is titled by what failed, the cause its informative text.
+    const model = j.last.?.app_error_model.?;
+    try expectEqualStrings("Couldn't Open the Page", model.title);
+    try expectEqualStrings(failed.cause, model.text);
     j.send(.@"app.error.dismiss", {});
     try expectEqual(null, j.last.?.@"error");
-    // Help runs in no window: its error opens no window's dialog, which has no words for it.
+    try expectEqual(null, j.last.?.app_error_model);
+    // Help runs in no window: its error opens no window's dialog, which has no words for it. It is
+    // the one operation whose error stays the app's; the save a quit runs first takes no route.
     try expectEqual(null, M.failedInto(.ErrorDialog, .@"Op.OpenHelp"));
+    try expectEqual(1, @typeInfo(M.FailedInTheApp).@"enum".field_names.len);
+    try expectEqual(.@"Op.OpenHelp", M.failedInTheApp(.@"Op.OpenHelp").?);
 }
 
 test "Help › Show Keyboard Shortcuts opens a window of its own, whatever window is in front" {

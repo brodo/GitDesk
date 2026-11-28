@@ -58,6 +58,12 @@ in dark mode. What was done once says so.
 - [ ] Help › GitDesk Help and Report Issue… open `https://github.com/brodo/GitDesk` and its
   issues in the default browser (under the smoke test's UI script no browser opens: the script
   answers the address)
+- [ ] A page of the help that doesn't open, such as Report Issue… with no browser able to open
+  it: an alert titled "Couldn't Open the Page" in bold, at most two lines, the cause under it in
+  the smaller informative text, and OK the default button, which Return presses; a sheet of the
+  window in front, and a window of its own with no window open; read by VoiceOver, its title
+  then its text; in light and dark mode
+  ([ADR 0270](adr/0270-the-apps-error-has-a-model-the-app-core-builds.md))
 - [ ] Help › Show Keyboard Shortcuts against the menus opened by a real click: each key the
   window lists is the one its menu item shows, the list scrolled to its end, and read by
   VoiceOver, each item's title with its key

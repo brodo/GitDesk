@@ -744,7 +744,10 @@ got back, no button is, so Return confirms nothing, and Cancel never is. A confi
 before what people chose, so its button has no destructive style. A confirmation is such a
 sheet, with "Do not show this message again" where a setting turns it off; an error is one
 titled by what failed, "Couldn't Push", with git's words and Close, as GitHub Desktop's
-([decisions](../decisions.md)). A dialog with a form shows its message, where it has one,
+([decisions](../decisions.md)). The app's error, which no window shows, as a page of the help
+that doesn't open, is an alert titled by what failed, "Couldn't Open the Page", with the cause as
+its informative text and OK, a sheet of the window in front, else a window of its own. A dialog
+with a form shows its message, where it has one,
 between its title and its fields, as an alert its informative text over its text field, and its
 explanation under the fields. A choice of a confirmation that would overwrite something says so
 under the choices while it is chosen, in secondary text after a yellow warning symbol, as

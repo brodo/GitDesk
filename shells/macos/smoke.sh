@@ -2869,8 +2869,8 @@ open_repo
 # GitDesk Help first, then Report Issue… after a separator. Each asks to open the page of the web
 # the core names, which no browser opens under the script: the script answers it as opened, and as
 # refused by the system, which the core words in an alert of the app, a sheet of the window in
-# front, else a window of its own. The help is the app's: offered with the settings in front and
-# with no window open.
+# front, else a window of its own, titled by what failed with the cause under it. The help is the
+# app's: offered with the settings in front and with no window open.
 failed="Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set."
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -2887,6 +2887,7 @@ browser https://github.com/brodo/GitDesk
 rows changes.files 1
 menubar menubar.help.open.reportIssue
 browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+expect apperror.title Couldn't Open the Page
 expect apperror.message $failed
 snapshot $out/38c-help-failed
 key return
@@ -2912,6 +2913,7 @@ snapshot $out/38e-help-menu-no-window
 closemenu
 menubar menubar.help.open.reportIssue
 browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+expect apperror.title Couldn't Open the Page
 expect apperror.message $failed
 snapshot $out/38f-help-failed-no-window
 key return

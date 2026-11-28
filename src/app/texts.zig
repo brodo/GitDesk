@@ -1497,6 +1497,15 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
+/// The title of the alert of the app's error, which no window shows: what failed, the call of
+/// `op`, one of the operations whose error can stay the app's, as `errorTitle` titles the error
+/// dialog.
+pub fn appErrorTitle(op: M.FailedInTheApp) []const u8 {
+    return switch (op) {
+        .@"Op.OpenHelp" => "Couldn't Open the Page",
+    };
+}
+
 /// The title of the error dialog: what failed, the call of `op`, one of the operations whose
 /// errors open it, as GitHub Desktop titles its errors by what failed ("Failed to push") and
 /// Apple's guidelines ask, never "Error".

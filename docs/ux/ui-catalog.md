@@ -1249,8 +1249,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   → `help.open` (with a `topic`), an action of the app, offered whatever window is in front and
   with none, whose request is the page of the web the core names: the repository,
   `https://github.com/brodo/GitDesk`, and its issues. A page that doesn't open is the app's error,
-  "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it.", in an alert
-  whose OK sends `app.error.dismiss`. AppKit adds the search of the menus. There is no Contact
+  in an alert titled "Couldn't Open the Page" whose informative text is the cause, "Couldn't
+  open https://github.com/brodo/GitDesk/issues: the system didn't do it.", and whose OK sends
+  `app.error.dismiss`. AppKit adds the search of the menus. There is no Contact
   Support and no Show Logs ([decisions](../decisions.md))
 
 The menus Repository and Branch, and the items of each that are the app's, are texts of the

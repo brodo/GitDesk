@@ -2620,6 +2620,12 @@ pub const App = struct {
         return app.of(window).viewModel(a, view, window, params, held, callsOf(a, running, window.id));
     }
 
+    /// The alert of the app's error, which no window shows: titled by what failed, the cause its
+    /// informative text.
+    pub fn appErrorModel(_: *const App, _: Allocator, err: M.AppError) t.AppErrorModel {
+        return .{ .title = texts.appErrorTitle(err.op), .text = err.cause };
+    }
+
     pub fn slice(
         app: *const App,
         a: Allocator,

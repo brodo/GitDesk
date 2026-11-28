@@ -521,6 +521,10 @@ const EmptyApp = struct {
         return uim.typed.blank(g.ViewModelOf(view));
     }
 
+    pub fn appErrorModel(_: *const EmptyApp, _: std.mem.Allocator, _: g.AppError) g.AppErrorModel {
+        return uim.typed.blank(g.AppErrorModel);
+    }
+
     pub fn validate(_: *const EmptyApp, _: std.mem.Allocator, comptime form: g.Form, _: g.WindowRef) R.Checked(form) {
         return .{ .fields = .{} };
     }

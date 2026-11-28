@@ -115,7 +115,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   window, holds its invariants per window and counts per kind a window opened, closed and
   reopened and a close that waited, run them, and so do the host and the C ABI, whose messages
   name their window by its id and whose shown event holds every window, the app's actions and
-  the app's error; the header reads a window of an event and the views of a window
+  the app's error with the model the app core words it with; the header reads a window of an
+  event, the views of a window and the model of the app's error
   ([ADR 0216](docs/adr/index.md#0216)).
   GitDesk's machine has the windows `Repository`, one per repository open and one of none, the
   welcome and the blank slate, `Settings`, `About` and `KeyboardShortcuts`; the start opens the

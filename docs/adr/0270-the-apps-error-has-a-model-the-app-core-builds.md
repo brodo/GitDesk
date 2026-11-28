@@ -123,8 +123,11 @@ and none is built where none does.
 
 **GitDesk:** `src/types.zig` gains `AppErrorModel`, a title and an informative text;
 `src/machine.zig` names it; the app core's `appErrorModel` titles `Op.OpenHelp` "Couldn't Open the
-Page" and `Op.SaveWindows` by what it saves, from a function of `src/app/texts.zig` beside
-`errorTitle`, which no longer words them. `shells/macos/Sources/GitDesk/AppError.swift` sets the
+Page", the one operation whose error can stay the app's, from a function of `src/app/texts.zig`
+beside `errorTitle`, which words none of them. `Op.SaveWindows` is the operation a quit runs
+first, which takes no error route
+([ADR 0265](0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)), so its error is
+never the app's. `shells/macos/Sources/GitDesk/AppError.swift` sets the
 alert's title from the model and its informative text from the model's text, and finds the
 message for a UI script by it. `docs/manual-checks.md` gains the alert's look, and the smoke test
 of the help's failure reads the title.

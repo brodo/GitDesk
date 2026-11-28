@@ -90,6 +90,14 @@ The library's rule, applied to GitDesk:
     (`failedInGit`). The core keeps no copy: the dialog holds its error until it closes, so its
     message stays while a command an item of it started runs, after that action cleared the
     window's error ([ADR 0269](adr/0269-a-view-an-error-opens-holds-the-error.md))
+- The app's error, which no window shows: what failed and why
+  - Owner: the machine, in the app's slot, with the operation whose call failed, until an action
+    of the app clears it
+  - Why: The app core words its alert from it with each event that carries it
+    (`App.appErrorModel`, `t.AppErrorModel`): the title by the operation, of those whose error
+    can stay the app's, which is the help's alone (`texts.appErrorTitle`: "Couldn't Open the
+    Page"), and the informative text by the cause. The core keeps no copy
+    ([ADR 0270](adr/0270-the-apps-error-has-a-model-the-app-core-builds.md))
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

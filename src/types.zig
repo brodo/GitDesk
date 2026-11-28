@@ -2607,6 +2607,14 @@ pub const ErrorModel = struct {
     message: []const u8 = "",
 };
 
+/// The model of the app's error, which no window shows: an alert's title, which says what failed,
+/// as "Couldn't Open the Page", and its informative text, the error's cause
+/// (docs/adr/0270-the-apps-error-has-a-model-the-app-core-builds.md).
+pub const AppErrorModel = struct {
+    title: []const u8,
+    text: []const u8,
+};
+
 /// The view model of a dialog that picks a branch: to merge into the current
 /// one, to rebase it onto, or to pick a commit onto.
 pub const BranchPickModel = struct {
