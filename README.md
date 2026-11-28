@@ -415,7 +415,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   repository among them
   ([ADR 0239](docs/adr/0239-a-window-takes-the-params-a-call-found.md)).
   Every way to quit asks the core, which takes it on every view whatever runs, the start
-  among it, saves the windows open while every action waits, and then waits for the calls that
+  among it, saves the windows open while every action waits, a window that still opens its
+  repository by the one it opens, and then waits for the calls that
   run, a command that writes the repository run to its end, while the shell says what it waits
   for ([ADR 0200](docs/adr/index.md#0200),
   [ADR 0265](docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)); each

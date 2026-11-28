@@ -1,7 +1,8 @@
 //! Journeys of quitting (docs/adr/index.md#0200,
 //! docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md):
 //! `app.quit` is taken on every view, a dialog and a call that blocks among them, a window that
-//! waits for its repository, and with no window; it saves the windows open, while every action
+//! waits for its repository, and with no window; it saves the windows open, one that waits by the
+//! repository it opens, while every action
 //! is busy, a second quit among them, then with nothing in flight the session ends at once, and
 //! with a call in flight the core waits for it: no action is offered, the event says what it
 //! waits for in the words of each call, and the session ends once each call has heard its
@@ -184,17 +185,18 @@ test "while the quit saves the windows, every action is busy, and a save that fa
     try expectEqual(1, j.app.repositoryList().len);
 }
 
-test "a quit while a window opens its repository is taken, and the window stays as the quit found it" {
+test "a quit while a window opens its repository is taken, and saves the window by the one it opens" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     // The new window waits for its repository with no view; the quit is taken all the same, and
-    // saves the window that shows one.
+    // saves both windows, the new one by the repository it opens, which the list doesn't hold yet.
     j.ev = j.eventOf(j.rt.send(null, .@"app.quit", {}, null));
     const saved = try j.step(.@"Op.SaveWindows", .@"State.Windows");
-    try expectEqual(1, saved.windows.len);
+    try expectEqual(2, saved.windows.len);
     try expectEqualStrings(journey.demo, saved.windows[0]);
+    try expectEqualStrings("/r/other", saved.windows[1]);
     try j.answer(.@"Op.SaveWindows", .{ .@"State.Windows" = {} });
     try expectEqual(.waiting, j.rt.quitPhase());
     // Its status read, stopping, it records the repository it opened, and the session ends.
@@ -202,6 +204,19 @@ test "a quit while a window opens its repository is taken, and the window stays 
     try expectEqualStrings("/r/other", (try j.step(.@"Op.OpenWindow", .@"State.Open")).repository);
     try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try expect(j.ev == .finished);
+    try expect(listed(j, "/r/other"));
+}
+
+test "a quit while a window opens a repository whose status is killed saves it, and the list doesn't hold it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try quit(j, &.{ journey.demo, "/r/other" });
+    // It records nothing: the next start opens the windows of the repositories the list holds.
+    try j.fail(.@"Op.OpenWindow", .{ .name = .Cancelled, .cause = "killed" });
+    try expect(j.ev == .finished);
+    try expect(!listed(j, "/r/other"));
 }
 
 test "a quit during a switch whose status is killed records nothing, and the repository before stays" {

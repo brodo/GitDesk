@@ -573,6 +573,9 @@ pub const Window = struct {
     id: u64 = 0,
     /// The repository the window was opened for, its params; null for the window of none.
     opened_for: Held([]const u8) = .{},
+    /// The window's start, `Op.OpenWindow`, still opens the repository it was opened for: a quit
+    /// saves the window by it, which the start records once it opens.
+    opening: bool = false,
     /// The working tree a call read for this window as it opened, which `Op.OpenWindow` takes.
     handed: Held(Handoff) = .{},
     /// A clone, a create or an add made in the window made what another window has open, which
@@ -681,6 +684,8 @@ pub const Window = struct {
         app.history.consistent();
         assert(app.selection.diff_read <= app.diff_reads);
         if (app.current.get() == null) assert(app.worktree.get() == null);
+        // A window opens the repository it was opened for, and one it can't find opens no more.
+        if (app.opening) assert(app.opened_for.get() != null and !app.missing);
         const loaded = app.history.commits.get();
         if (app.status.get()) |status| {
             assert(eql(status.repository.?, app.workTree().?));
@@ -1727,8 +1732,13 @@ pub const Window = struct {
         const asked = steps.next(app, op, call, last);
         // A start that failed is said in the window it opens; one that loaded clears it.
         // The repository a window was opened for that opened none can't be found.
-        if (comptime op == .@"Op.OpenWindow") if (asked == .done) {
-            app.missing = call.params.repository != null and app.current.get() == null;
+        if (comptime op == .@"Op.OpenWindow") switch (asked) {
+            .done => {
+                app.missing = call.params.repository != null and app.current.get() == null;
+                app.opening = false;
+            },
+            .fail => app.opening = false,
+            else => {},
         };
         if (op == .@"Op.LoadAppState") switch (asked) {
             .done => app.shared.start_failed = false,
@@ -1768,6 +1778,7 @@ pub const Window = struct {
         // A save of the settings that waited for its turn and ends with its window: what waited
         // is not saved. One a newer call replaced is saved by that one.
         if (op == .@"Op.SaveSettings" and err.name != .Superseded) app.settingsNotSaved();
+        if (op == .@"Op.OpenWindow") app.opening = false;
     }
 
     /// A field of the settings applied, by `settings.apply`: its value waits to be saved where it
@@ -2416,7 +2427,8 @@ pub const App = struct {
     }
 
     /// The repositories open in windows, the window acted in last last: what a quit saves. A
-    /// window that shows none names the one it opens, or can't find, while GitDesk knows it.
+    /// window that shows none names the one it opens, which its start records once it opens, and
+    /// the one it can't find while GitDesk knows it.
     pub fn openWindows(app: *const App, a: Allocator) []const []const u8 {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
@@ -2428,7 +2440,7 @@ pub const App = struct {
         for (open) |w| {
             const repository = w.current.get() orelse opening: {
                 const of_window = w.opened_for.get() orelse continue;
-                if (!forms.contains(app.none.repositoryList(), of_window)) continue;
+                if (!w.opening and !forms.contains(app.none.repositoryList(), of_window)) continue;
                 break :opening of_window;
             };
             must(out.append(a, must(a.dupe(u8, repository))));
@@ -2552,6 +2564,7 @@ pub const App = struct {
         switch (window.window) {
             .Repository => |params| if (params.repository) |repository| {
                 w.opened_for.set(app.gpa, repository);
+                w.opening = true;
                 if (app.shared.handoff.get()) |handed| if (eql(handed.open.repository, repository)) {
                     w.handed.set(app.gpa, handed);
                 };

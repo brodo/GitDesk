@@ -123,9 +123,10 @@ The library's rule, applied to GitDesk:
     [ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). Every effect that reads or writes it
     takes the turn `SavedState`, and the store holds no lock. A quit saves the repositories open
     in windows, the one acted in last last (`Op.SaveWindows`, `State.Windows`), but while the
-    start has not read the saved state (`Shared.loaded`) or after a start that failed, and the
-    start opens
-    them again (`.openEach`); a file of the GitDesk of one window names its current repository,
+    start has not read the saved state (`Shared.loaded`) or after a start that failed; a window
+    whose start still opens its repository (`Window.opening`) is saved by the one it opens, which
+    that start records once it opens. The start opens them again (`.openEach`), those of the
+    repositories the list holds; a file of the GitDesk of one window names its current repository,
     whose window opens. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,
     and a confirmation's box "Do not show this message again" turns its prompt off
