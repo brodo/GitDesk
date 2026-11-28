@@ -79,7 +79,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         var forward: [(front: UInt64, window: WindowShell)] = []
         for listedWindow in listed {
             guard let drawn = Shown(event, window: listedWindow.id) else { continue }
-            let window = open[listedWindow.id] ?? make(listedWindow, drawn)
+            let window = open[listedWindow.id] ?? make(listedWindow)
             open[listedWindow.id] = window
             window.render(drawn)
             if listedWindow.front > front[listedWindow.id] ?? 0 { forward.append((listedWindow.front, window)) }
@@ -95,7 +95,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         }
     }
 
-    private func make(_ listed: gd_window, _ shown: Shown) -> WindowShell {
+    private func make(_ listed: gd_window) -> WindowShell {
         let core = Core(session: session, window: listed.id)
         switch listed.kind {
         case GD_WINDOW_Repository: return Shell(core: core)

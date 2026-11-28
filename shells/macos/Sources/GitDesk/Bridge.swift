@@ -140,7 +140,7 @@ final class Session {
     private let logFile: LogFile?
 
     /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
-    /// its settings from the environment of the shell (`Core.create`). When `GITDESK_RECORD`
+    /// its settings from the environment of the shell (`Session.create`). When `GITDESK_RECORD`
     /// names a file, the core records the session, and each line of its log is appended to the
     /// file as the core hands it over, on the core thread.
     init?() {

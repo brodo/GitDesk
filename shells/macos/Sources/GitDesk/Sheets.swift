@@ -730,7 +730,8 @@ final class AboutSheet: NSObject, Sheet {
 
 /// `ReleaseNotesDialog` and `ThirdPartyNoticesDialog`: a text the app ships, titled by its model,
 /// in a view of text that scrolls and can be selected, and Close, the default button. The text is
-/// Markdown, shown as plain text in the system's monospaced font, as wide as its longest line.
+/// Markdown, shown as plain text in the system's monospaced font, in a sheet wide enough for a
+/// line of 100 characters; a longer line wraps.
 final class ShippedTextSheet: DialogFrame {
     /// Wide enough for a line of 100 characters of the text.
     private static let textWidth: CGFloat = 720

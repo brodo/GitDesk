@@ -116,9 +116,6 @@ final class Shown {
         }
     }
 
-    /// The kind of the window, and the repository a window of a repository is of, by its params.
-    var windowKind: gd_window_kind_id { c.kind }
-
     /// The blocking call the window waits for, if it can be cancelled and is not being cancelled.
     var cancellableBlocking: gd_running? {
         gd_blocking(event.c, c.id).map(\.pointee).flatMap { $0.cancellable != 0 && $0.cancelling == 0 ? $0 : nil }
