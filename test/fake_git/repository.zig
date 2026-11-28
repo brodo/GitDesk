@@ -1183,13 +1183,6 @@ pub fn into(a: Allocator, repo: *const Repo) ![]const u8 {
     return a.print(" into {s}", .{repo.branch});
 }
 
-/// The newest stash of `repo`, which a drop in a terminal takes.
-pub fn newestStash(repo: *Repo) ?*Stash {
-    const stashes = repo.git.stashes.items;
-    if (stashes.len == 0) return null;
-    return &stashes[stashes.len - 1];
-}
-
 /// The newest stash of `repo` is dropped, as in a terminal; the one below it, if any, is the newest.
 pub fn dropStash(world: *World, repo: *Repo) Failed!void {
     if (repo.git.stashes.pop() == null) return world.fail("No stash entries found.", .{});

@@ -437,7 +437,6 @@ pub fn readIn(path: []const u8) t.StatusRead {
     return .{ .worktree = path, .repository = path };
 }
 
-/// The paths of `changes`, in the order git lists them.
 /// The changes of a status are `expected`.
 pub fn expectChanges(expected: []const t.Change, changes: []const t.Change) !void {
     return expectPaths(t.Change, expected, changes);

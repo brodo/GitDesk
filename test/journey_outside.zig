@@ -10,7 +10,6 @@
 const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
-const M = journey.M;
 const t = journey.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

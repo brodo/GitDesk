@@ -18,7 +18,6 @@ const World = world_file.World;
 const S = world_file.S;
 const repo_file = @import("repository.zig");
 const Repo = repo_file.Repo;
-const trackingOf = repo_file.trackingOf;
 
 /// Why the remote fails each command that reaches it, while it does.
 pub const RemoteTrouble = enum {

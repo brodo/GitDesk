@@ -54,7 +54,6 @@ const edited = repo_file.edited;
 const replayed = repo_file.replayed;
 const sameTree = repo_file.sameTree;
 const diffTrees = repo_file.diffTrees;
-const indexOf = repo_file.indexOf;
 const has = repo_file.has;
 const byPath = repo_file.byPath;
 const pathsOf = repo_file.pathsOf;

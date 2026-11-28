@@ -45,8 +45,6 @@ pub const S = world_file.S;
 pub const World = world_file.World;
 pub const Histories = world_file.Histories;
 pub const Repo = repo_file.Repo;
-pub const Commit = repo_file.Commit;
-pub const Remote = repo_file.Remote;
 pub const Patch = repo_file.Patch;
 
 /// A fresh GitDesk for the simulator: the app core, its runtime and the world.

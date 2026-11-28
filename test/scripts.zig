@@ -9,7 +9,6 @@
 //! first repository on its changes, the welcome done, with `main` checked out, `feature-x` a
 //! commit ahead of it, and two files changed.
 
-const std = @import("std");
 const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 const S = world_file.S;
