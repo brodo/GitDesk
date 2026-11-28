@@ -164,7 +164,7 @@ Below the width of the three at their least, the sidebar collapses, and it comes
 window widens unless the user hid it. The toolbar's button, View › Show Sidebar / Hide Sidebar
 and ⌃⌘S hide and show it; shown in a window narrower than the three panes, it widens the
 window to their width, as AppKit's split view does, and lies over no pane. Whether the user hid
-it and the widths of the sidebar and the list, one for every area, are kept in the user
+it and the widths of the sidebar and the list, the same for every area, are kept in the user
 defaults as the user leaves them. A main view of no repository fills the window, with no
 sidebar and no panes.
 
@@ -696,11 +696,11 @@ its close button alone, which comes forward where it is open. It shows, centered
 panel does, the app's icon, "GitDesk" in bold, its version, and two buttons, Release Notes and
 Third-Party Notices, the texts the app ships (`RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`).
 Each opens a sheet over the window, titled as its button, with the text, Markdown shown as plain
-text in the system's monospaced font in a sheet as wide as its longest line, in a view that
-scrolls and can be selected, and Close, the default button; Return and Escape close it with the
-focus in the text too. Two texts long
-enough to be read apart don't share the one area of credits of the system's panel, and GitHub
-Desktop opens its notices in a dialog of their own from About too. The close button, ⌘W and
+text in the system's monospaced font in a sheet wide enough for a line of 100 characters, where a
+longer line wraps, in a view that scrolls and can be selected, and Close, the default button;
+Return and Escape close it with the focus in the text too. Two texts long enough to be read apart
+don't share the one area of credits of the system's panel, and GitHub Desktop opens its notices
+in a dialog of their own from About too. The close button, ⌘W and
 Escape close the window. It has no copyright line, as GitDesk states none.
 
 ## Sheets, popovers and alerts

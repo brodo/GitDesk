@@ -177,7 +177,8 @@ Not run by anyone:
 - [ ] Amend mode with a commit made in Terminal meanwhile: "Amending: …" and Cancel Amend go
   once the watcher reads the status, the commit button commits again, and the message typed
   stays; no smoke part drives it
-- [ ] A removed repository's folder moved to the trash by the shell's `Folder.Trash`
+- [ ] A removed repository's folder moved by the shell's `Folder.Trash` to the Trash of the
+  home's volume; the smoke test moves one to the Trash of a disk image of its own
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
   not among the terminals the shell knows: its bundle identifier is not known for sure

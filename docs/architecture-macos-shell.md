@@ -342,7 +342,9 @@ Why: [ADR 0045](adr/index.md#0045).
   questions open with the focus in their first empty field
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
   [conventions](ux/macos-conventions.md#dialogs-that-ask-for-a-password)).
-- **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
+- **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`), moves the folder of a
+  repository removed to the Trash of its volume (`Folder.Trash`, with `FileManager.trashItem` off
+  the main thread), and opens a path in
   Finder, the default program, an editor or a terminal (`External.Open`), git's
   global config in that editor, from the first of the files the request names that is there:
   the core names them in git's order from the `HOME` and `XDG_CONFIG_HOME` the bridge passes,
@@ -364,7 +366,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0161](adr/index.md#0161)). It fails one with
   `gd_fail`, under both too, and `Path.Missing` where
   the path is not there, `Program.Missing` where no application has the bundle identifier the
-  request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
+  request names, and `Shell.Refused` where `NSWorkspace`, the pasteboard or the Trash returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
   fails every other effect at once with `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` to each window of a repository whose
