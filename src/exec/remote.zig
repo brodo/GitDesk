@@ -13,6 +13,7 @@ const shared = @import("shared.zig");
 const branches = @import("branches.zig");
 const disk = @import("disk.zig");
 const status = @import("status.zig");
+const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -217,7 +218,7 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
 /// status reads it (`status.pullConfigOf`): `branch.<name>.rebase`, else `pull.rebase`; a merge
 /// where neither says anything, and on a detached HEAD.
 fn pullsBy(work: *Work) !status.PullBy {
-    const branch = try branches.currentBranch(work) orelse return .merge;
+    const branch = try stash.currentBranch(&work.run) orelse return .merge;
     return status.pullConfigOf(try branchesConfigured(work), branch).by;
 }
 
@@ -252,7 +253,7 @@ fn fetchedForMerge(work: *Work) !bool {
 /// longer has it.
 fn nothingToPull(work: *Work, remote: []const u8) !void {
     const r = &work.run;
-    const branch = try branches.currentBranch(work) orelse
+    const branch = try stash.currentBranch(r) orelse
         return r.fail("HEAD is on no branch: there is no branch to pull into", .{});
     const merge = try configOf(work, try work.arena.print("branch.{s}.merge", .{branch}));
     const of_branch = try configOf(work, try work.arena.print("branch.{s}.remote", .{branch}));

@@ -223,7 +223,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
     const r = &work.run;
     const branch = request.branch;
-    const current = try currentBranch(work);
+    const current = try stash.currentBranch(r);
     const default = try status.defaultBranch(r, current);
     if (std.mem.eql(u8, branch, default)) return r.fail("{s} is the default branch, and is not deleted", .{branch});
     if (current) |on| if (std.mem.eql(u8, on, branch)) {
@@ -283,13 +283,6 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     var behind: std.ArrayList(t.CommitInfo) = .empty;
     for (commits, left) |commit, of_head| try (if (of_head) &ahead else &behind).append(a, commit);
     return .{ .ahead = ahead.items, .behind = behind.items };
-}
-
-/// The current branch, or null when HEAD is detached. A branch without a commit is current too.
-pub fn currentBranch(work: *Work) !?[]const u8 {
-    const output = try work.run.exec(&.{ "symbolic-ref", "--quiet", "--short", "HEAD" });
-    if (output.code != 0) return null;
-    return std.mem.trimEnd(u8, output.stdout, "\r\n");
 }
 
 /// Where the upstream of a branch is.

@@ -12,6 +12,7 @@ const std = @import("std");
 const shared = @import("shared.zig");
 const branches = @import("branches.zig");
 const conflicts = @import("conflicts.zig");
+const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -62,7 +63,7 @@ pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !void {
     const r = &work.run;
     if (request.shas.len == 0) return r.fail("no commit to pick is named", .{});
     const picks = try oldestFirst(work, request.shas);
-    const current = try branches.currentBranch(work);
+    const current = try stash.currentBranch(r);
     if (current == null or !std.mem.eql(u8, current.?, request.branch)) {
         _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", request.branch });
     }
