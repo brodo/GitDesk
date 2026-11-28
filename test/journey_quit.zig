@@ -1,6 +1,8 @@
-//! Journeys of quitting (docs/adr/index.md#0200):
-//! `app.quit` is taken on every view, a dialog and a call that blocks among them, and with no
-//! window; it saves the windows open, then with nothing in flight the session ends at once, and
+//! Journeys of quitting (docs/adr/index.md#0200,
+//! docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md):
+//! `app.quit` is taken on every view, a dialog and a call that blocks among them, a window that
+//! waits for its repository, and with no window; it saves the windows open, while every action
+//! is busy, a second quit among them, then with nothing in flight the session ends at once, and
 //! with a call in flight the core waits for it: no action is offered, the event says what it
 //! waits for in the words of each call, and the session ends once each call has heard its
 //! report: it reads nothing after it, and records what it did, a clone whose git ended, a
@@ -162,23 +164,44 @@ test "a quit during the removal of the current repository forgets it once its fo
     try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
 }
 
-test "a removal while the quit saves the windows forgets the repository, and its window stays as it is" {
+test "while the quit saves the windows, every action is busy, and a save that fails quits all the same" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();
     j.send(.@"app.quit", {});
     _ = try j.step(.@"Op.SaveWindows", .@"State.Windows");
-    // No confirmation: the removal starts, and waits for the save of the windows.
+    const deciding = try j.shown();
+    try expectEqual(.deciding, deciding.quit);
+    try expectEqual(0, deciding.actions.len);
+    try expect(!j.rt.isAvailable(null, .@"app.quit"));
+    // A removal with no confirmation, and a second quit, are refused while the windows are saved.
     j.send(.@"repository.remove.open", {});
-    // The save fails; the app quits all the same, once the removal, which stops now, forgot the
-    // repository.
+    try j.expectRejected(.busy);
+    j.send(.@"app.quit", {});
+    try j.expectRejected(.busy);
+    // The save fails; the app quits all the same.
     try j.fail(.@"Op.SaveWindows", .{ .name = .@"Repository.Missing", .cause = "" });
-    try expect((try j.shown()).quit == .waiting);
-    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RemoveRepository", .@"State.Forget")).repository);
-    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try expect(j.ev == .finished);
-    try expectEqual(0, j.app.repositoryList().len);
-    // The window that quits shows its repository to the end.
-    try expectEqualStrings(journey.demo, j.app.current.get().?);
+    try expectEqual(1, j.app.repositoryList().len);
+}
+
+test "a quit while a window opens its repository is taken, and the window stays as the quit found it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    // The new window waits for its repository with no view; the quit is taken all the same, and
+    // saves the window that shows one.
+    j.ev = j.eventOf(j.rt.send(null, .@"app.quit", {}, null));
+    const saved = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, saved.windows.len);
+    try expectEqualStrings(journey.demo, saved.windows[0]);
+    try j.answer(.@"Op.SaveWindows", .{ .@"State.Windows" = {} });
+    try expectEqual(.waiting, j.rt.quitPhase());
+    // Its status read, stopping, it records the repository it opened, and the session ends.
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.OpenWindow", .@"State.Open")).repository);
+    try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
+    try expect(j.ev == .finished);
 }
 
 test "a quit during a switch whose status is killed records nothing, and the repository before stays" {

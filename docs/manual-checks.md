@@ -45,6 +45,10 @@ in dark mode. What was done once says so.
   and third-party notices scrolled to their end and read by VoiceOver; the app with no window
   after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
   at the next start, the one used last in front
+- [ ] A logout of macOS, and a restart, while a push runs: GitDesk shows "Quitting…" with the
+  push's words, macOS waits for it, and the logout goes on once the push has ended; ⌘Q pressed
+  again meanwhile changes nothing
+  ([ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md))
 - [ ] The menu bar opened by a real click: the services the system lists under GitDesk ›
   Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H and Show All, Edit › Delete in a text field, View ›
   Enter Full Screen, View › Hide Toolbar in the settings' window disabled and About's Show

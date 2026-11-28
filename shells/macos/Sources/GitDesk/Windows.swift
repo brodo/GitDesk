@@ -18,10 +18,14 @@ final class Windows: NSObject, NSMenuItemValidation {
     private var front: [UInt64: UInt64] = [:]
     /// The app's actions the last `shown` event offers with no window.
     private var appActions: [gd_action_id] = []
-    /// Whether a quit waits for the calls that run.
-    private(set) var quitting = false
+    /// The part of a quit the core is in, as the last `shown` event says.
+    private var quitPart = GD_QUIT_NONE
+    /// How many quits the core withdrew in the session, as the last `shown` event says.
+    private(set) var withdrawnCount: UInt32 = 0
     /// Called once the core has ended the session, or failed: the app destroys the core and ends.
     var ended: () -> Void = {}
+    /// Called with the count of the quits withdrawn, where it grew.
+    var withdrawn: (UInt32) -> Void = { _ in }
 
     init(session: Session) {
         self.session = session
@@ -61,7 +65,11 @@ final class Windows: NSObject, NSMenuItemValidation {
     private func render(_ event: Event) {
         guard let shown = event.c.pointee.shown?.pointee else { return }
         appActions = Array(list(shown.app_actions, shown.app_actions_len))
-        quitting = shown.quit == GD_QUIT_WAITING
+        quitPart = shown.quit
+        if shown.withdrawn > withdrawnCount {
+            withdrawnCount = shown.withdrawn
+            withdrawn(withdrawnCount)
+        }
         let listed = Array(list(shown.windows, shown.windows_len))
         for (id, window) in open where !listed.contains(where: { $0.id == id }) {
             window.close()
@@ -109,17 +117,16 @@ final class Windows: NSObject, NSMenuItemValidation {
         open.values.first { $0.window === NSApp.keyWindow } ?? open.values.first { $0.window === NSApp.mainWindow }
     }
 
-    /// Asks the core to quit: it saves the windows open, and ends the session once the calls that
-    /// run have ended, which it says with `finished`. False where it doesn't offer to quit now, as
-    /// while it loads the app's state at the start.
-    @discardableResult
-    func quit() -> Bool {
-        if quitting { return true }
-        guard appActions.contains(GD_ACTION_app_quit) || key?.shown?.can(GD_ACTION_app_quit) == true else {
-            return false
-        }
+    /// Is a quit on its way: the core saves the windows open, or waits for the calls that run?
+    var quitting: Bool { quitPart != GD_QUIT_NONE }
+
+    /// Asks the core to quit, which it takes whatever runs, the start among it: it saves the
+    /// windows open, and ends the session once the calls that run have ended, which it says with
+    /// `finished`. A quit on its way is not asked for again
+    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+    func quit() {
+        if quitting { return }
         app.send(gd_send_app_quit)
-        return true
     }
 
     /// The app became active again: each window of a repository reads its working tree again.

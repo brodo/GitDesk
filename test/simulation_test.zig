@@ -206,7 +206,7 @@ const WindowRoute = enum { cancel, any };
 
 /// The route of a window an operation takes for want of one of its own error route: a cancel, or
 /// any other error (`machine.takesWindowRoute`). Each would be a route of the machine's own, one
-/// point for every operation, were it not for the start and the quit, which run in no window
+/// point for every operation, were it not for the start, which runs in no window
 /// (issue 4e7a779): the test accepts those an operation misses, and holds each of
 /// the two reached by some operation.
 fn windowRoute(p: Point) ?WindowRoute {

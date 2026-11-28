@@ -36,11 +36,12 @@ pub const machine: uim.Machine = .{
     // over them, the question a pull that merges asks once it fetched among them, which opens over
     // whatever is shown (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
     .max_depth = 7,
-    // The app's own, offered whatever window is in front and with none. Every way to quit saves the
-    // windows open first, then quits, waiting for the calls that run
-    // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    // The app's own, offered whatever window is in front and with none. The quit is taken whatever
+    // blocks, the start among it: it saves the windows open first (`at_quit`), then waits for the
+    // calls that run (docs/adr/0235-what-gitdesk-saves-on-disk.md,
+    // docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
     .app = &.{
-        .{ .name = .@"app.quit", .do = .to(.@"Op.SaveWindows") },
+        .{ .name = .@"app.quit", .do = .quit },
         .{ .name = .@"app.settings.open", .do = .open(.Settings) },
         .{ .name = .@"app.about.open", .do = .open(.About) },
         // File › New Window: the window of no repository, which comes to the front if it is open.
@@ -54,6 +55,8 @@ pub const machine: uim.Machine = .{
         // which comes to the front if it is open.
         .{ .name = .@"app.keyboardShortcuts.open", .do = .open(.KeyboardShortcuts) },
     },
+    // Every quit saves the windows open first, beside whatever runs, the start among it.
+    .at_quit = at_quit,
     // The saved state: every effect that reads or writes it takes its turn for its step, and the
     // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     .turns = &.{.SavedState},
@@ -391,8 +394,8 @@ pub const machine: uim.Machine = .{
     },
     .holds = conditions,
     // The machine's own error routes are none: an operation that runs in a window takes those of a
-    // window after its own (`withWindowErrors`), and the start and the quit, which run in none, route every
-    // error themselves.
+    // window after its own (`withWindowErrors`), the start, which runs in none, routes every error
+    // itself, and the save a quit runs first has none.
     // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/index.md#0119).
     .notifications = &.{
@@ -575,7 +578,8 @@ pub const machine: uim.Machine = .{
             },
         },
         // GitDesk's own: the app's state could not be loaded at start. Shows the error; the user
-        // can try again or quit.
+        // can try again, or quit with its button, which sends `app.quit`: a start that failed
+        // loaded no windows to save.
         .{
             .name = .StartErrorView,
             .kind = .main,
@@ -584,8 +588,6 @@ pub const machine: uim.Machine = .{
             // window of no repository shows.
             .requires = .{ .holds = .startFailed, .otherwise = .to(.NoRepositoriesView) },
             .actions = &.{
-                // Its button that quits at once: a start that failed loaded no windows to save.
-                .{ .name = .@"start.quit", .do = .quit },
                 .{ .name = .@"start.retry", .do = .to(.@"Op.LoadAppState") },
             },
         },
@@ -1941,12 +1943,13 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .effects = &.{ .@"Git.Status", .@"State.Open" },
         },
-        // Save the repositories open in windows, then quit: a quit saves them, and nothing else
-        // does (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+        // Save the repositories open in windows, then quit: a quit runs it first, and nothing
+        // else saves them; however it ends, the quit goes on
+        // (docs/adr/0235-what-gitdesk-saves-on-disk.md,
+        // docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
         .{
             .name = .@"Op.SaveWindows",
             .then = .quit,
-            .errors = &.{.{ .name = .any, .do = .quit }},
             .request = t.OpenWindows,
             .keeps = Kept,
             .effects = &.{.@"State.Windows"},
@@ -2930,14 +2933,18 @@ const window_errors: []const uim.def.ErrorRoute = &.{
     .{ .name = .any, .do = .to(.ErrorDialog) },
 };
 
+/// The operation a quit runs first, which has no error routes: however it ends, the quit goes on.
+const at_quit: uim.def.Name = .@"Op.SaveWindows";
+
 /// `operations`, each with the error routes of a window after its own, but one that routes every
-/// error itself (`.any`): the start and the quit, which run in no window. The library holds an
-/// operation that runs in no window to the machine's own error routes, whatever routes it has
-/// (issue 4e7a779).
+/// error itself (`.any`), the start, which runs in no window, and the one a quit runs first. The
+/// library holds an operation that runs in no window to the machine's own error routes, whatever
+/// routes it has (issue 4e7a779).
 fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.def.Operation {
     var out: [operations.len]uim.def.Operation = undefined;
     for (operations, &out) |op, *routed| {
         routed.* = op;
+        if (op.name == at_quit) continue;
         const own_any = for (op.errors) |e| {
             if (e.name == .any) break true;
         } else false;
@@ -2949,7 +2956,7 @@ fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.
 
 /// Whether the route of the operation `op` for the error `err` (null for `.any`) is one of a
 /// window's that `withWindowErrors` gave it for want of one of its own: what the machine would
-/// route by its own `errors`, once for every operation, were it not for the start and the quit.
+/// route by its own `errors`, once for every operation, were it not for the start.
 pub fn takesWindowRoute(op: M.Operation, err: ?M.Error) bool {
     inline for (machine.operations) |o| if (op == @field(M.Operation, @tagName(o.name))) {
         const n = o.errors.len;

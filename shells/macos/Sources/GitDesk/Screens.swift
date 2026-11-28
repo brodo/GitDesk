@@ -183,7 +183,7 @@ final class StartErrorScreen: Screen {
 
     init(core: Core) {
         retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry") { core.send(gd_send_start_retry) }
-        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_start_quit) }
+        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_app_quit) }
         cause.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         cause.textColor = .secondaryLabelColor
         cause.isSelectable = true
@@ -202,7 +202,7 @@ final class StartErrorScreen: Screen {
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
         retry.enable(GD_ACTION_start_retry, in: shown)
-        quit.enable(GD_ACTION_start_quit, in: shown)
+        quit.enable(GD_ACTION_app_quit, in: shown)
     }
 }
 

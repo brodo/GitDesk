@@ -128,6 +128,9 @@ test "enums and tables have the same order" {
         try std.testing.expect(closes and quits);
         try std.testing.expectEqual(v.actions.len, own);
     }
+    // The app's quit is the action that quits, and every quit saves the windows first.
+    try std.testing.expectEqual(g.Action.@"app.quit", g.quit_action.?);
+    try std.testing.expectEqual(g.Operation.@"Op.SaveWindows", g.at_quit.?);
 }
 
 test "start is the app-state load, in no window, and a window of a repository opens its repository" {

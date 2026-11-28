@@ -386,14 +386,19 @@ Why: [ADR 0045](adr/index.md#0045).
   didn't open), is an alert of `AppError.swift` whose message is the error's cause, as the core
   words it: a sheet of the key window, else a window of its own. Its OK sends
   `app.error.dismiss`, which clears it; an error the core clears otherwise closes the alert.
-- **Quitting** ([ADR 0200](adr/index.md#0200)).
-  The Quit item, its key and the system asking the app to end (`applicationShouldTerminate`,
-  answered later) each send `app.quit` to the app, which saves the windows open and then quits;
-  the shell ends nothing by itself, and only while the core offers no quit, as while it loads
-  the app's state at the start, does the app end at once. While the core waits for the calls
-  that run, the event says `quitting`, and each window draws it as the overlay of a blocking
-  call with what each call is doing, its `doing`, and no Cancel. At `finished` it closes each
-  window, its sheet first, destroys the core, outside the callback, and the app ends. The Quit
+- **Quitting** ([ADR 0200](adr/index.md#0200),
+  [ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)).
+  The Quit item and its key send `app.quit` to the app, unless a quit is on its way (the event's
+  `quit` is not none); they are not AppKit's `terminate:`, which does nothing while a window has
+  a sheet, as a dialog of the core is. The system asking the app to end
+  (`applicationShouldTerminate`) sends it so too, and answers later. The core
+  takes the quit whatever runs, the start among it: it saves the windows open first, then waits
+  for the calls that run. The shell ends nothing by itself while the core lives. While the core
+  waits for the calls, the event's `quit` is `waiting`, and each window draws it as the overlay
+  of a blocking call with what each call is doing, its `doing`, and no Cancel. At `finished` it
+  closes each window, its sheet first, destroys the core, outside the callback, and answers the
+  platform yes; where the event's `withdrawn` grew since it asked, it answers no. The buttons
+  that quit, of the welcome, the blank slate and a start that failed, send `app.quit`. The Quit
   item's word is the platform's
   ([ADR 0098](adr/index.md#0098)).
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.

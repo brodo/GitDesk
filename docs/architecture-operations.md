@@ -164,7 +164,12 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   reaches such a call all the same is given up at once, and the call fails as `Remote.Failed`
   with what git asked ("…Git said: it asked for a username and a password for example.com, and
   nothing answered.").
-- **A quit** waits for the calls that run, and each call stops, as the calls of a window do at
+- **A quit** saves the windows open first: `Op.SaveWindows` is the operation a quit runs first
+  (`at_quit`), made whatever runs, the start among it, while every action is busy; it saves none
+  while the start has not read the saved state, nor after a start that failed, and the quit goes
+  on however it ends
+  ([ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)). The quit then
+  waits for the calls that run, and each call stops, as the calls of a window do at
   its close. Its step hears the report of its effect, and once stopping it asks for no read,
   the status, the diff, the comparison and the history: a working tree no window shows is read
   when one shows it. In their place it asks for what records what it did, then ends: a clone

@@ -102,8 +102,9 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
-        // A start that failed loaded no windows: a quit saves none over those saved.
-        if (op == .@"Op.SaveWindows" and app.shared.start_failed) return .done;
+        // A start that failed loaded no windows, nor one that has not read the saved state yet,
+        // which a quit runs beside: the quit saves none over those saved.
+        if (op == .@"Op.SaveWindows" and (app.shared.start_failed or !app.shared.loaded)) return .done;
         return first(app, op, call);
     };
     switch (ended) {
@@ -1310,6 +1311,7 @@ fn fold(
             const shared = app.shared;
             shared.welcome_completed = saved.welcomeCompleted;
             shared.start_failed = false;
+            shared.loaded = true;
             shared.repositories.set(app.gpa, saved.repositories);
             shared.aliases.set(app.gpa, saved.aliases);
             shared.layout = saved.diff.layout;

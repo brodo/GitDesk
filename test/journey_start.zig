@@ -154,8 +154,24 @@ test "the first call acts on git's global config, and waits without a view" {
     const request = try j.request(.@"Op.LoadAppState");
     try expectEqual(null, request.subject.?.repository);
     try expect(request.subject.?.globalConfig);
+}
+
+test "a quit while the start loads the app's state saves no windows, and waits for the start" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try expect(j.ev == .waiting);
+    try expect(j.rt.isAvailable(null, .@"app.quit"));
     j.send(.@"app.quit", {});
-    try j.expectRejected(.busy);
+    // The save is done at once: no state was read, so none is written over the windows saved.
+    try expectEqual(.waiting, j.rt.quitPhase());
+    try expectEqual(1, j.unresolved());
+    try j.gitFound(journey.new_git);
+    try expect((try j.request(.@"Op.LoadAppState")).stopping);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = .{ .name = "Ada", .email = "" } } });
+    // The start stops: it opens no window, and the session ends.
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" });
 }
 
 test "a failed start shows the error and can be tried again" {

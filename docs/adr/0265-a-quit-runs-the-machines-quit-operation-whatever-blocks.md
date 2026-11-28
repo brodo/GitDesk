@@ -197,9 +197,12 @@ quit is withdrawn.
 - **GitDesk's app core** (`src/app/steps.zig`): `Op.SaveWindows` is done without saving while the
   start has not loaded the app's state, as it is now after a start that failed.
 - **GitDesk's macOS shell** (`shells/macos/Sources/GitDesk/main.swift`, `Windows.swift`): the Quit
-  item's action is AppKit's `terminate:`, so every quit comes through `applicationShouldTerminate`,
-  which sends `app.quit` and answers later, or later again while a quit is on its way; it replies
-  yes at `finished` and no where `withdrawn` grew. The branch that ends the app at once where the
+  item sends `app.quit` itself, unless a quit is on its way, and so does
+  `applicationShouldTerminate`, which answers later, or later again while a quit is on its way; it
+  replies yes at `finished` and no where `withdrawn` grew. (The Quit item can't be AppKit's
+  `terminate:`, as written first: AppKit's `terminate:` does nothing while a window has a sheet,
+  which every dialog of GitDesk is, as the smoke test's first session found.) The branch that
+  ends the app at once where the
   core offers no quit goes; `Windows.quit` reads `quit` of the event.
 
 Relations: [ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md) (its

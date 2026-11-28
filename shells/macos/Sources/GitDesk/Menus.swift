@@ -421,8 +421,9 @@ enum MainMenu {
                                   keyEquivalent: "")
         showAll.identifier = NSUserInterfaceItemIdentifier("menubar.app.showAll")
         app.addItem(.separator())
-        // Quit asks the core, which takes it on every view and ends the session once the calls
-        // that run have ended; the item's word is the platform's.
+        // Quit asks the core, which takes it whatever runs and ends the session once the calls that
+        // run have ended; not AppKit's `terminate:`, which does nothing while a window has a sheet.
+        // The item's word is the platform's.
         let quitItem = app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q")
         quitItem.target = target
         quitItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.quit")

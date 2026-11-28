@@ -10,8 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var script: UIScript?
     /// The core ended the session, and is destroyed: the app ends now.
     private var ended = false
-    /// The system asked the app to end, which answers once the core has ended the session.
+    /// The system asked the app to end, which answers once the core has ended the session, or
+    /// withdrew the quit.
     private var asked = false
+    /// The quits the core had withdrawn when the app was asked to end: one more answers no.
+    private var withdrawnAtAsk: UInt32 = 0
 
     func applicationDidFinishLaunching(_: Notification) {
         // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
@@ -27,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make(windows: windows, quit: #selector(quit), target: self)
         session.receive = { [weak windows] delivery in windows?.receive(delivery) }
         windows.ended = { [weak self] in self?.end() }
+        windows.withdrawn = { [weak self] count in self?.withdrawn(count) }
         self.session = session
         self.windows = windows
         session.start()
@@ -35,10 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         script?.start()
     }
 
-    /// The Quit item and its key ask the core to quit (`Windows.quit`); the app ends once the core
-    /// has ended the session. While the core offers no quit, the app ends at once.
+    /// The Quit item and its key ask the core to quit (`Windows.quit`), which takes it whatever
+    /// runs; the app ends once the core has ended the session. It is not AppKit's `terminate:`,
+    /// which does nothing while a window has a sheet, as a dialog of the core is.
     @objc private func quit() {
-        if windows?.quit() != true { NSApp.terminate(nil) }
+        windows?.quit()
     }
 
     /// The core ended the session, on the main thread, outside its callback: the core is destroyed,
@@ -53,14 +58,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The system, or the app itself, asks the app to end: the core is asked to quit, which saves
-    /// the windows open, and the app ends once it has ended the session. While the core offers no
-    /// quit, as while it loads the app's state at the start, there is nothing to save or wait for.
+    /// The core withdrew a quit, `count` in the session: where it is one the app was asked for, the
+    /// app answers no, and goes on.
+    private func withdrawn(_ count: UInt32) {
+        guard asked, count > withdrawnAtAsk else { return }
+        asked = false
+        NSApp.reply(toApplicationShouldTerminate: false)
+    }
+
+    /// The system, or the app itself, asks the app to end: the core is asked to quit, which it
+    /// takes whatever runs, the start among it, and the app answers once the core has ended the
+    /// session, or withdrawn the quit. A quit already on its way is answered later again
+    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         if ended { return .terminateNow }
-        if asked { return .terminateLater }
-        guard windows?.quit() == true else { return .terminateNow }
-        asked = true
+        guard let windows else { return .terminateNow }
+        if !asked {
+            asked = true
+            withdrawnAtAsk = windows.withdrawnCount
+            windows.quit()
+        }
         return .terminateLater
     }
 

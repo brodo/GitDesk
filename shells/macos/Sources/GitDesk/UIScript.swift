@@ -899,7 +899,7 @@ final class UIScript {
         case "sleep":
             pause = (Double(argument) ?? 0) / 1000
         case "quit":
-            if windows?.quit() != true { NSApp.terminate(nil) }
+            windows?.quit()
         default:
             fail("unknown command \(command[0])")
         }

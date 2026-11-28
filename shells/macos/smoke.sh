@@ -100,8 +100,10 @@
 #   git-asks             git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
+#   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
+#                        no windows over those saved
 #
-#   smoke.sh --list                       the names of the parts, in the order of a whole run
+#   smoke.sh --list                      the names of the parts, in the order of a whole run
 #   smoke.sh <http-remote>                every part, in that order
 #   smoke.sh <http-remote> <part> ...     the parts named, in the order named
 #
@@ -123,7 +125,8 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with help shortcuts about notices clone-cancel repositories git-asks"
+remote-branches copying open-with help shortcuts about notices clone-cancel repositories git-asks
+quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -3583,6 +3586,36 @@ test "$(git -C "$tmp/asked/r.git" rev-parse origin/main)" = "$(git -C "$tmp/aske
 grep -q '"SignInDialog"' "$out/asking.log"
 grep -q '"PassphraseDialog"' "$out/asking.log"
 test "$(grep -c -F -e "$password" -e "$passphrase" -e "$answer" "$out/asking.log")" = 0
+}
+
+# ---- a quit at the start ----
+part_quit_at_start() {
+begin quit-at-start
+numbers_repo
+open_repo
+cp "$tmp/state/state.json" "$tmp/saved.json"
+# A git whose version takes three seconds holds the start, which reads it first: ⌘Q comes while
+# it runs, twice, and the app ends once the core has ended the session
+# (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+mkdir "$tmp/bin"
+cat > "$tmp/bin/git" <<GIT
+#!/bin/sh
+for word; do [ "\$word" = --version ] && sleep 3; done
+exec $(command -v git) "\$@"
+GIT
+chmod +x "$tmp/bin/git"
+cat > "$tmp/script" <<SCRIPT
+quit
+quit
+wait the.app.did.not.end.at.the.quit
+SCRIPT
+PATH="$tmp/bin:$PATH" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/quit-at-start.log" "$app"
+# The core took the first quit while the start ran, before a window opened; the second was the
+# same quit, on its way, so the shell sent no other. The save saved nothing over the windows
+# saved, as the start had read no state.
+test "$(grep -c '"action":"app.quit"' "$out/quit-at-start.log")" = 1
+test "$(grep -c -e '"State.Windows"' -e '"Op.OpenWindow"' "$out/quit-at-start.log")" = 0
+cmp "$tmp/state/state.json" "$tmp/saved.json"
 }
 
 # Each part chosen, in a subshell of its own, which a failure ends, and the run with it. The ERR

@@ -12,7 +12,7 @@ The library's rule, applied to GitDesk:
   - Owner: the runtime, which holds each window's kind, params and stack of views; the app core
     keeps the model of each open window by its id (`Window`, `src/app.zig`), made at
     `onOpenWindow` and freed at `onCloseWindow`, and one model for what runs in no window, the
-    start and the quit. What is no window's is one `Shared`: the list of repositories, their
+    start and a quit sent to the app. What is no window's is one `Shared`: the list of repositories, their
     aliases and the worktree each keeps open, the identity, the settings, how a diff is shown,
     the programs found and the time. The live state is two: the app's (`State`: the welcome, the
     list, a start that failed, what the shell can do and the settings), which the conditions read
@@ -100,7 +100,9 @@ The library's rule, applied to GitDesk:
   - Owner: core, in its saved state (`state.json`,
     [ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). Every effect that reads or writes it
     takes the turn `SavedState`, and the store holds no lock. A quit saves the repositories open
-    in windows, the one acted in last last (`Op.SaveWindows`, `State.Windows`), and the start opens
+    in windows, the one acted in last last (`Op.SaveWindows`, `State.Windows`), but while the
+    start has not read the saved state (`Shared.loaded`) or after a start that failed, and the
+    start opens
     them again (`.openEach`); a file of the GitDesk of one window names its current repository,
     whose window opens. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,

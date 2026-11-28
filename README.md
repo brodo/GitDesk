@@ -62,7 +62,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, the runs of sources, each on a thread of its own, `uim.host.every` for an interval,
-  and cancelling, and a quit that waits for the calls that run and says what it waits for) and
+  and cancelling, a quit that runs the machine's quit operation first, whatever blocks, and
+  can be withdrawn, and one that waits for the calls that run and says what it waits for) and
   the C ABI. At the close of a window and at a quit, each call stops: its `step` hears how each
   effect ended, and every effect it asks for after is told to stop as it is handed out
   ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
@@ -410,10 +411,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a clone, a create or an add made opens in the window it was made in, the window of no
   repository among them
   ([ADR 0239](docs/adr/0239-a-window-takes-the-params-a-call-found.md)).
-  Every way to quit asks the core, which saves the windows open, takes it on every view and
-  waits for the calls that run, a command that writes the repository run to its end, while the
-  shell says what it waits for
-  ([ADR 0200](docs/adr/index.md#0200)); each call reads nothing more, and records what it did,
+  Every way to quit asks the core, which takes it on every view whatever runs, the start
+  among it, saves the windows open while every action waits, and then waits for the calls that
+  run, a command that writes the repository run to its end, while the shell says what it waits
+  for ([ADR 0200](docs/adr/index.md#0200),
+  [ADR 0265](docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)); each
+  call reads nothing more, and records what it did,
   a clone whose git ended or a repository removed, before the window closes or the app ends
   ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)); the
   next start opens the windows saved
