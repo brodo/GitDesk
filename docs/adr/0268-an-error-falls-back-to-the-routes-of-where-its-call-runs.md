@@ -166,7 +166,7 @@ every point again, and the gap of the points few seeds reach (3644a14) loses its
   ([ADR 0269](0269-a-view-an-error-opens-holds-the-error.md)).
 - impacts 5e9e320 "The app's error can be titled by what failed": the operations whose error
   stays the app's are those that take a route of no window to `.stay` or `.quit`
-  ([the proposal](proposed/the-apps-error-has-a-model-the-app-core-builds.md)).
+  ([ADR 0270](0270-the-apps-error-has-a-model-the-app-core-builds.md)).
 - [ADR 0230](0230-the-ui-machine-and-its-format.md): "A detached operation's error routes only
   open views" holds per place, of the routes the operation takes there.
 - [ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md): a kind of window

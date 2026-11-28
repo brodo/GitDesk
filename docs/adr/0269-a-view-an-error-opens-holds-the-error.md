@@ -150,7 +150,7 @@ with the one the dialog holds (`noticeOf`).
   ([the proposal](0268-an-error-falls-back-to-the-routes-of-where-its-call-runs.md)), decided first.
 - impacts 5e9e320 "The app's error can be titled by what failed": the app's error is the same
   value, for the operations whose error stays the app's
-  ([the proposal](proposed/the-apps-error-has-a-model-the-app-core-builds.md)).
+  ([ADR 0270](0270-the-apps-error-has-a-model-the-app-core-builds.md)).
 - impacts 90ffce9 "A notice is shown by every view": the model of `ErrorDialog` carries its
   message, and the notice beside it is compared with the error it holds.
 - [ADR 0231](0231-the-hooks-an-app-core-is-written-against.md): the hooks of a view are handed
