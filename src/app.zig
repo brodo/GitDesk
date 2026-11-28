@@ -255,10 +255,10 @@ pub const Failure = struct {
     /// It says that the status after a command couldn't be read (`statusNotRead`), which holds
     /// until a status is taken.
     unread: bool = false,
-    /// The failure the error dialog shows says what this says, where it is the one of this number
-    /// (`Window.failures_said`): the call that set it failed with no failure of its own but that
-    /// the status couldn't be read, and a dialog says why.
-    said: ?u32 = null,
+    /// The cause the call that set it failed with, where it failed with no failure of its own but
+    /// that the status couldn't be read and a dialog says why: an error dialog that holds an error
+    /// of this cause says what this says.
+    said: ?[]const u8 = null,
 };
 
 /// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
@@ -648,17 +648,6 @@ pub const Window = struct {
     /// that fails the same way says nothing new
     /// (docs/adr/index.md#0165).
     fetch_failed: Held(FetchedRemote) = .{},
-    /// The operation whose call last failed in a way the error dialog can show, which titles it.
-    failed_op: ?M.Operation = null,
-    /// How many calls failed in a way the error dialog can show: the number of the last, which a
-    /// notice that its error says is marked with (`Failure.said`).
-    failures_said: u32 = 0,
-    /// Why the call that last failed in a way the error dialog can show failed, in git's words or
-    /// the app's: its error's cause, which a notice that says the same is left out beside.
-    failed_cause: Held([]const u8) = .{},
-    /// That call failed in a command of git that ran in the working tree, which a terminal there
-    /// can run again or look into.
-    failed_in_git: bool = false,
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -764,7 +753,6 @@ pub const Window = struct {
         app.menu_remote_branch.clear();
         app.notice.clear();
         app.fetch_failed.clear();
-        app.failed_cause.clear();
         app.forms.deinit();
         const gpa = app.gpa;
         if (app.owns_shared) {
@@ -1381,7 +1369,6 @@ pub const Window = struct {
             else
                 false,
             .missing = app.missing,
-            .failedInGit = app.failed_in_git,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
@@ -1757,7 +1744,6 @@ pub const Window = struct {
             }
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
-            app.noteFailed(op, call.mode, asked.fail);
             if (op == .@"Op.SaveSettings") app.settingsNotSaved();
         }
         // What the step changed may have hidden the file selected: a status, an inclusion, the
@@ -1782,7 +1768,6 @@ pub const Window = struct {
         // A save of the settings that waited for its turn and ends with its window: what waited
         // is not saved. One a newer call replaced is saved by that one.
         if (op == .@"Op.SaveSettings" and err.name != .Superseded) app.settingsNotSaved();
-        app.noteFailed(op, call.mode, err);
     }
 
     /// A field of the settings applied, by `settings.apply`: its value waits to be saved where it
@@ -1828,47 +1813,16 @@ pub const Window = struct {
         app.untouch(.AppSettingsDialog);
     }
 
-    /// The error dialog says which operation failed: `op`, unless its error shows no dialog. A
-    /// cancel shows none, a form not valid is answered with the form, and no dialog shows the
-    /// failure of a concurrent call.
-    fn noteFailed(app: *Window, op: M.Operation, mode: uim.def.Mode, err: OpError) void {
-        if (mode == .concurrent) return;
-        switch (err.name) {
-            .Cancelled, .Busy, .Superseded, .@"Form.Invalid" => {},
-            else => {
-                app.failed_op = op;
-                app.failed_in_git = inGit(err.name);
-                app.failures_said += 1;
-                app.failed_cause.set(app.gpa, err.cause);
-            },
-        }
-    }
-
-    /// The notice a view of the window shows: none where the view is the error dialog whose error
-    /// says what the notice does, as it is the same failure, or another whose cause is the same.
-    pub fn noticeOf(app: *const Window, view: M.View) ?t.Notice {
+    /// The notice a view of the window shows. The error dialog, which holds the error of
+    /// `shown`, the cause it shows, shows none where its error says what the notice does: the
+    /// cause the notice said its call would fail with, or the notice's own.
+    pub fn noticeOf(app: *const Window, shown: ?[]const u8) ?t.Notice {
         const failure = app.notice.get() orelse return null;
-        if (view == .ErrorDialog) {
-            if (failure.said == app.failures_said) return null;
-            const cause = app.failed_cause.get() orelse "";
+        if (shown) |cause| {
+            if (failure.said) |said| if (eql(said, cause)) return null;
             if (cause.len != 0 and eql(failure.err.cause, cause)) return null;
         }
         return .{ .text = failure.text };
-    }
-
-    /// Whether `err` is a failure of a command of git in the working tree: git failed or stopped
-    /// at conflicts, its index is locked, its remote failed, or changes are in the way of a pull.
-    /// Git that can't be started, a repository that is gone, and the platform's failures are not.
-    fn inGit(err: M.Error) bool {
-        return switch (err) {
-            .@"Git.Failed",
-            .@"Git.MergeConflict",
-            .@"Repository.Locked",
-            .@"Remote.Failed",
-            .@"Pull.ChangesInTheWay",
-            => true,
-            else => false,
-        };
     }
 
     /// The call of `op` failed with `err`: its subject, stack, mode and task
@@ -1923,15 +1877,24 @@ pub const Window = struct {
 
     /// The status after a command couldn't be read, as `cause` says: the status shown is from
     /// before it, which a notice says until a status is taken
-    /// (docs/adr/index.md#0137). Where `said`, the call fails with that as its only failure and
-    /// an error dialog says it next, which then shows no notice that repeats it.
-    pub fn statusNotRead(app: *Window, cause: []const u8, said: bool) void {
+    /// (docs/adr/index.md#0137). Where `said`, the cause of the call's error, the call fails with
+    /// that as its only failure and an error dialog says it next, which then shows no notice that
+    /// repeats it.
+    pub fn statusNotRead(app: *Window, cause: []const u8, said: ?[]const u8) void {
         // The status that is not read is of the working tree open.
         assert(app.workTree() != null);
         app.status_unread = true;
-        app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
-        app.notice.value.?.unread = true;
-        if (said) app.notice.value.?.said = app.failures_said + 1;
+        const err: OpError = .{ .name = .@"Git.Failed", .cause = cause };
+        const text = texts.notice(app.gpa, .@"Op.RefreshStatus", cause);
+        defer app.gpa.free(text);
+        // A copy of `said`, which points into the call.
+        app.notice.set(app.gpa, .{
+            .op = .@"Op.RefreshStatus",
+            .err = err,
+            .text = text,
+            .unread = true,
+            .said = said,
+        });
     }
 
     /// A status from outside: the window takes it if it is of its working tree.
@@ -2241,16 +2204,18 @@ pub const Window = struct {
         };
     }
 
-    /// The view model of `view`, which words its times as of `now`, the time the model has.
+    /// The view model of `view`, with the error it holds, which words its times as of `now`, the
+    /// time the model has.
     pub fn viewModel(
         app: *const Window,
         a: Allocator,
         comptime view: M.View,
         _: M.WindowRef,
         params: M.ViewParamsOf(view),
+        held: M.ErrorHeld(view),
         running: []const Running,
     ) M.ViewModelOf(view) {
-        return view_models.of(a, view, params, app, running);
+        return view_models.of(a, view, params, held, app, running);
     }
 
     /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
@@ -2649,10 +2614,10 @@ pub const App = struct {
         comptime view: M.View,
         window: M.WindowRef,
         params: M.ViewParamsOf(view),
-        _: M.ErrorHeld(view),
+        held: M.ErrorHeld(view),
         running: []const Running,
     ) M.ViewModelOf(view) {
-        return app.of(window).viewModel(a, view, window, params, callsOf(a, running, window.id));
+        return app.of(window).viewModel(a, view, window, params, held, callsOf(a, running, window.id));
     }
 
     pub fn slice(

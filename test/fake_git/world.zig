@@ -1768,7 +1768,7 @@ fn checkRepositoryName(
     const named = said orelse return problems.add("{s} is open, and the toolbar names no repository", .{open});
     // The model reads nothing of the window it is handed.
     const any: M.WindowRef = .{ .id = app.id, .window = .{ .Repository = .{} } };
-    const list = app.viewModel(problems.arena, .RepositoryListFoldout, any, {}, &.{});
+    const list = app.viewModel(problems.arena, .RepositoryListFoldout, any, {}, {}, &.{});
     const item = for (list.repositories orelse &.{}) |item| {
         if (eql(item.path, open)) break item;
     } else {

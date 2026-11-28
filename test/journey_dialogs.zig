@@ -660,8 +660,8 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
     );
     j.send(.@"app.error.dismiss", {});
     try expectEqual(null, j.last.?.@"error");
-    // Were the error a window's, its dialog would say so.
-    try expectEqualStrings("Couldn't Open the Page", app_texts.errorTitle(.@"Op.OpenHelp"));
+    // Help runs in no window: its error opens no window's dialog, which has no words for it.
+    try expectEqual(null, M.failedInto(.ErrorDialog, .@"Op.OpenHelp"));
 }
 
 test "Help › Show Keyboard Shortcuts opens a window of its own, whatever window is in front" {
@@ -704,7 +704,8 @@ test "every view has a view model, and a view with a form holds its values while
     inline for (@typeInfo(M.View).@"enum".field_names) |name| {
         const view = @field(M.View, name);
         const params = uim.typed.blank(M.ViewParamsOf(view));
-        _ = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, params, &.{});
+        const held = uim.typed.blank(M.ErrorHeld(view));
+        _ = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, params, held, &.{});
         j.app.onOpen(view, journey.window_ref, params);
         if (comptime M.formOf(view)) |form| {
             try expect(j.app.forms.get(form) != null);
@@ -892,7 +893,8 @@ test "every confirmation says what it asks, names what it acts on and whether it
     inline for (table) |row| {
         const view: M.View = row[0];
         const expected = row[1];
-        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, expected.params, &.{});
+        const held = uim.typed.blank(M.ErrorHeld(view));
+        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, expected.params, held, &.{});
         const said = model.confirmation;
         expectEqualStrings(expected.title, said.title) catch |e| return report(view, e);
         expectEqualStrings(expected.message, said.message) catch |e| return report(view, e);
@@ -954,7 +956,8 @@ test "every dialog with a form has a title and a primary button, and a label per
     };
     inline for (questions) |row| {
         const view: M.View = row[0];
-        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, row[1], &.{});
+        const held = uim.typed.blank(M.ErrorHeld(view));
+        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, row[1], held, &.{});
         expectEqualStrings(row[2], model.title) catch |e| return report(view, e);
         expectEqualStrings(row[3], model.primary) catch |e| return report(view, e);
         // What each asks is over its fields; nothing is under them (docs/ux/macos-conventions.md).
@@ -978,7 +981,8 @@ test "every dialog with a form has a title and a primary button, and a label per
     inline for (table) |row| {
         const view: M.View = row[0];
         const blank = uim.typed.blank(M.ViewParamsOf(view));
-        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, blank, &.{});
+        const held = uim.typed.blank(M.ErrorHeld(view));
+        const model = j.app.viewModel(j.arena.allocator(), view, journey.window_ref, blank, held, &.{});
         expectEqualStrings(row[1], model.title) catch |e| return report(view, e);
         expectEqualStrings(row[2], model.primary) catch |e| return report(view, e);
     }
@@ -1211,6 +1215,7 @@ fn expectFailure(j: *Journey, title: []const u8, name: M.Error, cause: []const u
     try expectEqualStrings(cause, shown.cause);
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings(title, (try j.modelOf(.ErrorDialog)).title);
+    try expectEqualStrings(cause, (try j.modelOf(.ErrorDialog)).message);
     try expectEqual(0, j.unresolved()); // the platform's effects are the whole call: no status is read
     // No command of git failed: a terminal helps nothing.
     try expect(!try j.can(.@"error.openInTerminal"));
@@ -1227,6 +1232,13 @@ test "the error dialog offers a terminal for a failure of git in the working tre
     try j.expectView(.ErrorDialog);
     try expect(try j.can(.@"error.openInTerminal"));
     j.send(.@"error.openInTerminal", {});
+    // While the terminal opens, the dialog says what failed and why from the error it holds,
+    // which the action cleared from the window.
+    try j.expectStack(&.{ .ChangesView, .MergeDialog, .ErrorDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const dialog = try j.modelOf(.ErrorDialog);
+    try expectEqualStrings("Couldn't Merge", dialog.title);
+    try expectEqualStrings("fatal: refusing to merge", dialog.message);
     try expectOpens(.terminal, journey.demo, try opened(j));
     try j.expectStack(&.{ .ChangesView, .MergeDialog });
     j.send(.@"dialog.cancel", {});
@@ -1734,6 +1746,7 @@ test "the box of a confirmation is kept apart from the operation that is not mad
         .ConfirmResetToCommitDialog,
         journey.window_ref,
         .{ .sha = "a1" },
+        {},
         &.{},
     );
     try expectEqual(null, asked.dontShowAgain);

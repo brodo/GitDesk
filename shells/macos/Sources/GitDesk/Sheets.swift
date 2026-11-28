@@ -625,7 +625,7 @@ final class ConflictsSheet: DialogFrame {
     }
 }
 
-/// `ErrorDialog`: the error that led to it.
+/// `ErrorDialog`: the error it holds, which its model words.
 final class ErrorSheet: DialogFrame {
     private let terminal: ActionButton
     /// Reads the status again, while the core says it couldn't after a command.
@@ -649,9 +649,11 @@ final class ErrorSheet: DialogFrame {
         readAgain.isHidden = !shown.can(GD_ACTION_status_readAgain)
         let model = gd_model_ErrorDialog(shown.top)?.pointee
         let title = model.map { text($0.title) } ?? ""
+        // The cause of the error the dialog holds, which stays while a command it started runs.
+        let message = model.map { text($0.message) }
         // A notice the window holds, of another failure, under the cause, as every dialog shows it.
         let notice = model.flatMap { optional($0.has_notice, $0.notice) }
-        show(shown, title: title, message: shown.error?.cause, notice: notice, primary: GD_TEXT_close,
+        show(shown, title: title, message: message, notice: notice, primary: GD_TEXT_close,
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true

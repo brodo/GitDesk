@@ -80,9 +80,16 @@ The library's rule, applied to GitDesk:
     that is missing, the settings and About. The main view draws it, under a menu and a popover
     too, which draw none; a dialog draws it under its message, but for the error dialog whose
     error says what it does: the call failed for that alone, that the status after its command
-    couldn't be read (`Failure.said`, of the number `Window.failures_said` gives each error a
-    dialog shows), or its error's cause is the notice's (`Window.failed_cause`, the cause of the
-    error a dialog shows last, as the view model is handed no error)
+    couldn't be read (`Failure.said`, the cause that call failed with), or its error's cause is
+    the notice's. The dialog's view model reads the error the dialog holds
+    ([ADR 0269](adr/0269-a-view-an-error-opens-holds-the-error.md))
+- The error the error dialog shows: what failed and why
+  - Owner: the machine, in the frame of the dialog, which an error route opened
+  - Why: The view model words the title by the operation whose call failed and the message by
+    the error's cause, and "Open in Terminal" is offered by a condition that reads it
+    (`failedInGit`). The core keeps no copy: the dialog holds its error until it closes, so its
+    message stays while a command an item of it started runs, after that action cleared the
+    window's error ([ADR 0269](adr/0269-a-view-an-error-opens-holds-the-error.md))
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its

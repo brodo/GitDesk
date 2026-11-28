@@ -1029,9 +1029,6 @@ pub const WindowState = struct {
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.
     missing: bool = false,
-    /// The call the error dialog shows the failure of failed in a command of git in the working
-    /// tree.
-    failedInGit: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,
@@ -2602,11 +2599,12 @@ pub const ShippedTextModel = struct {
     text: []const u8 = "",
 };
 
-/// The view model of `ErrorDialog`: its title says what failed, as "Couldn't Push"; the error that
-/// led to it, in the event, is its message.
+/// The view model of `ErrorDialog`, worded from the error the dialog holds: its title says what
+/// failed, as "Couldn't Push", and its message why, the error's cause.
 pub const ErrorModel = struct {
     notice: ?Notice = null,
     title: []const u8 = "",
+    message: []const u8 = "",
 };
 
 /// The view model of a dialog that picks a branch: to merge into the current

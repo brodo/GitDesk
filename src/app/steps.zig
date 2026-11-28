@@ -55,7 +55,7 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
     // failed for that alone, with a dialog to say so, says it in that dialog.
     if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail) if (call.kept.status_unread) |cause| {
         const said = call.mode != .concurrent and call.kept.failure == null;
-        if (!app.dropped(op, call.subject)) app.statusNotRead(cause, said);
+        if (!app.dropped(op, call.subject)) app.statusNotRead(cause, if (said) asked.fail.cause else null);
     };
     if (comptime @TypeOf(call.kept.*) == Kept) inOrder(op, call.kept, asked);
     return asked;

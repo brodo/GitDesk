@@ -381,9 +381,9 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.remoteStatus"),
         } },
         .{ .name = .repositoryOpen, .reads = &.{.window(.repositoryOpen)} },
-        // The error shown is a failure of a command of git in the working tree open, which a
-        // terminal there can look into.
-        .{ .name = .failedInGit, .reads = &.{ .window(.failedInGit), .window(.repositoryOpen) } },
+        // The error the dialog holds is a failure of a command of git in the working tree open,
+        // which a terminal there can look into.
+        .{ .name = .failedInGit, .reads = &.{ .@"error", .window(.repositoryOpen) } },
         // The open repository has an alias (ADR 0172).
         .{ .name = .openRepositoryHasAlias, .reads = &.{ .window(.aliases), .window(.repositoryOpen) } },
         .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
@@ -1568,7 +1568,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Generic error from an operation (the Shown event carries the error).
+        // Generic error from an operation: it holds the error that opened it, which words it.
         .{
             .name = .ErrorDialog,
             .kind = .dialog,
@@ -3676,8 +3676,20 @@ pub const conditions = struct {
         return open;
     }
 
-    pub fn failedInGit(failed: bool, open: bool) bool {
-        return failed and open;
+    /// A failure of a command of git in the working tree: git failed or stopped at conflicts, its
+    /// index is locked, its remote failed, or changes are in the way of a pull. Git that can't be
+    /// started, a repository that is gone, and the platform's failures are not.
+    pub fn failedInGit(err: ?M.ErrorInfo, open: bool) bool {
+        const failed = err orelse return false;
+        return open and switch (failed.name) {
+            .@"Git.Failed",
+            .@"Git.MergeConflict",
+            .@"Repository.Locked",
+            .@"Remote.Failed",
+            .@"Pull.ChangesInTheWay",
+            => true,
+            else => false,
+        };
     }
 
     pub fn openRepositoryHasAlias(aliases: t.KnownAliases, open: bool) bool {

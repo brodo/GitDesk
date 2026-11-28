@@ -17,7 +17,8 @@ const t = core.t;
 const shipped = @import("gitdesk_machine").shipped;
 const must = uim.must;
 
-/// The view model of `view`: its own content and the notice. The form of a view comes with the
+/// The view model of `view`: its own content and the notice; the error dialog's from the error it
+/// holds, `held`. The form of a view comes with the
 /// event, and the calls in flight, with their progress and what each is doing, with its
 /// `running`, which words the remote's button. The times it words are worded by how long before
 /// the model's time, `app.shared.now`, they were
@@ -26,11 +27,15 @@ pub fn of(
     a: Allocator,
     comptime view: M.View,
     params: M.ViewParamsOf(view),
+    held: M.ErrorHeld(view),
     app: *const App,
     running: []const core.Running,
 ) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
+    // The cause the error dialog shows, which a notice that says the same is left out beside.
+    const shown: ?[]const u8 = if (comptime view == .ErrorDialog) held.cause else null;
     var model: Model = switch (view) {
+        .ErrorDialog => .{ .title = texts.errorTitle(held.op), .message = held.cause },
         // The repository the window was opened for, by its name and its path.
         .MissingRepositoryView => missing: {
             const path = app.opened_for.get() orelse "";
@@ -68,7 +73,7 @@ pub fn of(
             else => content(Model, a, app, running),
         },
     };
-    model.notice = app.noticeOf(view);
+    model.notice = app.noticeOf(shown);
     return model;
 }
 
@@ -86,7 +91,6 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
-        t.ErrorModel => .{ .title = texts.errorTitle(app.failed_op) },
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };

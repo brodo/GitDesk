@@ -1497,12 +1497,11 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
-/// The title of the error dialog: what failed, the call of `op`, as GitHub Desktop titles its
-/// errors by what failed ("Failed to push") and Apple's guidelines ask, never "Error". `op` is
-/// null where no call is known to have failed.
-pub fn errorTitle(op: ?M.Operation) []const u8 {
-    const failed = op orelse return "Something Went Wrong";
-    return switch (failed) {
+/// The title of the error dialog: what failed, the call of `op`, one of the operations whose
+/// errors open it, as GitHub Desktop titles its errors by what failed ("Failed to push") and
+/// Apple's guidelines ask, never "Error".
+pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
+    return switch (op) {
         .@"Op.AbortOperation" => "Couldn't Abort",
         .@"Op.AddLocalRepository" => "Couldn't Add the Repository",
         .@"Op.AddWorktree" => "Couldn't Add the Worktree",
@@ -1534,15 +1533,13 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
         .@"Op.ForcePush" => "Couldn't Force Push",
         .@"Op.IgnorePath" => "Couldn't Ignore the File",
         .@"Op.ListPrograms" => "Couldn't List the Editors and Terminals",
-        .@"Op.LoadAppState", .@"Op.SaveWindows" => "Couldn't Restore the Windows",
         .@"Op.LoadCompare", .@"Op.ShowCompareTab" => "Couldn't Compare the Branches",
         .@"Op.LoadDiff" => "Couldn't Load the Diff",
         .@"Op.LoadHistory", .@"Op.ShowHistory" => "Couldn't Load the History",
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
-        .@"Op.OpenHelp" => "Couldn't Open the Page",
-        .@"Op.OpenWindow", .@"Op.SwitchRepository" => "Couldn't Open the Repository",
+        .@"Op.SwitchRepository" => "Couldn't Open the Repository",
         .@"Op.PublishBranch" => "Couldn't Publish the Branch",
         .@"Op.Pull", .@"Op.StashAndPull" => "Couldn't Pull",
         .@"Op.Push" => "Couldn't Push",

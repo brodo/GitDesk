@@ -1121,7 +1121,8 @@ Shortcuts opens (`app.keyboardShortcuts.open`): its `KeyboardShortcutsModel` wor
 the shell lists under it the items of its menus that have a key with their keys, which are the
 shell's; it offers only its close),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
-the operation whose call failed last; message; the window's notice, but where its error says
+the error the dialog holds, the operation whose call failed; the message, that error's cause; the
+window's notice, but where its error says
 the same or has the same cause; *Close*; *Open in Terminal* where a command of
 git failed in the working tree open (`failedInGit`) / *Try
 Again*), `PushRejectedDialog`
