@@ -832,7 +832,7 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha.?);
+    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha);
     const tag = (try j.request(.@"Op.CreateTag")).request.@"Op.CreateTag";
     try expectEqualStrings("v2", tag.name);
     try expectEqualStrings("b2", tag.sha);
@@ -1832,9 +1832,9 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     j.notify(.{ .status = threeCommits(j) });
     j.send(.@"area.select", .{ .area = .history });
     const items = [_]M.Action{
-        .@"commit.amend",     .@"commit.reset",                     .@"commit.checkout",
-        .@"commit.reorder",   .@"commit.revert",                    .@"commit.cherryPick",
-        .@"commit.createTag", .@"commit.createBranchFromSelection", .@"tag.delete",
+        .@"commit.amend",     .@"commit.reset",        .@"commit.checkout",
+        .@"commit.reorder",   .@"commit.revert",       .@"commit.cherryPick",
+        .@"commit.createTag", .@"commit.createBranch", .@"tag.delete",
         .@"commit.copySha",   .@"commit.copyTag",
     };
     // Nothing is selected: none is offered.
@@ -1881,7 +1881,7 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     const checkout = (try j.shown()).top().view_model.ConfirmCheckoutCommitDialog.confirmation;
     try expect(std.mem.indexOf(u8, checkout.message, "b2") != null);
     j.send(.@"dialog.cancel", {});
-    j.send(.@"commit.createBranchFromSelection", {});
+    j.send(.@"commit.createBranch", {});
     try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
     try expectEqualStrings(
         "Your new branch will be based on the commit b2 \u{201c}Add app.js\u{201d}.",

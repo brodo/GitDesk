@@ -96,6 +96,13 @@ The library's rule, applied to GitDesk:
     route's context names
     ([ADR 0196](adr/index.md#0196))
     ([ADR 0166](adr/index.md#0166))
+- What the menu bar acts on: the file and the one commit selected
+  - Owner: core (the app core), in the selection of the window's model
+  - Why: An item of the menu bar is an action of the main view that is given what is selected
+    (`Window.given`), asked by the runtime where the item's condition reads it and as it is
+    sent, which fills its context as a menu's param does; so the condition, the dialog and the
+    operation of the item's context menu serve it, and the state keeps no copy of the selection
+    ([ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md))
 - Settings, the windows open at the last quit, the worktree each repository has open
   - Owner: core, in its saved state (`state.json`,
     [ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). Every effect that reads or writes it
@@ -136,9 +143,9 @@ The library's rule, applied to GitDesk:
     [ADR 0066](adr/index.md#0066)); the app core presets it
     from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
     A dialog that opens another in its place with what its form holds, as the one that adds a
-    repository opens the one that creates one with its path, does so through a call
-    (`Op.CarryPath`) that keeps the value in the window (`Window.carried`) until the view it
-    opens takes it as it opens: a form's value reaches no param of a view.
+    repository opens the one that creates one with its path, does so by what the app core gives
+    the action (`Window.given`), which fills the params of the dialog it opens, and those its
+    fields ([ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md)).
     The commit message outlives `ChangesView`, and is of the working tree open (below); another
     form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints

@@ -608,10 +608,11 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     ([ADR 0184](../adr/index.md#0184))
   - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`, `reorder.up`, `reorder.down`,
     `reorder.drop`, `reorder.cancel`; and, from the menu bar, the items of a commit's menu for
-    the one commit selected, each offered as its menu offers it, Create Branch from Commit… as
-    `commit.createBranchFromSelection`, and `commit.reorder` for the commits selected, worded by
-    `HistoryModel.reorder` and `deleteTag`; none while commits are moved by the keyboard
-    ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
+    the one commit selected, which each is given, offered by its menu's condition, and
+    `commit.reorder` for the commits selected, worded by `HistoryModel.reorder` and `deleteTag`;
+    none while commits are moved by the keyboard
+    ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md),
+    [ADR 0267](../adr/0267-an-action-takes-what-the-app-core-gives-it.md))
 - `CommitRow`
   - Kind: row
   - Notes: Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`),
@@ -750,6 +751,9 @@ the model section 7.4 names.
     repository with a README, Git Ignore (popup of `GitIgnore`), License (popup of `License`),
     Year of the License, preview line "The repository will be created at {path}"
   - Primary: Create Repository
+  - Params: `name` and `path`, each optional, which fill the fields of their names: where it
+    takes the place of the dialog that adds one, the path typed there
+    ([ADR 0267](../adr/0267-an-action-takes-what-the-app-core-gives-it.md))
   - The templates are the core's: a few `.gitignore` files and six licenses, each case worded
     by its `text`. MIT, ISC and BSD 2-Clause name the year of the form, which the core can't read
     off a clock ("Enter the year the license names" while one is picked without one), and the
@@ -1233,7 +1237,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Checkout Commit
   (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by
   `HistoryModel.reorder`), Revert Changes in Commit (`commit.revert`), Cherry-pick Commit…
-  (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranchFromSelection`), Create
+  (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranch`), Create
   Tag… (`commit.createTag`), Delete Tag (`tag.delete`, worded by `HistoryModel.deleteTag`,
   `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag
   (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
@@ -1342,8 +1346,8 @@ conventions on top of it:
   the `Confirm…Dialog` or run the operation straight away. Each such dialog has
   `prompt.dontShowAgain.toggle`, and the operation it submits lists `State.PromptOff` first.
 * **Two meanings, two names.** `CherryPickDialog` holds the `sha` of the commit to pick, and
-  `CreateBranchDialog` the `startPoint` of the branch it creates. `commit.createBranch` takes the
-  commit as its payload `startPoint`; `branch.new.open` of `CherryPickDialog` hands no
+  `CreateBranchDialog` the `startPoint` of the branch it creates. `commit.createBranch` is given
+  the commit as its `startPoint`; `branch.new.open` of `CherryPickDialog` hands no
   `startPoint` on, so that branch starts at the current branch, not at the commit to pick.
 * **Forms.** Each form step has its own form id, a field of the state's `forms`, and its submit
   has `valid_form = true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the

@@ -1163,20 +1163,9 @@ pub const Repo = struct {
 
 pub const Selection = struct {
     file: ?[]const u8 = null,
-    /// The kind of the file selected, a changed file's or a file of a commit, which the items of
-    /// the menu bar act on where no menu names one; null while none is selected
-    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-    fileOf: ?FileOf = null,
-    /// The file selected has an extension, which a changed file's is ignored by.
-    fileHasExtension: bool = false,
-    /// How many commits the history has selected, which the items of the menu bar act on where
-    /// no menu names a commit: one, but for Reorder, which moves several.
+    /// How many commits the history has selected, which Commit › Reorder acts on where no menu
+    /// names a commit (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
     commits: u32 = 0,
-    /// The one commit selected, as the projections say the commit of a menu: it is HEAD, a
-    /// remote holds it, a tag points at it. False while none or several are selected.
-    commitIsHead: bool = false,
-    commitPushed: bool = false,
-    commitTagged: bool = false,
     /// The commits selected can be written again by a reorder, every one of them.
     commitsRewritable: bool = false,
     /// The kind of the file whose diff is shown, which says the view that shows it; null while
@@ -2074,8 +2063,7 @@ pub const Tag = struct {
 /// The params of the confirmation that deletes tags: the commit, and the one tag of it to delete,
 /// or null for all of them.
 pub const DeleteTagParams = struct {
-    /// The commit of the menu; null for the one the history has selected.
-    sha: ?[]const u8 = null,
+    sha: []const u8,
     tag: ?[]const u8 = null,
 };
 
@@ -2396,6 +2384,9 @@ pub const CheckoutParams = struct {
     remote: ?[]const u8 = null,
 };
 
+/// A commit that may be named; what the menu bar's items of a commit are given: the one commit
+/// the history has selected, null while none or several are
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub const MaybeSha = struct {
     sha: ?[]const u8 = null,
 };
@@ -2408,10 +2399,14 @@ pub const StartPoint = struct {
 /// The commit a new branch starts at, or none for the current branch.
 pub const MaybeStartPoint = struct {
     startPoint: ?[]const u8 = null,
-    /// The commit selected is the start, where none is named: Commit › Create Branch from
-    /// Commit…, and not the current branch
-    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-    ofSelection: ?bool = null,
+};
+
+/// What Commit › Create Branch from Commit… is given: the one commit the history has selected,
+/// which its condition reads, as the start of the branch; null while none or several are
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const SelectedStart = struct {
+    sha: ?[]const u8 = null,
+    startPoint: ?[]const u8 = null,
 };
 
 /// Where the changes go when the branch is switched: they stay on the
@@ -2775,9 +2770,6 @@ pub const ConflictsModel = struct {
 
 pub const DiscardParams = struct {
     path: ?[]const u8 = null,
-    /// The changed file selected is meant, where no path is named: Branch › Discard Changes…, and
-    /// not every change (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-    ofSelection: ?bool = null,
     from: ?u32 = null,
     to: ?u32 = null,
     /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.
@@ -2989,7 +2981,18 @@ pub const ResolveConflictRequest = struct {
     choice: ConflictChoice,
 };
 
+/// A file that may be named; what the menu bar's items of a file are given: the changed file
+/// selected in the changes, the file of a commit selected in the history, null while none is
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub const MaybePath = struct {
+    path: ?[]const u8 = null,
+};
+
+/// Where the dialog that creates a repository starts, its folder and its name, from the path the
+/// dialog that adds one holds, which its "create a repository" takes the place of; and what that
+/// action is given (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const NewRepositoryAt = struct {
+    name: ?[]const u8 = null,
     path: ?[]const u8 = null,
 };
 

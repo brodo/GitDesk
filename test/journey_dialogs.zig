@@ -1018,7 +1018,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
 
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
+    j.send(.@"commit.createBranch", {});
     model = (try j.shown()).top().view_model.CreateBranchDialog;
     const from_commit = "Your new branch will be based on the commit a1 \u{201c}Initial commit\u{201d}.";
     try expectEqualStrings(from_commit, model.explanation.?);

@@ -407,15 +407,6 @@ extension Core {
         }
     }
 
-    /// `commit.createBranch`: the commit the branch starts at.
-    func createBranch(from sha: String) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_StartPoint(startPoint: text(sha))
-            gd_send_commit_createBranch(core, window, revision, &payload)
-        }
-    }
-
     /// An action of the view shown by its id, without a payload: for the UI script, which drives
     /// an action no control of this shell sends.
     func send(action: gd_action_id) {

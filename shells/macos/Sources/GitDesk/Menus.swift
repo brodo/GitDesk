@@ -126,8 +126,7 @@ enum Menus {
         } else if gd_model_CommittedFileContextMenu(top) != nil {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
-            commitItems(open, model, sha: gd_view_params_CommitContextMenu(top).map { text($0.pointee.sha) },
-                        shown: shown, core: core)
+            commitItems(open, model, shown: shown, core: core)
         } else if gd_model_BranchContextMenu(top) != nil {
             // Checking the branch out; renaming it and copying its name; deleting it. The global
             // actions act on the branch of the menu while it is open.
@@ -252,8 +251,7 @@ enum Menus {
     /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
     /// write a branch with the commit, cherry-picking it among them; those that make a branch or a
     /// tag of it; and copying its sha or its tag.
-    private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, sha: String?, shown: Shown,
-                                    core: Core) {
+    private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, shown: Shown, core: Core) {
         let items: [(String, String, gd_action_id, Send)] = [
             (GD_TEXT_amend_commit_ellipsis, "menu.amend", GD_ACTION_commit_amend, gd_send_commit_amend),
             (GD_TEXT_reset_to_commit_ellipsis, "menu.reset", GD_ACTION_commit_reset, gd_send_commit_reset),
@@ -268,10 +266,9 @@ enum Menus {
             open.add(title, id: id, action: action, in: shown) { core.send(send) }
         }
         open.separate()
-        if let sha {
-            open.add(GD_TEXT_create_branch_from_commit_ellipsis, id: "menu.createBranch",
-                     action: GD_ACTION_commit_createBranch, in: shown) { core.createBranch(from: sha) }
-        }
+        // The core gives it the menu's commit as the start of the branch.
+        open.add(GD_TEXT_create_branch_from_commit_ellipsis, id: "menu.createBranch",
+                 action: GD_ACTION_commit_createBranch, in: shown) { core.send(gd_send_commit_createBranch) }
         open.add(GD_TEXT_create_tag_ellipsis, id: "menu.createTag", action: GD_ACTION_commit_createTag, in: shown) {
             core.send(gd_send_commit_createTag)
         }
@@ -620,8 +617,8 @@ enum MainMenu {
         commit.addItem(item(GD_TEXT_cherry_pick_commit_ellipsis, GD_ACTION_commit_cherryPick,
                             gd_send_commit_cherryPick))
         commit.addItem(.separator())
-        commit.addItem(item(GD_TEXT_create_branch_from_commit_ellipsis, GD_ACTION_commit_createBranchFromSelection,
-                            gd_send_commit_createBranchFromSelection))
+        commit.addItem(item(GD_TEXT_create_branch_from_commit_ellipsis, GD_ACTION_commit_createBranch,
+                            gd_send_commit_createBranch))
         commit.addItem(item(GD_TEXT_create_tag_ellipsis, GD_ACTION_commit_createTag, gd_send_commit_createTag))
         let deleteTagItem = item(GD_TEXT_delete_tag, GD_ACTION_tag_delete, gd_send_tag_delete)
         deleteTag = deleteTagItem

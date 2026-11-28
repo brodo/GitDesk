@@ -31,11 +31,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
     const s = app.st();
     const asked: texts.Asked = switch (view) {
         .ConfirmDiscardChangesDialog => discard: {
-            // The file named, else the changed file selected, which Branch › Discard Changes…
-            // means (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-            const path = params.path orelse
-                (if (params.ofSelection == true) app.selectedChangedFile() else null) orelse
-                break :discard .{ .discardFile = null };
+            const path = params.path orelse break :discard .{ .discardFile = null };
             const from = params.from orelse break :discard .{ .discardFile = path };
             // The rows of the diff shown, as the gutter named them.
             const hunks = app.shownHunks();
@@ -53,7 +49,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         } },
         .ConfirmDiscardStashDialog => .{ .discardStash = s.branch },
         .ConfirmOverwriteStashDialog => .{ .overwriteStash = s.branch },
-        .ConfirmCheckoutCommitDialog => .{ .checkoutCommit = commitName(a, app, actedOn(app, params.sha)) },
+        .ConfirmCheckoutCommitDialog => .{ .checkoutCommit = commitName(a, app, params.sha) },
         .ConfirmForcePushDialog => .{ .forcePush = s.branch },
         .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
         .ConfirmRemoveWorktreeDialog => .{ .removeWorktree = params.worktree },
@@ -63,13 +59,13 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         } },
         .ConfirmResetToCommitDialog => .{ .resetToCommit = .{
             .branch = s.branch,
-            .commit = commitName(a, app, actedOn(app, params.sha)),
+            .commit = commitName(a, app, params.sha),
         } },
         // The one tag named, or all of them.
         .ConfirmDeleteTagDialog => .{ .deleteTag = if (params.tag) |tag|
             must(a.dupe([]const u8, &.{tag}))
         else
-            tagsOf(app, actedOn(app, params.sha)) },
+            tagsOf(app, params.sha) },
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
             .branch = s.branch,
             .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
@@ -176,10 +172,7 @@ pub fn formDialog(
         .CreateBranchDialog => .{ .title = title, .primary = primary, .explanation = texts.newBranchBase(
             a,
             s.branch,
-            if (params.startPoint orelse if (params.ofSelection == true) app.selectedCommit() else null) |sha|
-                commitName(a, app, sha)
-            else
-                null,
+            if (params.startPoint) |sha| commitName(a, app, sha) else null,
         ) },
         .RenameBranchDialog => renamed: {
             const branch = params.branch orelse s.branch;
@@ -192,7 +185,7 @@ pub fn formDialog(
         .CreateTagDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = texts.tagAt(a, commitName(a, app, actedOn(app, params.sha))),
+            .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
         },
         // The commits dropped and the one they were dropped on, each once.
         .SquashDialog => squash: {
@@ -364,10 +357,7 @@ pub fn branchPick(
             .title = texts.cherryPickTitle(a, 1),
             .primary = texts.cherryPickButton(a, 1),
             .branches = others.items,
-            .status = if (picked) |branch|
-                texts.cherryPickStatus(a, commitName(a, app, actedOn(app, params.sha)), branch)
-            else
-                null,
+            .status = if (picked) |branch| texts.cherryPickStatus(a, commitName(a, app, params.sha), branch) else null,
         },
         else => @compileError(@tagName(view) ++ " picks no branch"),
     };
@@ -426,13 +416,6 @@ fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const App, sha: []const u8) []const u8 {
     return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
-}
-
-/// The commit a dialog acts on: the one its params name, from a commit's menu, else the one the
-/// history has selected, from the menu bar
-/// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-fn actedOn(app: *const App, sha: ?[]const u8) []const u8 {
-    return sha orelse app.selectedCommit() orelse "";
 }
 
 /// The tags of the commit `sha`.

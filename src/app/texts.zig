@@ -204,7 +204,7 @@ fn selectedCommitsWords(comptime name: []const u8) []const u8 {
         .{ "head", "The latest commit of the branch is checked out already" },
         .{ "pushed", "The remote has this commit: reset to one that is not pushed" },
         .{ "notRewritable", "A merge commit is in the way: reorder commits after the last merge" },
-        .{ "untagged", "The commit selected has no tag" },
+        .{ "untagged", "The commit has no tag" },
     };
     for (words) |w| if (std.mem.eql(u8, w[0], name)) return w[1];
     @compileError("no words for the reason " ++ name);
@@ -1505,7 +1505,6 @@ pub fn errorTitle(op: ?M.Operation) []const u8 {
     return switch (failed) {
         .@"Op.AbortOperation" => "Couldn't Abort",
         .@"Op.AddLocalRepository" => "Couldn't Add the Repository",
-        .@"Op.CarryPath" => "Couldn't Open the Dialog",
         .@"Op.AddWorktree" => "Couldn't Add the Worktree",
         .@"Op.AmendCommit" => "Couldn't Amend the Commit",
         .@"Op.BeginAmend" => "Couldn't Begin the Amend",

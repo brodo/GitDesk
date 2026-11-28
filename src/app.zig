@@ -578,9 +578,6 @@ pub const Window = struct {
     /// A clone, a create or an add made in the window made what another window has open, which
     /// came to the front: its dialog closes. Where the window opens what it made, its views close.
     made: bool = false,
-    /// The path `Op.CarryPath` took from the dialog that adds a repository, which the dialog that
-    /// creates one, opening in its place, takes as it opens; null at any other time.
-    carried: Held([]const u8) = .{},
     /// The repository the window was opened for couldn't be opened: `MissingRepositoryView` says
     /// so, until it is opened or removed.
     missing: bool = false,
@@ -737,7 +734,6 @@ pub const Window = struct {
         // closes while its start waits for a call of its repository to end, such as a clone into
         // the same folder whose git asks the person, lets it go untaken.
         app.handed.clear();
-        app.carried.clear();
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
@@ -1415,21 +1411,7 @@ pub const Window = struct {
             },
             .selection = .{
                 .file = app.selection.file.get(),
-                .fileOf = if (app.selection.file.get() != null) app.selection.file_of else null,
-                .fileHasExtension = if (app.selection.file.get()) |path|
-                    (t.Path{ .path = path }).extension() != null
-                else
-                    false,
                 .commits = app.selectedCount(),
-                .commitIsHead = if (app.selectedCommit()) |sha| app.commitIsHead(sha) else false,
-                .commitPushed = if (app.selectedCommit()) |sha|
-                    if (app.commitOf(sha)) |commit| commit.pushed else false
-                else
-                    false,
-                .commitTagged = if (app.selectedCommit()) |sha|
-                    if (app.commitOf(sha)) |commit| commit.tags.len != 0 else false
-                else
-                    false,
                 .commitsRewritable = app.selectedRewritable(),
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
@@ -1484,6 +1466,42 @@ pub const Window = struct {
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
             // The app core answers it of every window (`App.project`).
             .repositoryElsewhere => comptime unreachable,
+        };
+    }
+
+    /// What an action is given where `view` takes it, with the view's params: the menu bar's
+    /// items, the file or the one commit selected, which their menus hold as their params; Create
+    /// Branch from Commit… of a commit's menu, its commit as the start; and the dialog that creates
+    /// a repository, opened from the one that adds one, where that one's path says to start
+    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+    pub fn given(
+        app: *const Window,
+        comptime view: ?M.View,
+        comptime action: M.Action,
+        params: M.GivenParamsOf(view),
+    ) M.GivenOf(view, action) {
+        // No action of the app is given anything.
+        return switch (view.?) {
+            .ChangesView => .{ .path = app.selectedChangedFile() },
+            .HistoryView => switch (action) {
+                .@"file.reveal",
+                .@"file.openInEditor",
+                .@"file.openDefault",
+                .@"file.copyPath",
+                .@"file.copyRelativePath",
+                => .{ .path = app.selectedCommitFile() },
+                .@"commit.createBranch" => .{ .sha = app.selectedCommit(), .startPoint = app.selectedCommit() },
+                else => .{ .sha = app.selectedCommit() },
+            },
+            .CommitContextMenu => .{ .startPoint = params.sha },
+            // The path typed so far: its last part is the name, the folder around it the path.
+            .AddLocalRepositoryDialog => at: {
+                const values = app.forms.get(.AddLocalRepositoryDialog) orelse break :at .{};
+                const path = forms.trimmed(values.path);
+                if (path.len == 0) break :at .{};
+                break :at .{ .name = forms.lastPart(path), .path = forms.folderOf(path) };
+            },
+            else => comptime unreachable,
         };
     }
 
@@ -1587,17 +1605,9 @@ pub const Window = struct {
                 });
             },
             // What a dialog that makes or adds a repository made is not made yet. The dialog that
-            // creates one, opened by the one that adds one, starts with its path: the last part is
-            // the name, the folder around it the path, as GitHub Desktop splits it.
-            .CreateRepositoryDialog => {
-                app.made = false;
-                if (app.carried.get()) |path| app.forms.edit(.CreateRepositoryDialog, .{
-                    .name = forms.lastPart(path),
-                    .path = forms.folderOf(path),
-                });
-                app.carried.clear();
-            },
-            .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+            // creates one, opened by the one that adds one, starts where its params say, which
+            // fill its fields of their names (`given`).
+            .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
             // The alias the repository open has; else the field stays empty
             // (docs/adr/index.md#0172).
             .CreateAliasDialog => if (app.current.get()) |repository| {
@@ -1629,8 +1639,6 @@ pub const Window = struct {
         if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
         };
-        // A path carried over is taken by the dialog it was carried to.
-        assert(app.carried.get() == null);
         app.consistent();
     }
 
@@ -2222,10 +2230,10 @@ pub const Window = struct {
             .notShowingOther => texts.otherBranchWithheld(action),
             .oneCommitSelected,
             .oneCommitOfCurrentSelected,
-            .selectedCommitIsHead,
-            .selectedCommitIsNotHead,
-            .selectedCommitNotPushed,
-            .selectedCommitTagged,
+            .commitIsHead,
+            .commitIsNotHead,
+            .commitNotPushed,
+            .commitHasTag,
             .selectedCommitsReorderable,
             => texts.selectedCommitsWithheld(M.ReasonOf(condition), reason),
             // Asked only for a condition that names its reasons.
@@ -2267,17 +2275,16 @@ pub const Window = struct {
         return app.selection.diff.get();
     }
 
-    /// The changed file selected, which the items of the menu bar act on where no menu names a
-    /// file; null while none is
-    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    /// The changed file selected, which the menu bar's items of a file are given in the changes;
+    /// null while none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
     pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
         if (app.selection.file_of != .working) return null;
         return app.selection.file.get();
     }
 
-    /// The one commit the history has selected, which the items of the menu bar act on where no
-    /// menu names a commit; null while none or several are selected, or one the history doesn't
-    /// list any more, as after a reorder that wrote it again.
+    /// The one commit the history has selected, which the menu bar's items of a commit are given;
+    /// null while none or several are selected, or one the history doesn't list any more, as
+    /// after a reorder that wrote it again.
     pub fn selectedCommit(app: *const Window) ?[]const u8 {
         const shas = app.selection.commits.get() orelse return null;
         if (shas.len != 1 or app.commitOf(shas[0]) == null) return null;
@@ -2298,11 +2305,11 @@ pub const Window = struct {
         return shas.len != 0;
     }
 
-    /// The file selected, a changed file or a file of a commit, which the items of the menu bar
-    /// that open and copy a file act on where no menu names one; null while none is, or a file of
-    /// the stash is.
-    pub fn selectedFile(app: *const Window) ?[]const u8 {
-        if (app.selection.file_of == .stash) return null;
+    /// The file of a commit the history has selected, which the menu bar's items of a file are
+    /// given there; null while none is
+    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+    pub fn selectedCommitFile(app: *const Window) ?[]const u8 {
+        if (app.selection.file_of != .commit) return null;
         return app.selection.file.get();
     }
 
@@ -2392,12 +2399,12 @@ pub const App = struct {
         pub const every: Given = .{ .can = .full };
     };
 
-    pub fn create(gpa: Allocator, given: Given) *App {
+    pub fn create(gpa: Allocator, settings: Given) *App {
         const app = must(gpa.create(App));
         const shared = must(gpa.create(Shared));
-        shared.* = .{ .gpa = gpa, .can = given.can };
-        if (given.home) |home| if (home.len != 0) shared.home.set(gpa, home);
-        if (given.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
+        shared.* = .{ .gpa = gpa, .can = settings.can };
+        if (settings.home) |home| if (home.len != 0) shared.home.set(gpa, home);
+        if (settings.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
         app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
         return app;
     }
@@ -2546,6 +2553,19 @@ pub const App = struct {
             return app.windowOf(argument, if (window) |w| w.id else null) != null;
         }
         return app.of(window).project(projection, argument);
+    }
+
+    /// What an action is given, of the model of its window (`Window.given`).
+    pub fn given(
+        app: *const App,
+        _: Allocator,
+        comptime view: ?M.View,
+        comptime action: M.Action,
+        window: ?M.WindowRef,
+        params: M.GivenParamsOf(view),
+        _: []const Running,
+    ) M.GivenOf(view, action) {
+        return app.of(window).given(view, action, params);
     }
 
     pub fn sources(

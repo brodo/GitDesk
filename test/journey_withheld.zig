@@ -221,7 +221,7 @@ test "the menu bar's items of the commits selected say why they are not offered"
         "The remote has this commit: reset to one that is not pushed",
         try why(j, .@"commit.reset"),
     );
-    try expectEqualStrings("The commit selected has no tag", try why(j, .@"tag.delete"));
+    try expectEqualStrings("The commit has no tag", try why(j, .@"tag.delete"));
 
     // A merge commit is the latest: none under it is written again.
     const merged: []const t.CommitInfo = &.{
@@ -234,6 +234,25 @@ test "the menu bar's items of the commits selected say why they are not offered"
         "A merge commit is in the way: reorder commits after the last merge",
         try why(j, .@"commit.reorder"),
     );
+}
+
+test "a commit's menu says why its items are not offered, with the reasons of the menu bar's" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    // The latest commit, which a remote has and no tag points at: one condition says the menu's
+    // item and the menu bar's, with one reason.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expectEqualStrings("The latest commit of the branch is checked out already", try why(j, .@"commit.checkout"));
+    try expectEqualStrings(
+        "The remote has this commit: reset to one that is not pushed",
+        try why(j, .@"commit.reset"),
+    );
+    try expectEqualStrings("The commit has no tag", try why(j, .@"tag.delete"));
+    j.send(.dismiss, {});
+    // An older commit is not amended.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqualStrings("Only the latest commit of the branch can be amended", try why(j, .@"commit.amend"));
 }
 
 test "the commit button and the comparison's merge say why they are not offered" {

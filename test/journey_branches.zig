@@ -70,7 +70,8 @@ test "a branch created from a commit starts at it" {
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
+    // The menu gives it its commit as the start.
+    j.send(.@"commit.createBranch", {});
     try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
     j.send(.@"dialog.submit", {});

@@ -1200,7 +1200,6 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.StopReorder",
         .@"Op.ShowHistory",
         .@"Op.ToggleDontShowAgain",
-        .@"Op.CarryPath",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
         => &.{},
@@ -1524,13 +1523,6 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         },
         .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
-        // The path of the dialog that adds a repository, where it has one, for the dialog that
-        // creates one (docs/decisions.md).
-        .@"Op.CarryPath" => {
-            const values = app.forms.get(.AddLocalRepositoryDialog) orelse return;
-            const path = forms.trimmed(values.path);
-            if (path.len != 0) app.carried.set(app.gpa, path);
-        },
         // Commits moved by the keyboard (ADR 0184).
         // The commit of the menu, else the first of those selected, with which the others move
         // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).

@@ -518,7 +518,7 @@ test "New Repository in the dialog that adds one takes that dialog's place" {
     try expectEqualStrings(t.default_folder, form.fields.path.?);
 }
 
-test "New Repository in the dialog that adds one carries the path over, as name and folder" {
+test "New Repository in the dialog that adds one is given the path, as name and folder" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
@@ -530,8 +530,7 @@ test "New Repository in the dialog that adds one carries the path over, as name 
     try expectEqualStrings("/Users/ada", form.fields.path.?);
     try expectEqualStrings("The repository will be created at /Users/ada/notes", form.hints.path.?);
     try expect(try j.can(.@"dialog.submit"));
-    try expectEqual(null, j.app.carried.get());
-    // Carried once: the dialog opened again by the menu starts empty.
+    // Given once: the dialog opened again by the menu starts empty.
     j.send(.@"dialog.cancel", {});
     j.send(.@"repository.create.open", {});
     try expectEqualStrings("", (try j.form(.CreateRepositoryDialog)).fields.name.?);

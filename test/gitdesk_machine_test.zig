@@ -25,14 +25,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
     .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
     .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
-    .{ .changedFileSelected, "nothing is selected" },
-    .{ .changedFileWithExtensionSelected, "nothing is selected, or its item says it has no extension" },
     .{ .changesShow, "the list shows that there are no changes, or that the filter hides them" },
-    .{ .commitFileSelected, "nothing is selected" },
-    .{ .commitHasTag, "the menu of a commit leaves the item out" },
-    .{ .commitIsHead, "the menu of a commit leaves the item out" },
-    .{ .commitIsNotHead, "the menu of a commit leaves the item out" },
-    .{ .commitNotPushed, "the menu of a commit leaves the item out" },
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
     .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
     .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },
@@ -47,7 +40,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .filterHidesEveryFile, "Clear Filter is hidden while the filter hides nothing" },
     .{ .filterOptionOn, "the popover's Clear is hidden while no option is on" },
     .{ .hasChanges, "the changes list shows that there are none" },
-    .{ .hasPath, "a menu's own, which no view but the menu holds" },
+    .{ .hasPath, "a menu's own, or of the file selected, where nothing selected is in sight" },
     .{ .hasRepositories, "the blank slate says there are none" },
     .{ .hasSha, "a menu's own, which no view but the menu holds" },
     .{ .historyHasMore, "loaded by scrolling, with no control" },
@@ -57,7 +50,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
     .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
     .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
-    .{ .pathHasExtension, "the menu of a changed file leaves the item out" },
+    .{ .pathHasExtension, "the menu of a changed file leaves the item out; the menu bar's says there is none" },
     .{ .placeCanGoDown, "a key of the history while commits are moved, with no control" },
     .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
@@ -314,6 +307,13 @@ const Zeroes = struct {
     }
 };
 
+/// Gives every action what an empty model would: nothing selected.
+const Blanks = struct {
+    pub fn of(_: Blanks, comptime view: ?g.View, comptime action: g.Action) g.GivenOf(view, action) {
+        return uim.typed.blank(g.GivenOf(view, action));
+    }
+};
+
 /// A window whose live state is all zero.
 const ZeroWindow = struct {
     of: *const g.WindowState,
@@ -342,6 +342,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .params = params,
             .answers = Zeroes{},
             .window = window,
+            .given = Blanks{},
         };
         for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(.{ .view = at }, a, cx));
         for (0..mach.global.len) |a| held += @intFromBool(c.when(.global, a, cx));
@@ -448,6 +449,19 @@ const EmptyApp = struct {
         _: []const R.Running,
     ) g.AnswerOf(p) {
         return std.mem.zeroes(g.AnswerOf(p));
+    }
+
+    /// Nothing is selected.
+    pub fn given(
+        _: *const EmptyApp,
+        _: std.mem.Allocator,
+        comptime view: ?g.View,
+        comptime action: g.Action,
+        _: ?g.WindowRef,
+        _: g.GivenParamsOf(view),
+        _: []const R.Running,
+    ) g.GivenOf(view, action) {
+        return uim.typed.blank(g.GivenOf(view, action));
     }
 
     pub fn prepare(_: *const EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
