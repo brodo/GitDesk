@@ -149,9 +149,9 @@ read the routes of the call's place, so an effect is failed with the errors its 
 where it runs.
 
 **GitDesk** (`src/machine.zig`): `withWindowErrors`, `window_errors` as a copy and
-`takesWindowRoute` go; each kind whose windows run operations, `Repository` and `Settings` among
-them, names `.errors` with the window's two routes, a cancel that stays quietly and any other
-error to `ErrorDialog`; the machine's `errors` take any error to `.stay`, the app's, which
+`takesWindowRoute` go; each kind whose windows run operations names `.errors`: `Repository` a
+cancel that stays quietly and any other error to `ErrorDialog`, `Settings`, whose operations
+can't be cancelled, any error to `ErrorDialog`; the machine's `errors` take any error to `.stay`, the app's, which
 `Op.OpenHelp` then leaves its errors to. `Op.LoadAppState` and `Op.SaveWindows` keep their own
 routes.
 `test/simulation_test.zig` drops `WindowRoute` and `windowRoute`: the exploration's test holds
