@@ -2170,7 +2170,6 @@ pub const StashModel = struct {
     updateFromDefault: []const u8 = "",
     /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
     checkoutSelected: []const u8 = "",
-    hasStash: ?bool = null,
     /// The files the stash holds.
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.

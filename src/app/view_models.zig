@@ -669,7 +669,6 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
-        .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };

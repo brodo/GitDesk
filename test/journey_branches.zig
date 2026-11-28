@@ -1354,7 +1354,6 @@ test "changes go to the stash and come back" {
     j.send(.@"area.select", .{ .area = .stash });
     const model = (try j.shown()).top().view_model.StashView;
     try expectEqualStrings("main", model.branch.?);
-    try expect(model.hasStash.?);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try expectEqualStrings("app.js", (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.plain.stash.path);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{

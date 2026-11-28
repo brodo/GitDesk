@@ -1415,10 +1415,6 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
                 .HistoryView => try checkHistoryView(world, model, seen, problems),
                 .StashView => {
-                    if (model.hasStash != null and model.hasStash.? != fresh.stash)
-                        try problems.add("the stash view says there is a stash: {?}, and git {}", .{
-                            model.hasStash, fresh.stash,
-                        });
                     const files = model.files orelse &.{};
                     if (files.len != fresh.stashFiles.len)
                         return problems.add("the stash view lists {d} files, and the stash holds {d}", .{
