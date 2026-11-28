@@ -93,12 +93,8 @@ fn realPath(work: *Work, path: []const u8) std.mem.Allocator.Error!?[]const u8 {
 /// The top of the working tree that holds the folder `path`.
 pub fn topLevel(work: *Work, path: []const u8) !t.Path {
     // The folder may be inside the working tree: git looks above it.
-    var look = work.run.in(path);
-    const top = look.line(&.{ "rev-parse", "--show-toplevel" }) catch |e| {
-        work.run.cause = look.cause;
-        return e;
-    };
-    return .{ .path = top };
+    work.run = work.run.in(path);
+    return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };
 }
 
 /// Makes the folder `path` a repository, on the branch `init.defaultBranch` of the global config

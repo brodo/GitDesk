@@ -26,10 +26,11 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   working tree opened turns the run of the one left off, and what it posts late is refused. Its
   runner is the executors' (`src/exec/watcher.zig`, with nightwatch, on macOS with FSEvents): a
   run watches the working tree and the git folders of it outside it, from on to off, and leaves
-  out what git writes beside a change: objects, logs but the stash's, lock files, `GITDESK_PATCH`,
-  and the `FETCH_HEAD` of another working tree. A write of the working tree's own `FETCH_HEAD`
-  is a change: a fetch from outside that brings nothing new starts a read of the status, and
-  with it of the time of the last fetch ([ADR 0182](adr/index.md#0182)). Once a
+  out what git writes beside a change: objects, logs but the stash's, lock files, GitDesk's own
+  `GITDESK_PATCH` and `GITDESK_PATHS`, and the `FETCH_HEAD` of another working tree. A write of
+  the working tree's own `FETCH_HEAD` is a change: a fetch from outside that brings nothing new
+  starts a read of the status, and with it of the time of the last fetch
+  ([ADR 0182](adr/index.md#0182)). Once a
   change settled, unless a status read began after
   it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`, once: not
   again until an event comes after that start. A start while a read runs, which may have begun

@@ -248,11 +248,12 @@ pub const GitFolder = enum {
 /// Whether what git writes at `inside`, a path in the git folder `folder`, is noise: the objects
 /// and the logs it writes beside a change of a reference, a lock file it writes beside the file
 /// it changes, the remote's branches a fetch in another working tree noted, in its `FETCH_HEAD`,
-/// and a patch of GitDesk's own (`Git.Apply`). The log of the stash is the stash's list, and the
-/// `FETCH_HEAD` of the working tree watched the time of its last fetch: no noise.
+/// and the files of GitDesk's own, a patch for `Git.Apply` and the paths for `Git.Add`
+/// (`changes.zig`). The log of the stash is the stash's list, and the `FETCH_HEAD` of the working
+/// tree watched the time of its last fetch: no noise.
 pub fn noise(folder: GitFolder, inside: []const u8) bool {
     if (inside.len == 0 or std.mem.endsWith(u8, inside, ".lock")) return true;
-    if (std.mem.eql(u8, inside, "GITDESK_PATCH")) return true;
+    if (std.mem.eql(u8, inside, "GITDESK_PATCH") or std.mem.eql(u8, inside, "GITDESK_PATHS")) return true;
     if (std.mem.eql(u8, inside, "FETCH_HEAD")) return folder == .shared;
     if (fetchHeadOfWorktree(inside) or within(inside, "objects")) return true;
     return within(inside, "logs") and !within(inside, "logs" ++ [_]u8{sep} ++ "refs" ++ [_]u8{sep} ++ "stash");
@@ -283,8 +284,8 @@ fn real(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
 test "what git writes beside a change is noise, and the change is not" {
     if (sep != '/') return error.SkipZigTest;
     const noisy = [_][]const u8{
-        "",              "objects/ab/cdef", "objects",              "index.lock", "refs/heads/main.lock",
-        "GITDESK_PATCH", "logs/HEAD",       "logs/refs/heads/main",
+        "",              "objects/ab/cdef", "objects",   "index.lock",           "refs/heads/main.lock",
+        "GITDESK_PATCH", "GITDESK_PATHS",   "logs/HEAD", "logs/refs/heads/main",
     };
     const changes = [_][]const u8{
         "index",      "HEAD",              "refs/heads/main",       "packed-refs", "logs/refs/stash",

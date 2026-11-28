@@ -8,6 +8,7 @@ const Io = std.Io;
 const shared = @import("shared.zig");
 const git = @import("git.zig");
 const store = @import("store.zig");
+const disk = @import("disk.zig");
 const askpass = @import("askpass.zig");
 const watcher = @import("watcher.zig");
 const M = shared.M;
@@ -130,8 +131,12 @@ pub const Work = struct {
     /// The git commands of the work read and write git's global config: they
     /// run in the folder of the app's state, in no repository.
     pub fn inGlobalConfig(work: *Work) !void {
-        try Io.Dir.cwd().createDirPath(work.io, work.x.store.dir);
-        work.run = work.run.in(work.x.store.dir);
+        const folder = work.x.store.dir;
+        Io.Dir.cwd().createDirPath(work.io, folder) catch |e| {
+            const why = disk.why(e, .make) orelse return e;
+            return work.run.fail("the folder {s} can't be created, as {s}", .{ folder, why });
+        };
+        work.run = work.run.in(folder);
     }
 
     /// Stops the commands of the work when its call is cancelled, and

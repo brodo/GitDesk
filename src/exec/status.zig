@@ -116,9 +116,10 @@ pub fn snapshot(
 ) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
+    const listing_refs = try refsArgs(a, tags);
     // Every command is awaited before a failure returns: each uses the arena of the work.
     var tree_read = io.async(Run.outBeside, .{ r.*, &status_args });
-    var refs_read = io.async(Run.outBeside, .{ r.*, try refsArgs(a, tags) });
+    var refs_read = io.async(Run.outBeside, .{ r.*, listing_refs });
     var remotes_read = io.async(Run.outBeside, .{ r.*, &remote_args });
     var paths_read = io.async(Run.outBeside, .{ r.*, &operation_args });
     var worktrees_read = io.async(Run.outBeside, .{ r.*, &worktree_args });

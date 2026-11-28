@@ -304,7 +304,7 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
 
 /// The files of the git folder a patch is written to for `git apply`, and the paths for
 /// `git add`. The calls of a repository that change it run one at a time, so one name serves
-/// them all.
+/// them all; the watcher takes neither for a change (`watcher.noise`, which names them too).
 const patch_file = "GITDESK_PATCH";
 const paths_file = "GITDESK_PATHS";
 
