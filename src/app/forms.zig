@@ -212,9 +212,7 @@ fn check(
     switch (form) {
         .WelcomeConfigureGit, .AppSettingsDialog => {
             errors.name = required(v.name);
-            errors.email = required(v.email);
-            if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
-                errors.email = "Not an email address";
+            errors.email = emailError(v.email);
             // The branch a new repository starts on is saved as a name git takes, as GitHub
             // Desktop's `RefNameTextBox` of its Git preferences says.
             if (form == .AppSettingsDialog) if (v.defaultBranch) |raw| {
@@ -267,9 +265,7 @@ fn check(
             if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
             if (v.gitConfig != .local) return;
             errors.name = required(v.name);
-            errors.email = required(v.email);
-            if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
-                errors.email = "Not an email address";
+            errors.email = emailError(v.email);
         },
         .CreateAliasDialog => errors.alias = required(v.alias),
         .AddWorktreeDialog => {
@@ -395,11 +391,14 @@ fn refName(
     }
 }
 
+/// The error of a dialog's field `branch` that holds none.
+pub const choose_branch = "Choose a branch";
+
 /// The error of the branch `picked` of a dialog that lists every branch but `on`, the one whose
 /// commits it brings elsewhere or onto which it brings others; every branch where `on` is null.
 fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8, on: ?[]const u8) ?[]const u8 {
-    const branch = picked orelse return "Choose a branch";
-    if (branch.len == 0) return "Choose a branch";
+    const branch = picked orelse return choose_branch;
+    if (branch.len == 0) return choose_branch;
     if (!contains(facts.branches, branch))
         return must(a.print("Branch {s} no longer exists", .{branch}));
     if (on) |onto| if (std.mem.eql(u8, branch, onto)) return must(a.print("Already on {s}", .{branch}));
@@ -444,6 +443,12 @@ fn blank(text: ?[]const u8) bool {
 
 fn required(text: ?[]const u8) ?[]const u8 {
     return if (blank(text)) "Required" else null;
+}
+
+/// The error of a field that holds an email address: it is required, and has an `@`.
+fn emailError(text: ?[]const u8) ?[]const u8 {
+    if (required(text)) |why| return why;
+    return if (std.mem.findScalar(u8, text.?, '@') == null) "Not an email address" else null;
 }
 
 /// A secret is required: one of white space is one, as a password may be. A replay hands the

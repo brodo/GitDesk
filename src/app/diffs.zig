@@ -20,11 +20,9 @@ pub const range = 200;
 /// How many lines an expansion adds to a hunk in one direction.
 pub const expand_step = 20;
 
-/// What the diff area shows: the rows of `diff`, as `loaded` has them, or
-/// why there are none. Without a diff, whether the working tree
-/// `has_changes` says which.
-pub fn area(diff: ?t.DiffView, loaded: t.LoadedDiff, has_changes: bool) t.DiffArea {
-    const shown = diff orelse return if (has_changes) .nothingSelected else .noChanges;
+/// What the diff area shows of the diff `shown`, as `loaded` has it: its rows, or why there are
+/// none.
+pub fn area(shown: t.DiffView, loaded: t.LoadedDiff) t.DiffArea {
     if (shown.lines.total != 0) return .{ .lines = shown };
     return switch (loaded.content) {
         // As GitHub Desktop says it (docs/decisions.md, "Hide Whitespace").
@@ -283,11 +281,7 @@ const HunkRows = struct {
         const source = h.hunk.lines[i];
         const change = lines.isChange(source);
         return .{
-            .kind = switch (source.kind) {
-                .context => .context,
-                .added => .added,
-                .removed => .removed,
-            },
+            .kind = rowKind(source.kind),
             .hunk = h.index,
             .row = @intCast(h.at + 2 + i),
             .oldLine = source.oldLine,
@@ -501,10 +495,9 @@ pub fn spans(
     if (expanded) |index| if (index >= hunks.len) return null;
     var out: std.ArrayList(t.LineSpan) = .empty;
     for (hunks, 0..) |hunk, index| {
-        // A hunk without a line of the new file starts after the line `newStart`.
-        var from: u32 = if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
-        var to: u32 = hunk.newStart + hunk.newLines; // the line after the last
-        if (hunk.newLines == 0) to = from;
+        // A hunk without a line of the new file starts, and ends, after the line `newStart`.
+        var from = firstLine(hunk);
+        var to = from + hunk.newLines; // the line after the last
         if (expanded != null and expanded.? == index) {
             // It grows to the hunk beside it at most, and joins it there, as in GitHub Desktop.
             if (direction != .down) {

@@ -93,9 +93,7 @@ pub fn continueWithheld(
     return switch (reason) {
         .nothingWaits => "Nothing waits to be continued",
         .conflictsLeft => "Nothing waits to be continued: resolving the last conflicted file ends this",
-        .conflicted => must(a.print("Resolve {d} conflicted {s} first", .{
-            conflicted, plural(conflicted, "file", "files"),
-        })),
+        .conflicted => resolveFirst(a, conflicted),
         .changesAtEditStop => "Commit or discard your changes to tracked files to continue the rebase",
         .patchNotApplied => if (operation == .rebase)
             "None of the commit's changes are applied: skip it instead"
@@ -162,10 +160,13 @@ pub fn deleteBranchWithheld(reason: t.DeleteBranchWithheld) []const u8 {
 pub fn commitWithheld(a: Allocator, reason: t.CommitWithheld, conflicted: u32) []const u8 {
     return switch (reason) {
         .nothingIncluded => "Include one or more changed files to commit",
-        .conflicted => must(a.print("Resolve {d} conflicted {s} first", .{
-            conflicted, plural(conflicted, "file", "files"),
-        })),
+        .conflicted => resolveFirst(a, conflicted),
     };
+}
+
+/// That the `conflicted` files are to be resolved first.
+fn resolveFirst(a: Allocator, conflicted: u32) []const u8 {
+    return must(a.print("Resolve {d} conflicted {s} first", .{ conflicted, plural(conflicted, "file", "files") }));
 }
 
 /// Why merging the branch compared is not offered.
@@ -815,6 +816,17 @@ pub const move_to_trash = "Also move this repository to the " ++ trashName(built
 /// other, as GitHub Desktop's `TrashNameLabel` (ADR 0256).
 pub fn trashName(os: std.Target.Os.Tag) []const u8 {
     return if (os == .windows) "Recycle Bin" else "Trash";
+}
+
+/// The title of the view of a window whose repository, `name`, can't be found, as GitHub Desktop
+/// words it.
+pub fn missingTitle(a: Allocator, name: []const u8) []const u8 {
+    return must(a.print("Can't find \u{201c}{s}\u{201d}", .{name}));
+}
+
+/// Where the repository that can't be found was, `path`.
+pub fn lastSeenAt(a: Allocator, path: []const u8) []const u8 {
+    return must(a.print("It was last seen at {s}.", .{path}));
 }
 
 /// The item of the Branch menu that merges the default branch `branch` into the current one.

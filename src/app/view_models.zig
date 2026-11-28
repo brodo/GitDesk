@@ -11,7 +11,7 @@ const diffs = @import("diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
 /// The model of the window a view is shown in (`core.Window`).
-const App = core.Window;
+const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const shipped = @import("gitdesk_machine").shipped;
@@ -28,7 +28,7 @@ pub fn of(
     comptime view: M.View,
     params: M.ViewParamsOf(view),
     held: M.ErrorHeld(view),
-    app: *const App,
+    app: *const Window,
     running: []const core.Running,
 ) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
@@ -40,8 +40,8 @@ pub fn of(
         .MissingRepositoryView => missing: {
             const path = app.opened_for.get() orelse "";
             break :missing .{
-                .title = must(a.print("Can't find \u{201c}{s}\u{201d}", .{app.repositoryName(path)})),
-                .details = must(a.print("It was last seen at {s}.", .{path})),
+                .title = texts.missingTitle(a, app.repositoryName(path)),
+                .details = texts.lastSeenAt(a, path),
             };
         },
         .ChangedFileContextMenu => .{
@@ -78,7 +78,7 @@ pub fn of(
 }
 
 /// What a view model of the type `Model` shows of the model.
-fn content(comptime Model: type, a: Allocator, app: *const App, running: []const core.Running) Model {
+fn content(comptime Model: type, a: Allocator, app: *const Window, running: []const core.Running) Model {
     return switch (Model) {
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
@@ -102,7 +102,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
 /// The remote's button of the toolbar, which a main view's model carries
 /// (docs/adr/index.md#0096), which says as of
 /// the model's time when the repository was last fetched.
-fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.RemoteButton {
+fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running) t.RemoteButton {
     const s = app.st();
     const action = app.remoteAction();
     const busy = app.remoteCall(running);
@@ -129,7 +129,7 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
 /// branches, and the worktrees (docs/adr/index.md#0225). The row selected
 /// is the area shown, or of the history the branch it shows, never both
 /// (docs/adr/index.md#0215).
-fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
+fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{} };
     const s = app.st();
     const branch_shown: ?core.BranchOf = if (shown == .history) app.shownBranch() else null;
@@ -156,7 +156,7 @@ fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
 /// The local branches as rows of a tree, in the order of their full refs, byte by byte: a name is
 /// split at each `/` into folders, each a row before what it holds, where its first branch would
 /// be. `selected` is the branch the history shows.
-fn branchTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t.BranchRow {
+fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []const t.BranchRow {
     const s = app.st();
     const names = must(a.dupe([]const u8, s.branches));
     std.mem.sort([]const u8, names, {}, byBytes);
@@ -188,7 +188,7 @@ fn branchTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t
 /// refs, and so are the branches of each. A branch is marked "Default" where the remote's HEAD
 /// names it, and says which local branch tracks it
 /// (docs/adr/index.md#0215).
-fn remoteTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t.BranchRow {
+fn remoteTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []const t.BranchRow {
     const known = must(a.dupe(t.RemoteBranchInfo, app.st().remoteBranches));
     std.mem.sort(t.RemoteBranchInfo, known, {}, byRef);
     var rows: std.ArrayList(t.BranchRow) = .empty;
@@ -278,7 +278,7 @@ fn orderWithSlash(x: []const u8, y: []const u8) std.math.Order {
 }
 
 /// The folder of the worktree other than the one open that has `branch` checked out, if one has.
-fn otherWorktreeOf(app: *const App, branch: []const u8) ?[]const u8 {
+fn otherWorktreeOf(app: *const Window, branch: []const u8) ?[]const u8 {
     const open = app.workTree() orelse return null;
     for (app.st().worktrees) |worktree| if (worktree.branch) |checked_out| {
         if (core.eql(checked_out, branch) and !core.eql(worktree.path, open)) return worktree.path;
@@ -287,7 +287,7 @@ fn otherWorktreeOf(app: *const App, branch: []const u8) ?[]const u8 {
 }
 
 /// The remote the branch's fetch, pull and push use, by its name, if the status names it.
-fn remoteName(app: *const App) ?[]const u8 {
+fn remoteName(app: *const Window) ?[]const u8 {
     const s = app.st();
     return if (s.remote) s.remoteName else null;
 }
@@ -295,7 +295,7 @@ fn remoteName(app: *const App) ?[]const u8 {
 /// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
 /// comparison's tab: each says whether it is selected, whether it is marked as not pushed, whether
 /// a reorder or a squash can write it again, and who wrote it how long before the model's time.
-pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.CommitInfo {
+pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const t.CommitInfo {
     const shown = app.listedCommits();
     const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
@@ -331,7 +331,7 @@ fn holdsAny(tags: []const []const u8, waiting: []const []const u8) bool {
 /// controls of the lines hidden above it, and a row after the last hunk grows it down.
 fn diffArea(
     a: Allocator,
-    app: *const App,
+    app: *const Window,
     kind: core.FileOf,
     none: t.DiffArea,
     running: []const core.Running,
@@ -358,13 +358,13 @@ fn diffArea(
         .selectable = kind == .working and app.selectableDiff() != null,
         .rowsKey = diffs.rowsKey(app.selection.diff.changes, kind, marks),
     };
-    return diffs.area(shown, loaded, true);
+    return diffs.area(shown, loaded);
 }
 
 /// Whether a call of `running` reads the diff of what is selected in the view of `kind`: the
 /// selected file, or the selected commits while none of their files is. What the call was made
 /// for is its request, read while it waits for the diff.
-fn loadsSelected(app: *const App, kind: core.FileOf, running: []const core.Running) bool {
+fn loadsSelected(app: *const Window, kind: core.FileOf, running: []const core.Running) bool {
     const selection = &app.selection;
     const file = if (selection.file_of == kind) selection.file.get() else null;
     for (running) |*r| {
@@ -385,7 +385,7 @@ fn loadsSelected(app: *const App, kind: core.FileOf, running: []const core.Runni
 /// `changed` as files of the commits or of the stash, as `kind` says, the selected one marked so.
 fn committedFiles(
     a: Allocator,
-    app: *const App,
+    app: *const Window,
     kind: core.FileOf,
     changed: []const t.ChangedFile,
 ) []const t.CommittedFile {
@@ -408,7 +408,7 @@ fn committedFiles(
 /// The options of the filter of the changed files, in their order: each with its words, how many
 /// changed files it holds for, counted without the filter, and whether it is on
 /// (docs/adr/index.md#0153).
-fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
+fn changesFilter(a: Allocator, app: *const Window) t.ChangesFilterModel {
     const options = std.enums.values(t.FilterOption);
     const choices = must(a.alloc(t.FilterChoice, options.len));
     for (choices, options) |*choice, option| {
@@ -426,7 +426,7 @@ fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
 
 /// The options of the next commit as their menu offers them, in their order, each with its words
 /// and whether it is on (docs/adr/index.md#0171).
-fn commitOptionItems(a: Allocator, app: *const App) []const t.CommitOptionItem {
+fn commitOptionItems(a: Allocator, app: *const Window) []const t.CommitOptionItem {
     const options = std.enums.values(t.CommitOption);
     const items = must(a.alloc(t.CommitOptionItem, options.len));
     for (items, options) |*item, option| item.* = .{
@@ -439,7 +439,7 @@ fn commitOptionItems(a: Allocator, app: *const App) []const t.CommitOptionItem {
 
 /// The options of the next commit that are on, in the order of their menu, and how many, in words,
 /// while one is.
-fn commitOptionsOn(a: Allocator, app: *const App) t.CommitOptionsOn {
+fn commitOptionsOn(a: Allocator, app: *const Window) t.CommitOptionsOn {
     var on: std.ArrayList(t.CommitOption) = .empty;
     for (std.enums.values(t.CommitOption)) |option| {
         if (app.commit_options.contains(option)) must(on.append(a, option));
@@ -450,7 +450,7 @@ fn commitOptionsOn(a: Allocator, app: *const App) t.CommitOptionsOn {
     };
 }
 
-fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
+fn diffSettings(a: Allocator, app: *const Window) t.DiffSettingsModel {
     const layouts = std.enums.values(t.Layout);
     const choices = must(a.alloc(t.LayoutChoice, layouts.len));
     for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.shared.layout };
@@ -459,7 +459,7 @@ fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
 
 /// The changes view lists the files the filter shows, counts them against all, and says how the
 /// next commit includes those (docs/adr/index.md#0153).
-fn changes(a: Allocator, app: *const App, running: []const core.Running) t.ChangesModel {
+fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.ChangesModel {
     const s = app.st();
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
@@ -524,7 +524,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
     };
 }
 
-fn history(a: Allocator, app: *const App, running: []const core.Running) t.HistoryModel {
+fn history(a: Allocator, app: *const Window, running: []const core.Running) t.HistoryModel {
     const h = &app.history;
     const shown = app.listedCommits();
     const picked = app.selection.commits.get() orelse &.{};
@@ -569,13 +569,13 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
 }
 
 /// The name of the branch the history shows, a remote's as `origin/feature/login`; null for History.
-fn shownName(a: Allocator, app: *const App) ?[]const u8 {
+fn shownName(a: Allocator, app: *const Window) ?[]const u8 {
     return (app.shownBranch() orelse return null).name(a);
 }
 
 /// What the history lists, by name: the branch the sidebar selected, else the current branch, or
 /// for a detached HEAD the commit it is at (ADR 0215).
-fn historyTitle(a: Allocator, app: *const App) []const u8 {
+fn historyTitle(a: Allocator, app: *const Window) []const u8 {
     if (shownName(a, app)) |shown| return shown;
     const s = app.st();
     if (!core.eql(s.branch, t.detached_head)) return s.branch;
@@ -585,7 +585,7 @@ fn historyTitle(a: Allocator, app: *const App) []const u8 {
 /// The commits moved by the keyboard, where they would go and the hint that says what is moved,
 /// while a move goes on
 /// (docs/adr/index.md#0184).
-fn moving(a: Allocator, app: *const App) ?t.Moving {
+fn moving(a: Allocator, app: *const Window) ?t.Moving {
     const moved = app.moved() orelse return null;
     const one = if (moved.len == 1) app.commitOf(moved[0]) else null;
     return .{
@@ -603,7 +603,7 @@ fn allListed(commits: *const core.CommitList, picked: []const []const u8) bool {
 
 /// The comparison of the current branch with another, and the words of its field, its tabs, its
 /// empty tab and its button (docs/adr/index.md#0116).
-fn comparison(a: Allocator, app: *const App) t.Compare {
+fn comparison(a: Allocator, app: *const Window) t.Compare {
     const h = &app.history;
     const s = app.st();
     const ahead = h.ahead.get() orelse &.{};
@@ -641,7 +641,7 @@ fn shas(a: Allocator, commits: []const t.CommitInfo) []const []const u8 {
 }
 
 /// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
-fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
+fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     if (app.commitOf(sha)) |commit| {
         return .{
             .sha = commit.sha,
@@ -659,7 +659,7 @@ fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
     return null;
 }
 
-fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashModel {
+fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.StashModel {
     const s = app.st();
     return .{
         .sidebar = sidebar(a, app, .stash),
@@ -676,7 +676,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
 }
 
 /// The tags of the commit `sha`, if the history has loaded it or the comparison lists it.
-fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
+fn tagsOf(app: *const Window, sha: []const u8) []const []const u8 {
     return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }
 
@@ -692,12 +692,12 @@ fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
 /// What the toolbar's repository button names: the repository that is open, by the name the list
 /// gives it (docs/adr/index.md#0164);
 /// null while none is.
-fn repositoryButton(app: *const App) ?[]const u8 {
+fn repositoryButton(app: *const Window) ?[]const u8 {
     return app.repositoryName(app.current.get() orelse return null);
 }
 
 /// The repositories of the list, each by its path and the name the toolbar names the open one by.
-fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
+fn repositories(a: Allocator, app: *const Window) []const t.RepositoryItem {
     const paths = app.repositoryList();
     const out = must(a.alloc(t.RepositoryItem, paths.len));
     for (out, paths) |*item, path| {
@@ -709,7 +709,7 @@ fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
 
 /// The branches of the current repository but `except`, in the status's order, for the comparison,
 /// each with its counts against the current branch where the status has them.
-fn branches(a: Allocator, app: *const App, except: []const u8) []const t.BranchItem {
+fn branches(a: Allocator, app: *const Window, except: []const u8) []const t.BranchItem {
     const s = app.st();
     var out: std.ArrayList(t.BranchItem) = .empty;
     // The counts are in the order of the branches, without some of them: each is looked for from
@@ -736,18 +736,18 @@ fn branches(a: Allocator, app: *const App, except: []const u8) []const t.BranchI
 }
 
 /// The name of the worktree that is open: the last part of its folder's path.
-fn worktreeName(app: *const App) ?[]const u8 {
+fn worktreeName(app: *const Window) ?[]const u8 {
     return forms.lastPart(app.workTree() orelse return null);
 }
 
 /// The worktree that is open, by name, while the repository has a linked worktree; null otherwise.
-fn openWorktreeName(app: *const App) ?[]const u8 {
+fn openWorktreeName(app: *const Window) ?[]const u8 {
     for (app.st().worktrees) |worktree| if (!worktree.main) return worktreeName(app);
     return null;
 }
 
 /// The worktrees of the current repository as the sidebar shows them, the main one first.
-fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
+fn worktrees(a: Allocator, app: *const Window) ?[]const t.WorktreeItem {
     const open = app.workTree() orelse return null;
     const listed_ones = app.st().worktrees;
     const out = must(a.alloc(t.WorktreeItem, listed_ones.len));
@@ -772,7 +772,7 @@ fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
 /// The strategies the menu under the comparison's button offers, the one picked selected, each with
 /// what it does with the branches compared
 /// (docs/adr/index.md#0142).
-fn mergeStrategies(a: Allocator, app: *const App) t.MergeStrategyModel {
+fn mergeStrategies(a: Allocator, app: *const Window) t.MergeStrategyModel {
     const strategies = std.enums.values(t.MergeStrategy);
     const out = must(a.alloc(t.MergeStrategyItem, strategies.len));
     const compared = (if (app.history.comparing) app.history.compare_branch.get() else null) orelse

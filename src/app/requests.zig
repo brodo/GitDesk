@@ -18,7 +18,7 @@ const lines = @import("lines.zig");
 const steps = @import("steps.zig");
 const templates = @import("templates.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
-const App = core.Window;
+const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -27,7 +27,7 @@ const must = uim.must;
 /// The request of a call of `op`. It holds what its steps need beside the
 /// repository of the subject: the checked values of a form, and what the
 /// call's params and payload name, as the values they stand for.
-pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.Call(op)) Rt.Prepared(op) {
+pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: Rt.Call(op)) Rt.Prepared(op) {
     const p = call.params;
     const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made.
@@ -79,7 +79,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // (docs/adr/index.md#0223).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
-                return invalid(op, "no repository is open");
+                return invalid(op, no_repository);
             break :remove .{
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
@@ -91,7 +91,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
             .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
-            .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
+            .alias = text(a, formValues(.CreateAliasDialog, app).alias),
         },
         .@"Op.RemoveAlias" => .{
             .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
@@ -104,7 +104,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
-            const repository = app.current.get() orelse return invalid(op, "no repository is open");
+            const repository = app.current.get() orelse return invalid(op, no_repository);
             const own = std.mem.eql(u8, p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
@@ -140,13 +140,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.Merge" => return merge(a, app, call),
         // The dialog is still open under the one that warns about the force push.
-        .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse
-            return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }) },
+        .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)) },
         // The base of the rebase dialog under the question, or the compared branch
         // (docs/adr/index.md#0210).
         .@"Op.StashAndRebase" => .{ .branch = switch (p.stashFor) {
-            .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse
-                return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }),
+            .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
             .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
                 return invalid(op, "no branch is compared")),
             .reorder, .squash, .pull, .pullMerge, .stash, .checkout => return invalid(op, "no rebase was asked for"),
@@ -311,6 +309,11 @@ fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
+/// The dialog under the call holds no branch: its form is not valid, as its field says.
+fn noBranch(comptime op: M.Operation) Rt.Prepared(op) {
+    return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: " ++ forms.choose_branch } };
+}
+
 /// The call asks for what git can't do here: it fails before any step.
 fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Git.Failed", .cause = cause } };
@@ -318,7 +321,7 @@ fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 
 /// Whether the last commit has the file at `path`, as the status the model
 /// holds says: a new file, untracked or added, is in none.
-fn committed(app: *const App, path: []const u8) bool {
+fn committed(app: *const Window, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;
     for (s.changes) |change| if (core.eql(change.path, path)) return change.kind.seen() != .new;
@@ -335,7 +338,7 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 /// any of them waits. A call that replaced one in flight writes what that one would have, as what
 /// waits waits until a call that wrote it is done
 /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
-fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
+fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const shared = app.shared;
     const v: t.AppSettingsFields = shared.pending.get() orelse .{};
     var out: t.AppSettingsRequest = .{
@@ -371,7 +374,7 @@ fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
 /// What the repository settings change: what the form holds that differs from what was read when
 /// they opened, and the branch to publish where they were opened to give the repository a remote
 /// (docs/adr/index.md#0121).
-fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsParams) t.RepositorySettingsRequest {
+fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsParams) t.RepositorySettingsRequest {
     const v = formValues(.RepositorySettingsDialog, app);
     const read: t.RepositorySettings = app.repository_settings.get() orelse .{};
     const url = text(a, v.remoteUrl);
@@ -396,19 +399,18 @@ fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsPara
 }
 
 /// The tags of the commit `sha`; null if it has none.
-fn tagsOf(a: Allocator, app: *const App, sha: []const u8) ?[]const []const u8 {
+fn tagsOf(a: Allocator, app: *const Window, sha: []const u8) ?[]const []const u8 {
     const known = app.commitOf(sha) orelse return null;
     return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
 }
 
 /// The commits to pick and the branch to pick them onto: what the dialog
 /// holds, or what a drag dropped on a branch.
-fn cherryPick(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prepared(.@"Op.CherryPick") {
+fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")) Rt.Prepared(.@"Op.CherryPick") {
     const op = .@"Op.CherryPick";
-    const no_branch: Rt.Prepared(op) = .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
     const p = call.params;
     const branch = switch (call.action) {
-        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return no_branch,
+        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return noBranch(op),
         .@"commit.drag" => |drag| switch (drag.dropTarget) {
             .branch => |target| target.branch,
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
@@ -469,7 +471,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
 fn external(
     a: Allocator,
     comptime op: M.Operation,
-    app: *const App,
+    app: *const Window,
     opened: Opened,
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
@@ -485,7 +487,7 @@ fn external(
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.
             const repository = p.worktree orelse app.workTree() orelse
-                return invalid(op, "no repository is open");
+                return invalid(op, no_repository);
             const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
             else
@@ -529,13 +531,13 @@ test gitConfigPaths {
 }
 
 /// The id of the program of `kind` the settings name; null for the default.
-fn programId(a: Allocator, app: *const App, comptime kind: forms.ProgramKind) ?[]const u8 {
+fn programId(a: Allocator, app: *const Window, comptime kind: forms.ProgramKind) ?[]const u8 {
     const program = forms.named(app.shared.settings, kind) orelse return null;
     return dupe(a, program.id);
 }
 
 /// What a copy action puts on the clipboard.
-fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
+fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
     const p = call.params;
     // A repository is named as the list names it; its path and a file's are of the working tree open.
     const repository = app.current.get() orelse "";
@@ -563,7 +565,7 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
 
 /// A selection of the text of the diff shown holds places of its rows: one of other rows is
 /// refused (ADR 0038), and all of a diff that has none. It needs no request.
-fn textSelected(app: *const App, call: Rt.Call(.@"Op.SelectDiffText")) Rt.Prepared(.@"Op.SelectDiffText") {
+fn textSelected(app: *const Window, call: Rt.Call(.@"Op.SelectDiffText")) Rt.Prepared(.@"Op.SelectDiffText") {
     const op = .@"Op.SelectDiffText";
     const hunks = app.shownHunks();
     switch (call.action) {
@@ -583,13 +585,13 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 }
 
 /// The values of `form`, or those it starts with if it is not open.
-fn formValues(comptime form: M.Form, app: *const App) M.FieldsOf(form) {
+fn formValues(comptime form: M.Form, app: *const Window) M.FieldsOf(form) {
     return app.forms.get(form) orelse uim.FormStore(M).initial(form);
 }
 
 /// A squash of `shas` into `onto`, with the message the squash dialog holds; null where the dialog
 /// is not open or its summary is blank.
-fn squash(a: Allocator, app: *const App, shas: []const []const u8, onto: []const u8) ?t.SquashRequest {
+fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []const u8) ?t.SquashRequest {
     const message = app.forms.get(.SquashDialog) orelse return null;
     if (forms.trimmed(message.summary).len == 0) return null;
     return .{
@@ -602,11 +604,11 @@ fn squash(a: Allocator, app: *const App, shas: []const []const u8, onto: []const
 
 /// What to merge into the current branch: the compared branch, the default
 /// branch, or what the merge dialog holds.
-fn merge(a: Allocator, app: *const App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
+fn merge(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
     switch (call.action) {
         .@"compare.merge" => {
             const branch = app.history.compare_branch.get() orelse
-                return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "no branch is compared" } };
+                return invalid(.@"Op.Merge", "no branch is compared");
             return .{ .request = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } };
         },
         .@"branch.updateFromDefault" => return .{ .request = .{
@@ -616,8 +618,7 @@ fn merge(a: Allocator, app: *const App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared
         .@"dialog.submit" => {},
     }
     const values = formValues(.MergeDialog, app);
-    const branch = values.branch orelse
-        return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
+    const branch = values.branch orelse return noBranch(.@"Op.Merge");
     return .{ .request = .{
         .branch = dupe(a, branch),
         .strategy = if (values.mergeOrSquash == .squash) .squash else .merge,
@@ -626,7 +627,7 @@ fn merge(a: Allocator, app: *const App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared
 
 /// The diff to load, hiding white space as the diff settings say. The call selects its file, or
 /// its commits, when it starts (steps.zig).
-fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
+fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
     const op = .@"Op.LoadDiff";
     const p = call.params;
     const of: core.FileOf, const path = switch (call.action) {
@@ -661,7 +662,7 @@ fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Pr
 }
 
 /// The diff of the file `path` of `of`; a file of commits is one of the selected commits.
-fn diffOf(a: Allocator, app: *const App, of: core.FileOf, path: []const u8) t.DiffOf {
+fn diffOf(a: Allocator, app: *const Window, of: core.FileOf, path: []const u8) t.DiffOf {
     return switch (of) {
         .working => .{ .working = .{ .path = dupe(a, path) } },
         .stash => .{ .stash = .{ .path = dupe(a, path) } },
@@ -674,7 +675,7 @@ fn diffOf(a: Allocator, app: *const App, of: core.FileOf, path: []const u8) t.Di
 
 /// The diff that is shown: of the selected file, or of the selected commits
 /// if no file is selected.
-fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
+fn shownDiff(a: Allocator, app: *const Window) t.DiffOf {
     const selection = &app.selection;
     const path = selection.file.get() orelse
         return .{ .commits = .{ .shas = uim.typed.clone(a, selection.commits.get() orelse &.{}) } };
@@ -684,7 +685,7 @@ fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
 /// A commit, or the amended last commit, from the commit form and the files that are included:
 /// whole, or the patch of their lines that are. While an operation waits, the index holds its
 /// result and is kept, and no lines are picked: a file is included whole.
-fn commit(a: Allocator, app: *const App) t.CommitRequest {
+fn commit(a: Allocator, app: *const Window) t.CommitRequest {
     const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.commit_options.contains(.bypassHooks)) must(options.append(a, .bypassHooks));
@@ -718,14 +719,17 @@ fn commit(a: Allocator, app: *const App) t.CommitRequest {
 }
 
 /// The diff of the file at `path` shown in the changes view, if its lines can be picked.
-fn shownLines(app: *const App, path: []const u8) ?t.LoadedDiff {
+fn shownLines(app: *const Window, path: []const u8) ?t.LoadedDiff {
     const diff = app.selectableDiff() orelse return null;
     return if (core.eql(app.selection.file.get().?, path)) diff else null;
 }
 
 /// A toggle of lines or a hunk names the file whose diff is shown, and rows or a hunk of it: one
 /// that names another is refused (ADR 0038). Its checkboxes need no request.
-fn toggled(app: *const App, call: Rt.Call(.@"Op.UpdatePartialSelection")) Rt.Prepared(.@"Op.UpdatePartialSelection") {
+fn toggled(
+    app: *const Window,
+    call: Rt.Call(.@"Op.UpdatePartialSelection"),
+) Rt.Prepared(.@"Op.UpdatePartialSelection") {
     const op = .@"Op.UpdatePartialSelection";
     switch (call.action) {
         .@"changes.includeAll.toggle", .@"changes.file.toggleInclude" => {},

@@ -12,14 +12,14 @@ const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const lines = @import("lines.zig");
 /// The model of the window a view is shown in (`core.Window`).
-const App = core.Window;
+const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const must = uim.must;
 
 /// How many changed lines the rows `from` to `to` of the diff shown hold, as the gutter names them:
 /// the lines a discard of them takes back.
-pub fn changedLines(a: Allocator, app: *const App, from: u32, to: u32) usize {
+pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32) usize {
     const picked = lines.pickedRows(a, app.shownHunks(), from, to, false) orelse return 0;
     var count: usize = 0;
     for (picked) |pick| count += @intFromBool(pick);
@@ -27,7 +27,12 @@ pub fn changedLines(a: Allocator, app: *const App, from: u32, to: u32) usize {
 }
 
 /// What the confirmation `view` says, with `params` its params.
-pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.Confirmation {
+pub fn confirmation(
+    a: Allocator,
+    comptime view: M.View,
+    params: M.ViewParamsOf(view),
+    app: *const Window,
+) t.Confirmation {
     const s = app.st();
     const asked: texts.Asked = switch (view) {
         .ConfirmDiscardChangesDialog => discard: {
@@ -101,7 +106,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
 /// repository that moves it to the trash (ADR 0256), and its box "Do not show this message
 /// again" where a setting can turn it off
 /// (docs/adr/index.md#0119).
-pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.ConfirmModel {
+pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const Window) t.ConfirmModel {
     return .{
         .confirmation = confirmation(a, view, params, app),
         .moveToTrash = if (view == .RemoveRepositoryDialog) texts.move_to_trash else null,
@@ -130,7 +135,7 @@ pub fn promptOf(view: M.View) ?t.Prompt {
 }
 
 /// The dialog that deletes the branch of `params`, or the current one.
-pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.DeleteBranchModel {
+pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const Window) t.DeleteBranchModel {
     const s = app.st();
     const branch = params.branch orelse s.branch;
     return .{
@@ -143,7 +148,7 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.Dele
 /// The dialog that asks where the changes go when the current branch is switched to the one of
 /// `params`, the one just created, or the one the history shows, which Branch › Check Out names:
 /// of a remote's branch, the local branch that is checked out or made (ADR 0215).
-pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const App) t.SwitchBranchModel {
+pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const Window) t.SwitchBranchModel {
     const current = app.st().branch;
     const target = app.checkoutOf(params).branch;
     const choices = std.enums.values(t.LeaveOrBring);
@@ -162,7 +167,7 @@ pub fn formDialog(
     a: Allocator,
     comptime view: M.View,
     params: M.ViewParamsOf(view),
-    app: *const App,
+    app: *const Window,
 ) t.FormDialogModel {
     if (comptime asksForGit(view)) return question(a, view, params, app);
     if (comptime view == .AppSettingsDialog) return settings(a, app);
@@ -254,7 +259,7 @@ pub fn formDialog(
 /// The settings: their panes, the one shown, which titles the window, and no primary button, as a
 /// change applies at once (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 /// The editor and the terminal list the programs the shell found (ADR 0207).
-fn settings(a: Allocator, app: *const App) t.FormDialogModel {
+fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     const pane = app.shared.pane;
     return .{
         .title = pane.text(),
@@ -277,7 +282,7 @@ fn asksForGit(view: M.View) bool {
 /// What the dialog `view`, which asks a question of git's, says over its fields: nothing is under
 /// the last one, where macOS draws its AutoFill button under a password field
 /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md, docs/ux/macos-conventions.md).
-fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.FormDialogModel {
+fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const Window) t.FormDialogModel {
     return switch (view) {
         // A username the URL names is git's already: the field is left out, as GitHub Desktop does.
         .SignInDialog => .{
@@ -309,7 +314,7 @@ pub fn branchPick(
     a: Allocator,
     comptime view: M.View,
     params: M.ViewParamsOf(view),
-    app: *const App,
+    app: *const Window,
 ) t.BranchPickModel {
     const s = app.st();
     var others: std.ArrayList([]const u8) = .empty;
@@ -365,7 +370,7 @@ pub fn branchPick(
 
 /// Whether the repository settings of `params` publish the current branch once a URL is saved: they
 /// were opened for that, and the branch is one the remote doesn't have.
-fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
+fn publishes(params: t.RepositorySettingsParams, app: *const Window) bool {
     const s = app.st();
     return params.publishBranch == true and forms.contains(s.branches, s.branch) and
         !forms.contains(s.published, s.branch);
@@ -375,7 +380,7 @@ fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
 /// and the one the settings name where it found none of that id, by the name kept with it, and
 /// marked where the shell's list was read; the one the form holds is chosen
 /// (docs/adr/index.md#0207).
-fn programItems(a: Allocator, app: *const App, kind: forms.ProgramKind) []const t.ProgramItem {
+fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []const t.ProgramItem {
     const values = app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
     const held: ?t.ProgramChoice = switch (kind) {
         .editor => values.editor,
@@ -414,11 +419,11 @@ fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
 }
 
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
-fn commitName(a: Allocator, app: *const App, sha: []const u8) []const u8 {
+fn commitName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
     return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
 }
 
 /// The tags of the commit `sha`.
-fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
+fn tagsOf(app: *const Window, sha: []const u8) []const []const u8 {
     return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }

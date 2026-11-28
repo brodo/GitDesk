@@ -28,7 +28,7 @@ const lines = @import("lines.zig");
 const diffs = @import("diffs.zig");
 const dialogs = @import("dialogs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
-const App = core.Window;
+const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -42,7 +42,7 @@ pub const Kept = gitdesk.Kept;
 
 /// The next step of a call of `op`, once `last` ended (null for the first).
 /// A diff it asks for is numbered: one asked for later is newer.
-pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+pub fn next(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const in_order = ordered(app, op, call, last);
     const asked = if (call.stopping) stopped(app, op, call, in_order) else in_order;
     if (comptime @hasField(M.Next(op), "Git.Diff")) if (asked == .@"Git.Diff") {
@@ -87,7 +87,7 @@ fn saves(comptime name: []const u8) bool {
     return std.mem.eql(u8, name, "State.Open") or std.mem.eql(u8, name, "State.Forget");
 }
 
-fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const ended = last orelse {
         // A call starts with nothing kept and no step asked for.
         assert(call.step == null);
@@ -137,7 +137,7 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
 /// may have changed since its request was made (ADR 0079). A call that only
 /// reads the repository waits for none and starts when it is made (ADR 0081):
 /// so does the one below.
-fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     // A call made from a confirmation whose box "Do not show this message again" is ticked turns
     // its prompt off first
     // (docs/adr/index.md#0119).
@@ -189,7 +189,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
 /// deleted waits no more; a push that succeeds takes them all, whichever remote it goes to, as
 /// `clearTagsToPush` of GitHub Desktop forgets them
 /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-fn tagsOfCall(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+fn tagsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     const kept = call.kept;
     const tree = (call.subject orelse return).repository orelse return;
     const repository = keep(op, call, listedOf(app, tree).repository);
@@ -236,7 +236,7 @@ fn ownFolderLast(candidates: []const t.OpenRepository, repository: []const u8) v
 /// state forgets the one removed once it is known which opens. Another one removed leaves the
 /// current one, which the saved state names at once
 /// (docs/adr/index.md#0138).
-fn removing(app: *const App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
+fn removing(app: *const Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const op = .@"Op.RemoveRepository";
     const r = call.request;
     const current = app.current.get() orelse return;
@@ -255,7 +255,7 @@ fn removing(app: *const App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
 /// repository, so this is checked when it starts, not when its request is made. Null for a call
 /// the model doesn't refuse, and for one made for a repository that is no longer the current one,
 /// whose status the model doesn't hold.
-fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]const u8 {
+fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]const u8 {
     if (app.dropped(op, call.subject)) return null;
     const r = call.request;
     return switch (op) {
@@ -285,7 +285,7 @@ fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]
 /// A commit that is not loaded is older than those loaded, which are then all written again; a
 /// merge among the commits not loaded is git's to refuse. A reorder names only loaded commits,
 /// the place under the last row too, so it is counted exactly.
-fn writesMergeAgain(app: *const App, shas: []const []const u8, also: ?[]const u8) bool {
+fn writesMergeAgain(app: *const Window, shas: []const []const u8, also: ?[]const u8) bool {
     const loaded = app.loadedCommits();
     var oldest: usize = 0;
     var all_loaded = true;
@@ -302,7 +302,7 @@ fn writesMergeAgain(app: *const App, shas: []const []const u8, also: ?[]const u8
 /// A file the user selects is selected when its call starts, before its diff
 /// arrives, so its row is highlighted without waiting for it; so are the
 /// commits of the history, which the diff of a file of theirs is asked with.
-fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
+fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     const selection = &app.selection;
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
@@ -327,7 +327,7 @@ fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
 }
 
 /// The first step: the first command, or the status, or nothing at all.
-fn first(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
+fn first(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (comptime @typeInfo(M.EffectOf(op)).@"enum".field_names.len == 0) return .done;
     if (comptime actsOnCurrent(op)) {
         const subject = call.subject orelse return noRepository(op);
@@ -351,7 +351,7 @@ fn noRepository(comptime op: M.Operation) M.Next(op) {
 
 /// A step ended with `result`: the model takes it, and the call goes on.
 fn succeeded(
-    app: *App,
+    app: *Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     comptime effect: M.Effect,
@@ -469,7 +469,7 @@ fn questionOf(comptime op: M.Operation, call: Rt.StepCall(op), prompt: t.GitProm
 /// close of its window or a quit, git is given up, and the call ends as a cancel does: the status
 /// the command left is read where the call doesn't stop, and it fails with `Cancelled`, whose route
 /// is quiet.
-fn questionEnded(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), how: M.Asked(op)) M.Next(op) {
+fn questionEnded(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), how: M.Asked(op)) M.Next(op) {
     // It asked after a command that asked, and took no step since.
     assert(call.step == null);
     switch (how) {
@@ -484,7 +484,7 @@ fn questionEnded(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op
 }
 
 /// The answer the dialog `view` hands to git, from its form, copied for the call.
-fn answerIn(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), comptime view: M.View) t.Answer {
+fn answerIn(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), comptime view: M.View) t.Answer {
     const a = call.keep;
     const secret = struct {
         fn of(arena: std.mem.Allocator, typed: ?uim.Secret) uim.Secret {
@@ -527,7 +527,7 @@ fn askedBy(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Request {
 
 /// The status that ends a call's commands is read: the model takes it, and the reads after it
 /// follow.
-fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.Status) M.Next(op) {
+fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: t.Status) M.Next(op) {
     const kept = call.kept;
     // The status that ends a call's commands is taken once.
     assert(!kept.status_read);
@@ -625,7 +625,7 @@ fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepositor
 
 /// The repository a removal names is forgotten in the model, as the saved state forgot it: none is
 /// current until one opens, if it was the current one, unless the removal stops.
-fn forgotten(app: *App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
+fn forgotten(app: *Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const removed = call.request.repository;
     const was_current = if (app.current.get()) |current| eql(current, removed) else false;
     repositoryRemoved(app, removed);
@@ -666,7 +666,7 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// diff that is shown, then the comparison asked for, then the first page of the branch the history
 /// shows; the end of the call once none is wanted, or once the call is made for a working tree that
 /// is not open any more.
-fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
+fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
     if (app.dropped(op, call.subject)) return end(op, call);
     if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
         return .{ .@"Git.Diff" = diff };
@@ -683,7 +683,7 @@ fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), c
 /// list `Git.Log` among their effects
 /// (docs/adr/index.md#0215).
 /// Null for another operation, and where the history shows no branch that is not checked out.
-fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
+fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
     if (comptime !readsBranchAgain(op)) return null;
     if (!app.showsOther()) return null;
     return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = t.page_size } };
@@ -700,7 +700,7 @@ fn readsBranchAgain(comptime op: M.Operation) bool {
 /// `Git.Compare` among their effects
 /// (docs/adr/index.md#0149).
 /// Null for another operation, and while no comparison is asked for.
-fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
+fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
     if (comptime !readsComparisonAgain(op)) return null;
     const branch = app.history.compare_asked.get() orelse return null;
     return .{ .@"Git.Compare" = .{ .branch = keep(op, call, branch) } };
@@ -725,7 +725,7 @@ fn readsAgain(comptime op: M.Operation) bool {
 /// shas, and reads the same whenever it is read, until white space is hidden or shown: then the
 /// diff of a file of theirs is read again too, and a change of the layout reads none. It is asked
 /// for while it loads too: what the call that loads it reads may be older.
-fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?t.DiffRequest {
+fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?t.DiffRequest {
     const selection = &app.selection;
     const asked = selection.asked.get() orelse return null;
     const path = asked.of().path() orelse return null;
@@ -742,7 +742,7 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) 
 /// The name of the editor or the terminal the request of an open names, as the settings keep it or
 /// the shell listed it; null for a request that names none, or one of an id the model doesn't know
 /// (docs/adr/index.md#0207).
-fn programName(app: *const App, request: M.Request) ?[]const u8 {
+fn programName(app: *const Window, request: M.Request) ?[]const u8 {
     const open = switch (request) {
         .@"External.Open" => |open| open,
         else => return null,
@@ -766,7 +766,7 @@ fn programName(app: *const App, request: M.Request) ?[]const u8 {
 /// `Git.Failed`, `Repository.Missing` or `Repository.Locked` skips a
 /// repository that is gone; only `Git.Failed` becomes a conflict.
 fn stepFailed(
-    app: *App,
+    app: *Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     comptime effect: M.Effect,
@@ -859,7 +859,7 @@ fn stepFailed(
 /// step ran in; the command that talks to a remote, with the branch a push or a deletion on the
 /// remote is of; and the remote it talked to, the URL a clone names, or the remote of the branch
 /// the model shows where a fetch, a pull or a push is of that branch.
-fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
+fn lastingOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
     const stepped = M.requestOf(op, call.step.?);
     const request = switch (stepped) {
         // The answer to a command's question, and its giving up, fail as the command does (ADR 0252).
@@ -893,7 +893,7 @@ fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) t
 /// The remote of `branch`, as the model's status names it, where the call is made for the working
 /// tree shown and `branch` is its current branch.
 fn shownRemote(
-    app: *const App,
+    app: *const Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     branch: []const u8,
@@ -930,7 +930,7 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// read, since the status of a working tree no window shows is read when one shows it, and in
 /// its place what records what the call did, else the end. A command it asks for runs: told to
 /// stop, the executor runs one that writes to its end, and kills one that talks to a remote.
-fn stopped(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
+fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
     if (comptime @TypeOf(call.kept.*) != Kept) return asked;
     const read = switch (asked) {
         inline else => |_, tag| comptime readsOnly(@tagName(tag)),
@@ -959,7 +959,7 @@ fn readsOnly(comptime name: []const u8) bool {
 /// saved state names what is shown (ADR 0138); one that read it asks `State.Open`, which is no
 /// read, as it would have, and its window takes nothing of it. A repository GitDesk knows is
 /// recorded already, with the worktree it keeps open.
-fn recordOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     // A status held waits for the saved state to name what it opens, which is no read.
     assert(kept.held == null);
@@ -1232,7 +1232,7 @@ fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
 /// The status that ends a call of `op`, once its commands ended: of the
 /// repository it acts on or makes current. Null for an operation without one,
 /// and once it was read.
-fn status(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
     const kept = call.kept;
     if (kept.status_read) return null;
@@ -1265,7 +1265,7 @@ fn status(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.N
 
 /// The working tree `tree` with the repository of the list it is of: the current repository where
 /// `tree` is the one open, else the repository a window has it open in, else `tree` itself.
-fn listedOf(app: *const App, tree: []const u8) t.OpenRepository {
+fn listedOf(app: *const Window, tree: []const u8) t.OpenRepository {
     if (app.workTree()) |shown| if (eql(shown, tree)) {
         const current = app.current.get().?;
         return .{ .repository = current, .worktree = if (eql(current, tree)) null else tree };
@@ -1297,7 +1297,7 @@ fn readme(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepository
 // ---- what the model takes from each step ----
 
 fn fold(
-    app: *App,
+    app: *Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     comptime effect: M.Effect,
@@ -1379,7 +1379,7 @@ fn fold(
 /// What the saved state names of the repository `repository`: that one with the worktree the model
 /// knows it keeps open, where the list holds it; null where it doesn't.
 fn savedOpen(
-    app: *const App,
+    app: *const Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     repository: []const u8,
@@ -1392,7 +1392,7 @@ fn savedOpen(
 /// Adds to `candidates` the repository `repository` with the worktree it had open, if any, and then
 /// with its own folder, which opens if that worktree is gone.
 fn openOrOwn(
-    app: *const App,
+    app: *const Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     candidates: *std.ArrayList(t.OpenRepository),
@@ -1408,7 +1408,7 @@ fn openOrOwn(
 /// The status that ends a call. An operation that makes a repository
 /// current makes it so first, unless a command of it failed; one that reopens its window with it
 /// hands it over to that window.
-fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
+fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
         // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
@@ -1431,7 +1431,7 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.S
 }
 
 /// What a call that is done changes in the model beside what its steps brought.
-pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     switch (op) {
         .@"Op.LoadCompare" => switch (call.action) {
             .@"compare.branch.select" => {},
@@ -1591,7 +1591,7 @@ fn canConflict(comptime op: M.Operation) bool {
 /// A read that is not wanted ends quietly: what it read is dropped, and so is
 /// its failure (docs/adr/index.md#0094).
 /// Every other call is wanted.
-pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
+pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
     return switch (op) {
         .@"Op.LoadHistory" => continues(app, request),
         .@"Op.ShowBranch" => branchAsked(app, request),
@@ -1611,7 +1611,7 @@ pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(
 /// where they end (docs/adr/index.md#0083).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
-fn continues(app: *const App, asked: t.HistoryPage) bool {
+fn continues(app: *const Window, asked: t.HistoryPage) bool {
     const loaded = app.pagedList().get() orelse &.{};
     return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
 }
@@ -1619,7 +1619,7 @@ fn continues(app: *const App, asked: t.HistoryPage) bool {
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
 /// out: one of a branch asked for before another is not shown
 /// (docs/adr/index.md#0215).
-fn branchAsked(app: *const App, asked: t.HistoryPage) bool {
+fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
     if (!app.showsOther() or asked.offset != 0) return false;
     const shown = app.shownBranch().?;
     const prefix = "refs/heads/";
@@ -1637,7 +1637,7 @@ fn branchAsked(app: *const App, asked: t.HistoryPage) bool {
 /// Takes a page of the history: the first page of the branch the history shows, which keeps the
 /// pages loaded after it while it is unchanged, or a page that continues the commits loaded of the
 /// history listed. Any other is dropped.
-fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
+fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
     const h = &app.history;
     if (branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
@@ -1675,7 +1675,7 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
 /// shown if it is the comparison asked for last: clearing it, switching to another repository and
 /// back, or to another branch, leaves none asked for
 /// (docs/adr/index.md#0086).
-fn compared(app: *App, branch: []const u8, result: t.Compared) void {
+fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
     const history = &app.history;
     if (!wanted(app, .@"Op.LoadCompare", .{ .branch = branch })) return;
     // Commits are moved in the history, and a comparison shown ends a move (ADR 0184).
@@ -1692,7 +1692,7 @@ fn compared(app: *App, branch: []const u8, result: t.Compared) void {
 
 /// `repository` is shown as `alias` from now on, or by the last part of its path where `alias` is
 /// null.
-fn setAlias(app: *App, repository: []const u8, alias: ?[]const u8) void {
+fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
     var others: std.ArrayList(t.RepositoryAlias) = .empty;
     defer others.deinit(app.gpa);
     for (app.shared.aliases.get() orelse &.{}) |held| {
@@ -1709,7 +1709,7 @@ fn setAlias(app: *App, repository: []const u8, alias: ?[]const u8) void {
 /// the selection was cleared since, by a switch to another repository and
 /// back, a commit or a status that says its file is no change (ADR 0086), or
 /// the diff was read again since, after a call that changed the repository.
-fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+fn diffLoaded(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     if (!wanted(app, .@"Op.LoadDiff", asked)) return;
     if (read < selection.diff_read) return;
@@ -1728,7 +1728,7 @@ fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) vo
 /// selected, of the working tree, of the stash or of the same commits, and no diff asked for
 /// after it is shown. It shows the diff of a file that is still loading too: the
 /// call that loads it asked for it earlier, and its diff is dropped.
-fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+fn diffRefreshed(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     if (read < selection.diff_read) return;
     const of: core.FileOf = switch (asked.of()) {
@@ -1748,7 +1748,7 @@ fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff)
 
 /// `diff`, the read numbered `read` of what `asked` names, is shown. A diff that was expanded
 /// stays so until another is selected: the selection asks for it as it was asked for last.
-fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     // The read was numbered when it was asked for, and no diff asked for after it is shown.
     assert(read != 0 and read <= app.diff_reads);
@@ -1773,7 +1773,7 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
 /// before any was picked. A diff without lines, or with a line that is not UTF-8, includes the file
 /// whole
 /// (docs/adr/index.md#0112).
-fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
+fn linesReadAgain(app: *Window, path: []const u8, diff: t.LoadedDiff) void {
     const file = app.partialOf(path) orelse return;
     if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
@@ -1787,7 +1787,7 @@ fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
 /// unless it is included whole already, and then leaves it out; the one of all files does so for
 /// every file that shows, and leaves those the filter hides as they are
 /// (docs/adr/index.md#0153).
-fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
+fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
     var left_out: std.ArrayList([]const u8) = .empty;
@@ -1838,7 +1838,7 @@ const Toggled = union(enum) { rows: t.LineRange, hunk: u32 };
 
 /// Toggles lines of the diff of the file at `path`, which `prepare` found shown with lines that
 /// can be picked.
-fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
+fn toggleLines(app: *Window, path: []const u8, toggled: Toggled) void {
     const diff = app.selectableDiff() orelse return;
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
@@ -1858,7 +1858,7 @@ fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
 /// `open.repository` is the current repository now, with `open.worktree` open in it, and the
 /// repository keeps that worktree open (docs/adr/index.md#0115).
 /// With `add`, it is one GitDesk knows.
-pub fn opened(app: *App, open: t.OpenRepository, add: bool) void {
+pub fn opened(app: *Window, open: t.OpenRepository, add: bool) void {
     listed(app, open, add);
     app.setCurrent(open.repository, open.worktree);
     // The working tree the calls act on from now on is the one opened.
@@ -1866,7 +1866,7 @@ pub fn opened(app: *App, open: t.OpenRepository, add: bool) void {
 }
 
 /// `open.repository` keeps `open.worktree` open, and with `add` it is one GitDesk knows.
-fn listed(app: *App, open: t.OpenRepository, add: bool) void {
+fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
     const known = app.repositoryList();
     if (add and !forms.contains(known, open.repository)) {
         const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{open.repository} }));
@@ -1892,7 +1892,7 @@ fn handsOver(comptime op: M.Operation) bool {
 /// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
 /// that status: the window of the call, which reopens with it. Where the window holds a newer one
 /// of that working tree, as a change from outside brought while the call ran, it takes that one.
-fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
+fn handOver(app: *Window, open: t.OpenRepository, s: t.Status) void {
     listed(app, open, true);
     const newer = if (app.status.get()) |held| held.version > s.version and
         eql(held.repository orelse "", s.repository orelse return) else false;
@@ -1901,7 +1901,7 @@ fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
 
 /// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list
 /// and the saved state keep it as they hold it.
-fn madeKnown(app: *const App, comptime op: M.Operation, open: t.OpenRepository) bool {
+fn madeKnown(app: *const Window, comptime op: M.Operation, open: t.OpenRepository) bool {
     return switch (op) {
         .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => forms.contains(
             app.repositoryList(),
@@ -1914,13 +1914,13 @@ fn madeKnown(app: *const App, comptime op: M.Operation, open: t.OpenRepository) 
 /// A repository GitDesk knows opens as one picked from the list does: the window open on it comes
 /// forward, and the dialog that named it closes; or the window of the call reads it with the
 /// worktree it keeps open.
-fn openedAgain(app: *App) void {
+fn openedAgain(app: *Window) void {
     app.made = true;
 }
 
 /// The window of `Op.OpenWindow` opens what a call of another window read for it; true where it
 /// was handed one of its repository.
-pub fn takeHanded(app: *App, repository: []const u8) bool {
+pub fn takeHanded(app: *Window, repository: []const u8) bool {
     const handed = app.handed.get() orelse return false;
     defer app.handed.clear();
     if (!eql(handed.open.repository, repository)) return false;
@@ -1930,7 +1930,7 @@ pub fn takeHanded(app: *App, repository: []const u8) bool {
 }
 
 /// The repository `repository` has `worktree` open from now on, or its own folder for null.
-fn keepsOpen(app: *App, repository: []const u8, worktree: ?[]const u8) void {
+fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
     var others: std.ArrayList(t.RepositoryWorktree) = .empty;
     defer others.deinit(app.gpa);
     for (app.shared.open_worktrees.get() orelse &.{}) |held| {
@@ -1943,7 +1943,7 @@ fn keepsOpen(app: *App, repository: []const u8, worktree: ?[]const u8) void {
 }
 
 /// GitDesk forgot the repository `removed`: the list holds the others.
-fn repositoryRemoved(app: *App, removed: []const u8) void {
+fn repositoryRemoved(app: *Window, removed: []const u8) void {
     var rest: std.ArrayList([]const u8) = .empty;
     defer rest.deinit(app.gpa);
     for (app.repositoryList()) |known| {
