@@ -384,31 +384,41 @@ pub const Run = struct {
         return if (failure == error.GitFailed) error.RemoteFailed else failure;
     }
 
-    /// `out` on a copy of `r`, for a command that runs beside other
-    /// commands of the same work (`Io.async`). Only `arena`, which is
-    /// thread-safe, is shared; progress is not reported.
-    pub fn outAlone(r: Run, args: []const []const u8) Alone {
+    /// A copy of `r` for commands that run beside other commands of the same work (`Io.async`).
+    /// Only `arena`, which is thread-safe, is shared; progress is not reported.
+    pub fn beside(r: Run) Run {
         var own = r;
         own.progress = null;
-        const result = own.out(args);
-        return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+        return own;
     }
 
-    /// What a command run beside others brought: its stdout, or the error and why.
-    pub const Alone = struct {
-        result: Error![]const u8,
-        cause: []const u8,
-        git_failed: bool = false,
+    /// `out` on a copy of `r`, for a command that runs beside other commands of the same work.
+    pub fn outBeside(r: Run, args: []const []const u8) Beside([]const u8) {
+        var own = r.beside();
+        return .of(own.out(args), &own);
+    }
 
-        /// The stdout, or the error, whose cause is then the cause of `r`.
-        pub fn take(alone: Alone, r: *Run) Error![]const u8 {
-            return alone.result catch |e| {
-                r.cause = alone.cause;
-                r.git_failed = alone.git_failed;
-                return e;
-            };
-        }
-    };
+    /// Runs a command of git's config and returns its stdout; null where no key matches, which git
+    /// says with exit code 1.
+    pub fn config(r: *Run, args: []const []const u8) Error!?[]const u8 {
+        const output = try r.exec(args);
+        return switch (output.code) {
+            0 => output.stdout,
+            1 => null,
+            else => r.failed(args, output),
+        };
+    }
+
+    /// `path`, which git names from the folder the commands run in, as an absolute path.
+    pub fn absolute(r: *const Run, path: []const u8) Allocator.Error![]const u8 {
+        return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(r.arena, &.{ r.cwd, path });
+    }
+
+    /// The absolute path of the file `name` of the git folder, as `git rev-parse --git-path` names
+    /// it: in the folder of a linked worktree, or of the repository.
+    pub fn gitPath(r: *Run, name: []const u8) Error![]const u8 {
+        return r.absolute(try r.line(&.{ "rev-parse", "--git-path", name }));
+    }
 
     /// Fails as `GitFailed` with a cause of GitDesk's own.
     pub fn fail(r: *Run, comptime fmt: []const u8, args: anytype) Error {
@@ -417,6 +427,33 @@ pub const Run = struct {
         return error.GitFailed;
     }
 };
+
+/// What commands run beside others on a copy of a run (`Run.beside`) brought: `T`, or the error and
+/// why.
+pub fn Beside(comptime T: type) type {
+    return struct {
+        result: Error!T,
+        cause: []const u8,
+        git_failed: bool,
+
+        /// What `own`, the copy of the run, brought with `result`.
+        pub fn of(result: Error!T, own: *const Run) @This() {
+            return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+        }
+
+        /// The result, or the error, whose cause is then the cause of `r`.
+        pub fn take(brought: @This(), r: *Run) Error!T {
+            return brought.result catch |e| {
+                r.cause = brought.cause;
+                r.git_failed = brought.git_failed;
+                return e;
+            };
+        }
+    };
+}
+
+/// Paths are taken as they are, not as patterns.
+pub const literal = "--literal-pathspecs";
 
 /// Reports the last progress line that is complete in `text` after
 /// `from`, and returns where the next one starts. git ends a progress line

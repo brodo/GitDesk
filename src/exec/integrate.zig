@@ -11,6 +11,7 @@
 const std = @import("std");
 const shared = @import("shared.zig");
 const branches = @import("branches.zig");
+const conflicts = @import("conflicts.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -38,12 +39,7 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
             // the index holds then is the user's, and stays.
             if (try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) return;
             // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them.
-            if (try r.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })) {
-                // Nothing to commit: a reset of the index, which equals the last commit, removes the message.
-                _ = try r.out(&.{ "reset", "--quiet" });
-                return;
-            }
-            _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
+            try conflicts.commitSquash(r);
         },
         .rebase => try rebase(work, request.branch),
     }

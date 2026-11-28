@@ -52,15 +52,10 @@ pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     };
 }
 
-/// A value of git's global config, empty if it is not set: `git config --get` says so with exit code 1.
+/// A value of git's global config, empty if it is not set.
 fn configValue(work: *Work, key: []const u8) ![]const u8 {
-    const args = [_][]const u8{ "config", "--global", "--get", key };
-    const output = try work.run.exec(&args);
-    return switch (output.code) {
-        0 => std.mem.trimEnd(u8, output.stdout, "\r\n"),
-        1 => "",
-        else => work.run.failed(&args, output),
-    };
+    const value = try work.run.config(&.{ "config", "--global", "--get", key }) orelse return "";
+    return std.mem.trimEnd(u8, value, "\r\n");
 }
 
 /// Writes a value of git's global config.

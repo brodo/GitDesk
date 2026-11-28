@@ -68,28 +68,11 @@ fn branchStashFiles(r: *Run, branch: []const u8) git.Error!?[]const u8 {
     return try r.out(args.items);
 }
 
-/// What `branchStashFiles` read on a copy of the run, beside the other commands.
-const BranchStash = struct {
-    files: git.Error!?[]const u8,
-    cause: []const u8,
-    git_failed: bool,
-
-    fn read(r: Run, branch: []const u8) BranchStash {
-        var own = r;
-        own.progress = null;
-        const files = branchStashFiles(&own, branch);
-        return .{ .files = files, .cause = own.cause, .git_failed = own.git_failed };
-    }
-
-    /// The files, or the error, whose cause is then the cause of `r`.
-    fn take(read_on: BranchStash, r: *Run) git.Error!?[]const u8 {
-        return read_on.files catch |e| {
-            r.cause = read_on.cause;
-            r.git_failed = read_on.git_failed;
-            return e;
-        };
-    }
-};
+/// `branchStashFiles` on a copy of `r`, beside the other commands.
+fn stashFilesBeside(r: Run, branch: []const u8) git.Beside(?[]const u8) {
+    var own = r.beside();
+    return .of(branchStashFiles(&own, branch), &own);
+}
 
 /// A folder git names `git`, which the status names `named`: null where git's name of it isn't
 /// known.
@@ -134,12 +117,12 @@ pub fn snapshot(
     const a = r.arena;
     const io = r.io;
     // Every command is awaited before a failure returns: each uses the arena of the work.
-    var tree_read = io.async(Run.outAlone, .{ r.*, &status_args });
-    var refs_read = io.async(Run.outAlone, .{ r.*, try refsArgs(a, tags) });
-    var remotes_read = io.async(Run.outAlone, .{ r.*, &remote_args });
-    var paths_read = io.async(Run.outAlone, .{ r.*, &operation_args });
-    var worktrees_read = io.async(Run.outAlone, .{ r.*, &worktree_args });
-    var branch_remotes_read = io.async(configAlone, .{ r.*, &branch_remotes_args });
+    var tree_read = io.async(Run.outBeside, .{ r.*, &status_args });
+    var refs_read = io.async(Run.outBeside, .{ r.*, try refsArgs(a, tags) });
+    var remotes_read = io.async(Run.outBeside, .{ r.*, &remote_args });
+    var paths_read = io.async(Run.outBeside, .{ r.*, &operation_args });
+    var worktrees_read = io.async(Run.outBeside, .{ r.*, &worktree_args });
+    var branch_remotes_read = io.async(configBeside, .{ r.*, &branch_remotes_args });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
@@ -176,28 +159,28 @@ pub fn snapshot(
     // returns. git keeps what it holds past the end of the operation, so it is read only while one
     // waits. Only a branch with a commit has a stash, where git has any (ADR 0247).
     const lists_stashes = tree.stashes != 0 and !is_detached and !tree.unborn;
-    var stash_read = if (lists_stashes) io.async(BranchStash.read, .{ r.*, branch }) else null;
-    var resolved_read = if (in_progress != null) io.async(Run.outAlone, .{ r.*, &resolve_undo_args }) else null;
+    var stash_read = if (lists_stashes) io.async(stashFilesBeside, .{ r.*, branch }) else null;
+    var resolved_read = if (in_progress != null) io.async(Run.outBeside, .{ r.*, &resolve_undo_args }) else null;
     // While a `git am` or a rebase that applies patches waits with no file conflicted, whether the
     // index holds what HEAD has: if it does, the patch it stopped at is not applied
     // (docs/adr/index.md#0177,
     // docs/adr/index.md#0181).
     const patches_wait = kept == .am or kept == .rebase_apply;
     const asks_index = patches_wait and tree.conflicts.len == 0;
-    var index_read = if (asks_index) io.async(succeedsAlone, .{ r.*, &index_is_head_args }) else null;
+    var index_read = if (asks_index) io.async(succeedsBeside, .{ r.*, &index_is_head_args }) else null;
     // While a merge waits, the local branches at the commit it brings, which name its side
     // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
-    var merged_read = if (kept == .merge) io.async(Run.outAlone, .{ r.*, &merged_branches_args }) else null;
+    var merged_read = if (kept == .merge) io.async(Run.outBeside, .{ r.*, &merged_branches_args }) else null;
     // The counts of the other branches against HEAD, of those the app core doesn't hold.
     const current: ?[]const u8 = if (is_detached) null else branch;
     const counts_args = .{ r.*, refs, tree.oid, current, counted };
-    var counts_read = if (!tree.unborn) io.async(BranchCounts.read, counts_args) else null;
+    var counts_read = if (!tree.unborn) io.async(countsBeside, counts_args) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
-    const stash_out: ?BranchStash = if (stash_read) |*f| f.await(io) else null;
-    const resolved_out: ?Run.Alone = if (resolved_read) |*f| f.await(io) else null;
-    const index_out: ?Answer = if (index_read) |*f| f.await(io) else null;
-    const merged_out: ?Run.Alone = if (merged_read) |*f| f.await(io) else null;
-    const counts_out: ?BranchCounts = if (counts_read) |*f| f.await(io) else null;
+    const stash_out: ?git.Beside(?[]const u8) = if (stash_read) |*f| f.await(io) else null;
+    const resolved_out: ?git.Beside([]const u8) = if (resolved_read) |*f| f.await(io) else null;
+    const index_out: ?git.Beside(bool) = if (index_read) |*f| f.await(io) else null;
+    const merged_out: ?git.Beside([]const u8) = if (merged_read) |*f| f.await(io) else null;
+    const counts_out: ?git.Beside([]const t.BranchCount) = if (counts_read) |*f| f.await(io) else null;
     const history = try history_read;
     const branch_counts = if (counts_out) |out| try out.take(r) else &.{};
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
@@ -294,12 +277,12 @@ pub fn defaultBranch(r: *Run, current: ?[]const u8) git.Error![]const u8 {
     return refs.default orelse localDefault(refs.branches, current);
 }
 
-/// The remote that fetch, pull and push of `branch` use, as remote.zig finds it: the one
-/// `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
-/// first there is (docs/adr/index.md#0148).
+/// The remote that fetch, pull and push of `branch` use: the one `branch.<name>.remote` names,
+/// with a branch to merge or without one, else `origin`, else the first there is
+/// (docs/adr/index.md#0148).
 /// `configured` is what `branch_remotes_args` printed, `remotes` what `git remote` printed, and
 /// `branch` is null when HEAD is detached. Null without a remote.
-fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
+pub fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
     const first = names.peek() orelse return null;
     // git takes the last value of a key that is set more than once.
@@ -377,15 +360,11 @@ pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
     };
 }
 
-/// `out` of a command of git's config on a copy of `r`, as `Run.outAlone`, which says that no key
-/// matches with exit code 1: nothing.
-fn configAlone(r: Run, args: []const []const u8) Run.Alone {
-    var own = r;
-    own.progress = null;
-    const output = own.exec(args) catch |e| return .{ .result = e, .cause = own.cause };
-    if (output.code == 1) return .{ .result = "", .cause = "" };
-    if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause, .git_failed = true };
-    return .{ .result = output.stdout, .cause = "" };
+/// `Run.config` on a copy of `r`, beside the other commands: nothing where no key matches.
+fn configBeside(r: Run, args: []const []const u8) git.Beside([]const u8) {
+    var own = r.beside();
+    const result: git.Error![]const u8 = if (own.config(args)) |matched| matched orelse "" else |e| e;
+    return .of(result, &own);
 }
 
 // ---- a patch a `git am` or a rebase that applies patches stopped at ----
@@ -394,27 +373,10 @@ fn configAlone(r: Run, args: []const []const u8) Run.Alone {
 /// answers with its exit code.
 pub const index_is_head_args = [_][]const u8{ "diff-index", "--cached", "--quiet", "HEAD", "--" };
 
-/// What a command run beside others answered with its exit code, or the error and why.
-const Answer = struct {
-    result: git.Error!bool,
-    cause: []const u8,
-    git_failed: bool = false,
-
-    fn take(answer: Answer, r: *Run) git.Error!bool {
-        return answer.result catch |e| {
-            r.cause = answer.cause;
-            r.git_failed = answer.git_failed;
-            return e;
-        };
-    }
-};
-
 /// `succeeds` on a copy of `r`, for a command that runs beside other commands of the same work.
-fn succeedsAlone(r: Run, args: []const []const u8) Answer {
-    var own = r;
-    own.progress = null;
-    const result = own.succeeds(args);
-    return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+fn succeedsBeside(r: Run, args: []const []const u8) git.Beside(bool) {
+    var own = r.beside();
+    return .of(own.succeeds(args), &own);
 }
 
 /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
@@ -424,7 +386,7 @@ fn succeedsAlone(r: Run, args: []const []const u8) Answer {
 fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
     var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
     _ = lines.next();
-    const folder = try absoluteIn(r, lines.next() orelse return null);
+    const folder = try r.absolute(lines.next() orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "final-commit" });
     const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     const first = std.mem.trimEnd(u8, message[0 .. std.mem.findScalar(u8, message, '\n') orelse message.len], "\r");
@@ -460,7 +422,7 @@ fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) Allocator.Error!?[]cons
     };
     var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
     for (0..line) |_| _ = lines.next();
-    const folder = try absoluteIn(r, lines.next() orelse return null);
+    const folder = try r.absolute(lines.next() orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "head-name" });
     const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -725,27 +687,17 @@ pub fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const
     }
 }
 
-/// What `countBranches` read on a copy of the run, beside the other commands.
-const BranchCounts = struct {
-    result: git.Error![]const t.BranchCount,
-    cause: []const u8,
-    git_failed: bool,
-
-    fn read(r: Run, refs: Refs, head: []const u8, current: ?[]const u8, counted: t.Counted) BranchCounts {
-        var own = r;
-        own.progress = null;
-        const result = countBranches(&own, refs, head, current, counted);
-        return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
-    }
-
-    fn take(read_on: BranchCounts, r: *Run) git.Error![]const t.BranchCount {
-        return read_on.result catch |e| {
-            r.cause = read_on.cause;
-            r.git_failed = read_on.git_failed;
-            return e;
-        };
-    }
-};
+/// `countBranches` on a copy of `r`, beside the other commands.
+fn countsBeside(
+    r: Run,
+    refs: Refs,
+    head: []const u8,
+    current: ?[]const u8,
+    counted: t.Counted,
+) git.Beside([]const t.BranchCount) {
+    var own = r.beside();
+    return .of(countBranches(&own, refs, head, current, counted), &own);
+}
 
 /// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
 pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
@@ -1015,7 +967,7 @@ pub const Found = struct {
         };
         var paths = std.mem.tokenizeAny(u8, f.paths, "\r\n");
         for (0..line) |_| _ = paths.next();
-        const path = try absoluteIn(r, paths.next() orelse return null);
+        const path = try r.absolute(paths.next() orelse return null);
         const file = if (inside) |name| try std.fs.path.join(r.arena, &.{ path, name }) else path;
         const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
             // No commit is picked while commits are left after one committed by hand.
@@ -1067,7 +1019,7 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     var paths = std.mem.tokenizeAny(u8, text, "\r\n");
     for (kinds) |kind| {
         const path = paths.next() orelse return null;
-        const absolute = try absoluteIn(r, path);
+        const absolute = try r.absolute(path);
         Io.Dir.accessAbsolute(r.io, absolute, .{}) catch continue;
         // git marks the folder of a `git am` as its own with the file `applying`.
         if (kind == .rebase_apply) {
@@ -1080,7 +1032,7 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     const todo_path = paths.next() orelse return null;
     // The list of the commits a cherry-pick or a revert of several has left, the one that
     // stopped first. git removes it once none is left.
-    const todo_file = try absoluteIn(r, todo_path);
+    const todo_file = try r.absolute(todo_path);
     const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     return sequencerKind(todo);
 }
@@ -1113,12 +1065,8 @@ pub fn lastStepEdits(done: []const u8) bool {
 /// can't be read.
 fn lastFetched(r: *Run, path: []const u8) Allocator.Error!?i64 {
     if (path.len == 0) return null;
-    const stat = Io.Dir.cwd().statFile(r.io, try absoluteIn(r, path), .{}) catch return null;
+    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path), .{}) catch return null;
     return stat.mtime.toSeconds();
-}
-
-fn absoluteIn(r: *Run, path: []const u8) Allocator.Error![]const u8 {
-    return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(r.arena, &.{ r.cwd, path });
 }
 
 /// What the list of git's sequencer, `todo`, does: its first step picks or
@@ -1171,10 +1119,10 @@ pub const History = struct {
         };
         const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
-        var count_read = io.async(Run.outAlone, .{ r.*, &count_args });
-        var log_read = if (limit != 0) io.async(Run.outAlone, .{ r.*, &log_args }) else null;
+        var count_read = io.async(Run.outBeside, .{ r.*, &count_args });
+        var log_read = if (limit != 0) io.async(Run.outBeside, .{ r.*, &log_args }) else null;
         const count_out = count_read.await(io);
-        const log_out: ?Run.Alone = if (log_read) |*f| f.await(io) else null;
+        const log_out: ?git.Beside([]const u8) = if (log_read) |*f| f.await(io) else null;
 
         const counted = std.mem.trimEnd(u8, try count_out.take(r), "\r\n");
         const total = std.fmt.parseInt(u32, counted, 10) catch 0;

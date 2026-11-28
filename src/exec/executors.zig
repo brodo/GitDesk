@@ -234,25 +234,8 @@ pub const Executors = struct {
     fn Asked(comptime effect: M.Effect) type {
         return struct {
             fn run(x: *Executors, command: *askpass.Command, request: M.RequestOf(effect)) void {
-                const proxy = &command.proxy;
-                const s = &x.shared;
-                var work: Work = .{
-                    .x = s,
-                    .watcher = &x.watcher,
-                    .job = proxy,
-                    .io = proxy.io,
-                    .arena = proxy.arena,
-                    .run = .{ .git = &s.git, .io = proxy.io, .arena = proxy.arena, .cwd = s.store.dir },
-                    .command = command,
-                };
-                const stopping = comptime stoppingOf(effect);
-                if (stopping == .killed) work.run.stop = .{ .ctx = proxy, .ask = Work.isCancelled };
-                const was: Io.CancelProtection =
-                    if (stopping == .shielded) proxy.io.swapCancelProtection(.blocked) else .unblocked;
-                defer if (stopping == .shielded) {
-                    _ = proxy.io.swapCancelProtection(was);
-                };
-                if (perform(effect, &work, request)) |end| {
+                var work = x.workOn(&command.proxy, command);
+                if (performStopping(effect, &work, request)) |end| {
                     command.ended(.{ .done = end });
                 } else |e| if (work.failure(effect, e)) |f| {
                     command.ended(.{ .failed = .{ .name = f.name, .cause = f.cause } });
@@ -263,26 +246,39 @@ pub const Executors = struct {
 
     /// Runs `effect` on the thread of `job`.
     fn runHere(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
+        var work = x.workOn(job, null);
+        return performStopping(effect, &work, request) catch |e|
+            if (work.failure(effect, e)) |f| job.fail(f.name, f.cause) else e;
+    }
+
+    /// The work of an effect on `job`, which starts in the folder of the app's state; `command`
+    /// where it may ask.
+    fn workOn(x: *Executors, job: *Job, command: ?*askpass.Command) Work {
         const s = &x.shared;
-        var work: Work = .{
+        return .{
             .x = s,
             .watcher = &x.watcher,
             .job = job,
             .io = job.io,
             .arena = job.arena,
             .run = .{ .git = &s.git, .io = job.io, .arena = job.arena, .cwd = s.store.dir },
+            .command = command,
         };
-        const stopping = comptime stoppingOf(effect);
-        if (stopping == .killed) work.run.stop = .{ .ctx = job, .ask = Work.isCancelled };
-        const was: Io.CancelProtection =
-            if (stopping == .shielded) job.io.swapCancelProtection(.blocked) else .unblocked;
-        defer if (stopping == .shielded) {
-            _ = job.io.swapCancelProtection(was);
-        };
-        return perform(effect, &work, request) catch |e|
-            if (work.failure(effect, e)) |f| job.fail(f.name, f.cause) else e;
     }
 };
+
+/// Performs `effect` with `work`, as its job told to stop has it (`stoppingOf`): its git killed,
+/// or shielded from the cancel of its task until it ends.
+fn performStopping(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect)) anyerror!M.ResultOf(effect) {
+    const stopping = comptime stoppingOf(effect);
+    if (stopping == .killed) work.run.stop = .{ .ctx = work.job, .ask = Work.isCancelled };
+    const was: Io.CancelProtection =
+        if (stopping == .shielded) work.io.swapCancelProtection(.blocked) else .unblocked;
+    defer if (stopping == .shielded) {
+        _ = work.io.swapCancelProtection(was);
+    };
+    return perform(effect, work, request);
+}
 
 /// Whether the command of `effect` with `request` may ask: one that talks to a remote, and a
 /// deletion of a branch that deletes it on its remote, where the request says its call can ask

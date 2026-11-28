@@ -21,21 +21,19 @@ pub const Error = error{
     Rejected,
 };
 
-/// The remote of `branch`: the one its upstream is on, else `origin`, else the first there is.
+/// The remote of `branch`, as the status names it (`status.remoteNameOf`): the one its config
+/// names, else `origin`, else the first there is.
 fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
     const r = &work.run;
-    const configured = try r.exec(&.{
-        "config", "--get", try work.arena.print("branch.{s}.remote", .{branch}),
-    });
-    const of_branch = std.mem.trim(u8, configured.stdout, " \r\n");
-    if (configured.code == 0 and of_branch.len != 0 and !std.mem.eql(u8, of_branch, ".")) return of_branch;
-    var first: ?[]const u8 = null;
-    var names = std.mem.tokenizeAny(u8, try r.out(&.{"remote"}), "\r\n");
-    while (names.next()) |name| {
-        if (std.mem.eql(u8, name, "origin")) return name;
-        if (first == null) first = name;
-    }
-    return first orelse r.fail("the repository has no remote", .{});
+    const remotes = try r.out(&.{"remote"});
+    return status.remoteNameOf(try branchesConfigured(work), branch, remotes) orelse
+        r.fail("the repository has no remote", .{});
+}
+
+/// What git's config says of the remotes and the pulls of the branches, as `status.branch_remotes_args`
+/// prints it; nothing where none of its keys is set.
+fn branchesConfigured(work: *Work) ![]const u8 {
+    return try work.run.config(&status.branch_remotes_args) orelse "";
 }
 
 /// Clones `request.source` into the folder `request.path`, absolute, which
@@ -123,15 +121,11 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
     };
 }
 
-/// A value git's config holds, read with `args`; null where it is not set, which git says with
-/// exit code 1.
+/// A value git's config holds, read with `args`, without the line end git adds; null where it is
+/// not set.
 fn configValue(work: *Work, args: []const []const u8) !?[]const u8 {
-    const output = try work.run.exec(args);
-    return switch (output.code) {
-        0 => std.mem.trimEnd(u8, output.stdout, "\r\n"),
-        1 => null,
-        else => work.run.failed(args, output),
-    };
+    const value = try work.run.config(args) orelse return null;
+    return std.mem.trimEnd(u8, value, "\r\n");
 }
 
 /// Sets the name and email of the repository's own config, or unsets both for none, so that git's
@@ -224,15 +218,7 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
 /// where neither says anything, and on a detached HEAD.
 fn pullsBy(work: *Work) !status.PullBy {
     const branch = try branches.currentBranch(work) orelse return .merge;
-    const args = &status.branch_remotes_args;
-    const output = try work.run.exec(args);
-    const configured = switch (output.code) {
-        0 => output.stdout,
-        // None of the keys is set.
-        1 => "",
-        else => return work.run.failed(args, output),
-    };
-    return status.pullConfigOf(configured, branch).by;
+    return status.pullConfigOf(try branchesConfigured(work), branch).by;
 }
 
 const isFalse = status.isFalse;
@@ -246,11 +232,7 @@ fn configOf(work: *Work, key: []const u8) !?[]const u8 {
 /// which says `not-for-merge` of the others, is empty. A fetch marks the upstream of the current
 /// branch, where it is a branch of the remote fetched.
 fn fetchedForMerge(work: *Work) !bool {
-    const named = try work.run.line(&.{ "rev-parse", "--git-path", "FETCH_HEAD" });
-    const path = if (std.fs.path.isAbsolute(named))
-        named
-    else
-        try std.fs.path.join(work.arena, &.{ work.run.cwd, named });
+    const path = try work.run.gitPath("FETCH_HEAD");
     const limit: Io.Limit = .limited(64 * 1024 * 1024);
     const text = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
         error.FileNotFound => return false,

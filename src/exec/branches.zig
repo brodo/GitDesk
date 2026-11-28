@@ -113,7 +113,7 @@ const Merging = enum {
 pub fn inTheWayOfMerge(work: *Work, theirs: []const u8, ff_only: bool, no_ff: bool) ![]const []const u8 {
     const r = &work.run;
     const a = work.arena;
-    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" })) {
+    if (!try changes.hasHead(r)) {
         const files = try r.exec(&.{ "ls-tree", "-r", "-z", "--name-only", "--end-of-options", theirs });
         if (files.code != 0) return &.{};
         return changesInTheWay(work, files.stdout, .written);

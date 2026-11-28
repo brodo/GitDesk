@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const t = @import("shared.zig").t;
+const t = @import("gitdesk_machine").types;
 
 /// The lines of context git shows around a change.
 pub const context = 3;

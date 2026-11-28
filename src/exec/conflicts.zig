@@ -16,8 +16,7 @@ const git = @import("git.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
-/// Paths are taken as they are, not as patterns.
-const literal = "--literal-pathspecs";
+const literal = git.literal;
 
 /// Makes a commit that undoes the commit `sha`, with git's message for it.
 pub fn revert(work: *Work, sha: []const u8) !void {
@@ -161,18 +160,20 @@ pub fn continueWaiting(work: *Work) !void {
         },
         .am => if (try nothingToCommit(r)) return r.fail(not_applied, .{"git am"}),
         .rebase_apply => if (try nothingToCommit(r)) return r.fail(not_applied, .{"the rebase"}),
-        .squash_merge => {
-            // Without a change, the squash brought nothing: a reset of the index, which equals
-            // the last commit, ends it and removes git's message of it.
-            if (try nothingToCommit(r)) {
-                _ = try r.out(&.{ "reset", "--quiet" });
-            } else {
-                _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
-            }
-            return;
-        },
+        .squash_merge => return commitSquash(r),
     }
     return goOn(r, found, &.{ command(waiting).?, "--continue" });
+}
+
+/// Commits the squash merge that waits, with git's message for it (docs/adr/index.md#0100).
+/// Without a change, the squash brought nothing: a reset of the index, which equals the last
+/// commit, ends it and removes git's message of it.
+pub fn commitSquash(r: *git.Run) git.Error!void {
+    if (try nothingToCommit(r)) {
+        _ = try r.out(&.{ "reset", "--quiet" });
+    } else {
+        _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
+    }
 }
 
 /// Runs `args`, which goes on past the step `found` waits at. Where git goes on and stops at the

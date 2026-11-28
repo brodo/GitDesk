@@ -14,8 +14,7 @@ const stash_of = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
-/// Paths are taken as they are, not as patterns.
-const literal = "--literal-pathspecs";
+const literal = git.literal;
 
 // ---- diffs ----
 
@@ -297,11 +296,8 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
         try text.writer.writeAll(path);
         try text.writer.writeByte(0);
     }
-    const where = try inGitFolder(work, paths_file);
-    const cwd = Io.Dir.cwd();
-    cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
-        return r.fail("the paths can't be written to {s}, as {s}", .{ where, disk.why(e, .write) orelse return e });
-    defer cwd.deleteFile(work.io, where) catch {};
+    const where = try writeInGitFolder(work, paths_file, "the paths", text.written());
+    defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
     const from = try a.print("--pathspec-from-file={s}", .{where});
     _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
 }
@@ -312,12 +308,14 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
 const patch_file = "GITDESK_PATCH";
 const paths_file = "GITDESK_PATHS";
 
-/// Where the file `name` of the git folder is: git names it from the top of the working tree,
-/// or absolute in the folder of a linked worktree.
-fn inGitFolder(work: *Work, name: []const u8) ![]const u8 {
-    const named = try work.run.line(&.{ "rev-parse", "--git-path", name });
-    if (std.fs.path.isAbsolute(named)) return named;
-    return std.fs.path.join(work.arena, &.{ work.repository.?, named });
+/// Writes `data` to the file `name` of the git folder, and returns its path, which the caller
+/// deletes; one the disk refuses fails with words that name `what` it holds.
+fn writeInGitFolder(work: *Work, name: []const u8, what: []const u8, data: []const u8) ![]const u8 {
+    const r = &work.run;
+    const where = try r.gitPath(name);
+    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = where, .data = data }) catch |e|
+        return r.fail("{s} can't be written to {s}, as {s}", .{ what, where, disk.why(e, .write) orelse return e });
+    return where;
 }
 
 /// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
@@ -335,11 +333,8 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     var text: std.Io.Writer.Allocating = .init(a);
     for (request.files) |file| try writePatch(&text.writer, file);
 
-    const where = try inGitFolder(work, patch_file);
-    const cwd = Io.Dir.cwd();
-    cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
-        return r.fail("the patch can't be written to {s}, as {s}", .{ where, disk.why(e, .write) orelse return e });
-    defer cwd.deleteFile(work.io, where) catch {};
+    const where = try writeInGitFolder(work, patch_file, "the patch", text.written());
+    defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
 
     switch (request.action) {
         .stage => {
