@@ -5,14 +5,14 @@
 const std = @import("std");
 const Io = std.Io;
 const assert = std.debug.assert;
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const git = @import("git.zig");
 const disk = @import("disk.zig");
 const status_of = @import("status.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// Paths are taken as they are, not as patterns.
 const literal = "--literal-pathspecs";

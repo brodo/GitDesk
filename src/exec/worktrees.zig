@@ -6,9 +6,9 @@
 //! are given to git after `--`, so none is read as an option.
 
 const std = @import("std");
-const executors = @import("executors.zig");
-const Work = executors.Work;
-const t = executors.t;
+const shared = @import("shared.zig");
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// Makes a worktree in the folder `request.path`, which git makes, with the
 /// branch `request.branch` checked out. A branch only a remote has is made

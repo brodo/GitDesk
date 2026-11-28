@@ -25,10 +25,10 @@ const Io = std.Io;
 const Environ = std.process.Environ;
 const uim = @import("uim");
 const protocol = @import("gitdesk_askpass");
-const executors = @import("executors.zig");
-const M = executors.M;
-const t = executors.t;
-const Job = executors.Job;
+const shared = @import("shared.zig");
+const M = shared.M;
+const t = shared.t;
+const Job = shared.Job;
 
 /// How often a job that waits for its command looks whether it was cancelled.
 const poll: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(50), .clock = .awake } };

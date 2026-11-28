@@ -5,9 +5,9 @@
 //! an option.
 
 const std = @import("std");
-const executors = @import("executors.zig");
-const Work = executors.Work;
-const t = executors.t;
+const shared = @import("shared.zig");
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// Tags the commit `request.sha` as `request.name`. The tag is annotated, with
 /// an empty message, so that a push takes it along with the commits of its

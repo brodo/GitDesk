@@ -5,11 +5,12 @@
 
 const std = @import("std");
 const Io = std.Io;
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
+const disk = @import("disk.zig");
 const status_of = @import("status.zig");
 const git = @import("git.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// The state of the last session.
 pub fn readState(work: *Work) !t.SavedState {
@@ -80,7 +81,7 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     const path = read.worktree;
     try work.in(path);
     // What a run watching this working tree saw so far is in this read.
-    work.x.watcher.reading(work.io, path);
+    work.watcher.reading(work.io, path);
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
     return status_of.snapshot(&work.run, work.x.nextVersion(), path, listed, t.page_size, read.tags, read.counted);
 }
@@ -117,7 +118,7 @@ pub fn initialize(work: *Work, path: []const u8) !t.Path {
     const configured = try configValue(work, "init.defaultBranch");
     const branch = if (configured.len == 0) t.new_repository_branch else configured;
     cwd.createDirPath(work.io, path) catch |e| {
-        const why = executors.disk.why(e, .make) orelse return e;
+        const why = disk.why(e, .make) orelse return e;
         return work.run.fail("the folder {s} can't be created, as {s}", .{ path, why });
     };
     try work.in(path);

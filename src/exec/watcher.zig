@@ -25,10 +25,11 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const nightwatch = @import("nightwatch");
 const uim = @import("uim");
-const executors = @import("executors.zig");
-const Executors = executors.Executors;
-const Run = executors.Host.Run;
-const t = executors.t;
+const shared = @import("shared.zig");
+const disk = @import("disk.zig");
+const git_file = @import("git.zig");
+const Run = shared.Host.Run;
+const t = shared.t;
 const must = uim.must;
 
 /// How often a run looks at what it saw.
@@ -44,13 +45,15 @@ const sep = std.fs.path.sep;
 /// The runs of `Folder.Watch` that are on, which the status reads are counted for.
 pub const Watcher = struct {
     gpa: Allocator,
+    /// What the executors share: the git a run asks for the git folders of its working tree.
+    x: *shared.Shared,
     /// Held while a run is added or removed, and while a read is counted.
     mutex: Io.Mutex = .init,
     /// What each run that is on watches.
     watches: std.ArrayList(*Watch) = .empty,
 
-    pub fn init(gpa: Allocator) Watcher {
-        return .{ .gpa = gpa };
+    pub fn init(gpa: Allocator, x: *shared.Shared) Watcher {
+        return .{ .gpa = gpa, .x = x };
     }
 
     /// The host turned every run off and waited for it before.
@@ -94,11 +97,11 @@ pub const Watcher = struct {
             const cause = switch (e) {
                 error.GitFailed, error.GitNotFound => watch.cause,
                 error.NoGitDir => must(r.arena.print("git named no git folder of {s}", .{folder.path})),
-                else => if (executors.disk.why(e, .watch)) |why|
+                else => if (disk.why(e, .watch)) |why|
                     must(r.arena.print("{s} can't be watched, as {s}", .{ folder.path, why }))
                 else
                     // An error of memory says so in words, as an executor's does; a cancel is returned.
-                    return r.fail(.Internal, executors.disk.unexpected(e) orelse return e),
+                    return r.fail(.Internal, disk.unexpected(e) orelse return e),
             };
             return r.fail(.@"Git.Failed", cause);
         };
@@ -111,10 +114,10 @@ pub const Watcher = struct {
     /// A backend on the working tree of `watch` and on its git folders where they are outside
     /// it, which tells `watch` of its events. Its paths live in the run's arena.
     fn arm(w: *Watcher, r: *Run, watch: *Watch) !Backend {
-        const x: *Executors = @fieldParentPtr("watcher", w);
+        const x = w.x;
         const io = r.io;
         const tree = watch.tree;
-        const at_home: executors.git.Run = .{ .git = &x.git, .io = io, .arena = r.arena, .cwd = x.store.dir };
+        const at_home: git_file.Run = .{ .git = &x.git, .io = io, .arena = r.arena, .cwd = x.store.dir };
         var git = at_home.confined(tree, try x.environments.of(io, tree));
         const named = git.out(&.{ "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir" }) catch |e| {
             watch.cause = git.cause;

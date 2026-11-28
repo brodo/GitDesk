@@ -9,10 +9,10 @@
 //! given to git after `--end-of-options`, so none is read as an option.
 
 const std = @import("std");
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const branches = @import("branches.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// Brings the branch `request.branch` into the current one, by
 /// `request.strategy`:

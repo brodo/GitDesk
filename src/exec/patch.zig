@@ -4,8 +4,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const executors = @import("executors.zig");
-const t = executors.t;
+const t = @import("shared.zig").t;
 
 /// The lines of context git shows around a change.
 pub const context = 3;

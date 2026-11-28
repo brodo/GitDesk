@@ -10,9 +10,9 @@
 //! among the commits that would be written again.
 
 const std = @import("std");
-const executors = @import("executors.zig");
-const Work = executors.Work;
-const t = executors.t;
+const shared = @import("shared.zig");
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// The variable of the environment that holds the steps of the rebase.
 const steps_variable = "GITDESK_REBASE_STEPS";

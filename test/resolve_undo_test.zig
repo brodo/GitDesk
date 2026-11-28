@@ -71,7 +71,7 @@ fn commitAll(s: *Sandbox, summary: []const u8) !void {
 /// Runs `git <args>` in the repository: null if it succeeded, or what git said if it failed.
 fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),
@@ -597,7 +597,7 @@ fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
     defer s.destroy();
     _ = try makeConflict(s, operation, .both_modified);
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),

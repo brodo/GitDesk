@@ -52,7 +52,7 @@ const Stop = enum {
 /// Runs `git <args>` in the repository: its output and exit code.
 fn run(s: *Sandbox, args: []const []const u8) !sandbox.exec.git.Output {
     var r: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),

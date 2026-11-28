@@ -92,6 +92,21 @@ How an executor works:
   `Host.routesOf` makes the routes
   ([ADR 0048](adr/index.md#0048),
   [ADR 0051](adr/index.md#0051)).
+- **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
+  (CLAUDE.md, "Commands"), in this order:
+  - `git.zig`, `disk.zig`, `store.zig`, `status.zig` and `patch.zig`: running git, the words of
+    a disk's error, the saved state, and what git prints read into the machine's types;
+  - `shared.zig`: the machine's names and `Shared`, what the executors share;
+  - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
+  - `work.zig`: `Work`, one effect on its way through its executor;
+  - the files of the commands, such as `changes.zig` and `remote.zig`, each a function of a
+    `Work` and its request;
+  - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
+
+  Within a file the map names cycles that are accepted: the machine's conditions are typed on the
+  machine that names them (`src/machine.zig`), a command that may ask points at the socket that
+  holds it (`askpass.zig`), and a parser and the type it fills name each other (`git.zig`,
+  `status.zig`).
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
@@ -185,7 +200,8 @@ How an executor works:
   a deleted and a new one. `unpushedTags` is 0, which the app core counts: the read is handed the
   tags made in GitDesk that wait for a push (`StatusRead.tags`), which the same `git for-each-ref`
   lists by their full refs, and names those the repository lacks (`goneTags`); it asks no remote
-  ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)). `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
+  ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
+  `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
   it. It is null without the file
@@ -238,7 +254,7 @@ How an executor works:
   watcher ask). A cancel is returned as it is, which the host fails as `Cancelled`.
 - **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
   after the command failed, never by git's words, where the failure becomes an error
-  (`Work.failureOf` in `src/exec/executors.zig`,
+  (`Work.failureOf` in `src/exec/work.zig`,
   [ADR 0165](adr/index.md#0165)):
   - `Git.Missing`: the program the settings name can't be started; the executor looks for it once
     a start of it failed, a file that runs.
@@ -573,8 +589,9 @@ How an executor works:
   or the program that serves a fetch, ends with it. A command that ended leaves its group as it is.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
-  the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes its folder and the folders on the way
-  to it; one that fails or is cancelled leaves the folder as it was: missing, or empty. Setting
+  the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes
+  its folder and the folders on the way to it; one that fails or is cancelled leaves the folder
+  as it was: missing, or empty. Setting
   the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
   removes `origin`, with the branches git keeps of it.
 - **git asks through the askpass helper**

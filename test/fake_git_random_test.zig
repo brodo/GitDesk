@@ -764,7 +764,7 @@ const Pair = struct {
             repo.staged.items.len == 0 and repo.partly.items.len == 0 and repo.away == null and !repo.locked;
         if (!fake_rests) return false;
         var terminal: sandbox.exec.git.Run = .{
-            .git = &pair.s.executors.git,
+            .git = &pair.s.executors.shared.git,
             .io = pair.s.io,
             .arena = a,
             .cwd = pair.real_path,
@@ -1013,7 +1013,7 @@ test "the fake and git agree on random sequences of effects, but where a differe
     defer s.destroy();
     // git's log shows the newest commits first, and of those written at one time, the one it
     // reached first, as the fake's does: the commits of both sides are written at one time.
-    for ([_]*std.process.Environ.Map{ &s.executors.git.env, &s.harness_env }) |env| {
+    for ([_]*std.process.Environ.Map{ &s.executors.shared.git.env, &s.harness_env }) |env| {
         try env.put("GIT_AUTHOR_DATE", "1794920580 +0100");
         try env.put("GIT_COMMITTER_DATE", "1794920580 +0100");
     }

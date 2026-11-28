@@ -153,10 +153,10 @@ pub const Sandbox = struct {
 
         s.executors = try exec.Executors.create(gpa, io, s.options());
         errdefer s.executors.destroy();
-        s.harness_env = try s.executors.git.env.clone(gpa);
+        s.harness_env = try s.executors.shared.git.env.clone(gpa);
         errdefer s.harness_env.deinit();
         try s.harness_env.put("GIT_CEILING_DIRECTORIES", s.root);
-        var version: exec.git.Run = .{ .git = &s.executors.git, .io = io, .arena = a, .cwd = s.root };
+        var version: exec.git.Run = .{ .git = &s.executors.shared.git, .io = io, .arena = a, .cwd = s.root };
         _ = try version.out(&.{"--version"});
         return s;
     }
@@ -233,7 +233,7 @@ pub const Sandbox = struct {
     /// Runs `git <args>` in the folder `sub` of the sandbox, as a user would in a terminal.
     pub fn git(s: *Sandbox, sub: []const u8, args: []const []const u8) ![]const u8 {
         var run: exec.git.Run = .{
-            .git = &s.executors.git,
+            .git = &s.executors.shared.git,
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
@@ -249,7 +249,7 @@ pub const Sandbox = struct {
     /// that is.
     pub fn gitOutput(s: *Sandbox, sub: []const u8, args: []const []const u8) !exec.git.Output {
         var run: exec.git.Run = .{
-            .git = &s.executors.git,
+            .git = &s.executors.shared.git,
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
@@ -269,7 +269,7 @@ pub const Sandbox = struct {
     ) !exec.git.Output {
         var polls: usize = 0;
         var run: exec.git.Run = .{
-            .git = &s.executors.git,
+            .git = &s.executors.shared.git,
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
@@ -291,7 +291,7 @@ pub const Sandbox = struct {
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
         var run: exec.git.Run = .{
-            .git = &s.executors.git,
+            .git = &s.executors.shared.git,
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),

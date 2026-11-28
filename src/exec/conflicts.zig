@@ -9,12 +9,12 @@
 //! (docs/adr/index.md#0187).
 
 const std = @import("std");
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const status = @import("status.zig");
 const stash = @import("stash.zig");
 const git = @import("git.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// Paths are taken as they are, not as patterns.
 const literal = "--literal-pathspecs";

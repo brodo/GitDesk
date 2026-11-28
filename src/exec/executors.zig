@@ -25,7 +25,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const uim = @import("uim");
-const gitdesk = @import("gitdesk_machine");
+const shared = @import("shared.zig");
+const work_file = @import("work.zig");
 pub const git = @import("git.zig");
 pub const disk = @import("disk.zig");
 pub const status = @import("status.zig");
@@ -44,10 +45,11 @@ pub const rewrite = @import("rewrite.zig");
 pub const watcher = @import("watcher.zig");
 pub const askpass = @import("askpass.zig");
 
-pub const M = gitdesk.M;
-pub const t = gitdesk.types;
-pub const Host = uim.Host(M);
-pub const Job = Host.Job;
+pub const M = shared.M;
+pub const t = shared.t;
+pub const Host = shared.Host;
+pub const Job = shared.Job;
+const Work = work_file.Work;
 
 /// The effects that have an executor. Every other one is the shell's.
 pub const routed = [_]M.Effect{
@@ -138,42 +140,30 @@ pub const Options = struct {
     askpass: ?[]const u8 = null,
 };
 
-/// What the executors share: git and what it runs with, the environment of
-/// git in each repository, the app's saved state, the number of the last
-/// status snapshot and the runs of `Folder.Watch` that are on. It is the
-/// implementation of every effect of `routed`, and the runner of
-/// `Folder.Watch`.
+/// The implementation of every effect of `routed`, and the runner of `Folder.Watch`: what the
+/// executors share (`shared.zig`), the runs of `Folder.Watch` that are on and the commands that
+/// may ask.
 pub const Executors = struct {
     gpa: Allocator,
-    git: git.Git,
-    environments: git.Environments,
-    store: store.Store,
+    shared: shared.Shared,
     watcher: watcher.Watcher,
     /// The socket the askpass helper asks through, and the commands that may ask; null where the
     /// options name no helper, or the socket can't be made (`askpass.zig`).
     asking: ?*askpass.Asking = null,
-    /// The number of the last status snapshot. A snapshot is numbered when
-    /// its read begins: one read beside a call that changes the repository
-    /// may see it half done, and that call's own snapshot, read after its
-    /// commands, has a higher number.
-    version: std.atomic.Value(u64) = .init(0),
     routes: [routed.len]Host.Route,
 
     /// `io` is the core's, which the commands that may ask run on.
     pub fn create(gpa: Allocator, io: Io, options: Options) Allocator.Error!*Executors {
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
-        var inherited = try git.Git.init(gpa, options.git, options.git_environment);
-        errdefer inherited.deinit();
         x.* = .{
             .gpa = gpa,
-            .git = inherited,
-            .environments = .init(gpa, &x.git),
-            .store = try .init(gpa, options.state_dir),
-            .watcher = .init(gpa),
+            .shared = undefined,
+            .watcher = .init(gpa, &x.shared),
             .routes = Host.routesOf(&routed, x),
         };
-        errdefer x.store.deinit();
+        try x.shared.init(gpa, options.git, options.git_environment, options.state_dir);
+        errdefer x.shared.deinit();
         // The socket is in the temporary folder git gets, else in the folder of the app's state.
         if (options.askpass) |helper| {
             const folder = options.git_environment.tempDir orelse options.state_dir;
@@ -186,15 +176,8 @@ pub const Executors = struct {
     pub fn destroy(x: *Executors) void {
         if (x.asking) |asking| asking.destroy();
         x.watcher.deinit();
-        x.store.deinit();
-        x.environments.deinit();
-        x.git.deinit();
+        x.shared.deinit();
         x.gpa.destroy(x);
-    }
-
-    /// The number of the next status snapshot.
-    pub fn nextVersion(x: *Executors) u64 {
-        return x.version.fetchAdd(1, .monotonic) + 1;
     }
 
     /// The executor of `effect`. Told to stop, by a cancel, a close or a quit, it kills the git of an
@@ -252,12 +235,14 @@ pub const Executors = struct {
         return struct {
             fn run(x: *Executors, command: *askpass.Command, request: M.RequestOf(effect)) void {
                 const proxy = &command.proxy;
+                const s = &x.shared;
                 var work: Work = .{
-                    .x = x,
+                    .x = s,
+                    .watcher = &x.watcher,
                     .job = proxy,
                     .io = proxy.io,
                     .arena = proxy.arena,
-                    .run = .{ .git = &x.git, .io = proxy.io, .arena = proxy.arena, .cwd = x.store.dir },
+                    .run = .{ .git = &s.git, .io = proxy.io, .arena = proxy.arena, .cwd = s.store.dir },
                     .command = command,
                 };
                 const stopping = comptime stoppingOf(effect);
@@ -278,12 +263,14 @@ pub const Executors = struct {
 
     /// Runs `effect` on the thread of `job`.
     fn runHere(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
+        const s = &x.shared;
         var work: Work = .{
-            .x = x,
+            .x = s,
+            .watcher = &x.watcher,
             .job = job,
             .io = job.io,
             .arena = job.arena,
-            .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
+            .run = .{ .git = &s.git, .io = job.io, .arena = job.arena, .cwd = s.store.dir },
         };
         const stopping = comptime stoppingOf(effect);
         if (stopping == .killed) work.run.stop = .{ .ctx = job, .ask = Work.isCancelled };
@@ -339,24 +326,6 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         => .killed,
         else => .shielded,
     };
-}
-
-/// The git folder of the working tree at `tree`, as its `.git` says: that folder, or the one a
-/// `.git` file names, as a linked worktree's does (`gitdir: <path>`). Null where there is none.
-pub fn gitFolder(io: Io, arena: Allocator, tree: []const u8) ?[]const u8 {
-    const cwd = Io.Dir.cwd();
-    const dot_git = std.fs.path.join(arena, &.{ tree, ".git" }) catch return null;
-    const stat = cwd.statFile(io, dot_git, .{}) catch return null;
-    if (stat.kind == .directory) return dot_git;
-    const text = cwd.readFileAlloc(io, dot_git, arena, .limited(64 * 1024)) catch return null;
-    const prefix = "gitdir: ";
-    const line = std.mem.trimEnd(u8, text, "\r\n");
-    if (!std.mem.startsWith(u8, line, prefix)) return null;
-    const named = line[prefix.len..];
-    const folder = if (std.fs.path.isAbsolute(named)) named else std.fs.path.join(arena, &.{ tree, named }) catch
-        return null;
-    cwd.access(io, folder, .{}) catch return null;
-    return folder;
 }
 
 fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect)) anyerror!M.ResultOf(effect) {
@@ -433,128 +402,6 @@ fn ended(command: anyerror!void) anyerror!t.RemoteEnd {
     try command;
     return .{};
 }
-
-/// One effect on its way through its executor.
-pub const Work = struct {
-    x: *Executors,
-    job: *Job,
-    io: Io,
-    /// Lives as long as the job; the result is allocated here.
-    arena: Allocator,
-    /// The git commands of the work. Once the work is in a repository, they run there.
-    run: git.Run,
-    /// The working tree the work is in.
-    repository: ?[]const u8 = null,
-    /// The command the work is, where it may ask: its git asks the person through the helper.
-    command: ?*askpass.Command = null,
-
-    /// The git commands of the work run in the working tree at `path`, and
-    /// nowhere else: git looks for no repository above it.
-    pub fn in(work: *Work, path: []const u8) !void {
-        work.run = work.run.confined(path, try work.environmentOf(path));
-        work.repository = path;
-    }
-
-    /// The environment of git in the repository whose working tree is `path`: with the askpass
-    /// helper, where the work may ask.
-    pub fn environmentOf(work: *Work, path: []const u8) !*const std.process.Environ.Map {
-        const base = try work.x.environments.of(work.io, path);
-        const command = work.command orelse return base;
-        return command.environment(base);
-    }
-
-    /// The work talks to the remote `name` of the repository it is in: a question of ssh of a host
-    /// names the host of its URL.
-    pub fn talksTo(work: *Work, name: []const u8) !void {
-        const command = work.command orelse return;
-        const output = try work.run.exec(&.{ "remote", "get-url", name });
-        if (output.code == 0) command.talksTo(std.mem.trimEnd(u8, output.stdout, "\r\n"));
-    }
-
-    /// The error of the machine an error of the work of `effect` is, and why; null for an error
-    /// that is none of them, which `Executors.run` words as `Internal`, or a cancel.
-    fn failure(work: *Work, comptime effect: M.Effect, e: anyerror) ?struct { name: M.Error, cause: []const u8 } {
-        return switch (e) {
-            error.GitNotFound => .{ .name = .@"Git.Missing", .cause = work.run.cause },
-            error.GitFailed => .{ .name = work.failureOf(effect, false), .cause = work.run.cause },
-            error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
-            error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
-            error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
-            // A write of the saved state the disk refused fails as `run` fails any other error, with
-            // `Internal`, and says which file and why in words (`store.whyNotWritten`).
-            else => if (comptime writesState(effect)) written: {
-                const why = store.whyNotWritten(e) orelse break :written null;
-                const path = std.fs.path.join(work.arena, &.{ work.x.store.dir, store.file_name }) catch
-                    break :written null;
-                const cause = work.arena.print("{s} can't be written, as {s}", .{ path, why }) catch
-                    break :written null;
-                break :written .{ .name = .Internal, .cause = cause };
-            } else null,
-        };
-    }
-
-    /// Whether `effect` writes the saved state.
-    fn writesState(comptime effect: M.Effect) bool {
-        const name = @tagName(effect);
-        return std.mem.startsWith(u8, name, "State.") and effect != .@"State.Read";
-    }
-
-    /// The error a failure of the work of `effect` ends with, as what is there after it says
-    /// (docs/adr/index.md#0165): `Repository.Missing`
-    /// where the working tree it runs in is not there or holds no repository; `Remote.Failed` where
-    /// it failed in a command that talks to a remote (`talked`); `Repository.Locked` where a
-    /// command git ran failed and the git folder holds `index.lock`; else `Git.Failed`. `Git.Init`
-    /// makes the repository it runs in.
-    fn failureOf(work: *Work, comptime effect: M.Effect, talked: bool) M.Error {
-        const tree = if (effect == .@"Git.Init") null else work.repository;
-        const folder = if (tree) |path| gitFolder(work.io, work.arena, path) else null;
-        if (tree != null and folder == null) return .@"Repository.Missing";
-        if (talked) return .@"Remote.Failed";
-        if (folder) |git_folder| if (work.run.git_failed) {
-            const lock = std.fs.path.join(work.arena, &.{ git_folder, "index.lock" }) catch return .@"Git.Failed";
-            if (Io.Dir.cwd().access(work.io, lock, .{})) |_| return .@"Repository.Locked" else |_| {}
-        };
-        return .@"Git.Failed";
-    }
-
-    /// The git commands of the work run in the working tree of the call's subject.
-    pub fn inSubject(work: *Work) !void {
-        const subject = work.job.subject orelse return work.run.fail("no repository is open", .{});
-        try work.in(subject.repository orelse return work.run.fail("no repository is open", .{}));
-    }
-
-    /// The git commands of the work read and write git's global config: they
-    /// run in the folder of the app's state, in no repository.
-    pub fn inGlobalConfig(work: *Work) !void {
-        try Io.Dir.cwd().createDirPath(work.io, work.x.store.dir);
-        work.run = work.run.in(work.x.store.dir);
-    }
-
-    /// Stops the commands of the work when its call is cancelled, and
-    /// reports the progress git prints.
-    pub fn watch(work: *Work) void {
-        work.run.stop = .{ .ctx = work.job, .ask = isCancelled };
-        work.run.progress = .{ .ctx = work.job, .tell = tellProgress };
-    }
-
-    fn isCancelled(ctx: *anyopaque) bool {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        return job.isCancelled();
-    }
-
-    fn tellProgress(ctx: *anyopaque, progress: git.Progress) void {
-        const job: *Job = @ptrCast(@alignCast(ctx));
-        switch (job.effect) {
-            inline else => |effect| {
-                if (M.ProgressOf(effect) != t.Progress) return;
-                job.progress(@unionInit(M.Progress, @tagName(effect), .{
-                    .phase = progress.phase,
-                    .percent = progress.percent,
-                }));
-            },
-        }
-    }
-};
 
 test {
     _ = git;

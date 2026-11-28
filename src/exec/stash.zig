@@ -10,10 +10,10 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const git = @import("git.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// What GitHub Desktop writes before the branch, in `<` and `>`, into the message of a stash it
 /// makes: `createDesktopStashMessage` in `app/src/lib/git/stash.ts` of `desktop/desktop`.

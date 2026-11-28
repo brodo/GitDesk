@@ -9,12 +9,12 @@
 
 const std = @import("std");
 const Io = std.Io;
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const branches = @import("branches.zig");
-const disk = executors.disk;
-const status = executors.status;
-const Work = executors.Work;
-const t = executors.t;
+const disk = @import("disk.zig");
+const status = @import("status.zig");
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 pub const Error = error{
     /// The remote refused the push.

@@ -1103,7 +1103,7 @@ test "a git command that is told to stop is killed" {
     };
     var stopper: Stopper = .{};
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = s.root,

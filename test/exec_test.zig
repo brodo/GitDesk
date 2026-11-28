@@ -3149,7 +3149,7 @@ fn unmergedPaths(s: *Sandbox) ![]const u8 {
 fn goOnInSeries(s: *Sandbox, series: Series, option: []const u8) ![]const u8 {
     const before = try placeIn(s, series);
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path("work"),
@@ -4309,7 +4309,7 @@ test "git reads no system config with the settings of the sandbox, only the conf
     _ = with_system.swapRemove("GIT_CONFIG_NOSYSTEM");
     try with_system.put("GIT_CONFIG_SYSTEM", try s.path("system.gitconfig"));
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = s.root,
@@ -4366,7 +4366,12 @@ test "a git that is not at the path the settings name is not found" {
     var elsewhere = run.in(try s.path("gone"));
     try std.testing.expectError(error.GitNotFound, elsewhere.out(&.{"--version"}));
     // A folder that is missing, where git is there, is not git that is.
-    var present: sandbox.exec.git.Run = .{ .git = &s.executors.git, .io = s.io, .arena = s.arena(), .cwd = s.root };
+    var present: sandbox.exec.git.Run = .{
+        .git = &s.executors.shared.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = s.root,
+    };
     var gone = present.in(try s.path("gone"));
     try std.testing.expectError(error.GitFailed, gone.out(&.{"--version"}));
     try expect(std.mem.find(u8, gone.cause, "doesn't exist") != null);
@@ -5552,7 +5557,7 @@ test "in a repository of sha256, a file of a branch without a commit is diffed a
     defer s.destroy();
     try std.Io.Dir.cwd().createDirPath(s.io, try s.path("wide"));
     var init: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path("wide"),

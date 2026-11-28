@@ -60,7 +60,7 @@ const Stop = enum {
 /// Runs `git <args>` in the repository: null if it succeeded, or what git said if it failed.
 fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),
@@ -270,7 +270,7 @@ fn describe(s: *Sandbox) ![]const u8 {
 fn afterCommand(s: *Sandbox, command: []const u8) ![]const u8 {
     const before = try snapshot(s);
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),
@@ -452,7 +452,7 @@ test "nothing a stop leaves tells a patch that didn't apply from one resolved to
 /// What `git am --skip` did: `exit:<code> at:<next>` or `over`, and the conflicted files.
 fn skipped(s: *Sandbox) ![]const u8 {
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(repo_name),

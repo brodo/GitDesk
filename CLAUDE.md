@@ -108,6 +108,24 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 `zig build shell-report` prints the views the macOS shell doesn't draw and the actions it
 doesn't send; it fails nothing.
 
+`zam` draws the map of what depends on what, and reports the tangles, for the core and for the
+library. A change that adds a file or moves a declaration between files runs it: no tangle
+between files is accepted, and a cycle within a file is one its area's doc names
+([docs/architecture-executors.md](docs/architecture-executors.md),
+[uim/docs/architecture.md](uim/docs/architecture.md), section 1).
+
+```bash
+mkdir -p zig-out/map
+```
+
+```bash
+zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangles.html
+```
+
+```bash
+zam uim --only src -o zig-out/map/uim.html --tangle-report=zig-out/map/uim-tangles.html
+```
+
 The hooks of `.claude/settings.json` hold some of this: a suite or the smoke test outside a
 slot, an edit by `sed`, `perl` or python, and a shell loop that waits are refused, and a line
 over 120 characters is named after an edit.

@@ -454,7 +454,7 @@ test "a read of the status takes no lock of the index, and leaves a stale index 
     defer env.deinit();
     try env.put("GIT_OPTIONAL_LOCKS", "1");
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = repo,
@@ -486,7 +486,7 @@ test "git killed as the executors kill a command removes the lock of the index i
     defer letGo(s.io, go_path);
     var began_path = try s.path(began);
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = repo,
@@ -509,7 +509,7 @@ test "a clone killed in its post-checkout hook ends the hook with git" {
     defer letGo(s.io, go_path);
     var began_path = try s.path(began);
     var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.git,
+        .git = &s.executors.shared.git,
         .io = s.io,
         .arena = s.arena(),
         .cwd = try s.path(""),

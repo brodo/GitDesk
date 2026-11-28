@@ -7,13 +7,13 @@
 //! option.
 
 const std = @import("std");
-const executors = @import("executors.zig");
+const shared = @import("shared.zig");
 const status = @import("status.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
 const conflicts = @import("conflicts.zig");
-const Work = executors.Work;
-const t = executors.t;
+const Work = @import("work.zig").Work;
+const t = shared.t;
 
 /// The name git reads as the branch `branch`: its own, or its full name where a tag has the same
 /// name, which git would take first.
