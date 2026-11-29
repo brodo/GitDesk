@@ -137,7 +137,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0229](docs/adr/0229-what-is-the-cores-and-what-is-a-shells.md)).
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
-  builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
+  builder and the steps of every operation (`src/app/steps.zig` orders them, from the command
+  table of `src/app/steps/commands.zig`, and `src/app/steps/folds.zig` says what the model
+  takes from each), a view model for every view
   and a validator for every form. It filters the changed files by a text and five options, and
   "include all" and the question before a commit go by what the filter hides
   ([ADR 0153](docs/adr/index.md#0153)). Where git asks for a username and a password, a

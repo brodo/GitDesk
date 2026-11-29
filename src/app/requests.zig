@@ -4,7 +4,7 @@
 //! since the model may change while the call runs.
 //!
 //! No executor gets it: every step of the call reads it to make the request
-//! of its effect (steps.zig). So a request holds the values themselves, such
+//! of its effect (steps/commands.zig). So a request holds the values themselves, such
 //! as the name of the branch, not "the current one".
 
 const std = @import("std");
@@ -15,7 +15,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
 const lines = @import("lines.zig");
-const steps = @import("steps.zig");
+const folds = @import("steps/folds.zig");
 const templates = @import("templates.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
@@ -282,7 +282,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .limit = t.page_size,
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
-            assert(steps.wanted(app, op, page));
+            assert(folds.wanted(app, op, page));
             break :page page;
         },
         // The first page of a branch, by its full ref, so a tag of its name is not read

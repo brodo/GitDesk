@@ -1,6 +1,9 @@
-//! The steps of each operation: the effect a call asks for first, the one
-//! that follows each, and what the model takes from each
-//! (docs/adr/index.md#0060).
+//! The order of the steps of each operation: the effect a call asks for
+//! first, and the one that follows each as it ended (`succeeded`) or failed
+//! (`stepFailed`) (docs/adr/index.md#0060). The commands each operation runs
+//! are the command table's (steps/commands.zig), and what the model takes
+//! from each step, and from a call that is done, the folds'
+//! (steps/folds.zig).
 //!
 //! Most operations run their commands in order and end with `Git.Status`,
 //! the status they leave behind. A command that fails does not end the call
@@ -24,9 +27,11 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
-const lines = @import("lines.zig");
-const diffs = @import("diffs.zig");
 const dialogs = @import("dialogs.zig");
+const commands = @import("steps/commands.zig");
+const folds = @import("steps/folds.zig");
+const command = commands.command;
+const canAsk = commands.canAsk;
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -167,7 +172,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.OpenWindow" => if (call.params.repository) |repository| {
             // The window's start opens the repository the window was opened for.
             assert(eql(app.opened_for.get().?, repository));
-            if (takeHanded(app, repository)) return;
+            if (folds.takeHanded(app, repository)) return;
             var candidates: std.ArrayList(t.OpenRepository) = .empty;
             openOrOwn(app, op, call, &candidates, repository);
             call.kept.candidates = candidates.items;
@@ -212,13 +217,6 @@ fn tagsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op
         else => if (waiting.len == 0) return,
     }
     kept.tags_after = after.items;
-}
-
-/// The step that saves the tags that wait once the call's command is done: null where it changes
-/// none of them.
-fn tagsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
-    const after = kept.tags_after orelse return null;
-    return .{ .@"State.TagsToPush" = .{ .repository = kept.tags_of.?, .tags = after } };
 }
 
 /// What holds of the working trees a call that opens `repository` reads, in their order: the
@@ -362,7 +360,7 @@ fn succeeded(
     const dropped = app.dropped(op, call.subject);
     // The saved state forgot the repository removed: so does the model (ADR 0138).
     if (comptime op == .@"Op.RemoveRepository" and effect == .@"State.Forget") {
-        forgotten(app, call);
+        folds.forgotten(app, call);
         if (kept.held) |held| return taken(app, op, call, held);
         if (kept.status_read) return end(op, call);
         // Another than the window's was forgotten, among the commands: the window's own is
@@ -399,7 +397,7 @@ fn succeeded(
     };
     // A call that stops recorded what it made with no status read (`recordOf`): the list of every
     // window takes it, and no window opens it, the one of the call closing or the app quitting.
-    if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);
+    if (comptime effect == .@"State.Open") if (call.stopping) folds.listed(app, call.step.?.@"State.Open", true);
     // A git older than the oldest GitDesk runs with ends the start (ADR 0162).
     if (comptime effect == .@"Git.Version") if (tooOld(op, call, result)) |err| return .{ .fail = err };
     if (effect == .@"Git.Status") {
@@ -412,7 +410,7 @@ fn succeeded(
         }
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
-            if (opening(op, call, result)) |open| if (!names(kept.saved, open) and !madeKnown(app, op, open)) {
+            if (opening(op, call, result)) |open| if (!names(kept.saved, open) and !folds.madeKnown(app, op, open)) {
                 kept.held = uim.typed.clone(call.keep, result);
                 return saveOf(op, call, uim.typed.clone(call.keep, open));
             };
@@ -424,7 +422,7 @@ fn succeeded(
     // A prompt turned off, and the tags that wait for a push, are the app's, whatever repository is
     // shown.
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
-    if (!dropped or apps) fold(app, op, call, effect, result);
+    if (!dropped or apps) folds.fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     // A command given up did not end: a stash pushed before it is restored as after one that failed
     // (`restoresAfter`).
@@ -444,15 +442,6 @@ fn succeeded(
 }
 
 // ---- git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md) ----
-
-/// Whether a call of `op` can ask the person now (ADR 0251): one of an operation that asks, made
-/// by the person in a window that showed a view, that doesn't stop. A task's call, a concurrent
-/// one and one of no window ask nothing, and git gets no helper for them (`FetchRequest.mayAsk`).
-fn canAsk(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
-    if (comptime !M.asks(op)) return false;
-    return call.task == null and call.mode != .concurrent and call.window != null and !call.stopping and
-        call.stack.len != 0;
-}
 
 /// The dialog that asks `prompt`, git's question, with its params.
 fn questionOf(comptime op: M.Operation, call: Rt.StepCall(op), prompt: t.GitPrompt) M.AskOf(op) {
@@ -622,23 +611,6 @@ fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepositor
         return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
     }
     return .{ .@"State.Open" = open };
-}
-
-/// The repository a removal names is forgotten in the model, as the saved state forgot it: none is
-/// current until one opens, if it was the current one, unless the removal stops.
-fn forgotten(app: *Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
-    const removed = call.request.repository;
-    const was_current = if (app.current.get()) |current| eql(current, removed) else false;
-    repositoryRemoved(app, removed);
-    // A removal that stops leaves its window as it is, which closes or quits with the app: the
-    // list every window shares forgets it, as the saved state did
-    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
-    if (call.stopping) return;
-    if (was_current) app.setCurrent(null, null);
-    // The repository the window can't find, removed: the window shows none.
-    if (app.opened_for.get()) |of_window| if (eql(of_window, removed)) {
-        app.missing = false;
-    };
 }
 
 /// Whether the saved state names `open` as the current working tree, as far as the call knows.
@@ -977,7 +949,7 @@ fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op))
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top orelse return null,
         else => return null,
     };
-    if (madeKnown(app, op, .{ .repository = made })) return null;
+    if (folds.madeKnown(app, op, .{ .repository = made })) return null;
     kept.status_read = true;
     return .{ .@"State.Open" = .{ .repository = made } };
 }
@@ -993,246 +965,7 @@ fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status, resto
     return .{ .name = .@"Git.MergeConflict", .cause = failure.cause };
 }
 
-// ---- what each operation asks for ----
-
-/// The `i`-th command of a call of `op`, beside the status that ends it;
-/// null once there are no more.
-fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) {
-    const N = M.Next(op);
-    const r = call.request;
-    const kept = call.kept;
-    // git may ask the person only where the call can (ADR 0252).
-    const may_ask = canAsk(op, call);
-    // The prompt the call turns off first, if its confirmation said so (ADR 0119).
-    const off: ?N = if (comptime @hasField(N, "State.PromptOff"))
-        (if (kept.prompt_off) |prompt| .{ .@"State.PromptOff" = .{ .prompt = prompt } } else null)
-    else
-        null;
-    // What `prepare` hands (requests.zig): a commit that keeps the index of an operation that waits
-    // picks no lines, and a discard of lines has lines to take back.
-    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit") assert(!r.keepIndex or r.lines.len == 0);
-    if (comptime op == .@"Op.DiscardChanges") switch (r) {
-        .lines => |file| assert(file.hunks.len != 0),
-        .all, .file => {},
-    };
-    const steps: []const ?N = switch (op) {
-        // git's version first: an older git than GitDesk runs with ends the start (ADR 0162).
-        .@"Op.LoadAppState" => &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" },
-        // The status of what the window opens is read first (`status`), and saved once it was.
-        .@"Op.OpenWindow" => &.{},
-        .@"Op.SaveWindows" => &.{.{ .@"State.Windows" = r }},
-        .@"Op.CompleteWelcome" => &.{
-            if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
-            if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
-            .@"State.Welcomed",
-        },
-        // What waits of git's global config, then the settings, where any waits (ADR 0260).
-        .@"Op.SaveSettings" => &.{
-            if (r.name) |name| .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = name } } else null,
-            if (r.email) |email| .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = email } } else null,
-            if (r.defaultBranch) |branch|
-                .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
-            else
-                null,
-            if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
-        },
-        .@"Op.ListPrograms" => &.{.@"External.Programs"},
-        .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp" => &.{.{ .@"External.Open" = r }},
-        .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
-
-        // ---- repositories ----
-        // git init, then a README, a .gitignore and a license if the form asks for them, and a first
-        // commit of those (docs/adr/index.md#0120).
-        .@"Op.CreateRepository" => &.{
-            .{ .@"Git.Init" = .{ .path = r.path } },
-            if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(op, call, r) } } else null,
-            if (r.gitIgnore) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
-            if (r.license) |license| .{ .@"File.Write" = .{ .path = "LICENSE", .text = license } } else null,
-            if (firstFiles(op, call, r)) |paths| .{ .@"Git.Add" = .{ .paths = paths } } else null,
-            if (firstFiles(op, call, r) != null) .{ .@"Git.Commit" = .{
-                .summary = "Initial commit",
-                .description = "",
-                .amend = false,
-                .allowEmpty = false,
-                .options = &.{},
-            } } else null,
-        },
-        // The folder may be inside the working tree: git says where its top is.
-        .@"Op.AddLocalRepository" => &.{.{ .@"Git.TopLevel" = .{ .path = r.path } }},
-        .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = .{ .source = r.source, .path = r.path, .mayAsk = may_ask } }},
-        // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
-        .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{},
-        // The folder goes to the trash first: one that stays keeps the repository in the list
-        // (docs/adr/index.md#0122).
-        .@"Op.RemoveRepository" => &.{
-            off,
-            if (r.moveToTrash) .{ .@"Folder.Trash" = .{ .path = r.repository } } else null,
-            // Another than the window's is forgotten at once, and the window's status read after;
-            // the window's own once its folder is in the trash, and the window shows none.
-            if (kept.saved != null) .{ .@"State.Forget" = .{ .repository = r.repository } } else null,
-        },
-        .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository, .alias = r.alias } }},
-        // Saved with no alias, the repository is named by the last part of its path (ADR 0172).
-        .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
-        .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
-        .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
-        // What changed, then the branch published to the remote just set
-        // (docs/adr/index.md#0121).
-        .@"Op.SaveRepositorySettings" => &.{
-            if (r.removeRemote) .@"Git.RemoveRemote" else null,
-            if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remoteUrl = url } } else null,
-            if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
-            if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
-            if (r.publish) |branch| .{ .@"Git.Push" = .{
-                .branch = branch,
-                .kind = .publish,
-                .tags = kept.tags_waiting,
-                .mayAsk = may_ask,
-            } } else null,
-            tagsSaved(op, kept),
-        },
-        .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
-        .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
-
-        // ---- the remote ----
-        .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } }},
-        .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
-        // The changes are stashed, the branch pulled, and the changes restored, as before a rewrite:
-        // a pull that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
-        .@"Op.StashAndPull" => &.{
-            .@"Git.StashPush",
-            .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },
-            popped(op, kept),
-        },
-        // A push names the tags that wait for it, and the saved state forgets them once it is done
-        // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-        .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
-        .@"Op.ForcePush" => &.{ off, pushOf(op, call, .force, may_ask), tagsSaved(op, kept) },
-        .@"Op.PublishBranch" => &.{ pushOf(op, call, .publish, may_ask), tagsSaved(op, kept) },
-
-        // ---- branches and conflicts ----
-        .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
-        .@"Op.CheckoutBranch" => &.{.{ .@"Git.Switch" = r }},
-        .@"Op.StashAndCheckout" => &.{ .@"Git.StashPush", .{ .@"Git.Switch" = r } },
-        .@"Op.RenameBranch" => &.{.{ .@"Git.BranchRename" = r }},
-        .@"Op.DeleteBranch" => &.{.{ .@"Git.BranchDelete" = .{
-            .branch = r.branch,
-            .deleteRemote = r.deleteRemote,
-            .mayAsk = may_ask and r.deleteRemote,
-        } }},
-        .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
-        .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
-        .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
-        .@"Op.ResolveConflictedFile" => &.{.{ .@"Git.ResolveFile" = r }},
-        .@"Op.ContinueOperation" => &.{.@"Git.Continue"},
-        .@"Op.SkipPatch" => &.{.@"Git.Skip"},
-        .@"Op.AbortOperation" => &.{.@"Git.Abort"},
-
-        // ---- the working tree and commits ----
-        .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
-        .@"Op.RefreshStatus" => &.{},
-        .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
-        .@"Op.LoadHistory", .@"Op.ShowBranch" => &.{.{ .@"Git.Log" = r }},
-        // The index is set back to the last commit, the files are added to it, and the lines of
-        // those included in part; while the status names an operation, the index holds its result
-        // and is kept.
-        .@"Op.Commit", .@"Op.AmendCommit" => &.{
-            off,
-            if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
-            if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
-            if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
-            .{ .@"Git.Commit" = .{
-                .summary = r.summary,
-                .description = r.description,
-                .amend = op == .@"Op.AmendCommit",
-                .allowEmpty = r.allowEmpty,
-                .options = r.options,
-            } },
-        },
-        // All changes, or those of one file: it leaves the index as the last commit has it, and
-        // the working tree follows, from the last commit or by deleting a file it doesn't have.
-        // Lines of a file are taken back out of the working tree, and the index stays.
-        .@"Op.DiscardChanges" => switch (r) {
-            .all => &.{ off, .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
-            .file => |file| &.{
-                off,
-                .{ .@"Git.ResetIndex" = .{ .path = file.path } },
-                if (file.committed)
-                    .{ .@"Git.RestoreFile" = .{ .path = file.path } }
-                else
-                    .{ .@"Git.Clean" = .{ .path = file.path } },
-            },
-            .lines => |file| &.{ off, .{ .@"Git.Apply" = .{
-                .files = must(call.keep.dupe(t.FilePatch, &.{file})),
-                .action = .discard,
-            } } },
-        },
-        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
-        // Back to HEAD's parent, or, for the first commit, which has none, the branch without a
-        // commit (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
-        .@"Op.UndoCommit" => &.{
-            off,
-            if (r.first) |sha| .{ .@"Git.UndoFirstCommit" = .{ .sha = sha } } else .@"Git.ResetSoft",
-        },
-        .@"Op.StashAll" => &.{.@"Git.StashPush"},
-        .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
-        .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },
-        .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
-        .@"Op.CheckoutCommit" => &.{ off, .{ .@"Git.CheckoutDetached" = r } },
-        .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
-        .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
-        .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
-        // The changes are stashed, the branch written again, and the changes restored: a rewrite
-        // that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
-        .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
-        .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
-        .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
-        .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
-        .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
-        // The app core does these itself.
-        .@"Op.SelectDiffText",
-        .@"Op.UpdatePartialSelection",
-        .@"Op.FilterChanges",
-        .@"Op.SetCommitOption",
-        .@"Op.SetMergeStrategy",
-        .@"Op.ShowCompareTab",
-        .@"Op.BeginAmend",
-        .@"Op.StopAmend",
-        .@"Op.BeginReorder",
-        .@"Op.MoveReorderPlace",
-        .@"Op.StopReorder",
-        .@"Op.ShowHistory",
-        .@"Op.ToggleDontShowAgain",
-        .@"Op.ApplySetting",
-        .@"Op.ShowSettingsPane",
-        => &.{},
-    };
-    var at: u32 = 0;
-    for (steps) |maybe| if (maybe) |s| {
-        if (at == i) return s;
-        at += 1;
-    };
-    // A call asks for its commands in their order, each once: it is past the last, and no further.
-    assert(i == at);
-    return null;
-}
-
-/// The push of the branch of a call of `op`, with the tags that wait for it.
-fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may_ask: bool) M.Next(op) {
-    return .{ .@"Git.Push" = .{
-        .branch = call.request.branch,
-        .kind = kind,
-        .tags = call.kept.tags_waiting,
-        .mayAsk = may_ask,
-    } };
-}
-
-/// The pop that restores what the call's own push stashed: null where it stashed nothing.
-fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
-    return if (kept.stashed) .@"Git.StashPop" else null;
-}
+// ---- the status that ends a call's commands ----
 
 /// The status that ends a call of `op`, once its commands ended: of the
 /// repository it acts on or makes current. Null for an operation without one,
@@ -1281,106 +1014,6 @@ fn listedOf(app: *const Window, tree: []const u8) t.OpenRepository {
     return .{ .repository = tree };
 }
 
-/// The files the first commit of a new repository takes, in the order they are written; null for
-/// none, and then there is no first commit.
-fn firstFiles(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) ?[]const []const u8 {
-    var paths: std.ArrayList([]const u8) = .empty;
-    if (r.readme) must(paths.append(call.keep, "README.md"));
-    if (r.gitIgnore != null) must(paths.append(call.keep, ".gitignore"));
-    if (r.license != null) must(paths.append(call.keep, "LICENSE"));
-    return if (paths.items.len != 0) paths.items else null;
-}
-
-/// The README of a new repository: its name, and the description of the form.
-fn readme(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) []const u8 {
-    const a = call.keep;
-    const name = std.fs.path.basename(call.kept.top orelse r.path);
-    if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
-    return must(a.print("# {s}\n", .{name}));
-}
-
-// ---- what the model takes from each step ----
-
-fn fold(
-    app: *Window,
-    comptime op: M.Operation,
-    call: Rt.StepCall(op),
-    comptime effect: M.Effect,
-    result: M.ResultOf(effect),
-) void {
-    const kept = call.kept;
-    switch (effect) {
-        .@"State.Read" => {
-            const saved: t.SavedState = result;
-            const shared = app.shared;
-            shared.welcome_completed = saved.welcomeCompleted;
-            shared.start_failed = false;
-            shared.loaded = true;
-            shared.repositories.set(app.gpa, saved.repositories);
-            shared.aliases.set(app.gpa, saved.aliases);
-            shared.layout = saved.diff.layout;
-            shared.hide_whitespace = saved.diff.hideWhitespace;
-            shared.keepSettings(saved.settings);
-            // The settings open at the pane they showed last (ADR 0260).
-            shared.pane = saved.settings.pane;
-            shared.open_worktrees.set(app.gpa, saved.worktrees);
-            shared.tags_to_push.set(app.gpa, saved.tagsToPush);
-            // The windows a quit saved open again, those of the repositories the list holds; with
-            // none, the window of no repository opens
-            // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
-            var restored: std.ArrayList([]const u8) = .empty;
-            defer restored.deinit(app.gpa);
-            for (saved.windows) |path| {
-                if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
-                    must(restored.append(app.gpa, path));
-            }
-            shared.opens.set(app.gpa, restored.items);
-        },
-        .@"Git.Identity" => {
-            app.shared.identity.setMaybe(app.gpa, result.identity);
-            app.shared.default_branch.setMaybe(app.gpa, result.defaultBranch);
-        },
-        .@"Git.TopLevel", .@"Git.Init" => {
-            // The call finds the top of one working tree, once.
-            assert(kept.top == null);
-            kept.top = keep(op, call, result.path);
-        },
-        .@"State.Rename" => {
-            const renamed = call.step.?.@"State.Rename";
-            setAlias(app, renamed.repository, renamed.alias);
-        },
-        .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
-            app.shared.layout = call.request.layout;
-            // White space hidden or shown again leaves out every file the next commit includes in
-            // part, as GitHub Desktop does (docs/decisions.md, "Hide Whitespace").
-            if (app.shared.hide_whitespace != call.request.hideWhitespace) app.leavePartialOut();
-            app.shared.hide_whitespace = call.request.hideWhitespace;
-        },
-        // The settings as they were saved (ADR 0119), and what of git's global config a change of
-        // them wrote, each as its step ends (ADR 0260).
-        .@"State.Settings" => app.shared.keepSettings(call.step.?.@"State.Settings"),
-        .@"Git.SetGlobalConfig" => if (op == .@"Op.SaveSettings") {
-            app.shared.configWritten(call.step.?.@"Git.SetGlobalConfig");
-        },
-        .@"State.PromptOff" => app.shared.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
-        .@"State.TagsToPush" => {
-            const saved = call.step.?.@"State.TagsToPush";
-            app.shared.setTagsWaiting(saved.repository, saved.tags);
-            app.recountTagsWaiting(saved.repository);
-        },
-        .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
-        .@"External.Programs" => app.shared.programs.set(app.gpa, result),
-        .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
-            diffLoaded(app, kept.diff_read, call.request, result);
-        } else {
-            diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
-        },
-        .@"Git.Log" => historyLoaded(app, call.step.?.@"Git.Log", result),
-        .@"Git.Compare" => compared(app, call.step.?.@"Git.Compare".branch, result),
-        else => {},
-    }
-}
-
 /// What the saved state names of the repository `repository`: that one with the worktree the model
 /// knows it keeps open, where the list holds it; null where it doesn't.
 fn savedOpen(
@@ -1417,15 +1050,15 @@ fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: 
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
         // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
-        if (comptime handsOver(op)) {
+        if (comptime folds.handsOver(op)) {
             // What a clone, a create or an add made, its window takes once the call is done.
             if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
-            if (madeKnown(app, op, open)) return if (!call.stopping) openedAgain(app);
-            return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
+            if (folds.madeKnown(app, op, open)) return if (!call.stopping) folds.openedAgain(app);
+            return if (call.stopping) folds.listed(app, open, true) else folds.handOver(app, open, s);
         }
         // A window that opens one the list doesn't hold, as a removal that ran before its start
         // forgot it, saved it first: the list holds it again, as the saved state does.
-        opened(app, open, op != .@"Op.RemoveRepository");
+        folds.opened(app, open, op != .@"Op.RemoveRepository");
     };
     // The branch the history shows, renamed, is shown by its new name (ADR 0215).
     if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownLocal()) |shown| {
@@ -1433,113 +1066,6 @@ fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: 
         if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
     };
     app.takeStatus(s);
-}
-
-/// What a call that is done changes in the model beside what its steps brought.
-pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
-    switch (op) {
-        .@"Op.LoadCompare" => switch (call.action) {
-            .@"compare.branch.select" => {},
-            // A comparison still loading is a call of this operation, which this one replaced: it
-            // takes no step after this (ADR 0084).
-            .@"compare.clear" => app.clearComparison(),
-        },
-        // The comparison holds the commits of both tabs: a comparison still loading goes on.
-        .@"Op.ShowCompareTab" => app.history.tab = switch (call.action) {
-            .@"compare.tab.ahead" => .ahead,
-            .@"compare.tab.behind" => .behind,
-        },
-        .@"Op.UpdatePartialSelection" => partialSelection(app, call),
-        // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
-        // without rows.
-        .@"Op.SelectDiffText" => {
-            const hunks = app.shownHunks();
-            app.selection.diff_text = switch (call.action) {
-                .@"diff.text.select" => |selection| selection,
-                .@"diff.text.selectAll" => |of| diffs.selectAll(hunks, of.side),
-            };
-            app.selection.consistent();
-        },
-        // The text, an option, or nothing (docs/adr/index.md#0153).
-        .@"Op.FilterChanges" => switch (call.action) {
-            .@"changes.filter" => |set| if (set.filter.len == 0)
-                app.filter.text.clear()
-            else
-                app.filter.text.set(app.gpa, set.filter),
-            .@"changesFilter.toggle" => |toggled| app.filter.options.toggle(toggled.filterOption),
-            .@"changes.filter.clear" => {
-                app.filter.text.clear();
-                app.filter.options = .empty;
-            },
-        },
-        .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
-        // Amend mode starts with the message of the commit it amends, and not where a conflict
-        // waits, which would end it (`endAmendOffHead`).
-        .@"Op.BeginAmend" => {
-            const commits = app.st().commits;
-            const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
-            app.amends.setMaybe(app.gpa, if (last) |commit| commit.sha else null);
-            app.endAmendOffHead();
-            app.forms.edit(.CommitMessageForm, .{
-                .summary = if (last) |commit| commit.summary else "",
-                .description = if (last) |commit| commit.description orelse "" else "",
-            });
-            app.untouch(.CommitMessageForm);
-        },
-        .@"Op.StopAmend" => {
-            app.amends.clear();
-            app.forms.open(.CommitMessageForm);
-            app.untouch(.CommitMessageForm);
-        },
-        .@"Op.Commit", .@"Op.AmendCommit" => {
-            app.amends.clear();
-            app.clearExcluded();
-            app.clearFileSelection();
-            app.forms.open(.CommitMessageForm);
-            app.untouch(.CommitMessageForm);
-        },
-        // The checkout that follows reads the branch that was created.
-        .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),
-        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
-        .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
-        // The message of the commit that was undone goes back into the form.
-        .@"Op.UndoCommit" => {
-            app.forms.edit(.CommitMessageForm, .{
-                .summary = call.request.message,
-                .description = call.request.description,
-            });
-            app.untouch(.CommitMessageForm);
-        },
-        .@"Op.CompleteWelcome" => {
-            app.shared.welcome_completed = true;
-            app.shared.identity.set(app.gpa, call.request);
-        },
-        // A change of the settings applies at once: it waits to be saved, and the save follows
-        // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
-        .@"Op.ApplySetting" => switch (call.action) {
-            .@"settings.apply" => |applied| app.applySetting(applied.field),
-        },
-        .@"Op.ShowSettingsPane" => switch (call.action) {
-            .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
-        },
-        .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
-        .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
-        // Commits moved by the keyboard (ADR 0184).
-        // The commit of the menu, else the first of those selected, with which the others move
-        // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-        .@"Op.BeginReorder" => {
-            const selected = if (app.selection.commits.get()) |shas| shas[0] else null;
-            if (call.params.sha orelse selected) |sha| app.beginMove(sha);
-        },
-        .@"Op.MoveReorderPlace" => app.movePlace(switch (call.action) {
-            .@"reorder.up" => true,
-            .@"reorder.down" => false,
-        }),
-        .@"Op.StopReorder" => app.endMove(),
-        // docs/adr/index.md#0222
-        .@"Op.ShowHistory" => app.showHistory(),
-        else => {},
-    }
 }
 
 // ---- what the operations are ----
@@ -1582,415 +1108,4 @@ fn canConflict(comptime op: M.Operation) bool {
         => true,
         else => false,
     };
-}
-
-// ---- the folds ----
-
-/// Whether what a call of `op` with `request` reads is still wanted, for a
-/// read whose result is shown only if it is: a page that continues the
-/// commits loaded, and a comparison or a diff that is what was asked for last.
-/// A read that is not wanted ends quietly: what it read is dropped, and so is
-/// its failure (docs/adr/index.md#0094).
-/// Every other call is wanted.
-pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
-    return switch (op) {
-        .@"Op.LoadHistory" => continues(app, request),
-        .@"Op.ShowBranch" => branchAsked(app, request),
-        .@"Op.LoadCompare" => if (request.branch) |branch|
-            eql(app.history.compare_asked.get() orelse return false, branch)
-        else
-            true,
-        // One asked for before white space was hidden or shown is still of what is selected: the
-        // read the change of the setting made replaces it.
-        .@"Op.LoadDiff" => uim.typed.eql((app.selection.asked.get() orelse return false).extent, request.extent),
-        else => true,
-    };
-}
-
-/// Whether the page `asked` continues the commits loaded of the history listed, HEAD's or that of
-/// the branch the history shows: it is of the history of the newest commit loaded, and starts
-/// where they end (docs/adr/index.md#0083).
-/// A status since the request that started the history over, or a page
-/// asked for before another was added, continues no history loaded now.
-fn continues(app: *const Window, asked: t.HistoryPage) bool {
-    const loaded = app.pagedList().get() orelse &.{};
-    return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
-}
-
-/// Whether the page `asked` is the first of the branch the history shows, which is not checked
-/// out: one of a branch asked for before another is not shown
-/// (docs/adr/index.md#0215).
-fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
-    if (!app.showsOther() or asked.offset != 0) return false;
-    const shown = app.shownBranch().?;
-    const prefix = "refs/heads/";
-    const from = std.mem.cutPrefix(u8, asked.from, prefix) orelse {
-        // `refs/remotes/<remote>/<name>`: a remote's name may hold a slash, so both parts are
-        // matched whole.
-        const remote = shown.remote orelse return false;
-        const rest = std.mem.cutPrefix(u8, asked.from, "refs/remotes/") orelse return false;
-        const name = std.mem.cutPrefix(u8, rest, remote) orelse return false;
-        return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
-    };
-    return shown.remote == null and eql(from, shown.branch);
-}
-
-/// Takes a page of the history: the first page of the branch the history shows, which keeps the
-/// pages loaded after it while it is unchanged, or a page that continues the commits loaded of the
-/// history listed. Any other is dropped.
-fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
-    const h = &app.history;
-    if (branchAsked(app, asked)) {
-        const loaded = h.branch_commits.get() orelse &.{};
-        if (core.startsWith(loaded, page.commits)) {
-            const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ page.commits, loaded[page.commits.len..] }));
-            defer app.gpa.free(merged);
-            h.branch_commits.set(app.gpa, merged);
-        } else h.branch_commits.set(app.gpa, page.commits);
-        h.branch_total = page.total;
-        // The branch's commits start with its first page, as it was read.
-        assert(h.branch_commits.get().?.len >= page.commits.len);
-        return;
-    }
-    if (!continues(app, asked)) return;
-    const list = if (app.showsOther()) &h.branch_commits else &h.commits;
-    const loaded = list.get().?;
-    const before = loaded.len;
-    var more: std.ArrayList(t.CommitInfo) = .empty;
-    defer more.deinit(app.gpa);
-    must(more.appendSlice(app.gpa, loaded));
-    for (page.commits) |commit| {
-        if (list.placeOf(commit.sha) == null) must(more.append(app.gpa, commit));
-    }
-    list.set(app.gpa, more.items);
-    if (app.showsOther()) h.branch_total = page.total else h.total = page.total;
-    // A page adds to the commits loaded, after them: none goes, and the newest stays the one the
-    // page was asked from.
-    const now = list.get().?;
-    assert(now.len >= before and now.len <= before + page.commits.len);
-    assert(eql(now[0].sha, asked.from));
-}
-
-/// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can
-/// have changed its commits. It is
-/// shown if it is the comparison asked for last: clearing it, switching to another repository and
-/// back, or to another branch, leaves none asked for
-/// (docs/adr/index.md#0086).
-fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
-    const history = &app.history;
-    if (!wanted(app, .@"Op.LoadCompare", .{ .branch = branch })) return;
-    // Commits are moved in the history, and a comparison shown ends a move (ADR 0184).
-    app.endMove();
-    history.comparing = true;
-    history.compare_branch.set(app.gpa, branch);
-    history.ahead.set(app.gpa, result.ahead);
-    history.behind.set(app.gpa, result.behind);
-    // The comparison shown is the one asked for last, and no commits are moved under it.
-    assert(eql(history.compare_branch.get().?, history.compare_asked.get().?));
-    assert(app.moved() == null);
-    history.consistent();
-}
-
-/// `repository` is shown as `alias` from now on, or by the last part of its path where `alias` is
-/// null.
-fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
-    var others: std.ArrayList(t.RepositoryAlias) = .empty;
-    defer others.deinit(app.gpa);
-    for (app.shared.aliases.get() orelse &.{}) |held| {
-        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
-    }
-    if (alias) |name| must(others.append(app.gpa, .{ .repository = repository, .alias = name }));
-    app.shared.aliases.set(app.gpa, others.items);
-    // The repository has the one alias, or none.
-    assert(core.optionalEql(app.aliasOf(repository), alias));
-}
-
-/// The diff numbered `read` that Op.LoadDiff asked for arrived. Only the
-/// latest call of Op.LoadDiff takes steps, so it is the one to show, unless
-/// the selection was cleared since, by a switch to another repository and
-/// back, a commit or a status that says its file is no change (ADR 0086), or
-/// the diff was read again since, after a call that changed the repository.
-fn diffLoaded(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
-    const selection = &app.selection;
-    if (!wanted(app, .@"Op.LoadDiff", asked)) return;
-    if (read < selection.diff_read) return;
-    if (asked.of().path()) |path| {
-        // The status the model holds says the file is no change any more.
-        if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
-        selection.file.set(app.gpa, path);
-    } else selection.file.clear();
-    // The diff of commits without a file names the files they change, which the history lists.
-    if (asked.of() == .commits) selection.commit_files.set(app.gpa, diff.files);
-    shows(app, read, asked, diff);
-}
-
-/// The diff that is shown, numbered `read`, was read again as the selection
-/// asked for it. It replaces the one shown if the same file is still
-/// selected, of the working tree, of the stash or of the same commits, and no diff asked for
-/// after it is shown. It shows the diff of a file that is still loading too: the
-/// call that loads it asked for it earlier, and its diff is dropped.
-fn diffRefreshed(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
-    const selection = &app.selection;
-    if (read < selection.diff_read) return;
-    const of: core.FileOf = switch (asked.of()) {
-        .working => .working,
-        .stash => .stash,
-        .commit => |file| of: {
-            const commits = selection.commits.get() orelse return;
-            if (!uim.typed.eql(commits, file.shas)) return;
-            break :of .commit;
-        },
-        .commits => return,
-    };
-    const selected = selection.file.get() orelse return;
-    if (selection.file_of != of or !eql(selected, asked.of().path().?)) return;
-    shows(app, read, asked, diff);
-}
-
-/// `diff`, the read numbered `read` of what `asked` names, is shown. A diff that was expanded
-/// stays so until another is selected: the selection asks for it as it was asked for last.
-fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
-    const selection = &app.selection;
-    // The read was numbered when it was asked for, and no diff asked for after it is shown.
-    assert(read != 0 and read <= app.diff_reads);
-    assert(read >= selection.diff_read);
-    defer selection.consistent();
-    // Text selected stays so while the rows it is of read the same.
-    if (selection.diff.get()) |before| {
-        if (!diffs.sameText(before.hunks, diff.hunks)) selection.diff_text = null;
-    }
-    selection.diff_shown = true;
-    selection.diff_can_expand = diff.canExpand();
-    selection.diff.set(app.gpa, diff);
-    selection.diff_hid_whitespace = asked.hideWhitespace;
-    selection.diff_read = read;
-    // Lines read hiding white space are no patch of the file: the lines picked keep those they
-    // were picked on.
-    if (asked.of() == .working and !asked.hideWhitespace) linesReadAgain(app, asked.of().path().?, diff);
-}
-
-/// The diff of a change the next commit includes some lines of was read again: each changed
-/// line keeps whether it is included, and one that is new to it takes what the file's lines were
-/// before any was picked. A diff without lines, or with a line that is not UTF-8, includes the file
-/// whole
-/// (docs/adr/index.md#0112).
-fn linesReadAgain(app: *Window, path: []const u8, diff: t.LoadedDiff) void {
-    const file = app.partialOf(path) orelse return;
-    if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
-    var arena: std.heap.ArenaAllocator = .init(app.gpa);
-    defer arena.deinit();
-    const picks = lines.rekeyed(arena.allocator(), file, diff.hunks);
-    app.pickLines(path, diff.hunks, picks, file.default);
-}
-
-/// Which files, and which lines of them, the next commit includes
-/// (docs/adr/index.md#0112). A file's checkbox includes it whole
-/// unless it is included whole already, and then leaves it out; the one of all files does so for
-/// every file that shows, and leaves those the filter hides as they are
-/// (docs/adr/index.md#0153).
-fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
-    const gpa = app.gpa;
-    const excluded = app.excluded.get() orelse &.{};
-    var left_out: std.ArrayList([]const u8) = .empty;
-    defer left_out.deinit(gpa);
-    switch (call.action) {
-        .@"changes.includeAll.toggle" => {
-            var arena: std.heap.ArenaAllocator = .init(gpa);
-            defer arena.deinit();
-            const shown = app.shownChanges(arena.allocator());
-            const whole = for (shown) |change| {
-                if (app.inclusionOf(change.path) != .all) break false;
-            } else true;
-            for (excluded) |path| {
-                const hidden = for (shown) |change| {
-                    if (eql(change.path, path)) break false;
-                } else true;
-                if (hidden) must(left_out.append(gpa, path));
-            }
-            for (shown) |change| {
-                if (whole) must(left_out.append(gpa, change.path));
-                app.setPartial(change.path, null);
-            }
-            app.setExcluded(left_out.items);
-            // Every file that shows is included alike after it: whole, or not at all.
-            for (shown) |change| assert(app.inclusionOf(change.path) == if (whole) t.Inclusion.none else .all);
-            return;
-        },
-        .@"changes.file.toggleInclude" => |file| {
-            const path = file.path;
-            for (excluded) |other| {
-                if (!eql(other, path)) must(left_out.append(gpa, other));
-            }
-            const whole = left_out.items.len == excluded.len and app.partialOf(path) == null;
-            if (whole) must(left_out.append(gpa, path));
-            app.setPartial(path, null);
-            app.setExcluded(left_out.items);
-            // The file is included whole unless it was, and then not at all: never in part.
-            assert(app.inclusionOf(path) == if (whole) t.Inclusion.none else .all);
-            return;
-        },
-        .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
-        .@"diff.hunk.toggleInclude" => |hunk| return toggleLines(app, hunk.path, .{ .hunk = hunk.hunk }),
-    }
-}
-
-/// The lines of the diff shown a gutter toggles: rows, or a hunk.
-const Toggled = union(enum) { rows: t.LineRange, hunk: u32 };
-
-/// Toggles lines of the diff of the file at `path`, which `prepare` found shown with lines that
-/// can be picked.
-fn toggleLines(app: *Window, path: []const u8, toggled: Toggled) void {
-    const diff = app.selectableDiff() orelse return;
-    var arena: std.heap.ArenaAllocator = .init(app.gpa);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const all = lines.flat(a, diff.hunks);
-    const picks = app.picksOf(a, path, diff.hunks);
-    // A pick for each line of the diff shown.
-    assert(picks.len == all.len);
-    const default = if (app.partialOf(path)) |file| file.default else !app.isExcluded(path);
-    const changed = switch (toggled) {
-        .rows => |range| lines.toggleRows(picks, diff.hunks, all, range.from, range.to),
-        .hunk => |index| lines.toggleHunk(picks, diff.hunks, all, index),
-    };
-    if (changed) app.pickLines(must(a.dupe(u8, path)), diff.hunks, picks, default);
-}
-
-/// `open.repository` is the current repository now, with `open.worktree` open in it, and the
-/// repository keeps that worktree open (docs/adr/index.md#0115).
-/// With `add`, it is one GitDesk knows.
-pub fn opened(app: *Window, open: t.OpenRepository, add: bool) void {
-    listed(app, open, add);
-    app.setCurrent(open.repository, open.worktree);
-    // The working tree the calls act on from now on is the one opened.
-    assert(eql(app.workTree().?, open.worktree orelse open.repository));
-}
-
-/// `open.repository` keeps `open.worktree` open, and with `add` it is one GitDesk knows.
-fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
-    const known = app.repositoryList();
-    if (add and !forms.contains(known, open.repository)) {
-        const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{open.repository} }));
-        defer app.gpa.free(more);
-        app.shared.repositories.set(app.gpa, more);
-        // The list grew by the one, at its end.
-        const now = app.repositoryList();
-        assert(now.len == known.len + 1 and eql(now[now.len - 1], open.repository));
-    }
-    keepsOpen(app, open.repository, open.worktree);
-}
-
-/// The operations whose working tree opens in their window anew once they are done: a switch's,
-/// and what a clone, a create or an add made
-/// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
-fn handsOver(comptime op: M.Operation) bool {
-    return switch (op) {
-        .@"Op.SwitchRepository", .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => true,
-        else => false,
-    };
-}
-
-/// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
-/// that status: the window of the call, which reopens with it. Where the window holds a newer one
-/// of that working tree, as a change from outside brought while the call ran, it takes that one.
-fn handOver(app: *Window, open: t.OpenRepository, s: t.Status) void {
-    listed(app, open, true);
-    const newer = if (app.status.get()) |held| held.version > s.version and
-        eql(held.repository orelse "", s.repository orelse return) else false;
-    app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) app.status.get().? else s });
-}
-
-/// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list
-/// and the saved state keep it as they hold it.
-fn madeKnown(app: *const Window, comptime op: M.Operation, open: t.OpenRepository) bool {
-    return switch (op) {
-        .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => forms.contains(
-            app.repositoryList(),
-            open.repository,
-        ),
-        else => false,
-    };
-}
-
-/// A repository GitDesk knows opens as one picked from the list does: the window open on it comes
-/// forward, and the dialog that named it closes; or the window of the call reads it with the
-/// worktree it keeps open.
-fn openedAgain(app: *Window) void {
-    app.made = true;
-}
-
-/// The window of `Op.OpenWindow` opens what a call of another window read for it; true where it
-/// was handed one of its repository.
-pub fn takeHanded(app: *Window, repository: []const u8) bool {
-    const handed = app.handed.get() orelse return false;
-    defer app.handed.clear();
-    if (!eql(handed.open.repository, repository)) return false;
-    opened(app, handed.open, false);
-    app.takeStatus(handed.status);
-    return true;
-}
-
-/// The repository `repository` has `worktree` open from now on, or its own folder for null.
-fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
-    var others: std.ArrayList(t.RepositoryWorktree) = .empty;
-    defer others.deinit(app.gpa);
-    for (app.shared.open_worktrees.get() orelse &.{}) |held| {
-        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
-    }
-    if (worktree) |path| must(others.append(app.gpa, .{ .repository = repository, .worktree = path }));
-    app.shared.open_worktrees.set(app.gpa, others.items);
-    // The repository keeps the one worktree open, or none.
-    assert(core.optionalEql(app.openWorktreeOf(repository), worktree));
-}
-
-/// GitDesk forgot the repository `removed`: the list holds the others.
-fn repositoryRemoved(app: *Window, removed: []const u8) void {
-    var rest: std.ArrayList([]const u8) = .empty;
-    defer rest.deinit(app.gpa);
-    for (app.repositoryList()) |known| {
-        if (!eql(known, removed)) must(rest.append(app.gpa, known));
-    }
-    app.shared.repositories.set(app.gpa, rest.items);
-    keepsOpen(app, removed, null);
-    // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
-    app.shared.setTagsWaiting(removed, &.{});
-    // Nor does any of its working trees keep a commit form.
-    app.shared.dropDraftsOf(removed);
-    // The list holds it no more, and lost nothing else.
-    assert(!forms.contains(app.repositoryList(), removed));
-}
-
-test "a page of the history adds the commits it continues with, each at its place" {
-    const c = core.testCommit;
-    const app = core.testApp(&.{ c("c3"), c("c2") }, 5);
-    defer app.destroy();
-    historyLoaded(app, .{ .from = "c3", .offset = 2, .limit = t.page_size }, .{
-        .commits = &.{ c("c2"), c("c1"), c("c0") },
-        .total = 5,
-    });
-    try std.testing.expect(app.commitListsAgree());
-    try std.testing.expectEqual(4, app.loadedCommits().len);
-    try std.testing.expectEqual(1, app.commitIndex("c2"));
-    try std.testing.expectEqual(3, app.commitIndex("c0"));
-    // A page that continues no history loaded now adds nothing.
-    historyLoaded(app, .{ .from = "x", .offset = 4, .limit = t.page_size }, .{ .commits = &.{c("y")}, .total = 6 });
-    try std.testing.expect(app.commitListsAgree());
-    try std.testing.expectEqual(null, app.commitIndex("y"));
-}
-
-test "a comparison that arrives sets each side and the places of its commits" {
-    const c = core.testCommit;
-    const app = core.testApp(&.{c("c1")}, 1);
-    defer app.destroy();
-    app.history.compare_asked.set(app.gpa, "other");
-    compared(app, "other", .{ .ahead = &.{c("c1")}, .behind = &.{ c("b2"), c("b1") } });
-    try std.testing.expect(app.commitListsAgree());
-    try std.testing.expectEqual(1, app.history.behind.placeOf("b1"));
-    try std.testing.expectEqual(0, app.history.ahead.placeOf("c1"));
-    // Read again, it replaces both sides.
-    compared(app, "other", .{ .ahead = &.{}, .behind = &.{c("b3")} });
-    try std.testing.expect(app.commitListsAgree());
-    try std.testing.expectEqual(null, app.history.ahead.placeOf("c1"));
-    try std.testing.expectEqual(null, app.commitOf("b1"));
-    try std.testing.expectEqual(0, app.history.behind.placeOf("b3"));
 }

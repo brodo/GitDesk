@@ -6,8 +6,9 @@
 //! - `state` projects the model to the live state the machine's conditions read
 //! - `prepare` makes the request of a call from the model, once
 //! - `subject` names what a call acts on: a repository, or git's global config
-//! - `step` orders the steps of a call and folds what each brought into the
-//!   model (app/steps.zig); it refuses a result that breaks a rule of
+//! - `step` orders the steps of a call (app/steps.zig), from the command table
+//!   (app/steps/commands.zig), and folds what each brought into the model
+//!   (app/steps/folds.zig); it refuses a result that breaks a rule of
 //!   `app/check.zig`. `applyError` and `onExternal` fold the errors no step
 //!   saw and the changes from outside
 //! - `viewModel` and `slice` say what each view renders, and `doing` what a
@@ -46,6 +47,7 @@ const PathIndex = @import("app/path_index.zig").PathIndex;
 pub const CommitList = @import("app/commit_list.zig").CommitList;
 const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
+const folds = @import("app/steps/folds.zig");
 const view_models = @import("app/view_models.zig");
 pub const texts = @import("app/texts.zig");
 const must = uim.must;
@@ -1715,8 +1717,8 @@ pub const Window = struct {
         return !same;
     }
 
-    /// Orders the steps of a call, and folds what each brought into the
-    /// model (app/steps.zig). A result that holds what its type can't rule
+    /// Orders the steps of a call (app/steps.zig), and folds what each brought
+    /// into the model (app/steps/folds.zig). A result that holds what its type can't rule
     /// out is refused with `Result.Invalid` (ADR 0038). What a call finds on
     /// the way it keeps in `call.kept`, which the runtime frees when the call ends.
     pub fn step(
@@ -1750,7 +1752,7 @@ pub const Window = struct {
                 // It worked this time.
                 if (app.notice.get()) |failure| if (failure.op == op) app.notice.clear();
                 if (op == .@"Op.Fetch") app.fetch_failed.clear();
-                steps.finished(app, op, call);
+                folds.finished(app, op, call);
             }
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
@@ -1845,7 +1847,7 @@ pub const Window = struct {
         if (comptime op == M.at_quit) return;
         if (app.dropped(op, call.subject)) return;
         // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).
-        if (call.request) |request| if (!steps.wanted(app, op, request)) return;
+        if (call.request) |request| if (!folds.wanted(app, op, request)) return;
         // A dialog that asked for the checkout stays, and may try it again (ADR 0247).
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null or
             std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
@@ -3010,6 +3012,8 @@ test {
     _ = @import("app/path_index.zig");
     _ = @import("app/commit_list.zig");
     _ = steps;
+    _ = folds;
+    _ = @import("app/steps/commands.zig");
     _ = requests;
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");

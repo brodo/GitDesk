@@ -7,7 +7,9 @@ The cycle is the library's. What GitDesk adds:
 - **Operations without IO**: including or excluding a file, a hunk or lines of a file, setting
   the filter of the changed files, and entering amend mode.
 - **An operation is steps** the app core orders (`src/app/steps.zig`,
-  [ADR 0060](adr/index.md#0060)).
+  [ADR 0060](adr/index.md#0060)), from the commands each operation runs, its command table
+  (`src/app/steps/commands.zig`); what the model takes from each step is the folds'
+  (`src/app/steps/folds.zig`).
   Each step asks for one effect: one git command, one read of several such as the status, or one
   change of the app's saved state. Committing asks for `Git.ResetIndex`, then
   `Git.Add {paths}`, then `Git.Apply {lines}` for the files included in part, then
@@ -126,7 +128,8 @@ The cycle is the library's. What GitDesk adds:
   model say with `std.debug.assert` what they need and what they leave, each from what it has
   at hand ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), and a
   function that finds otherwise ends the process:
-  - a call's steps (`inOrder` and the steps, `src/app/steps.zig`): a call asks for its commands
+  - a call's steps (`inOrder` and the steps, `src/app/steps.zig`, the command table and the
+    folds of `src/app/steps/`): a call asks for its commands
     in their order, each once, and for no command once the status that ends them is read; it is
     done only where no command failed; it holds a status only while the saved state is made to
     name what it opens; it restores a stash only where its own `Git.StashPush` made one; the status it
