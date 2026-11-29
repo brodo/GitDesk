@@ -257,7 +257,7 @@ pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
     const r = &work.run;
     const remote_refs = try r.out(&.{ "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes" });
     const has_remote_refs = std.mem.trim(u8, remote_refs, " \r\n").len != 0;
-    const history = try status_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit);
+    const history = try status_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit, null);
     return .{ .commits = history.commits, .total = history.total };
 }
 

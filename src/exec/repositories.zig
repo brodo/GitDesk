@@ -78,7 +78,9 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     // What a run watching this working tree saw so far is in this read.
     work.watcher.reading(work.io, path);
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
-    return status_of.snapshot(&work.run, work.x.nextVersion(), path, listed, t.page_size, read.tags, read.counted);
+    const version = work.x.nextVersion();
+    const page = t.page_size;
+    return status_of.snapshot(&work.run, version, path, listed, page, read.tags, read.counted, &work.x.totals);
 }
 
 /// `path` without the links on the way to it, as git names a folder; null where it can't be

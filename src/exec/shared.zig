@@ -7,6 +7,7 @@ const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
 const store = @import("store.zig");
+const status = @import("status.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -14,7 +15,8 @@ pub const Host = uim.Host(M);
 pub const Job = Host.Job;
 
 /// What the executors share: git and what it runs with, the environment of git in each
-/// repository, the app's saved state and the number of the last status snapshot. It stays where
+/// repository, the app's saved state, the number of the last status snapshot and the count of
+/// each working tree's history (`status.Totals`). It stays where
 /// it is made, as the environments point at its git.
 pub const Shared = struct {
     git: git.Git,
@@ -25,6 +27,8 @@ pub const Shared = struct {
     /// may see it half done, and that call's own snapshot, read after its
     /// commands, has a higher number.
     version: std.atomic.Value(u64) = .init(0),
+    /// The commits of the history of each working tree at the HEAD it was last read at.
+    totals: status.Totals,
 
     /// `program` and `environment` are copied; `state_dir` is the folder of the app's state.
     pub fn init(
@@ -40,10 +44,12 @@ pub const Shared = struct {
             .git = inherited,
             .environments = .init(gpa, &shared.git),
             .store = try .init(gpa, state_dir),
+            .totals = .init(gpa),
         };
     }
 
     pub fn deinit(shared: *Shared) void {
+        shared.totals.deinit();
         shared.store.deinit();
         shared.environments.deinit();
         shared.git.deinit();

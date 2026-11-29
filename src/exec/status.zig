@@ -104,7 +104,8 @@ fn goneOf(a: Allocator, refs: Refs, tags: []const []const u8) Allocator.Error![]
 /// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Of `tags`, those the
 /// repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 /// The branches whose tips `counted` names with HEAD have its counts, and are not counted again
-/// (`countBranches`).
+/// (`countBranches`). The commits of the history are counted only where `totals` holds none of
+/// this working tree at its HEAD.
 pub fn snapshot(
     r: *Run,
     version: u64,
@@ -113,6 +114,7 @@ pub fn snapshot(
     first_page: u32,
     tags: []const []const u8,
     counted: t.Counted,
+    totals: *Totals,
 ) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
@@ -142,6 +144,7 @@ pub fn snapshot(
     var lines = std.mem.splitBackwardsScalar(u8, std.mem.trimEnd(u8, paths, "\r\n"), '\n');
     const top = std.mem.trimEnd(u8, lines.first(), "\r");
     const fetched = try lastFetched(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
+    const cut_at = try cutAt(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
     const names = [_]Named{ .{ .git = top, .named = repository }, listed };
     const worktrees = try parseWorktrees(a, try worktrees_out.take(r), &names);
     const in_progress: ?t.Operation = if (kept) |w|
@@ -176,13 +179,18 @@ pub fn snapshot(
     const current: ?[]const u8 = if (is_detached) null else branch;
     const counts_args = .{ r.*, refs, tree.oid, current, counted };
     var counts_read = if (!tree.unborn) io.async(countsBeside, counts_args) else null;
-    const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
+    // The history of the commit the status names, so that its count is of that commit whatever
+    // HEAD is by the time git counts it.
+    const head: ?[]const u8 = if (tree.unborn) null else tree.oid;
+    const known = if (head) |sha| totals.get(io, repository, sha, cut_at) else null;
+    const history_read = History.read(r, head, refs.has_remote_refs, 0, first_page, known);
     const stash_out: ?git.Beside(?[]const u8) = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?git.Beside([]const u8) = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?git.Beside(bool) = if (index_read) |*f| f.await(io) else null;
     const merged_out: ?git.Beside([]const u8) = if (merged_read) |*f| f.await(io) else null;
     const counts_out: ?git.Beside([]const t.BranchCount) = if (counts_read) |*f| f.await(io) else null;
     const history = try history_read;
+    if (head) |sha| if (known == null) try totals.put(io, repository, sha, cut_at, history.total);
     const branch_counts = if (counts_out) |out| try out.take(r) else &.{};
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
     const patch = if (patches_wait) try patchSubject(r, paths) else null;
@@ -908,8 +916,8 @@ pub const Waiting = enum {
 
 /// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
 /// cases up to the sequencer's list, `rebase_edit` found inside `rebase-merge` and `am` inside
-/// `rebase-apply`; then the path of
-/// `FETCH_HEAD`, which a fetch writes; and last the top of the working tree.
+/// `rebase-apply`; then the path of `shallow`, which a shallow clone keeps of where its history is
+/// cut; then the path of `FETCH_HEAD`, which a fetch writes; and last the top of the working tree.
 const operation_args = [_][]const u8{
     "rev-parse",
     "--git-path",
@@ -926,6 +934,8 @@ const operation_args = [_][]const u8{
     "SQUASH_MSG",
     "--git-path",
     "sequencer/todo",
+    "--git-path",
+    "shallow",
     "--git-path",
     "FETCH_HEAD",
     // Last, the top of the working tree, as `git worktree list` names it.
@@ -1088,6 +1098,80 @@ pub fn sequencerKind(todo: []const u8) ?Waiting {
 
 // ---- commits: git log ----
 
+/// How many commits the history of HEAD had at the last read of each working tree, which the next
+/// read answers without counting them again while HEAD is the same commit and the repository's
+/// history is cut where it was: a shallow clone that fetched more of it has more at the same HEAD.
+/// The executors share it (`Shared`), and it holds one count for each working tree read.
+pub const Totals = struct {
+    gpa: Allocator,
+    /// Guards `counts`.
+    mutex: Io.Mutex = .init,
+    /// By the path of the working tree, which the map owns, as `head` of each.
+    counts: std.StringHashMapUnmanaged(Total) = .empty,
+
+    /// The commits of the history of `head`, a sha, while git cuts it at `cut`.
+    pub const Total = struct { head: []const u8, cut: ?Cut, total: u32 };
+
+    /// Where a shallow clone cuts its history, as its file `shallow` stands: null without one.
+    pub const Cut = struct { mtime: i96, size: u64 };
+
+    pub fn init(gpa: Allocator) Totals {
+        return .{ .gpa = gpa };
+    }
+
+    pub fn deinit(totals: *Totals) void {
+        var entries = totals.counts.iterator();
+        while (entries.next()) |entry| {
+            totals.gpa.free(entry.key_ptr.*);
+            totals.gpa.free(entry.value_ptr.head);
+        }
+        totals.counts.deinit(totals.gpa);
+        totals.* = undefined;
+    }
+
+    /// The count of the working tree `worktree` where it was last read at `head`, cut at `cut_at`.
+    pub fn get(totals: *Totals, io: Io, worktree: []const u8, head: []const u8, cut_at: ?Cut) ?u32 {
+        totals.mutex.lockUncancelable(io);
+        defer totals.mutex.unlock(io);
+        const held = totals.counts.get(worktree) orelse return null;
+        if (!std.mem.eql(u8, held.head, head) or !std.meta.eql(held.cut, cut_at)) return null;
+        return held.total;
+    }
+
+    /// The working tree `worktree` was read at `head`, cut at `cut_at`, with `total` commits.
+    pub fn put(
+        totals: *Totals,
+        io: Io,
+        worktree: []const u8,
+        head: []const u8,
+        cut_at: ?Cut,
+        total: u32,
+    ) Allocator.Error!void {
+        totals.mutex.lockUncancelable(io);
+        defer totals.mutex.unlock(io);
+        const own_head = try totals.gpa.dupe(u8, head);
+        errdefer totals.gpa.free(own_head);
+        const entry = try totals.counts.getOrPut(totals.gpa, worktree);
+        if (entry.found_existing) {
+            totals.gpa.free(entry.value_ptr.head);
+        } else {
+            entry.key_ptr.* = totals.gpa.dupe(u8, worktree) catch |e| {
+                totals.counts.removeByPtr(entry.key_ptr);
+                return e;
+            };
+        }
+        entry.value_ptr.* = .{ .head = own_head, .cut = cut_at, .total = total };
+    }
+};
+
+/// Where the history of the repository is cut, as its file `shallow` at `path` stands: null for a
+/// repository with all of it, or where the file can't be read.
+fn cutAt(r: *Run, path: []const u8) Allocator.Error!?Totals.Cut {
+    if (path.len == 0) return null;
+    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path), .{}) catch return null;
+    return .{ .mtime = stat.mtime.nanoseconds, .size = stat.size };
+}
+
 /// A page of the history of a commit, newest first, and how many commits it has.
 pub const History = struct {
     total: u32,
@@ -1109,7 +1193,15 @@ pub const History = struct {
     /// is. Null for a branch without a commit, which has none. Without a
     /// branch of a remote, every commit is unpushed. The count and the page are
     /// read at the same time; then which commits of the page a remote holds.
-    pub fn read(r: *Run, tip: ?[]const u8, has_remote_refs: bool, offset: u32, limit: u32) git.Error!History {
+    /// `known` is the count where it is known, and then not counted again.
+    pub fn read(
+        r: *Run,
+        tip: ?[]const u8,
+        has_remote_refs: bool,
+        offset: u32,
+        limit: u32,
+        known: ?u32,
+    ) git.Error!History {
         const from = tip orelse return .{ .total = 0, .commits = &.{} };
         const a = r.arena;
         const io = r.io;
@@ -1121,13 +1213,15 @@ pub const History = struct {
         };
         const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
-        var count_read = io.async(Run.outBeside, .{ r.*, &count_args });
+        var count_read = if (known == null) io.async(Run.outBeside, .{ r.*, &count_args }) else null;
         var log_read = if (limit != 0) io.async(Run.outBeside, .{ r.*, &log_args }) else null;
-        const count_out = count_read.await(io);
+        const count_out: ?git.Beside([]const u8) = if (count_read) |*f| f.await(io) else null;
         const log_out: ?git.Beside([]const u8) = if (log_read) |*f| f.await(io) else null;
 
-        const counted = std.mem.trimEnd(u8, try count_out.take(r), "\r\n");
-        const total = std.fmt.parseInt(u32, counted, 10) catch 0;
+        const total = if (count_out) |out| counted: {
+            const counted = std.mem.trimEnd(u8, try out.take(r), "\r\n");
+            break :counted std.fmt.parseInt(u32, counted, 10) catch 0;
+        } else known.?;
         const out = log_out orelse return .{ .total = total, .commits = &.{} };
         const page = try parseLog(a, try out.take(r));
         if (has_remote_refs and page.len != 0) try markPushed(r, page);

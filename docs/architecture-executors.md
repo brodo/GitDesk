@@ -147,12 +147,17 @@ How an executor works:
   first there is, [ADR 0148](adr/index.md#0148)),
   the distance to the upstream, the changes, whether the current branch has a stash and its files,
   the operation in progress and its conflicts, and the first page of
-  commits. It lists the branches of the remotes too, from the same `git for-each-ref`, in the
-  order of their full refs: each with its remote, the longest name `git remote` lists that starts
-  its ref, so a remote whose name has a slash is cut right; whether the remote's HEAD names it,
-  which has no entry of its own; and the local branch whose upstream it is, read as a full ref,
-  the current one if it is, else the first by name
-  ([ADR 0215](adr/index.md#0215)).
+  commits of the commit the status names as HEAD. How many commits that history holds,
+  `git rev-list --count`, is counted where the executors hold no count of the working tree at
+  that commit: they keep the last count of each working tree (`status.Totals`, in `Shared`),
+  which holds while HEAD is the same commit and the file `shallow` git keeps of a shallow clone
+  is as it was, so a read where HEAD didn't move, the watcher's among them, counts nothing, and
+  one after a commit, a checkout, a reset or a fetch that deepened the clone counts again.
+  It lists the branches of the remotes too, from the same `git for-each-ref`, in the order of
+  their full refs: each with its remote, the longest name `git remote` lists that starts its ref,
+  so a remote whose name has a slash is cut right; whether the remote's HEAD names it, which has
+  no entry of its own; and the local branch whose upstream it is, read as a full ref, the
+  current one if it is, else the first by name ([ADR 0215](adr/index.md#0215)).
   The same `git for-each-ref` reads the tip of each local branch, and `branchCounts` has every
   one but the current with the commits it and HEAD each have that the other hasn't, which the
   comparison's list and the merge and rebase dialogs show, as GitHub Desktop's `getAheadBehind`

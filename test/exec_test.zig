@@ -1053,6 +1053,77 @@ test "the status counts each other branch against HEAD, but those the read says 
     try expectEqual(0, (try s.status(repo)).branchCounts.len);
 }
 
+/// Makes the git of `s` a script that writes each command's arguments to a file a line, then runs
+/// git with them: the path of that file.
+fn countingGit(s: *Sandbox) ![]const u8 {
+    const log = try s.path("commands.log");
+    const body = try s.arena().print("printf '%s\\n' \"$*\" >> '{s}'\nexec '{s}' \"$@\"", .{ log, s.git_program });
+    try s.writeScript("bin/git", body);
+    s.git_program = try s.path("bin/git");
+    try s.restart();
+    return log;
+}
+
+/// The commits of a status, and how many of the commands of its read counted them.
+const Counting = struct { u32, usize };
+
+/// The status of `repository` as `Git.Status` reads it: its commits, and how many of the commands
+/// it ran count them, as the git of `countingGit` writes them to `log`.
+fn countedRead(s: *Sandbox, repository: []const u8, log: []const u8) !Counting {
+    const cwd = std.Io.Dir.cwd();
+    try cwd.writeFile(s.io, .{ .sub_path = log, .data = "" });
+    const status = try s.status(repository);
+    var counts: usize = 0;
+    var lines = std.mem.tokenizeScalar(u8, try cwd.readFileAlloc(s.io, log, s.arena(), .limited(1 << 20)), '\n');
+    while (lines.next()) |line| counts += @intFromBool(std.mem.startsWith(u8, line, "rev-list --count"));
+    return .{ status.totalCommits, counts };
+}
+
+test "a status read counts the history only once HEAD moved, or a shallow clone deepened" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const log = try countingGit(s);
+    const repo = try s.init("work");
+
+    // A branch without a commit has no history to count.
+    try expectEqual(Counting{ 0, 0 }, try countedRead(s, repo, log));
+    // A commit moves HEAD: the history is counted once, and not again while HEAD stays.
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try expectEqual(Counting{ 1, 1 }, try countedRead(s, repo, log));
+    try expectEqual(Counting{ 1, 0 }, try countedRead(s, repo, log));
+    try s.commitFile("work", "a.txt", "b\n", "Change a");
+    try expectEqual(Counting{ 2, 1 }, try countedRead(s, repo, log));
+    try expectEqual(Counting{ 2, 0 }, try countedRead(s, repo, log));
+    // A checkout and a reset move it too.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach", "HEAD~1" });
+    try expectEqual(Counting{ 1, 1 }, try countedRead(s, repo, log));
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try expectEqual(Counting{ 2, 1 }, try countedRead(s, repo, log));
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", "HEAD~1" });
+    try expectEqual(Counting{ 1, 1 }, try countedRead(s, repo, log));
+    // A fetch that moves nothing leaves the count as it is.
+    _ = try s.git("", &.{ "clone", "--quiet", "--bare", repo, "origin.git" });
+    _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    try expectEqual(Counting{ 1, 0 }, try countedRead(s, repo, log));
+    // Back on a branch without a commit, nothing is counted.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "empty" });
+    try expectEqual(Counting{ 0, 0 }, try countedRead(s, repo, log));
+
+    // A shallow clone that deepens has more history at the same HEAD.
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "c\n", "Change a again");
+    const url = try std.mem.concat(s.arena(), u8, &.{ "file://", repo });
+    _ = try s.git("", &.{ "clone", "--quiet", "--depth=1", url, "shallow" });
+    const shallow = try s.path("shallow");
+    try expectEqual(Counting{ 1, 1 }, try countedRead(s, shallow, log));
+    try expectEqual(Counting{ 1, 0 }, try countedRead(s, shallow, log));
+    _ = try s.git("shallow", &.{ "fetch", "--quiet", "--deepen=1" });
+    try expectEqual(Counting{ 2, 1 }, try countedRead(s, shallow, log));
+    try expectEqual(Counting{ 2, 0 }, try countedRead(s, shallow, log));
+}
+
 test "an executor acts on the repository of its subject, and on no repository around it" {
     const s = try Sandbox.create();
     defer s.destroy();
