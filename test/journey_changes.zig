@@ -1036,7 +1036,7 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true }) });
     const banner = (try j.top()).view_model.ChangesView.banner.?;
-    try expectEqual(.rebase, banner.operation);
+    try expectEqual(.rebase, j.app.st().operation.?);
     try expectEqualStrings(
         "The rebase stopped so that you can change a commit. " ++
             "Commit or discard your changes to tracked files, then continue.",
@@ -1133,7 +1133,7 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     };
     j.notify(.{ .status = j.status(not_applied) });
     const banner = (try j.top()).view_model.ChangesView.banner.?;
-    try expectEqual(.am, banner.operation);
+    try expectEqual(.am, j.app.st().operation.?);
     try expectEqualStrings(
         "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
         banner.text,
@@ -1227,7 +1227,7 @@ test "a rebase that applies patches stopped at a commit not applied names the co
     };
     j.notify(.{ .status = j.status(not_applied) });
     const banner = (try j.top()).view_model.ChangesView.banner.?;
-    try expectEqual(.rebase, banner.operation);
+    try expectEqual(.rebase, j.app.st().operation.?);
     try expectEqualStrings(
         "The commit \u{201c}Make a executable\u{201d} is not applied: skip it, or abort the rebase",
         banner.text,
@@ -1745,7 +1745,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("trunk", (try j.shown()).top().view_model.ChangesView.branch.?);
+    try expectEqualStrings("trunk", j.app.st().branch);
     try expectEqualStrings("other", (try j.shown()).top().view_model.ChangesView.repository.?); // the toolbar names it
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
 
@@ -2431,16 +2431,14 @@ test "the options of one kind widen, and the kinds narrow" {
     try expectEqualStrings("src/App.js notes.txt", try listed(j)); // new or modified
     var popover = (try j.shown()).top().view_model.ChangesFilterPopover;
     // Each option counts the files it holds for, whatever the filter shows.
-    const counts = [_]u32{ 2, 1, 1, 1, 1 };
     const on = [_]bool{ false, false, true, true, false };
     const titles = [_][]const u8{
         "Included in commit (2)", "Excluded from commit (1)", "New files (1)",
         "Modified files (1)",     "Deleted files (1)",
     };
     const options = std.enums.values(t.FilterOption);
-    for (popover.options, options, counts, on, titles) |choice, option, count, is_on, title| {
+    for (popover.options, options, on, titles) |choice, option, is_on, title| {
         try expectEqual(option, choice.option);
-        try expectEqual(count, choice.count);
         try expectEqual(is_on, choice.on);
         try expectEqualStrings(title, choice.title);
     }

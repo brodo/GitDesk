@@ -111,8 +111,6 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
         .busy = busy != null,
         .title = texts.remoteButton(a, action, busy, remoteName(app)),
         .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now) else null,
-        .ahead = s.ahead,
-        .behind = s.behind,
         .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
         .help = texts.remoteHelp(a, action, busy != null, .{
             .commits = s.ahead,
@@ -345,7 +343,6 @@ fn diffArea(
         .folder = file.folder(),
         .name = file.name(),
         .layout = app.shared.layout,
-        .hideWhitespace = app.shared.hide_whitespace,
         .lines = .{
             .total = diffs.rowCount(hunks),
             .items = diffs.rows(a, hunks, 0, diffs.range, marks),
@@ -417,7 +414,6 @@ fn changesFilter(a: Allocator, app: *const Window) t.ChangesFilterModel {
         choice.* = .{
             .option = option,
             .title = texts.filterOption(a, option, count),
-            .count = count,
             .on = app.filter.options.contains(option),
         };
     }
@@ -485,8 +481,6 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     return .{
         .sidebar = sidebar(a, app, .changes),
         .repository = repositoryButton(app),
-        .branch = s.branch,
-        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
@@ -514,8 +508,6 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         else
             null,
         .banner = if (s.operation) |operation| .{
-            .operation = operation,
-            .conflicts = @intCast(s.conflicts.len),
             .text = if (s.patchNotApplied)
                 texts.patchNotApplied(a, operation, s.patch)
             else
@@ -540,8 +532,6 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     return .{
         .sidebar = sidebar(a, app, .history),
         .repository = repositoryButton(app),
-        .branch = app.st().branch,
-        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
@@ -549,7 +539,6 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, tagsOf(app, sha)) else null,
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
-            .total = @intCast(total),
             .loaded = @intCast(shown.len),
             .items = listed(a, app, 0, t.page_size),
         },
@@ -618,8 +607,6 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .comparing = h.comparing,
         .compareBranch = h.compare_branch.get(),
         .tab = h.tab,
-        .ahead = shas(a, ahead),
-        .behind = shas(a, behind),
         .branches = others,
         .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
         .aheadLabel = if (compared != null) texts.compareTab(a, .ahead, ahead.len) else null,
@@ -633,13 +620,6 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
     };
 }
 
-/// The shas of `commits`, in their order.
-fn shas(a: Allocator, commits: []const t.CommitInfo) []const []const u8 {
-    const out = must(a.alloc([]const u8, commits.len));
-    for (out, commits) |*sha, commit| sha.* = commit.sha;
-    return out;
-}
-
 /// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     if (app.commitOf(sha)) |commit| {
@@ -648,7 +628,6 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
             .shortSha = commit.sha[0..@min(commit.sha.len, 7)],
             .summary = commit.summary,
             .description = commit.description,
-            .author = if (commit.author) |author| texts.authorName(a, author) else null,
             .authorName = if (commit.author) |author| author.name else null,
             .authorEmail = if (commit.author) |author| author.email else null,
             .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
@@ -664,8 +643,6 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
     return .{
         .sidebar = sidebar(a, app, .stash),
         .repository = repositoryButton(app),
-        .branch = s.branch,
-        .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
@@ -727,22 +704,10 @@ fn branches(a: Allocator, app: *const Window, except: []const u8) []const t.Bran
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
             .published = forms.contains(s.published, name),
-            .counts = counts,
             .badge = if (counts) |c| texts.compareBadge(a, c) else null,
         }));
     }
     return out.items;
-}
-
-/// The name of the worktree that is open: the last part of its folder's path.
-fn worktreeName(app: *const Window) ?[]const u8 {
-    return forms.lastPart(app.workTree() orelse return null);
-}
-
-/// The worktree that is open, by name, while the repository has a linked worktree; null otherwise.
-fn openWorktreeName(app: *const Window) ?[]const u8 {
-    for (app.st().worktrees) |worktree| if (!worktree.main) return worktreeName(app);
-    return null;
 }
 
 /// The worktrees of the current repository as the sidebar shows them, the main one first.
@@ -754,15 +719,11 @@ fn worktrees(a: Allocator, app: *const Window) ?[]const t.WorktreeItem {
         const folder: t.Path = .{ .path = worktree.path };
         item.* = .{
             .path = worktree.path,
-            .folder = folder.folder(),
             .name = folder.name(),
-            .branch = worktree.branch,
             .checkedOut = texts.checkedOut(a, worktree.branch, worktree.head),
             .current = core.eql(worktree.path, open),
-            .main = worktree.main,
             .locked = worktree.locked,
             .prunable = worktree.prunable,
-            .removable = app.worktreeRemovable(worktree.path),
         };
     }
     return out;

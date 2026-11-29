@@ -268,7 +268,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(null, added.failed);
         try expectEqualStrings(repo, added.current.?);
         const changes = added.view_model.ChangesView;
-        try expectEqualStrings("main", changes.branch.?);
+        try expectEqualStrings("main", added.status.branch);
         try expectEqual(2, changes.files.?.len);
         try expectEqual(.modified, fileNamed(changes.files.?, "a.txt").?.kind);
         try expectEqual(.new, fileNamed(changes.files.?, "b.txt").?.kind);
@@ -304,7 +304,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         const history = try c.send(.@"area.select", .{ .area = .history });
         try expectEqual(.HistoryView, history.view);
         const commits = history.view_model.HistoryView.commits.?;
-        try expectEqual(.{ 2, 2 }, .{ commits.total, commits.loaded });
+        try expectEqual(2, commits.loaded);
         try expectEqualStrings("Change line six", commits.items[0].summary);
         try expectEqualStrings("Add a", commits.items[1].summary);
         try expect(!commits.items[0].pushed);
@@ -313,7 +313,8 @@ test "from the first start to a commit: the onboarding, a repository, its change
         const picked = try c.send(.@"commit.select", .{ .shas = &.{commits.items[0].sha} });
         try expectEqual(null, picked.failed);
         const details = picked.view_model.HistoryView;
-        try expectEqualStrings("Ada Lovelace <ada@example.com>", details.commit.?.author.?);
+        try expectEqualStrings("Ada Lovelace", details.commit.?.authorName.?);
+        try expectEqualStrings("ada@example.com", details.commit.?.authorEmail.?);
         try expectEqual(1, details.files.?.len);
         try expectEqualStrings("a.txt", details.files.?[0].path);
         try expectEqual(.modified, details.files.?[0].kind);
@@ -648,7 +649,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     try expectEqual(.conflictsLeft, restored.status.operation.?);
     // Dropped, as GitHub Desktop drops a stash restored with conflicts.
     try expect(!restored.status.stash);
-    try expectEqual(.conflictsLeft, restored.view_model.ChangesView.banner.?.operation);
+    try expect(restored.view_model.ChangesView.banner != null);
     const opened = try c.send(.@"conflicts.view", {});
     try expectEqualStrings("a.txt", opened.view_model.ConflictsDialog.conflicts.?[0].path);
     try expect(!opened.can(.@"operation.continue"));
@@ -690,7 +691,7 @@ test "a rebase over changes whose restore conflicts shows the changes and their 
     try expectEqualStrings("Git.MergeConflict", rebased.failed.?);
     try expectEqual(.conflictsLeft, rebased.status.operation.?);
     try expect(!rebased.status.stash);
-    try expectEqual(.conflictsLeft, rebased.view_model.ChangesView.banner.?.operation);
+    try expect(rebased.view_model.ChangesView.banner != null);
     // The rebase is done: no notice.
     try expectEqual(null, rebased.view_model.ChangesView.notice);
     try expectEqualStrings("Change a\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
@@ -741,7 +742,8 @@ test "a branch is created and checked out, renamed, switched to over changes, an
     try expectEqualStrings("Git.MergeConflict", brought.failed.?);
     try expectEqual(.ChangesView, brought.view);
     try expectEqualStrings("other", brought.status.branch);
-    try expectEqual(.conflictsLeft, brought.view_model.ChangesView.banner.?.operation);
+    try expectEqual(.conflictsLeft, brought.status.operation.?);
+    try expect(brought.view_model.ChangesView.banner != null);
     try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
 
     // Deleted while current, once the conflict is resolved as other has it: the default branch is
@@ -859,7 +861,6 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     try expectEqual(.am, added.status.operation.?);
     try expect(!added.status.editing);
     const banner = added.view_model.ChangesView.banner.?;
-    try expectEqual(.am, banner.operation);
     try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner.text);
 
     const dialog = try c.send(.@"conflicts.view", {});

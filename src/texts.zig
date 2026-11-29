@@ -36,12 +36,6 @@ pub const core_failed_title = "GitDesk stopped working";
 pub const check_again = "Check Again";
 pub const remove = "Remove";
 
-// Adding a local repository.
-pub const add_local_repository = "Add Local Repository";
-pub const local_path = "Local path";
-pub const repository_path = "Repository path";
-pub const add_repository = "Add Repository";
-
 // The error dialog, whose title its model words by what failed.
 pub const open_in_terminal = "Open in Terminal";
 

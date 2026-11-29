@@ -58,7 +58,7 @@ test "a new branch is cleaned, created and checked out" {
     const on_it = j.status(.{ .changes = no_changes, .branches = branches, .branch = "hot-fix" });
     try j.finishWith(.@"Op.CheckoutBranch", on_it);
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("hot-fix", (try j.shown()).top().view_model.ChangesView.branch.?);
+    try expectEqualStrings("hot-fix", j.app.st().branch);
     try expectEqualStrings("Branch: hot-fix", (try j.shown()).top().view_model.ChangesView.branchLabel.?);
     try expectEqual(null, j.app.created_branch.get());
     try expect(!j.state().repo.branchIsDefault and !j.state().repo.branchPublished);
@@ -263,7 +263,8 @@ test "a switch that brings changes and whose restore conflicts shows the changes
     // notice: the switch is done (ADR 0248).
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqual(null, changes.notice);
     try expectEqualStrings("feature-x", j.app.st().branch);
 }
@@ -404,7 +405,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqualStrings("1 file", (try j.shown()).@"error".?.cause);
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog }); // in place of the merge dialog
     const model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqual(.merge, model.operation.?);
+    try expectEqual(.merge, j.app.st().operation.?);
     try expectEqualStrings("app.js", model.conflicts.?[0].path);
     try expectEqualStrings("app.js", model.conflicts.?[0].name);
     try expectEqual(null, model.conflicts.?[0].folder);
@@ -439,8 +440,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     // Closing the dialog leaves the merge in progress, with a banner.
     j.send(.@"dialog.cancel", {});
     const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
-    try expectEqual(.merge, banner.operation);
-    try expectEqual(0, banner.conflicts);
+    try expectEqual(.merge, j.app.st().operation.?);
     try expectEqualStrings("All conflicts are resolved: continue the merge", banner.text);
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.continue", {});
@@ -516,7 +516,7 @@ test "a continue git refuses at its own step, over a file conflicted again, show
     try expectEqualStrings("error: could not commit: a file is conflicted", failure.cause);
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqual(.rebase, model.operation.?);
+    try expectEqual(.rebase, j.app.st().operation.?);
     try expectEqualStrings("app.js", model.conflicts.?[0].path);
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
@@ -812,7 +812,7 @@ test "a rebase that stops at a conflict fails as one, and shows the conflicts in
     try j.expectSteps(&.{ .@"Git.Rebase", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.rebase, j.app.st().operation.?);
 }
 
 /// Opens the rebase dialog over a working tree without changes, picks `feature-x` and submits
@@ -957,7 +957,7 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     // The conflicts take the question's place over the rebase dialog, as over the warning of a
     // force push.
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
-    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.rebase, j.app.st().operation.?);
     try expect(j.state().repo.hasStash);
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog });
@@ -981,7 +981,8 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     // after a Restore (ADR 0248). The rebase is done: no notice.
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqual(null, changes.notice);
     try expect(!j.state().repo.hasStash);
 }
@@ -1103,7 +1104,8 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("Couldn't rebase: " ++ locked ++ "\nCONFLICT in app.js", changes.notice.?.text);
     try expect(!j.state().repo.hasStash);
 }
@@ -1154,13 +1156,14 @@ test "a switch that fails and whose restore conflicts shows the changes, a notic
     // Restore; a notice says why the switch failed (ADR 0248).
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("Couldn't switch branch: " ++ refused ++ "\nCONFLICT in app.js", changes.notice.?.text);
     try expectEqualStrings("main", j.app.st().branch);
     try expect(!j.state().repo.hasStash);
     j.send(.@"conflicts.view", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
 }
 
 test "a switch over the branch's stash that fails and whose restore conflicts closes both questions" {
@@ -1181,7 +1184,8 @@ test "a switch over the branch's stash that fails and whose restore conflicts cl
     try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     // Both questions close, and the changes show the conflicts with their banner (ADR 0248).
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ChangesView.banner.?.operation);
+    try expect((try j.shown()).top().view_model.ChangesView.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
 }
 
 test "a cherry-pick that conflicts shows the conflicts over the history" {
@@ -1208,7 +1212,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
         j.status(.{ .operation = .cherryPick, .conflicts = journey.app_js_conflicted }),
     );
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
-    try expectEqual(.cherryPick, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.cherryPick, j.app.st().operation.?);
 }
 
 test "a revert that stops at a conflict shows its conflicts, and is continued or aborted" {
@@ -1227,7 +1231,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try j.expectSteps(&.{ .@"Git.Revert", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
-    try expectEqual(.revert, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.revert, j.app.st().operation.?);
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
 
@@ -1244,7 +1248,6 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     j.send(.@"area.select", .{ .area = .changes });
     j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = journey.app_js_conflicted }) });
     const stopped = (try j.shown()).top().view_model.ChangesView.banner.?;
-    try expectEqual(.revert, stopped.operation);
     try expectEqualStrings("Resolve 1 conflicted file to continue the revert", stopped.text);
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.abort", {});
@@ -1274,13 +1277,13 @@ test "a restored stash that conflicts shows the changes and their banner, and en
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasStash);
     const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
-    try expectEqual(.conflictsLeft, banner.operation);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("1 conflicted file left", banner.text);
     try expect(!try j.can(.@"commit.submit"));
     j.send(.@"conflicts.view", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqual(.conflictsLeft, model.operation.?);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expect(!j.state().repo.hasStash);
     try expectEqualStrings("Resolve conflicts", model.title);
     // Nothing waits to be continued or aborted, as GitHub Desktop offers neither for a stash pop's
@@ -1297,7 +1300,7 @@ test "a restored stash that conflicts shows the changes and their banner, and en
     // With the last file resolved, nothing is left: no operation, nothing to continue or abort, and
     // no row of a file resolved, since the status names none while nothing waits.
     try expectEqual(.ConflictsDialog, (try j.top()).view);
-    try expectEqual(null, (try j.shown()).top().view_model.ConflictsDialog.operation);
+    try expectEqual(null, j.app.st().operation);
     try expectEqual(0, (try j.shown()).top().view_model.ConflictsDialog.resolved.len);
     try expect(!try j.can(.@"operation.continue"));
     try expect(!try j.can(.@"operation.abort"));
@@ -1316,8 +1319,7 @@ test "the conflicts a stash pop in a terminal left are resolved, not aborted, an
     const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     j.notify(.{ .status = left });
     const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
-    try expectEqual(.conflictsLeft, banner.operation);
-    try expectEqual(1, banner.conflicts);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("1 conflicted file left", banner.text); // nothing waits to be continued
     // No commit while the file is conflicted.
     try expect(!try j.can(.@"commit.submit"));
@@ -1352,8 +1354,8 @@ test "changes go to the stash and come back" {
     try expect(listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
 
     j.send(.@"area.select", .{ .area = .stash });
-    const model = (try j.shown()).top().view_model.StashView;
-    try expectEqualStrings("main", model.branch.?);
+    try j.expectView(.StashView);
+    try expectEqualStrings("main", j.app.st().branch);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try expectEqualStrings("app.js", (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.plain.stash.path);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{

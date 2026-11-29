@@ -40,17 +40,14 @@ fn reviewStatus(j: *Journey) t.Status {
 test "the sidebar names each worktree, what it has checked out, and which one is open" {
     const j = try withWorktrees();
     defer j.destroy();
-    // The model names the worktree that is open while the repository has a linked one.
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.worktree.?);
     const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
     try expectEqual(3, items.len);
-    try expect(items[0].main and items[0].current and !items[0].removable);
+    try expectEqualStrings(journey.demo, items[0].path);
+    try expect(items[0].current);
     try expectEqualStrings("main", items[0].checkedOut);
-    try expectEqualStrings("/r/", items[1].folder.?);
     try expectEqualStrings("demo-review", items[1].name);
-    try expectEqualStrings("feature-x", items[1].branch.?);
-    try expect(!items[1].main and !items[1].current and items[1].removable);
-    try expectEqual(null, items[2].branch);
+    try expectEqualStrings("feature-x", items[1].checkedOut);
+    try expect(!items[1].current);
     try expectEqualStrings("Detached at a1b2c3d", items[2].checkedOut);
     try expect(items[2].locked and items[2].prunable);
 
@@ -74,9 +71,9 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     const rows = (try j.modelOf(.ChangesView)).sidebar.worktrees;
     try expectEqual(3, rows.len);
     try expectEqualStrings(journey.demo, rows[0].path);
-    try expect(rows[0].current and rows[0].main);
+    try expect(rows[0].current);
     try expectEqualStrings("demo-review", rows[1].name);
-    try expectEqualStrings("feature-x", rows[1].branch.?);
+    try expectEqualStrings("feature-x", rows[1].checkedOut);
     try expect(!rows[1].current);
     try expect(rows[2].locked and rows[2].prunable);
     // The three main views carry them.
@@ -137,14 +134,6 @@ test "the sidebar shows no worktrees while the repository has only its own, nor 
     try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));
 }
 
-test "a repository without a linked worktree names no worktree open" {
-    const j = try Journey.start(.{});
-    defer j.destroy();
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.worktree);
-    j.notify(.{ .status = j.status(.{ .worktrees = worktrees[0..1] }) });
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.worktree);
-}
-
 test "a worktree opens in place of the repository's folder, and the repository keeps it" {
     const j = try withWorktrees();
     defer j.destroy();
@@ -164,7 +153,6 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try j.expectView(.ChangesView);
     try expectEqualStrings("feature-x", j.app.st().branch);
-    try expectEqualStrings("demo-review", (try j.shown()).top().view_model.ChangesView.worktree.?);
 
     // The repository is the one of the list; the calls act on the worktree.
     j.send(.@"repositoryList.toggle", {});
@@ -277,7 +265,8 @@ test "the row of the main worktree, read in a linked one, opens the repository i
     // The status read in the worktree names the main one as the list names the repository
     // (ADR 0244), and its row is that of the repository's own folder.
     const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
-    try expect(items[0].main and !items[0].current);
+    try expectEqualStrings(journey.demo, items[0].path);
+    try expect(!items[0].current);
     j.send(.@"worktree.select", .{ .worktree = items[0].path });
     const home = try j.request(.@"Op.SwitchWorktree");
     try expectEqualStrings(journey.demo, home.request.@"Op.SwitchWorktree".repository);
@@ -293,7 +282,6 @@ test "the row of the main worktree, read in a linked one, opens the repository i
     try expectEqualStrings(journey.demo, j.app.workTree().?);
     try expectEqual(null, j.app.worktree.get());
     try expectEqual(null, j.app.openWorktreeOf(journey.demo));
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.worktree.?);
 }
 
 test "a read of the worktree left behind is dropped" {
@@ -425,7 +413,7 @@ test "a linked worktree is removed by what its row names it, after the prompt" {
     const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
     try expectEqualStrings(review, removed.worktree);
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.worktree);
+    try expectEqual(0, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
 }
 
 // ---- the commit form of a worktree ----

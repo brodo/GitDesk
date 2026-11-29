@@ -110,8 +110,7 @@ pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view)
     return .{
         .confirmation = confirmation(a, view, params, app),
         .moveToTrash = if (view == .RemoveRepositoryDialog) texts.move_to_trash else null,
-        .dontShowAgain = if (comptime promptOf(view)) |prompt| .{
-            .prompt = prompt,
+        .dontShowAgain = if (comptime promptOf(view) != null) .{
             .text = texts.dont_show_again,
             .checked = app.dont_show_again,
         } else null,

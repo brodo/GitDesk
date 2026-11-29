@@ -128,9 +128,7 @@ and a checkmark on the one open ([ADR 0225](../adr/index.md#0225)).
   - Kind: toolbar drop-down
   - Content and states: Caption "Current Worktree", the name of the worktree's folder, folder
     icon. GitDesk has no such button: the sidebar's group Worktrees lists them, the one open
-    marked (section 2, [ADR 0225](../adr/index.md#0225)). The model of
-    each main view names the worktree open as `worktree`, null while the repository has no linked
-    worktree
+    marked (section 2, [ADR 0225](../adr/index.md#0225))
   - Actions: none in GitDesk
 - `BranchButton`
   - Kind: toolbar drop-down
@@ -208,8 +206,8 @@ The model of each main view (`ChangesModel`, `HistoryModel`, `StashModel`) carri
 `remote`, a `RemoteButton`: `action`, what a click does (`addRemote`, `publish`, `push`, `pull`
 or `fetch`, the way `RemoteAction.Route` takes), `busy`, the `title` worded above with the
 remote the status names ("Fetch origin"), `fetched`, when the repository was last fetched
-("Last fetched 5 minutes ago", null without a remote), the counts `ahead` and `behind`, and
-`badge`, both in words ("2↑ 1↓"). While a call of the remote runs, the title says which
+("Last fetched 5 minutes ago", null without a remote), and `badge`, the commits ahead and
+behind in words ("2↑ 1↓"). While a call of the remote runs, the title says which
 ("Pushing to origin") ([ADR 0096](../adr/index.md#0096)). Its `help`
 says what a click does with the commits and the remote ("Push 2 commits to origin"), and "Hang
 on…" while a call of the remote runs; `hasMenu` says that the button of the menu under it is
@@ -331,9 +329,9 @@ words), which opens the worktree's folder.
 the views show it, and the repository keeps it open across a switch and a restart; the main
 worktree is the repository's own folder
 ([ADR 0115](../adr/index.md#0115)). Each
-`WorktreeItem` of the sidebar, the main one first, has its `path` as its `folder` and `name`, its
-`branch`, what it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether it
-is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `removable`.
+`WorktreeItem` of the sidebar, the main one first, has its `path` and its folder's `name`, what
+it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether it is `current`,
+`locked` and `prunable` (its folder is gone).
 *Remove…* is offered for a linked worktree that is not the one open (the projection
 `worktreeRemovable` of its `worktree`). The marks and the items are texts of the machine
 (`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
@@ -702,8 +700,8 @@ history and opens no view
 ([ADR 0103](../adr/index.md#0103)).
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
-(its sha and its first characters, summary, description, author as "Name <email>" and as
-`authorName`, `authorEmail` and `initials` apart, the date in the author's time zone and the
+(its sha and its first characters, summary, description, the author's `authorName`,
+`authorEmail` and `initials`, the date in the author's time zone and the
 tags), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
 `noCommitSelected` says "No commit selected", and whose case `loading` says "Loading the
@@ -1008,8 +1006,8 @@ button destroys what can't be got back, so that no button is the default. The me
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to
 a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?"
 ([ADR 0075](../adr/index.md#0075)). A confirmation
-with a setting key carries the box in `dontShowAgain`: the key, "Do not show this message
-again", and whether it is ticked. `prompt.dontShowAgain.toggle` ticks and clears it, and the
+with a setting key carries the box in `dontShowAgain`: "Do not show this message again", and
+whether it is ticked. `prompt.dontShowAgain.toggle` ticks and clears it, and the
 confirmation opens with it clear; confirming with it ticked turns the setting off first
 (`State.PromptOff`), and *Settings › Prompts* turns it on again. The settings are the core's,
 kept with its saved state

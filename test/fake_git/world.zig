@@ -1138,9 +1138,10 @@ pub const World = struct {
                     try problems.add("the diff settings say white space is hidden: {}", .{popover.hideWhitespace});
             },
             inline .ChangesView, .HistoryView, .StashView => |main| switch (main.diff) {
-                .lines => |diff| if (diff.layout != saved.layout or diff.hideWhitespace != saved.hideWhitespace)
-                    try problems.add("a diff is shown {t}, hiding white space {}, and the saved state says {t}, {}", .{
-                        diff.layout, diff.hideWhitespace, saved.layout, saved.hideWhitespace,
+                .lines => |diff| if (diff.layout != saved.layout)
+                    try problems.add("a diff is shown {t}, and the saved state says {t}", .{
+                        diff.layout,
+                        saved.layout,
                     }),
                 else => {},
             },
@@ -1389,21 +1390,17 @@ fn checkCreatedBranch(
 /// comparison, the filter. Of a main view under a dialog, a menu or a popover as of one on top.
 /// The core's status was held equal to `seen.status` before: what a view draws is held to the
 /// repository itself where the world can say it apart from the status, as the branch checked out,
-/// the history's title and which commits a remote has; the rest, as the sidebar, the stash and
-/// ahead and behind, is held to the status, which holds the view models to it alone.
+/// the history's title and which commits a remote has; the rest, as the sidebar and the stash, is
+/// held to the status, which holds the view models to it alone.
 fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen, problems: *uim.sim.Problems) !void {
     const app = world.app;
     const fresh = seen.status;
     switch (shown.stack[0].view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model, view| {
-            // The toolbar: the branch HEAD names, and the remote's button.
-            if (!optionalEql(model.branch, seen.repo.branch))
-                try problems.add("the toolbar names the branch {?s}, and {s} is checked out", .{
-                    model.branch, seen.repo.branch,
-                });
-            if (model.remote.ahead != fresh.ahead or model.remote.behind != fresh.behind)
-                try problems.add("the remote's button says {d} ahead, {d} behind, and git {d}, {d}", .{
-                    model.remote.ahead, model.remote.behind, fresh.ahead, fresh.behind,
+            // The branch HEAD names, and the remote's button.
+            if (!eql(fresh.branch, seen.repo.branch))
+                try problems.add("the status names the branch {s}, and {s} is checked out", .{
+                    fresh.branch, seen.repo.branch,
                 });
             const has_remote = seen.repo.git.remotes.items.len != 0;
             if (model.remote.hasMenu != has_remote)
@@ -1430,10 +1427,6 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
         },
         else => {},
     }
-}
-
-fn optionalEql(a: ?[]const u8, b: []const u8) bool {
-    return if (a) |x| eql(x, b) else false;
 }
 
 /// The sidebar: an area for the changes, counting them, and for the history, and one for the stash
@@ -1500,7 +1493,7 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         });
     const open = app.workTree() orelse "";
     for (sidebar.worktrees, worktrees) |row, worktree| {
-        if (!eql(row.path, worktree.path) or row.current != eql(worktree.path, open) or row.main != worktree.main)
+        if (!eql(row.path, worktree.path) or row.current != eql(worktree.path, open))
             try problems.add("the sidebar lists the worktree {s}, and git {s}", .{ row.path, worktree.path });
     }
 }
@@ -1521,15 +1514,10 @@ fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, 
         i += 1;
     }
     if (i != files.len) try problems.add("the changes view lists {d} files, and {d} of git's show", .{ files.len, i });
-    const banner = model.banner orelse {
+    if (model.banner == null) {
         if (fresh.operation) |operation|
             try problems.add("{t} waits, and the changes view has no banner", .{operation});
-        return;
-    };
-    if (fresh.operation != banner.operation or banner.conflicts != fresh.conflicts.len)
-        try problems.add("the banner says {t} with {d} conflicts, and git {?t} with {d}", .{
-            banner.operation, banner.conflicts, fresh.operation, fresh.conflicts.len,
-        });
+    } else if (fresh.operation == null) try problems.add("the changes view has a banner, and nothing waits", .{});
 }
 
 /// The history is titled by the branch it shows, else the current one, or for a detached HEAD by
@@ -1562,8 +1550,8 @@ fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
     if (app.history.comparing or app.showsOther()) return;
     const list = model.commits orelse return problems.add("the history of the current branch lists nothing", .{});
-    if (list.total != fresh.totalCommits)
-        try problems.add("the history counts {d} commits, and git {d}", .{ list.total, fresh.totalCommits });
+    if (app.history.total != fresh.totalCommits)
+        try problems.add("the history counts {d} commits, and git {d}", .{ app.history.total, fresh.totalCommits });
     if (list.items.len < fresh.commits.len)
         return problems.add("the history lists {d} commits, and git's first page {d}", .{
             list.items.len, fresh.commits.len,

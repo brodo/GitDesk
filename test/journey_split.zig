@@ -319,7 +319,7 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hidden} } });
     j.send(.dismiss, {});
     const diff = try shown(j);
-    try expect(diff.hideWhitespace and !diff.selectable);
+    try expect(j.app.shared.hide_whitespace and !diff.selectable);
     pairs = diff.pairs.items;
     try expectEqual(4, pairs.len);
     try expectEqualStrings("    more", textOf(pairs[2], .left).?);

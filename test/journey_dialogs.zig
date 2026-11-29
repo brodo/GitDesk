@@ -532,7 +532,7 @@ test "the diff settings change how the diff is shown" {
     j.send(.dismiss, {});
     const diff = try journey.linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(.split, diff.layout);
-    try expect(diff.hideWhitespace);
+    try expect(j.app.shared.hide_whitespace);
 
     // A file that changes nothing but white space says so, as GitHub Desktop says it.
     j.send(.@"app.activated", {});
@@ -1662,7 +1662,6 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     var box = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
-    try expectEqual(.discardingChanges, box.prompt);
     try expectEqualStrings("Do not show this message again", box.text);
     try expect(!box.checked);
     j.send(.@"prompt.dontShowAgain.toggle", {});

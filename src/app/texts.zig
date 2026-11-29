@@ -948,14 +948,12 @@ const SideName = struct { where: []const u8, name: []const u8 };
 /// docs/adr/index.md#0181).
 pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     if (s.patchNotApplied) return if (s.operation == .rebase) .{
-        .operation = s.operation,
         .conflicts = &.{},
         .title = "Commit not applied",
         .summary = notAppliedSummary(a, s.patch, "commit", "the base"),
         .abortButton = "Abort Rebase",
         .skipButton = "Skip Commit",
     } else .{
-        .operation = s.operation,
         .conflicts = &.{},
         .title = "Patch not applied",
         .summary = notAppliedSummary(a, s.patch, "patch", s.branch),
@@ -1061,7 +1059,6 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         row.* = .{ .path = path, .folder = file.folder(), .name = file.name(), .resolution = "Resolved" };
     }
     return .{
-        .operation = operation,
         .conflicts = rows,
         .resolved = done,
         .title = words[0],
@@ -1441,11 +1438,6 @@ pub fn lastFetched(a: Allocator, fetched: ?i64, now: ?i64) []const u8 {
     const at = fetched orelse return "Never fetched";
     if (ago(a, at, now)) |words| return must(a.print("Last fetched {s}", .{words}));
     return must(a.print("Last fetched {s} UTC", .{date(a, .{ .name = "", .email = "", .time = at }, false)}));
-}
-
-/// The author of a commit, as its details name them: "Ada Lovelace <ada@example.com>".
-pub fn authorName(a: Allocator, author: t.Author) []const u8 {
-    return must(a.print("{s} <{s}>", .{ author.name, author.email }));
 }
 
 /// The initials of a name, for an avatar: the first letter of its first word and of its last,
@@ -1982,7 +1974,6 @@ test "a date is the author's, in their time zone" {
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, ada, week_later));
     const hours_later = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s;
     try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", byline(a, ada, hours_later));
-    try expectEqualStrings("Ada Lovelace <ada@example.com>", authorName(a, ada));
     const west: t.Author = .{ .name = "B", .email = "b@x", .time = 1794920580, .offset = -330 };
     try expectEqualStrings("2026-11-17 07:33 -0530", date(a, west, true));
     try expectEqualStrings("1969-12-31 23:59", date(a, .{ .name = "", .email = "", .time = -5 }, false));

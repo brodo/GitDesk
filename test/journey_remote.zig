@@ -225,7 +225,7 @@ test "a pull over changes that stops at a conflict keeps the stash, and one whos
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     // The conflicts take the question's place.
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqual(.rebase, j.app.st().operation.?);
     try expect(j.state().repo.hasStash);
     j.send(.@"dialog.cancel", {});
 
@@ -241,7 +241,8 @@ test "a pull over changes that stops at a conflict keeps the stash, and one whos
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqual(null, changes.notice);
     try expect(!j.state().repo.hasStash);
 }
@@ -277,7 +278,8 @@ test "a pull over changes that fails restores the stash, and a restore that conf
     try j.failWith(.@"Op.StashAndPull", conflict, conflictsLeft(j));
     try j.expectStack(&.{.ChangesView});
     const changes = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(.conflictsLeft, changes.banner.?.operation);
+    try expect(changes.banner != null);
+    try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("Couldn't pull: " ++ locked ++ "\nCONFLICT in app.js", changes.notice.?.text);
 }
 
@@ -854,8 +856,6 @@ test "the remote's button says what a click does, as the route takes it, and cou
         try expectEqual(case.action, button.action);
         try expectEqualStrings(case.title, button.title);
         try expect(!button.busy);
-        try expectEqual(case.over.ahead, button.ahead);
-        try expectEqual(case.over.behind, button.behind);
         j.send(.@"remote.primary", {});
         if (case.op) |op| {
             try j.finishWith(op, j.status(case.over));

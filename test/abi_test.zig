@@ -36,8 +36,7 @@ const Seen = struct {
     /// The name and the cause of the error that led to the view.
     failed: ?[]const u8 = null,
     cause: []const u8 = "",
-    /// Of the changes view: the branch, the changed files and the file whose diff is shown.
-    branch: ?[]const u8 = null,
+    /// Of the changes view: the changed files and the file whose diff is shown.
     files: []const File = &.{},
     /// The case of the diff area, and the file of a diff with lines.
     diff_area: u32 = 0,
@@ -190,7 +189,6 @@ const Shell = struct {
         }
         seen.branches = branches;
         seen.remote_branches = model.sidebar.remoteBranches_len;
-        if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
         if (model.has_files != 0) {
             const files = try a.alloc(Seen.File, model.files_len);
             for (files, 0..) |*file, i| file.* = .{
@@ -311,7 +309,6 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     try expectEqual(null, seen.failed);
-    try expectEqualStrings("main", seen.branch.?);
     try expectEqual(2, seen.files.len);
     try expectEqualStrings("a.txt", seen.files[0].path);
     try expectEqual(@as(u32, h.GD_ChangeKind_modified), seen.files[0].kind);

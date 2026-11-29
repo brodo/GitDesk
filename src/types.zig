@@ -1086,11 +1086,8 @@ pub const RemoteButton = struct {
     /// 5 minutes ago", "Never fetched"; null without a remote
     /// (docs/adr/index.md#0152).
     fetched: ?[]const u8 = null,
-    /// The commits the branch has that its upstream hasn't.
-    ahead: u32,
-    /// The commits its upstream has that the branch hasn't.
-    behind: u32,
-    /// Both counts, in words: "2↑ 1↓"; null while both are 0.
+    /// The commits the branch has that its upstream hasn't, and its upstream has that the branch
+    /// hasn't, in words: "2↑ 1↓"; null while both are 0.
     badge: ?[]const u8 = null,
     /// What a click does, as the button's help: "Push 2 commits to origin", "Publish this branch
     /// to origin"; "Hang on…" while a call of the remote runs.
@@ -1588,7 +1585,6 @@ pub const DiffView = struct {
     folder: ?[]const u8 = null,
     name: []const u8,
     layout: Layout,
-    hideWhitespace: bool,
     /// The rows of the unified layout, which the actions on lines name in either layout.
     lines: DiffRows,
     /// The rows of the split layout: none while the layout is unified.
@@ -1656,9 +1652,6 @@ pub const DiffArea = union(enum) {
 
 /// An operation that waits to be continued, or conflicted files a command left.
 pub const Banner = struct {
-    operation: Operation,
-    /// How many files are conflicted.
-    conflicts: u32,
     /// What waits and what is left to do, in words: "Resolve 2 conflicted
     /// files to continue the merge".
     text: []const u8,
@@ -1696,10 +1689,9 @@ pub const FilterOption = enum {
 /// An option of the filter as its popover offers it.
 pub const FilterChoice = struct {
     option: FilterOption,
-    /// Its words with how many files it holds for: "New files (3)".
+    /// Its words with how many changed files of the working tree it holds for, counted without
+    /// the filter: "New files (3)".
     title: []const u8,
-    /// How many changed files of the working tree it holds for, counted without the filter.
-    count: u32,
     on: bool,
 };
 
@@ -1838,9 +1830,6 @@ pub const ChangesModel = struct {
     /// Null while none is open: after the current one was removed, until another opens; the
     /// button is shown all the same, and opens the list.
     repository: ?[]const u8 = null,
-    branch: ?[]const u8 = null,
-    /// The name of the worktree that is open; null while the repository has no linked worktree.
-    worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu that merges the default branch into the current one, which
     /// names it: "Update from main" (docs/adr/index.md#0123).
@@ -1895,7 +1884,6 @@ pub const ExpandDiff = struct {
 };
 
 pub const CommitList = struct {
-    total: u32,
     loaded: u32,
     /// The first page; slice reads the others.
     items: []const CommitInfo,
@@ -1911,10 +1899,6 @@ pub const Compare = struct {
     /// The branch compared with.
     compareBranch: ?[]const u8 = null,
     tab: CompareTab,
-    /// The shas of the commits the current branch has that the compared one hasn't, newest first.
-    ahead: []const []const u8,
-    /// The shas of the commits the compared branch has that the current one hasn't.
-    behind: []const []const u8,
     /// The branches to compare with, every one but the current, as the branch list has them.
     branches: []const BranchItem = &.{},
     /// What the field that picks a branch says while none is picked: "Select Branch to Compare…",
@@ -1940,10 +1924,6 @@ pub const HistoryModel = struct {
     sidebar: Sidebar,
     /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
     repository: ?[]const u8 = null,
-    /// The current branch, whose history is listed.
-    branch: ?[]const u8 = null,
-    /// The name of the worktree that is open, as `ChangesModel.worktree`.
-    worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
     updateFromDefault: []const u8,
@@ -2017,8 +1997,6 @@ pub const CommitDetails = struct {
     shortSha: []const u8,
     summary: []const u8,
     description: ?[]const u8 = null,
-    /// "Ada Lovelace <ada@example.com>"; null where the history doesn't know the author.
-    author: ?[]const u8 = null,
     /// The author's name and email apart, and the initials of the name, for an avatar
     /// (docs/adr/index.md#0105); null where the
     /// history doesn't know the author, and the initials where the name is blank.
@@ -2162,9 +2140,6 @@ pub const StashModel = struct {
     sidebar: Sidebar,
     /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
     repository: ?[]const u8 = null,
-    branch: ?[]const u8 = null,
-    /// The name of the worktree that is open, as `ChangesModel.worktree`.
-    worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
     updateFromDefault: []const u8,
@@ -2236,9 +2211,7 @@ pub const BranchItem = struct {
     /// published" (`texts.not_published`); a published one has no mark.
     published: bool,
     /// The commits the current branch has that it hasn't, and it has that the current one hasn't,
-    /// as GitHub Desktop's row counts them; null while they are not counted.
-    counts: ?AheadBehind = null,
-    /// Both counts, behind first, as GitHub Desktop's row shows them: "0↓ 3↑"; null while they are
+    /// behind first, as GitHub Desktop's row counts and shows them: "0↓ 3↑"; null while they are
     /// not counted.
     badge: ?[]const u8 = null,
 };
@@ -2251,29 +2224,19 @@ pub const Worktree = struct {
 };
 
 /// A worktree as a row of the sidebar shows it (docs/adr/index.md#0225).
-/// Its path is its folder and its name, as a file row has them
-/// (docs/adr/index.md#0103).
 pub const WorktreeItem = struct {
     /// The folder of the worktree, absolute: what `worktree.select` and the menu of the row name.
     path: []const u8,
-    /// The folder it is in, with the slash after it: `/r/`; null for none.
-    folder: ?[]const u8 = null,
     /// The name of its folder: `wt-1`.
     name: []const u8,
-    /// The branch it has checked out; null for a detached HEAD.
-    branch: ?[]const u8 = null,
     /// What it has checked out, in words: the branch, or "Detached at 4e99f16".
     checkedOut: []const u8,
     /// It is the one that is open: the row has the check mark.
     current: bool,
-    /// The main worktree, the repository's own folder; the others are linked ones.
-    main: bool,
     /// git keeps it from being removed until it is unlocked.
     locked: bool = false,
     /// Its folder is gone.
     prunable: bool = false,
-    /// The menu of the row offers removing it: a linked worktree that is not the one open.
-    removable: bool = false,
 };
 
 /// The repository that is current, by its path in the list, and the working tree open in it:
@@ -2666,8 +2629,6 @@ pub const ConfirmModel = struct {
 
 /// The box of a confirmation that turns its prompt off once the dialog is confirmed.
 pub const DontShowAgain = struct {
-    /// The setting the box turns off.
-    prompt: Prompt,
     /// "Do not show this message again".
     text: []const u8,
     /// The box is ticked: `prompt.dontShowAgain.toggle` ticks it and clears it.
@@ -2745,7 +2706,6 @@ pub const ResolvedFile = struct {
 /// words that name the operation.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
-    operation: ?Operation = null,
     /// The files that are still conflicted, a row each.
     conflicts: ?[]const ConflictedFile = null,
     /// The files whose conflict was resolved while the operation waits, a row each under the
