@@ -452,12 +452,6 @@ pub const Run = struct {
         return own;
     }
 
-    /// `out` on a copy of `r`, for a command that runs beside other commands of the same work.
-    pub fn outBeside(r: Run, args: []const []const u8) Beside([]const u8) {
-        var own = r.beside();
-        return .of(own.out(args), &own);
-    }
-
     /// Runs a command of git's config and returns its stdout; null where no key matches, which git
     /// says with exit code 1.
     pub fn config(r: *Run, args: []const []const u8) Error!?[]const u8 {
@@ -518,6 +512,31 @@ pub fn Beside(comptime T: type) type {
             };
         }
     };
+}
+
+/// `f`, a function of a run and more, as it runs beside other commands of the same work
+/// (`Io.async`): on a copy of the run it is handed, with the rest of its arguments as a tuple, and
+/// with what that copy brought. `f` returns an `Error` union.
+pub fn besideOf(comptime f: anytype) fn (Run, RestOf(f)) Beside(PayloadOf(f)) {
+    return struct {
+        fn run(r: Run, rest: RestOf(f)) Beside(PayloadOf(f)) {
+            var own = r.beside();
+            return .of(@call(.auto, f, .{&own} ++ rest), &own);
+        }
+    }.run;
+}
+
+/// The arguments of `f` after its run, as a tuple.
+fn RestOf(comptime f: anytype) type {
+    const params = @typeInfo(@TypeOf(f)).@"fn".param_types;
+    var rest: [params.len - 1]type = undefined;
+    for (params[1..], &rest) |param, *of| of.* = param.?;
+    return @Tuple(&rest);
+}
+
+/// What `f` returns where it succeeds.
+fn PayloadOf(comptime f: anytype) type {
+    return @typeInfo(@typeInfo(@TypeOf(f)).@"fn".return_type.?).error_union.payload;
 }
 
 /// Paths are taken as they are, not as patterns.

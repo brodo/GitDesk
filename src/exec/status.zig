@@ -18,6 +18,8 @@ const git = @import("git.zig");
 const stash_entries = @import("stash_entries.zig");
 const t = gitdesk.types;
 const Run = git.Run;
+/// `Run.out` beside the other commands of the read.
+const out_beside = git.besideOf(Run.out);
 
 /// What a detached HEAD is called as a branch: a name git reads as the commit.
 pub const detached = t.detached_head;
@@ -68,12 +70,6 @@ fn branchStashFiles(r: *Run, branch: []const u8) git.Error!?[]const u8 {
     return try r.out(args.items);
 }
 
-/// `branchStashFiles` on a copy of `r`, beside the other commands.
-fn stashFilesBeside(r: Run, branch: []const u8) git.Beside(?[]const u8) {
-    var own = r.beside();
-    return .of(branchStashFiles(&own, branch), &own);
-}
-
 /// A folder git names `git`, which the status names `named`: null where git's name of it isn't
 /// known.
 pub const Named = struct {
@@ -120,12 +116,12 @@ pub fn snapshot(
     const io = r.io;
     const listing_refs = try refsArgs(a, tags);
     // Every command is awaited before a failure returns: each uses the arena of the work.
-    var tree_read = io.async(Run.outBeside, .{ r.*, &status_args });
-    var refs_read = io.async(Run.outBeside, .{ r.*, listing_refs });
-    var remotes_read = io.async(Run.outBeside, .{ r.*, &remote_args });
-    var paths_read = io.async(Run.outBeside, .{ r.*, &operation_args });
-    var worktrees_read = io.async(Run.outBeside, .{ r.*, &worktree_args });
-    var branch_remotes_read = io.async(configBeside, .{ r.*, &branch_remotes_args });
+    var tree_read = io.async(out_beside, .{ r.*, .{&status_args} });
+    var refs_read = io.async(out_beside, .{ r.*, .{listing_refs} });
+    var remotes_read = io.async(out_beside, .{ r.*, .{&remote_args} });
+    var paths_read = io.async(out_beside, .{ r.*, .{&operation_args} });
+    var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
+    var branch_remotes_read = io.async(git.besideOf(Run.config), .{ r.*, .{&branch_remotes_args} });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
@@ -136,7 +132,8 @@ pub fn snapshot(
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
-    const branch_remotes = try branch_remotes_out.take(r);
+    // Nothing where no key matches.
+    const branch_remotes = try branch_remotes_out.take(r) orelse "";
     const paths = try paths_out.take(r);
     const kept = try waitingAt(r, paths);
     // The worktree the status is read in is named as the status names it, which may differ from
@@ -161,22 +158,22 @@ pub fn snapshot(
     // returns. git keeps what it holds past the end of the operation, so it is read only while one
     // waits. Only a branch with a commit has a stash, where git has any (ADR 0247).
     const lists_stashes = tree.stashes != 0 and !is_detached and !tree.unborn;
-    var stash_read = if (lists_stashes) io.async(stashFilesBeside, .{ r.*, branch }) else null;
-    var resolved_read = if (in_progress != null) io.async(Run.outBeside, .{ r.*, &resolve_undo_args }) else null;
+    var stash_read = if (lists_stashes) io.async(git.besideOf(branchStashFiles), .{ r.*, .{branch} }) else null;
+    var resolved_read = if (in_progress != null) io.async(out_beside, .{ r.*, .{&resolve_undo_args} }) else null;
     // While a `git am` or a rebase that applies patches waits with no file conflicted, whether the
     // index holds what HEAD has: if it does, the patch it stopped at is not applied
     // (docs/adr/index.md#0177,
     // docs/adr/index.md#0181).
     const patches_wait = kept == .am or kept == .rebase_apply;
     const asks_index = patches_wait and tree.conflicts.len == 0;
-    var index_read = if (asks_index) io.async(succeedsBeside, .{ r.*, &index_is_head_args }) else null;
+    var index_read = if (asks_index) io.async(git.besideOf(Run.succeeds), .{ r.*, .{&index_is_head_args} }) else null;
     // While a merge waits, the local branches at the commit it brings, which name its side
     // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
-    var merged_read = if (kept == .merge) io.async(Run.outBeside, .{ r.*, &merged_branches_args }) else null;
+    var merged_read = if (kept == .merge) io.async(out_beside, .{ r.*, .{&merged_branches_args} }) else null;
     // The counts of the other branches against HEAD, of those the app core doesn't hold.
     const current: ?[]const u8 = if (is_detached) null else branch;
-    const counts_args = .{ r.*, refs, tree.oid, current, counted };
-    var counts_read = if (!tree.unborn) io.async(countsBeside, counts_args) else null;
+    const counts_args = .{ r.*, .{ refs, tree.oid, current, counted } };
+    var counts_read = if (!tree.unborn) io.async(git.besideOf(countBranches), counts_args) else null;
     // The history of the commit the status names, so that its count is of that commit whatever
     // HEAD is by the time git counts it.
     const head: ?[]const u8 = if (tree.unborn) null else tree.oid;
@@ -367,24 +364,11 @@ pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
     };
 }
 
-/// `Run.config` on a copy of `r`, beside the other commands: nothing where no key matches.
-fn configBeside(r: Run, args: []const []const u8) git.Beside([]const u8) {
-    var own = r.beside();
-    const result: git.Error![]const u8 = if (own.config(args)) |matched| matched orelse "" else |e| e;
-    return .of(result, &own);
-}
-
 // ---- a patch a `git am` or a rebase that applies patches stopped at ----
 
 /// Whether the index holds what HEAD has: no file conflicted, and nothing added to commit. git
 /// answers with its exit code.
 pub const index_is_head_args = [_][]const u8{ "diff-index", "--cached", "--quiet", "HEAD", "--" };
-
-/// `succeeds` on a copy of `r`, for a command that runs beside other commands of the same work.
-fn succeedsBeside(r: Run, args: []const []const u8) git.Beside(bool) {
-    var own = r.beside();
-    return .of(own.succeeds(args), &own);
-}
 
 /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
 /// would commit it with, which for a rebase is the subject of the commit picked: the first line
@@ -687,18 +671,6 @@ pub fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const
             break;
         };
     }
-}
-
-/// `countBranches` on a copy of `r`, beside the other commands.
-fn countsBeside(
-    r: Run,
-    refs: Refs,
-    head: []const u8,
-    current: ?[]const u8,
-    counted: t.Counted,
-) git.Beside([]const t.BranchCount) {
-    var own = r.beside();
-    return .of(countBranches(&own, refs, head, current, counted), &own);
 }
 
 /// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
@@ -1255,8 +1227,8 @@ pub const History = struct {
         };
         const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
-        var count_read = if (known == null) io.async(Run.outBeside, .{ r.*, &count_args }) else null;
-        var log_read = if (limit != 0) io.async(Run.outBeside, .{ r.*, &log_args }) else null;
+        var count_read = if (known == null) io.async(out_beside, .{ r.*, .{&count_args} }) else null;
+        var log_read = if (limit != 0) io.async(out_beside, .{ r.*, .{&log_args} }) else null;
         const count_out: ?git.Beside([]const u8) = if (count_read) |*f| f.await(io) else null;
         const log_out: ?git.Beside([]const u8) = if (log_read) |*f| f.await(io) else null;
 
