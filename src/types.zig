@@ -2411,9 +2411,8 @@ pub const FormDialogModel = struct {
     /// question does, a sign-in, a passphrase or another answer; false where the platform starts it
     /// (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
     focusesFirstEmpty: bool = false,
-    /// The panes of the app's settings, in their order, each a button of the window's toolbar;
-    /// null for another dialog. A pane of what the shell can't do is not among them
-    /// (docs/adr/index.md#0175).
+    /// The panes of the app's settings, every one in their order, each a button of the window's
+    /// toolbar; null for another dialog.
     panes: ?[]const SettingsPane = null,
     /// The pane of the app's settings shown, which titles the window; null for another dialog
     /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).

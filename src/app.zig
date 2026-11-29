@@ -117,7 +117,7 @@ pub const Selection = struct {
     diff: Held(t.LoadedDiff) = .{},
     /// The diff that is shown was read hiding white space: its lines are no patch of the file.
     diff_hid_whitespace: bool = false,
-    /// The number of the read of the diff that is shown (`App.diff_reads`): a
+    /// The number of the read of the diff that is shown (`Window.diff_reads`): a
     /// diff asked for before it is older than what is shown.
     diff_read: u64 = 0,
     /// The diff of the selection as it was asked for last: the file, and how

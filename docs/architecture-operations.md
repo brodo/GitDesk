@@ -66,7 +66,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
   working tree it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/index.md#0015)). `Subject` is the
-  machine's one subject type; the eight operations the app core does itself have none.
+  machine's one subject type; the 18 operations that act on no working tree and on no config
+  have none: those of the app, its settings and its help, and those that change only what a
+  window shows, such as the filter, the text selected of a diff and a move of commits.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` from the list the runtime hands it, the view models list no
   calls, and the `doing` hook words each call and its step for the event's `running`. `step`
@@ -137,8 +139,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   - `PassphraseDialog` (params `PassphrasePrompt`: the key's path, as much as ssh names):
     "SSH Key Passphrase", with the message "Enter the passphrase for the key
     ~/.ssh/id_ed25519.", a path in the person's folder (`GitEnvironment.home`) named from `~`,
-    and one of 100 bytes, as many as ssh names (`texts.ssh_key_path_max`), ended by an ellipsis;
-    Passphrase, Cancel and Unlock.
+    and one of 100 bytes, as many as ssh names (`ssh_key_path_max`,
+    `src/app/texts/questions.zig`), ended by an ellipsis; Passphrase, Cancel and Unlock.
   - `TrustHostDialog` (params `HostPrompt`), a confirmation: "Trust example.com?", ssh's words
     of the key's type and fingerprint, Cancel and Trust.
   - `GitQuestionDialog` (params `OtherPrompt`): any other question, "Git Asks", with git's text
@@ -254,9 +256,10 @@ none crosses as JSON text.
   call is done, and names the commit where it is the first of its branch, which the status
   counts alone: its step is then `Git.UndoFirstCommit`, which deletes the branch's ref, and else
   `Git.ResetSoft`
-  ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md)). Undo and "Committed: …" are offered from the status alone, for HEAD where it is
-  the most recent local commit, however it was made (`Window.canUndoCommit`, as GitHub Desktop
-  offers it: [decisions](decisions.md)).
+  ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md)). Undo
+  and "Committed: …" are offered from the status alone, for HEAD where it is the most recent
+  local commit, however it was made (`Window.canUndoCommit`, as GitHub Desktop offers it:
+  [decisions](decisions.md)).
   `Op.RemoveRepository` reads the status of the repository its request names as current
   afterwards, so that one is shown with its status at once; without one left, it reads none.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
