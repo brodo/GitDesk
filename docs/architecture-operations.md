@@ -77,8 +77,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   current after a removal or how a diff is shown after its settings are saved, and doesn't work
   it out again from the model, which may have changed while the call ran. What a call found on
   the way, such as the top of the working tree of a folder or the error a command failed with,
-  `step` keeps on the call, in `call.kept`: each operation with effects names `Kept` of
-  `src/machine.zig` as what it `keeps`, and the runtime frees it when the call ends
+  `step` keeps on the call, in `call.kept`: each operation with effects names `Of` of
+  `src/machine/kept.zig` as its `keeps_of`, which the library calls with the machine compiled,
+  `machine.Kept` is that type, and the runtime frees it when the call ends
   ([ADR 0063](adr/index.md#0063)). The
   `doing` hook words a call by `call.effect`, the effect of its step, and a failure of the
   platform is worded from the request of its step as one of all effects, `M.requestOf`. `step`

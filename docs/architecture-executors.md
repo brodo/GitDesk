@@ -110,11 +110,9 @@ How an executor works:
     `remote.zig`;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 
-  Within a file the map names cycles that are accepted: the machine's conditions are typed on the
-  machine that names them (`src/machine.zig`, which hands those types to the file of their
-  functions, `src/machine/conditions.zig`), a command that may ask points at the socket that
-  holds it (`askpass.zig`), and a parser and the type it fills name each other (`git.zig`,
-  `status.zig`).
+  Within a file the map names cycles that are accepted: a command that may ask points at the
+  socket that holds it (`askpass.zig`), and a parser and the type it fills name each other
+  (`git.zig`, `status.zig`).
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository

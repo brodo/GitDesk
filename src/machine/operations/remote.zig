@@ -3,121 +3,120 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
+const kept = @import("../kept.zig");
 
-/// The operations of the area, those with effects keeping `Kept` between their steps
-/// (src/machine.zig).
-pub fn operations(comptime Kept: type) []const uim.def.Operation {
-    return &.{
-        // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
-        // first page of the branch the history shows again after their status, where it is not
-        // checked out (docs/adr/index.md#0215).
-        .{
-            .name = .@"Op.Fetch",
-            .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
-            .asks = asked_by_git,
-            .then = .back,
-            .mode = .detached,
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+/// The operations of the area, those with effects keeping what `kept.Of` gives between their
+/// steps.
+pub const operations: []const uim.def.Operation = &.{
+    // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
+    // first page of the branch the history shows again after their status, where it is not
+    // checked out (docs/adr/index.md#0215).
+    .{
+        .name = .@"Op.Fetch",
+        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .asks = asked_by_git,
+        .then = .back,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git pull (merge or rebase per config). A merge that changes of the working tree are in
+    // the way of is not run: the pull fetched, and asks to stash them, as one that rebases asks
+    // before it.
+    .{
+        .name = .@"Op.Pull",
+        .effects = &.{
+            .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.Status",
+            .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
         },
-        // git pull (merge or rebase per config). A merge that changes of the working tree are in
-        // the way of is not run: the pull fetched, and asks to stash them, as one that rebases asks
-        // before it.
-        .{
-            .name = .@"Op.Pull",
-            .effects = &.{
-                .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.Status",
-                .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
-            },
-            .asks = asked_by_git,
-            .then = .back,
-            .errors = &.{
-                .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
-                .{ .name = .@"Pull.ChangesInTheWay", .do = .to(.@"PullInTheWay.Route"), .quiet = true },
-            },
-            .mode = .detached,
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+        .asks = asked_by_git,
+        .then = .back,
+        .errors = &.{
+            .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
+            .{ .name = .@"Pull.ChangesInTheWay", .do = .to(.@"PullInTheWay.Route"), .quiet = true },
         },
-        // Stash the changes, pull, and restore them, for a pull that rebases, which git refuses over
-        // changes, and for one whose merge they are in the way of. It blocks the window while the
-        // changes are stashed. A pull that stops at a conflict keeps the stash
-        // (docs/adr/index.md#0210); one that fails without stopping, is cancelled or whose question
-        // is given up restores it (docs/adr/index.md#0218). A restore that conflicts closes the
-        // dialogs and shows the changes with their banner, and a notice says why the pull failed
-        // where it did (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
-        // closes the dialogs that asked, the one that overwrites the branch's stash over the
-        // question's (ADR 0247).
-        .{
-            .name = .@"Op.StashAndPull",
-            .effects = &.{
-                .@"Git.StashPush", .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.StashPop",
-                .@"Git.Status",    .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
-            },
-            .asks = asked_by_git,
-            .then = .home,
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, pull, and restore them, for a pull that rebases, which git refuses over
+    // changes, and for one whose merge they are in the way of. It blocks the window while the
+    // changes are stashed. A pull that stops at a conflict keeps the stash
+    // (docs/adr/index.md#0210); one that fails without stopping, is cancelled or whose question
+    // is given up restores it (docs/adr/index.md#0218). A restore that conflicts closes the
+    // dialogs and shows the changes with their banner, and a notice says why the pull failed
+    // where it did (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
+    // closes the dialogs that asked, the one that overwrites the branch's stash over the
+    // question's (ADR 0247).
+    .{
+        .name = .@"Op.StashAndPull",
+        .effects = &.{
+            .@"Git.StashPush", .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.StashPop",
+            .@"Git.Status",    .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
         },
-        // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
-        .{
-            .name = .@"Op.Push",
-            .effects = &.{
-                .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
-                .@"Git.Status", .@"Git.Log",
-            },
-            .asks = asked_by_git,
-            .then = .back,
-            .errors = &.{
-                .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-            },
-            .mode = .detached,
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+        .asks = asked_by_git,
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
+    .{
+        .name = .@"Op.Push",
+        .effects = &.{
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
+            .@"Git.Status", .@"Git.Log",
         },
-        // git push --force-with-lease.
-        .{
-            .name = .@"Op.ForcePush",
-            .effects = &.{
-                .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
-                .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.Status",
-                .@"Git.Log",
-            },
-            .asks = asked_by_git,
-            .then = .back,
-            .mode = .detached,
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+        .asks = asked_by_git,
+        .then = .back,
+        .errors = &.{
+            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
         },
-        // git push -u for a new branch. The remote refuses it when it kept a branch of the name
-        // with commits this one lacks (ADR 0109).
-        .{
-            .name = .@"Op.PublishBranch",
-            .effects = &.{
-                .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
-                .@"Git.Status", .@"Git.Log",
-            },
-            .asks = asked_by_git,
-            .then = .back,
-            .errors = &.{
-                .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-            },
-            .mode = .detached,
-            .cancellable = true,
-            .request = t.Branch,
-            .keeps = Kept,
-            .subject = true,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git push --force-with-lease.
+    .{
+        .name = .@"Op.ForcePush",
+        .effects = &.{
+            .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
+            .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.Status",
+            .@"Git.Log",
         },
-    };
-}
+        .asks = asked_by_git,
+        .then = .back,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git push -u for a new branch. The remote refuses it when it kept a branch of the name
+    // with commits this one lacks (ADR 0109).
+    .{
+        .name = .@"Op.PublishBranch",
+        .effects = &.{
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
+            .@"Git.Status", .@"Git.Log",
+        },
+        .asks = asked_by_git,
+        .then = .back,
+        .errors = &.{
+            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
+        },
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+};

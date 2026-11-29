@@ -36,8 +36,9 @@ Beside these documents:
   of the live state, the view or the params it reads, which puts together the views and the
   operations of each area, a file each in [src/machine/views/](../src/machine/views/) and
   [src/machine/operations/](../src/machine/operations/);
-  [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions,
-  on the types of the machine compiled, which `src/machine.zig` hands in; and
+  [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions
+  and [src/machine/kept.zig](../src/machine/kept.zig) what a call keeps, each a function of the
+  machine compiled, which the library hands in (`holds_of`, `keeps_of`); and
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
 - [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, the steps of
   each operation, view models and forms in `src/app/`

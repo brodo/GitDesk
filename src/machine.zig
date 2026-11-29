@@ -1,10 +1,11 @@
 //! GitDesk's UI machine: its views, the actions each accepts, and the routes
 //! and operations between them (uim/docs/ui-machine-format.md). The views and
 //! the operations of each area are in a file of its own, in machine/views/ and
-//! machine/operations/, and the functions of the conditions in
-//! machine/conditions.zig. The names are those of docs/ux/ui-catalog.md, and
-//! the types of the values are in types.zig. `M` is the machine as the core
-//! runs it.
+//! machine/operations/, the functions of the conditions in
+//! machine/conditions.zig and what a call keeps in machine/kept.zig, each a
+//! function of `M` the library hands it. The names are those of
+//! docs/ux/ui-catalog.md, and the types of the values are in types.zig. `M` is
+//! the machine as the core runs it.
 
 const uim = @import("uim");
 pub const types = @import("types.zig");
@@ -14,8 +15,7 @@ const t = types;
 
 /// The views and the operations of the machine, each area in a file of its own, which `machine`
 /// puts together: the order of the areas there, and within each, is the order of their ids on
-/// the C ABI. The operations of an area take `Kept`, which is typed on `M`, so that their file
-/// imports no machine.
+/// the C ABI.
 const views = struct {
     const start = @import("machine/views/start.zig").views;
     const main = @import("machine/views/main.zig").views;
@@ -27,14 +27,14 @@ const views = struct {
     const confirmations = @import("machine/views/confirmations.zig").views;
 };
 const operations = struct {
-    const app = @import("machine/operations/app.zig").operations(Kept);
-    const repositories = @import("machine/operations/repositories.zig").operations(Kept);
-    const remote = @import("machine/operations/remote.zig").operations(Kept);
-    const branches = @import("machine/operations/branches.zig").operations(Kept);
-    const conflicts = @import("machine/operations/conflicts.zig").operations(Kept);
-    const display = @import("machine/operations/display.zig").operations(Kept);
-    const changes = @import("machine/operations/changes.zig").operations(Kept);
-    const history = @import("machine/operations/history.zig").operations(Kept);
+    const app = @import("machine/operations/app.zig").operations;
+    const repositories = @import("machine/operations/repositories.zig").operations;
+    const remote = @import("machine/operations/remote.zig").operations;
+    const branches = @import("machine/operations/branches.zig").operations;
+    const conflicts = @import("machine/operations/conflicts.zig").operations;
+    const display = @import("machine/operations/display.zig").operations;
+    const changes = @import("machine/operations/changes.zig").operations;
+    const history = @import("machine/operations/history.zig").operations;
 };
 
 pub const machine: uim.Machine = .{
@@ -417,7 +417,7 @@ pub const machine: uim.Machine = .{
             .window(.repositoryOpen),
         } },
     },
-    .holds = conditions,
+    .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's
     // error, which no window shows. The start routes every error itself, and the save a quit runs
     // first has no routes.
@@ -993,67 +993,11 @@ pub const ViewParams = M.ViewParams;
 pub const Context = M.Context;
 pub const Payload = M.Payload;
 
-/// What a call of an operation with effects keeps between its steps, until it
-/// ends: what the app core's `step` found on the way (src/app/steps.zig). It
-/// stays in the core. What it points to is allocated with the call's `keep`.
-pub const Kept = struct {
-    /// How many of its commands ended with a result. The answer to a command's question ends that
-    /// command; giving it up ends none.
-    taken: u32 = 0,
-    /// The status that ends the call was read.
-    status_read: bool = false,
-    /// The error a command failed with: the operation fails with it once the status is read, and
-    /// the diff that is shown after it.
-    failure: ?M.OpError = null,
-    /// The number of the diff the call asked for last: diffs are numbered as they are asked for
-    /// (`Window.diff_reads`), and one asked for later is newer.
-    diff_read: u64 = 0,
-    /// The working tree the call found or made: the top of a folder, a new repository.
-    top: ?[]const u8 = null,
-    /// Op.CloneRepository, Op.CreateRepository and Op.AddLocalRepository: the repository the
-    /// window of the call takes once it is done, what it made or added, as its status names it
-    /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
-    opens: ?[]const u8 = null,
-    /// Op.LoadAppState, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
-    /// still open, each with the worktree to open, the first of them being read.
-    candidates: []const t.OpenRepository = &.{},
-    /// The prompt the call turns off first: it was made from a confirmation whose box "Do not
-    /// show this message again" was ticked.
-    prompt_off: ?t.Prompt = null,
-    /// The status after a command failed to be read once, and is read again; once that fails
-    /// too, the call says the status is not read, and why
-    /// (docs/adr/index.md#0137).
-    status_retried: bool = false,
-    status_unread: ?[]const u8 = null,
-    /// What the saved state names as the current working tree, as far as the call knows: what it
-    /// read, or what it saved; null where it names none or another than the call opens
-    /// (docs/adr/index.md#0138).
-    saved: ?t.OpenRepository = null,
-    /// The status of the working tree an operation of `isRepositoryOp` opens, held while the saved
-    /// state is made to name it: the model takes it once that is done.
-    held: ?t.Status = null,
-    /// The call's `Git.StashPush` made a stash: only then is it restored (ADR 0218).
-    stashed: bool = false,
-    /// The command after the push failed without stopping, or was refused, and the stash it made
-    /// is restored before the status is read again (ADR 0218).
-    restoring: bool = false,
-    /// Op.CreateTag, Op.DeleteTag and the pushes: the repository of the list the call acts on,
-    /// the tags of it that wait for a push as the call started, and those that wait once it is done;
-    /// null where the call changes none of them
-    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-    tags_of: ?[]const u8 = null,
-    tags_waiting: []const []const u8 = &.{},
-    tags_after: ?[]const []const u8 = null,
-};
+/// What a call of an operation with effects keeps between its steps, until it ends
+/// (src/machine/kept.zig): `M.KeptOf(op)` of each such operation.
+pub const Kept = @import("machine/kept.zig").Of(M);
 
 /// The functions of the machine's conditions (`machine.conditions`), each taking the variables
-/// its condition reads, in their order (src/machine/conditions.zig). They take types of `M`,
-/// which compiles the machine that names them: `Typed` names those types without compiling it
-/// first, and a type is read only where a function's is.
-pub const conditions = @import("machine/conditions.zig").Of(Typed);
-
-const Typed = struct {
-    pub const View = M.View;
-    pub const Payload = M.Payload;
-    pub const ErrorInfo = M.ErrorInfo;
-};
+/// its condition reads, in their order (src/machine/conditions.zig): what the machine's
+/// `holds_of` gives for `M`.
+pub const conditions = @import("machine/conditions.zig").Of(M);

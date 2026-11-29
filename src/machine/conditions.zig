@@ -6,9 +6,9 @@ const std = @import("std");
 const uim = @import("uim");
 const t = @import("../types.zig");
 
-/// The functions of the conditions, on the types of the machine `M` compiles to: its views, the
-/// payloads of its actions and its errors. The machine names this namespace as its `holds`, so it
-/// hands the types in, and this file imports no machine.
+/// The functions of the conditions, on the types of the compiled machine `M`: its views, the
+/// payloads of its actions and its errors. The machine names `Of` as its `holds_of`, so the
+/// library hands it the compiled machine, and this file imports no machine.
 pub fn Of(comptime M: type) type {
     return struct {
         const View = M.View;
