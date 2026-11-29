@@ -559,17 +559,10 @@ fn restoresAfter(kept: *const Kept, after: t.Status) bool {
     return after.operation == null;
 }
 
-/// The operations that stash the changes before a command, and restore them where it did nothing.
+/// The operations that stash the changes before a command, and restore them where it did nothing:
+/// those whose effects are both a stash and its restore.
 pub fn restoresStash(comptime op: M.Operation) bool {
-    return switch (op) {
-        .@"Op.StashAndCheckout",
-        .@"Op.StashAndRebase",
-        .@"Op.StashAndReorder",
-        .@"Op.StashAndSquash",
-        .@"Op.StashAndPull",
-        => true,
-        else => false,
-    };
+    return @hasField(M.Next(op), "Git.StashPush") and @hasField(M.Next(op), "Git.StashPop");
 }
 
 /// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
@@ -1088,24 +1081,17 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
     };
 }
 
-/// Operations that can stop at conflicts and say so with `Git.MergeConflict`.
+/// Operations that can stop at conflicts and say so with `Git.MergeConflict`: those whose errors
+/// route it, but a switch, whose `Git.Switch` stops at no conflict of its own and conflicts only
+/// where the changes it restores do (`conflictOr`'s `restored`).
 fn canConflict(comptime op: M.Operation) bool {
-    return switch (op) {
-        .@"Op.Pull",
-        .@"Op.Merge",
-        .@"Op.Rebase",
-        .@"Op.CherryPick",
-        .@"Op.ContinueOperation",
-        .@"Op.SkipPatch",
-        .@"Op.RestoreStash",
-        .@"Op.RevertCommit",
-        .@"Op.ReorderCommits",
-        .@"Op.SquashCommits",
-        .@"Op.StashAndRebase",
-        .@"Op.StashAndReorder",
-        .@"Op.StashAndSquash",
-        .@"Op.StashAndPull",
-        => true,
-        else => false,
-    };
+    return routesError(op, .@"Git.MergeConflict") and !@hasField(M.Next(op), "Git.Switch");
+}
+
+/// Whether an error route of `op`'s own routes `err`.
+fn routesError(comptime op: M.Operation, comptime err: M.Error) bool {
+    for (M.machine.operations[@backingInt(op)].errors) |route| {
+        if (route.@"error") |routed| if (routed == @backingInt(err)) return true;
+    }
+    return false;
 }
