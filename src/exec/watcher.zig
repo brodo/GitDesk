@@ -249,11 +249,11 @@ pub const GitFolder = enum {
 /// and the logs it writes beside a change of a reference, a lock file it writes beside the file
 /// it changes, the remote's branches a fetch in another working tree noted, in its `FETCH_HEAD`,
 /// and the files of GitDesk's own, a patch for `Git.Apply` and the paths for `Git.Add`
-/// (`changes.zig`). The log of the stash is the stash's list, and the `FETCH_HEAD` of the working
+/// (`git.patch_file`, `git.paths_file`). The log of the stash is the stash's list, and the `FETCH_HEAD` of the working
 /// tree watched the time of its last fetch: no noise.
 pub fn noise(folder: GitFolder, inside: []const u8) bool {
     if (inside.len == 0 or std.mem.endsWith(u8, inside, ".lock")) return true;
-    if (std.mem.eql(u8, inside, "GITDESK_PATCH") or std.mem.eql(u8, inside, "GITDESK_PATHS")) return true;
+    if (std.mem.eql(u8, inside, git_file.patch_file) or std.mem.eql(u8, inside, git_file.paths_file)) return true;
     if (std.mem.eql(u8, inside, "FETCH_HEAD")) return folder == .shared;
     if (fetchHeadOfWorktree(inside) or within(inside, "objects")) return true;
     return within(inside, "logs") and !within(inside, "logs" ++ [_]u8{sep} ++ "refs" ++ [_]u8{sep} ++ "stash");

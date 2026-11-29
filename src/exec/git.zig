@@ -455,6 +455,12 @@ pub fn Beside(comptime T: type) type {
 /// Paths are taken as they are, not as patterns.
 pub const literal = "--literal-pathspecs";
 
+/// The files of the git folder GitDesk writes a patch to for `git apply`, and the paths for
+/// `git add` (`changes.zig`). The calls of a repository that change it run one at a time, so one
+/// name serves them all; the watcher takes neither for a change (`watcher.noise`).
+pub const patch_file = "GITDESK_PATCH";
+pub const paths_file = "GITDESK_PATHS";
+
 /// Reports the last progress line that is complete in `text` after
 /// `from`, and returns where the next one starts. git ends a progress line
 /// with a carriage return while it counts and with a line end when done.

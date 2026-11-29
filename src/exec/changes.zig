@@ -296,17 +296,11 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
         try text.writer.writeAll(path);
         try text.writer.writeByte(0);
     }
-    const where = try writeInGitFolder(work, paths_file, "the paths", text.written());
+    const where = try writeInGitFolder(work, git.paths_file, "the paths", text.written());
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
     const from = try a.print("--pathspec-from-file={s}", .{where});
     _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
 }
-
-/// The files of the git folder a patch is written to for `git apply`, and the paths for
-/// `git add`. The calls of a repository that change it run one at a time, so one name serves
-/// them all; the watcher takes neither for a change (`watcher.noise`, which names them too).
-const patch_file = "GITDESK_PATCH";
-const paths_file = "GITDESK_PATHS";
 
 /// Writes `data` to the file `name` of the git folder, and returns its path, which the caller
 /// deletes; one the disk refuses fails with words that name `what` it holds.
@@ -333,7 +327,7 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     var text: std.Io.Writer.Allocating = .init(a);
     for (request.files) |file| try writePatch(&text.writer, file);
 
-    const where = try writeInGitFolder(work, patch_file, "the patch", text.written());
+    const where = try writeInGitFolder(work, git.patch_file, "the patch", text.written());
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
 
     switch (request.action) {
@@ -450,7 +444,7 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
         try text.writer.writeByte(0);
     }
     if (text.written().len != 0) {
-        const where = try writeInGitFolder(work, paths_file, "the paths", text.written());
+        const where = try writeInGitFolder(work, git.paths_file, "the paths", text.written());
         defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
         const from = try a.print("--pathspec-from-file={s}", .{where});
         _ = try r.out(&.{ literal, "checkout", "HEAD", from, "--pathspec-file-nul" });
