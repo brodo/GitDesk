@@ -166,9 +166,9 @@ const Shell = struct {
         // it from.
         const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(shown) orelse return seen;
         seen.filter_option_on = model.filterOptionOn != 0;
-        const areas = try a.alloc(Seen.AreaItem, model.sidebar.areas_len);
+        const areas = try a.alloc(Seen.AreaItem, model.chrome.sidebar.areas_len);
         for (areas, 0..) |*item, i| {
-            const row = model.sidebar.areas[i];
+            const row = model.chrome.sidebar.areas[i];
             item.* = .{
                 .area = row.area,
                 .selected = row.selected != 0,
@@ -176,9 +176,9 @@ const Shell = struct {
             };
         }
         seen.areas = areas;
-        const branches = try a.alloc(Seen.BranchRow, model.sidebar.branches_len);
+        const branches = try a.alloc(Seen.BranchRow, model.chrome.sidebar.branches_len);
         for (branches, 0..) |*item, i| {
-            const row = model.sidebar.branches[i];
+            const row = model.chrome.sidebar.branches[i];
             item.* = .{
                 .kind = row.kind,
                 .id = try a.dupe(u8, std.mem.span(row.id)),
@@ -188,7 +188,7 @@ const Shell = struct {
             };
         }
         seen.branches = branches;
-        seen.remote_branches = model.sidebar.remoteBranches_len;
+        seen.remote_branches = model.chrome.sidebar.remoteBranches_len;
         if (model.has_files != 0) {
             const files = try a.alloc(Seen.File, model.files_len);
             for (files, 0..) |*file, i| file.* = .{
