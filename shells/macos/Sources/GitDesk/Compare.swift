@@ -214,6 +214,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
         branches.firstIndex(of: string) ?? NSNotFound
     }
 
+    /// As a combo box completes from a list of its own: the first name that starts with `string`.
     func comboBox(_: NSComboBox, completedString string: String) -> String? {
         branches.first { $0.hasPrefix(string) }
     }

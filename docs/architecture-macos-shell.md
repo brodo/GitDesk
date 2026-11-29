@@ -311,7 +311,8 @@ Why: [ADR 0045](adr/index.md#0045).
   Find; View's Show Toolbar or Hide Toolbar, which the window words; the Window menu's
   Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its search), Finder
   and the default program in the file menu, Finder in the Repository menu and
-  "Settings…" on the blank slate, the standard buttons
+  "Settings…" on the blank slate, "Settings", the title of the settings' window while it shows
+  no pane, as under the error of a start of the window that failed, the standard buttons
   (OK, Cancel, Choose…), and the labels of the panel that chooses a program, Choose Application
   and Open, as Finder words them. The button that closes
   a dialog with nothing to cancel and the error dialog's, "Close", is the core's (`GD_TEXT_close`),
@@ -330,6 +331,11 @@ Why: [ADR 0045](adr/index.md#0045).
   `Effects.swift` and `UIScript.swift` do IO; `UIScript.swift` alone reads whether a script
   drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
   the sidebar and its folders in the user defaults ([section 5](architecture-testing.md)).
+  What the platform's controls do by themselves stays the shell's: the history's combo box of
+  the branch to compare with completes a name typed with the first branch of the model's list
+  that starts with it, as an `NSComboBox` that `completes` does from a list of its own, which one
+  with a data source asks it for; and the badge of the commits moved by the keyboard formats
+  their count as the system's badge of a drag of them does, in the user's locale.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
@@ -405,7 +411,9 @@ Why: [ADR 0045](adr/index.md#0045).
   takes the quit whatever runs, the start among it: it saves the windows open first, then waits
   for the calls that run. The shell ends nothing by itself while the core lives. While the core
   waits for the calls, the event's `quit` is `waiting`, and each window draws it as the overlay
-  of a blocking call with what each call is doing, its `doing`, and no Cancel. At `finished` it
+  of a blocking call with what each call is doing, its `doing`, a line per call, and no Cancel:
+  the core words each call, and the shell lists them as it lists the calls beside, leaving out a
+  call whose `doing` is empty, which runs unseen. At `finished` it
   closes each window, its sheet first, destroys the core, outside the callback, and answers the
   platform yes; where the event's `withdrawn` grew since it asked, it answers no. The buttons
   that quit, of the welcome, the blank slate and a start that failed, send `app.quit`. The Quit
