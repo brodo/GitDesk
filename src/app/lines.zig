@@ -77,16 +77,40 @@ pub fn flat(a: Allocator, hunks: []const t.DiffHunk) []const t.DiffLine {
     return out.items;
 }
 
-/// How many changed lines of the same kind and text come before each line of `lines`: with its
-/// kind and its text, what knows a changed line in a diff read again, wherever it moved.
-fn ordinals(a: Allocator, lines: []const t.DiffLine) []u32 {
-    const out = must(a.alloc(u32, lines.len));
-    for (lines, 0..) |line, i| {
-        var n: u32 = 0;
-        for (lines[0..i]) |before| {
-            if (before.kind == line.kind and std.mem.eql(u8, before.text, line.text)) n += 1;
+/// A changed line as a diff read again knows it, wherever it moved: its kind, its text, and how
+/// many changed lines of the same kind and text come before it.
+const Key = struct {
+    kind: t.DiffLineKind,
+    text: []const u8,
+    nth: u32 = 0,
+
+    const Context = struct {
+        pub fn hash(_: Context, key: Key) u64 {
+            var hasher: std.hash.Wyhash = .init(key.nth);
+            hasher.update(std.mem.asBytes(&key.kind));
+            hasher.update(key.text);
+            return hasher.final();
         }
-        out[i] = n;
+
+        pub fn eql(_: Context, x: Key, y: Key) bool {
+            return x.kind == y.kind and x.nth == y.nth and std.mem.eql(u8, x.text, y.text);
+        }
+    };
+
+    fn Map(comptime V: type) type {
+        return std.HashMapUnmanaged(Key, V, Context, std.hash_map.default_max_load_percentage);
+    }
+};
+
+/// The key of each line of `lines`, in their order; that of a line of context is never read.
+fn keysOf(a: Allocator, lines: []const t.DiffLine) []Key {
+    var seen: Key.Map(u32) = .empty;
+    const out = must(a.alloc(Key, lines.len));
+    for (lines, out) |line, *key| {
+        const count = must(seen.getOrPut(a, .{ .kind = line.kind, .text = line.text }));
+        if (!count.found_existing) count.value_ptr.* = 0;
+        key.* = .{ .kind = line.kind, .text = line.text, .nth = count.value_ptr.* };
+        count.value_ptr.* += 1;
     }
     return out;
 }
@@ -98,19 +122,16 @@ pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool
     const before = flat(a, old.hunks);
     // The file's picks are of the lines of its hunks.
     assert(old.picks.len == before.len);
-    const before_nth = ordinals(a, before);
+    var picked: Key.Map(bool) = .empty;
+    for (before, keysOf(a, before), old.picks) |line, key, pick| {
+        if (isChange(line)) must(picked.putNoClobber(a, key, pick));
+    }
     const now = flat(a, hunks);
-    const now_nth = ordinals(a, now);
     const out = filled(a, hunks, old.default);
-    for (now, now_nth, out) |line, nth, *pick| {
+    for (now, keysOf(a, now), out) |line, key, *pick| {
         // A line of context is picked by nothing: the patches and the counts pass over it.
         if (!isChange(line)) continue;
-        for (before, before_nth, old.picks) |was, was_nth, was_picked| {
-            if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
-                pick.* = was_picked;
-                break;
-            }
-        }
+        if (picked.get(key)) |was_picked| pick.* = was_picked;
     }
     return out;
 }
@@ -402,6 +423,24 @@ test "a pick survives a diff read again where its line moved, and a new line tak
     const again = rekeyed(a, old, moved);
     try expect(again[0]); // new: the default
     try expect(!again[2]); // still left out
+}
+
+/// A hunk of `lines`, whose bounds the picks don't read.
+fn hunkOf(lines: []const t.DiffLine) t.DiffHunk {
+    return .{ .header = "", .oldStart = 1, .oldLines = 0, .newStart = 1, .newLines = 0, .lines = lines };
+}
+
+test "lines alike keep their picks by their order, and the one more takes the default" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const brace: t.DiffLine = .{ .kind = .added, .text = "}" };
+    const before: []const t.DiffHunk = &.{hunkOf(&.{ brace, brace, brace })};
+    const old: PartialFile = .{ .path = "f", .hunks = before, .picks = &.{ true, false, true }, .default = false };
+    const context: t.DiffLine = .{ .kind = .context, .text = "}" };
+    const again = rekeyed(a, old, &.{hunkOf(&.{ context, brace, brace, brace, brace })});
+    try expectEqual(5, again.len);
+    try expect(again[1] and !again[2] and again[3] and !again[4]);
 }
 
 test "a patch for the index keeps the old side, and one for a discard the new side" {

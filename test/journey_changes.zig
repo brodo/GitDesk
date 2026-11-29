@@ -2019,6 +2019,47 @@ test "a diff read again keeps what each line was, and a file that is no change f
     try expectEqual(.all, try inclusionOf(j, "app.js"));
 }
 
+test "a diff of ten thousand changed lines read again keeps its picks at once" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const n = 10_000;
+    const lines = try a.alloc(t.DiffLine, n);
+    for (lines, 0..) |*line, i| {
+        line.* = .{ .kind = .added, .newLine = @intCast(i + 1), .text = try a.print("line {d:0>6}", .{i}) };
+    }
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -0,0 +1,10000 @@",
+        .oldStart = 0,
+        .oldLines = 0,
+        .newStart = 1,
+        .newLines = n,
+        .lines = lines,
+    };
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, .{ .path = "app.js", .hunks = &.{hunk} });
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 3, .to = 3 }); // "line 000001" stays out
+    // Read again, with one more line at the top.
+    const moved = try a.alloc(t.DiffLine, n + 1);
+    moved[0] = .{ .kind = .added, .newLine = 1, .text = "new" };
+    @memcpy(moved[1..], lines);
+    var again = hunk;
+    again.lines = moved;
+    again.newLines = n + 1;
+    const io = std.testing.io;
+    const start: std.Io.Timestamp = .now(io, .awake);
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .hunks = &.{again} });
+    const took = start.durationTo(.now(io, .awake));
+    const rows = try rowsShown(j);
+    try expectEqual(.all, rows[1].inclusion.?); // "+new" is new, and included
+    try expectEqual(.none, rows[3].inclusion.?); // "+line 000001" stays out
+    // Matched line by line against the lines before, it took seconds, which a person notices.
+    try expect(took.nanoseconds < std.time.ns_per_s);
+}
+
 test "no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
