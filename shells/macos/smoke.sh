@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Runs GitDesk without a person, in parts, each one or more sessions of the built app:
 #
 #   first-session        the onboarding, the blank slate's buttons and the clone dialog one opens,
