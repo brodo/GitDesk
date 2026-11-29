@@ -50,8 +50,16 @@ pub const Work = struct {
     command: ?*askpass.Command = null,
 
     /// The git commands of the work run in the working tree at `path`, and
-    /// nowhere else: git looks for no repository above it.
+    /// nowhere else: git looks for no repository above it, and they fail where
+    /// it is no working tree.
     pub fn in(work: *Work, path: []const u8) !void {
+        try work.inNew(path);
+        if (!git.ceilingHolds(path)) try work.run.atTop();
+    }
+
+    /// The git commands of the work run in the folder `path`, which may hold no repository yet, as
+    /// in its working tree: git looks for no repository above it.
+    pub fn inNew(work: *Work, path: []const u8) !void {
         work.run = work.run.confined(path, try work.environmentOf(path));
         work.repository = path;
     }

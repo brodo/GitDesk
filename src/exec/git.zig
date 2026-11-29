@@ -139,14 +139,43 @@ pub const Git = struct {
     /// The environment of the commands in the repository whose working tree
     /// is `cwd`, and in no other: git doesn't look for a repository above
     /// that folder, so a working tree that is gone is an error and not the
-    /// repository that happens to be around it. The caller owns it.
+    /// repository that happens to be around it. Where the folder around it
+    /// can't be named so (`ceilingHolds`), git looks no further up than the
+    /// nearest folder above that can. The caller owns it.
     pub fn confinedTo(git: *const Git, gpa: Allocator, cwd: []const u8) Allocator.Error!Environ.Map {
         var map = try git.env.clone(gpa);
         errdefer map.deinit();
-        try map.put("GIT_CEILING_DIRECTORIES", std.fs.path.dirname(cwd) orelse cwd);
+        try map.put("GIT_CEILING_DIRECTORIES", ceilingOf(cwd));
         return map;
     }
 };
+
+/// The folder `GIT_CEILING_DIRECTORIES` names for the working tree `cwd`: the one around it, or,
+/// where its path holds the list's separator, which the list splits it at, the nearest folder above
+/// whose path holds none.
+fn ceilingOf(cwd: []const u8) []const u8 {
+    var folder = std.fs.path.dirname(cwd) orelse return cwd;
+    while (std.mem.findScalar(u8, folder, std.fs.path.delimiter) != null)
+        folder = std.fs.path.dirname(folder) orelse break;
+    return folder;
+}
+
+/// Whether `GIT_CEILING_DIRECTORIES` alone keeps git from looking above the working tree `cwd`:
+/// it names the folder around it. Where it doesn't, the commands ask git where the top is
+/// (`Run.atTop`).
+pub fn ceilingHolds(cwd: []const u8) bool {
+    return std.mem.eql(u8, ceilingOf(cwd), std.fs.path.dirname(cwd) orelse cwd);
+}
+
+test "the ceiling of a working tree is the folder around it, or the nearest above that the list can name" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    try std.testing.expectEqualStrings("/r", ceilingOf("/r/one"));
+    try std.testing.expect(ceilingHolds("/r/one"));
+    try std.testing.expect(ceilingHolds("/r/a:b"));
+    try std.testing.expectEqualStrings("/r", ceilingOf("/r/a:b/c:d/one"));
+    try std.testing.expect(!ceilingHolds("/r/a:b/one"));
+    try std.testing.expectEqualStrings("/", ceilingOf("/a:b/one"));
+}
 
 /// The environment of git in each repository (`Git.confinedTo`), built once
 /// when a command first runs there and kept as long as the executors.
@@ -443,6 +472,14 @@ pub const Run = struct {
     /// `path`, which git names from the folder the commands run in, as an absolute path.
     pub fn absolute(r: *const Run, path: []const u8) Allocator.Error![]const u8 {
         return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(r.arena, &.{ r.cwd, path });
+    }
+
+    /// Fails where the folder the commands run in is not the top of a working tree: where git
+    /// finds no repository there, or one above it. For a working tree whose folder
+    /// `GIT_CEILING_DIRECTORIES` can't confine git to (`ceilingHolds`).
+    pub fn atTop(r: *Run) Error!void {
+        const up = try r.line(&.{ "rev-parse", "--show-cdup" });
+        if (up.len != 0) return r.fail("{s} holds no repository of its own", .{r.cwd});
     }
 
     /// The absolute path of the file `name` of the git folder, as `git rev-parse --git-path` names

@@ -116,7 +116,13 @@ How an executor works:
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
-  the subject names, and in no repository around it. `Git.Status` names the working tree it
+  the subject names, and in no repository around it: `GIT_CEILING_DIRECTORIES` names the folder
+  around the working tree, so a working tree that is gone is `Repository.Missing`. That list is
+  split at a colon (a semicolon on Windows), so where the path of the folder around it holds one,
+  it names the nearest folder above whose path holds none, and the effect asks
+  `git rev-parse --show-cdup` first, which fails, or names a folder above, where git found no
+  working tree there or one around it (`git.ceilingHolds`, `Run.atTop`). `Git.Status` names
+  the working tree it
   reads in and the repository of the list it is of (`StatusRead`), `Git.TopLevel` the folder
   whose working tree it looks for, and `Git.Init` the folder it makes a repository, and
   `Git.Clone` the folder it clones into; the commands of git's global config run in no

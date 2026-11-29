@@ -112,7 +112,7 @@ pub fn initialize(work: *Work, path: []const u8) !t.Path {
         const why = disk.why(e, .make) orelse return e;
         return work.run.fail("the folder {s} can't be created, as {s}", .{ path, why });
     };
-    try work.in(path);
+    try work.inNew(path);
     const setting = try std.mem.concat(work.arena, u8, &.{ "init.defaultBranch=", branch });
     _ = try work.run.out(&.{ "-c", setting, "init", "--quiet" });
     return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };

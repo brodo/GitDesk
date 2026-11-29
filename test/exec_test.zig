@@ -5725,6 +5725,30 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
     _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = tree, .repository = tree });
 }
 
+test "a repository in a folder whose name holds a colon, once gone, is missing and not the one around it" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("outer");
+    try s.commitFile("outer", "a.txt", "a\n", "Outer");
+    // `GIT_CEILING_DIRECTORIES` is a list split at a colon: it can't name the folder around this
+    // repository.
+    const repo = try s.init("outer/a:b/work");
+    try s.commitFile("outer/a:b/work", "w.txt", "w\n", "Work");
+    try expectEqualStrings("Work", (try s.status(repo)).commits[0].summary);
+
+    try s.remove("outer/a:b/work/.git");
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, sandbox.readIn(repo));
+    _ = try s.expectError(.@"Git.Add", .@"Repository.Missing", repo, .{ .paths = &.{"w.txt"} });
+    const page: t.HistoryPage = .{ .from = "HEAD", .offset = 0, .limit = 10 };
+    _ = try s.expectError(.@"Git.Log", .@"Repository.Missing", repo, page);
+    // Nothing was added to the repository around it.
+    try expectEqualStrings("", try s.git("outer", &.{ "diff", "--cached", "--name-only" }));
+    // A new repository there is made all the same.
+    const made = try s.call(.@"Git.Init", null, .{ .path = try s.path("outer/c:d/new") });
+    try expectEqualStrings(try s.path("outer/c:d/new"), made.path);
+}
+
 test "a command that talks to a remote whose folder is gone is Remote.Failed" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -119,6 +119,10 @@ pub const Watcher = struct {
         const tree = watch.tree;
         const at_home: git_file.Run = .{ .git = &x.git, .io = io, .arena = r.arena, .cwd = x.store.dir };
         var git = at_home.confined(tree, try x.environments.of(io, tree));
+        if (!git_file.ceilingHolds(tree)) git.atTop() catch |e| {
+            watch.cause = git.cause;
+            return e;
+        };
         const named = git.out(&.{ "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir" }) catch |e| {
             watch.cause = git.cause;
             return e;
