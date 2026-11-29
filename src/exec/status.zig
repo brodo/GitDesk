@@ -141,11 +141,9 @@ pub fn snapshot(
     const kept = try waitingAt(r, paths);
     // The worktree the status is read in is named as the status names it, which may differ from
     // git's name of it by a link on the way.
-    var lines = std.mem.splitBackwardsScalar(u8, std.mem.trimEnd(u8, paths, "\r\n"), '\n');
-    const top = std.mem.trimEnd(u8, lines.first(), "\r");
-    const fetched = try lastFetched(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
-    const cut_at = try cutAt(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
-    const names = [_]Named{ .{ .git = top, .named = repository }, listed };
+    const fetched = try lastFetched(r, pathOf(paths, .fetch_head));
+    const cut_at = try cutAt(r, pathOf(paths, .shallow));
+    const names = [_]Named{ .{ .git = pathOf(paths, .top), .named = repository }, listed };
     const worktrees = try parseWorktrees(a, try worktrees_out.take(r), &names);
     const in_progress: ?t.Operation = if (kept) |w|
         w.operation()
@@ -390,12 +388,10 @@ fn succeedsBeside(r: Run, args: []const []const u8) git.Beside(bool) {
 
 /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
 /// would commit it with, which for a rebase is the subject of the commit picked: the first line
-/// of `final-commit` in `rebase-apply`, whose path is the second of `paths`, what `operation_args`
-/// printed. Null where it can't be read, or is empty.
+/// of `final-commit` in `rebase-apply`, whose path `paths` names, what `operation_args` printed.
+/// Null where it can't be read, or is empty.
 fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
-    var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
-    _ = lines.next();
-    const folder = try r.absolute(lines.next() orelse return null);
+    const folder = try r.absolute(pathOf(paths, .rebase_apply) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "final-commit" });
     const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     const first = std.mem.trimEnd(u8, message[0 .. std.mem.findScalar(u8, message, '\n') orelse message.len], "\r");
@@ -418,20 +414,17 @@ pub fn onlyBranch(refs: []const u8) ?[]const u8 {
     return cut(first, "refs/heads/");
 }
 
-/// The branch a rebase that waits, `w`, rebases: `head-name` in its folder, whose path is the
-/// first of `paths` for a rebase by the sequencer and the second for one that applies patches,
-/// what `operation_args` printed. git writes the branch's full ref there, and `detached HEAD`
-/// for a rebase started on a detached HEAD, which names no branch. Null for that, for what is no
-/// rebase, and where it can't be read.
+/// The branch a rebase that waits, `w`, rebases: `head-name` in its folder, whose path `paths`,
+/// what `operation_args` printed, names. git writes the branch's full ref there, and
+/// `detached HEAD` for a rebase started on a detached HEAD, which names no branch. Null for that,
+/// for what is no rebase, and where it can't be read.
 fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) Allocator.Error!?[]const u8 {
-    const line: usize = switch (w) {
-        .rebase_merge, .rebase_edit => 0,
-        .rebase_apply => 1,
+    const line: PathLine = switch (w) {
+        .rebase_merge, .rebase_edit => .rebase_merge,
+        .rebase_apply => .rebase_apply,
         else => return null,
     };
-    var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
-    for (0..line) |_| _ = lines.next();
-    const folder = try r.absolute(lines.next() orelse return null);
+    const folder = try r.absolute(pathOf(paths, line) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "head-name" });
     const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -914,33 +907,81 @@ pub const Waiting = enum {
     }
 };
 
-/// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
-/// cases up to the sequencer's list, `rebase_edit` found inside `rebase-merge` and `am` inside
-/// `rebase-apply`; then the path of `shallow`, which a shallow clone keeps of where its history is
-/// cut; then the path of `FETCH_HEAD`, which a fetch writes; and last the top of the working tree.
-const operation_args = [_][]const u8{
-    "rev-parse",
-    "--git-path",
-    "rebase-merge",
-    "--git-path",
-    "rebase-apply",
-    "--git-path",
-    "CHERRY_PICK_HEAD",
-    "--git-path",
-    "MERGE_HEAD",
-    "--git-path",
-    "REVERT_HEAD",
-    "--git-path",
-    "SQUASH_MSG",
-    "--git-path",
-    "sequencer/todo",
-    "--git-path",
-    "shallow",
-    "--git-path",
-    "FETCH_HEAD",
-    // Last, the top of the working tree, as `git worktree list` names it.
-    "--show-toplevel",
+/// A line of what `operation_args` prints, in its order: the path of a file or folder of the git
+/// folder, which `git rev-parse --git-path` names, and last the top of the working tree.
+pub const PathLine = enum {
+    /// What a rebase by git's sequencer keeps, `rebase_edit` found inside it.
+    rebase_merge,
+    /// What a rebase that applies patches keeps, `am` found inside it.
+    rebase_apply,
+    cherry_pick_head,
+    merge_head,
+    revert_head,
+    squash_msg,
+    /// The list of the commits git's sequencer has left.
+    sequencer_todo,
+    /// Where a shallow clone cuts its history.
+    shallow,
+    /// What a fetch writes.
+    fetch_head,
+    /// The top of the working tree, as `git worktree list` names it.
+    top,
+
+    /// The name of the git folder's file or folder, null for the top.
+    fn gitName(line: PathLine) ?[]const u8 {
+        return switch (line) {
+            .rebase_merge => "rebase-merge",
+            .rebase_apply => "rebase-apply",
+            .cherry_pick_head => "CHERRY_PICK_HEAD",
+            .merge_head => "MERGE_HEAD",
+            .revert_head => "REVERT_HEAD",
+            .squash_msg => "SQUASH_MSG",
+            .sequencer_todo => "sequencer/todo",
+            .shallow => "shallow",
+            .fetch_head => "FETCH_HEAD",
+            .top => null,
+        };
+    }
 };
+
+/// The paths of the files and folders git keeps for what waits and of the others `PathLine`
+/// names, a line each, in its order.
+const operation_args = args: {
+    const lines = std.enums.values(PathLine);
+    // `rev-parse`, two words for each path, and one for the top.
+    var args: [2 * lines.len][]const u8 = undefined;
+    args[0] = "rev-parse";
+    var at: usize = 1;
+    for (lines) |line| if (line.gitName()) |name| {
+        args[at..][0..2].* = .{ "--git-path", name };
+        at += 2;
+    } else {
+        args[at] = "--show-toplevel";
+        at += 1;
+    };
+    break :args args;
+};
+
+/// The path on `line` of `paths`, what `operation_args` printed; null where git printed none.
+pub fn pathOf(paths: []const u8, line: PathLine) ?[]const u8 {
+    var lines = std.mem.splitScalar(u8, paths, '\n');
+    for (0..@backingInt(line)) |_| _ = lines.next() orelse return null;
+    const path = std.mem.trimEnd(u8, lines.next() orelse return null, "\r");
+    return if (path.len == 0) null else path;
+}
+
+test "each line of the paths is the one its name asks for" {
+    try expectEqualStrings("rev-parse", operation_args[0]);
+    try expectEqualStrings("rebase-merge", operation_args[2]);
+    try expectEqualStrings("FETCH_HEAD", operation_args[2 * @backingInt(PathLine.fetch_head) + 2]);
+    try expectEqualStrings("--show-toplevel", operation_args[operation_args.len - 1]);
+    const paths = ".git/rebase-merge\r\n.git/rebase-apply\n" ++ "x\nx\nx\nx\nx\nx\n" ++ ".git/FETCH_HEAD\n/r/w\n";
+    try expectEqualStrings(".git/rebase-merge", pathOf(paths, .rebase_merge).?);
+    try expectEqualStrings(".git/rebase-apply", pathOf(paths, .rebase_apply).?);
+    try expectEqualStrings(".git/FETCH_HEAD", pathOf(paths, .fetch_head).?);
+    try expectEqualStrings("/r/w", pathOf(paths, .top).?);
+    try expectEqual(null, pathOf("", .top));
+}
 
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
 const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
@@ -969,16 +1010,14 @@ pub const Found = struct {
     /// (docs/adr/index.md#0187).
     pub fn place(f: Found, r: *Run) Allocator.Error!?Place {
         // The place of each, by its line in `paths`, and the file inside a folder.
-        const line: usize, const inside: ?[]const u8 = switch (f.waiting) {
-            .rebase_merge, .rebase_edit => .{ 0, "msgnum" },
-            .rebase_apply, .am => .{ 1, "next" },
-            .cherry_pick, .picks_left => .{ 2, null },
-            .revert, .reverts_left => .{ 4, null },
+        const line: PathLine, const inside: ?[]const u8 = switch (f.waiting) {
+            .rebase_merge, .rebase_edit => .{ .rebase_merge, "msgnum" },
+            .rebase_apply, .am => .{ .rebase_apply, "next" },
+            .cherry_pick, .picks_left => .{ .cherry_pick_head, null },
+            .revert, .reverts_left => .{ .revert_head, null },
             .merge, .squash_merge => return null,
         };
-        var paths = std.mem.tokenizeAny(u8, f.paths, "\r\n");
-        for (0..line) |_| _ = paths.next();
-        const path = try r.absolute(paths.next() orelse return null);
+        const path = try r.absolute(pathOf(f.paths, line) orelse return null);
         const file = if (inside) |name| try std.fs.path.join(r.arena, &.{ path, name }) else path;
         const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
             // No commit is picked while commits are left after one committed by hand.
@@ -1026,11 +1065,17 @@ pub const Place = union(enum) {
 /// What waits to be continued; `text` is what `operation_args` printed, the
 /// paths of what git keeps for it.
 fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
-    const kinds = [_]Waiting{ .rebase_merge, .rebase_apply, .cherry_pick, .merge, .revert, .squash_merge };
-    var paths = std.mem.tokenizeAny(u8, text, "\r\n");
-    for (kinds) |kind| {
-        const path = paths.next() orelse return null;
-        const absolute = try r.absolute(path);
+    const kept = [_]struct { Waiting, PathLine }{
+        .{ .rebase_merge, .rebase_merge },
+        .{ .rebase_apply, .rebase_apply },
+        .{ .cherry_pick, .cherry_pick_head },
+        .{ .merge, .merge_head },
+        .{ .revert, .revert_head },
+        .{ .squash_merge, .squash_msg },
+    };
+    for (kept) |of| {
+        const kind, const line = of;
+        const absolute = try r.absolute(pathOf(text, line) orelse return null);
         Io.Dir.accessAbsolute(r.io, absolute, .{}) catch continue;
         // git marks the folder of a `git am` as its own with the file `applying`.
         if (kind == .rebase_apply) {
@@ -1040,10 +1085,9 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
         if (kind == .rebase_merge and try stoppedToEdit(r, absolute)) return .rebase_edit;
         return kind;
     }
-    const todo_path = paths.next() orelse return null;
     // The list of the commits a cherry-pick or a revert of several has left, the one that
     // stopped first. git removes it once none is left.
-    const todo_file = try r.absolute(todo_path);
+    const todo_file = try r.absolute(pathOf(text, .sequencer_todo) orelse return null);
     const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     return sequencerKind(todo);
 }
@@ -1074,9 +1118,8 @@ pub fn lastStepEdits(done: []const u8) bool {
 /// When git last wrote `FETCH_HEAD`, whose path is `path`, in seconds since 1970-01-01 00:00 UTC:
 /// the time of the last fetch, by GitDesk or outside it. Null where there is no such file, or it
 /// can't be read.
-fn lastFetched(r: *Run, path: []const u8) Allocator.Error!?i64 {
-    if (path.len == 0) return null;
-    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path), .{}) catch return null;
+fn lastFetched(r: *Run, path: ?[]const u8) Allocator.Error!?i64 {
+    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path orelse return null), .{}) catch return null;
     return stat.mtime.toSeconds();
 }
 
@@ -1166,9 +1209,8 @@ pub const Totals = struct {
 
 /// Where the history of the repository is cut, as its file `shallow` at `path` stands: null for a
 /// repository with all of it, or where the file can't be read.
-fn cutAt(r: *Run, path: []const u8) Allocator.Error!?Totals.Cut {
-    if (path.len == 0) return null;
-    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path), .{}) catch return null;
+fn cutAt(r: *Run, path: ?[]const u8) Allocator.Error!?Totals.Cut {
+    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path orelse return null), .{}) catch return null;
     return .{ .mtime = stat.mtime.nanoseconds, .size = stat.size };
 }
 
