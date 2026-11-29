@@ -610,6 +610,66 @@ test "another git's lock of the index fails what writes it, and a folder that is
     try f.failsWith(.@"Git.Log", missing, .{ .from = f.head(0), .offset = 0, .limit = 1 });
 }
 
+test "an abort of a `git am` fails beside another git's lock of the index, but where HEAD moved since it stopped" {
+    // Surprising: `git am --abort` sets the index back only where HEAD is where the am stopped
+    // (`safe_to_abort` of git's builtin/am.c); where a commit moved it since, git forgets the am
+    // and leaves the index, so the lock is in its way no more. The fake keeps no HEAD an am
+    // stopped at and refuses the abort, a difference test/fake_git_random_test.zig names.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("mail.mbox",
+        \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+        \\From: Grace Hopper <grace@example.com>
+        \\Date: Mon, 1 Jan 2024 00:00:00 +0000
+        \\Subject: [PATCH] Change absent.txt
+        \\
+        \\---
+        \\
+        \\diff --git a/absent.txt b/absent.txt
+        \\index 1111111..2222222 100644
+        \\--- a/absent.txt
+        \\+++ b/absent.txt
+        \\@@ -1 +1 @@
+        \\-old
+        \\+new
+        \\--
+        \\2.54.0
+        \\
+        \\
+    );
+    // The patch doesn't apply, and the am waits.
+    try s.gitFails("work", &.{ "am", "--quiet", try s.path("mail.mbox") });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.world.stopNotApplied(f.repo, .am, "Change absent.txt", &.{});
+    const locked: M.Error = .@"Repository.Locked";
+
+    // Where HEAD is where the am stopped, both refuse the abort.
+    try s.write("work/.git/index.lock", "");
+    f.repo.locked = true;
+    _ = try s.expectError(.@"Git.Abort", locked, repo, {});
+    try f.failsWith(.@"Git.Abort", locked, {});
+    try expectEqual(.am, (try s.status(repo)).operation.?);
+    try expectEqual(.am, (try f.status()).operation.?);
+
+    // A commit while the am waits moves HEAD: git aborts beside the lock, and the fake refuses.
+    try s.remove("work/.git/index.lock");
+    f.repo.locked = false;
+    try s.write("work/b.txt", "b\n");
+    try expectEqual(.am, (try s.commit(repo, message("Add b"), &.{"b.txt"})).operation.?);
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try expectEqual(.am, (try f.status()).operation.?);
+    try s.write("work/.git/index.lock", "");
+    f.repo.locked = true;
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try f.failsWith(.@"Git.Abort", locked, {});
+    try expectEqual(.am, (try f.status()).operation.?);
+}
+
 test "a repository's folder in the trash is gone, and its linked worktrees hold no repository" {
     const s = try Sandbox.create();
     defer s.destroy();
