@@ -16,40 +16,16 @@ const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
 const Point = S.Point;
-
-/// The seeds of the exploration `zig build test` runs, each on a thread of its own, and the budget
-/// of each (docs/adr/index.md#0180). Each round leaves out features of its own, one in three none
-/// (`uim.sim.Swarm`): such a round runs longer, as it leaves out `app.quit` and the actions that
-/// leave a view, and reaches more in fewer rounds.
-/// The budget is in messages, those a round replays up to its last turn too, so each seed takes
-/// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
-/// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
-/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 3061 to 10489
-/// rounds, reach 1643 to 1801 of the 1911 points, 1821 together, in 362 s and 1154 s of CPU in
-/// Debug on 8 cores, and in 67 s and 180 s with `-Doptimize=ReleaseSafe`
-/// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
-/// One round in four is replayed through its message log on a fresh app core
-/// (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md): a replay costs about what its round
-/// does, as the brief exploration takes 14 s with none, 17 s with one in four and 27 s to 30 s
-/// with every round, so one in four adds about a fifth.
-const seeds = [_]u64{ 2, 3, 4, 5 };
-const replay_every = 4;
-const budget: S.Budget = .{
-    .rounds = 20_000,
-    .messages = 100,
-    .total_messages = 900_000,
-    .replay_every = replay_every,
-};
+const fixed = @import("simulation_seeds.zig");
 
 /// The brief exploration of `zig build test-fast`: two of the fixed seeds, a small part of their
 /// budget, held to the invariants alone. A violation a step brings shows in the first messages
 /// of a seed most often; what the exploration reaches is the whole run's to check.
-const brief_seeds = [_]u64{ 2, 3 };
-const brief_budget: S.Budget = .{
-    .rounds = 20_000,
-    .messages = 100,
-    .total_messages = 25_000,
-    .replay_every = replay_every,
+const brief_seeds = fixed.seeds[0..2];
+const brief_budget: S.Budget = budget: {
+    var b = fixed.budget;
+    b.total_messages = 25_000;
+    break :budget b;
 };
 
 /// A day, as the days since 1970-01-01 in UTC: the seeds of the run of the day are drawn from it.
@@ -317,12 +293,12 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const maker: world.Maker = .{ .histories = &histories };
     const of_day = try seedsOfDay(gpa, std.testing.io);
     defer if (of_day) |list| gpa.free(list);
-    const explored = of_day orelse if (options.brief) &brief_seeds else &seeds;
+    const explored = of_day orelse if (options.brief) brief_seeds else &fixed.seeds;
     const since: Since = .now();
     const found = try S.exploreScheduled(gpa, std.testing.io, &maker, explored, if (options.brief)
         brief_budget
     else
-        budget);
+        fixed.budget);
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
     if (found.violation) |v| {

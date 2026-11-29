@@ -19,12 +19,8 @@ const Scheduled = uim.sim.Scheduled;
 const Kind = std.meta.Tag(S.Point);
 const kinds = std.enums.values(Kind);
 
-/// The seeds of the sessions, 1 to `sessions`, and how many messages each chooses before it
-/// sends a quit of its own. A session chooses `app.quit` once in `quit_weight` sends of an action
-/// (docs/adr/index.md#0202): it runs a few hundred
-/// messages, and some reach their budget.
-const sessions = 128;
-const budget = 400;
+/// The seeds of the sessions, 1 to `fixed.sessions`, and the budget of each.
+const fixed = @import("simulation_seeds.zig");
 
 /// One seed in this many runs on real threads as well, 16 of the 128: what only real threads
 /// show is a data race, under the thread sanitizer, and that the host's locks hold as a shell
@@ -81,11 +77,11 @@ test "sessions through the host on a scheduler keep GitDesk's invariants, a seed
     defer histories.deinit();
     const maker: world.Maker = .{ .histories = &histories };
     var reached: S.PointSet = .{};
-    for (1..sessions + 1) |seed| {
-        const course = try S.courseScheduled(gpa, &maker, seed, budget);
+    for (1..fixed.sessions + 1) |seed| {
+        const course = try S.courseScheduled(gpa, &maker, seed, fixed.session_budget);
         reached.add(&course.reached);
         if (seed <= twice) {
-            const again = try S.courseScheduled(gpa, &maker, seed, budget);
+            const again = try S.courseScheduled(gpa, &maker, seed, fixed.session_budget);
             defer again.deinit();
             if (!course.eql(&again)) {
                 defer course.deinit();
@@ -134,9 +130,10 @@ test "sessions through the host on its threads keep GitDesk's invariants" {
     defer histories.deinit();
     const maker: world.Maker = .{ .histories = &histories };
     var reached: S.PointSet = .{};
-    for (1..sessions + 1) |seed| {
+    for (1..fixed.sessions + 1) |seed| {
         if (seed % on_threads_one_in != 0) continue;
-        const found = try S.simulateHostedCounting(gpa, std.testing.io, &maker, seed, budget, &reached) orelse
+        const io = std.testing.io;
+        const found = try S.simulateHostedCounting(gpa, io, &maker, seed, fixed.session_budget, &reached) orelse
             continue;
         defer found.deinit();
         try report(gpa, &maker, found);

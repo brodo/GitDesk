@@ -19,7 +19,8 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
 and each in rounds of 100 messages until its rounds chose 900000, those a round replays up to
-its own too (`test/simulation_test.zig`, `S.exploreScheduled`,
+its own too (`test/simulation_test.zig`, the seeds and budgets in `test/simulation_seeds.zig`,
+which the probe for a planted fault takes too, `S.exploreScheduled`,
 [ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), and takes the time of the
 slowest, which a budget of messages keeps close to the others; a point is reached where a seed
 reached it, and a violation of any seed fails the test, named by its seed and its round. Each
