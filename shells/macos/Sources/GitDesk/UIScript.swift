@@ -6,6 +6,15 @@
 // activation, as a person's choice of another app closes it: a command that fails after that says
 // which app took it, and at which command.
 //
+// A check, such as `wait` or `expect`, tries again until what it checks holds, for 15 seconds at
+// most, and a command that acts on a view until the view is there, enabled and not covered. Each
+// command is followed once the main run loop has handled, laid out and drawn what came before and
+// is about to wait; a command that acts, such as `click` or `key`, once the core also answered
+// what it sent and ran the calls that began, but those that ask the person, wait for an effect of
+// the shell's or hold a quit: for 2 seconds at most, after which the next command checks what
+// came. Where the core answers nothing within a tenth of a second, the command sent nothing it
+// answers.
+//
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
@@ -146,7 +155,21 @@ final class UIScript {
     private var core: Core? {
         windows?.key?.core ?? shell?.core ?? windows?.app
     }
-    private var waited = 0.0
+    /// When the command first tried again, while it does.
+    private var retrying: Double?
+    /// How many events and effects the core handed the shell.
+    private var heard = 0
+    /// The calls in flight the newest view lists that ask nobody, each with the effect it waits
+    /// for, if it waits for one.
+    private var calls: [(id: UInt64, effect: gd_effect_id?)] = []
+    /// The effect of the shell's each call was handed last, by the call's id.
+    private var shellRuns: [UInt64: gd_effect_id] = [:]
+    /// Whether a call runs that asks nobody and waits for no effect of the shell's.
+    private var working: Bool {
+        calls.contains { call in call.effect == nil || shellRuns[call.id] != call.effect }
+    }
+    /// After a command that acts: what the core had handed over then, and when it ran.
+    private var settling: (heard: Int, since: Double)?
     /// Each app that was made active while the script ran, and the command it ran then.
     private var activated: [(app: String, command: String)] = []
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
@@ -235,14 +258,55 @@ final class UIScript {
         window.contentView?.superview ?? window.contentView
     }
 
-    /// Tries the command again in a moment, until it has waited too long.
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// Tries the command again in a moment, until it has tried for 15 seconds.
     private func retry(_ why: @autoclosure () -> String) {
-        waited += 0.05
-        if waited > 15 { fail(why()) }
-        after(0.05) { self.step() }
+        let since = retrying ?? Self.now
+        retrying = since
+        if Self.now - since > 15 { fail(why()) }
+        after(0.02) { self.step() }
+    }
+
+    /// The commands that act: each is followed once what it caused settled (`settled`).
+    private static let acting: Set<String> = [
+        "click", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
+        "closemenu", "closepopover", "key", "send", "type", "choose", "scroll", "gutter", "rightgutter", "drag",
+        "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
+        "sidebarwidth", "leave", "toolbar", "activate", "chooser", "browser", "browserrefuses", "quit",
+    ]
+
+    /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
+    /// tenth of a second, and runs no call that asks nobody and waits for no effect of the shell's;
+    /// or 2 seconds passed.
+    private func settled(_ after: (heard: Int, since: Double)) -> Bool {
+        let passed = Self.now - after.since
+        return passed >= 2 || (heard > after.heard || passed >= 0.1) && !working
+    }
+
+    /// What the core handed the shell, which the windows received first.
+    private func heard(_ delivery: Delivery) {
+        heard += 1
+        switch delivery {
+        case .effect(let effect):
+            shellRuns[effect.c.pointee.request_id] = effect.c.pointee.effect_id
+        case .event(let event):
+            guard let shown = event.c.pointee.shown?.pointee else { return }
+            // While a quit waits for the calls, they are what it waits for, and no command's.
+            calls = shown.quit == GD_QUIT_WAITING ? []
+                : list(shown.running, shown.running_len).filter { $0.has_asking == 0 }
+                    .map { ($0.id, $0.has_effect != 0 ? $0.effect : nil) }
+        }
     }
 
     func start() {
+        if let session = windows?.app.session {
+            let receive = session.receive
+            session.receive = { [weak self] delivery in
+                receive(delivery)
+                self?.heard(delivery)
+            }
+        }
         let own = ProcessInfo.processInfo.processIdentifier
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -258,6 +322,16 @@ final class UIScript {
 
     private func after(_ seconds: Double, _ run: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: run)
+    }
+
+    /// Runs `run` once the main run loop has nothing left to do and is about to wait: what came
+    /// before it is handled, laid out and drawn, as Core Animation commits before it waits.
+    private func whenStill(_ run: @escaping () -> Void) {
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false,
+                                                          3_000_000) { _, _ in
+            DispatchQueue.main.async(execute: run)
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     /// Ends the app with exit code 1, and leaves a snapshot beside the script.
@@ -442,10 +516,11 @@ final class UIScript {
     }
 
     private func step() {
+        if let settling, !settled(settling) { return after(0.01) { self.step() } }
+        settling = nil
         guard let command = commands.first else { return }
         let argument = command.count > 1 ? command[1] : ""
         let rest = command.count > 2 ? command[2] : ""
-        var pause = 0.25
         switch command[0] {
         case "wait":
             let view = find(argument)
@@ -461,13 +536,22 @@ final class UIScript {
             let items = menu()?.items.count ?? -1
             if items != Int(argument) { return retry("the menu has \(items) items, not \(argument)") }
         case "pick":
-            guard let open = menu() else { return retry("no menu is open") }
-            guard let index = open.items.firstIndex(where: { $0.identifier?.rawValue == argument }) else {
-                fail("the menu has no item \(argument)")
+            if closing == nil {
+                guard let open = menu() else { return retry("no menu is open") }
+                guard let index = open.items.firstIndex(where: { $0.identifier?.rawValue == argument }) else {
+                    fail("the menu has no item \(argument)")
+                }
+                if !open.items[index].isEnabled { return retry("\(argument) is disabled") }
+                closing = (open, nil)
+                open.cancelTracking()
+                open.performActionForItem(at: index)
             }
-            if !open.items[index].isEnabled { fail("\(argument) is disabled") }
-            open.cancelTracking()
-            open.performActionForItem(at: index)
+            // The menu's own event loop has ended, which takes the clicks until then.
+            if let left = closing, menu() === left.menu {
+                left.menu?.cancelTracking()
+                return retry("the menu did not close")
+            }
+            closing = nil
         case "item":
             guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
                 return retry("the menu has no item \(argument)")
@@ -497,7 +581,7 @@ final class UIScript {
                 // A row that says the name and what its list shows after it, a space between.
             } else if let index = items.firstIndex(of: rest) {
                 if command[0] == "choose" {
-                    if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
+                    if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
                     if let box { box.selectItem(at: index) }
                     if let popup, let action = popup.action {
                         // As a choice from its menu: the popup selects the item and sends its action.
@@ -566,8 +650,8 @@ final class UIScript {
                 if self.menuBarMenu === open { self.menuBarMenu = nil }
             }
         case "press":
-            guard let button = find(argument) as? NSButton else { fail("no button \(argument)") }
-            if !button.isEnabled { fail("\(argument) is disabled") }
+            guard let button = find(argument) as? NSButton else { return retry("no button \(argument)") }
+            if !button.isEnabled { return retry("\(argument) is disabled") }
             button.performClick(nil)
         case "disclose":
             // The control AppKit makes, which it shows while the pointer is over the row.
@@ -587,6 +671,8 @@ final class UIScript {
             }
             // A menu of the menu bar leaves the view under it as it was: it names none.
             if let left = closing, menu() === left.menu || (left.view != nil && shell?.shown?.view == left.view) {
+                // A menu that began to track after the first try closes at this one.
+                if menu() === left.menu { left.menu?.cancelTracking() }
                 return retry("the menu did not close")
             }
             closing = nil
@@ -616,21 +702,25 @@ final class UIScript {
         case "click", "rightclick", "doubleclick", "secondclick":
             // A table may count a row before it has made the row's view.
             guard let view = find(argument), let window = view.window else { return retry("no view \(argument)") }
-            if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
+            if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
             // A sheet that is still closing takes the clicks of its window.
             if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            // The click lands on the view: one that still covers it, such as the screen it replaces,
+            // or a view under it while it is not laid out yet takes it otherwise. A table takes the
+            // clicks of its rows' views.
+            if let hit = frameView(of: window)?.hitTest(at), !hit.isDescendant(of: view),
+               !(hit is NSTableView && view.isDescendant(of: hit)) {
+                return retry("\(argument) is covered by \(hit.accessibilityIdentifier()) \(type(of: hit))")
+            }
             let clicks: [(NSEvent.EventType, Int)] = switch command[0] {
             case "click", "doubleclick": [(.leftMouseDown, 1), (.leftMouseUp, 1)]
             case "secondclick": [(.leftMouseDown, 2), (.leftMouseUp, 2)]
             default: [(.rightMouseDown, 1), (.rightMouseUp, 1)]
             }
-            // The second click of a double click comes a moment after the first, as a hand's does:
-            // what the first sent is drawn by then.
-            if command[0] == "doubleclick" {
-                commands.insert(["secondclick", argument], at: 1)
-                pause = 0.15
-            }
+            // The second click of a double click comes once what the first caused settled, as a
+            // hand's comes a moment after it: what the first sent is drawn by then.
+            if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
             for (type, count) in clicks {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -651,7 +741,7 @@ final class UIScript {
                 view.string = rest.replacingOccurrences(of: "\\n", with: "\n")
                 view.delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: view))
             } else {
-                guard let field = find(argument) as? NSTextField else { fail("no text field \(argument)") }
+                guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
                 field.stringValue = rest
                 field.delegate?.controlTextDidChange?(
                     Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -666,7 +756,7 @@ final class UIScript {
                 break
             }
             guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
-                fail("no scrolled view \(argument)")
+                return retry("no scrolled view \(argument)")
             }
             if view.frame.width <= clip.bounds.width {
                 return retry("\(argument) is \(view.frame.width) wide, no wider than \(clip.bounds.width)")
@@ -698,12 +788,12 @@ final class UIScript {
                 lines.scroll(toRow: row)
                 break
             }
-            guard let table = find(argument) as? NSTableView else { fail("no table \(argument)") }
+            guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
             table.scrollRowToVisible(row)
         case "gutter", "rightgutter", "drag", "text", "righttext", "textdrag", "textword":
             let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
             guard let lines = find(argument) as? DiffLines, let window = lines.window, let first = rows.first else {
-                fail("no diff \(argument)")
+                return retry("no diff \(argument)")
             }
             if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let inText = command[0].hasPrefix("text") || command[0] == "righttext"
@@ -730,7 +820,7 @@ final class UIScript {
             }
         case "textselected", "textunselected":
             guard let lines = find(argument) as? DiffLines, let (row, side, _) = UIScript.sideOf(Substring(rest)) else {
-                fail("no diff \(argument)")
+                return retry("no diff \(argument)")
             }
             let selected = lines.textSelected(row: row, side: side)
             if selected != (command[0] == "textselected") {
@@ -875,7 +965,7 @@ final class UIScript {
                 return retry("the window is titled \"\(title)\"")
             }
         case "leave":
-            guard let field = find(argument) as? NSTextField else { fail("no text field \(argument)") }
+            guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
             field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification,
                                                                    object: field))
         case "keytitle":
@@ -916,15 +1006,17 @@ final class UIScript {
         case "snapshot":
             snapshot(argument)
         case "sleep":
-            pause = (Double(argument) ?? 0) / 1000
+            commands.removeFirst()
+            return after((Double(argument) ?? 0) / 1000) { self.step() }
         case "quit":
             windows?.quit()
         default:
             fail("unknown command \(command[0])")
         }
-        waited = 0
+        retrying = nil
         commands.removeFirst()
-        after(pause) { self.step() }
+        if Self.acting.contains(command[0]) { settling = (heard, Self.now) }
+        whenStill { self.step() }
     }
 }
 
