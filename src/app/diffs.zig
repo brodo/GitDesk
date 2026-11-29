@@ -483,32 +483,26 @@ pub fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
 }
 
 /// The lines of the new file that `hunks` show, one span per hunk that
-/// holds any, with the hunk `expanded` grown by `expand_step` lines in
-/// `direction`, or both ways without one, up to the hunk beside it at most. Null if there is no
-/// such hunk.
-pub fn spans(
-    a: Allocator,
-    hunks: []const t.DiffHunk,
-    expanded: ?u32,
-    direction: ?t.Direction,
-) ?[]const t.LineSpan {
-    if (expanded) |index| if (index >= hunks.len) return null;
+/// holds any, with the hunk `grown` names grown by `expand_step` lines in its direction, up to
+/// the hunk beside it at most. Null if there is no such hunk.
+pub fn spans(a: Allocator, hunks: []const t.DiffHunk, grown: ?t.ExpandDiff) ?[]const t.LineSpan {
+    if (grown) |g| if (g.hunk >= hunks.len) return null;
     var out: std.ArrayList(t.LineSpan) = .empty;
     for (hunks, 0..) |hunk, index| {
         // A hunk without a line of the new file starts, and ends, after the line `newStart`.
         var from = firstLine(hunk);
         var to = from + hunk.newLines; // the line after the last
-        if (expanded != null and expanded.? == index) {
-            // It grows to the hunk beside it at most, and joins it there, as in GitHub Desktop.
-            if (direction != .down) {
+        // It grows to the hunk beside it at most, and joins it there, as in GitHub Desktop.
+        if (grown) |g| if (g.hunk == index) switch (g.direction) {
+            .up => {
                 from = @max(1, from -| expand_step);
                 if (index > 0) from = @max(from, firstLine(hunks[index - 1]) + hunks[index - 1].newLines);
-            }
-            if (direction != .up) {
+            },
+            .down => {
                 to +|= expand_step;
                 if (index + 1 < hunks.len) to = @min(to, firstLine(hunks[index + 1]));
-            }
-        }
+            },
+        };
         if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));
     }
     return out.items;
@@ -757,25 +751,27 @@ test "an expanded hunk shows more lines in the direction asked for" {
     try std.testing.expectEqualSlices(
         t.LineSpan,
         &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 57 }, .{ .from = 120, .to = 120 } },
-        spans(a, hunks, null, null).?,
+        spans(a, hunks, null).?,
     );
-    const up = spans(a, hunks, 0, .up).?;
+    const up = spans(a, hunks, .{ .hunk = 0, .direction = .up }).?;
     try expectEqual(.{ 1, 13 }, .{ up[0].from, up[0].to }); // not before the first line
-    const down = spans(a, hunks, 1, .down).?;
+    const down = spans(a, hunks, .{ .hunk = 1, .direction = .down }).?;
     try expectEqual(.{ 50, 77 }, .{ down[1].from, down[1].to });
-    const both = spans(a, hunks, 1, null).?;
-    try expectEqual(.{ 30, 77 }, .{ both[1].from, both[1].to });
-    const around = spans(a, hunks, 2, null).?;
-    try expectEqual(.{ 71, 110 }, .{ around[2].from, around[2].to });
-    try expectEqual(null, spans(a, hunks, 4, .up)); // no such hunk
+    const above = spans(a, hunks, .{ .hunk = 1, .direction = .up }).?;
+    try expectEqual(.{ 30, 57 }, .{ above[1].from, above[1].to });
+    const around = spans(a, hunks, .{ .hunk = 2, .direction = .up }).?;
+    try expectEqual(.{ 71, 90 }, .{ around[2].from, around[2].to });
+    try expectEqual(null, spans(a, hunks, .{ .hunk = 4, .direction = .up })); // no such hunk
     // A hunk grows to the hunk beside it at most: the third, ten lines under the second, grows up
     // to the line after the second's last, and the second down to the line before the third's first.
     const near: []const t.DiffHunk = &.{
         .{ .header = "", .oldStart = 7, .oldLines = 7, .newStart = 7, .newLines = 7, .lines = &.{} },
         .{ .header = "", .oldStart = 24, .oldLines = 7, .newStart = 24, .newLines = 7, .lines = &.{} },
     };
-    try expectEqual(.{ 14, 30 }, .{ spans(a, near, 1, .up).?[1].from, spans(a, near, 1, .up).?[1].to });
-    try expectEqual(.{ 7, 23 }, .{ spans(a, near, 0, .down).?[0].from, spans(a, near, 0, .down).?[0].to });
+    const second = spans(a, near, .{ .hunk = 1, .direction = .up }).?[1];
+    try expectEqual(.{ 14, 30 }, .{ second.from, second.to });
+    const first = spans(a, near, .{ .hunk = 0, .direction = .down }).?[0];
+    try expectEqual(.{ 7, 23 }, .{ first.from, first.to });
 }
 
 test "a selection of a diff's text holds parts of its rows, of one side or of both, and copies them" {

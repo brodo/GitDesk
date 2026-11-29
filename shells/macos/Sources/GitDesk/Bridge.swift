@@ -483,7 +483,7 @@ extension Core {
     /// `diff.expand`: the hunk, and the direction.
     func expand(hunk: UInt32, direction: gd_Direction) {
         guard case let (window, revision)? = shown else { return }
-        var payload = gd_ExpandDiff(hunk: hunk, has_direction: 1, direction: direction)
+        var payload = gd_ExpandDiff(hunk: hunk, direction: direction)
         gd_send_diff_expand(core, window, revision, &payload)
     }
 

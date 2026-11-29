@@ -645,15 +645,14 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         .@"diff.expand" => {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
             const hunks = app.shownHunks();
-            const index = p.hunk orelse 0;
-            const shown = diffs.spans(a, hunks, index, p.direction) orelse
-                return invalid(op, "the diff has no such hunk");
-            // Each way it grows shows a line that is not shown; both ways, one of them does.
-            const hunk = hunks[index];
-            const grows = if (p.direction) |way| switch (way) {
+            const grown: t.ExpandDiff = .{ .hunk = p.hunk orelse 0, .direction = p.direction orelse .up };
+            const shown = diffs.spans(a, hunks, grown) orelse return invalid(op, "the diff has no such hunk");
+            // The way it grows shows a line that is not shown.
+            const hunk = hunks[grown.hunk];
+            const grows = switch (grown.direction) {
                 .up => hunk.growsUp,
                 .down => hunk.growsDown,
-            } else hunk.growsUp or hunk.growsDown;
+            };
             if (!grows) return invalid(op, "the hunk shows every line of the file that way");
             return .{ .request = app.diffRequest(.{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } }) };
         },

@@ -727,7 +727,7 @@ test "selecting commits and a file of a commit loads their diffs" {
             .growsDown = true,
         }},
     } }, j.status(.{}));
-    j.send(.@"diff.expand", .{ .hunk = 0 });
+    j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     // What is expanded: a file of these commits.
     try expectEqualStrings("a1", request.extent.expanded.of.commit.shas[1]);
@@ -775,7 +775,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     j.send(.dismiss, {});
 
     // Each read hides it: the expanded, the whole file, the commits' and their file's.
-    j.send(.@"diff.expand", .{ .hunk = 0 });
+    j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expect(request.hideWhitespace and request.extent == .expanded);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, j.status(.{}));

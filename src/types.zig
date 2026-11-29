@@ -1877,7 +1877,7 @@ pub const Direction = enum { up, down };
 
 pub const ExpandDiff = struct {
     hunk: u32,
-    direction: ?Direction = null,
+    direction: Direction,
 };
 
 pub const CommitList = struct {

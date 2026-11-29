@@ -250,12 +250,8 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     );
     try showDiff(j, grown);
 
-    // Without a direction it grows both ways; a hunk the diff doesn't have is refused.
-    j.send(.@"diff.expand", .{ .hunk = 1 });
-    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
-    try expectEqual(.{ 30, 97 }, .{ expand.shown[1].from, expand.shown[1].to });
-    try showDiff(j, grown);
-    j.send(.@"diff.expand", .{ .hunk = 2 });
+    // A hunk the diff doesn't have is refused.
+    j.send(.@"diff.expand", .{ .hunk = 2, .direction = .up });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings("the diff has no such hunk", (try j.shown()).@"error".?.cause);
@@ -330,10 +326,10 @@ test "a hunk grows only the ways a line of its file is not shown" {
     try expectEqual(.{ .down, 0 }, .{ shown.end.?.expansion, shown.end.?.above });
     try expect(try j.can(.@"diff.expand"));
 
-    // Both ways, it grows the way it can; up is refused.
-    j.send(.@"diff.expand", .{ .hunk = 0 });
-    const both = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
-    try expectEqualSlices(t.LineSpan, &.{.{ .from = 1, .to = 24 }}, both.shown);
+    // It grows down; up is refused.
+    j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
+    const down = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.expanded;
+    try expectEqualSlices(t.LineSpan, &.{.{ .from = 1, .to = 24 }}, down.shown);
     try showDiff(j, .{ .path = "app.js", .hunks = &.{hunk} });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     try expectEqual(0, j.unresolved());
