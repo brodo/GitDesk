@@ -252,6 +252,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
     private var worktreeNodes: [String: WorktreeNode] = [:]
+    /// The rows under each item, by the item, and the top's under nil, as `rowsUnder` made them
+    /// for the rows drawn; emptied as rows are given.
+    private var under: [ObjectIdentifier?: [Any]] = [:]
     private let group = Group("branches")
     private let remoteGroup = Group("remoteBranches")
     private let worktreeGroup = Group("worktrees")
@@ -360,10 +363,18 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         var rows: [BranchEntry] = []
         /// The rows each row holds, by its index in `rows`, and those at the top under nil.
         private(set) var held: [Int?: [Int]] = [:]
+        /// The index in `rows` of each row, by its id.
+        private(set) var index: [String: Int] = [:]
 
         init(_ rows: [BranchEntry] = []) {
             self.rows = rows
             held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+            index = Dictionary(rows.indices.map { (rows[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        /// The row of the id `id`, if the tree has it.
+        func row(_ id: String) -> BranchEntry? {
+            index[id].map { rows[$0] }
         }
 
         /// The ids of the rows that hold `row`, the nearest first.
@@ -470,6 +481,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         branches = givenBranches
         remoteBranches = givenRemoteBranches
         worktrees = givenWorktrees
+        under = [:]
         applying = true
         if !same {
             outline.reloadData()
@@ -540,7 +552,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// The row of `item`, of either group of branches: their ids, full refs, never meet.
     private func entry(of item: Any?) -> BranchEntry? {
         guard let node = item as? Node else { return nil }
-        return branches.rows.first { $0.id == node.id } ?? remoteBranches.rows.first { $0.id == node.id }
+        return branches.row(node.id) ?? remoteBranches.row(node.id)
     }
 
     private func worktreeNode(_ path: String) -> WorktreeNode {
@@ -555,9 +567,19 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return worktrees.first { $0.path == node.path }
     }
 
+    /// The rows under `item`, made once per item for the rows drawn: the outline asks for each
+    /// child by its index.
+    private func rowsUnder(_ item: Any?) -> [Any] {
+        let key = item.map { ObjectIdentifier($0 as AnyObject) }
+        if let made = under[key] { return made }
+        let made = makeRowsUnder(item)
+        under[key] = made
+        return made
+    }
+
     /// The rows under `item`: the areas and the groups at the top, the rows at the top of a group
     /// of branches, a remote's or a folder's own, and the worktrees.
-    private func rowsUnder(_ item: Any?) -> [Any] {
+    private func makeRowsUnder(_ item: Any?) -> [Any] {
         if item == nil {
             let areaRows: [Any] = areas.map { area in
                 if let row = rows[area.area.rawValue] { return row }
@@ -575,7 +597,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let under: [Int]?
             if let asked = item as? Group {
                 under = asked === header ? tree.held[nil] ?? [] : nil
-            } else if let node = item as? Node, let index = tree.rows.firstIndex(where: { $0.id == node.id }) {
+            } else if let node = item as? Node, let index = tree.index[node.id] {
                 under = tree.held[index] ?? []
             } else {
                 under = nil
