@@ -131,10 +131,10 @@
 //                        another address
 //   browserrefuses <address> <said>  the same, answered as the system refusing it with these words
 //   run <command>        a shell command, such as a change of the working tree from outside
-//   snapshot <file>      the key window, else the app's window in front, with its toolbar as a PNG,
-//                        and none of the app's windows behind it; its sheet as <file>.sheet.png, its
-//                        popover as <file>.popover.png, the open list of a combo box as
-//                        <file>.list.png and an open menu as <file>.menu.png, where
+//   snapshot <name>      the key window, else the app's window in front, with its toolbar as
+//                        <name>.png, and none of the app's windows behind it; its sheet as
+//                        <name>.sheet.png, its popover as <name>.popover.png, the open list of a
+//                        combo box as <name>.list.png and an open menu as <name>.menu.png, where
 //                        the menu is a window of the app; each as the screen shows it, so a
 //                        sheet's picture has its window under it, and the window's its sheet
 //   sleep <ms>
@@ -342,7 +342,7 @@ final class UIScript {
             let line = "ui script: \(app) was made active at `\(at)`, which closes a popover or a menu of the app\n"
             FileHandle.standardError.write(line.data(using: .utf8)!)
         }
-        if let path = Self.path { snapshot(path + ".failed.png") }
+        if let path = Self.path { snapshot(path + ".failed") }
         exit(1)
     }
 
@@ -363,20 +363,21 @@ final class UIScript {
         return root !== front && windows.open.values.contains { $0.window === root }
     }
 
-    /// Writes the window in front and each window shown over it as a PNG: the window to `path`, a
-    /// sheet to `<path>.sheet.png`, a popover to `<path>.popover.png`, the open list of a combo
-    /// box to `<path>.list.png` and an open menu to `<path>.menu.png`. The app's other windows,
-    /// behind it, are left out.
+    /// Writes the window in front and each window shown over it as a PNG: the window to
+    /// `<name>.png`, a sheet to `<name>.sheet.png`, a popover to `<name>.popover.png`, the open list
+    /// of a combo box to `<name>.list.png` and an open menu to `<name>.menu.png`. The app's other
+    /// windows, behind it, are left out.
     /// A window is captured from the screen, as the window server draws it, with its glass; where
     /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
-    private func snapshot(_ path: String) {
+    private func snapshot(_ name: String) {
         let front = frontWindow
         for window in NSApp.windows where window.isVisible && !behind(window, front: front) {
-            let file = window.isSheet ? path + ".sheet.png"
-                : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
-                : String(describing: type(of: window)).contains("ComboBox") ? path + ".list.png"
-                : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? path + ".menu.png"
-                : path
+            let over = window.isSheet ? ".sheet"
+                : window === shell?.openedPopover?.contentViewController?.view.window ? ".popover"
+                : String(describing: type(of: window)).contains("ComboBox") ? ".list"
+                : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? ".menu"
+                : ""
+            let file = name + over + ".png"
             if capture(window, to: file) { continue }
             guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
             else { continue }

@@ -116,9 +116,10 @@
 # A part runs in a subshell, which ends with it. A new part is written so, and named in `parts`.
 #
 # The script drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of
-# each step in the folder it prints, by the same names whichever parts run, and the logs of the
-# sessions it records, session.log and asking.log (`zig build replay -- <folder>/session.log`
-# replays one). Copies land on the user's clipboard.
+# each step in the folder it prints, by the same names whichever parts run: `snapshot <name>`
+# leaves the window as <name>.png and what is over it as <name>.sheet.png, <name>.menu.png and
+# the like. It leaves the logs of the sessions it records there too, session.log and asking.log
+# (`zig build replay -- <folder>/session.log` replays one). Copies land on the user's clipboard.
 #
 # Build first: `zig build shell`. Its argument is the program that serves a remote over HTTP
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
@@ -266,7 +267,7 @@ layout() {
 
 # The lines of a UI script that take a snapshot of the window light, $1, and dark, $2, and leave
 # it light; with $3, they wait that many milliseconds before each snapshot. A script has it as
-# `$(light_and_dark $out/a-light.png $out/b-dark.png)`.
+# `$(light_and_dark $out/a-light $out/b-dark)`.
 light_and_dark() {
     echo appearance light
     [ -z "${3:-}" ] || echo "sleep $3"
@@ -304,7 +305,7 @@ wait welcome.name
 type welcome.name Ada Lovelace
 type welcome.email ada@example.com
 wait welcome.finish
-snapshot $out/1-welcome.png
+snapshot $out/1-welcome
 click welcome.finish
 wait blank.addLocal
 expect blank.create New Repository
@@ -312,7 +313,7 @@ expect blank.clone Clone Repository
 wait blank.settings
 wait blank.about
 wait blank.quit
-snapshot $out/1a-blank.png
+snapshot $out/1a-blank
 # With no repository, Branch › Update from Default Branch shows, disabled.
 menubartitle menubar.branch.updateFromDefault Update from Default Branch
 menubardisabled menubar.branch.updateFromDefault
@@ -368,7 +369,7 @@ state filter:2 off
 rows changes.files 2
 closepopover
 rows changes.files 2
-snapshot $out/3-changes.png
+snapshot $out/3-changes
 click file:numbers.txt
 # The header of the first hunk grows it up, and the row after it grows it down.
 rows diff.lines 10
@@ -377,7 +378,7 @@ wait expand.up:0
 help expand.up:0 Expand up
 wait expand.down:0
 help expand.down:0 Expand down
-snapshot $out/3-diff.png
+snapshot $out/3-diff
 click expand.down:0
 rows diff.lines 30
 # The text of the diff: a drag from the start of 199 to the end of -200 selects the two lines, and
@@ -414,12 +415,12 @@ gone expand.up:0
 gone expand.down:0
 scroll diff.lines 400
 sleep 300
-snapshot $out/4-long-diff.png
+snapshot $out/4-long-diff
 click include:new.txt
 state changes.includeAll mixed
 type commit.summary This summary is a good deal longer than git would like it
 expect commit.hint Summary is longer than 50 characters
-snapshot $out/4a-hint.png
+snapshot $out/4a-hint
 type commit.summary Spell a number
 gone commit.hint
 type commit.description Two hundred is words now.\nIt was a number.
@@ -428,7 +429,7 @@ expect commit.submit Commit 1 file to main
 click commit.submit
 expect commit.last Committed: Spell a number
 rows changes.files 1
-snapshot $out/5-committed.png
+snapshot $out/5-committed
 menubar menubar.repository.clone.open
 expect dialog.title Clone a Repository
 menubar menubar.app.quit
@@ -495,7 +496,7 @@ drag diff.lines 13 14
 mark diff.lines 13 on
 mark diff.lines 14 on
 mark diff.lines 9 on
-snapshot $out/5a-lines.png
+snapshot $out/5a-lines
 gutter diff.lines 9
 mark diff.lines 9 off
 mark diff.lines 14 off
@@ -506,7 +507,7 @@ expect commit.submit Commit 1 file to main
 click commit.submit
 expect commit.last Committed: Remove five
 state include:lines.txt on
-snapshot $out/5b-lines-committed.png
+snapshot $out/5b-lines-committed
 quit
 SCRIPT
 session
@@ -565,7 +566,7 @@ expect commit.options 1 option
 wait commit.submit
 click commit.options
 checked commitOption:2
-snapshot $out/5d-commit-options.png
+snapshot $out/5d-commit-options
 closemenu
 expect commit.options 1 option
 click commit.submit
@@ -615,7 +616,7 @@ mark diff.lines 4 on
 mark diff.lines 0 mixed
 markhelp diff.lines 4r Left out of the next commit
 state include:lines.txt mixed
-$(light_and_dark $out/6a-split-pairs-light.png $out/6b-split-pairs-dark.png)
+$(light_and_dark $out/6a-split-pairs-light $out/6b-split-pairs-dark)
 gutter diff.lines 4r
 mark diff.lines 4r on
 mark diff.lines 0 on
@@ -628,7 +629,7 @@ textunselected diff.lines 11
 textunselected diff.lines 14
 key cmd+c
 pasteboard twelve to fourteen\n15
-snapshot $out/6c-split-text.png
+snapshot $out/6c-split-text
 # Select All from the menu of the new side's text selects that side's lines: the copy has "four"
 # after 3, and no 4.
 righttext diff.lines 4r
@@ -642,7 +643,7 @@ pasteboard 3\nfour\n6
 click file:new.txt
 rows diff.lines 401
 wait diff.right
-snapshot $out/6-split.png
+snapshot $out/6-split
 quit
 SCRIPT
 session
@@ -675,7 +676,7 @@ wait expand.down:2
 gone expand.all:1
 gone expand.up:2
 help expand.all:2 Expand all
-$(light_and_dark $out/6c-hunk-controls-split-light.png $out/6d-hunk-controls-split-dark.png)
+$(light_and_dark $out/6c-hunk-controls-split-light $out/6d-hunk-controls-split-dark)
 # Expand all shows the 8 lines, and the second hunk and the third are one, of 57 to 78.
 click expand.all:2
 rows diff.lines 32
@@ -696,7 +697,7 @@ wait expand.down:0
 wait expand.up:1
 wait expand.all:2
 wait expand.down:2
-$(light_and_dark $out/6e-hunk-controls-unified-light.png $out/6f-hunk-controls-unified-dark.png)
+$(light_and_dark $out/6e-hunk-controls-unified-light $out/6f-hunk-controls-unified-dark)
 # The first hunk grows down by 20 lines, to 53: three lines are hidden above the second, which
 # one control shows now.
 click expand.down:0
@@ -727,7 +728,7 @@ click layout:1
 wait diff.right
 click diffSettings.hideWhitespace
 state diffSettings.hideWhitespace on
-snapshot $out/15-settings.png
+snapshot $out/15-settings
 closepopover
 gone diffSettings.hideWhitespace
 quit
@@ -757,7 +758,7 @@ textselected diff.lines 5
 textunselected diff.lines 4
 key cmd+c
 pasteboard and then
-snapshot $out/16-text-part.png
+snapshot $out/16-text-part
 # A double click selects a word.
 textword diff.lines 3:1
 textselection 49
@@ -774,7 +775,7 @@ textunselected diff.lines 1
 textunselected diff.lines 5
 menubar menubar.edit.copy
 pasteboard 8\n49\n5
-snapshot $out/16a-text-lines.png
+snapshot $out/16a-text-lines
 # A click puts the insertion point in the text, which selects nothing: Copy is disabled.
 text diff.lines 6:1
 textselection
@@ -798,7 +799,7 @@ textselected diff.lines 11r
 textunselected diff.lines 11
 key cmd+c
 pasteboard elve to
-snapshot $out/16b-text-split-part.png
+snapshot $out/16b-text-split-part
 # A drag that goes over to the other side stays in the side it starts in.
 textdrag diff.lines 4r:1 6:1
 textselected diff.lines 4r
@@ -835,7 +836,7 @@ key cmd+f
 findbar diff.lines old
 findtype four
 key cmd+g
-$(light_and_dark $out/16c-find-unified-light.png $out/16d-find-unified-dark.png)
+$(light_and_dark $out/16c-find-unified-light $out/16d-find-unified-dark)
 # Escape closes the bar, gives the focus back to the text and selects the match marked, which the
 # core holds: Copy copies it, as the core words it.
 run printf nothing | pbcopy
@@ -874,7 +875,7 @@ key cmd+f
 findbar diff.lines new
 findtype four
 key cmd+g
-$(light_and_dark $out/16e-find-split-light.png $out/16f-find-split-dark.png)
+$(light_and_dark $out/16e-find-split-light $out/16f-find-split-dark)
 run printf nothing | pbcopy
 key escape
 findbar diff.lines none
@@ -918,41 +919,41 @@ expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
 expect commit:$merge Merge side
 wait merge:$merge
 help merge:$merge A merge commit
-snapshot $out/7-merge.png
+snapshot $out/7-merge
 scroll history.commits 0
 click commit:$(git rev-parse HEAD~1)
 selected history.commits 1
 sleep 300
 selected history.commits 1
-snapshot $out/7-history.png
+snapshot $out/7-history
 wait sidebar.changes
 select sidebar.changes
 wait changes.filesLabel
 wait sidebar.history
-snapshot $out/8-changes-again.png
+snapshot $out/8-changes-again
 # The window is titled by the repository. Its snapshots, looked at before a change of its layout:
 # in a wide window and in one of 800 points, in the changes and in the history, with the sidebar
 # shown and hidden. View › Hide Sidebar and Show Sidebar say what they do; below the width of the
 # three panes the sidebar collapses, and showing it makes the window as wide as the three.
 title repo
 gone sidebar.stash
-snapshot $out/8a-window-changes-1100.png
+snapshot $out/8a-window-changes-1100
 menubartitle menubar.view.sidebar Hide Sidebar
 menubar menubar.view.sidebar
 gone sidebar.changes
 menubartitle menubar.view.sidebar Show Sidebar
 sleep 600
-snapshot $out/8b-window-changes-1100-hidden.png
+snapshot $out/8b-window-changes-1100-hidden
 menubar menubar.view.sidebar
 wait sidebar.history
 sleep 600
 select sidebar.history
 wait history.commits
-snapshot $out/8c-window-history-1100.png
+snapshot $out/8c-window-history-1100
 key ctrl+cmd+s
 gone sidebar.history
 sleep 600
-snapshot $out/8d-window-history-1100-hidden.png
+snapshot $out/8d-window-history-1100-hidden
 key ctrl+cmd+s
 wait sidebar.history
 sleep 600
@@ -960,21 +961,21 @@ width 800
 gone sidebar.history
 menubartitle menubar.view.sidebar Show Sidebar
 sleep 600
-snapshot $out/8e-window-history-800-hidden.png
+snapshot $out/8e-window-history-800-hidden
 menubar menubar.view.sidebar
 wait sidebar.history
 sleep 600
-snapshot $out/8f-window-history-800-shown.png
+snapshot $out/8f-window-history-800-shown
 width 800
 gone sidebar.history
 key cmd+1
 wait changes.filesLabel
 sleep 600
-snapshot $out/8g-window-changes-800-hidden.png
+snapshot $out/8g-window-changes-800-hidden
 menubar menubar.view.sidebar
 wait sidebar.changes
 sleep 600
-$(light_and_dark $out/8h-window-changes-800-shown-light.png $out/8h-window-changes-800-shown-dark.png 600)
+$(light_and_dark $out/8h-window-changes-800-shown-light $out/8h-window-changes-800-shown-dark 600)
 width 1100
 wait sidebar.changes
 # View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
@@ -982,7 +983,7 @@ menubartitle menubar.view.toolbar Hide Toolbar
 menubar menubar.view.toolbar
 menubartitle menubar.view.toolbar Show Toolbar
 sleep 600
-snapshot $out/8k-window-changes-1100-no-toolbar.png
+snapshot $out/8k-window-changes-1100-no-toolbar
 key alt+cmd+t
 menubartitle menubar.view.toolbar Hide Toolbar
 sleep 600
@@ -1048,18 +1049,18 @@ gone sidebar.refs/heads/release-next.current
 # The group closes and opens by its header's disclosure control, light and dark.
 appearance light
 sleep 600
-snapshot $out/8q-sidebar-open-light.png
+snapshot $out/8q-sidebar-open-light
 appearance dark
 sleep 600
-snapshot $out/8q-sidebar-open-dark.png
+snapshot $out/8q-sidebar-open-dark
 disclose sidebar.branches
 gone sidebar.refs/heads/main
 wait sidebar.branches
 sleep 600
-snapshot $out/8r-sidebar-closed-dark.png
+snapshot $out/8r-sidebar-closed-dark
 appearance light
 sleep 600
-snapshot $out/8r-sidebar-closed-light.png
+snapshot $out/8r-sidebar-closed-light
 disclose sidebar.branches
 wait sidebar.refs/heads/main.current
 # A row shows its marks while the sidebar has room for the whole name beside them, and none at
@@ -1099,7 +1100,7 @@ gone commit:$(git rev-parse HEAD)
 wait sidebar.refs/heads/main.current
 menubartitle menubar.branch.checkoutSelected Check Out feature/a
 sleep 600
-snapshot $out/8i-window-history-branch-1100.png
+snapshot $out/8i-window-history-branch-1100
 select sidebar.history
 rowselected sidebar.history
 rowunselected sidebar.refs/heads/feature/a
@@ -1109,7 +1110,7 @@ menubartitle menubar.branch.checkoutSelected Check Out Branch
 select sidebar.changes
 wait changes.filesLabel
 sleep 600
-snapshot $out/8j-window-changes-branches-1100.png
+snapshot $out/8j-window-changes-branches-1100
 # A double click checks a branch out.
 doubleclick sidebar.refs/heads/feature/a
 expect dialog.title Switch Branch
@@ -1195,7 +1196,7 @@ disclose sidebar.worktrees
 gone sidebar.worktree:$tmp/review
 wait sidebar.worktrees.new
 sleep 600
-snapshot $out/9c-worktrees-closed.png
+snapshot $out/9c-worktrees-closed
 disclose sidebar.worktrees
 wait sidebar.worktree:$tmp/review
 help sidebar.worktree:$tmp/review $tmp/review
@@ -1225,7 +1226,7 @@ expect changes.branchLabel Branch: review
 rows changes.files 1
 wait file:review.txt
 sleep 600
-snapshot $out/9a-worktree.png
+snapshot $out/9a-worktree
 rightclick sidebar.worktree:$tmp/review
 item menu.showInFinder
 menu 1
@@ -1301,7 +1302,7 @@ options compare.field 1
 # The branch's row counts the commits it has that main hasn't, and main has that it hasn't.
 option compare.field topic 2↓ 1↑
 expand compare.field
-snapshot $out/9d-compare-list.png
+snapshot $out/9d-compare-list
 collapse compare.field
 gone compare.behind
 gone compare.merge
@@ -1316,7 +1317,7 @@ expect compare.mergeStatus This will merge 2 commits from topic into main
 click commit:$topic
 expect history.summary Topic two
 expect history.author Ada Lovelace
-snapshot $out/9d-compare.png
+snapshot $out/9d-compare
 click compare.ahead
 state compare.ahead on
 rows history.commits 1
@@ -1341,7 +1342,7 @@ expect compare.empty Your branch is up to date with the compared branch (topic)
 rows history.commits 0
 # The commit selected before the merge is no longer in the tab: its details are gone.
 gone history.summary
-snapshot $out/9e-merged.png
+snapshot $out/9e-merged
 help compare.clear End the comparison
 click compare.clear
 gone compare.behind
@@ -1735,7 +1736,7 @@ expect commit.amending Amending: Over the merge
 expect amend.stop Cancel Amend
 expect commit.submit Amend last commit
 expect commit.summary Over the merge
-snapshot $out/14j-amend.png
+snapshot $out/14j-amend
 click amend.stop
 gone amend.stop
 gone commit.amending
@@ -1779,23 +1780,23 @@ looks() {
 click commit:$newest
 selected history.commits 1
 dragover commit:$newest 0
-snapshot $out/14i-drop-line-newest-end-$1.png
+snapshot $out/14i-drop-line-newest-end-$1
 dragend
 dragover commit:$newest 2
-snapshot $out/14i-drop-line-between-$1.png
+snapshot $out/14i-drop-line-between-$1
 dragend
 dragover commit:$newest 3
-snapshot $out/14i-drop-line-under-last-$1.png
+snapshot $out/14i-drop-line-under-last-$1
 dragend
 rightclick commit:$newest
 pick menu.reorder
 wait reorder.carried
-snapshot $out/14i-move-newest-end-$1.png
+snapshot $out/14i-move-newest-end-$1
 key down
 key down
-snapshot $out/14i-move-between-$1.png
+snapshot $out/14i-move-between-$1
 key down
-snapshot $out/14i-move-under-last-$1.png
+snapshot $out/14i-move-under-last-$1
 key escape
 gone reorder.hint
 LOOKS
@@ -1817,7 +1818,7 @@ expect reorder.hint Moving 2 commits
 key down
 key down
 key down
-snapshot $out/14i-move-two-under-last-light.png
+snapshot $out/14i-move-two-under-last-light
 key escape
 gone reorder.hint
 click commit:$over
@@ -1836,10 +1837,10 @@ pick menu.reorder
 wait reorder.hint
 key up
 key up
-snapshot $out/14i-move.png
+snapshot $out/14i-move
 key return
 expect dialog.title Stash Changes and Reorder
-snapshot $out/14i-stash-before-reorder.png
+snapshot $out/14i-stash-before-reorder
 click dialog.submit
 gone dialog.title
 gone commit:$over
@@ -1858,13 +1859,13 @@ wait history.count
 click commit:$newest
 selected history.commits 1
 dragover commit:$newest 2
-snapshot $out/14i-drop-line-between-orange.png
+snapshot $out/14i-drop-line-between-orange
 dragend
 rightclick commit:$newest
 pick menu.reorder
 wait reorder.carried
 key down
-snapshot $out/14i-move-between-orange.png
+snapshot $out/14i-move-between-orange
 key escape
 gone reorder.hint
 quit
@@ -1904,7 +1905,7 @@ expect field:description So that the numbers start small.
 expect field:description Count to twenty
 expect field:description Co-authored-by: Bo <bo@example.com>
 run test "\$(git -C $tmp/repo log -1 --format=%s)" = "Count to thirty"
-snapshot $out/14o-squash-message.png
+snapshot $out/14o-squash-message
 click dialog.cancel
 gone dialog.title
 drop commit:$newest commit:$onto
@@ -1914,7 +1915,7 @@ disabled dialog.submit
 expect field:summary.error Required
 type field:summary Count to thirty
 type field:description #7 asked for it.\nIn tens.
-snapshot $out/14o-squash-edited.png
+snapshot $out/14o-squash-edited
 click dialog.submit
 expect dialog.title Stash Changes and Squash
 click dialog.submit
@@ -2024,7 +2025,7 @@ click stash.restore
 expect changes.banner 1 conflicted file left
 gone dialog.title
 gone sidebar.stash
-snapshot $out/14n-stash-restored-with-conflicts.png
+snapshot $out/14n-stash-restored-with-conflicts
 click banner.conflicts
 expect dialog.title Resolve conflicts
 wait conflict.incoming:numbers.txt
@@ -2137,7 +2138,7 @@ gone about.name
 run git -C $tmp/repo checkout -q -b aside
 wait sidebar.refs/heads/aside.current
 expect changes.branchLabel Branch: aside
-snapshot $out/9-sidebar.png
+snapshot $out/9-sidebar
 run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
 wait sidebar.refs/heads/main.current
 gone sidebar.refs/heads/aside
@@ -2185,7 +2186,7 @@ expect conflict.sides:numbers.txt Modified on main and on other
 gone resolved:numbers.txt
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
-snapshot $out/12-banner.png
+snapshot $out/12-banner
 click banner.conflicts
 wait conflicts.abort
 click conflicts.abort
@@ -2307,7 +2308,7 @@ expect activity.doing Publishing
 # The remote's button says which call runs, and its help to hang on.
 expect toolbar.remote Publishing branch
 help toolbar.remote Hang on
-snapshot $out/19-activity.png
+snapshot $out/19-activity
 click activity.cancel
 gone activity
 quit
@@ -2343,7 +2344,7 @@ expect toolbar.remote Fetch
 expect toolbar.remote.fetched Never fetched
 help toolbar.remote Fetch the latest changes from origin
 help toolbar.remoteMenu More actions of the remote
-snapshot $out/20-remote.png
+snapshot $out/20-remote
 click toolbar.remoteMenu
 menu 1
 pick menu.fetch
@@ -2373,7 +2374,7 @@ click dialog.submit
 gone dialog.title
 # The branch and its remote diverged: the badge counts both, and the menu offers a force push.
 wait toolbar.remote.badge
-snapshot $out/23-diverged.png
+snapshot $out/23-diverged
 click toolbar.remoteMenu
 menu 2
 closemenu
@@ -2393,7 +2394,7 @@ expect history.filesLabel 1 changed file
 click commitFile:moved.txt
 rows diff.lines 2
 expect diff.name:moved.txt moved.txt
-snapshot $out/24-commit.png
+snapshot $out/24-commit
 # A committed file's menu: copying its path and opening it.
 rightclick commitFile:moved.txt
 menu 6
@@ -2418,7 +2419,7 @@ wait tag:v1
 # The tag waits for the next push: the remote's badge counts it with the commits ahead
 # (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 expect toolbar.remote.badge 3↑
-snapshot $out/24a-tag-waits.png
+snapshot $out/24a-tag-waits
 rightclick commit:$main
 item menu.deleteTag
 closemenu
@@ -2453,7 +2454,7 @@ expect stash.title Stashed Changes
 rows stash.files 1
 click stashFile:moved.txt
 rows diff.lines 3
-snapshot $out/25-stash.png
+snapshot $out/25-stash
 # Stashing again, where the branch has a stash, asks to overwrite it; the new stash takes its place
 # (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 select sidebar.changes
@@ -2463,7 +2464,7 @@ rows changes.files 1
 menubar menubar.changes.stashAll
 expect dialog.title Overwrite Stash?
 expect dialog.submit Overwrite
-snapshot $out/25b-overwrite-stash.png
+snapshot $out/25b-overwrite-stash
 click dialog.submit
 gone dialog.title
 rows changes.files 0
@@ -2475,7 +2476,7 @@ rows changes.files 1
 doubleclick sidebar.refs/heads/main
 expect dialog.title Switch Branch
 expect dialog.warning Your current stash will be overwritten by creating a new stash
-snapshot $out/25c-switch-over-stash.png
+snapshot $out/25c-switch-over-stash
 click choice:1
 gone dialog.warning
 click choice:0
@@ -2499,7 +2500,7 @@ expect file.folder:docs/notes.txt docs/
 expect file:docs/notes.txt notes.txt
 click file:docs/notes.txt
 expect diff.name.folder:docs/notes.txt docs/
-snapshot $out/26-folder.png
+snapshot $out/26-folder
 quit
 SCRIPT
 session
@@ -2559,7 +2560,7 @@ expect commit:$topic Add topic
 wait sidebar.refs/heads/feature.current
 menubartitle menubar.branch.checkoutSelected Check Out origin/topic/x
 sleep 600
-snapshot $out/26a-remote-branches.png
+snapshot $out/26a-remote-branches
 # Its menu checks it out and copies its name, the remote's before it.
 rightclick sidebar.refs/remotes/origin/topic/x
 item menu.checkOut Check Out
@@ -2580,7 +2581,7 @@ click sidebar.refs/heads/pick
 expect history.title pick
 wait history.count
 sleep 600
-snapshot $out/26c-dropped-on-branch.png
+snapshot $out/26c-dropped-on-branch
 # A double click on a branch a local one tracks checks that one out.
 doubleclick sidebar.refs/remotes/origin/feature
 wait sidebar.refs/heads/feature.current
@@ -2795,7 +2796,7 @@ help commit.submit Resolve 2 conflicted files first
 # The banner's button and View › View Conflicts… open a dialog, and end with an ellipsis.
 expect banner.conflicts View Conflicts…
 menubartitle menubar.conflicts.view View Conflicts…
-snapshot $out/30b-conflicts-banner.png
+snapshot $out/30b-conflicts-banner
 click banner.conflicts
 expect dialog.title Resolve conflicts before Merge
 help dialog.submit Resolve 2 conflicted files first
@@ -2978,7 +2979,7 @@ expect shortcuts.keys:menubar.app.settings.open ⌘,
 expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
 expect shortcuts.keys:menubar.window.new ⌥⌘N
 expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
-$(light_and_dark $out/40-shortcuts.png $out/40a-shortcuts-dark.png)
+$(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
 scroll shortcuts.list 51
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
@@ -2987,7 +2988,7 @@ expect shortcuts.keys:menubar.branch.rebase.open ⇧⌘E
 expect shortcuts.keys:menubar.changes.discardAll ⇧⌘⌫
 gone shortcuts.menu:Commit
 gone shortcuts.menu:Help
-snapshot $out/40b-shortcuts-end.png
+snapshot $out/40b-shortcuts-end
 key escape
 gone shortcuts.list
 rows changes.files 1
@@ -3017,18 +3018,18 @@ expect about.name GitDesk
 expect about.version Version $version
 expect about.releaseNotes Release Notes
 expect about.notices Third-Party Notices
-$(light_and_dark $out/39-about.png $out/39a-about-dark.png)
+$(light_and_dark $out/39-about $out/39a-about-dark)
 click about.releaseNotes
 expect dialog.title Release Notes
 expect shipped.text ## $version
-$(light_and_dark $out/39b-release-notes.png $out/39c-release-notes-dark.png)
+$(light_and_dark $out/39b-release-notes $out/39c-release-notes-dark)
 click dialog.cancel
 gone dialog.title
 click about.notices
 expect dialog.title Third-Party Notices
 expect shipped.text nightwatch
 expect shipped.text The Zig standard library
-$(light_and_dark $out/39d-notices.png $out/39e-notices-dark.png)
+$(light_and_dark $out/39d-notices $out/39e-notices-dark)
 key return
 gone dialog.title
 # Return and Escape close the sheet with the focus in its text too.
@@ -3068,12 +3069,12 @@ run sh -c 'echo broken > $tmp/repo/.git/index'
 activate
 expect changes.notice Couldn't read the changes
 rows diff.lines 401
-$(light_and_dark $out/notice-changes.png $out/notice-changes-dark.png)
+$(light_and_dark $out/notice-changes $out/notice-changes-dark)
 # The find bar opens under the notice, over the text.
 text diff.lines 1
 key cmd+f
 findbar diff.lines old
-snapshot $out/notice-find.png
+snapshot $out/notice-find
 key escape
 findbar diff.lines none
 run cp $tmp/index $tmp/repo/.git/index
@@ -3087,11 +3088,11 @@ closepopover
 run sh -c 'echo broken > $tmp/repo/.git/index'
 activate
 expect changes.notice Couldn't read the changes
-snapshot $out/notice-split.png
+snapshot $out/notice-split
 text diff.lines 1r
 key cmd+f
 findbar diff.lines new
-snapshot $out/notice-split-find.png
+snapshot $out/notice-split-find
 key escape
 findbar diff.lines none
 run cp $tmp/index $tmp/repo/.git/index
@@ -3159,7 +3160,7 @@ wait dialog.submit
 click dialog.submit
 wait busy.cancel
 expect busy.doing Cloning
-snapshot $out/31-clone.png
+snapshot $out/31-clone
 click busy.cancel
 gone busy
 run git config --global --unset core.hooksPath
@@ -3169,7 +3170,7 @@ expect dialog.title Clone a Repository
 expect field:source $tmp/remote.git
 # A cancel shows no error: the dialog comes back without its error box.
 gone dialog.error
-snapshot $out/31-clone-cancelled.png
+snapshot $out/31-clone-cancelled
 click dialog.cancel
 gone dialog.title
 # Added in a new window, of no repository, it opens there.
@@ -3259,7 +3260,7 @@ rows changes.files 2
 expect toolbar.repository repo
 help toolbar.repository Switch to another repository, or add one
 height toolbar.repository toolbar.remote
-snapshot $out/27a-repository-button.png
+snapshot $out/27a-repository-button
 # Its list has the repositories, then the items that add one, which open their dialogs.
 click toolbar.repository
 checked repository:$tmp/repo
@@ -3270,7 +3271,7 @@ menu 6
 snapshot $out/27b-repository-list
 closemenu
 appearance dark
-snapshot $out/27c-repository-button-dark.png
+snapshot $out/27c-repository-button-dark
 click toolbar.repository
 checked repository:$tmp/repo
 snapshot $out/27d-repository-list-dark
@@ -3373,7 +3374,7 @@ select sidebar.changes
 rows changes.files 2
 click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
-snapshot $out/28-two.png
+snapshot $out/28-two
 # Back, while a diff shows.
 click toolbar.repository
 checked repository:$tmp/two
@@ -3396,7 +3397,7 @@ click filter:2
 state filter:2 on
 rows changes.files 0
 wait changes.filterHidesAll
-snapshot $out/29-option-open.png
+snapshot $out/29-option-open
 closepopover
 rows changes.files 0
 wait changes.filterHidesAll
@@ -3534,11 +3535,11 @@ wait field:username
 wait field:password
 focused field:username
 disabled dialog.submit
-snapshot $out/33-sign-in.png
+snapshot $out/33-sign-in
 type field:username ada
 type field:password $password
 wait dialog.submit
-snapshot $out/33-sign-in-typed.png
+snapshot $out/33-sign-in-typed
 key return
 expect toolbar.repository r.git
 gone dialog.title
@@ -3550,7 +3551,7 @@ expect dialog.title Sign in to 127.0.0.1:$port
 wait field:password
 gone field:username
 focused field:password
-snapshot $out/34-sign-in-password.png
+snapshot $out/34-sign-in-password
 key escape
 gone dialog.title
 sleep 1000
@@ -3562,7 +3563,7 @@ menubar menubar.remote.fetch
 expect dialog.title Trust trust.example?
 expect dialog.message SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
 expect dialog.submit Trust
-snapshot $out/35-trust-host.png
+snapshot $out/35-trust-host
 click dialog.submit
 gone dialog.title
 run git -C $tmp/asked/r.git remote set-url origin ssh://git@key.example$tmp/http/r.git
@@ -3574,7 +3575,7 @@ focused field:passphrase
 disabled dialog.submit
 type field:passphrase $passphrase
 wait dialog.submit
-snapshot $out/36-passphrase.png
+snapshot $out/36-passphrase
 click dialog.submit
 gone dialog.title
 sleep 1000
@@ -3587,7 +3588,7 @@ gone dialog.explanation
 focused field:answer
 type field:answer $answer
 wait dialog.submit
-snapshot $out/37-git-asks.png
+snapshot $out/37-git-asks
 click dialog.cancel
 gone dialog.title
 sleep 1000

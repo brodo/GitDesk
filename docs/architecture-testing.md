@@ -154,7 +154,9 @@ The levels are the library's. GitDesk's tests at each level:
     shared functions, finishes the onboarding and adds the repository in a first session, and
     sets the saved state it needs, such as the diffs' layout. So each part passes alone and in
     any order, and a whole run is each part alone. The snapshots of every part land in the run's
-    folder, by the same names whichever parts run, and the script prints the time each part took
+    folder, by the same names whichever parts run, and the script prints the time each part took.
+    `snapshot <name>` writes the window as `<name>.png` and what is over it as
+    `<name>.sheet.png`, `<name>.menu.png` and the like
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts
