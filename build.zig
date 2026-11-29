@@ -73,9 +73,12 @@ pub fn build(b: *std.Build) void {
     }).createModule();
 
     // `test-fast` is what a step in the making runs: the machine, the app core, its journeys, the
-    // layers, the macOS shell's layer and the exploration in brief, with no git. `test` runs it
-    // and the rest.
-    const fast_step = b.step("test-fast", "Run the machine, the app core, the layers and a brief exploration");
+    // layers, the macOS shell's layer, the executors' parsers and the exploration in brief, with
+    // no git. `test` runs it and the rest.
+    const fast_step = b.step(
+        "test-fast",
+        "Run the machine, the app core, the layers, the executors' parsers and a brief exploration",
+    );
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(fast_step);
     const machine_tests = b.addTest(.{
@@ -280,7 +283,9 @@ pub fn build(b: *std.Build) void {
         ).step);
         b.installArtifact(lib);
     }
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
+    // The core's own tests, the parsers of git's output beside the executors among them: they
+    // need no git, so a step runs them.
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
 
     // The macOS shell, a Swift package that links the static library and reads the header.
     if (target.result.os.tag == .macos) {

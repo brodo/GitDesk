@@ -73,7 +73,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 Zig 0.17.1. A step is done when its checks pass, and a milestone when the full runs do.
 
 **A step** runs `zig build test-fast`: the tests of the machine, the app core, its journeys,
-the layers and a brief exploration in half a minute, with no slot and no git. It runs no full
+the layers, the executors' parsers and a brief exploration in half a minute, with no slot and
+no git. It runs no full
 suite and no smoke test. Beside it:
 
 - a step that changes an executor runs the tests against real git of what it changed

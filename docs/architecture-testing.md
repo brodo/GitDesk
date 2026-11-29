@@ -105,7 +105,8 @@ The levels are the library's. GitDesk's tests at each level:
     the effects of a commit one after the other as the app core asks for them
     (`test/sandbox.zig`), and under a global config that sets every key that changes what git
     prints for the executors, which read the same as without it (`test/user_config_test.zig`).
-    The parsers of git's output have unit tests beside them in `src/exec/`.
+    The parsers of git's output have unit tests beside them in `src/exec/`, which need no git
+    and run in `test-fast`.
     `zig build test-git` runs the tests of `test/core_test.zig`, those against git and the fake
     git without the simulation, and `-Dtest-filter=<words>`, which may be given more than once,
     keeps those whose names hold the words: the tests of an executor a step changed, in a slot,
@@ -282,7 +283,7 @@ script that a change of the machine or of the fake git left behind fails the tes
 scripts, which names the step it can't take and what was shown instead, as a journey fails.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys, the layers and the scripts: seeds 2 and 3, 25000 messages each, in Debug, held to the
+journeys, the layers, the executors' parsers and the scripts: seeds 2 and 3, 25000 messages each, in Debug, held to the
 invariants alone, and each script once. It takes seconds and needs no slot. A violation a
 change brings shows in the first messages of a seed most often; what the exploration reaches,
 and the points it misses, are the suite's to check.

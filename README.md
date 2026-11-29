@@ -493,8 +493,9 @@ cd uim; zig build test
 ```
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and
-the macOS shell's layer, the scripts of the simulation, and the exploration with two seeds and a small budget held to
-the invariants alone, in half a minute and with no git. `zig build test-sim` runs the
+the macOS shell's layer, the parsers of git's output beside the executors, the scripts of the
+simulation, and the exploration with two seeds and a small budget held to the invariants alone,
+in half a minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
 first and `-Dseeds=…` runs again. `zig build shell-report` prints which of the machine's views
