@@ -122,7 +122,8 @@
 //                        another address
 //   browserrefuses <address> <said>  the same, answered as the system refusing it with these words
 //   run <command>        a shell command, such as a change of the working tree from outside
-//   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
+//   snapshot <file>      the key window, else the app's window in front, with its toolbar as a PNG,
+//                        and none of the app's windows behind it; its sheet as <file>.sheet.png, its
 //                        popover as <file>.popover.png, the open list of a combo box as
 //                        <file>.list.png and an open menu as <file>.menu.png, where
 //                        the menu is a window of the app; each as the screen shows it, so a
@@ -271,13 +272,32 @@ final class UIScript {
         exit(1)
     }
 
-    /// Writes each window that is shown as a PNG: the main one to `path`, a sheet to
-    /// `<path>.sheet.png`, a popover to `<path>.popover.png`, the open list of a combo box to
-    /// `<path>.list.png` and an open menu to `<path>.menu.png`.
+    /// The window of the app a snapshot is of: the key one, which the commands act on, else the
+    /// one of the app's windows in front.
+    private var frontWindow: NSWindow? {
+        guard let windows else { return nil }
+        if let key = windows.key?.window { return key }
+        return NSApp.orderedWindows.first { window in windows.open.values.contains { $0.window === window } }
+    }
+
+    /// Whether `window` is, or is over, one of the app's windows other than `front`: a window
+    /// behind it, or a sheet of one.
+    private func behind(_ window: NSWindow, front: NSWindow?) -> Bool {
+        guard let windows, let front else { return false }
+        var root = window
+        while let parent = root.sheetParent ?? root.parent { root = parent }
+        return root !== front && windows.open.values.contains { $0.window === root }
+    }
+
+    /// Writes the window in front and each window shown over it as a PNG: the window to `path`, a
+    /// sheet to `<path>.sheet.png`, a popover to `<path>.popover.png`, the open list of a combo
+    /// box to `<path>.list.png` and an open menu to `<path>.menu.png`. The app's other windows,
+    /// behind it, are left out.
     /// A window is captured from the screen, as the window server draws it, with its glass; where
     /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
     private func snapshot(_ path: String) {
-        for window in NSApp.windows where window.isVisible {
+        let front = frontWindow
+        for window in NSApp.windows where window.isVisible && !behind(window, front: front) {
             let file = window.isSheet ? path + ".sheet.png"
                 : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
                 : String(describing: type(of: window)).contains("ComboBox") ? path + ".list.png"
