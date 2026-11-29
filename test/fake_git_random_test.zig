@@ -1028,7 +1028,15 @@ test "the fake and git agree on random sequences of effects, but where a differe
         number += 1;
         var taken: usize = 0;
         switch (try run(s, app, number, case, &taken)) {
-            .agreed, .named => {},
+            .agreed => {},
+            // A case is a sequence the two once parted at, and agree on since it was fixed: one
+            // that parts where a difference is named ends before its end, and holds nothing more.
+            .named => |n| {
+                std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
+                    i, n + 1, named[n].why,
+                });
+                return error.TestCaseEndedOnANamedDifference;
+            },
             .parted => |first| {
                 std.debug.print("the case {d}, step {d}:\n", .{ i, first.at });
                 return shorten(s, app, &number, case, first);
