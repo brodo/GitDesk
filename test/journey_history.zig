@@ -1242,6 +1242,34 @@ fn expectMoving(j: *Journey, shas: []const []const u8, before: ?[]const u8) !voi
     if (before) |sha| try expectEqualStrings(sha, moving.place.sha.?) else try expectEqual(null, moving.place.sha);
 }
 
+test "the menu of a diff's gutter opens while a commit is moved, and no tag is copied then" {
+    const j = try inFour();
+    defer j.destroy();
+    const status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes });
+    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
+    j.send(.@"commit.select", .{ .shas = &.{"c3"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, status);
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+        .path = "app.js",
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 1,
+            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
+        }},
+    } }, status);
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    try expect(j.state().history.moving);
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "c3", .path = "app.js", .from = 1, .to = 1 });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
+    try expect(j.state().history.moving);
+    try expectEqualStrings("Finish moving the commits first", (try j.withheld(.@"commit.copyTag")).?.why);
+}
+
 test "a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there" {
     const j = try inFour();
     defer j.destroy();
