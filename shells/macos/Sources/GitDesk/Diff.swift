@@ -1580,7 +1580,7 @@ private final class ExpandButton: NSButton {
     }
 
     private(set) var hunk: UInt32 = 0
-    private(set) var direction: gd_Direction?
+    private(set) var direction = GD_Direction_up
     private var kind: Kind?
 
     init() {
