@@ -362,8 +362,8 @@ pub fn branchPick(
                 null,
         },
         .CherryPickDialog => .{
-            .title = texts.cherryPickTitle(a, 1),
-            .primary = texts.cherryPickButton(a, 1),
+            .title = texts.cherry_pick_title,
+            .primary = texts.cherry_pick_button,
             .branches = others.items,
             .status = if (picked) |branch| texts.cherryPickStatus(a, commitName(a, app, params.sha), branch) else null,
         },

@@ -236,10 +236,8 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
     }
     const form_dialogs = @import("form_dialogs.zig");
     try expectTitleCase(form_dialogs.start_rebase);
-    for ([_]usize{ 1, 2 }) |count| {
-        try expectTitleCase(form_dialogs.cherryPickTitle(a, count));
-        try expectTitleCase(form_dialogs.cherryPickButton(a, count));
-    }
+    try expectTitleCase(form_dialogs.cherry_pick_title);
+    try expectTitleCase(form_dialogs.cherry_pick_button);
 }
 
 test "a banner names what waits and counts the conflicted files" {

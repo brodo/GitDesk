@@ -87,15 +87,11 @@ pub fn rebaseTitle(a: Allocator, current: []const u8) []const u8 {
 
 pub const start_rebase = "Start Rebase";
 
-/// The title of the dialog that picks `count` commits onto a branch, in title case as a dialog's
-/// title is in macOS, with GitHub Desktop's "Cherry-pick" of its macOS menus.
-pub fn cherryPickTitle(a: Allocator, count: usize) []const u8 {
-    return must(a.print("Cherry-pick {d} {s} to a Branch", .{ count, plural(count, "Commit", "Commits") }));
-}
-
-pub fn cherryPickButton(a: Allocator, count: usize) []const u8 {
-    return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "Commit", "Commits") }));
-}
+/// The title of the dialog that picks the commit of its menu onto a branch, and its button, in
+/// title case as a dialog's title is in macOS, with GitHub Desktop's "Cherry-pick" of its macOS
+/// menus.
+pub const cherry_pick_title = "Cherry-pick 1 Commit to a Branch";
+pub const cherry_pick_button = "Cherry-pick 1 Commit";
 
 /// What a merge of `picked` into `current` does, as `how` says, with the commits `counts` says
 /// `picked` brings, as GitHub Desktop's `MergeChooseBranchDialog` counts them; without counts, what
