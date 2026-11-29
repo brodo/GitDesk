@@ -391,6 +391,8 @@ final class ActivityView {
     private let panel: GlassPanel
     /// The calls of the last event, by id, and since when this view has seen each.
     private var seen: [UInt64: Date] = [:]
+    /// The row of each call drawn, by its id.
+    private var made: [UInt64: CallRow] = [:]
     private var shown: Shown?
     private static let delay = 0.4
 
@@ -429,40 +431,59 @@ final class ActivityView {
         }
     }
 
-    /// A row per call that has run for a moment.
+    /// A row per call that has run for a moment: the row of a call made once, and drawn from each
+    /// event.
     private func draw() {
         guard let shown else { return }
         let now = Date()
         let calls = shown.beside.filter { now.timeIntervalSince(seen[$0.id] ?? now) >= ActivityView.delay }
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for call in calls { rows.addArrangedSubview(row(of: call)) }
+        let ids = calls.map(\.id)
+        made = made.filter { ids.contains($0.key) }
+        for call in calls {
+            let row = made[call.id] ?? CallRow(core: core, id: call.id)
+            made[call.id] = row
+            row.show(call)
+        }
+        let views = ids.compactMap { made[$0]?.view }
+        if rows.arrangedSubviews != views {
+            rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for view in views { rows.addArrangedSubview(view) }
+        }
         panel.isHidden = calls.isEmpty
-        panel.superview?.addSubview(panel, positioned: .above, relativeTo: nil)
+        if panel.superview?.subviews.last !== panel {
+            panel.superview?.addSubview(panel, positioned: .above, relativeTo: nil)
+        }
     }
 
-    private func row(of call: gd_running) -> NSView {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.startAnimation(nil)
-        let doing = NSTextField(labelWithString: text(call.doing))
-        doing.setAccessibilityIdentifier("activity.doing")
-        var parts: [NSView] = [spinner, doing]
-        if let percent = progress(of: call)?.percent {
-            let bar = NSProgressIndicator()
+    /// The row of a call: what it is doing, its progress where its effect reported a percent, and
+    /// Cancel while it can be cancelled and is not being cancelled.
+    private final class CallRow {
+        let view: NSStackView
+        private let doing = NSTextField(labelWithString: "")
+        private let bar = NSProgressIndicator()
+        private let cancel: ActionButton
+
+        init(core: Core, id: UInt64) {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.startAnimation(nil)
+            doing.setAccessibilityIdentifier("activity.doing")
             bar.style = .bar
             bar.isIndeterminate = false
-            bar.doubleValue = percent
             bar.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            parts.append(bar)
-        }
-        if call.cancellable != 0, call.cancelling == 0 {
-            let core = self.core
-            let id = call.id
-            let cancel = ActionButton("Cancel", identifier: "activity.cancel") { core.cancel(id) }
+            cancel = ActionButton("Cancel", identifier: "activity.cancel") { core.cancel(id) }
             cancel.bezelStyle = .glass
-            parts.append(cancel)
+            view = GitDesk.row([spinner, doing, bar, cancel])
         }
-        return GitDesk.row(parts)
+
+        func show(_ call: gd_running) {
+            let said = text(call.doing)
+            if doing.stringValue != said { doing.stringValue = said }
+            let percent = progress(of: call)?.percent
+            bar.isHidden = percent == nil
+            if let percent, bar.doubleValue != percent { bar.doubleValue = percent }
+            cancel.isHidden = call.cancellable == 0 || call.cancelling != 0
+        }
     }
 }
