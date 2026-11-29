@@ -1,0 +1,99 @@
+#!/bin/sh
+# What .claude/hooks/guard-bash.sh refuses and what it lets through, a command each. Run it after
+# a change to the hook: it prints the commands the hook decided wrongly, and fails if there is one.
+set -eu
+
+hook=$(dirname "$0")/guard-bash.sh
+wrong=0
+
+decided() {
+    jq -n --arg command "$1" '{tool_input: {command: $command}}' | "$hook" | grep -q '"deny"' && echo refused ||
+        echo passed
+}
+
+expect() {
+    got=$(decided "$2")
+    [ "$got" = "$1" ] && return 0
+    printf '%s, not %s: %s\n' "$got" "$1" "$2"
+    wrong=$((wrong + 1))
+}
+
+# A suite or the smoke test outside a slot.
+expect refused 'zig build test'
+expect refused 'cd uim && zig build test'
+expect refused 'zig build --summary all test'
+expect refused 'zig build -Doptimize=ReleaseSafe smoke'
+expect refused 'zig build test-sim'
+expect refused 'zig build test-git -Dtest-filter=stash'
+expect refused 'zig build test-sim-daily'
+expect refused 'zig build smoke -- split'
+expect refused 'FOO=1 zig build test'
+expect refused 'nice -n 10 zig build test'
+expect refused 'env A=b caffeinate -i zig build smoke'
+expect refused 'time zig build test 2>&1 | tail -3'
+expect refused 'if true; then zig build test; fi'
+expect refused 'bash -c "zig build test"'
+expect refused "sh -c 'cd uim; zig build test'"
+expect refused 'eval "zig build smoke"'
+expect refused 'shells/macos/smoke.sh'
+expect refused 'bash shells/macos/smoke.sh split'
+expect refused 'cd shells/macos; ./smoke.sh'
+expect refused 'printf "%s\n" "it doesn'"'"'t"; zig build test; echo '"'"'done'"'"''
+expect refused 'echo one
+zig build test'
+
+expect passed 'tools/slot.sh test zig build test'
+expect passed 'cd uim; ../tools/slot.sh test zig build test --summary all'
+expect passed 'tools/slot.sh test zig build test-sim'
+expect passed 'tools/slot.sh smoke zig build smoke -- split'
+expect passed 'tools/slot.sh smoke shells/macos/smoke.sh'
+expect passed 'zig build test-fast'
+expect passed 'zig build test-fast --summary all 2>&1 | grep test'
+expect passed 'zig build'
+expect passed 'zig build shell'
+expect passed 'zig build -Dfilter=test header'
+expect passed 'shells/macos/smoke.sh --list'
+expect passed 'bash -n shells/macos/smoke.sh'
+expect passed 'wc -l shells/macos/smoke.sh'
+expect passed 'git diff shells/macos/smoke.sh'
+expect passed 'grep -n "zig build test" CLAUDE.md'
+expect passed 'git commit -m "The suite runs as zig build test in a slot"'
+expect passed 'git commit -m "It doesn'"'"'t run; zig build test does"'
+
+# An edit of a file by sed, perl, awk or python.
+expect refused 'sed -i s/a/b/ file'
+expect refused "sed -i '' -e 's/a/b/' file"
+expect refused "sed -E -i.bak 's/a/b/' file"
+expect refused "sed -e 's/a/b/' -i file"
+expect refused "sed --in-place 's/a/b/' file"
+expect refused "sed -e 's/a/b/' --in-place=.bak file"
+expect refused "gsed -i 's/a/b/' file"
+expect refused "perl -pi -e 's/a/b/' file"
+expect refused "perl -e 's/a/b/' -p -i file"
+expect refused "awk -i inplace '{ print }' file"
+expect refused 'python3 -c "open('"'"'f'"'"', '"'"'w'"'"').write('"'"'x'"'"')"'
+
+expect passed "sed -n '1,5p' file"
+expect passed "sed -E 's/a/b/' file | grep -i b"
+expect passed "sed -n 1p file; ls -i"
+expect passed "perl -MList::Util -e 'print 1'"
+expect passed "perl -ne 'print if /i/' file"
+expect passed "awk '{ print \$1 }' file"
+expect passed 'grep -n "sed -i" CLAUDE.md'
+expect passed 'python3 -c "print(1)"'
+
+# A shell loop that waits.
+expect refused 'until grep -q done log; do sleep 5; done'
+expect refused 'while pgrep -f zig; do :; done'
+expect refused 'while ! test -f out
+do
+    sleep 1
+done'
+expect refused 'bash -c "until test -f out; do sleep 1; done"'
+
+expect passed 'grep -n "until .* sleep" .claude/hooks/guard-bash.sh'
+expect passed 'git commit -m "No loop waits: until a line comes, no sleep"'
+expect passed 'while read -r line; do echo "$line"; done < file'
+
+[ "$wrong" -eq 0 ] || exit 1
+echo "the hook decides every command as expected"
