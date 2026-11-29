@@ -2464,6 +2464,10 @@ pub const FormDialogModel = struct {
     /// Desktop does. Null for a dialog that signs in to none
     /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     asksUsername: ?bool = null,
+    /// Whether the dialog opens with the focus in its first empty field that shows, as one of git's
+    /// question does, a sign-in, a passphrase or another answer; false where the platform starts it
+    /// (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
+    focusesFirstEmpty: bool = false,
     /// The panes of the app's settings, in their order, each a button of the window's toolbar;
     /// null for another dialog. A pane of what the shell can't do is not among them
     /// (docs/adr/index.md#0175).

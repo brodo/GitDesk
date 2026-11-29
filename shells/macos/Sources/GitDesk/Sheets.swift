@@ -26,8 +26,7 @@ enum Dialogs {
             return ConfirmSheet(core: core)
         }
         if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
-            return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core),
-                             focusesFirstEmpty: FormFields.asks(form.form_id))
+            return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
         }
         if gd_model_as_BranchPickModel(top) != nil, let form = shown.form {
             return BranchPickSheet(core: core, form: form.form_id)
@@ -308,19 +307,17 @@ private func offer(_ button: ActionButton, in shown: Shown) {
 /// per field of the form, with its label, its error and its hint, and the explanation under them
 /// (docs/ux/macos-conventions.md, "Sheets, popovers and alerts"). Adding a local repository offers to
 /// create one instead, and creating one offers to open the repository GitDesk knows in its folder. A
-/// dialog of git's question opens with the focus in its first empty field that shows
-/// (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
+/// dialog whose model says so, as one of git's question does, opens with the focus in its first
+/// empty field that shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
 final class FormSheet: DialogFrame {
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
     private let create: ActionButton
     private let open: ActionButton
-    private let focusesFirstEmpty: Bool
     private var focused = false
 
-    init(core: Core, fields: [FormFields.Row], focusesFirstEmpty: Bool = false) {
+    init(core: Core, fields: [FormFields.Row]) {
         self.fields = fields
-        self.focusesFirstEmpty = focusesFirstEmpty
         let explanation = label()
         explanation.preferredMaxLayoutWidth = DialogFrame.width - 40
         explanation.textColor = .secondaryLabelColor
@@ -349,7 +346,7 @@ final class FormSheet: DialogFrame {
              notice: optional(model.has_notice, model.notice), primary: text(model.primary),
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // Once, as the sheet is drawn before it shows: where the focus starts.
-        if focusesFirstEmpty, !focused {
+        if !focused, model.focusesFirstEmpty != 0 {
             focused = true
             let first = fields.first { !$0.view.isHidden && $0.input.map { $0.stringValue.isEmpty } == true }
             window.initialFirstResponder = first?.input

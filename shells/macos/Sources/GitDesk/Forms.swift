@@ -308,12 +308,6 @@ enum FormFields {
         return Row(view: view, render: { shown, _ in button.enable(shown) })
     }
 
-    /// Whether `form` asks git's question, whose dialog opens with the focus in its first empty
-    /// field: a sign-in, a passphrase or another answer.
-    static func asks(_ form: gd_form_id) -> Bool {
-        [GD_FORM_SignInDialog, GD_FORM_PassphraseDialog, GD_FORM_GitQuestionDialog].contains(form)
-    }
-
     /// The rows of the fields of `form`, in the order of its fields type.
     static func of(_ form: gd_form_id, core: Core) -> [Row] {
         switch form {

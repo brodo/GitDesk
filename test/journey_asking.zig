@@ -50,6 +50,7 @@ test "a fetch that asks for a username and a password asks in a dialog over the 
     try expectEqualStrings("Sign in to example.com", model.title);
     try expectEqualStrings("Sign In", model.primary);
     try expect(model.asksUsername.?);
+    try expect(model.focusesFirstEmpty); // the focus starts in Username, the first field empty
     try expectEqualStrings(
         "Depending on your repository's hosting service, you might need to use a Personal Access Token (PAT) " ++
             "as your password.",
@@ -145,6 +146,8 @@ test "a clone that blocks asks over its dialog, lets the dialog's actions throug
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.clone.open", {});
+    // A dialog that asks no question of git's starts its focus where the platform does.
+    try expect(!(try j.shown()).top().view_model.CloneRepositoryDialog.focusesFirstEmpty);
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("Cloning\u{2026}", (try j.busy()).?);

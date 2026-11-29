@@ -339,8 +339,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `NSSecureTextField`, and its edit hands the core a C copy of the text that the bridge
   overwrites once the core has it (`Core.edit(_:secret:_:)`); the shell writes a secret
   nowhere else: not to a log of its own, the console, the pasteboard, which a secure field gives
-  no copy to, the user defaults or the state the windows restore. The dialogs of git's
-  questions open with the focus in their first empty field
+  no copy to, the user defaults or the state the windows restore. A dialog whose
+  `FormDialogModel` has `focusesFirstEmpty`, as each of git's questions has, opens with the focus
+  in its first empty field that shows
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
   [conventions](ux/macos-conventions.md#dialogs-that-ask-for-a-password)).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`), moves the folder of a
