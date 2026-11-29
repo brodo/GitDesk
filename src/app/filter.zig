@@ -42,7 +42,7 @@ pub fn optionHolds(app: *const Window, option: t.FilterOption, change: t.Change)
 /// other, when none of the kind's options is on or one that is holds for it, and holds the
 /// text anywhere in its path, whatever the case of its letters.
 pub fn shows(app: *const Window, change: t.Change) bool {
-    if (app.st().conflicted(change.path)) return true;
+    if (app.isConflicted(change.path)) return true;
     const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
     for (kinds) |kind| {
         var on = false;

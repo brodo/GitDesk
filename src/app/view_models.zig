@@ -178,7 +178,7 @@ fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
     var open: std.ArrayList(u32) = .empty;
     for (names) |name| {
         const parent, const title = placeInTree(a, &rows, &open, prefix, null, name);
-        const worktree: ?t.Path = if (otherWorktreeOf(app, name)) |path| .{ .path = path } else null;
+        const worktree: ?t.Path = if (app.otherWorktreeOf(name)) |path| .{ .path = path } else null;
         must(rows.append(a, .{
             .kind = .branch,
             .id = must(a.print("{s}{s}", .{ prefix, name })),
@@ -187,7 +187,7 @@ fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
             .branch = name,
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
-            .published = forms.contains(s.published, name),
+            .published = app.isPublished(name),
             .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
             .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
         }));
@@ -288,15 +288,6 @@ fn orderWithSlash(x: []const u8, y: []const u8) std.math.Order {
     if (first != .eq or x.len == y.len) return first;
     // The shorter one has its slash where the longer one goes on.
     return if (x.len < y.len) std.math.order('/', y[common]) else std.math.order(x[common], '/');
-}
-
-/// The folder of the worktree other than the one open that has `branch` checked out, if one has.
-fn otherWorktreeOf(app: *const Window, branch: []const u8) ?[]const u8 {
-    const open = app.workTree() orelse return null;
-    for (app.st().worktrees) |worktree| if (worktree.branch) |checked_out| {
-        if (core.eql(checked_out, branch) and !core.eql(worktree.path, open)) return worktree.path;
-    };
-    return null;
 }
 
 /// The remote the branch's fetch, pull and push use, by its name, if the status names it.
@@ -706,7 +697,7 @@ fn branches(a: Allocator, app: *const Window, except: []const u8) []const t.Bran
             .name = name,
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
-            .published = forms.contains(s.published, name),
+            .published = app.isPublished(name),
             .badge = if (counts) |c| texts.compareBadge(a, c) else null,
         }));
     }

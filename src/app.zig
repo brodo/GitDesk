@@ -44,6 +44,7 @@ pub const diffs = @import("app/diffs.zig");
 pub const lines = @import("app/lines.zig");
 pub const Held = @import("app/held.zig").Held;
 const PathIndex = @import("app/path_index.zig").PathIndex;
+const StatusIndex = @import("app/status_index.zig").StatusIndex;
 pub const CommitList = @import("app/commit_list.zig").CommitList;
 const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
@@ -537,9 +538,11 @@ pub const Window = struct {
     /// The changed files the next commit includes some lines of and not others, none of them in
     /// `excluded` (docs/adr/index.md#0112).
     partial: Held([]const lines.PartialFile) = .{},
-    /// The paths of `excluded`, and of the changes of `status`, for lookups.
+    /// The paths of `excluded`, for lookups.
     excluded_index: PathIndex = .{},
-    changed_index: PathIndex = .{},
+    /// What is looked up in `status`: its changed and conflicted paths, its published branches and
+    /// the worktrees elsewhere by their branch.
+    status_index: StatusIndex = .{},
     /// Amend mode: the sha of the commit it amends, HEAD as the status said when it began; null
     /// while it is off. It ends where a status names another HEAD or a conflict waits
     /// (`endAmendOffHead`).
@@ -598,9 +601,9 @@ pub const Window = struct {
     /// What holds of the model between two messages, whatever git, the saved state and the shell
     /// said (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md): the selection and
     /// the history are consistent; a worktree is open in a repository; the status held is of the
-    /// working tree open, with the commits loaded starting with its first page and each of its
-    /// changed paths in the index of them, and without one the model holds no commit and no
-    /// changed path; a branch shown that is not checked out
+    /// working tree open, with the commits loaded starting with its first page and its changed
+    /// and conflicted paths in its index, and without one the model holds no commit and its index
+    /// nothing; a branch shown that is not checked out
     /// shows no comparison, and no other has commits of its own; no working tree has a status
     /// that is unread; no diff shown was read after the last one asked for; the index of the
     /// paths left out holds no other; a filter's text is held only where it has one; and the
@@ -615,13 +618,12 @@ pub const Window = struct {
         const loaded = app.history.commits.get();
         if (app.status.get()) |status| {
             assert(eql(status.repository.?, app.workTree().?));
-            assert(app.changed_index.count() <= status.changes.len);
-            for (status.changes) |change| assert(app.changed_index.contains(change.path));
+            app.status_index.consistent(status);
             assert(loaded.?.len >= status.commits.len);
             if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
         } else {
             assert(loaded == null and app.history.total == 0);
-            assert(app.changed_index.count() == 0);
+            assert(app.status_index.empty());
         }
         // A comparison is of HEAD's history: a branch shown that is not checked out has none, and
         // only such a branch has commits of its own (ADR 0215).
@@ -663,7 +665,7 @@ pub const Window = struct {
         app.partial.clear();
         app.amends.clear();
         app.excluded_index.deinit(app.gpa);
-        app.changed_index.deinit(app.gpa);
+        app.status_index.deinit(app.gpa);
         app.selection.file.clear();
         app.selection.diff.clear();
         app.selection.asked.clear();
@@ -916,7 +918,22 @@ pub const Window = struct {
 
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {
-        return app.changed_index.contains(path);
+        return app.status_index.changed.contains(path);
+    }
+
+    /// Whether the file at `path` is conflicted.
+    pub fn isConflicted(app: *const Window, path: []const u8) bool {
+        return app.status_index.conflicted.contains(path);
+    }
+
+    /// Whether the remote has the local branch `branch`.
+    pub fn isPublished(app: *const Window, branch: []const u8) bool {
+        return app.status_index.published.contains(branch);
+    }
+
+    /// The folder of the worktree other than the one open that has `branch` checked out, if one has.
+    pub fn otherWorktreeOf(app: *const Window, branch: []const u8) ?[]const u8 {
+        return app.status_index.elsewhere.get(branch);
     }
 
     /// Leaves the files of `paths` out of the next commit, and no others.
@@ -983,7 +1000,7 @@ pub const Window = struct {
     /// (docs/adr/index.md#0112).
     pub fn linesOfFileCanBePicked(app: *const Window, path: []const u8) bool {
         const s = app.st();
-        if (s.operation != null or s.conflicted(path)) return false;
+        if (s.operation != null or app.isConflicted(path)) return false;
         for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
         return false;
     }
@@ -1759,13 +1776,11 @@ pub const Window = struct {
         app.holdStatus(held);
     }
 
-    /// The status held is a copy of `status` from now on, and the index of the changed paths points
-    /// into it: the one place that sets the status.
+    /// The status held is a copy of `status` from now on, and its index points into it: the one
+    /// place that sets the status.
     fn holdStatus(app: *Window, status: t.Status) void {
         app.status.set(app.gpa, status);
-        const held = app.status.get().?;
-        app.changed_index.clear();
-        for (held.changes) |change| app.changed_index.add(app.gpa, change.path);
+        app.status_index.reset(app.gpa, app.status.get().?, app.workTree().?);
     }
 
     /// The tags of the repository open that wait for its next push.
@@ -1892,7 +1907,7 @@ pub const Window = struct {
         // A notice is of the working tree open before: its diff, its status, its history, the
         // fetch of its branch.
         app.notice.clear();
-        app.changed_index.clear();
+        app.status_index.clear();
         app.clearExcluded();
         app.clearFileSelection();
         app.selection.commits.clear();
@@ -2810,6 +2825,7 @@ test {
     _ = diffs;
     _ = @import("app/held.zig");
     _ = @import("app/path_index.zig");
+    _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");
     _ = steps;
     _ = folds;
