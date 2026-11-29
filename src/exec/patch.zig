@@ -23,8 +23,9 @@ pub const Patch = struct {
     not_utf8: bool = false,
 };
 
-/// Reads a patch `git diff` wrote. The text of a line is copied, and what
-/// is not UTF-8 in it is replaced.
+/// Reads a patch `git diff` wrote. A hunk holds the lines its header counts: an empty line among
+/// them is a blank line of context, as git writes one under `diff.suppressBlankEmpty`. The text of
+/// a line is copied, and what is not UTF-8 in it is replaced.
 pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
     var read: Patch = .{};
     var hunks: std.ArrayList(t.DiffHunk) = .empty;
@@ -32,30 +33,44 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
     var open: ?t.DiffHunk = null;
     var old: u32 = 0;
     var new: u32 = 0;
+    // The lines of each side the open hunk's header counts that are still to come.
+    var old_left: u32 = 0;
+    var new_left: u32 = 0;
     var rest = std.mem.splitScalar(u8, text, '\n');
     while (rest.next()) |line| {
-        if (open != null and line.len != 0) switch (line[0]) {
-            ' ', '+', '-' => |sign| {
-                var entry: t.DiffLine = .{ .kind = .context, .text = try utf8(a, line[1..], &read.not_utf8) };
+        // The text ends with a line end, after which nothing is a line.
+        if (line.len == 0 and rest.peek() == null) break;
+        if (open != null) {
+            const sign: u8 = if (line.len == 0) ' ' else line[0];
+            const counted = switch (sign) {
+                ' ' => old_left != 0 and new_left != 0,
+                '-' => old_left != 0,
+                '+' => new_left != 0,
+                else => false,
+            };
+            if (counted) {
+                const said = if (line.len == 0) line else line[1..];
+                var entry: t.DiffLine = .{ .kind = .context, .text = try utf8(a, said, &read.not_utf8) };
                 if (sign != '+') {
                     entry.oldLine = old;
                     old += 1;
+                    old_left -= 1;
                 }
                 if (sign != '-') {
                     entry.newLine = new;
                     new += 1;
+                    new_left -= 1;
                 }
                 if (sign != ' ') entry.kind = if (sign == '+') .added else .removed;
                 try lines.append(a, entry);
                 continue;
-            },
+            }
             // "\ No newline at end of file" is said of the line before it.
-            '\\' => {
+            if (sign == '\\') {
                 if (lines.items.len != 0) lines.items[lines.items.len - 1].noNewline = true;
                 continue;
-            },
-            else => {},
-        };
+            }
+        }
         // Any other line ends the hunk.
         if (open) |*hunk| {
             hunk.lines = try lines.toOwnedSlice(a);
@@ -70,6 +85,8 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
                 open.?.header = try utf8(a, line, &header_replaced);
                 old = numbers.oldStart;
                 new = numbers.newStart;
+                old_left = numbers.oldLines;
+                new_left = numbers.newLines;
             }
         } else if (starts(line, "diff --git ")) {
             read.files += 1;
@@ -282,6 +299,28 @@ test "a patch is read into hunks of lines with their kind and their numbers" {
     try expectEqual(.{ 10, 1, 10, 2 }, .{ second.oldStart, second.oldLines, second.newStart, second.newLines });
     try expectEqual(11, second.lines[1].newLine);
     try expect(second.lines[1].noNewline and !second.lines[0].noNewline);
+}
+
+test "a hunk holds the lines its header counts, a blank line of context written as an empty line among them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // As git 2.54 writes a patch under `diff.suppressBlankEmpty=true`.
+    const read = try parse(arena.allocator(), "diff --git a/f b/f\n--- a/f\n+++ b/f\n" ++
+        "@@ -1,6 +1,6 @@\n a\n\n-b\n+B\n c\n d\n E\n" ++
+        "@@ -20,2 +20,2 @@\n\n-x\n+y\n" ++
+        "diff --git a/g b/g\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-1\n+2\n");
+    try expectEqual(.{ 2, 3 }, .{ read.files, read.hunks.len });
+    const first = read.hunks[0].lines;
+    try expectEqual(7, first.len);
+    try expectEqual(.{ .context, 2, 2 }, .{ first[1].kind, first[1].oldLine, first[1].newLine });
+    try expectEqualStrings("", first[1].text);
+    try expectEqual(.{ .removed, 3 }, .{ first[2].kind, first[2].oldLine });
+    try expectEqual(.{ .context, 6, 6 }, .{ first[6].kind, first[6].oldLine, first[6].newLine });
+    const second = read.hunks[1].lines;
+    try expectEqual(3, second.len);
+    try expectEqual(.{ .context, 20, 20 }, .{ second[0].kind, second[0].oldLine, second[0].newLine });
+    try expectEqual(.{ .added, 21 }, .{ second[2].kind, second[2].newLine });
+    try expectEqual(2, read.hunks[2].lines.len);
 }
 
 test "the headers of a patch say whether it holds a whole file, a binary one or several" {
