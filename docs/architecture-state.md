@@ -190,7 +190,8 @@ The library's rule, applied to GitDesk:
     ([architecture-operations.md](architecture-operations.md), "git's questions")
 - The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
   `modified` and `deleted`, of the working tree open
-  - Owner: core (`Window.filter`), not saved, and empty again when another working tree opens
+  - Owner: core (`Window.filter`, `src/app/filter.zig`), not saved, and empty again when another
+    working tree opens
   - Why: What it hides decides what "include all" acts on and whether a commit asks first
     ([ADR 0153](adr/index.md#0153)). A file shows when its path
     holds the text, whatever the case of its letters, and it passes both kinds of options,
@@ -217,7 +218,8 @@ The library's rule, applied to GitDesk:
     on in that order, and counts them while one is: "1 option"
 - The commit form of each working tree: its message, which of its fields were edited, the options
   of its next commit and amend mode
-  - Owner: core, as a `Draft` per working tree in `Shared.drafts`, kept while the app runs and not
+  - Owner: core, as a `Draft` per working tree in `Shared.drafts` (`src/app/drafts.zig`), kept
+    while the app runs and not
     saved ([ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). A window shows the draft of the
     working tree open in its `CommitMessageForm`, `commit_options` and `amends`, the sha of the
     commit amend mode amends

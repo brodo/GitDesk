@@ -49,6 +49,9 @@ const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
 const folds = @import("app/steps/folds.zig");
 const view_models = @import("app/view_models.zig");
+const changes_filter = @import("app/filter.zig");
+const keyboard_move = @import("app/move.zig");
+const commit_drafts = @import("app/drafts.zig");
 pub const texts = @import("app/texts.zig");
 const must = uim.must;
 
@@ -155,14 +158,6 @@ pub const Selection = struct {
         if (selection.file.get()) |path| assert(path.len != 0);
         if (selection.commits.get()) |shas| assert(shas.len != 0);
     }
-};
-
-/// The filter of the changed files of the working tree open: a text and the options that are on.
-/// It is not saved, and is empty again when another working tree opens
-/// (docs/adr/index.md#0153).
-pub const Filter = struct {
-    text: Held([]const u8) = .{},
-    options: std.EnumSet(t.FilterOption) = .empty,
 };
 
 pub const HistoryModel = struct {
@@ -275,39 +270,6 @@ pub const FetchedRemote = struct {
     }
 };
 
-/// The commit form of a working tree: its message, the options of its next commit, and amend mode.
-/// Each working tree has its own while the app runs, which a window that shows it shows, and none is
-/// saved (docs/adr/index.md#0235).
-pub const Draft = struct {
-    summary: []const u8 = "",
-    description: []const u8 = "",
-    /// The fields of the message the user edited since the core last set them, so a field's error
-    /// shows as it did.
-    touched: Touched = .empty,
-    options: std.EnumSet(t.CommitOption) = .empty,
-    /// Amend mode: the sha of the commit it amends; null while it is off.
-    amends: ?[]const u8 = null,
-
-    /// It holds nothing a person would miss: no message, no option on, and no amend mode.
-    pub fn isEmpty(d: Draft) bool {
-        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and d.amends == null;
-    }
-
-    /// The two show the same form. Two empty ones do, whatever is touched of them.
-    pub fn same(x: Draft, y: Draft) bool {
-        if (x.isEmpty() and y.isEmpty()) return true;
-        return eql(x.summary, y.summary) and eql(x.description, y.description) and
-            x.touched.eql(y.touched) and x.options.eql(y.options) and optionalEql(x.amends, y.amends);
-    }
-};
-
-/// The draft of the working tree `work_tree`, of the repository `repository` of the list.
-pub const KeptDraft = struct {
-    work_tree: []const u8,
-    repository: []const u8,
-    draft: Draft,
-};
-
 /// What the app core holds that is no window's: what every window reads of the app, and what the
 /// saved state keeps of it. One for the app core, which each window's model points to.
 pub const Shared = struct {
@@ -375,53 +337,14 @@ pub const Shared = struct {
     /// The commit form of each working tree that has one that is not empty, by its path: what a
     /// window that shows the working tree shows of it. Not saved
     /// (docs/adr/index.md#0235).
-    drafts: Held([]const KeptDraft) = .{},
+    drafts: Held([]const commit_drafts.KeptDraft) = .{},
 
-    /// The draft of the working tree `work_tree`; null where it has none, an empty form.
-    pub fn draftOf(shared: *const Shared, work_tree: []const u8) ?Draft {
-        return (shared.keptOf(work_tree) orelse return null).draft;
-    }
-
-    /// The draft of the working tree `work_tree`, with the repository it is of; null where it has
-    /// none.
-    pub fn keptOf(shared: *const Shared, work_tree: []const u8) ?KeptDraft {
-        for (shared.drafts.get() orelse &.{}) |kept| if (eql(kept.work_tree, work_tree)) return kept;
-        return null;
-    }
-
-    /// The draft of `work_tree`, of the repository `repository`, is `draft` from now on, a copy of
-    /// it; an empty one is no draft.
-    pub fn setDraft(shared: *Shared, work_tree: []const u8, repository: []const u8, draft: Draft) void {
-        var rest: std.ArrayList(KeptDraft) = .empty;
-        defer rest.deinit(shared.gpa);
-        for (shared.drafts.get() orelse &.{}) |kept| {
-            if (!eql(kept.work_tree, work_tree)) must(rest.append(shared.gpa, kept));
-        }
-        if (!draft.isEmpty()) {
-            must(rest.append(shared.gpa, .{ .work_tree = work_tree, .repository = repository, .draft = draft }));
-        }
-        shared.drafts.set(shared.gpa, rest.items);
-        assert(Draft.same(shared.draftOf(work_tree) orelse .{}, draft));
-    }
-
-    /// The working tree `work_tree` has no draft from now on: it is gone.
-    pub fn dropDraft(shared: *Shared, work_tree: []const u8) void {
-        shared.setDraft(work_tree, work_tree, .{});
-    }
-
-    /// The working trees of `repository`, its own folder among them, have no draft from now on:
-    /// it left the list.
-    pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {
-        var rest: std.ArrayList(KeptDraft) = .empty;
-        defer rest.deinit(shared.gpa);
-        for (shared.drafts.get() orelse &.{}) |kept| {
-            if (!eql(kept.repository, repository) and !eql(kept.work_tree, repository)) {
-                must(rest.append(shared.gpa, kept));
-            }
-        }
-        shared.drafts.set(shared.gpa, rest.items);
-        assert(shared.draftOf(repository) == null);
-    }
+    // The drafts (app/drafts.zig).
+    pub const draftOf = commit_drafts.draftOf;
+    pub const keptOf = commit_drafts.keptOf;
+    pub const setDraft = commit_drafts.setDraft;
+    pub const dropDraft = commit_drafts.dropDraft;
+    pub const dropDraftsOf = commit_drafts.dropDraftsOf;
 
     /// The tags of the repository `repository` of the list that wait for its next push.
     pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
@@ -626,7 +549,7 @@ pub const Window = struct {
     commit_options: std.EnumSet(t.CommitOption) = .empty,
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
-    filter: Filter = .{},
+    filter: changes_filter.Filter = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -963,95 +886,17 @@ pub const Window = struct {
         return (app.commitIndex(sha) orelse return false) < app.rewritableCount();
     }
 
-    // ---- commits moved by the keyboard ----
-    // docs/adr/index.md#0184
+    // ---- commits moved by the keyboard (app/move.zig) ----
 
-    /// The commits moved by the keyboard, newest first; null while no move goes on.
-    pub fn moved(app: *const Window) ?[]const []const u8 {
-        return app.history.moving.get();
-    }
-
-    /// The commits `commit.reorder` moves from the menu of the commit `sha`, newest first: the
-    /// commits selected, where it is one of them and each can be written again, as a drag takes
-    /// them; else that commit.
-    pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const []const u8 {
-        const picked = app.selection.commits.get() orelse &.{};
-        const all_rewritable = for (picked) |one| {
-            if (!app.rewritable(one)) break false;
-        } else true;
-        if (!forms.contains(picked, sha) or !all_rewritable) return must(a.dupe([]const u8, &.{sha}));
-        var out: std.ArrayList([]const u8) = .empty;
-        for (app.loadedCommits()[0..app.rewritableCount()]) |commit| {
-            if (forms.contains(picked, commit.sha)) must(out.append(a, commit.sha));
-        }
-        return out.items;
-    }
-
-    /// Starts moving the commits `commit.reorder` moves from the menu of the commit `sha`: the
-    /// place is where they are, just over the newest of them.
-    pub fn beginMove(app: *Window, sha: []const u8) void {
-        if (!app.rewritable(sha)) return;
-        var arena: ArenaAllocator = .init(app.gpa);
-        defer arena.deinit();
-        const shas = app.reorderedWith(arena.allocator(), sha);
-        // The commits moved are some, the newest of them first, each one a reorder can write again.
-        assert(shas.len != 0 and app.rewritable(shas[0]));
-        app.history.moving.set(app.gpa, shas);
-        app.history.place = app.commitIndex(shas[0]).?;
-        assert(app.history.place < app.rewritableCount());
-        app.history.consistent();
-    }
-
-    /// No commits are moved by the keyboard.
-    pub fn endMove(app: *Window) void {
-        app.history.moving.clear();
-        app.history.place = 0;
-    }
-
-    /// The place can go one row towards the newest commit.
-    pub fn placeUp(app: *const Window) bool {
-        return app.moved() != null and app.history.place > 0;
-    }
-
-    /// The place can go one row towards the oldest commit: it stays under rows of the commits that
-    /// can be written again, and reaches the place under the oldest of them, the last loaded one
-    /// where none is a merge.
-    pub fn placeDown(app: *const Window) bool {
-        return app.moved() != null and app.history.place < app.rewritableCount();
-    }
-
-    /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
-    pub fn movePlace(app: *Window, up: bool) void {
-        const was = app.history.place;
-        if (up and app.placeUp()) app.history.place -= 1;
-        if (!up and app.placeDown()) app.history.place += 1;
-        // One row at most, the way asked for, and none while no move goes on.
-        const now = app.history.place;
-        assert(if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1);
-        app.history.consistent();
-    }
-
-    /// The commit the place is right before, the one of the row above it, as a drop into the list
-    /// names it: null at the newest end, and while no move goes on.
-    pub fn placeBefore(app: *const Window) ?[]const u8 {
-        if (app.moved() == null or app.history.place == 0) return null;
-        const loaded = app.loadedCommits();
-        // The place is under a row of the commits loaded (`HistoryModel.consistent`).
-        assert(app.history.place <= loaded.len);
-        return loaded[app.history.place - 1].sha;
-    }
-
-    /// The place is next to one of the commits moved, just over or just under its row: a drop
-    /// there moves nothing, as a drag's drop next to itself.
-    pub fn placeByMoved(app: *const Window) bool {
-        const shas = app.moved() orelse return false;
-        const loaded = app.loadedCommits();
-        const place = app.history.place;
-        // The place is under a row of the commits loaded (`HistoryModel.consistent`).
-        assert(place <= loaded.len);
-        if (place < loaded.len and forms.contains(shas, loaded[place].sha)) return true;
-        return place > 0 and forms.contains(shas, loaded[place - 1].sha);
-    }
+    pub const moved = keyboard_move.moved;
+    pub const reorderedWith = keyboard_move.reorderedWith;
+    pub const beginMove = keyboard_move.beginMove;
+    pub const endMove = keyboard_move.endMove;
+    pub const placeUp = keyboard_move.placeUp;
+    pub const placeDown = keyboard_move.placeDown;
+    pub const movePlace = keyboard_move.movePlace;
+    pub const placeBefore = keyboard_move.placeBefore;
+    pub const placeByMoved = keyboard_move.placeByMoved;
 
     /// The read of the diff `extent` names, hiding white space as the diff settings say now.
     pub fn diffRequest(app: *const Window, extent: t.DiffExtent) t.DiffRequest {
@@ -1213,81 +1058,15 @@ pub const Window = struct {
         return n;
     }
 
-    // ---- the filter of the changed files (docs/adr/index.md#0153) ----
+    // ---- the filter of the changed files (app/filter.zig) ----
 
-    /// The text of the filter, empty for none.
-    pub fn filterText(app: *const Window) []const u8 {
-        return app.filter.text.get() orelse "";
-    }
-
-    /// Whether `option` holds for the changed file `change`, whatever the filter. The options of
-    /// a kind read the kind a person sees.
-    pub fn optionHolds(app: *const Window, option: t.FilterOption, change: t.Change) bool {
-        return switch (option) {
-            .included => app.inclusionOf(change.path) != .none,
-            .excluded => app.inclusionOf(change.path) == .none,
-            .new => change.kind.seen() == .new,
-            .modified => change.kind.seen() == .modified,
-            .deleted => change.kind.seen() == .deleted,
-        };
-    }
-
-    /// Whether the changed file `change` shows. A conflicted file always does. Else it passes each
-    /// kind of options, `included` and `excluded` one and `new`, `modified` and `deleted` the
-    /// other, when none of the kind's options is on or one that is holds for it, and holds the
-    /// text anywhere in its path, whatever the case of its letters.
-    pub fn shows(app: *const Window, change: t.Change) bool {
-        if (app.st().conflicted(change.path)) return true;
-        const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
-        for (kinds) |kind| {
-            var on = false;
-            var holds = false;
-            for (kind) |option| if (app.filter.options.contains(option)) {
-                on = true;
-                holds = holds or app.optionHolds(option, change);
-            };
-            if (on and !holds) return false;
-        }
-        const text = app.filterText();
-        return text.len == 0 or std.ascii.findIgnoreCase(change.path, text) != null;
-    }
-
-    /// Whether the changed file at `path` is one the filter hides.
-    pub fn hides(app: *const Window, path: []const u8) bool {
-        for (app.st().changes) |change| if (eql(change.path, path)) return !app.shows(change);
-        return false;
-    }
-
-    /// The changed files that show, in the order of the status.
-    pub fn shownChanges(app: *const Window, a: Allocator) []const t.Change {
-        var out: std.ArrayList(t.Change) = .empty;
-        for (app.st().changes) |change| if (app.shows(change)) must(out.append(a, change));
-        return out.items;
-    }
-
-    /// What the filter hides, as the conditions read it.
-    pub fn filterState(app: *const Window) t.Filter {
-        var shown: usize = 0;
-        var hides_included = false;
-        for (app.st().changes) |change| {
-            if (app.shows(change)) {
-                shown += 1;
-            } else if (app.inclusionOf(change.path) != .none) hides_included = true;
-        }
-        return .{
-            .optionOn = app.filter.options.count() != 0,
-            .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
-            .hidesIncluded = hides_included,
-        };
-    }
-
-    /// A file of the working tree selected that the filter hides is selected no more, and the diff
-    /// shows none.
-    pub fn dropHiddenSelection(app: *Window) void {
-        if (app.selection.file_of != .working) return;
-        const path = app.selection.file.get() orelse return;
-        if (app.hides(path)) app.clearFileSelection();
-    }
+    pub const filterText = changes_filter.filterText;
+    pub const optionHolds = changes_filter.optionHolds;
+    pub const shows = changes_filter.shows;
+    pub const hides = changes_filter.hides;
+    pub const shownChanges = changes_filter.shownChanges;
+    pub const filterState = changes_filter.filterState;
+    pub const dropHiddenSelection = changes_filter.dropHiddenSelection;
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
     pub fn repositoryName(app: *const Window, path: []const u8) []const u8 {
@@ -2105,27 +1884,13 @@ pub const Window = struct {
 
     // ---- the commit form of the working tree open ----
 
-    /// What the commit form holds: the draft of the working tree open.
-    pub fn draft(app: *const Window) Draft {
-        const message = app.forms.get(.CommitMessageForm).?;
-        return .{
-            .summary = message.summary orelse "",
-            .description = message.description orelse "",
-            .touched = app.touched.get(.CommitMessageForm),
-            .options = app.commit_options,
-            .amends = app.amends.get(),
-        };
-    }
-
-    /// The commit form shows `d`, as the core sets it: a shell takes its fields once it has sent
-    /// no edit the core has not had (docs/adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md).
-    pub fn showDraft(app: *Window, d: Draft) void {
-        app.forms.set(.CommitMessageForm, .{ .summary = d.summary, .description = d.description });
-        app.touched.set(.CommitMessageForm, d.touched);
-        app.commit_options = d.options;
-        app.amends.setMaybe(app.gpa, d.amends);
-        assert(Draft.same(app.draft(), d));
-    }
+    // Its draft (app/drafts.zig).
+    pub const draft = commit_drafts.draft;
+    pub const showDraft = commit_drafts.showDraft;
+    const draftTree = commit_drafts.draftTree;
+    pub const keepDraft = commit_drafts.keepDraft;
+    pub const takeDraft = commit_drafts.takeDraft;
+    pub const showsItsDraft = commit_drafts.showsItsDraft;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks
@@ -2157,35 +1922,6 @@ pub const Window = struct {
         const head_is_it = s.commits.len != 0 and eql(s.commits[0].sha, sha);
         if (head_is_it and s.operation == null and s.conflicts.len == 0) return;
         app.amends.clear();
-    }
-
-    /// The working tree whose draft the commit form is: the one open, of a repository the list
-    /// holds. A window whose repository left the list, as a removal that stopped with its window
-    /// closing leaves it, keeps none.
-    fn draftTree(app: *const Window) ?[]const u8 {
-        const tree = app.workTree() orelse return null;
-        return if (forms.contains(app.repositoryList(), app.current.get().?)) tree else null;
-    }
-
-    /// The draft of the working tree open is what the commit form holds.
-    pub fn keepDraft(app: *const Window) void {
-        const tree = app.draftTree() orelse return;
-        const d = app.draft();
-        if (Draft.same(app.shared.draftOf(tree) orelse .{}, d)) return;
-        app.shared.setDraft(tree, app.current.get().?, d);
-    }
-
-    /// The commit form shows the draft of the working tree open, where it shows another.
-    pub fn takeDraft(app: *Window) void {
-        const tree = app.draftTree() orelse return;
-        const kept = app.shared.draftOf(tree) orelse Draft{};
-        if (!Draft.same(app.draft(), kept)) app.showDraft(kept);
-    }
-
-    /// The commit form shows the draft of the working tree open, where it keeps one.
-    pub fn showsItsDraft(app: *const Window) bool {
-        const tree = app.draftTree() orelse return true;
-        return Draft.same(app.draft(), app.shared.draftOf(tree) orelse .{});
     }
 
     // ---- hooks: view models ----
