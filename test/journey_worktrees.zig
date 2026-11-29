@@ -368,7 +368,7 @@ test "a worktree is added with a branch no worktree has checked out" {
     const model = (try j.shown()).top().view_model.AddWorktreeDialog;
     try expectEqual(1, model.branches.?.len);
     try expectEqualStrings("topic", model.branches.?[0]);
-    j.edit(.{ .AddWorktreeDialog = .{ .name = "fix", .branch = "feature-x" } });
+    j.edit(.{ .AddWorktreeDialog = .{ .name = "fix", .path = "/r", .branch = "feature-x" } });
     try expectEqualStrings("Checked out in /r/demo-review", (try j.form(.AddWorktreeDialog)).errors.branch.?);
     j.edit(.{ .AddWorktreeDialog = .{ .branch = "main" } });
     try expectEqualStrings("Checked out in /r/demo", (try j.form(.AddWorktreeDialog)).errors.branch.?);

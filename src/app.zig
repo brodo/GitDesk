@@ -1408,11 +1408,29 @@ pub const Window = struct {
             .SwitchBranchDialog => app.switch_asked = true,
             else => {},
         }
+        switch (view) {
+            .CloneRepositoryDialog, .CreateRepositoryDialog, .AddWorktreeDialog => app.proposeFolder(M.formOf(view).?),
+            else => {},
+        }
         // A view with a form opens with its form open, none of its fields touched.
         if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
         };
         app.consistent();
+    }
+
+    /// The folder of `form`, which makes a repository or a worktree, is the default folder of the
+    /// person's home where its params named none, as GitHub Desktop's dialogs start from
+    /// `getDefaultDir`; it stays empty where the shell names no home.
+    fn proposeFolder(app: *Window, comptime form: M.Form) void {
+        const values = app.forms.get(form).?;
+        if (forms.trimmed(values.path).len != 0) return;
+        const home = app.shared.home.get() orelse return;
+        var arena: std.heap.ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        var fields: M.FieldsOf(form) = .{};
+        fields.path = forms.inFolder(arena.allocator(), home, t.default_folder);
+        app.forms.edit(form, fields);
     }
 
     pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {

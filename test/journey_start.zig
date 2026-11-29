@@ -501,7 +501,7 @@ test "a license without a line of copyright asks for no year, and is written as 
 }
 
 test "New Repository in the dialog that adds one takes that dialog's place" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
     try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog });
@@ -515,7 +515,7 @@ test "New Repository in the dialog that adds one takes that dialog's place" {
     j.send(.@"repository.create.open", {});
     const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("", form.fields.name.?);
-    try expectEqualStrings(t.default_folder, form.fields.path.?);
+    try expectEqualStrings("/Users/ada/Documents/GitDesk", form.fields.path.?);
 }
 
 test "New Repository in the dialog that adds one is given the path, as name and folder" {

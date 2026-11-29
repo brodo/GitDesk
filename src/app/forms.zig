@@ -235,7 +235,7 @@ fn check(
         },
         .CreateRepositoryDialog => {
             errors.name = required(v.name);
-            errors.path = required(v.path);
+            errors.path = folderError(v.path);
             // A license with a line of copyright names its year, which the core can't read off a
             // clock (ADR 0120).
             const license: t.License = v.license orelse .none;
@@ -244,9 +244,9 @@ fn check(
                     errors.license = "Enter the year the license names";
                 } else if (!isYear(trimmed(v.year))) errors.year = "Not a year";
             }
-            if (blank(v.name)) return;
+            if (blank(v.name) or errors.path != null) return;
             const at = inFolder(a, v.path, trimmed(v.name));
-            if (errors.path == null) errors.name = taken(a, facts, at);
+            errors.name = taken(a, facts, at);
             hints.path = must(a.print("The repository will be created at {s}", .{at}));
         },
         .AddLocalRepositoryDialog => {
@@ -255,7 +255,7 @@ fn check(
         },
         .CloneRepositoryDialog => {
             errors.source = required(v.source);
-            errors.path = required(v.path);
+            errors.path = folderError(v.path);
             if (errors.source != null or errors.path != null) return;
             const at = inFolder(a, v.path, lastPart(trimmed(v.source)));
             errors.path = taken(a, facts, at);
@@ -270,7 +270,7 @@ fn check(
         .CreateAliasDialog => errors.alias = required(v.alias),
         .AddWorktreeDialog => {
             errors.name = required(v.name);
-            errors.path = required(v.path);
+            errors.path = folderError(v.path);
             errors.branch = required(v.branch);
             // git checks a branch out in one worktree at a time.
             if (errors.branch == null) if (checkedOutIn(facts.worktrees, facts.branch, trimmed(v.branch))) |at| {
@@ -443,6 +443,14 @@ fn blank(text: ?[]const u8) bool {
 
 fn required(text: ?[]const u8) ?[]const u8 {
     return if (blank(text)) "Required" else null;
+}
+
+/// The error of the folder a clone, a new repository or a new worktree is made in: it is required,
+/// and is not written from `~`, which neither GitDesk nor git expands, as GitHub Desktop's dialogs
+/// expand none.
+fn folderError(text: ?[]const u8) ?[]const u8 {
+    if (required(text)) |why| return why;
+    return if (trimmed(text)[0] == '~') "Enter the whole path: GitDesk doesn't read ~ as your home folder" else null;
 }
 
 /// The error of a field that holds an email address: it is required, and has an `@`.

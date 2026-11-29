@@ -564,8 +564,11 @@ pub const Notice = struct {
 // forms of one fields type have the same labels; the header has `gd_<Form>_label(field)`. The
 // title and the buttons of a dialog are its model's.
 
-/// Where a form that makes a repository proposes to put it.
-pub const default_folder = "~/Documents/GitDesk";
+/// Where a form that makes a repository or a worktree proposes to put it, in the person's home
+/// (`GitEnvironment.home`), as GitHub Desktop's `getDefaultDir` proposes `Documents/GitHub`: the
+/// app core sets the field to the whole path as the dialog opens, and leaves it empty where the
+/// shell names no home.
+pub const default_folder = "Documents/GitDesk";
 
 pub const IdentityFields = struct {
     name: ?[]const u8 = null,
@@ -609,7 +612,7 @@ pub const CloneFields = struct {
     source: ?[]const u8 = null,
     path: ?[]const u8 = null,
 
-    pub const initial: CloneFields = .{ .source = "", .path = default_folder };
+    pub const initial: CloneFields = .{ .source = "", .path = "" };
 
     pub fn label(field: std.meta.FieldEnum(CloneFields)) []const u8 {
         return switch (field) {
@@ -726,7 +729,7 @@ pub const WorktreeFields = struct {
     path: ?[]const u8 = null,
     branch: ?[]const u8 = null,
 
-    pub const initial: WorktreeFields = .{ .name = "", .path = default_folder, .branch = "" };
+    pub const initial: WorktreeFields = .{ .name = "", .path = "", .branch = "" };
 
     pub fn label(field: std.meta.FieldEnum(WorktreeFields)) []const u8 {
         return switch (field) {
@@ -775,7 +778,7 @@ pub const CreateRepositoryFields = struct {
 
     pub const initial: CreateRepositoryFields = .{
         .name = "",
-        .path = default_folder,
+        .path = "",
         .description = "",
         .readme = false,
         .gitIgnore = .none,

@@ -1180,6 +1180,8 @@ git branch -q review
 git branch -q spare
 git worktree add -q "$tmp/review" review
 echo reviewed > "$tmp/review/review.txt"
+# The dialog's Local Path starts at the default folder of the part's own home, which it keeps.
+spare="$tmp/home/Documents/GitDesk/spare-tree"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect sidebar.worktrees Worktrees
@@ -1232,16 +1234,16 @@ click sidebar.worktrees.new
 expect dialog.title Add Worktree
 options field:branch 1
 type field:name spare-tree
-type field:path $tmp
+expect field:path $tmp/home/Documents/GitDesk
 choose field:branch spare
 expect field:branch spare
 wait dialog.submit
 snapshot $out/9b-add-worktree
 click dialog.submit
 gone dialog.title
-run test "\$(git -C $tmp/spare-tree branch --show-current)" = spare
-wait sidebar.worktree:$tmp/spare-tree
-rightclick sidebar.worktree:$tmp/spare-tree
+run test "\$(git -C $spare branch --show-current)" = spare
+wait sidebar.worktree:$spare
+rightclick sidebar.worktree:$spare
 item menu.switchWorktree Switch to Worktree
 item menu.removeWorktree Remove
 item menu.showInFinder
@@ -1251,7 +1253,7 @@ expect dialog.title Remove Worktree
 snapshot $out/9c-remove-worktree
 click dialog.submit
 gone dialog.title
-gone sidebar.worktree:$tmp/spare-tree
+gone sidebar.worktree:$spare
 # Switch to Worktree, first in the menu of a worktree not open, goes back.
 rightclick sidebar.worktree:$tmp/repo
 item menu.switchWorktree Switch to Worktree
@@ -1267,7 +1269,7 @@ wait file:new.txt
 quit
 SCRIPT
 session
-test ! -e "$tmp/spare-tree"
+test ! -e "$spare"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
 git branch -q -D review spare

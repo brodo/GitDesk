@@ -160,7 +160,9 @@ The library's rule, applied to GitDesk:
     fields type (`src/types.zig`) and the params of its view, each filling the field of its
     name (`openFor`,
     [ADR 0066](adr/index.md#0066)); the app core presets it
-    from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
+    from the model after, the Local Path of a clone, a new repository and a new worktree with the
+    default folder of the person's home (`t.default_folder`, [decisions](decisions.md)), and sets it
+    when a call is done: the summary after an undone commit or when amending starts.
     A dialog that opens another in its place with what its form holds, as the one that adds a
     repository opens the one that creates one with its path, does so by what the app core gives
     the action (`Window.given`), which fills the params of the dialog it opens, and those its
