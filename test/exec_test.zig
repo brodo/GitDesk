@@ -4932,20 +4932,31 @@ test "a clone that is cancelled while git runs is killed, and its folder deleted
     // A remote that never answers: a command git talks to, which it is allowed to run here.
     try s.write(sandbox.global_config, "[init]\n\tdefaultBranch = main\n[protocol \"ext\"]\n\tallow = always\n");
     const repo = try s.path("work");
+    // The remote's command says which process it is, and waits twenty seconds; `% ` is a space
+    // of the command.
+    const remote_pid = "remote-pid";
+    const remote = try std.mem.replaceOwned(u8, s.arena(), try s.pidLine(remote_pid), " ", "% ");
+    const source = try s.arena().print("ext::sh -c {s};% sleep% 20", .{remote});
+    const job = s.job(.@"Git.Clone", repo, .{ .source = source, .path = repo });
+    // The paths are made before the clone runs, which takes from the sandbox's arena on its own
+    // thread.
+    const said = try s.path(remote_pid);
     const made = try s.path("work/.git");
-    const job = s.job(.@"Git.Clone", repo, .{ .source = "ext::sleep 5", .path = repo });
     var running = try s.io.concurrent(cloneWith, .{ s, job });
-    // git makes the folder before it talks to the remote.
+    // git talks to the remote once it made the folder.
     var waited: usize = 0;
-    while (std.Io.Dir.cwd().access(s.io, made, .{})) |_| break else |_| {
-        waited += 1;
+    while (true) : (waited += 1) {
+        if (std.Io.Dir.cwd().access(s.io, said, .{})) |_| break else |_| {}
         if (waited == 500) return error.CloneNeverStarted;
         try s.io.sleep(.fromMilliseconds(10), .awake);
     }
+    try std.Io.Dir.cwd().access(s.io, made, .{});
     job.cancel(try s.executor(.@"Git.Clone"));
     try std.testing.expectError(error.OpFailed, running.await(s.io));
     try expectEqual(.Cancelled, s.failure.?.name);
     try expect(!try s.exists("work"));
+    // The remote's command went with git.
+    try s.expectGone(remote_pid);
 }
 
 test "the URL of origin is set, origin added where there is none, and nothing changes without a URL" {

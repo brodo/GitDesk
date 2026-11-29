@@ -491,7 +491,11 @@ test "a clone killed in its post-checkout hook ends the hook with git" {
     defer s.destroy();
     _ = try s.init("origin");
     try s.commitFile("origin", "a.txt", "a\n", "Add a");
-    try writeScript(s, "template/hooks/post-checkout", try holdLine(s));
+    // The hook says which process it is before it says it began.
+    const hook_pid = "hook-pid";
+    try writeScript(s, "template/hooks/post-checkout", try s.arena().print("{s}; {s}", .{
+        try s.pidLine(hook_pid), try holdLine(s),
+    }));
     const go_path = try s.path(go);
     defer letGo(s.io, go_path);
     var began_path = try s.path(began);
@@ -505,9 +509,9 @@ test "a clone killed in its post-checkout hook ends the hook with git" {
     };
     const template = try s.arena().print("--template={s}", .{try s.path("template")});
     try std.testing.expectError(error.Canceled, run.out(&.{ "clone", "--quiet", template, "origin", "work" }));
-    // A hook that lived on would go on once let go, and say so.
-    letGo(s.io, go_path);
-    try s.io.sleep(.fromMilliseconds(300), .awake);
+    // The hook is gone while it is still held: one that lived on waits for `go` some twenty
+    // seconds.
+    try s.expectGone(hook_pid);
     try expect(!try s.exists(ended));
 }
 

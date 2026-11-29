@@ -234,6 +234,30 @@ pub const Sandbox = struct {
         return Io.Dir.cwd().readFileAlloc(s.io, try s.path(sub), s.arena(), .limited(1 << 20));
     }
 
+    /// A shell command, on one line, that writes the id of the shell that runs it to the file
+    /// `sub` of the sandbox, whole once the file is there: for `expectGone`.
+    pub fn pidLine(s: *Sandbox, sub: []const u8) ![]const u8 {
+        const file = try s.path(sub);
+        return s.arena().print("echo $$ > '{s}.tmp'; mv '{s}.tmp' '{s}'", .{ file, file, file });
+    }
+
+    /// Waits, some three seconds at most, until the process whose id the file `sub` holds is
+    /// gone, and fails if it lives on: a process the test holds lives on longer. A process ended
+    /// is gone once it was reaped: one whose parent ended with it is reaped by the system.
+    pub fn expectGone(s: *Sandbox, sub: []const u8) !void {
+        if (builtin.os.tag == .windows) return error.SkipZigTest;
+        const text = std.mem.trim(u8, try s.read(sub), " \n");
+        const pid = try std.fmt.parseInt(std.posix.pid_t, text, 10);
+        for (0..600) |_| {
+            std.posix.kill(pid, @fromBackingInt(@intCast(0))) catch |e| switch (e) {
+                error.ProcessNotFound => return,
+                else => |other| return other,
+            };
+            try s.io.sleep(.fromMilliseconds(5), .awake);
+        }
+        return error.TestProcessLivedOn;
+    }
+
     pub fn exists(s: *Sandbox, sub: []const u8) !bool {
         Io.Dir.cwd().access(s.io, try s.path(sub), .{}) catch return false;
         return true;
