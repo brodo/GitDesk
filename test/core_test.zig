@@ -12,6 +12,7 @@ test {
     _ = @import("fake_git_random_test.zig");
     _ = @import("watch_test.zig");
     _ = @import("resolve_undo_test.zig");
+    _ = @import("undo_first_commit_test.zig");
     _ = @import("patch_not_applied_test.zig");
     _ = @import("rebase_apply_stop_test.zig");
     _ = @import("stop_git_test.zig");
