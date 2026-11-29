@@ -463,6 +463,11 @@ pub const Run = struct {
         };
     }
 
+    /// Like `config`, for a command that prints one value: the value without the line end git adds.
+    pub fn configLine(r: *Run, args: []const []const u8) Error!?[]const u8 {
+        return std.mem.trimEnd(u8, try r.config(args) orelse return null, "\r\n");
+    }
+
     /// `path`, which git names from the folder the commands run in, as an absolute path.
     pub fn absolute(r: *const Run, path: []const u8) Allocator.Error![]const u8 {
         return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(r.arena, &.{ r.cwd, path });

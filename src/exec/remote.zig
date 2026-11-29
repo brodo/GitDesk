@@ -106,9 +106,9 @@ pub fn removeRemote(work: *Work) !void {
 /// (docs/adr/index.md#0121).
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
-    const url = try configValue(work, &.{ "config", "--get", "remote.origin.url" });
-    const name = try configValue(work, &.{ "config", "--local", "--get", "user.name" });
-    const email = try configValue(work, &.{ "config", "--local", "--get", "user.email" });
+    const url = try work.run.configLine(&.{ "config", "--get", "remote.origin.url" });
+    const name = try work.run.configLine(&.{ "config", "--local", "--get", "user.name" });
+    const email = try work.run.configLine(&.{ "config", "--local", "--get", "user.email" });
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
     const limit: Io.Limit = .limited(16 * 1024 * 1024);
     const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
@@ -120,13 +120,6 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
         .ignored = ignored,
         .identity = if (name == null and email == null) null else .{ .name = name orelse "", .email = email orelse "" },
     };
-}
-
-/// A value git's config holds, read with `args`, without the line end git adds; null where it is
-/// not set.
-fn configValue(work: *Work, args: []const []const u8) !?[]const u8 {
-    const value = try work.run.config(args) orelse return null;
-    return std.mem.trimEnd(u8, value, "\r\n");
 }
 
 /// Sets the name and email of the repository's own config, or unsets both for none, so that git's
@@ -226,7 +219,7 @@ const isFalse = status.isFalse;
 
 /// The value of `key` in git's config of the repository, null where it is not set.
 fn configOf(work: *Work, key: []const u8) !?[]const u8 {
-    return configValue(work, &.{ "config", "--get", key });
+    return work.run.configLine(&.{ "config", "--get", key });
 }
 
 /// Whether the last fetch marked a branch to be merged in `FETCH_HEAD`: a line whose second field,

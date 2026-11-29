@@ -54,8 +54,7 @@ pub fn readIdentity(work: *Work) !t.MaybeIdentity {
 
 /// A value of git's global config, empty if it is not set.
 fn configValue(work: *Work, key: []const u8) ![]const u8 {
-    const value = try work.run.config(&.{ "config", "--global", "--get", key }) orelse return "";
-    return std.mem.trimEnd(u8, value, "\r\n");
+    return try work.run.configLine(&.{ "config", "--global", "--get", key }) orelse "";
 }
 
 /// Writes a value of git's global config.
