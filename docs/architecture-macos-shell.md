@@ -198,8 +198,8 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0141](adr/index.md#0141)). A case has its other words too: a row of the sidebar's areas
   is titled by `gd_Area_text` and has `gd_Area_help` as its help
   ([ADR 0261](adr/0261-the-header-has-every-word-of-an-enum.md)). What has values in
-  it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an
+  it is formatted by the app core (`src/app/texts.zig`, a file per area in `src/app/texts/`): the
+  commit button, the branch, the commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an
   operation that waits ("Resolve 2 conflicted files to continue the merge"), what each side did
   to a conflicted file and the choices of a side in its
   row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the

@@ -1,0 +1,142 @@
+//! The words of the dialogs with a form and of the dialogs that pick a branch: their titles and
+//! buttons, and what they say a submit does.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../../app.zig");
+const M = core.M;
+const t = core.t;
+const must = uim.must;
+const plural = @import("words.zig").plural;
+const compareMerge = @import("history.zig").compareMerge;
+
+/// The title and the primary button of a dialog with a form, where they
+/// have no values in them.
+pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
+    return switch (view) {
+        .CreateRepositoryDialog => .{ "Create a New Repository", "Create Repository" },
+        .AddLocalRepositoryDialog => .{ "Add Local Repository", "Add Repository" },
+        .CloneRepositoryDialog => .{ "Clone a Repository", "Clone" },
+        .RepositorySettingsDialog => .{ "Repository Settings", "Save" },
+        .CreateAliasDialog => .{ "Create Alias", "Create Alias" },
+        .AddWorktreeDialog => .{ "Add Worktree", "Create Worktree" },
+        .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
+        .RenameBranchDialog => .{ "Rename Branch", "Rename" },
+        .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
+        .SquashDialog => .{ "Squash Commits", "Squash Commits" },
+        else => @compileError(@tagName(view) ++ " is no dialog with a form"),
+    };
+}
+
+/// The title and the primary button of the dialog that squashes `count` commits, the one they are
+/// squashed into among them, as GitHub Desktop words its: "Squash 3 Commits".
+pub fn squashCommits(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Squash {d} Commits", .{count}));
+}
+
+/// The primary button of the dialog that renames `branch`.
+pub fn renameBranch(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("Rename {s}", .{branch}));
+}
+
+/// Where a new branch starts: at `commit`, by its name, or at the current branch.
+pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []const u8 {
+    if (commit) |name| return must(a.print("Your new branch will be based on the commit {s}.", .{name}));
+    return must(a.print("Your new branch will be based on your currently checked out branch ({s}).", .{branch}));
+}
+
+/// That renaming the published `branch` leaves the branch of the remote as it is.
+pub fn renameKeepsRemote(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("{s} is on the remote. Renaming it here doesn't rename the branch on the remote.", .{branch}));
+}
+
+/// Which commit a new tag is added to, by its name.
+pub fn tagAt(a: Allocator, commit: []const u8) []const u8 {
+    return must(a.print("The tag will be added to {s}.", .{commit}));
+}
+
+/// Why the repository settings matter while the repository has no remote.
+pub const no_remote = "This repository has no remote. Enter the URL of one to push and pull.";
+
+/// Why the repository settings opened from the remote's button or Push, where the repository has
+/// no remote: `branch` is published once its URL is saved.
+pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print(
+        "This repository has no remote. Enter the URL of one, and {s} is published to it once you save.",
+        .{branch},
+    ));
+}
+
+/// The primary button of the repository settings that publish the branch once they are saved.
+pub const save_and_publish = "Save and Publish Branch";
+
+/// The title and the primary button of the alias dialog, for a repository that has an alias
+/// (docs/adr/index.md#0172).
+pub const edit_alias = "Edit Alias";
+pub const save_alias = "Save";
+
+/// The title of a dialog that picks a branch for `current`.
+pub fn mergeInto(a: Allocator, current: []const u8) []const u8 {
+    return must(a.print("Merge into {s}", .{current}));
+}
+
+pub fn rebaseTitle(a: Allocator, current: []const u8) []const u8 {
+    return must(a.print("Rebase {s}", .{current}));
+}
+
+pub const start_rebase = "Start rebase";
+
+/// The title of the dialog that picks `count` commits onto a branch.
+pub fn cherryPickTitle(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Cherry-pick {d} {s} to a branch", .{ count, plural(count, "commit", "commits") }));
+}
+
+pub fn cherryPickButton(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+/// What a merge of `picked` into `current` does, as `how` says, with the commits `counts` says
+/// `picked` brings, as GitHub Desktop's `MergeChooseBranchDialog` counts them; without counts, what
+/// it does alone.
+pub fn mergeStatus(
+    a: Allocator,
+    how: t.MergeOrSquash,
+    picked: []const u8,
+    current: []const u8,
+    counts: ?t.AheadBehind,
+) []const u8 {
+    const counted = counts orelse return switch (how) {
+        .merge => must(a.print("This will merge {s} into {s}", .{ picked, current })),
+        .squash => must(a.print("This will squash the commits of {s} into one commit on {s}", .{ picked, current })),
+    };
+    if (counted.behind == 0) return upToDate(a, current, picked);
+    return compareMerge(a, switch (how) {
+        .merge => .merge,
+        .squash => .squash,
+    }, counted.behind, counted.ahead, picked, current);
+}
+
+/// What a rebase of `current` onto `base` does, with the commits `counts` says each has, as GitHub
+/// Desktop's `RebaseChooseBranchDialog` words it; without counts, what it does alone.
+pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8, counts: ?t.AheadBehind) []const u8 {
+    const counted = counts orelse
+        return must(a.print("This will update {s} by applying its commits on top of {s}", .{ current, base }));
+    if (counted.behind == 0) return upToDate(a, current, base);
+    if (counted.ahead == 0) return must(a.print("This will fast-forward {s} by {d} {s} to match {s}", .{
+        current, counted.behind, plural(counted.behind, "commit", "commits"), base,
+    }));
+    return must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
+        current, counted.ahead, plural(counted.ahead, "commit", "commits"), base,
+    }));
+}
+
+/// `current` has every commit of `other`: "main is already up to date with feature".
+pub fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8 {
+    return must(a.print("{s} is already up to date with {s}", .{ current, other }));
+}
+
+/// What picking `commit`, by its name, onto `branch` does.
+pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []const u8 {
+    return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
+}

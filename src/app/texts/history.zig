@@ -1,0 +1,129 @@
+//! The words of the history: its header, the comparison with another branch
+//! and its strategies, a commit's menu, and the move of commits by the
+//! keyboard.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../../app.zig");
+const M = core.M;
+const t = core.t;
+const must = uim.must;
+const words = @import("words.zig");
+const plural = words.plural;
+const listed = words.listed;
+
+/// What the history's header counts while the first page of a branch loads.
+pub const loading = "Loading\u{2026}";
+
+/// How many commits a history has: "1 commit", "70 commits".
+pub fn commitCount(a: Allocator, count: usize) []const u8 {
+    return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+/// What the field that picks a branch to compare with says while none is picked.
+pub const select_branch_to_compare = "Select Branch to Compare\u{2026}";
+/// What it says where there is no branch but the current one.
+pub const no_branches_to_compare = "No Branches to Compare";
+
+/// A tab of a comparison with the number of its commits: "Ahead (1)", "Behind (2)".
+pub fn compareTab(a: Allocator, tab: t.CompareTab, count: usize) []const u8 {
+    return must(a.print("{s} ({d})", .{ if (tab == .ahead) "Ahead" else "Behind", count }));
+}
+
+/// The counts of a branch to compare with, behind first, as GitHub Desktop's
+/// `CompareBranchListItem` shows them: "0↓ 3↑".
+pub fn compareBadge(a: Allocator, counts: t.AheadBehind) []const u8 {
+    return must(a.print("{d}↓ {d}↑", .{ counts.behind, counts.ahead }));
+}
+
+/// What the tab `tab` of the comparison with `branch` says while it lists no commit.
+pub fn compareEmpty(a: Allocator, tab: t.CompareTab, branch: []const u8) []const u8 {
+    return switch (tab) {
+        .behind => must(a.print("Your branch is up to date with the compared branch ({s})", .{branch})),
+        .ahead => must(a.print("The compared branch ({s}) is up to date with your branch", .{branch})),
+    };
+}
+
+/// What the comparison's button does by `strategy`: bring the `behind` commits of `branch` into
+/// `current`, which has `ahead` commits `branch` hasn't.
+pub fn compareMerge(
+    a: Allocator,
+    strategy: t.MergeStrategy,
+    behind: usize,
+    ahead: usize,
+    branch: []const u8,
+    current: []const u8,
+) []const u8 {
+    const commits = plural(behind, "commit", "commits");
+    return switch (strategy) {
+        .merge => must(a.print("This will merge {d} {s} from {s} into {s}", .{ behind, commits, branch, current })),
+        .squash => must(a.print("This will squash {d} {s} from {s} into one commit on {s}", .{
+            behind, commits, branch, current,
+        })),
+        .rebase => if (ahead == 0)
+            must(a.print("This will move {s} up to {s}", .{ current, branch }))
+        else
+            must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
+                current, ahead, plural(ahead, "commit", "commits"), branch,
+            })),
+    };
+}
+
+/// The compared branch where no comparison names one.
+pub const the_compared_branch = "the compared branch";
+
+/// What `strategy` does with the compared `branch` and the current branch `current`, as the menu
+/// of the strategies describes it, whatever the commits are.
+pub fn strategyDescription(
+    a: Allocator,
+    strategy: t.MergeStrategy,
+    branch: []const u8,
+    current: []const u8,
+) []const u8 {
+    return switch (strategy) {
+        .merge => must(a.print("The commits of {s} are added to {s} with a merge commit", .{ branch, current })),
+        .squash => must(a.print("The commits of {s} are combined into one commit on {s}", .{ branch, current })),
+        .rebase => must(a.print("The commits of {s} are applied again on top of {s}", .{ current, branch })),
+    };
+}
+
+/// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
+pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
+    if (tags.len == 0) return null;
+    return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, tags) }));
+}
+
+/// The item of a commit's menu that moves `count` commits by the keyboard: "Reorder Commit",
+/// "Reorder 3 Commits…"
+/// (docs/adr/index.md#0184).
+pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
+    if (count == 1) return M.texts.reorder_commit;
+    return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
+}
+
+/// What a move by the keyboard moves, as its hint says it: "Moving: Fix it" of one commit by its
+/// `summary`, "Moving 3 commits". It names no key.
+pub fn moving(a: Allocator, count: usize, summary: ?[]const u8) []const u8 {
+    if (count == 1) if (summary) |one| return must(a.print("Moving: {s}", .{one}));
+    return must(a.print("Moving {d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+test "a commit's menu names its tags, and the history counts its commits" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
+    try std.testing.expectEqualStrings("1 commit", commitCount(a, 1));
+}
+
+test "a move by the keyboard words its item by the commits it moves, and its hint names no key" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("Reorder Commit", reorderCommits(a, 1));
+    try std.testing.expectEqualStrings("Reorder 3 Commits\u{2026}", reorderCommits(a, 3));
+    try std.testing.expectEqualStrings("Moving: Fix it", moving(a, 1, "Fix it"));
+    try std.testing.expectEqualStrings("Moving 1 commit", moving(a, 1, null));
+    try std.testing.expectEqualStrings("Moving 2 commits", moving(a, 2, null));
+}

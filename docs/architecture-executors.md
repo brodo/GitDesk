@@ -279,7 +279,7 @@ How an executor works:
     worktree's own, holds `index.lock`.
 
   `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
-  `src/app/texts.zig`): what is wrong, what ends it, and that the same happens until then, and what
+  `src/app/texts/calls.zig`): what is wrong, what ends it, and that the same happens until then, and what
   git said after it. `Remote.Failed` says which command failed and nothing of why, which is git's
   to say: "Fetching from the remote origin failed. Git said: …", for a fetch and a pull's fetch;
   "Pushing feature to the remote origin failed." for a push of any kind; "Cloning the remote at
@@ -293,7 +293,7 @@ How an executor works:
   effect with, and its cause is what the platform said, as the platform words it, or nothing
   ([ADR 0065](adr/index.md#0065)).
   `step` fails the operation with the same error, and words the cause from the error, the
-  effect and its request (`shellFailure` in `src/app/texts.zig`), with what the platform said
+  effect and its request (`shellFailure` in `src/app/texts/calls.zig`), with what the platform said
   after it:
   - `Shell.Unsupported`, the shell doesn't run the effect, one of a case it named or one that
     needs no case (§3): "Couldn't open /r/demo with another program: this version of GitDesk

@@ -158,6 +158,6 @@ The cycle is the library's. What GitDesk adds:
   An assertion is of what the app core's own code made. What comes from outside, a result of
   git, a payload, the saved state, is checked where it comes in and refused, as above, and is
   never asserted: where a list is git's, such as the changed paths of a status, the app core
-  asserts of it only what holds of any. `texts.zig`, `templates.zig`, the view models, the
+  asserts of it only what holds of any. The texts, `templates.zig`, the view models, the
   dialogs, the rows of a diff and the checks of a form word, draw and check what a user typed,
   and assert nothing.

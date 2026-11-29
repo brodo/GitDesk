@@ -23,6 +23,18 @@ test "the types of the app core hold no IO" {
         @import("app/steps/folds.zig"),
         @import("app/templates.zig"),
         @import("app/texts.zig"),
+        @import("app/texts/calls.zig"),
+        @import("app/texts/changes.zig"),
+        @import("app/texts/confirmations.zig"),
+        @import("app/texts/conflicts.zig"),
+        @import("app/texts/form_dialogs.zig"),
+        @import("app/texts/history.zig"),
+        @import("app/texts/questions.zig"),
+        @import("app/texts/remote.zig"),
+        @import("app/texts/repositories.zig"),
+        @import("app/texts/times.zig"),
+        @import("app/texts/withheld.zig"),
+        @import("app/texts/words.zig"),
         @import("app/view_models.zig"),
     });
 }
