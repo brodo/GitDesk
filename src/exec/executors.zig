@@ -39,6 +39,7 @@ pub const conflicts = @import("conflicts.zig");
 pub const integrate = @import("integrate.zig");
 pub const branches = @import("branches.zig");
 pub const stash = @import("stash.zig");
+const stash_entries = @import("stash_entries.zig");
 pub const tags = @import("tags.zig");
 pub const worktrees = @import("worktrees.zig");
 pub const rewrite = @import("rewrite.zig");
@@ -414,6 +415,7 @@ test {
     _ = integrate;
     _ = branches;
     _ = stash;
+    _ = stash_entries;
     _ = tags;
     _ = worktrees;
     _ = rewrite;

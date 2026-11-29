@@ -15,7 +15,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
-const stash = @import("stash.zig");
+const stash_entries = @import("stash_entries.zig");
 const t = gitdesk.types;
 const Run = git.Run;
 
@@ -59,8 +59,8 @@ const stash_files_args = [_][]const u8{
 /// `stash_files_args` lists them; null where the branch has none.
 fn branchStashFiles(r: *Run, branch: []const u8) git.Error!?[]const u8 {
     const a = r.arena;
-    const listed = try stash.parseEntries(a, try r.out(&stash.list_args));
-    const entry = stash.ofBranch(listed, branch) orelse return null;
+    const listed = try stash_entries.parseEntries(a, try r.out(&stash_entries.list_args));
+    const entry = stash_entries.ofBranch(listed, branch) orelse return null;
     const sha = entry.sha;
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &stash_files_args);

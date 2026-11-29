@@ -12,6 +12,7 @@ const std = @import("std");
 const shared = @import("shared.zig");
 const status = @import("status.zig");
 const stash = @import("stash.zig");
+const stash_entries = @import("stash_entries.zig");
 const git = @import("git.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
@@ -39,7 +40,7 @@ pub fn stashPop(work: *Work) !void {
 }
 
 /// Brings the stash `entry` back into the working tree and drops it, as `stashPop` does.
-pub fn popEntry(r: *git.Run, entry: stash.Entry) !void {
+pub fn popEntry(r: *git.Run, entry: stash_entries.Entry) !void {
     const args: []const []const u8 = &.{ "stash", "pop", "--quiet", entry.place };
     const popped = try r.exec(args);
     if (popped.code == 0) return;

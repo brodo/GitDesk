@@ -98,15 +98,16 @@ How an executor works:
   [ADR 0051](adr/index.md#0051)).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
-  - `git.zig`, `disk.zig`, `store.zig` and `patch.zig`: running git, the words of a disk's
-    error, the saved state, and a patch read into the machine's types;
+  - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `stash_entries.zig` and `status.zig`:
+    running git, the words of a disk's error, the saved state, a patch read into the machine's
+    types, git's stack of stashes read into the entries that name a branch, and the status
+    snapshot and what git prints of it read into the machine's types;
   - `shared.zig`: the machine's names and `Shared`, what the executors share;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
-    others that need no other; `status.zig`, the status snapshot and what git prints of it read
-    into the machine's types, which reads the stash's entries as `stash.zig` lists them; and
-    those that build on them, such as `changes.zig` and `remote.zig`;
+    others that need no other, and those that build on them, such as `changes.zig` and
+    `remote.zig`;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 
   Within a file the map names cycles that are accepted: the machine's conditions are typed on the
@@ -551,7 +552,7 @@ How an executor works:
   an entry of git's stack is a branch's where its message ends with that marker; one without it,
   made in a terminal, is no branch's, and GitDesk neither shows, restores nor drops it. The
   branch's stash is its newest entry, listed with `git log -g refs/stash` by its place, its commit
-  and its message (`src/exec/stash.zig`). Stashing takes every change, untracked files too, and
+  and its message (`src/exec/stash_entries.zig`). Stashing takes every change, untracked files too, and
   leaves ignored ones; a detached HEAD stashes nothing, and the push fails before git is asked.
   Once the new stash is made, the branch's older one is dropped: a branch has one. Restoring and
   dropping find the branch's entry and pop or drop it by its place, `refs/stash@{<n>}`; without

@@ -11,6 +11,7 @@ const shared = @import("shared.zig");
 const status = @import("status.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
+const stash_entries = @import("stash_entries.zig");
 const conflicts = @import("conflicts.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
@@ -69,7 +70,7 @@ pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     const made = try stash.pushMarked(r, request.branch) orelse return r.failed(args, refused);
     const again = try r.exec(args);
     const switched = again.code == 0;
-    const entry = stash.bySha(try stash.entries(r), made) orelse
+    const entry = stash_entries.bySha(try stash.entries(r), made) orelse
         return r.fail("the stash {s} made before the switch is gone", .{made});
     if (switched) return conflicts.popEntry(r, entry);
     const failure = r.failed(args, again);
