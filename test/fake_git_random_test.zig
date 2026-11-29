@@ -566,8 +566,14 @@ const named = [_]Named{
         .why = "lines of `.gitignore` discarded: the fake holds which lines of a file changed, and not " ++
             "what they say, so `.gitignore` keeps the text it had and ignores what it did",
         .holds = struct {
+            // What is ignored: the untracked changes and those of the stash, and what the
+            // repository's settings say `.gitignore` holds.
             fn holds(p: *const Parted) bool {
-                return p.ignore_lines_discarded;
+                if (!p.ignore_lines_discarded) return false;
+                const settings = p.step.effect == .@"Git.RepositorySettings" and
+                    p.fake.ended == .result and p.real.ended == .result and
+                    sameButIgnored(p.fake.ended.result, p.real.ended.result);
+                return (sameEnd(p) or settings) and sameBut(p.fake.status, p.real.status, &.{ "changes:", "stash " });
             }
         }.holds,
     },
@@ -604,20 +610,102 @@ const named = [_]Named{
         .why = "a patch of lines picked from the diff of a change, which has lines of the fake's own: " ++
             "the lines it leaves out are others than git's",
         .holds = struct {
+            // Which changes are left, and how they are staged.
             fn holds(p: *const Parted) bool {
-                return p.own_lines_patched;
+                return p.own_lines_patched and sameEnd(p) and sameBut(p.fake.status, p.real.status, &.{"changes:"});
             }
         }.holds,
     },
     .{
         .why = "the diff of a change: the fake has a number of changed lines of its own for a file",
         .holds = struct {
+            // The diff alone: a diff changes nothing of the status.
             fn holds(p: *const Parted) bool {
-                return p.step.effect == .@"Git.Diff" and p.fake.ended == .result and p.real.ended == .result;
+                return p.step.effect == .@"Git.Diff" and p.fake.ended == .result and p.real.ended == .result and
+                    std.mem.eql(u8, p.fake.status, p.real.status);
             }
         }.holds,
     },
 };
+
+test "a named difference holds only where the two part as it names" {
+    const status = "on main, default main\nchanges: modified a.txt,\nstash false:\n1 commits:\n  Add a\n";
+    const other_changes = "on main, default main\nchanges: modified a.txt, untracked b.log,\nstash false:\n" ++
+        "1 commits:\n  Add a\n";
+    const other_branch = "on topic, default main\nchanges: modified a.txt,\nstash false:\n1 commits:\n  Add a\n";
+    const diff: Step = .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 };
+    const write: Step = .{ .effect = .@"File.Write", .a = 0, .b = 0, .c = 1 };
+    const settings: Step = .{ .effect = .@"Git.RepositorySettings", .a = 0, .b = 0, .c = 1 };
+    const T = struct {
+        fn parted(step: Step, ends: [2][]const u8, statuses: [2][]const u8, ignored: bool, own: bool) Parted {
+            return .{
+                .step = step,
+                .at = 1,
+                .fake = .{ .ended = .{ .result = ends[0] }, .status = statuses[0] },
+                .real = .{ .ended = .{ .result = ends[1] }, .status = statuses[1] },
+                .fake_before = status,
+                .real_before = status,
+                .ignore_lines_discarded = ignored,
+                .own_lines_patched = own,
+            };
+        }
+    };
+    const parted = T.parted;
+    const hunks: [2][]const u8 = .{ "1 hunks, 2 added, 0 removed", "1 hunks, 1 added, 0 removed" };
+    // The diff of a change: its lines, and nothing of the status.
+    try std.testing.expectEqual(5, nameOf(&parted(diff, hunks, .{ status, status }, false, false)));
+    try std.testing.expectEqual(null, nameOf(&parted(diff, hunks, .{ status, other_branch }, false, false)));
+    // Lines of `.gitignore` discarded: what is ignored, and nothing else.
+    try std.testing.expectEqual(1, nameOf(&parted(write, .{ "", "" }, .{ status, other_changes }, true, false)));
+    try std.testing.expectEqual(null, nameOf(&parted(write, .{ "", "" }, .{ status, other_branch }, true, false)));
+    const said: [2][]const u8 = .{ "origin null, ignored \"\", no one", "origin null, ignored \"*.log\n\", no one" };
+    try std.testing.expectEqual(1, nameOf(&parted(settings, said, .{ status, status }, true, false)));
+    const someone: [2][]const u8 = .{ "origin null, ignored \"\", no one", "origin null, ignored \"\", Ada <a@b>" };
+    try std.testing.expectEqual(null, nameOf(&parted(settings, someone, .{ status, status }, true, false)));
+    // A patch of lines of the fake's own: which changes are left, and nothing else.
+    try std.testing.expectEqual(4, nameOf(&parted(write, .{ "", "" }, .{ status, other_changes }, false, true)));
+    try std.testing.expectEqual(null, nameOf(&parted(write, .{ "", "" }, .{ status, other_branch }, false, true)));
+}
+
+/// Did the effect end the same on both sides: with the same result, or with an error of the same
+/// name?
+fn sameEnd(p: *const Parted) bool {
+    return switch (p.fake.ended) {
+        .result => |text| p.real.ended == .result and std.mem.eql(u8, text, p.real.ended.result),
+        .failed => |failed| p.real.ended == .failed and p.real.ended.failed.name == failed.name,
+    };
+}
+
+/// Do `fake_said` and `real_said` say the same, line by line, but in the lines that start with
+/// one of `aside` on both sides?
+fn sameBut(fake_said: []const u8, real_said: []const u8, aside: []const []const u8) bool {
+    var fake_lines = std.mem.splitScalar(u8, fake_said, '\n');
+    var real_lines = std.mem.splitScalar(u8, real_said, '\n');
+    while (true) {
+        const f = fake_lines.next() orelse return real_lines.next() == null;
+        const r = real_lines.next() orelse return false;
+        if (startsWithOne(f, aside) and startsWithOne(r, aside)) continue;
+        if (!std.mem.eql(u8, f, r)) return false;
+    }
+}
+
+fn startsWithOne(line: []const u8, starts: []const []const u8) bool {
+    for (starts) |start| if (std.mem.startsWith(u8, line, start)) return true;
+    return false;
+}
+
+/// Do the repository settings `fake_said` and `real_said` say the same, but what `.gitignore`
+/// holds?
+fn sameButIgnored(fake_said: []const u8, real_said: []const u8) bool {
+    const from = "ignored \"";
+    const to = "\", ";
+    const fake_from = std.mem.find(u8, fake_said, from) orelse return false;
+    const real_from = std.mem.find(u8, real_said, from) orelse return false;
+    const fake_to = std.mem.findLast(u8, fake_said, to) orelse return false;
+    const real_to = std.mem.findLast(u8, real_said, to) orelse return false;
+    return std.mem.eql(u8, fake_said[0..fake_from], real_said[0..real_from]) and
+        std.mem.eql(u8, fake_said[fake_to..], real_said[real_to..]);
+}
 
 /// The line of `said` that starts with `start`, or nothing.
 fn lineOf(said: []const u8, start: []const u8) []const u8 {
@@ -997,11 +1085,7 @@ fn shapeOf(a: Allocator, diff: t.LoadedDiff) ![]const u8 {
 }
 
 fn agree(p: *const Parted) bool {
-    const same_end = switch (p.fake.ended) {
-        .result => |text| p.real.ended == .result and std.mem.eql(u8, text, p.real.ended.result),
-        .failed => |failed| p.real.ended == .failed and p.real.ended.failed.name == failed.name,
-    };
-    return same_end and std.mem.eql(u8, p.fake.status, p.real.status);
+    return sameEnd(p) and std.mem.eql(u8, p.fake.status, p.real.status);
 }
 
 fn printEnded(ended: Ended) void {
