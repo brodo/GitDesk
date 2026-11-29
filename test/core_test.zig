@@ -21,3 +21,8 @@ test {
     _ = @import("ssh_askpass_test.zig");
     _ = @import("askpass_test.zig");
 }
+
+// A filter of `-Dtest-filter` that matches no test fails the run.
+test {
+    try @import("test_filters.zig").expectEachMatches(@import("filter_options").filters);
+}

@@ -110,7 +110,8 @@ The levels are the library's. GitDesk's tests at each level:
     `zig build test-git` runs the tests of `test/core_test.zig`, those against git and the fake
     git without the simulation, and `-Dtest-filter=<words>`, which may be given more than once,
     keeps those whose names hold the words: the tests of an executor a step changed, in a slot,
-    `tools/slot.sh test zig build test-git -Dtest-filter=…`
+    `tools/slot.sh test zig build test-git -Dtest-filter=…`. A filter that matches no test fails
+    the run, and names it, as one of the exploration in brief does (`test/test_filters.zig`)
 - Integration
   - What: From the first start to a commit, failures, and fetch, pull and push against a bare
     repository as the remote

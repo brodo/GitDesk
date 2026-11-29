@@ -121,6 +121,9 @@ pub fn build(b: *std.Build) void {
     simulation_options.addOption(?[]const u8, "date", null);
     simulation_options.addOption(?[]const u8, "seeds", null);
     simulation_options.addOption(bool, "brief", false);
+    // The filters of a test binary, which its test holds to its tests (test/test_filters.zig): a
+    // filter that matches no test fails the run.
+    simulation_options.addOption([]const []const u8, "filters", &.{});
     const simulation = simulation_options.createModule();
     const app_tests = addSimulationTest(b, "test/simulation_test.zig", optimize, sanitize_thread, modules, simulation);
 
@@ -132,6 +135,12 @@ pub fn build(b: *std.Build) void {
     brief_options.addOption(?[]const u8, "date", null);
     brief_options.addOption(?[]const u8, "seeds", null);
     brief_options.addOption(bool, "brief", true);
+    // Each script of the simulation runs there too, and fails where it can't take a step.
+    const brief_filters: []const []const u8 = &.{
+        "an exploration keeps GitDesk's invariants",
+        "every script takes its steps",
+    };
+    brief_options.addOption([]const []const u8, "filters", brief_filters);
     const brief_tests = addSimulationTest(
         b,
         "test/simulation_test.zig",
@@ -140,8 +149,7 @@ pub fn build(b: *std.Build) void {
         modules,
         brief_options.createModule(),
     );
-    // Each script of the simulation runs there too, and fails where it can't take a step.
-    brief_tests.filters = &.{ "an exploration keeps GitDesk's invariants", "every script takes its steps" };
+    brief_tests.filters = brief_filters;
     fast_step.dependOn(&b.addRunArtifact(brief_tests).step);
     // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
     const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");
@@ -193,6 +201,7 @@ pub fn build(b: *std.Build) void {
     daily_options.addOption(?usize, "thin", thin);
     daily_options.addOption(bool, "daily", true);
     daily_options.addOption(bool, "brief", false);
+    daily_options.addOption([]const []const u8, "filters", &.{});
     daily_options.addOption(?[]const u8, "date", b.option(
         []const u8,
         "date",
@@ -392,6 +401,12 @@ pub fn build(b: *std.Build) void {
     // built here.
     const askpass_paths = b.addOptions();
     askpass_paths.addOptionPath("askpass", askpass.getEmittedBin());
+    // The tests of a step that changed an executor, alone: `zig build test-git -Dtest-filter=…`.
+    // A filter that matches no test fails the run (test/test_filters.zig).
+    const git_filters = b.option([]const []const u8, "test-filter", "Run only the tests against git whose " ++
+        "names hold one of these") orelse &.{};
+    const git_filter_options = b.addOptions();
+    git_filter_options.addOption([]const []const u8, "filters", git_filters);
     const core_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/core_test.zig"),
@@ -407,11 +422,10 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
                 .{ .name = "http_remote", .module = http_remote_module },
+                .{ .name = "filter_options", .module = git_filter_options.createModule() },
             },
         }),
-        // The tests of a step that changed an executor, alone: `zig build test-git -Dtest-filter=…`.
-        .filters = b.option([]const []const u8, "test-filter", "Run only the tests against git whose " ++
-            "names hold one of these") orelse &.{},
+        .filters = git_filters,
     });
     const run_core_tests = b.addRunArtifact(core_tests);
     test_step.dependOn(&run_core_tests.step);

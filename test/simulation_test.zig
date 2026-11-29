@@ -149,6 +149,11 @@ test {
     if (!options.brief and !options.daily) _ = @import("journeys_test.zig");
 }
 
+// A filter of the exploration in brief that matches no test fails the run.
+test {
+    try @import("test_filters.zig").expectEachMatches(options.filters);
+}
+
 /// Is the test function `name` a journey's: one of a file `journey_*.zig`?
 fn isJourney(name: []const u8) bool {
     return std.mem.startsWith(u8, name, "journey_");
