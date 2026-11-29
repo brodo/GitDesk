@@ -177,6 +177,115 @@ test "a revert makes a commit where it doesn't stop at a conflict, also after a 
     try expect(reverted);
 }
 
+test "the first commit undone leaves its branch without a commit, each file untracked, a deleted one back" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    for ([_][]const u8{ "a.txt", "b.txt", "c.txt" }) |file|
+        try s.write(try s.arena().print("work/{s}", .{file}), "x\n");
+    const committed = try s.commit(repo, message("First"), &.{ "a.txt", "b.txt", "c.txt" });
+    const real_first = committed.commits[0].sha;
+    try s.write("work/a.txt", "x\ny\n");
+    try s.remove("work/b.txt");
+    try s.write("work/d.txt", "d\n");
+    try s.call(.@"Git.Add", repo, .{ .paths = &.{"d.txt"} });
+
+    const f = try Fake.create();
+    defer f.destroy();
+    f.path = "/fake/first";
+    f.repo = try f.world.addEmpty(f.path);
+    try f.commit("First", &.{
+        .{ .path = "a.txt", .kind = .new },
+        .{ .path = "b.txt", .kind = .new },
+        .{ .path = "c.txt", .kind = .new },
+    });
+    const fake_first = f.head(0);
+    try f.change(&.{ .{ .path = "a.txt", .kind = .modified }, .{ .path = "b.txt", .kind = .deleted } });
+    try f.change(&.{.{ .path = "d.txt", .kind = .new }});
+    try f.call(.@"Git.Add", .{ .paths = &.{"d.txt"} });
+
+    // A commit other than HEAD is refused, and changes nothing.
+    _ = try s.expectFailure(.@"Git.UndoFirstCommit", repo, .{ .sha = "0123456789abcdef0123456789abcdef01234567" });
+    try f.fails(.@"Git.UndoFirstCommit", .{ .sha = "0123456789abcdef0123456789abcdef01234567" });
+
+    try s.call(.@"Git.UndoFirstCommit", repo, .{ .sha = real_first });
+    try f.call(.@"Git.UndoFirstCommit", .{ .sha = fake_first });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |read| {
+        try expectEqual(0, read.totalCommits);
+        try expectEqual(0, read.commits.len);
+        try expectChanges(&.{
+            .{ .path = "a.txt", .kind = .untracked },
+            .{ .path = "b.txt", .kind = .untracked },
+            .{ .path = "c.txt", .kind = .untracked },
+            .{ .path = "d.txt", .kind = .untracked },
+        }, read.changes);
+    }
+    try std.testing.expectEqualStrings((try s.status(repo)).branch, committed.branch);
+    try std.testing.expectEqualStrings("main", (try f.status()).branch);
+    try std.testing.expectEqualStrings("x\ny\n", try s.read("work/a.txt"));
+    try std.testing.expectEqualStrings("x\n", try s.read("work/b.txt"));
+    // There is no commit left to undo.
+    _ = try s.expectFailure(.@"Git.UndoFirstCommit", repo, .{ .sha = real_first });
+    try f.fails(.@"Git.UndoFirstCommit", .{ .sha = fake_first });
+
+    // A commit with a parent is refused, on a detached HEAD too.
+    _ = try s.commit(repo, message("First again"), &.{ "a.txt", "b.txt", "c.txt", "d.txt" });
+    try s.write("work/e.txt", "e\n");
+    const second = try s.commit(repo, message("Second"), &.{"e.txt"});
+    try f.call(.@"Git.Add", .{ .paths = &.{} });
+    try f.call(.@"Git.Commit", message("First again"));
+    try f.commit("Second", &.{.{ .path = "e.txt", .kind = .new }});
+    _ = try s.expectFailure(.@"Git.UndoFirstCommit", repo, .{ .sha = second.commits[0].sha });
+    try f.fails(.@"Git.UndoFirstCommit", .{ .sha = f.head(0) });
+    try s.call(.@"Git.CheckoutDetached", repo, .{ .sha = second.commits[1].sha });
+    try f.call(.@"Git.CheckoutDetached", .{ .sha = f.head(1) });
+    _ = try s.expectFailure(.@"Git.UndoFirstCommit", repo, .{ .sha = second.commits[1].sha });
+    try f.fails(.@"Git.UndoFirstCommit", .{ .sha = f.head(0) });
+    try expectEqual(1, (try s.status(repo)).totalCommits);
+    try expectEqual(1, (try f.status()).totalCommits);
+}
+
+test "an undo of a first commit beside another git's lock deletes the ref, unless a file is to be put back" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "a\n");
+    try s.write("work/b.txt", "b\n");
+    const real = (try s.commit(repo, message("First"), &.{ "a.txt", "b.txt" })).commits[0].sha;
+    const f = try Fake.create();
+    defer f.destroy();
+    f.path = "/fake/first";
+    f.repo = try f.world.addEmpty(f.path);
+    try f.commit("First", &.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .new } });
+    const faked = f.head(0);
+    try s.write("work/.git/index.lock", "");
+    f.repo.locked = true;
+    const locked: M.Error = .@"Repository.Locked";
+
+    // A file deleted is put back first, which the lock refuses: nothing changes.
+    try s.remove("work/b.txt");
+    try f.change(&.{.{ .path = "b.txt", .kind = .deleted }});
+    _ = try s.expectError(.@"Git.UndoFirstCommit", locked, repo, .{ .sha = real });
+    try f.failsWith(.@"Git.UndoFirstCommit", locked, .{ .sha = faked });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |read| {
+        try expectEqual(1, read.totalCommits);
+        try expectChanges(&.{.{ .path = "b.txt", .kind = .deleted }}, read.changes);
+    }
+
+    // With none, the ref goes, and the index the lock keeps holds the files of the commit.
+    try s.write("work/b.txt", "b\n");
+    _ = f.repo.changes.orderedRemove(0);
+    _ = try s.expectError(.@"Git.UndoFirstCommit", locked, repo, .{ .sha = real });
+    try f.failsWith(.@"Git.UndoFirstCommit", locked, .{ .sha = faked });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |read| {
+        try expectEqual(0, read.totalCommits);
+        try expectChanges(&.{
+            .{ .path = "a.txt", .kind = .added },
+            .{ .path = "b.txt", .kind = .added },
+        }, read.changes);
+    }
+}
+
 test "a branch's stash gives its place to a new one, lists its tracked files first, and a drop without one fails" {
     const s = try Sandbox.create();
     defer s.destroy();

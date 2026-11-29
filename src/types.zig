@@ -3161,6 +3161,11 @@ pub const UndoCommitRequest = struct {
     message: []const u8,
     /// Its description, empty where it has none or the history doesn't know it.
     description: []const u8 = "",
+    /// The commit undone where it is the first of its branch, which has no parent to go back
+    /// to: the branch's ref is deleted, and HEAD is on the branch without a commit. Null where
+    /// HEAD has a parent, which a soft reset goes back to
+    /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
+    first: ?[]const u8 = null,
 };
 
 /// How a push goes beside pushing the branch and the tags of its commits.

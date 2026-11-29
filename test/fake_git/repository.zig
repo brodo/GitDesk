@@ -764,7 +764,12 @@ pub fn defaultOf(world: *const World, a: Allocator, repo: *const Repo) ![]const 
     const names = try branchNames(a, repo);
     for ([_][]const u8{ "main", "master" }) |usual| if (has(names, usual)) return usual;
     if (!eql(repo.branch, detached)) return repo.branch;
-    return if (names.len != 0) names[0] else "main";
+    // The first branch in git's order of refs, by byte, as the executor reads them.
+    var first: ?[]const u8 = null;
+    for (names) |name| if (first == null or std.mem.lessThan(u8, name, first.?)) {
+        first = name;
+    };
+    return first orelse "main";
 }
 
 /// The worktrees of the repository of `repo`, as `git worktree list` lists them: the main one,

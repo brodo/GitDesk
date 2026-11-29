@@ -44,6 +44,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.Clean", 1 },
     .{ .@"Git.RestoreFile", 1 },
     .{ .@"Git.ResetSoft", 1 },
+    .{ .@"Git.UndoFirstCommit", 1 },
     .{ .@"Git.Branch", 2 },
     .{ .@"Git.Switch", 2 },
     .{ .@"Git.BranchRename", 1 },
@@ -239,6 +240,8 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.BranchRename" => .{ .branch = view.branch(s, s.a), .name = branch_names[s.b % branch_names.len] },
         .@"Git.BranchDelete" => .{ .branch = view.branch(s, s.a), .deleteRemote = s.b % 2 == 0 },
         .@"Git.CheckoutDetached", .@"Git.ResetMixed", .@"Git.Revert" => .{ .sha = view.sha(s, s.a, 6) },
+        // HEAD, as the app core names the commit it undoes; now and then one it isn't.
+        .@"Git.UndoFirstCommit" => .{ .sha = view.sha(s, s.a, 1) },
         .@"Git.Merge" => .{
             .branch = view.branch(s, s.a),
             .strategy = @as(t.MergeStrategy, @fromBackingInt(@intCast(s.b % 3))),
@@ -1083,6 +1086,12 @@ const cases = [_][]const Step{
     &.{
         .{ .effect = .@"Git.Continue", .a = 128, .b = 225, .c = 180, .cause = .lock },
         .{ .effect = .@"Git.ResolveFile", .a = 39, .b = 236, .c = 112 },
+    },
+    // The default branch of a detached HEAD without `main`: the first in git's order of refs.
+    &.{
+        .{ .effect = .@"Git.CheckoutDetached", .a = 85, .b = 140, .c = 164 },
+        .{ .effect = .@"Git.BranchRename", .a = 40, .b = 124, .c = 204 },
+        .{ .effect = .@"Git.Branch", .a = 219, .b = 58, .c = 227 },
     },
 };
 

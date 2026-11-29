@@ -2670,14 +2670,18 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Op.BeginAmend", .then = .to(.ChangesView), .mode = .concurrent },
         // Leave amend mode.
         .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
-        // Soft-reset HEAD~1, restoring the message into the form.
+        // Soft-reset HEAD~1, or delete the branch of a first commit, restoring the message into the
+        // form (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
         .{
             .name = .@"Op.UndoCommit",
             .then = .back,
             .request = t.UndoCommitRequest,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .effects = &.{
+                .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.UndoFirstCommit", .@"Git.Status", .@"Git.Diff",
+                .@"Git.Compare",
+            },
         },
         // git stash for the current branch, in place of the stash it had (ADR 0247).
         .{
@@ -2893,6 +2897,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Clean", .request = t.MaybePath },
         .{ .name = .@"Git.RestoreFile", .request = t.Path },
         .{ .name = .@"Git.ResetSoft" },
+        .{ .name = .@"Git.UndoFirstCommit", .request = t.Commit },
         // ---- commands that can stop at a conflict, and what follows one ----
         .{ .name = .@"Git.Revert", .request = t.Commit },
         .{ .name = .@"Git.StashPop" },

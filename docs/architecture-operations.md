@@ -243,14 +243,17 @@ none crosses as JSON text.
   - What a request can't hold makes no request: a squash without a commit to squash into or
     without the summary of its dialog, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
-    What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A
+    An undo with no commit to undo fails before any step with `Git.Failed`. A
     discard of rows without a changed line, a toggle of lines of a file whose diff is not shown
     or of rows it hasn't, and a tag to delete that its commit doesn't have, fail with
     `Input.Invalid`.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the
-  call is done. Undo and "Committed: …" are offered from the status alone, for HEAD where it is
+  call is done, and names the commit where it is the first of its branch, which the status
+  counts alone: its step is then `Git.UndoFirstCommit`, which deletes the branch's ref, and else
+  `Git.ResetSoft`
+  ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md)). Undo and "Committed: …" are offered from the status alone, for HEAD where it is
   the most recent local commit, however it was made (`Window.canUndoCommit`, as GitHub Desktop
   offers it: [decisions](decisions.md)).
   `Op.RemoveRepository` reads the status of the repository its request names as current

@@ -87,6 +87,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Clean",
     .@"Git.RestoreFile",
     .@"Git.ResetSoft",
+    .@"Git.UndoFirstCommit",
     // Commands that can stop at a conflict, and what follows one.
     .@"Git.Revert",
     .@"Git.StashPop",
@@ -358,6 +359,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Clean" => changes.clean(work, request.path),
         .@"Git.RestoreFile" => changes.restoreFile(work, request.path),
         .@"Git.ResetSoft" => changes.resetSoft(work),
+        .@"Git.UndoFirstCommit" => changes.undoFirstCommit(work, request.sha),
         .@"Git.Revert" => conflicts.revert(work, request.sha),
         .@"Git.StashPop" => conflicts.stashPop(work),
         .@"Git.ResolveFile" => conflicts.resolveFile(work, request),

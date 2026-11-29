@@ -1465,6 +1465,49 @@ pub fn run(
                 try repo.staged.append(world.w(), changeOf(repo, file.path).?.path);
             try world.setTip(repo, parent.sha);
         },
+        // The branch of the first commit goes, with HEAD on it: the files the working tree lacks
+        // come back from the commit, and every file is one git doesn't track, as the executor
+        // leaves them. Another git's lock fails the restore and the emptied index, the deleted ref
+        // then left (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
+        .@"Git.UndoFirstCommit" => {
+            const repo = try world.subjectRepo(subject);
+            if (repo.operation) |operation| return world.refuse("a {t} is in progress", .{operation});
+            if (repo.conflicts.items.len != 0) return world.refuse("a file is conflicted", .{});
+            if (eql(repo.branch, detached)) return world.refuse("HEAD is on no branch", .{});
+            const head = world.headCommit(repo) orelse return world.refuse("the branch has no commit", .{});
+            if (!eql(head.sha, request.sha)) return world.refuse("HEAD is not the commit {s}", .{request.sha});
+            if (head.parents.len != 0) return world.refuse("the commit {s} has a parent", .{request.sha});
+            var restored = false;
+            var i: usize = 0;
+            while (i < repo.changes.items.len) {
+                const change = repo.changes.items[i];
+                if (change.kind != .deleted) {
+                    i += 1;
+                    continue;
+                }
+                if (!restored) try world.indexFree(a, repo);
+                restored = true;
+                unchange(repo, change.path);
+            }
+            try world.keepWorkingTree(repo, head.tree, &.{});
+            // The index holds the files of the commit until it is emptied.
+            for (head.tree) |entry| if (changed(repo, entry.path) and !has(repo.staged.items, entry.path))
+                try repo.staged.append(world.w(), changeOf(repo, entry.path).?.path);
+            dropRef(&repo.git.branches, repo.branch);
+            try world.indexFree(a, repo);
+            // Every change is a new file now, with lines of its own, as a file written anew has.
+            repo.staged.clearRetainingCapacity();
+            repo.partly.clearRetainingCapacity();
+            repo.edited.clearRetainingCapacity();
+            // A file `.gitignore` leaves out, which the commit had, is one git ignores now.
+            i = 0;
+            while (i < repo.changes.items.len) {
+                if (repo_file.ignoredBy(repo.ignored, repo.changes.items[i].path)) {
+                    try repo.hidden.append(world.w(), repo.changes.orderedRemove(i));
+                } else i += 1;
+            }
+            std.mem.sort(t.ChangedFile, repo.changes.items, {}, byPath);
+        },
 
         // ---- the remote ----
         .@"Git.Fetch" => {

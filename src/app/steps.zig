@@ -1169,7 +1169,12 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             } } },
         },
         .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
-        .@"Op.UndoCommit" => &.{ off, .@"Git.ResetSoft" },
+        // Back to HEAD's parent, or, for the first commit, which has none, the branch without a
+        // commit (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
+        .@"Op.UndoCommit" => &.{
+            off,
+            if (r.first) |sha| .{ .@"Git.UndoFirstCommit" = .{ .sha = sha } } else .@"Git.ResetSoft",
+        },
         .@"Op.StashAll" => &.{.@"Git.StashPush"},
         .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
         .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },

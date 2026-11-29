@@ -15,7 +15,11 @@ Why: [ADR 0042](adr/index.md#0042).
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
-      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,
+      and `Git.UndoFirstCommit`, which puts back the files of a branch's first commit that the
+      working tree lacks, deletes the branch's ref where it names that commit, and empties the
+      index, as GitHub Desktop does
+      ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md))
     - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Skip`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and

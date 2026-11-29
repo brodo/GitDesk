@@ -2126,13 +2126,16 @@ pub const Window = struct {
     }
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
-    /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch and has a parent, the branch's
-    /// upstream lacks it (no remote's branch holds it where the branch has no upstream), it has no
-    /// tag, which would keep it, and neither an amend nor a rebase waits.
+    /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks
+    /// it (no remote's branch holds it where the branch has no upstream), it has no tag, which
+    /// would keep it, and neither an amend nor a rebase waits. The first commit of a branch is
+    /// undone with nothing waiting at all, as its branch goes
+    /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
     pub fn canUndoCommit(app: *const Window) bool {
         const s = app.st();
-        if (s.commits.len == 0 or s.totalCommits < 2 or eql(s.branch, t.detached_head)) return false;
+        if (s.commits.len == 0 or eql(s.branch, t.detached_head)) return false;
         if (app.amending() or s.operation == .rebase) return false;
+        if (s.totalCommits == 1 and s.operation != null) return false;
         const head = s.commits[0];
         if (head.tags.len != 0) return false;
         return if (forms.contains(s.published, s.branch)) s.ahead != 0 else !head.pushed;

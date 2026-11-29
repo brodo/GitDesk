@@ -415,6 +415,51 @@ pub fn resetSoft(work: *Work) !void {
     _ = try work.run.out(&.{ "reset", "--quiet", "--soft", "HEAD~1" });
 }
 
+/// Takes back the first commit of the branch HEAD is on, `sha`, as GitHub Desktop does: the files
+/// of it the working tree lacks are put back, the branch's ref is deleted where it still names
+/// `sha`, so HEAD is on the branch without a commit, and the index is emptied, so every file is
+/// one git doesn't track
+/// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md). It refuses
+/// while something waits or a file is conflicted, on a detached HEAD, and where HEAD is not
+/// `sha` or has a parent.
+pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
+    try work.inSubject();
+    const r = &work.run;
+    if (try status_of.waiting(r)) |waiting|
+        return r.fail("a {t} is in progress", .{waiting.operation()});
+    if ((try r.out(&.{ "ls-files", "--unmerged", "-z" })).len != 0) return r.fail("a file is conflicted", .{});
+    const ref = try r.exec(&.{ "symbolic-ref", "--quiet", "HEAD" });
+    if (ref.code != 0) return r.fail("HEAD is on no branch", .{});
+    const head = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
+    if (head.code != 0) return r.fail("the branch has no commit", .{});
+    if (!std.mem.eql(u8, std.mem.trimEnd(u8, head.stdout, "\r\n"), sha))
+        return r.fail("HEAD is not the commit {s}", .{sha});
+    if (try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^" }))
+        return r.fail("the commit {s} has a parent", .{sha});
+
+    // The files the commit has that the working tree lacks, deleted in it or in the index too.
+    // The plumbing command: `git diff` refreshes the index, and writes it under its lock.
+    const a = work.arena;
+    const deleted = try r.out(&.{ "diff-index", "--name-only", "-z", "--no-renames", "--diff-filter=D", "HEAD" });
+    var text: std.Io.Writer.Allocating = .init(a);
+    var paths = std.mem.tokenizeScalar(u8, deleted, 0);
+    while (paths.next()) |path| {
+        const on_disk = try std.fs.path.join(a, &.{ work.repository.?, path });
+        if (Io.Dir.cwd().statFile(work.io, on_disk, .{ .follow_symlinks = false })) |_| continue else |_| {}
+        try text.writer.writeAll(path);
+        try text.writer.writeByte(0);
+    }
+    if (text.written().len != 0) {
+        const where = try writeInGitFolder(work, paths_file, "the paths", text.written());
+        defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
+        const from = try a.print("--pathspec-from-file={s}", .{where});
+        _ = try r.out(&.{ literal, "checkout", "HEAD", from, "--pathspec-file-nul" });
+    }
+    const branch = std.mem.trimEnd(u8, ref.stdout, "\r\n");
+    _ = try r.out(&.{ "update-ref", "-m", "Reverting first commit", "-d", branch, sha });
+    _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
+}
+
 // ---- discarding ----
 
 /// Sets the index and the tracked files back to the last commit: nothing is

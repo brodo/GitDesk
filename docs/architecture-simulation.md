@@ -196,7 +196,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   counts none, and names those asked about that the repository lacks; its saved state keeps the
   tags that wait of each repository
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
-  `git init` makes a repository on a branch without a commit. Its status says a new file is
+  `git init` makes a repository on a branch without a commit, and an undo of a branch's first
+  commit leaves one, every file of it untracked and a deleted one back, with the index the
+  commit's where another git's lock kept it from being emptied
+  ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md)). Its status says a new file is
   added where its index holds it, whole or some of its lines, and untracked where not
   ([ADR 0186](adr/index.md#0186)). A conflicted file holds what each
   side did to it, as git names the conflict: modified by both, added by both, deleted by one

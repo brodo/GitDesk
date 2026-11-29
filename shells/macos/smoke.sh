@@ -1612,6 +1612,23 @@ run grep -q '2026 Ada Lovelace' $volume/$trash/LICENSE
 run git -C $volume/$trash ls-files --error-unmatch .gitignore LICENSE > /dev/null
 run test "\$(git -C $volume/$trash rev-list --count HEAD)" = 1
 run test -z "\$(git -C $volume/$trash status --porcelain)"
+# The first commit is undone as the others are: the branch has no commit then, its files are to be
+# committed again, and the message is back in the form, which commits them again.
+wait commit.undo
+click commit.undo
+expect dialog.title Undo Commit
+click dialog.submit
+gone dialog.title
+rows changes.files 2
+expect commit.summary Initial commit
+gone commit.undo
+expect changes.branchLabel Branch: main
+run test "\$(git -C $volume/$trash symbolic-ref HEAD)" = refs/heads/main
+run test -z "\$(git -C $volume/$trash rev-parse --verify --quiet HEAD)"
+snapshot $out/14c-undo-first
+click commit.submit
+rows changes.files 0
+run test "\$(git -C $volume/$trash rev-list --count HEAD)" = 1
 menubar menubar.repository.remove.open
 expect dialog.title Remove
 expect dialog.box Also move this repository to the Trash

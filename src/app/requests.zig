@@ -210,13 +210,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             } };
         },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
-        // The commit before the last is where the branch goes back to; its message goes into the form.
+        // The commit before the last is where the branch goes back to, and a branch of one commit
+        // to none; its message goes into the form.
         .@"Op.UndoCommit" => undo: {
             const s = app.st();
-            if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+            if (s.totalCommits == 0 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+            const head = s.commits[0];
             break :undo .{
-                .message = dupe(a, s.commits[0].summary),
-                .description = dupe(a, s.commits[0].description orelse ""),
+                .message = dupe(a, head.summary),
+                .description = dupe(a, head.description orelse ""),
+                .first = if (s.totalCommits == 1) dupe(a, head.sha) else null,
             };
         },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },

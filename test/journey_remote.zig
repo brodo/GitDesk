@@ -561,11 +561,47 @@ test "Undo is offered for the most recent local commit, however it was made" {
     try expect(try j.can(.@"commit.undo"));
     j.notify(.{ .status = j.status(.{ .branch = "work", .published = unpublished }) });
     try expect(!try j.can(.@"commit.undo"));
-    // A detached HEAD, and the first commit, which has no parent to go back to, offer none.
+    // A detached HEAD offers none.
     j.notify(.{ .status = j.status(.{ .branch = t.detached_head, .commits = &.{ outside, pushed_head } }) });
     try expect(!try j.can(.@"commit.undo"));
+    // The first commit of a branch, which has no parent to go back to, is undone as its branch
+    // goes (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md); a
+    // remote's branch that holds it keeps it.
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{outside}, .totalCommits = 1 }) });
+    try expect(try j.can(.@"commit.undo"));
+    try expectEqualStrings("Committed: Made in a terminal", (try j.modelOf(.ChangesView)).lastCommit.?);
+    j.notify(.{ .status = j.status(.{ .commits = &.{pushed_head}, .totalCommits = 1 }) });
     try expect(!try j.can(.@"commit.undo"));
+}
+
+test "Undo is hidden for the first commit of a branch while something waits, which its branch would leave" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const file: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
+    const waits = [_]struct { ?t.Operation, []const t.Conflict }{
+        .{ .merge, &.{file} },
+        .{ .cherryPick, &.{} },
+        .{ .conflictsLeft, &.{file} },
+    };
+    for (waits) |w| {
+        j.notify(.{ .status = j.status(.{
+            .ahead = 1,
+            .operation = w[0],
+            .conflicts = w[1],
+            .commits = &.{outside},
+            .totalCommits = 1,
+        }) });
+        try expect(!try j.can(.@"commit.undo"));
+    }
+    // A commit with a parent is offered while a merge waits, as GitHub Desktop offers it.
+    j.notify(.{ .status = j.status(.{
+        .ahead = 1,
+        .operation = .merge,
+        .conflicts = &.{file},
+        .commits = &.{ outside, pushed_head },
+        .totalCommits = 3,
+    }) });
+    try expect(try j.can(.@"commit.undo"));
 }
 
 test "Undo is hidden for a commit with a tag, which would keep it" {
@@ -576,6 +612,9 @@ test "Undo is hidden for a commit with a tag, which would keep it" {
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{ head, pushed_head }, .totalCommits = 3 }) });
     try expect(!try j.can(.@"commit.undo"));
     try expectEqual(null, (try j.modelOf(.ChangesView)).lastCommit);
+    // The first commit of a branch too.
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
+    try expect(!try j.can(.@"commit.undo"));
 }
 
 test "Undo is hidden while a rebase waits at a conflict" {

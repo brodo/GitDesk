@@ -1400,6 +1400,54 @@ test "undoing a commit, with one commit of the history loaded, names it and puts
     try expectEqualStrings("Update app.js", (try j.request(.@"Op.UndoCommit")).request.@"Op.UndoCommit".message);
 }
 
+test "undoing the first commit of a branch leaves it without a commit, the files to commit again" {
+    const first: t.CommitInfo = .{
+        .sha = "a1",
+        .summary = "Start the project",
+        .description = "With its first files.",
+        .pushed = false,
+        .tags = &.{},
+    };
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .undoCommit = false } } });
+    defer j.destroy();
+    // A repository of one branch with one commit, and no remote.
+    var alone: journey.Over = .{
+        .branch = "work",
+        .defaultBranch = "work",
+        .branches = &.{"work"},
+        .published = &.{},
+        .remote = false,
+        .remoteName = null,
+        .remoteBranches = &.{},
+        .changes = &.{},
+        .commits = &.{first},
+        .totalCommits = 1,
+    };
+    j.notify(.{ .status = j.status(alone) });
+    try expect(try j.can(.@"commit.undo"));
+    j.send(.@"commit.undo", {});
+    // The branch has no commit before it to go back to: its ref goes, which names the commit.
+    const undo = (try j.request(.@"Op.UndoCommit")).request.@"Op.UndoCommit";
+    try expectEqualStrings("a1", undo.first.?);
+    try expectEqualStrings("a1", (try j.step(.@"Op.UndoCommit", .@"Git.UndoFirstCommit")).sha);
+    // HEAD is on the branch without a commit, and every file is one to commit again.
+    alone.changes = &.{
+        .{ .path = "README.md", .kind = .untracked },
+        .{ .path = "app.js", .kind = .untracked },
+    };
+    alone.commits = &.{};
+    alone.totalCommits = 0;
+    try j.finishWith(.@"Op.UndoCommit", j.status(alone));
+    try j.expectStack(&.{.ChangesView});
+    const form = (try j.form(.CommitMessageForm)).fields;
+    try expectEqualStrings("Start the project", form.summary.?);
+    try expectEqualStrings("With its first files.", form.description.?);
+    const model = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(null, model.lastCommit);
+    try expectEqualStrings("2 changed files", model.filesLabel);
+    try expect(!try j.can(.@"commit.undo"));
+}
+
 test "amending starts with the message of the last commit" {
     const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
     const j = try Journey.start(.{});

@@ -240,7 +240,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   own identity), when a repository was last fetched, a file of the working tree, the diff of a
   file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
-  picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and
+  picked lines, throwing changes away, whole or by the line, undoing a commit, the first of a
+  branch too, fetch, pull and
   push with progress and cancelling, which with the askpass helper end with what git or ssh
   asks, a password, a passphrase or a new host, while git waits for the answer or is given up,
   for a call that can ask alone
