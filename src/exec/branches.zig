@@ -268,11 +268,10 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     const unborn = !try changes.hasHead(r);
     const full = try refOf(work, branch);
     const range = if (unborn) full else try a.print("HEAD...{s}", .{full});
-    const text = try r.out(&.{
-        "log",              "-z",              "--left-right", "--format=%m" ++ status.History.fields_format,
-        "--date=raw",       "--decorate=full", "--no-color",   "--no-show-signature",
-        "--end-of-options", range,             "--",
-    });
+    const format = "--format=%m" ++ status.History.fields_format;
+    const text = try r.out(&([_][]const u8{ "log", "-z", "--left-right", format, "--date=raw" } ++
+        status.History.decorations ++
+        [_][]const u8{ "--no-color", "--no-show-signature", "--end-of-options", range, "--" }));
     const commits = try status.parseLog(a, text);
     const left = try a.alloc(bool, commits.len);
     for (commits, left) |*commit, *of_head| {

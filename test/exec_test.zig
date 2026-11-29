@@ -4263,6 +4263,16 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "GIT_EDITOR", "true" },
         .{ "GIT_MERGE_AUTOEDIT", "no" },
         .{ "GIT_OPTIONAL_LOCKS", "0" },
+        // The config every command runs with, over the person's.
+        .{ "GIT_CONFIG_COUNT", "4" },
+        .{ "GIT_CONFIG_KEY_0", "diff.suppressBlankEmpty" },
+        .{ "GIT_CONFIG_VALUE_0", "false" },
+        .{ "GIT_CONFIG_KEY_1", "log.showRoot" },
+        .{ "GIT_CONFIG_VALUE_1", "true" },
+        .{ "GIT_CONFIG_KEY_2", "log.showSignature" },
+        .{ "GIT_CONFIG_VALUE_2", "false" },
+        .{ "GIT_CONFIG_KEY_3", "i18n.logOutputEncoding" },
+        .{ "GIT_CONFIG_VALUE_3", "UTF-8" },
         // What the settings of the sandbox name.
         .{ "PATH", s.git_environment.searchPath.? },
         .{ "HOME", try s.path("home") },
@@ -4307,12 +4317,13 @@ test "git reads no system config with the settings of the sandbox, only the conf
     try expectEqual(null, std.mem.find(u8, skipped, "credential.helper"));
 
     // Whatever git the machine has, such as Apple's with `credential.helper=osxkeychain` in a
-    // config beside it, the executors' git reads only the global config of the sandbox.
+    // config beside it, the executors' git reads only the global config of the sandbox, and the
+    // config GitDesk hands every command.
     const origins = try s.git(".", &.{ "config", "--list", "--show-origin" });
     var lines = std.mem.tokenizeScalar(u8, origins, '\n');
     const global = try std.mem.concat(s.arena(), u8, &.{ "file:", try s.path(sandbox.global_config), "\t" });
     while (lines.next()) |line| {
-        if (!std.mem.startsWith(u8, line, global)) {
+        if (!std.mem.startsWith(u8, line, global) and !std.mem.startsWith(u8, line, "command line:\t")) {
             std.debug.print("git read a config from outside the sandbox: {s}\n", .{line});
             return error.ConfigOutsideTheSandbox;
         }

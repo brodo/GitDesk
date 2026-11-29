@@ -5,6 +5,7 @@
 
 test {
     _ = @import("exec_test.zig");
+    _ = @import("user_config_test.zig");
     _ = @import("host_git_test.zig");
     _ = @import("abi_test.zig");
     _ = @import("replay_test.zig");

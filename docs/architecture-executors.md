@@ -222,6 +222,28 @@ How an executor works:
   a remote (`CommitInfo.unpushed`, which the app core sets,
   [ADR 0147](adr/index.md#0147)): one no branch of a remote holds, and one with a tag that waits
   for a push ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
+- **git's config** is the person's, but for the keys that change what a command the executors
+  read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
+  `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over
+  every file of git's config; a `-c` of the command itself sets a key over it:
+  - fixed: `diff.suppressBlankEmpty=false`, so a blank line of context is a space as any other;
+    `log.showRoot=true`, so `git show` of the first commit has its patch; `log.showSignature=false`,
+    so no check of a signature comes before a commit; `i18n.logOutputEncoding=UTF-8`, so a message
+    is read in the encoding git stores it in.
+  - read around, by the arguments of the commands: colour (`color.ui`, `color.diff` and the
+    others), by `--no-color` on `log`, `diff` and `show`, where the formats for programs carry
+    none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,
+    `diff.dstPrefix`, `core.quotePath`), which the parser doesn't read, where every list of paths
+    is `-z`; `diff.external`, by `--no-ext-diff` on every patch; `diff.renames`, by
+    `--no-renames` on every list of files and a patch of one path; `diff.context`, by `-U`;
+    `diff.relative`, as every command runs at the top of its working tree; `status.*`, by
+    `--porcelain=v2 -z --branch --show-stash --no-renames --untracked-files=all`; `log.date`, by
+    `--date=raw`; `log.decorate` and `log.excludeDecoration`, by `--decorate=full` and
+    `--decorate-refs=refs/tags/`, the tags being all `%D` is read for; `log.abbrevCommit` and
+    `format.pretty`, by a `--format` of full shas.
+  - the person's: what changes how a diff looks and not how it reads, `diff.algorithm`,
+    `diff.indentHeuristic`, `diff.interHunkContext` and `diff.orderFile`, and how a commit is
+    written, `i18n.commitEncoding`.
 - **A diff** is of a file of the working tree, of the stash or of the selected commits, and
   holds its hunks. The diff of the selected commits without a file holds no hunks but the files
   they change, in git's order, a renamed file as a deleted and a new one: one commit against its

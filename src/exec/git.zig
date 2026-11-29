@@ -1,7 +1,8 @@
 //! Runs the `git` command line as a child process
 //! (docs/adr/index.md#0042). A command runs in
-//! a directory, with an environment that keeps git from asking anything and
-//! from translating what it prints, and its output is read whole.
+//! a directory, with an environment that keeps git from asking anything, from
+//! translating what it prints and from a config of the person's changing what
+//! is read of it, and its output is read whole.
 //!
 //! Only output git makes for programs is parsed: porcelain formats, `-z`,
 //! formats the caller spells out, and the numbers of `git --version`. What
@@ -26,8 +27,11 @@ pub const Git = struct {
     /// of the settings and `fixed`, and nothing else.
     env: Environ.Map,
 
-    /// What GitDesk sets on purpose.
-    const fixed = [_][2][]const u8{
+    /// What GitDesk sets on purpose: the variables of `fixed_variables`, and those that hand git
+    /// the config of `fixed_config`.
+    const fixed = fixed_variables ++ configVariables(&fixed_config);
+
+    const fixed_variables = [_][2][]const u8{
         // Never ask for a password or a passphrase on a terminal nobody sees.
         .{ "GIT_TERMINAL_PROMPT", "0" },
         // Messages and dates as git writes them without a locale.
@@ -41,6 +45,33 @@ pub const Git = struct {
         // repository (ADR 0081), and must not take the lock of the index from it.
         .{ "GIT_OPTIONAL_LOCKS", "0" },
     };
+
+    /// git's config that every command runs with, over the person's, as a `-c` of its command line
+    /// would set it: the keys that change what a command the executors read prints, where its
+    /// arguments can't say it (docs/architecture-executors.md, "git's config"). A `-c` of the
+    /// command itself still sets a key over it.
+    const fixed_config = [_][2][]const u8{
+        // A blank line of context is a space, as every line of context is.
+        .{ "diff.suppressBlankEmpty", "false" },
+        // The first commit of a repository is shown against nothing: `git show` prints its patch.
+        .{ "log.showRoot", "true" },
+        // No line of a signature's check before a commit.
+        .{ "log.showSignature", "false" },
+        // Messages as UTF-8, the encoding git stores them in by default.
+        .{ "i18n.logOutputEncoding", "UTF-8" },
+    };
+
+    /// The variables that hand git `config` from its environment: `GIT_CONFIG_COUNT`, and
+    /// `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` of each pair.
+    fn configVariables(comptime config: []const [2][]const u8) [1 + 2 * config.len][2][]const u8 {
+        var set: [1 + 2 * config.len][2][]const u8 = undefined;
+        set[0] = .{ "GIT_CONFIG_COUNT", std.fmt.comptimePrint("{d}", .{config.len}) };
+        for (config, 0..) |pair, n| {
+            set[1 + 2 * n] = .{ std.fmt.comptimePrint("GIT_CONFIG_KEY_{d}", .{n}), pair[0] };
+            set[2 + 2 * n] = .{ std.fmt.comptimePrint("GIT_CONFIG_VALUE_{d}", .{n}), pair[1] };
+        }
+        return set;
+    }
 
     /// The variables of each field of `GitEnvironment` on the platform the
     /// core runs on. A field without one is ignored there.

@@ -1100,6 +1100,9 @@ pub const History = struct {
     /// The fields of `format` without the option: a command may put a field of its own in front.
     pub const fields_format = "%H%x00%P%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
     const fields = 8;
+    /// The refs `%D` names, by their full names: the tags, which are all it is read for. Named,
+    /// they are shown whatever `log.excludeDecoration` of git's config leaves out.
+    pub const decorations = [_][]const u8{ "--decorate=full", "--decorate-refs=refs/tags/" };
 
     /// `limit` commits of the history of `tip` after its first `offset`:
     /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
@@ -1110,13 +1113,11 @@ pub const History = struct {
         const from = tip orelse return .{ .total = 0, .commits = &.{} };
         const a = r.arena;
         const io = r.io;
-        const log_args = [_][]const u8{
-            "log",                                    "-z",
-            format,                                   "--date=raw",
-            "--decorate=full",                        "--no-color",
-            "--no-show-signature",                    try a.print("--skip={d}", .{offset}),
-            try a.print("--max-count={d}", .{limit}), "--end-of-options",
-            from,                                     "--",
+        const log_args = [_][]const u8{ "log", "-z", format, "--date=raw" } ++ decorations ++ [_][]const u8{
+            "--no-color",                         "--no-show-signature",
+            try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}),
+            "--end-of-options",                   from,
+            "--",
         };
         const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
