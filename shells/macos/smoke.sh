@@ -77,8 +77,9 @@
 #                        selected and acting on what is, the help of controls, of items of the
 #                        menu bar withheld and of a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫,
 #                        and Update from main by the menu and ⇧⌘U
-#   open-with            Repository › Open With…: the program chooser cancelled, and answered by
-#                        the UI script with an application of the part's folder, which opens it
+#   open-with            Repository › Open With…: the program chooser cancelled, two open at once,
+#                        and answered by the UI script with an application of the part's folder,
+#                        which opens it
 #   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
 #                        UI script answers in place of a browser, as opened and as refused, from
 #                        a repository's window, the settings and no window
@@ -2832,7 +2833,10 @@ chmod +x "$opener/Contents/MacOS/opener"
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 trap 'failed $? "$BASH_COMMAND"; "$lsregister" -u "$opener" 2> /dev/null || true' ERR
 # Repository › Open With… opens the chooser, whose Cancel opens nothing and shows no error; its
-# answer opens the folder with the application chosen.
+# answer opens the folder with the application chosen. Asked in a second window, of another
+# repository, while the first window's is open, a second chooser opens beside the first, a sheet
+# of its window, and each is answered: the first cancelled, the second with the application.
+# ⌥⇧⌘A opens it too.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.repository.openWith Open With…
@@ -2849,11 +2853,27 @@ gone dialog.title
 rows changes.files 1
 run test ! -e $tmp/opened
 key cmd+alt+shift+a
+sleep 500
+run git init -q $tmp/other
+menubar menubar.window.new
+wait blank.addLocal
+click blank.addLocal
+type field:path $tmp/other
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+expect toolbar.repository other
+menubar menubar.repository.openWith
+sleep 500
+snapshot $out/38a2-open-with-two-choosers
+chooser cancel
+sleep 300
+run test ! -e $tmp/opened
 chooser $opener
 # The program runs once LaunchServices has started it.
 sleep 3000
 gone dialog.title
-rows changes.files 1
+expect toolbar.repository other
 run test -e $tmp/opened
 quit
 SCRIPT

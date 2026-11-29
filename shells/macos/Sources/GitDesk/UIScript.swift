@@ -114,11 +114,12 @@
 //   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
-//   chooser <path>       until the panel that chooses the program a folder opens with is open, and
-//                        answers it with the application at the path, or cancels it where the path
-//                        is `cancel`, in place of a person
+//   chooser <path>       until a panel that chooses the program a folder opens with is open, and
+//                        answers the first opened with the application at the path, or cancels it
+//                        where the path is `cancel`, in place of a person
 //   browser <address>    until an address of the web is asked to open, which no browser opens under
-//                        a script, and answers it as opened; it fails where it is another address
+//                        a script, and answers the first asked as opened; it fails where it is
+//                        another address
 //   browserrefuses <address> <said>  the same, answered as the system refusing it with these words
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its

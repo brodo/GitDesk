@@ -357,10 +357,11 @@ Why: [ADR 0045](adr/index.md#0045).
   Warp (ADR 0207). A folder opened with a program the person picks (`chooser`) is opened with
   the application chosen in the platform's open panel (`ProgramChooser`,
   [conventions](ux/macos-conventions.md#open-panels)), and resolved with nothing opened where
-  the panel is cancelled, which is no failure; a UI script answers the panel in place of a
-  person. An address on the web (`web`) opens in the default browser with `NSWorkspace.open`
-  (`Browser`); under a UI script no browser opens, and the script answers the address as opened or
-  as refused. It
+  the panel is cancelled, which is no failure. The panel is modal to no more than its window, so
+  a second opens beside the first and each resolves its own effect; a UI script answers the
+  panels in place of a person, the first opened first. An address on the web (`web`) opens in
+  the default browser with `NSWorkspace.open` (`Browser`); under a UI script no browser opens,
+  and the script answers the addresses as opened or as refused, in the order they were asked. It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
   ([ADR 0161](adr/index.md#0161)). It fails one with

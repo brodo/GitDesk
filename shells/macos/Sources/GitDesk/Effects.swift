@@ -188,18 +188,19 @@ enum Effects {
 
 /// The default browser, which opens the addresses of the web the core names. While a UI script
 /// drives the app it opens none: the script answers each in place of the system (`answer`), so
-/// that no browser opens and nothing leaves the machine.
+/// that no browser opens and nothing leaves the machine. The addresses asked wait for it in the
+/// order they were asked, as the browser would open each.
 enum Browser {
-    /// The address asked to be opened under a UI script, and what it calls with why it couldn't,
-    /// or nil.
-    private static var asked: (address: String, done: (Failure?) -> Void)?
+    /// The addresses asked to be opened under a UI script, the first asked first, each with what
+    /// it calls with why it couldn't, or nil.
+    private static var asked: [(address: String, done: (Failure?) -> Void)] = []
 
     /// Opens `address` in the default browser, and calls `done` on the main thread with why it
     /// couldn't, or nil.
     static func open(_ address: String, _ done: @escaping (Failure?) -> Void) {
         guard let url = URL(string: address) else { return done(Failure(error: GD_ERROR_Shell_Refused)) }
         if UIScript.drives {
-            asked = (address, done)
+            asked.append((address, done))
             return
         }
         NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
@@ -208,12 +209,12 @@ enum Browser {
         }
     }
 
-    /// Answers the address asked to be opened as opened, or, where `said` is not nil, as the
-    /// system refusing it with these words: a UI script's answer. It gives the address, nil where
-    /// none was asked.
+    /// Answers the first address that waits as opened, or, where `said` is not nil, as the system
+    /// refusing it with these words: a UI script's answer. It gives the address, nil where none
+    /// waits.
     static func answer(refusing said: String?) -> String? {
-        guard let (address, done) = asked else { return nil }
-        asked = nil
+        guard !asked.isEmpty else { return nil }
+        let (address, done) = asked.removeFirst()
         done(said.map { Failure(error: GD_ERROR_Shell_Refused, said: $0) })
         return address
     }
@@ -222,10 +223,13 @@ enum Browser {
 /// The chooser of the program a folder opens with: the platform's open panel, as Finder's Open
 /// With › Other… shows it, on the Applications folder, where only applications can be chosen, in
 /// the platform's words. It is a sheet of the key window, else a window of its own where that
-/// window has a sheet or there is none. A UI script answers it in place of a person (`answer`).
+/// window has a sheet or there is none. Neither is modal to the app, so a second panel opens beside
+/// the first, and each answers its own effect. A UI script answers them in place of a person, the
+/// first opened first (`answer`).
 enum ProgramChooser {
-    /// The panel that is open, and what it calls with the application chosen, or nil.
-    private static var open: (panel: NSOpenPanel, chosen: (URL?) -> Void)?
+    /// The panels that are open, the first opened first, each with what it calls with the
+    /// application chosen, or nil.
+    private static var open: [(panel: NSOpenPanel, chosen: (URL?) -> Void)] = []
 
     /// Opens the panel, and calls `chosen` on the main thread with the application chosen in it,
     /// or nil where it is cancelled.
@@ -238,11 +242,10 @@ enum ProgramChooser {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.application]
         panel.directoryURL = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
-        open = (panel, chosen)
+        open.append((panel, chosen))
         let ended: (NSApplication.ModalResponse) -> Void = { response in
-            guard let (shown, chosen) = open, shown === panel else { return }
-            open = nil
-            chosen(response == .OK ? panel.url : nil)
+            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
+            open.remove(at: index).chosen(response == .OK ? panel.url : nil)
         }
         if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
             panel.beginSheetModal(for: window, completionHandler: ended)
@@ -251,11 +254,12 @@ enum ProgramChooser {
         }
     }
 
-    /// Closes the panel that is open as if the application at `application` was chosen in it, or
-    /// as its Cancel does where that is nil: a UI script's answer. False where none is open.
+    /// Closes the first panel opened of those open as if the application at `application` was
+    /// chosen in it, or as its Cancel does where that is nil: a UI script's answer. False where
+    /// none is open.
     static func answer(_ application: URL?) -> Bool {
-        guard let (panel, chosen) = open else { return false }
-        open = nil
+        guard !open.isEmpty else { return false }
+        let (panel, chosen) = open.removeFirst()
         panel.cancel(nil)
         chosen(application)
         return true
