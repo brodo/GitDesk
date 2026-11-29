@@ -2242,6 +2242,36 @@ pub const App = struct {
         for (app.shared.drafts.get() orelse &.{}) |kept| assert(forms.contains(known, kept.repository));
     }
 
+    /// The fields of the settings as they are applied, copied into `a`, where a window shows the
+    /// settings' form; null where none does.
+    fn settingsShown(app: *const App, a: Allocator) ?t.AppSettingsFields {
+        for (app.windows.values()) |w| if (w.forms.get(.AppSettingsDialog) != null) {
+            return uim.typed.clone(a, app.shared.appliedFields());
+        };
+        return null;
+    }
+
+    /// Each field of the settings whose value applied is no longer what it was `before` a step, as
+    /// a confirmation's box "Do not show this message again" turns its prompt off in another
+    /// window, is set in every window that shows the settings' form; the fields that stayed, and
+    /// what was typed in them, are left as they are.
+    fn shareSettings(app: *App, before: ?t.AppSettingsFields) void {
+        const was = before orelse return;
+        const now = app.shared.appliedFields();
+        var changed: t.AppSettingsFields = .{};
+        var any = false;
+        inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
+            if (!sameSetting(@field(now, name).?, @field(was, name).?)) {
+                @field(changed, name) = @field(now, name);
+                any = true;
+            }
+        }
+        if (!any) return;
+        for (app.windows.values()) |w| if (w.forms.get(.AppSettingsDialog) != null) {
+            w.forms.edit(.AppSettingsDialog, changed);
+        };
+    }
+
     fn acted(app: *App, w: *Window) void {
         // No window was acted in after the last act the app core counted.
         assert(w.acted <= app.acts);
@@ -2465,7 +2495,9 @@ pub const App = struct {
         last: ?M.Last(op),
     ) M.Next(op) {
         const w = app.of(call.window);
+        const before = app.settingsShown(a);
         const asked = w.step(a, op, call, last);
+        app.shareSettings(before);
         // A commit made in a working tree its window shows no more, as the window closed while it
         // ran, empties the form of that working tree as it would have emptied the window's.
         if (asked == .done) switch (op) {
@@ -2484,7 +2516,11 @@ pub const App = struct {
 
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         const w = app.of(call.window);
+        var arena: ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        const before = app.settingsShown(arena.allocator());
         w.applyError(op, call, err);
+        app.shareSettings(before);
         app.shareDraft(w);
     }
 

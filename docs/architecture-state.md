@@ -133,7 +133,9 @@ The library's rule, applied to GitDesk:
     whose window opens. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,
     and a confirmation's box "Do not show this message again" turns its prompt off
-    ([ADR 0119](adr/index.md#0119)). What a field applied waits to be saved in `Shared.pending`,
+    ([ADR 0119](adr/index.md#0119)). A field a step changed, in whichever window its call ran,
+    the settings' window shows at once, and the fields it left keep what was typed in them
+    (`App.shareSettings`). What a field applied waits to be saved in `Shared.pending`,
     apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane
     of the settings shown is `Shared.pane`, saved as `settings.pane`
     ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).

@@ -315,6 +315,31 @@ test "the settings are a window of their own, which a change leaves open, and th
     try expectEqual(repository, j.window.?);
 }
 
+test "a prompt turned off in a repository's window shows off in the settings open beside it" {
+    const j = try Journey.start(.{ .settings = .{ .pane = .prompts } });
+    defer j.destroy();
+    const repository = j.window.?;
+    try j.openSettings(.{});
+    const settings = j.window.?;
+    try expect(settings != repository);
+    try expect((try j.form(.AppSettingsDialog)).fields.discardingChanges.?);
+    // In the repository's window, a discard confirmed with "Do not show this message again".
+    j.ev = j.eventOf(j.rt.send(repository, .@"changes.file.contextMenu", .{ .path = "notes.txt" }, null));
+    j.ev = j.eventOf(j.rt.send(repository, .@"changes.file.discard", {}, null));
+    j.ev = j.eventOf(j.rt.send(repository, .@"prompt.dontShowAgain.toggle", {}, null));
+    j.ev = j.eventOf(j.rt.send(repository, .@"dialog.submit", {}, null));
+    try j.answer(.@"Op.DiscardChanges", .{ .@"State.PromptOff" = {} });
+    try expect(!j.state().settings.prompts.discardingChanges);
+    // The settings' form shows it off at once, and an edit of another field there keeps it so.
+    const form = j.core.ofId(settings).forms.get(.AppSettingsDialog).?;
+    try expect(!form.discardingChanges.?);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    j.ev = j.eventOf(j.rt.edit(settings, .{ .AppSettingsDialog = .{ .undoCommit = false } }, null));
+    j.ev = j.eventOf(j.rt.send(settings, .@"settings.apply", .{ .field = .undoCommit }, null));
+    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    try expect(!saved.prompts.discardingChanges and !saved.prompts.undoCommit);
+}
+
 test "the settings open at the pane shown last, after a restart too" {
     const j = try Journey.start(.{ .settings = .{ .pane = .git } });
     defer j.destroy();
