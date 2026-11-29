@@ -96,12 +96,10 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .commit => |commits| at: {
             const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});
-            // A merge commit against its first parent, as the list of its files is
-            // (docs/adr/index.md#0146). Several commits as the history lists them, newest first:
-            // from before the oldest to the newest.
-            const first_parent = "--diff-merges=first-parent";
+            // One commit as the list of its files has it (docs/adr/index.md#0146). Several commits
+            // as the history lists them, newest first: from before the oldest to the newest.
             const at = if (shas.len == 1)
-                try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]})
+                try patch(a, &args, &([_][]const u8{literal} ++ show_one), lines, &.{shas[0]})
             else
                 try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try beforeOldest(r, shas), shas[0] });
             try args.appendSlice(a, &.{ "--", commits.path });
@@ -202,9 +200,7 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
     const listed = [_][]const u8{ "--no-ext-diff", "--no-color", "--no-renames", "--name-status", "-z" };
     var args: std.ArrayList([]const u8) = .empty;
     if (shas.len == 1) {
-        // A merge commit against its first parent, the first commit against nothing.
-        try args.appendSlice(a, &.{ "show", "--format=", "--no-show-signature" });
-        try args.appendSlice(a, &.{ "--diff-merges=first-parent", "--root" });
+        try args.appendSlice(a, &show_one);
         try args.appendSlice(a, &listed);
         try args.appendSlice(a, &.{ "--end-of-options", shas[0], "--" });
     } else {
@@ -226,6 +222,11 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
     }
     return .{ .files = files.items };
 }
+
+/// The command that shows what one commit changes, the list of its files and the patch of one of
+/// them: without its message or a signature's check, a merge commit against its first parent and
+/// the first commit of a repository against nothing, whatever git's config says.
+const show_one = [_][]const u8{ "show", "--format=", "--no-show-signature", "--diff-merges=first-parent", "--root" };
 
 /// What the commits `shas`, newest first, are diffed from: the parent of the oldest, or the empty
 /// tree where that is the first commit of the repository.

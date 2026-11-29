@@ -123,3 +123,25 @@ test "a person's git config changes nothing of a diff, the history, the status o
     try s.write(sandbox.global_config, hostile);
     try defaults.expectSame(try Reads.of(s, repo, first, second));
 }
+
+test "the first commit's file has its patch by the arguments of its command, whatever config git is handed" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\nb\n", "First");
+    const first = try s.revParse("work", "HEAD");
+    // A git handed config on its command line, which git sets over the config GitDesk hands
+    // every command.
+    try s.writeScript("git-with-config", try s.arena().print(
+        "exec '{s}' -c log.showRoot=false -c log.showSignature=true \"$@\"",
+        .{s.git_program},
+    ));
+    s.git_program = try s.path("git-with-config");
+    try s.restart();
+    const file = try s.call(.@"Git.Diff", repo, plain(.{ .commit = .{ .shas = &.{first}, .path = "a.txt" } }));
+    try std.testing.expectEqual(1, file.hunks.len);
+    try std.testing.expectEqual(2, file.hunks[0].lines.len);
+    const files = try s.call(.@"Git.Diff", repo, plain(.{ .commits = .{ .shas = &.{first} } }));
+    try sandbox.expectFiles(&.{.{ .path = "a.txt", .kind = .new }}, files.files);
+}
