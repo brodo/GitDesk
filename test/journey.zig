@@ -349,12 +349,25 @@ pub const Journey = struct {
     }
 
     /// A fresh status snapshot, newer than every one before it: that of
-    /// `demo` as the journeys start in it, with the fields `over` names.
+    /// `demo` as the journeys start in it, with the fields `over` names. A field of the status
+    /// that `Over` doesn't name has its default, and one without a default fails to compile.
     pub fn status(j: *Journey, over: Over) t.Status {
+        comptime for (@typeInfo(Over).@"struct".field_names) |name| {
+            if (!@hasField(t.Status, name)) @compileError("Journey.Over." ++ name ++ " is no field of t.Status");
+        };
         j.version += 1;
         var s: t.Status = undefined;
-        s.version = j.version;
-        inline for (@typeInfo(Over).@"struct".field_names) |name| @field(s, name) = @field(over, name);
+        const fields = @typeInfo(t.Status).@"struct";
+        inline for (fields.field_names, fields.field_types, fields.field_attrs) |name, T, attrs| {
+            @field(s, name) = if (comptime std.mem.eql(u8, name, "version"))
+                j.version
+            else if (@hasField(Over, name))
+                @field(over, name)
+            else if (comptime attrs.defaultValue(T)) |default|
+                default
+            else
+                @compileError("t.Status." ++ name ++ " has no default: Journey.Over names it");
+        }
         return s;
     }
 
