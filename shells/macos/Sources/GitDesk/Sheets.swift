@@ -214,10 +214,12 @@ final class ConfirmSheet: DialogFrame {
             box.title = text(model.deleteRemote)
         } else if let model = gd_model_as_ConfirmModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
-            submits = shown.can(GD_ACTION_repository_remove_submit) ? .removeRepository : .confirm
-            if let words = optional(model.has_moveToTrash, model.moveToTrash), submits == .removeRepository {
+            // The box of the trash is the remove dialog's, whose submit carries its state.
+            let moveToTrash = optional(model.has_moveToTrash, model.moveToTrash)
+            submits = moveToTrash == nil ? .confirm : .removeRepository
+            if let moveToTrash {
                 boxShown = true
-                box.title = words
+                box.title = moveToTrash
             }
             if let offer = optional(model.has_dontShowAgain, model.dontShowAgain),
                shown.can(GD_ACTION_prompt_dontShowAgain_toggle) {

@@ -2651,7 +2651,8 @@ pub const ConfirmModel = struct {
     confirmation: Confirmation,
     /// The box of `RemoveRepositoryDialog` that also moves the folder to the trash: "Also move this
     /// repository to the Trash", with the name of the trash of the platform the core is built for;
-    /// null for any other confirmation (ADR 0256).
+    /// null for any other confirmation (ADR 0256). A confirmation that has it submits with
+    /// `repository.remove.submit` and the box's state, any other with `dialog.submit`.
     moveToTrash: ?[]const u8 = null,
     /// The box "Do not show this message again", for a confirmation a setting can turn off; null
     /// for one that has no setting

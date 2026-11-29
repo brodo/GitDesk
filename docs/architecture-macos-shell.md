@@ -264,7 +264,8 @@ Why: [ADR 0045](adr/index.md#0045).
   while that choice is chosen, after a warning symbol (ADR 0247).
   The `ConfirmModel` of `RemoveRepositoryDialog` has `moveToTrash`, the words of the box that
   moves the folder to the trash, with the name of the trash of the platform the core is built
-  for; the sheet shows the box while the dialog offers `repository.remove.submit`
+  for; the sheet shows the box where the model has it, and its submit then sends
+  `repository.remove.submit` with the box's state
   ([ADR 0256](adr/0256-the-core-words-the-remove-dialogs-box.md)).
   A dialog with a form has a `FormDialogModel` (title, primary button, a message the sheet draws
   over the fields, an explanation it draws under them, and for the
