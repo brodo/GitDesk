@@ -299,10 +299,12 @@ runs of its sources on their threads, in the integration, C ABI, watcher and rep
 doesn't see into git, a process of its own, into the system's FSEvents beyond what it
 intercepts of its dispatch queues, or into a shell.
 
-Planted faults hold the tests themselves. `tools/mutate.zig` changes one line of the app core:
-an operator for its opposite, a call or a value for one that means otherwise, or a statement
-dropped, outside the files' own tests and their checks (assertions, invariants). `count` and
-`list` name its places, `apply <n>` plants one, and `git checkout -- src` takes it back.
+Planted faults hold the tests themselves. `tools/mutate.zig` changes one line of the app core,
+`src/app.zig` and every file under `src/app/`, which it reads from the folder: an operator for
+its opposite, a call or a value for one that means otherwise, or a statement dropped, outside
+the files' own tests and their checks (assertions, invariants). `count` and `list` name its
+places, and each swap that matches none, and then fail; `apply <n>` plants one, another
+invocation prints the usage, and `git checkout -- src` takes it back.
 `tools/mutants-run.sh <prefix> <messages> <n>...`, run through `tools/slot.sh test` in a
 worktree of its own, plants each in turn and runs `zig build test-fast` on it
 (`tools/mutants-fast.sh`), then `zig build probe` (`tools/mutants.sh`) on those it let
