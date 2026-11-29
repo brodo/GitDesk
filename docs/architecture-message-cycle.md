@@ -143,7 +143,8 @@ The cycle is the library's. What GitDesk adds:
     comparison is shown with its branch and both its sides, and not while the history shows a
     branch that is not checked out, the one branch whose commits the model holds apart; commits
     moved have a place among the commits loaded; the status held is of the working tree open,
-    and the commits loaded start with its first page; without a status the model holds no
+    the commits loaded start with its first page, and the index of the changed paths holds each
+    of its changes, set with it in one place (`Window.holdStatus`); without a status the model holds no
     commit and no changed path; the commit message is open;
   - a window's model as it goes (`Window.step`): what a call read for the window is let go of by
     the window's start, and by any call that took a step after its first;

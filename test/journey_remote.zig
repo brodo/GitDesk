@@ -1316,6 +1316,24 @@ test "a push whose status can't be read after it counts no tag it took" {
     try expectEqual(0, j.app.tagsWaiting().len);
 }
 
+test "a file clicked while a push takes its tags shows its diff, by the changes of the status held" {
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{"v2"} }} });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = tagged(&.{"v2"}) }) });
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
+    // The tags pushed wait no more, and the status held counts none.
+    try j.answer(.@"Op.Push", .{ .@"State.TagsToPush" = {} });
+    try expectEqual(0, j.app.st().unpushedTags);
+    // While the push reads its status, a file clicked loads its diff, which is of a file the status
+    // held names changed.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
+    try expectEqualStrings("app.js", j.state().selection.file.?);
+    try expectEqual(.onlyWhitespace, (try j.shown()).top().view_model.ChangesView.diff);
+    try j.finishWith(.@"Op.Push", j.status(.{ .commits = tagged(&.{"v2"}) }));
+}
+
 test "the tags that wait survive a quit, and are counted when the window opens again" {
     const j = try Journey.begin();
     defer j.destroy();

@@ -598,8 +598,9 @@ pub const Window = struct {
     /// What holds of the model between two messages, whatever git, the saved state and the shell
     /// said (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md): the selection and
     /// the history are consistent; a worktree is open in a repository; the status held is of the
-    /// working tree open, with the commits loaded starting with its first page, and without one
-    /// the model holds no commit and no changed path; a branch shown that is not checked out
+    /// working tree open, with the commits loaded starting with its first page and each of its
+    /// changed paths in the index of them, and without one the model holds no commit and no
+    /// changed path; a branch shown that is not checked out
     /// shows no comparison, and no other has commits of its own; no working tree has a status
     /// that is unread; no diff shown was read after the last one asked for; the index of the
     /// paths left out holds no other; a filter's text is held only where it has one; and the
@@ -615,6 +616,7 @@ pub const Window = struct {
         if (app.status.get()) |status| {
             assert(eql(status.repository.?, app.workTree().?));
             assert(app.changed_index.count() <= status.changes.len);
+            for (status.changes) |change| assert(app.changed_index.contains(change.path));
             assert(loaded.?.len >= status.commits.len);
             if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
         } else {
@@ -1753,7 +1755,16 @@ pub const Window = struct {
         if (!eql(current, repository)) return;
         var held = app.status.get() orelse return;
         held.unpushedTags = @intCast(app.shared.tagsWaiting(repository).len);
-        app.status.set(app.gpa, held);
+        app.holdStatus(held);
+    }
+
+    /// The status held is a copy of `status` from now on, and the index of the changed paths points
+    /// into it: the one place that sets the status.
+    fn holdStatus(app: *Window, status: t.Status) void {
+        app.status.set(app.gpa, status);
+        const held = app.status.get().?;
+        app.changed_index.clear();
+        for (held.changes) |change| app.changed_index.add(app.gpa, change.path);
     }
 
     /// The tags of the repository open that wait for its next push.
@@ -1781,7 +1792,7 @@ pub const Window = struct {
                 app.endMove();
             }
         }
-        app.status.set(app.gpa, app.withTagsWaiting(status));
+        app.holdStatus(app.withTagsWaiting(status));
         // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
         // working tree's draft waited too, once it is open again.
         app.endAmendOffHead();
@@ -1790,8 +1801,6 @@ pub const Window = struct {
             if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
         }
         const s = app.status.get().?;
-        app.changed_index.clear();
-        for (s.changes) |change| app.changed_index.add(app.gpa, change.path);
 
         // The pages loaded so far are kept while the first page is unchanged. A page still
         // loading continues a history that is gone once it starts over (`historyLoaded`).
