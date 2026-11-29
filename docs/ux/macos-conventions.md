@@ -781,8 +781,9 @@ cause, which would read as the same thing said twice. A popover and a menu show 
 comes, and the main view under them, which they leave in sight, shows it. A pane of the settings
 shows the notice of a change of it that failed to save as a main view does, in its red box at
 the foot of the pane, under the field it is of, until a change saves
-([Settings](#settings)). The welcome, the blank slate, the start that failed and About never
-hold one, as all a notice says there is of a repository open, and show none.
+([Settings](#settings)). The welcome, the blank slate, the start that failed, a repository that
+is missing, About and Keyboard Shortcuts never hold one, as all a notice says there is of a
+repository open, and show none.
 
 ## Open panels
 

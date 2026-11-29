@@ -559,11 +559,6 @@ pub const Notice = struct {
     text: []const u8,
 };
 
-/// The view model of a view that shows nothing of its own.
-pub const ViewModel = struct {
-    notice: ?Notice = null,
-};
-
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
 // forms of one fields type have the same labels; the header has `gd_<Form>_label(field)`. The
@@ -1107,7 +1102,6 @@ pub const MenuItem = struct {
 /// The view model of the menu under the remote's button. An item is there while the event offers
 /// its action: `remote.fetch`, `remote.forcePush`.
 pub const RemoteMenuModel = struct {
-    notice: ?Notice = null,
     /// "Fetch origin", "Fetch the latest changes from origin".
     fetch: MenuItem,
     /// "Force push origin", "Overwrite any changes on origin with your local changes".
@@ -1386,7 +1380,6 @@ pub const LayoutChoice = struct {
 /// The view model of the diff settings: the layouts to choose from, and
 /// whether white space is hidden.
 pub const DiffSettingsModel = struct {
-    notice: ?Notice = null,
     /// Every layout, in the order they are offered; one is selected.
     layouts: []const LayoutChoice,
     hideWhitespace: bool,
@@ -1394,7 +1387,6 @@ pub const DiffSettingsModel = struct {
 
 /// The view model of the menu of a changed file.
 pub const ChangedFileMenuModel = struct {
-    notice: ?Notice = null,
     /// The item that ignores every file of the file's extension, in words:
     /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
     /// one, which the menu doesn't offer to ignore by its extension.
@@ -1404,7 +1396,6 @@ pub const ChangedFileMenuModel = struct {
 /// The view model of the menu of a diff's gutter. Its item that discards the hunk is a text of the
 /// machine (docs/adr/index.md#0141).
 pub const DiffGutterMenuModel = struct {
-    notice: ?Notice = null,
     /// The item that discards the changed lines of the rows, which counts them: "Discard Line…",
     /// "Discard 3 Lines…". Null where the rows hold no changed line, such as a hunk's header, and
     /// the menu offers the hunk alone; and over the diff of a commit, which discards nothing.
@@ -1699,7 +1690,6 @@ pub const FilterChoice = struct {
 /// `FilterOption`. The button under it that opens it reads `ChangesModel.filterOptionOn` of the
 /// same event.
 pub const ChangesFilterModel = struct {
-    notice: ?Notice = null,
     options: []const FilterChoice,
 };
 
@@ -2010,7 +2000,6 @@ pub const CommitDetails = struct {
 
 /// The view model of the menu of a commit. Its other items are texts of the machine.
 pub const CommitMenuModel = struct {
-    notice: ?Notice = null,
     /// The item that starts moving commits by the keyboard (`commit.reorder`): "Reorder Commit"
     /// for the commit of the menu, "Reorder 3 Commits…" for the commits selected where it is one
     /// of them and each can be written again.
@@ -2164,7 +2153,6 @@ pub const RepositoryItem = struct {
 /// The view model of the list of repositories, which the toolbar's repository button opens
 /// (docs/adr/index.md#0164).
 pub const RepositoryListModel = struct {
-    notice: ?Notice = null,
     repositories: ?[]const RepositoryItem = null,
     /// The path of the repository that is open.
     current: ?[]const u8 = null,
@@ -2276,7 +2264,6 @@ pub const CommitOptionItem = struct {
 /// The view model of `CommitOptionsMenu`: an item for each option, in the order of
 /// `CommitOption`.
 pub const CommitOptionsModel = struct {
-    notice: ?Notice = null,
     items: []const CommitOptionItem,
 };
 
@@ -2316,7 +2303,6 @@ pub const MergeStrategyItem = struct {
 
 /// The view model of the menu that picks how the comparison's button brings the compared branch in.
 pub const MergeStrategyModel = struct {
-    notice: ?Notice = null,
     /// Every strategy, in the order the menu offers them; one is selected.
     strategies: []const MergeStrategyItem,
 };
@@ -2526,7 +2512,6 @@ pub const SettingsApply = struct {
 /// The view model of `MissingRepositoryView`: the repository of the window that can't be found,
 /// as GitHub Desktop says it.
 pub const MissingRepositoryModel = struct {
-    notice: ?Notice = null,
     /// "Can't find "demo"".
     title: []const u8,
     /// "It was last seen at /r/demo."
@@ -2538,7 +2523,6 @@ pub const MissingRepositoryModel = struct {
 /// and the third-party notices, and no check for updates
 /// (docs/adr/0254-gitdesk-checks-for-no-updates.md).
 pub const AboutModel = struct {
-    notice: ?Notice = null,
     /// "GitDesk".
     name: []const u8 = "",
     /// "Version 0.1.0".
@@ -2549,7 +2533,6 @@ pub const AboutModel = struct {
 /// title. The shell lists in it the items of its menus that have a key, by the titles and with
 /// the keys its menus are made with: the keys are the shell's, and the core holds none of them.
 pub const KeyboardShortcutsModel = struct {
-    notice: ?Notice = null,
     /// "Keyboard Shortcuts".
     title: []const u8 = "",
 };
@@ -2558,7 +2541,6 @@ pub const KeyboardShortcutsModel = struct {
 /// `ThirdPartyNoticesDialog`: its title, and the text, Markdown the shell shows as plain text
 /// (`src/shipped.zig`).
 pub const ShippedTextModel = struct {
-    notice: ?Notice = null,
     /// "Release Notes".
     title: []const u8 = "",
     text: []const u8 = "",

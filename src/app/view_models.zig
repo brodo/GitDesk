@@ -17,8 +17,9 @@ const t = core.t;
 const shipped = @import("gitdesk_machine").shipped;
 const must = uim.must;
 
-/// The view model of `view`: its own content and the notice; the error dialog's from the error it
-/// holds, `held`. The form of a view comes with the
+/// The view model of `view`: its own content, and the window's notice where the view draws it;
+/// the error dialog's from the error it holds, `held`. A view with nothing of its own has no
+/// model. The form of a view comes with the
 /// event, and the calls in flight, with their progress and what each is doing, with its
 /// `running`, which words the remote's button. The times it words are worded by how long before
 /// the model's time, `app.shared.now`, they were
@@ -32,6 +33,7 @@ pub fn of(
     running: []const core.Running,
 ) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
+    if (comptime Model == void) return;
     // The cause the error dialog shows, which a notice that says the same is left out beside.
     const shown: ?[]const u8 = if (comptime view == .ErrorDialog) held.cause else null;
     var model: Model = switch (view) {
@@ -73,7 +75,7 @@ pub fn of(
             else => content(Model, a, app, running),
         },
     };
-    model.notice = app.noticeOf(shown);
+    if (comptime @hasField(Model, "notice")) model.notice = app.noticeOf(shown);
     return model;
 }
 

@@ -73,12 +73,15 @@ The library's rule, applied to GitDesk:
 - The notice: what a call that failed with no dialog to say so failed with
   - Owner: core, one per window (`Window.notice`, a `Failure`)
   - Why: A call that runs beside the user, a task's among them, opens no dialog: its failure is
-    the window's notice, which the model of every view of the window carries (`t.Notice`), until
-    a call of the same operation works, a status is read where it said none could be, or another
-    working tree opens in the window, as everything a notice says is of the one open. A window of
-    no working tree holds none: the welcome, the blank slate, the start that failed, a repository
-    that is missing, the settings and About. The main view draws it, under a menu and a popover
-    too, which draw none; a dialog draws it under its message, but for the error dialog whose
+    the window's notice (`t.Notice`), until a call of the same operation works, a status is read
+    where it said none could be, or another working tree opens in the window, as everything a
+    notice says is of the one open. A window of no working tree holds none: the welcome, the blank
+    slate, the start that failed, a repository that is missing, About and Keyboard Shortcuts; the
+    settings hold the notice of a change that failed to save, which their pane draws. The models
+    of the views that draw it carry it: the changes, the history and the stash, and the dialogs.
+    The main view draws it under a menu and a popover too, whose models carry none, so a failure
+    while one is open shows beside it, and stays once it closes; a dialog draws it under its
+    message, but for the error dialog whose
     error says what it does: the call failed for that alone, that the status after its command
     couldn't be read (`Failure.said`, the cause that call failed with), or its error's cause is
     the notice's. The dialog's view model reads the error the dialog holds

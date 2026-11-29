@@ -695,8 +695,8 @@ history and opens no view
   - Actions: `diffSettings.open`
 
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
-*Copy File Path*, *Copy Relative File Path*. Its items name no value, so its model is
-`ViewModel`: the texts of the machine and the platform's words word it
+*Copy File Path*, *Copy Relative File Path*. Its items name no value, so it has no model: the
+texts of the machine and the platform's words word it
 ([ADR 0103](../adr/index.md#0103)).
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected

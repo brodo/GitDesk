@@ -579,7 +579,6 @@ pub const machine: uim.Machine = .{
             .name = .WelcomeConfigureGit,
             .kind = .main,
             .form = .WelcomeConfigureGit,
-            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CompleteWelcome"), .valid_form = true },
             },
@@ -590,7 +589,6 @@ pub const machine: uim.Machine = .{
         .{
             .name = .StartErrorView,
             .kind = .main,
-            .view_model = t.ViewModel,
             // Loaded once more, the app opens the windows a quit saved, and this one shows what a
             // window of no repository shows.
             .requires = .{ .holds = .startFailed, .otherwise = .to(.NoRepositoriesView) },
@@ -604,7 +602,6 @@ pub const machine: uim.Machine = .{
         .{
             .name = .NoRepositoriesView,
             .kind = .main,
-            .view_model = t.ViewModel,
             .requires = .{ .holds = .welcomeDone, .otherwise = .to(.WelcomeConfigureGit) },
             .actions = &.{
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
@@ -954,7 +951,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .requires = over_repository,
             .params = t.Branch,
-            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"branch.checkoutInWorktree", .do = .to(.AddWorktreeDialog) },
                 .{ .name = .dismiss, .do = .back },
@@ -969,7 +965,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .requires = over_repository,
             .params = t.RemoteBranch,
-            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .dismiss, .do = .back },
             },
@@ -981,7 +976,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .requires = over_repository,
             .params = t.Worktree,
-            .view_model = t.ViewModel,
             .actions = &.{
                 // Switch to Worktree, as a double click on the row (ADR 0225).
                 .{ .name = .@"worktree.switch", .do = .to(.@"Op.SwitchWorktree"), .when = .worktreeNotOpen },
@@ -1018,7 +1012,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .requires = over_repository,
             .params = t.Path,
-            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .dismiss, .do = .back },
             },
@@ -1053,7 +1046,6 @@ pub const machine: uim.Machine = .{
             .global = true,
             .requires = over_repository,
             .params = t.DiffTextSide,
-            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
                 .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },

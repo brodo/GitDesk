@@ -121,6 +121,15 @@ test "a notice that comes while a menu or a popover is open is the main view's u
     try expectEqual(null, (try j.shown()).modelOf(.ChangesView).?.notice);
     j.send(.dismiss, {});
 
+    // The list of the repositories, which stays open too.
+    j.send(.@"repositoryList.toggle", {});
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    try fetchFails(j);
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    try expectEqualStrings(offline, (try j.shown()).modelOf(.ChangesView).?.notice.?.text);
+    j.send(.dismiss, {});
+    try fetchWorks(j);
+
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     try j.expectStack(&.{ .HistoryView, .CommitContextMenu });
@@ -141,7 +150,6 @@ test "a notice goes with the repository it was of: the blank slate after a remov
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectStack(&.{.NoRepositoriesView});
     try expectEqual(null, j.app.notice.get());
-    try expectEqual(null, (try j.shown()).top().view_model.NoRepositoriesView.notice);
 }
 
 test "a notice goes with the working tree it was of" {

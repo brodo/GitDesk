@@ -106,7 +106,7 @@ enum Menus {
             // Over the diff of a commit, the commit its params name.
             if shown.can(GD_ACTION_commit_copySha) || shown.can(GD_ACTION_commit_copyTag) { open.separate() }
             copyCommitItems(open, shown: shown, core: core)
-        } else if gd_model_DiffTextContextMenu(top) != nil {
+        } else if shown.view == GD_VIEW_DiffTextContextMenu {
             // Copy, dimmed with no text selected, and Select All of the side clicked, in the
             // platform's words; showing the whole file, or hiding again what that showed.
             let side = gd_view_params_DiffTextContextMenu(top)
@@ -123,11 +123,11 @@ enum Menus {
             open.add(GD_TEXT_collapse_expanded_lines, id: "menu.collapseExpanded",
                      action: GD_ACTION_diff_collapseExpanded, in: shown) { core.send(gd_send_diff_collapseExpanded) }
             open.trim()
-        } else if gd_model_CommittedFileContextMenu(top) != nil {
+        } else if shown.view == GD_VIEW_CommittedFileContextMenu {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
             commitItems(open, model, shown: shown, core: core)
-        } else if gd_model_BranchContextMenu(top) != nil {
+        } else if shown.view == GD_VIEW_BranchContextMenu {
             // Checking the branch out; renaming it and copying its name; deleting it. The global
             // actions act on the branch of the menu while it is open.
             open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
@@ -146,7 +146,7 @@ enum Menus {
             open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
             open.trim()
-        } else if gd_model_RemoteBranchContextMenu(top) != nil {
+        } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
             // remote's before it. The global actions act on the branch of the menu while it is open.
             open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
@@ -197,7 +197,7 @@ enum Menus {
                 open.add(title, id: id, action: action, in: shown) { core.send(send) }
             }
             open.trim()
-        } else if gd_model_WorktreeContextMenu(top) != nil {
+        } else if shown.view == GD_VIEW_WorktreeContextMenu {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.
             open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
                      in: shown) { core.send(gd_send_worktree_switch) }

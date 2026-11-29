@@ -14,7 +14,6 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
     static let height: CGFloat = 480
     let window = SheetWindow(width: KeyboardShortcutsSheet.width)
     private let table = ShortcutsTable()
-    private let notice = NoticeBar(identifier: "dialog.notice")
 
     /// A row of the list: the title of a menu, or an item of it.
     private enum Row {
@@ -46,8 +45,7 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
         scroll.drawsBackground = false
         scroll.width(KeyboardShortcutsSheet.width)
         scroll.height(KeyboardShortcutsSheet.height)
-        notice.setContentHuggingPriority(.required, for: .vertical)
-        let stack = column([notice, scroll], spacing: 0)
+        let stack = column([scroll], spacing: 0)
         stack.alignment = .width
         let content = NSView()
         stack.pin(to: content)
@@ -57,7 +55,6 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
 
     func render(_ shown: Shown) {
         guard let model = gd_model_KeyboardShortcutsDialog(shown.top)?.pointee else { return }
-        notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         guard let content = window.contentView else { return }
         // The window it is drawn in, once its shell holds it, is titled by the model.
         content.window?.title = text(model.title)

@@ -670,7 +670,6 @@ final class AboutSheet: NSObject, Sheet {
     private let core: Core
     private let name = label(size: 14, bold: true)
     private let version = label(size: NSFont.smallSystemFontSize)
-    private let notice = label(size: NSFont.smallSystemFontSize)
     private let releaseNotes: ActionButton
     private let notices: ActionButton
 
@@ -693,18 +692,15 @@ final class AboutSheet: NSObject, Sheet {
         version.setAccessibilityIdentifier("about.version")
         version.textColor = .secondaryLabelColor
         version.isSelectable = true
-        notice.setAccessibilityIdentifier("dialog.notice")
-        notice.textColor = .secondaryLabelColor
-        for text in [name, version, notice] { text.alignment = .center }
+        for text in [name, version] { text.alignment = .center }
         let buttons = column([releaseNotes, notices], spacing: 8)
         buttons.alignment = .centerX
         for button in [releaseNotes, notices] {
             button.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
         }
-        let stack = column([icon, name, version, notice, buttons], spacing: 4, insets: 20)
+        let stack = column([icon, name, version, buttons], spacing: 4, insets: 20)
         stack.alignment = .centerX
         stack.setCustomSpacing(12, after: icon)
-        stack.setCustomSpacing(16, after: notice)
         stack.setCustomSpacing(16, after: version)
         let content = NSView()
         stack.pin(to: content)
@@ -717,9 +713,6 @@ final class AboutSheet: NSObject, Sheet {
         guard let model = gd_model_AboutDialog(shown.top)?.pointee else { return }
         name.stringValue = text(model.name)
         version.stringValue = text(model.version)
-        let said = optional(model.has_notice, model.notice)
-        notice.stringValue = said.map { text($0.text) } ?? ""
-        notice.isHidden = said == nil
         for button in [releaseNotes, notices] { button.enable(shown) }
         guard let content = window.contentView else { return }
         content.layoutSubtreeIfNeeded()
@@ -768,8 +761,7 @@ final class ShippedTextSheet: DialogFrame {
             view.string = body
             view.scrollToBeginningOfDocument(nil)
         }
-        show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
-             primary: nil, canSubmit: false)
+        show(shown, title: text(model.title), message: nil, notice: nil, primary: nil, canSubmit: false)
         cancel.keyEquivalent = "\r"
     }
 }
