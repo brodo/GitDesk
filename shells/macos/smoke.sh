@@ -233,6 +233,12 @@ published_repo() {
     echo notes > docs/notes.txt
 }
 
+# A session of the app that runs the UI script $tmp/script, with the arguments given to the app.
+# The variables set before it at a call reach the app: `GITDESK_RECORD="$out/a.log" session`.
+session() {
+    GITDESK_UI_SCRIPT="$tmp/script" "$app" "$@"
+}
+
 # A session that finishes the onboarding, from the global config, and adds the repository of
 # the part: the app starts on it from then on.
 open_repo() {
@@ -248,7 +254,7 @@ gone dialog.title
 wait changes.filesLabel
 quit
 SCRIPT
-    GITDESK_UI_SCRIPT="$tmp/script" "$app"
+    session
 }
 
 # The saved state shows diffs side by side, or unified.
@@ -429,7 +435,7 @@ menubar menubar.app.quit
 sleep 5000
 wait the.app.did.not.end.at.the.quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/session.log" "$app"
+GITDESK_RECORD="$out/session.log" session
 
 # The session was recorded, a line as each message was done: the machine, then `start`. Quit
 # from the menu bar while a dialog was open, which the core took, ended it: the shell sent it to
@@ -503,7 +509,7 @@ state include:lines.txt on
 snapshot $out/5b-lines-committed.png
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 # The commit holds the removed line of the first hunk, and nothing else; the rest is still a change.
 test "$(git show HEAD:lines.txt)" = "$(seq 1 30 | sed '5d')"
 test "$(git show --name-only --format= HEAD)" = "lines.txt"
@@ -528,7 +534,7 @@ gone dialog.title
 rows diff.lines 10
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d; s/^25$/twenty-five/')"
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
@@ -567,7 +573,7 @@ expect commit.last Committed: Nothing changed
 expect commit.options 1 option
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
@@ -639,7 +645,7 @@ wait diff.right
 snapshot $out/6-split.png
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
 }
@@ -679,7 +685,7 @@ scroll diff.lines 31
 wait expand.down:1
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 layout unified
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
@@ -699,7 +705,7 @@ wait expand.all:1
 gone expand.up:1
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- numbers.txt
 test "$(git status --porcelain)" = "?? new.txt"
 }
@@ -726,7 +732,7 @@ closepopover
 gone diffSettings.hideWhitespace
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 grep -q '"split"' "$tmp/state/state.json"
 }
 
@@ -776,7 +782,7 @@ textunselected diff.lines 3
 menubardisabled menubar.edit.copy
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 
 # Side by side: a selection stays in the side it starts in. Rows of lines.txt, from 0: the header,
 # 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13, -14, 15 to 17.
@@ -803,7 +809,7 @@ key cmd+c
 pasteboard our\n6
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- numbers.txt lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
 }
@@ -851,7 +857,7 @@ textselected diff.lines 5
 textunselected diff.lines 15
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 
 # Side by side, the bar searches the side that has the focus and stands over it alone, the rows of
 # the other side level with it. Rows, from 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12
@@ -886,7 +892,7 @@ key escape
 findbar diff.lines none
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
 }
@@ -1016,7 +1022,7 @@ snapshot $out/8p-menubar-repository
 closemenu
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 }
 
 # ---- the branches of the sidebar ----
@@ -1155,7 +1161,7 @@ wait sidebar.refs/heads/main.current
 rowselected sidebar.refs/heads/main
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git branch --show-current)" = "main"
 test "$(git status --porcelain)" = "?? new.txt"
 git branch -q -D feature/a feature/b/c release-next
@@ -1260,7 +1266,7 @@ rows changes.files 1
 wait file:new.txt
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test ! -e "$tmp/spare-tree"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
@@ -1340,7 +1346,7 @@ gone compare.behind
 wait history.count
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git merge-base --is-ancestor topic main
 test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
 git branch -q -d topic
@@ -1469,7 +1475,7 @@ click dialog.cancel
 gone dialog.title
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- numbers.txt
 # The next start keeps the settings and opens them at the pane shown last, and reads the branch a
 # new repository starts on from git's global config; the branch switch asks again.
@@ -1489,7 +1495,7 @@ key cmd+w
 gone field:defaultBranch
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
 grep -Eq '"pane": ?"git"' "$tmp/state/state.json"
 }
@@ -1624,7 +1630,7 @@ run test ! -e $volume/$trash
 wait blank.addLocal
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test ! -e "$volume/$trash"
 hdiutil detach -quiet "$volume"
 trap 'failed $? "$BASH_COMMAND"' ERR
@@ -1671,7 +1677,7 @@ gone dialog.title
 rows changes.files 2
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(cat .gitignore)" = "*.log"
 test "$(git config --local user.name)" = "Local Name"
 test "$(git config --local user.email)" = "local@example.com"
@@ -1733,7 +1739,7 @@ expect commit.submit Commit
 wait changes.filesLabel
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
 }
@@ -1836,7 +1842,7 @@ gone commit:$over
 gone reorder.hint
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git log -3 --format=%s)" = "$(printf 'Over the merge\nNewest\nMiddle')"
 # The line follows the accent color, as the table's does: the newest but one, now under the top
 # commit, between two rows, held there as a drag and moved there by the keys, in orange, which the
@@ -1859,7 +1865,7 @@ key escape
 gone reorder.hint
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app" -AppleAccentColor 1
+session -AppleAccentColor 1
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
 }
@@ -1912,7 +1918,7 @@ gone dialog.title
 gone commit:$newest
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git log -2 --format=%s)" = "$(printf 'Count to thirty\nSpell a number')"
 test "$(git log -1 --format=%b)" = "$(printf '#7 asked for it.\nIn tens.')"
 test "$(git status --porcelain)" = "?? new.txt"
@@ -1970,7 +1976,7 @@ gone dialog.title
 run test ! -e $tmp/repo/.git/rebase-apply
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git log -2 --format=%s)" = "$(printf 'Spell three hundred\nTres')"
 test "$(git status --porcelain)" = "?? new.txt"
 # A rebase stopped at an `edit` step with a change in the working tree: continuing is withheld,
@@ -1994,7 +2000,7 @@ click dialog.cancel
 gone dialog.title
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git checkout -q -- numbers.txt
 git rebase --abort
 git reset -q --hard "$before"
@@ -2027,7 +2033,7 @@ gone dialog.title
 gone changes.banner
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test -z "$(git stash list)"
 grep -q '^drei$' numbers.txt
 git reset -q --hard "$before"
@@ -2080,7 +2086,7 @@ gone dialog.title
 run test ! -e $tmp/repo/.git/rebase-apply
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git branch --show-current)" = "executable"
 test "$(git log --format=%s main..HEAD)" = "Add e"
 test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
@@ -2302,7 +2308,7 @@ click activity.cancel
 gone activity
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git branch --show-current)" = "feature"
 test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
 }
@@ -2492,7 +2498,7 @@ expect diff.name.folder:docs/notes.txt docs/
 snapshot $out/26-folder.png
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
@@ -2593,7 +2599,7 @@ gone dialog.title
 wait sidebar.refs/heads/main.current
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git branch --show-current)" = "main"
 test "$(git rev-parse --abbrev-ref topic/x@{upstream})" = "origin/topic/x"
 test "$(git log -1 --format=%s pick)" = "Add topic"
@@ -2800,7 +2806,7 @@ gone changes.banner
 gone dialog.title
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 git merge-base --is-ancestor "$up2" feature
 test "$(git rev-list --merges --count "$main"..feature)" = 2
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
@@ -2875,7 +2881,7 @@ expect toolbar.repository other
 run test -e $tmp/opened
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 "$lsregister" -u "$opener" 2> /dev/null || true
 }
 
@@ -2940,7 +2946,7 @@ menubar menubar.help.open.userGuides
 browser https://github.com/brodo/GitDesk
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 }
 
 # ---- the keyboard shortcuts ----
@@ -2989,7 +2995,7 @@ key cmd+w
 gone shortcuts.list
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 }
 
 # ---- About, and the texts the app ships ----
@@ -3036,7 +3042,7 @@ gone about.name
 expect welcome.name Ada Lovelace
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 }
 
 # ---- the notice ----
@@ -3120,7 +3126,7 @@ activate
 gone changes.notice
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 }
 
 # ---- a clone cancelled, and a folder the Trash refuses ----
@@ -3207,7 +3213,7 @@ expect toolbar.repository repo
 rows changes.files 2
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test ! -e "$tmp/cloned/remote.git"
 test -z "$(git config --global core.hooksPath)"
 test -d "$kept/.git"
@@ -3437,7 +3443,7 @@ checked repository:$tmp/one
 closemenu
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+session
 test "$(git -C "$tmp/one" log -1 --format=%s)" = "Alpha more"
 test "$(git -C "$tmp/one" show --name-only --format= HEAD)" = "alpha.txt"
 test "$(git -C "$tmp/one" status --porcelain)" = " M beta.txt"
@@ -3584,7 +3590,7 @@ sleep 1000
 gone dialog.title
 quit
 SCRIPT
-GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/asking.log" "$app"
+GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_RECORD="$out/asking.log" session
 exec 3>&-
 test "$(git -C "$tmp/asked/r.git" rev-parse origin/main)" = "$(git -C "$tmp/asked-source" rev-parse main)"
 # The secure fields' text reached the core, which answered git with it, and is in no line of the log.
@@ -3614,7 +3620,7 @@ quit
 quit
 wait the.app.did.not.end.at.the.quit
 SCRIPT
-PATH="$tmp/bin:$PATH" GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$out/quit-at-start.log" "$app"
+PATH="$tmp/bin:$PATH" GITDESK_RECORD="$out/quit-at-start.log" session
 # The core took the first quit while the start ran, before a window opened; the second was the
 # same quit, on its way, so the shell sent no other. The save saved nothing over the windows
 # saved, as the start had read no state.
