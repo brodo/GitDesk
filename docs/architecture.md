@@ -33,7 +33,9 @@ Beside these documents:
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
 - [src/machine.zig](../src/machine.zig): GitDesk's machine, with each condition and the values
-  of the live state, the view or the params it reads;
+  of the live state, the view or the params it reads, which puts together the views and the
+  operations of each area, a file each in [src/machine/views/](../src/machine/views/) and
+  [src/machine/operations/](../src/machine/operations/);
   [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions,
   on the types of the machine compiled, which `src/machine.zig` hands in; and
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile

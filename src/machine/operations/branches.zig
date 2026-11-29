@@ -1,0 +1,154 @@
+//! The operations on the branches: create, check out, rename and delete one; merge, rebase and
+//! cherry-pick onto the one checked out.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+const asked_by_git = @import("../views/questions.zig").asked_by_git;
+
+/// The operations of the area, those with effects keeping `Kept` between their steps
+/// (src/machine.zig).
+pub fn operations(comptime Kept: type) []const uim.def.Operation {
+    return &.{
+        // git branch <name> [<commit>]; then check it out.
+        .{
+            .name = .@"Op.CreateBranch",
+            .effects = &.{ .@"Git.Branch", .@"Git.Status" },
+            .then = .replace(.@"Checkout.Route"),
+            .params = t.MaybeStartPoint,
+            .request = t.CreateBranchRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // git switch, carrying uncommitted changes. A remote's branch checks out the local branch
+        // that tracks it, or makes one that does (ADR 0215). Where git refuses to carry them, the
+        // executor stashes them, switches and restores them, as GitHub Desktop does; a restore
+        // that conflicts closes the dialogs and shows the changes with their banner
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+        .{
+            .name = .@"Op.CheckoutBranch",
+            .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
+            .then = .back,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+            .params = t.CheckoutParams,
+            .request = t.SwitchRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Stash changes on the current branch, then switch. A switch that fails restores them
+        // (ADR 0218); a restore that conflicts closes the dialogs and shows the changes with their
+        // banner, and a notice says why the switch failed
+        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md). Done, it
+        // closes the dialogs that asked, the one that overwrites the branch's stash over the
+        // switch's (ADR 0247).
+        .{
+            .name = .@"Op.StashAndCheckout",
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Switch",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Log",
+            },
+            .then = .home,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+            .params = t.CheckoutParams,
+            .request = t.SwitchRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // git branch -m.
+        .{
+            .name = .@"Op.RenameBranch",
+            .effects = &.{ .@"Git.BranchRename", .@"Git.Status" },
+            .then = .back,
+            .params = t.MaybeBranch,
+            .request = t.RenameBranchRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // git branch -D (+ optional remote delete). The deletion on the remote may ask, and a call
+        // that asks can be cancelled; the local deletion runs to its end once begun.
+        .{
+            .name = .@"Op.DeleteBranch",
+            .effects = &.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+            .asks = asked_by_git,
+            .cancellable = true,
+            .then = .back,
+            .params = t.MaybeBranch,
+            .request = t.DeleteBranchRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
+        // asked for is read again after it, as after every operation that lists `Git.Compare`
+        // (docs/adr/index.md#0149).
+        .{
+            .name = .@"Op.Merge",
+            .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .then = .home,
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .stay },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
+            .request = t.MergeRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Rebase the current branch onto the chosen base.
+        .{
+            .name = .@"Op.Rebase",
+            .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .then = .home,
+            // A base that is not valid any more is found only once the warning about the force push
+            // is confirmed: the warning closes, and the dialog under it shows why (ADR 0093).
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .back },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
+            .request = t.Branch,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
+        // compared branch, and restore them. A rebase that stops keeps the stash: the pop is not run
+        // (docs/adr/index.md#0210). The pop runs only where `Git.StashPush` made a stash, and also
+        // after a rebase that fails without stopping (docs/adr/index.md#0218).
+        .{
+            .name = .@"Op.StashAndRebase",
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Rebase",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Compare",
+            },
+            .then = .home,
+            // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why; the
+            // questions close, the one that overwrites the stash too (ADR 0247).
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .replace(.@"StashRefused.Route") },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") },
+            },
+            .params = t.StashForParams,
+            .request = t.Branch,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Cherry-pick commit(s) onto a branch.
+        .{
+            .name = .@"Op.CherryPick",
+            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
+            .then = .home,
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .stay },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
+            .params = t.CherryPickParams,
+            .request = t.CherryPickRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+    };
+}

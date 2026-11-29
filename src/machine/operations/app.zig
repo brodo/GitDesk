@@ -1,0 +1,123 @@
+//! The operations of the app and its windows: the start, the repository of a window as it opens,
+//! the save a quit runs first, the onboarding, the settings, and what opens or copies outside
+//! GitDesk.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+/// The operations of the area, those with effects keeping `Kept` between their steps
+/// (src/machine.zig).
+pub fn operations(comptime Kept: type) []const uim.def.Operation {
+    return &.{
+        // Check git's version, then load the repositories, the settings and the identity, and open
+        // the windows the last quit saved.
+        .{
+            .name = .@"Op.LoadAppState",
+            .then = .openEach(.Repository),
+            // A git too old, and any other failure, end on the view of a start that failed, in the
+            // window of no repository.
+            .errors = &.{
+                .{ .name = .@"Git.TooOld", .do = .open(.Repository) },
+                .{ .name = .any, .do = .open(.Repository) },
+            },
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            // git's version comes before any other effect of git
+            // (docs/adr/index.md#0162).
+            .effects = &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" },
+        },
+        // Open the repository of a window as it opens: the worktree it had open, else its own
+        // folder; one whose folder is gone leaves the window with none, and opens once it is back.
+        // A repository a call of another window read for it opens with what that call read
+        // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        .{
+            .name = .@"Op.OpenWindow",
+            .then = .to(.@"App.Route"),
+            .errors = &.{.{ .name = .any, .do = .to(.@"App.Route") }},
+            .params = t.RepositoryWindow,
+            .keeps = Kept,
+            .subject = true,
+            .effects = &.{ .@"Git.Status", .@"State.Open" },
+        },
+        // Save the repositories open in windows, then quit: a quit runs it first, and nothing
+        // else saves them; the quit goes on once it is done or failed, and is withdrawn where it
+        // ends `Cancelled`
+        // (docs/adr/0235-what-gitdesk-saves-on-disk.md,
+        // docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+        .{
+            .name = .@"Op.SaveWindows",
+            .then = .quit,
+            .request = t.OpenWindows,
+            .keeps = Kept,
+            .effects = &.{.@"State.Windows"},
+        },
+        // Write git user.name/user.email and mark onboarding complete.
+        .{
+            .name = .@"Op.CompleteWelcome",
+            .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Welcomed" },
+            .then = .to(.@"App.Route"),
+            .request = t.Identity,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Read the editors and the terminals the shell finds installed, which the settings list
+        // (docs/adr/index.md#0207).
+        .{
+            .name = .@"Op.ListPrograms",
+            .effects = &.{.@"External.Programs"},
+            .then = .to(.AppSettingsDialog),
+            .keeps = Kept,
+        },
+        // A field of the settings applied, or a pane shown: what waits to be saved takes it, and the
+        // settings are saved with it
+        // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+        .{ .name = .@"Op.ApplySetting", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+        .{ .name = .@"Op.ShowSettingsPane", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+        // Write what waits of git's global identity, then save the app's settings with the core's
+        // state (ADR 0119). A call that replaces one in flight writes what that one would have.
+        .{
+            .name = .@"Op.SaveSettings",
+            .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Settings" },
+            .then = .stay,
+            .mode = .concurrent,
+            .request = t.AppSettingsRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Tick or clear the box "Do not show this message again" of the confirmation shown.
+        .{ .name = .@"Op.ToggleDontShowAgain", .then = .stay, .mode = .concurrent },
+        // Open in editor/terminal/Finder/browser/default program (what, from the action and params).
+        .{
+            .name = .@"Op.OpenExternal",
+            .effects = &.{.@"External.Open"},
+            .then = .back,
+            .params = t.OpenExternalParams,
+            .request = t.OpenRequest,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+        },
+        // Open the page of the web of a topic of the help, in no window: a failure is the app's
+        // error, which no window shows (the machine's `errors`).
+        .{
+            .name = .@"Op.OpenHelp",
+            .effects = &.{.@"External.Open"},
+            .then = .stay,
+            .params = t.HelpOpen,
+            .request = t.OpenRequest,
+            .keeps = Kept,
+        },
+        // Copy a name, path, SHA, tag or diff text (what from params).
+        .{
+            .name = .@"Op.CopyToClipboard",
+            .effects = &.{.@"Clipboard.Copy"},
+            .then = .back,
+            .params = t.CopyParams,
+            .request = t.ClipboardText,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+        },
+    };
+}

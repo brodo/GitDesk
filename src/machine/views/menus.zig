@@ -1,0 +1,254 @@
+//! The foldout, the menus and the popovers over the main views of a repository open.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+/// The menus and the popovers of `showsRepository` (src/machine/conditions.zig) are shown while a
+/// repository is open, and close where it is gone, as the main view under them gives way to the
+/// blank slate (`of_repository`, src/machine/views/main.zig).
+const over_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .back };
+
+pub const views: []const uim.def.View = &.{
+    // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
+    // (docs/adr/index.md#0223).
+    .{
+        .name = .RepositoryListFoldout,
+        .kind = .foldout,
+        .global = true,
+        .view_model = t.RepositoryListModel,
+        .actions = &.{
+            // The repository opens in this window, in place of the one it shows; one open in
+            // another window comes to the front
+            // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+            .{ .name = .@"repository.select", .do = .to(.@"Select.Route"), .payload = t.Repository },
+            // The repository opens in a window of its own.
+            .{ .name = .@"repository.openInNewWindow", .do = .open(.Repository), .payload = t.Repository },
+            .{ .name = .@"repositoryList.toggle", .do = .back },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged), both global.
+    .{
+        .name = .RemoteActionMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .view_model = t.RemoteMenuModel,
+        .actions = &.{
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a BranchRow (params: branch).
+    .{
+        .name = .BranchContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Branch,
+        .actions = &.{
+            .{ .name = .@"branch.checkoutInWorktree", .do = .to(.AddWorktreeDialog) },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a row of a remote's branch (params: remote, branch). Its items are global:
+    // Check Out (`branch.checkoutSelected`) and Copy Branch Name (`branch.copyName`), which act
+    // on its branch while it is open (ADR 0215).
+    .{
+        .name = .RemoteBranchContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.RemoteBranch,
+        .actions = &.{
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // † Right-click on a WorktreeRow (params: worktree).
+    .{
+        .name = .WorktreeContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Worktree,
+        .actions = &.{
+            // Switch to Worktree, as a double click on the row (ADR 0225).
+            .{ .name = .@"worktree.switch", .do = .to(.@"Op.SwitchWorktree"), .when = .worktreeNotOpen },
+            // Neither the main worktree nor the one that is open is removed
+            // (docs/adr/index.md#0117).
+            .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },
+            .{ .name = .@"worktree.showInFinder", .do = .to(.@"Op.OpenExternal") },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a ChangedFileRow (params: path).
+    .{
+        .name = .ChangedFileContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Path,
+        .view_model = t.ChangedFileMenuModel,
+        .actions = &.{
+            .{ .name = .@"changes.file.discard", .do = .to(.@"Prompt.DiscardChanges") },
+            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath") },
+            .{
+                .name = .@"changes.file.ignoreExtension",
+                .do = .to(.@"Op.IgnorePath"),
+                .when = .pathHasExtension,
+            },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a CommittedFileRow (params: path).
+    .{
+        .name = .CommittedFileContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Path,
+        .actions = &.{
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click in the gutter of a diff (params: path, the rows from, to, and the sha over the
+    // diff of a commit). The lines of a change of the working tree are discarded; a commit's
+    // tag is copied (ADR 0166).
+    .{
+        .name = .DiffGutterContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.GutterParams,
+        .view_model = t.DiffGutterMenuModel,
+        .actions = &.{
+            .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges"), .when = .linesOfWorkingTree },
+            .{
+                .name = .@"diff.hunk.discard",
+                .do = .to(.@"Prompt.DiscardChanges"),
+                .when = .linesOfWorkingTree,
+                .params = .of(.{ .wholeHunk = true }),
+            },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on diff text (params: the side clicked in the split layout): Copy and Select
+    // All, global; Expand Whole File, or Collapse Expanded Lines once it is, as GitHub Desktop
+    // offers them (docs/decisions.md).
+    .{
+        .name = .DiffTextContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.DiffTextSide,
+        .actions = &.{
+            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a CommitRow (params: sha).
+    .{
+        .name = .CommitContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Commit,
+        .view_model = t.CommitMenuModel,
+        .actions = &.{
+            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead },
+            .{
+                .name = .@"commit.reset",
+                .do = .to(.ConfirmResetToCommitDialog),
+                .when = .commitNotPushed,
+            },
+            .{
+                .name = .@"commit.checkout",
+                .do = .to(.@"Prompt.CheckoutCommit"),
+                .when = .commitIsNotHead,
+            },
+            // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
+            // of commits by the keyboard in the history (ADR 0184).
+            .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
+            // The conditions of the menu bar's items, which are given the commit selected, read
+            // the menu's commit (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+            .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .oneCommitOfCurrentSelected },
+            // It is given its commit as the start of the branch.
+            .{
+                .name = .@"commit.createBranch",
+                .do = .to(.CreateBranchDialog),
+                .when = .oneCommitSelected,
+                .given = t.StartPoint,
+            },
+            .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected },
+            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
+            // One tag of a commit with several
+            // (docs/adr/index.md#0123).
+            .{
+                .name = .@"tag.deleteOne",
+                .do = .to(.ConfirmDeleteTagDialog),
+                .when = .commitHasTag,
+                .payload = t.Tag,
+            },
+            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .oneCommitSelected },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // The options of the filter of the changed files: included, excluded, new, modified and
+    // deleted, which the app core keeps. A toggle leaves the popover open
+    // (docs/adr/index.md#0153).
+    .{
+        .name = .ChangesFilterPopover,
+        .kind = .popover,
+        .global = true,
+        .requires = over_repository,
+        .view_model = t.ChangesFilterModel,
+        .actions = &.{
+            .{ .name = .@"changesFilter.toggle", .do = .to(.@"Op.FilterChanges"), .payload = t.FilterOptionToggle },
+            .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterOptionOn },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Diff settings: hide whitespace, unified/split.
+    .{
+        .name = .DiffSettingsPopover,
+        .kind = .popover,
+        .global = true,
+        .requires = over_repository,
+        .view_model = t.DiffSettingsModel,
+        .actions = &.{
+            .{ .name = .@"diffSettings.hideWhitespace.toggle", .do = .to(.@"Op.SaveDiffSettings") },
+            .{ .name = .@"diffSettings.layout.set", .do = .to(.@"Op.SaveDiffSettings"), .payload = t.DiffLayout },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // The options of the next commit: bypass hooks, signed-off-by trailer, allow empty commit,
+    // each with whether it is on, which the app core keeps
+    // (docs/adr/index.md#0171).
+    .{
+        .name = .CommitOptionsMenu,
+        .kind = .menu,
+        .view_model = t.CommitOptionsModel,
+        .actions = &.{
+            .{
+                .name = .@"commitOptions.toggle",
+                .do = .to(.@"Op.SetCommitOption"),
+                .payload = t.CommitOptionToggle,
+            },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Merge commit / Squash and merge / Rebase (History compare footer).
+    .{
+        .name = .MergeStrategyMenu,
+        .kind = .menu,
+        .view_model = t.MergeStrategyModel,
+        .actions = &.{
+            .{
+                .name = .@"merge.strategy.select",
+                .do = .to(.@"Op.SetMergeStrategy"),
+                .payload = t.MergeStrategyChoice,
+            },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+};

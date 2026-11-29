@@ -1,0 +1,77 @@
+//! The operations on what the views show: the diff, the status, the comparison and the filter,
+//! and the options of the diff, the next commit and the merge.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+/// The operations of the area, those with effects keeping `Kept` between their steps
+/// (src/machine.zig).
+pub fn operations(comptime Kept: type) []const uim.def.Operation {
+    return &.{
+        // Load the diff for the selected file, commit(s) or stash file; expand context.
+        .{
+            .name = .@"Op.LoadDiff",
+            .then = .back,
+            .mode = .concurrent,
+            .params = t.LoadDiffParams,
+            .request = t.DiffRequest,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{ .@"Git.Diff", .@"Git.Status" },
+        },
+        // Read the status of the repository again, and the diff that is shown.
+        .{
+            .name = .@"Op.RefreshStatus",
+            .then = .stay,
+            .mode = .concurrent,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
+        },
+        // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
+        // into the field that no branch to compare with has compares nothing, and says nothing.
+        .{
+            .name = .@"Op.LoadCompare",
+            .then = .stay,
+            .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+            .mode = .concurrent,
+            .params = t.MaybeBranch,
+            .request = t.MaybeBranch,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{ .@"Git.Compare", .@"Git.Status" },
+        },
+        // Show the commits ahead or behind of the comparison, which holds both.
+        .{ .name = .@"Op.ShowCompareTab", .then = .stay, .mode = .concurrent },
+        // Select text of the diff shown, or all of it; from its menu, the menu closes. A selection
+        // of rows a diff read again no longer has selects nothing, and says nothing.
+        .{
+            .name = .@"Op.SelectDiffText",
+            .then = .back,
+            .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+            .mode = .concurrent,
+        },
+        // Update which files/hunks/lines are included in the next commit.
+        .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
+        // Set the text of the filter of the changed files, toggle one of its options, or clear it.
+        .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
+        // Persist hide-whitespace and unified/split; white space hidden or shown reads the diff
+        // shown again.
+        .{
+            .name = .@"Op.SaveDiffSettings",
+            .effects = &.{ .@"State.ShowDiffs", .@"Git.Status", .@"Git.Diff" },
+            .then = .stay,
+            .params = t.SaveDiffSettingsParams,
+            .request = t.DiffSettings,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
+        .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },
+        // Choose the strategy for the compare-view merge button.
+        .{ .name = .@"Op.SetMergeStrategy", .then = .back, .mode = .concurrent, .params = t.SetMergeStrategyParams },
+    };
+}

@@ -1,0 +1,310 @@
+//! The main views of a repository open: its changes, its history and its stash.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+/// What an item of the menu bar is given, which the item's menu holds as its param: the file
+/// selected, the one commit selected (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+const file = t.MaybePath;
+const commit = t.MaybeSha;
+
+/// The main views of `showsRepository` (src/machine/conditions.zig) are shown while a repository
+/// is open. A call that ends while the app decides to quit follows no target, and a removal among
+/// them leaves its window with no repository under the views of one: once the quit is withdrawn,
+/// the main view gives way to the blank slate, where the removal leads
+/// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+const of_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .to(.NoRepositoriesView) };
+
+pub const views: []const uim.def.View = &.{
+    // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
+    // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
+    // and 5.2).
+    .{
+        .name = .ChangesView,
+        .kind = .main,
+        .global = true,
+        .requires = of_repository,
+        .form = .CommitMessageForm,
+        .view_model = t.ChangesModel,
+        // The rows of the diff, and the rows of its split layout (docs/decisions.md).
+        .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
+        .actions = &.{
+            .{
+                .name = .@"changes.file.select",
+                .do = .to(.@"Op.LoadDiff"),
+                .when = .hasChanges,
+                .payload = t.Path,
+            },
+            .{
+                .name = .@"changes.file.toggleInclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .hasChanges,
+                .payload = t.Path,
+            },
+            // Includes or leaves out the files that show (ADR 0153).
+            .{
+                .name = .@"changes.includeAll.toggle",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .changesShow,
+            },
+            .{
+                .name = .@"changes.file.contextMenu",
+                .do = .to(.ChangedFileContextMenu),
+                .when = .hasChanges,
+                .payload = t.Path,
+            },
+            // The items of the menu of a changed file, in the menu bar: they are given the
+            // changed file selected, which the menu's conditions read
+            // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
+            // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+            .{
+                .name = .@"changes.file.discard",
+                .do = .to(.@"Prompt.DiscardChanges"),
+                .when = .hasPath,
+                .given = file,
+            },
+            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"changes.file.ignoreExtension",
+                .do = .to(.@"Op.IgnorePath"),
+                .when = .pathHasExtension,
+                .given = file,
+            },
+            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"file.copyRelativePath",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .hasPath,
+                .given = file,
+            },
+            .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
+            // The text of the filter of the changed files, its param: an action sent for a view
+            // stack that is gone is stale, as an edit of a form is
+            // (docs/adr/index.md#0153).
+            .{ .name = .@"changes.filter", .do = .to(.@"Op.FilterChanges"), .payload = t.ChangesFilter },
+            .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterHidesEveryFile },
+            .{
+                .name = .@"diff.expand",
+                .do = .to(.@"Op.LoadDiff"),
+                .when = .diffCanExpand,
+                .payload = t.ExpandDiff,
+            },
+            // Rows of the diff, the first being 1, or a hunk by its index
+            // (docs/adr/index.md#0112).
+            .{
+                .name = .@"diff.line.toggleInclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .diffSelectable,
+                .payload = t.LineRange,
+            },
+            .{
+                .name = .@"diff.hunk.toggleInclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .diffSelectable,
+                .payload = t.Hunk,
+            },
+            .{
+                .name = .@"diff.gutter.contextMenu",
+                .do = .to(.DiffGutterContextMenu),
+                .when = .diffSelectable,
+                .payload = t.LineRange,
+            },
+            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+            .{
+                .name = .@"diff.text.contextMenu",
+                .do = .to(.DiffTextContextMenu),
+                .when = .diffShown,
+                .payload = t.DiffTextSide,
+            },
+            .{
+                .name = .@"diff.text.select",
+                .do = .to(.@"Op.SelectDiffText"),
+                .when = .diffShown,
+                .payload = t.DiffTextSelection,
+            },
+            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+            .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
+            .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
+            .{ .name = .@"commit.undo", .do = .to(.@"Prompt.UndoCommit"), .when = .canUndoCommit },
+            .{ .name = .@"amend.stop", .do = .to(.@"Op.StopAmend"), .when = .amending },
+        },
+    },
+    // The History of the sidebar, or a branch of it: the commits, of a comparison with a branch
+    // where one is asked for, and the commit selected with its files and its diff
+    // (docs/ux/ui-catalog.md, sections 6.1 and 6.2).
+    .{
+        .name = .HistoryView,
+        .kind = .main,
+        .global = true,
+        .requires = of_repository,
+        .view_model = t.HistoryModel,
+        .lists = &.{
+            .{ .name = .commits, .type = t.CommitInfo },
+            .{ .name = .diffLines, .type = t.DiffRow },
+            .{ .name = .diffPairs, .type = t.DiffPair },
+        },
+        .actions = &.{
+            // The comparison is of the current branch's history: none while another shows.
+            .{
+                .name = .@"compare.branch.select",
+                .do = .to(.@"Op.LoadCompare"),
+                .when = .notShowingOther,
+                .payload = t.Branch,
+            },
+            .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
+            .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
+            .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
+            // Merges the compared branch into the current one, while it has commits to bring.
+            .{ .name = .@"compare.merge", .do = .to(.@"CompareMerge.Route"), .when = .canMergeCompared },
+            .{ .name = .@"mergeStrategyMenu.open", .do = .to(.MergeStrategyMenu), .when = .comparing },
+            .{ .name = .@"commit.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Shas },
+            .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
+            .{
+                .name = .@"diff.expand",
+                .do = .to(.@"Op.LoadDiff"),
+                .when = .diffCanExpand,
+                .payload = t.ExpandDiff,
+            },
+            // Neither a commit's menu nor a drag while commits are moved by the keyboard (ADR 0184).
+            .{
+                .name = .@"commit.contextMenu",
+                .do = .to(.CommitContextMenu),
+                .when = .notMoving,
+                .payload = t.Commit,
+            },
+            .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
+            // The items of the menu of a file of a commit, in the menu bar: they are given the
+            // file selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
+            // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"file.copyRelativePath",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .hasPath,
+                .given = file,
+            },
+            // The items of the menu of a commit, in the menu bar: they are given the one commit
+            // selected, with the conditions of the menu; Reorder acts on the commits selected
+            // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).
+            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead, .given = commit },
+            .{
+                .name = .@"commit.reset",
+                .do = .to(.ConfirmResetToCommitDialog),
+                .when = .commitNotPushed,
+                .given = commit,
+            },
+            .{
+                .name = .@"commit.checkout",
+                .do = .to(.@"Prompt.CheckoutCommit"),
+                .when = .commitIsNotHead,
+                .given = commit,
+            },
+            .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .selectedCommitsReorderable },
+            .{
+                .name = .@"commit.revert",
+                .do = .to(.@"Op.RevertCommit"),
+                .when = .oneCommitOfCurrentSelected,
+                .given = commit,
+            },
+            .{
+                .name = .@"commit.cherryPick",
+                .do = .to(.CherryPickDialog),
+                .when = .oneCommitSelected,
+                .given = commit,
+            },
+            .{
+                .name = .@"commit.createBranch",
+                .do = .to(.CreateBranchDialog),
+                .when = .oneCommitSelected,
+                .given = t.SelectedStart,
+            },
+            .{
+                .name = .@"commit.createTag",
+                .do = .to(.CreateTagDialog),
+                .when = .oneCommitSelected,
+                .given = commit,
+            },
+            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = commit },
+            .{
+                .name = .@"commit.copySha",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .oneCommitSelected,
+                .given = commit,
+            },
+            .{
+                .name = .@"commit.copyTag",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .commitHasTag,
+                .given = commit,
+            },
+            // The menu of the gutter of a commit's diff, which names the commit (ADR 0166), over
+            // the diff of one commit only (ADR 0190).
+            .{
+                .name = .@"commitDiff.gutter.contextMenu",
+                .do = .to(.DiffGutterContextMenu),
+                .when = .diffOfOneCommitShown,
+                .payload = t.CommitLines,
+            },
+            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+            .{
+                .name = .@"diff.text.contextMenu",
+                .do = .to(.DiffTextContextMenu),
+                .when = .diffShown,
+                .payload = t.DiffTextSide,
+            },
+            .{
+                .name = .@"diff.text.select",
+                .do = .to(.@"Op.SelectDiffText"),
+                .when = .diffShown,
+                .payload = t.DiffTextSelection,
+            },
+            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+            .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .notMoving, .payload = t.CommitDrag },
+            // The list scrolled near the end of the loaded commits.
+            .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
+            // Commits moved by the keyboard: the place goes one row towards the newest commit or
+            // the oldest, the commits are dropped there as a drag drops them, or the move ends
+            // (docs/adr/index.md#0184).
+            .{ .name = .@"reorder.up", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoUp },
+            .{ .name = .@"reorder.down", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoDown },
+            .{ .name = .@"reorder.drop", .do = .to(.@"Drop.Route"), .when = .moving },
+            .{ .name = .@"reorder.cancel", .do = .to(.@"Op.StopReorder"), .when = .moving },
+        },
+    },
+    // StashView: stashed changes of the current branch, the newest stash GitDesk or GitHub
+    // Desktop made on it (ADR 0247).
+    .{
+        .name = .StashView,
+        .kind = .main,
+        .global = true,
+        .view_model = t.StashModel,
+        .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
+        .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
+        .actions = &.{
+            .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
+            // Its text is selected and copied as in the other views; it grows by nothing.
+            .{
+                .name = .@"diff.text.contextMenu",
+                .do = .to(.DiffTextContextMenu),
+                .when = .diffShown,
+                .payload = t.DiffTextSide,
+            },
+            .{
+                .name = .@"diff.text.select",
+                .do = .to(.@"Op.SelectDiffText"),
+                .when = .diffShown,
+                .payload = t.DiffTextSelection,
+            },
+            .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
+            .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
+        },
+    },
+};

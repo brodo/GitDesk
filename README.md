@@ -15,7 +15,8 @@ Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issue
 
 ## How it works
 
-The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine.zig), that
+The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine.zig) with its
+areas in [src/machine/](src/machine/), that
 declares the views, the actions available in each, the operations they start, where results and
 errors lead, and background tasks. The types of the values it describes are plain Zig types,
 [src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which

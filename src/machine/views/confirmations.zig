@@ -1,0 +1,151 @@
+//! The dialog of an error, and the confirmations asked before a change.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+pub const views: []const uim.def.View = &.{
+    // Generic error from an operation: it holds the error that opened it, which words it.
+    .{
+        .name = .ErrorDialog,
+        .kind = .dialog,
+        .view_model = t.ErrorModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .back },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal"), .when = .failedInGit },
+            // The status after a command couldn't be read: it is read again
+            // (docs/adr/index.md#0137).
+            .{
+                .name = .@"status.readAgain",
+                .do = .to(.@"Op.RefreshStatus"),
+                .then = .back,
+                .when = .statusUnread,
+            },
+        },
+    },
+    // Confirm discarding the changes of a file, of lines or of a hunk.
+    .{
+        .name = .ConfirmDiscardChangesDialog,
+        .kind = .dialog,
+        .params = t.DiscardParams,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Branch › Discard All Changes…
+    .{
+        .name = .ConfirmDiscardAllChangesDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Confirm dropping the stash.
+    .{
+        .name = .ConfirmDiscardStashDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardStash") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † A branch has one stash: stashing where it has one asks first, and overwrites it (params:
+    // what the stash is made for, the branch a switch goes to, a drag's drop), as GitHub Desktop
+    // does (ADR 0247).
+    .{
+        .name = .ConfirmOverwriteStashDialog,
+        .kind = .dialog,
+        .params = t.OverwriteStashParams,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"OverwriteStash.Route") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Checking out a commit detaches HEAD.
+    .{
+        .name = .ConfirmCheckoutCommitDialog,
+        .kind = .dialog,
+        .params = t.Commit,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Are you sure you want to force push?
+    .{
+        .name = .ConfirmForcePushDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ForcePush") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Confirm undoing the last commit.
+    .{
+        .name = .ConfirmUndoCommitDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.UndoCommit") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Confirm removing a linked worktree.
+    .{
+        .name = .ConfirmRemoveWorktreeDialog,
+        .kind = .dialog,
+        .params = t.Worktree,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveWorktree") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Some included changes are hidden by the filter.
+    .{
+        .name = .ConfirmCommitFilteredChangesDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.Commit") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Reset the branch to the (unpushed) commit of the menu it was opened from.
+    .{
+        .name = .ConfirmResetToCommitDialog,
+        .kind = .dialog,
+        .params = t.Commit,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToCommit") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Delete a local tag.
+    .{
+        .name = .ConfirmDeleteTagDialog,
+        .kind = .dialog,
+        .params = t.DeleteTagParams,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DeleteTag") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+};

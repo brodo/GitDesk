@@ -1,0 +1,224 @@
+//! The dialogs that act on the repository open: its alias, a worktree, its branches, a merge, a
+//! rebase, a tag, a cherry-pick, a squash, an amend, a push the remote refused, and its conflicts.
+
+const uim = @import("uim");
+const t = @import("../../types.zig");
+
+pub const views: []const uim.def.View = &.{
+    // † Give the repository open a display alias in the list. The field starts with the alias it
+    // has (ADR 0172).
+    .{
+        .name = .CreateAliasDialog,
+        .kind = .dialog,
+        .form = .CreateAliasDialog,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Worktree name, local path, branch name.
+    .{
+        .name = .AddWorktreeDialog,
+        .kind = .dialog,
+        .form = .AddWorktreeDialog,
+        .params = t.MaybeBranch,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddWorktree"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // New branch from the current branch (or from a commit). The core sanitizes the name.
+    .{
+        .name = .CreateBranchDialog,
+        .kind = .dialog,
+        .form = .CreateBranchDialog,
+        .params = t.MaybeStartPoint,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateBranch"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Uncommitted changes: leave them on the current branch (stash) or bring them along. It
+    // names the local branch that is checked out (params: branch, and the remote of a remote's).
+    .{
+        .name = .SwitchBranchDialog,
+        .kind = .dialog,
+        .params = t.CheckoutParams,
+        .view_model = t.SwitchBranchModel,
+        .actions = &.{
+            .{
+                .name = .@"branch.switch.submit",
+                .do = .to(.@"SwitchBranch.Route"),
+                .payload = t.SwitchBranchChoice,
+            },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Rename the branch (warns that the remote branch is not renamed).
+    .{
+        .name = .RenameBranchDialog,
+        .kind = .dialog,
+        .form = .RenameBranchDialog,
+        .params = t.MaybeBranch,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameBranch"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Delete the branch, optionally on the remote too.
+    .{
+        .name = .DeleteBranchDialog,
+        .kind = .dialog,
+        .params = t.MaybeBranch,
+        .view_model = t.DeleteBranchModel,
+        .actions = &.{
+            .{ .name = .@"branch.delete.submit", .do = .to(.@"Op.DeleteBranch"), .payload = t.DeleteBranchChoice },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Pick a branch to merge into the current branch; split button picks the strategy (params:
+    // mergeOrSquash).
+    .{
+        .name = .MergeDialog,
+        .kind = .dialog,
+        .form = .MergeDialog,
+        .params = t.MergeParams,
+        .view_model = t.BranchPickModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.Merge"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Pick a base branch to rebase the current branch onto.
+    .{
+        .name = .RebaseDialog,
+        .kind = .dialog,
+        .form = .RebaseDialog,
+        .params = t.MaybeBranch,
+        .view_model = t.BranchPickModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Rebase.Route"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Rebase will require force push.
+    .{
+        .name = .ConfirmRebaseForcePushDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"RebaseConfirmed.Route") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree, or
+    // a pull whose merge they are in the way of, stashes them first, and restores them after it
+    // (params: what it was opened for, and a drag's drop). Cancelling
+    // goes back to what asked for it; a move by the keyboard ends
+    // (docs/adr/index.md#0210).
+    .{
+        .name = .StashBeforeRebaseDialog,
+        .kind = .dialog,
+        .params = t.StashBeforeRebaseParams,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"StashBeforeRebase.Route") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Tag the commit of the menu it was opened from.
+    .{
+        .name = .CreateTagDialog,
+        .kind = .dialog,
+        .form = .CreateTagDialog,
+        .params = t.Commit,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Pick the target branch for the commit of the menu it was opened from.
+    .{
+        .name = .CherryPickDialog,
+        .kind = .dialog,
+        .form = .CherryPickDialog,
+        .params = t.Commit,
+        .view_model = t.BranchPickModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
+        },
+    },
+    // The message of the commit a squash makes, which opens with GitHub Desktop's from the
+    // commits squashed (params: the commits a drag dropped and the one it dropped them on).
+    .{
+        .name = .SquashDialog,
+        .kind = .dialog,
+        .form = .SquashDialog,
+        .params = t.SquashDrop,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Amending a pushed commit will require force push.
+    .{
+        .name = .AmendRequiresForcePushDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginAmend") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Remote has newer commits; offer to fetch.
+    .{
+        .name = .PushRejectedDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.Fetch") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert/Applying Patches, or those a
+    // command left that is over, such as a stash pop. Closing leaves them as they are (banner).
+    .{
+        .name = .ConflictsDialog,
+        .kind = .dialog,
+        .view_model = t.ConflictsModel,
+        .actions = &.{
+            .{ .name = .@"conflict.useHead", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
+            .{ .name = .@"conflict.useIncoming", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
+            .{ .name = .@"conflict.undo", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
+            .{ .name = .@"conflict.openInEditor", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
+            .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
+            .{ .name = .@"conflict.reveal", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
+            .{ .name = .@"conflict.openCommandLine", .do = .to(.@"Op.OpenConflictExternally") },
+            // The conflicts a command left that is over have nothing to abort (ADR 0248).
+            .{ .name = .@"operation.abort", .do = .to(.ConfirmAbortOperationDialog), .when = .canAbort },
+            .{ .name = .@"operation.continue", .do = .to(.@"Op.ContinueOperation"), .when = .canContinue },
+            // A patch a `git am` or a rebase that applies patches stopped at that is not
+            // applied is left out (ADR 0177, ADR 0181).
+            .{ .name = .@"operation.skip", .do = .to(.@"Op.SkipPatch"), .when = .patchNotApplied },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+    // † Confirm aborting the merge/rebase/cherry-pick/revert/patches.
+    .{
+        .name = .ConfirmAbortOperationDialog,
+        .kind = .dialog,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AbortOperation") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+        },
+    },
+};
