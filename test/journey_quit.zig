@@ -63,7 +63,7 @@ test "a quit saves the windows open, the one acted in last last, and none once e
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
     try expectEqual(2, j.windows().len);
     // The first window is acted in last: it is saved last, as the one in front.
-    j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
+    j.sendIn(first, .@"repositoryList.toggle", {});
     try quit(j, &.{ "/r/other", journey.demo });
     try expect(j.ev == .finished);
 
@@ -86,7 +86,7 @@ test "a window of no repository saves nothing, and the windows acted in after it
     j.send(.@"window.new", {});
     try expectEqual(2, j.windows().len);
     // The window of no repository is acted in first, then the one of the repository.
-    j.ev = j.eventOf(j.rt.send(first, .@"repositoryList.toggle", {}, null));
+    j.sendIn(first, .@"repositoryList.toggle", {});
     try quit(j, &.{journey.demo});
 }
 
@@ -233,7 +233,7 @@ test "a quit while a window opens its repository is taken, and saves the window 
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     // The new window waits for its repository with no view; the quit is taken all the same, and
     // saves both windows, the new one by the repository it opens, which the list doesn't hold yet.
-    j.ev = j.eventOf(j.rt.send(null, .@"app.quit", {}, null));
+    j.sendIn(null, .@"app.quit", {});
     const saved = try j.step(.@"Op.SaveWindows", .@"State.Windows");
     try expectEqual(2, saved.windows.len);
     try expectEqualStrings(journey.demo, saved.windows[0]);

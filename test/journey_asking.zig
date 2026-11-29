@@ -142,6 +142,21 @@ test "Cancel pressed as git asks for a password opens no dialog: one Cancel give
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
 }
 
+test "Cancel in the progress while git's question is shown gives git up, and closes the question" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try asks(j, .@"Op.Fetch", .@"Git.Fetch", credentials);
+    try j.expectStack(&.{ .ChangesView, .SignInDialog });
+    j.cancel(try j.idOf(.@"Op.Fetch"));
+    try j.expectStack(&.{.ChangesView});
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp" });
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try j.expectSteps(&.{.@"Git.Status"});
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a clone that blocks asks over its dialog, lets the dialog's actions through, and blocks again" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -477,7 +492,7 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
 /// Closes the window the journey follows while its call runs: it waits for it, closing.
 fn close(j: *Journey) !void {
     const id = j.window.?;
-    j.ev = j.eventOf(j.rt.send(id, .@"window.close", {}, null));
+    j.sendIn(id, .@"window.close", {});
     for (j.windows()) |w| if (w.id == id) return expect(w.closing);
     return error.TestExpectedWindow;
 }
@@ -529,8 +544,8 @@ test "a window whose start waits for a clone that asks closes, with what was rea
     try j.finishWith(.@"Op.CreateRepository", j.status(.{ .repository = "/r/notes", .changes = &.{} }));
     // The first window takes what it made, and its start waits for the clone, which asks.
     try asks(j, .@"Op.CloneRepository", .@"Git.Clone", credentials);
-    j.ev = j.eventOf(j.rt.send(first, .@"window.close", {}, null));
-    j.ev = j.eventOf(j.rt.send(second, .@"dialog.cancel", {}, null));
+    j.sendIn(first, .@"window.close", {});
+    j.sendIn(second, .@"dialog.cancel", {});
     const id = try j.idOf(.@"Op.CloneRepository");
     j.resolveAt(id, j.rt.stepAt(id).?, .{ .result = .{ .@"Git.GiveUp" = {} } });
     if (j.rt.awaits(id)) try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/notes" }));

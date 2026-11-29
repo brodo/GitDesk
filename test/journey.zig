@@ -385,6 +385,13 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// Sends `action` in the window `window`, or to the app with none, as a shell of several
+    /// windows does.
+    pub fn sendIn(j: *Journey, window: ?u64, comptime action: M.Action, payload: M.PayloadOf(action)) void {
+        j.ev = j.eventOf(j.rt.send(window, action, payload, null));
+        j.collect();
+    }
+
     /// A range of `list`, as a shell reads one (`Runtime.slice`).
     pub fn slice(
         j: *Journey,
@@ -419,7 +426,12 @@ pub const Journey = struct {
     /// the source is on.
     pub fn startTask(j: *Journey, task: M.Task) !void {
         const on = j.runOf(M.sourceOfTask(task).?) orelse return error.SourceOff;
-        j.ev = j.eventOf(j.rt.postTask(on.id, task));
+        j.postTaskOn(on.id, task);
+    }
+
+    /// The run `run_id` starts `task`, whether it is on or not.
+    pub fn postTaskOn(j: *Journey, run_id: u64, task: M.Task) void {
+        j.ev = j.eventOf(j.rt.postTask(run_id, task));
         j.collect();
     }
 
@@ -442,6 +454,7 @@ pub const Journey = struct {
     /// An executor reports progress for the last effect the call `id` asked for, under its step.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
         j.ev = j.eventOf(j.rt.progress(id, j.stepOf(id), data));
+        j.collect();
     }
 
     /// The step of the last effect the call `id` asked for; 1 for a call that asked for none.
@@ -452,11 +465,13 @@ pub const Journey = struct {
     /// The user asks to cancel the call `id`.
     pub fn cancel(j: *Journey, id: u64) void {
         j.ev = j.eventOf(j.rt.cancel(id));
+        j.collect();
     }
 
     /// Shows the top view again.
     pub fn refresh(j: *Journey) void {
         j.ev = j.eventOf(j.rt.refresh());
+        j.collect();
     }
 
     fn collect(j: *Journey) void {
