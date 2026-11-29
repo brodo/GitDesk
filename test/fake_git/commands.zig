@@ -129,7 +129,6 @@ pub fn stopToEdit(repo: *Repo, pending: u32) void {
     repo.pending = pending;
     repo.editing = true;
     repo.squashing = false;
-    repo.pulling = false;
     repo.merge_head = null;
     repo.conflicts.clearRetainingCapacity();
     repo.resolved.clearRetainingCapacity();
@@ -155,7 +154,6 @@ pub fn stopNotApplied(
     repo.pending = @intCast(left.len);
     repo.editing = false;
     repo.squashing = false;
-    repo.pulling = false;
     repo.merge_head = null;
     repo.conflicts.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
@@ -1369,7 +1367,6 @@ pub fn run(
             if (repo.operation) |operation| switch (operation) {
                 .merge => {
                     repo.operation = null;
-                    repo.pulling = false;
                     repo.squashing = false;
                     repo.merge_head = null;
                 },
@@ -1557,10 +1554,7 @@ pub fn run(
                 const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
                     upstream.?.merge, url, try into(a, repo),
                 });
-                world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary) catch |e| {
-                    if (repo.operation == .merge) repo.pulling = true;
-                    return e;
-                };
+                try world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary);
             }
         },
         .@"Git.Push" => {
@@ -1877,7 +1871,6 @@ pub fn run(
             if (patches) return nextPatches(world, repo);
             if (repo.pending != 0) return world.stopAt(repo, operation, repo.pending - 1);
             repo.operation = null;
-            repo.pulling = false;
             repo.squashing = false;
             repo.merge_head = null;
         },
@@ -2373,7 +2366,6 @@ pub fn resetIndex(repo: *Repo) void {
     repo.pending = 0;
     repo.patches.clearRetainingCapacity();
     repo.editing = false;
-    repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;
 }
@@ -2418,7 +2410,6 @@ pub fn over(repo: *Repo) void {
     repo.pending = 0;
     repo.patches.clearRetainingCapacity();
     repo.editing = false;
-    repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;
     for ([_][]const t.Conflict{ repo.conflicts.items, repo.resolved.items }) |files| {

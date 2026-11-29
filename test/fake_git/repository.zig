@@ -193,8 +193,6 @@ pub const Repo = struct {
     /// the first `pending` of them in turn; one past those it names conflicts
     /// (docs/adr/index.md#0177).
     patches: std.ArrayList(Patch) = .empty,
-    /// The merge in progress is that of a pull.
-    pulling: bool = false,
     /// The merge in progress is a squash merge, which makes a commit of one parent.
     squashing: bool = false,
     /// The commit the merge in progress brings, which its commit has as its second parent.
