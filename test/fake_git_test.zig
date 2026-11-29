@@ -1089,6 +1089,35 @@ test "a remote's branch is made a local branch that tracks it, which a taken nam
     }
 }
 
+test "a branch that tracks a remote's branch of another name pushes to that branch" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+
+    const made: t.SwitchRequest = .{ .branch = "feature", .track = .{ .remote = "origin", .branch = "main" } };
+    try s.call(.@"Git.Switch", repo, made);
+    try f.call(.@"Git.Switch", made);
+    try s.write("work/b.txt", "b\n");
+    _ = try s.commit(repo, message("Add b"), &.{"b.txt"});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try s.call(.@"Git.Push", repo, .{ .branch = "feature", .kind = .plain });
+    try f.call(.@"Git.Push", .{ .branch = "feature", .kind = .plain });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectEqual(0, st.ahead);
+        try expect(st.commits[0].pushed);
+        try expectRemoteBranches(st, &.{"main"}, &.{"feature"});
+    }
+}
+
 test "a branch pushed by force elsewhere refuses a push, by force too, until a fetch saw it" {
     const s = try Sandbox.create();
     defer s.destroy();

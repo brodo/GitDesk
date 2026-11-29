@@ -266,25 +266,31 @@ fn nothingToPull(work: *Work, remote: []const u8) !void {
 }
 
 /// Pushes `request.branch` with the annotated tags of its commits (`--follow-tags`) and the tags
-/// `request.tags` to its remote. A branch without a commit
-/// is refused before git is asked: a push that fails is one of the remote.
+/// `request.tags` to its remote, as GitHub Desktop pushes (docs/decisions.md): a branch whose
+/// upstream is on that remote to the upstream's branch, whatever its name, by force where the
+/// request says so; one without, of any kind, to its own name, which becomes its upstream. Both
+/// sides are named by their full refs, so a branch named like a tag or starting with `+` is
+/// itself. A branch without a commit is refused before git is asked: a push that fails is one of
+/// the remote.
 pub fn push(work: *Work, request: t.PushRequest) !void {
     try work.inSubject();
     work.watch();
     const r = &work.run;
-    const local = try work.arena.print("refs/heads/{s}", .{request.branch});
+    const a = work.arena;
+    const local = try a.print("refs/heads/{s}", .{request.branch});
     if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", local }))
         return r.fail("{s} has no commit to push", .{request.branch});
     const remote = try remoteOf(work, request.branch);
     try work.talksTo(remote);
+    const upstream = try branches.upstreamOf(work, request.branch);
+    const tracked = upstream.ref.len != 0 and std.mem.eql(u8, upstream.remote, remote);
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(work.arena, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
-    switch (request.kind) {
-        .plain => {},
-        .force => try args.append(work.arena, "--force-with-lease"),
-        .publish => try args.append(work.arena, "--set-upstream"),
-    }
-    try args.appendSlice(work.arena, &.{ remote, try branches.refOf(work, request.branch) });
+    try args.appendSlice(a, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
+    if (!tracked) {
+        try args.append(a, "--set-upstream");
+    } else if (request.kind == .force) try args.append(a, "--force-with-lease");
+    const refspec = if (tracked) try std.mem.concat(a, u8, &.{ local, ":", upstream.ref }) else local;
+    try args.appendSlice(a, &.{ "--", remote, refspec });
     // The tags made in GitDesk that wait for the push go by their names, whatever their commit and
     // their kind (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     for (request.tags) |tag| try args.append(work.arena, try std.mem.concat(work.arena, u8, &.{ "refs/tags/", tag }));

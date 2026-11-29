@@ -2292,10 +2292,12 @@ pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: 
 }
 
 /// `branch` of `repo` is pushed to the remote of `link`, with the tags of its commits and the tags
-/// `tags`, as the executor pushes it: plainly, which the remote refuses where its branch has
-/// commits this one lacks; by force, which it refuses where its branch is not what the last fetch
-/// saw; or to publish it, which sets its upstream there. A tag named that `repo` lacks fails it
-/// before anything goes, as git finds no ref for it.
+/// `tags`, as the executor pushes it, as GitHub Desktop does: a branch whose upstream is on that
+/// remote to the upstream's branch, whatever its name, plainly, which the remote refuses where its
+/// branch has commits this one lacks, or by force, which it refuses where its branch is not what
+/// the last fetch saw; a branch without one, of any kind, plainly to its own name, which sets its
+/// upstream there. A tag named that `repo` lacks fails it before anything goes, as git finds no
+/// ref for it.
 pub fn push(
     world: *World,
     a: Allocator,
@@ -2312,16 +2314,20 @@ pub fn push(
         return world.failAs(.@"Remote.Failed", "error: src refspec refs/tags/{s} does not match any", .{tag});
     const remote = world.remoteAt(link.url) orelse
         return world.failAs(.@"Remote.Failed", "fatal: '{s}' does not appear to be a git repository", .{link.url});
-    if (refIn(remote.branches.items, branch)) |theirs| switch (kind) {
-        .plain, .publish => if (!try world.isAncestor(a, theirs, tip)) return error.Rejected,
-        .force => if (refIn(link.tracking.items, branch)) |seen| {
-            if (!eql(seen, theirs)) return error.Rejected;
-        } else return error.Rejected,
-    };
     const kept = refName(repo.git.branches.items, branch).?;
-    try setRef(world.w(), &remote.branches, kept, tip);
-    try setRef(world.w(), &link.tracking, kept, tip);
-    if (kind == .publish) try world.setUpstream(repo, kept, link.name, kept);
+    const upstream = if (upstreamIn(repo.git, branch)) |up| if (eql(up.remote, link.name)) up.merge else null else null;
+    const to = upstream orelse kept;
+    const forced = upstream != null and kind == .force;
+    if (refIn(remote.branches.items, to)) |theirs| {
+        if (!forced) {
+            if (!try world.isAncestor(a, theirs, tip)) return error.Rejected;
+        } else if (refIn(link.tracking.items, to)) |seen| {
+            if (!eql(seen, theirs)) return error.Rejected;
+        } else return error.Rejected;
+    }
+    try setRef(world.w(), &remote.branches, to, tip);
+    try setRef(world.w(), &link.tracking, to, tip);
+    if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
     var refused = try world.sendTags(a, repo, remote, tip);
     if (try sendNamed(world, repo, remote, tags)) refused = true;
     if (refused) return error.Rejected;

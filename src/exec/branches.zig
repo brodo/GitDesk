@@ -300,7 +300,7 @@ fn markPushed(r: *git.Run, commits: []t.CommitInfo, range: []const u8) !void {
 }
 
 /// Where the upstream of a branch is.
-const Upstream = struct {
+pub const Upstream = struct {
     /// The remote, or `.` for a branch of the same repository; empty without an upstream.
     remote: []const u8 = "",
     /// The ref on the remote, such as `refs/heads/main`; empty without an upstream.
@@ -310,7 +310,7 @@ const Upstream = struct {
 };
 
 /// The upstream of the branch `branch`, as git's config names it.
-fn upstreamOf(work: *Work, branch: []const u8) !Upstream {
+pub fn upstreamOf(work: *Work, branch: []const u8) !Upstream {
     const full = try work.arena.print("refs/heads/{s}", .{branch});
     const text = try work.run.out(&.{
         "for-each-ref",

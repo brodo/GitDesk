@@ -4767,6 +4767,43 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
     _ = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{"--list"} });
 }
 
+test "a branch whose upstream has another name pushes to it, by force too, as GitHub Desktop pushes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "feature", "--track", "origin/main" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.call(.@"Git.Push", repo, .{ .branch = "feature", .kind = .plain });
+    try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "main"));
+    try expect((try s.gitOutput("origin.git", &.{ "rev-parse", "--verify", "--quiet", "feature" })).code != 0);
+    const merge = try s.git("work", &.{ "config", "branch.feature.merge" });
+    try expectEqualStrings("refs/heads/main\n", merge);
+
+    // Written again, it goes by force to the same branch.
+    _ = try s.git("work", &.{ "commit", "--quiet", "--amend", "-m", "Add b again" });
+    _ = try s.expectError(.@"Git.Push", .@"Git.PushRejected", repo, .{ .branch = "feature", .kind = .plain });
+    try s.call(.@"Git.Push", repo, .{ .branch = "feature", .kind = .force });
+    try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "main"));
+}
+
+test "a branch named like a refspec that forces is pushed as itself, and publishes on any push" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "+x" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.call(.@"Git.Push", repo, .{ .branch = "+x", .kind = .publish });
+    try expectEqualStrings(try s.revParse("work", "+x"), try s.revParse("origin.git", "refs/heads/+x"));
+    try expectEqualStrings("origin\n", try s.git("work", &.{ "config", "branch.+x.remote" }));
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.call(.@"Git.Push", repo, .{ .branch = "+x", .kind = .plain });
+    try expectEqualStrings(try s.revParse("work", "+x"), try s.revParse("origin.git", "refs/heads/+x"));
+    // A branch without an upstream is published by a plain push too, as GitHub Desktop does.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "plain" });
+    try s.call(.@"Git.Push", repo, .{ .branch = "plain", .kind = .plain });
+    try expectEqualStrings("refs/heads/plain\n", try s.git("work", &.{ "config", "branch.plain.merge" }));
+}
+
 test "a push takes a new tag along, and deleting it leaves the remote's" {
     const s = try Sandbox.create();
     defer s.destroy();

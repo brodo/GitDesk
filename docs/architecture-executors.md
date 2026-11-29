@@ -618,7 +618,11 @@ How an executor works:
   or the program that serves a fetch, ends with it. A command that ended leaves its group as it is.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
-  the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes
+  the branch's config names, else `origin`, else the first there is (ADR 0148). A push names
+  both sides by their full refs: a branch whose upstream is on that remote goes to the
+  upstream's branch, whatever its name, by force with `--force-with-lease` where asked; one
+  without goes to its own name with `--set-upstream`, whatever was asked, as GitHub Desktop
+  pushes ([decisions](decisions.md)). A clone makes
   its folder and the folders on the way to it; one that fails or is cancelled leaves the folder
   as it was: missing, or empty. Setting
   the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
