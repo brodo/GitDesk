@@ -488,16 +488,7 @@ test "a file added with intent only is new, and discarding it deletes it and its
 test "fetch, pull and push against a remote, with a push the remote refuses" {
     const s = try Sandbox.create();
     defer s.destroy();
-    // A bare repository as the remote, and two clones of it.
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "Add a");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     try s.commitFile("work", "b.txt", "b\n", "Add b");
 
     try s.welcome("Ada Lovelace", "ada@example.com");
@@ -598,14 +589,7 @@ test "a fetch from a remote over HTTP that wants a password asks in its dialog, 
 test "a pull that ends in conflicts opens the conflicts, with the status git left" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "base\n", "Add a");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
+    _ = try s.originAndClones(&.{.{ .file = "a.txt", .data = "base\n", .summary = "Add a" }});
     try s.commitFile("other", "a.txt", "theirs\n", "Change a there");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
     try s.commitFile("work", "a.txt", "ours\n", "Change a here");

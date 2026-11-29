@@ -355,6 +355,24 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
+    /// A commit `commitFile` makes: the file, what it holds, and the summary.
+    pub const Commit = struct { file: []const u8, data: []const u8, summary: []const u8 };
+
+    /// A remote and two clones of it: the bare repository `origin.git`; its clone `other`, which
+    /// makes `commits` and pushes `main`; and its clone `work` after that push, to work in. Each
+    /// clone has an identity. The path of `work`.
+    pub fn originAndClones(s: *Sandbox, commits: []const Commit) ![]const u8 {
+        _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+        const origin = try s.path("origin.git");
+        _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+        try s.identify("other");
+        for (commits) |made| try s.commitFile("other", made.file, made.data, made.summary);
+        _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+        _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+        try s.identify("work");
+        return s.path("work");
+    }
+
     /// A job of the effect `effect` with `request`, in a call whose subject
     /// is the repository `repository`, as a host makes one. It records the
     /// progress its executor reports.

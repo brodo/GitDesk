@@ -711,11 +711,8 @@ test "a commit of the history has its author, with the time zone, and its descri
 test "the status says when FETCH_HEAD was last written: by a fetch, in each working tree its own" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    _ = try s.git("", &.{ "clone", "--quiet", try s.path("origin.git"), "work" });
-    try s.identify("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
     // A clone writes no FETCH_HEAD, and a push none.
     try expectEqual(null, (try s.status(repo)).lastFetched);
     _ = try s.git("work", &.{ "push", "--quiet", "origin", "main" });
@@ -1287,13 +1284,7 @@ test "a branch is deleted merged or not, the current one after a switch to the d
 test "a published branch is deleted on the remote too when asked, and renaming one unpublishes it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     for ([_][]const u8{ "gone-too", "kept-there", "renamed" }) |branch| {
         _ = try s.git("work", &.{ "branch", branch });
         _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", branch });
@@ -3896,16 +3887,7 @@ fn expectProgress(comptime effect: sandbox.M.Effect, job: *const sandbox.Host.Te
 test "fetch, pull and push report the progress git prints" {
     const s = try Sandbox.create();
     defer s.destroy();
-    // A bare repository as the remote, and two clones of it.
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "Add a");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     const main: t.FetchRequest = .{ .branch = "main" };
 
     // Push: git writes the objects of the commit to the remote.
@@ -3953,15 +3935,7 @@ test "fetch, pull and push report the progress git prints" {
 test "a pull that stops at a conflict fails, and the status it left has the conflict" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "Add a");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
     try s.commitFile("work", "a.txt", "ours\n", "Ours");
@@ -4785,13 +4759,7 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
 test "a push takes a new tag along, and deleting it leaves the remote's" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
 
     try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = try revParse(s, "work", "HEAD") });
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
@@ -4806,13 +4774,8 @@ test "a push names the tags that wait for it, whatever their kind and commit, an
     // docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md, "Tried".
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
     // An annotated and a lightweight tag of the tip, which the remote has, and a lightweight one
     // of a commit no branch that is pushed holds.
     _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "annotated" });
@@ -5667,13 +5630,8 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
 test "a command that talks to a remote whose folder is gone is Remote.Failed" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
-    try s.commitFile("work", "a.txt", "a\n", "First");
-    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
     _ = try s.git("work", &.{ "push", "--quiet", "origin", "main:topic" });
     _ = try s.git("work", &.{ "branch", "--quiet", "--track", "topic", "origin/topic" });
     const main: t.FetchRequest = .{ .branch = "main" };
@@ -5699,15 +5657,7 @@ test "a command that talks to a remote whose folder is gone is Remote.Failed" {
 test "a pull is a fetch, then a merge: the merge another git's lock fails comes after the fetch" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "First");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     try s.commitFile("other", "b.txt", "b\n", "Second");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
     try s.commitFile("work", "c.txt", "c\n", "Third");
@@ -5737,15 +5687,7 @@ test "a pull is a fetch, then a merge: the merge another git's lock fails comes 
 test "a pull rebases where git's config asks for it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "First");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     try s.commitFile("other", "b.txt", "b\n", "Second");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
     try s.commitFile("work", "c.txt", "c\n", "Third");
@@ -5760,15 +5702,9 @@ test "a pull rebases where git's config asks for it" {
 test "a pull rebases as the current branch's config says where a tag has the branch's name" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "First");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main", "main:foo" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main:foo" });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
     _ = try s.git("work", &.{ "switch", "--quiet", "foo" });
     // git's short name of the branch is then `heads/foo`.
     _ = try s.git("work", &.{ "tag", "foo" });
@@ -5796,16 +5732,10 @@ fn pullInTheWay(s: *Sandbox, repo: []const u8) ![]const []const u8 {
 test "a pull that merges tells the changes in the way of its merge, and merges nothing" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "First");
-    try s.commitFile("other", "u.txt", "u\n", "Untouched");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{
+        .{ .file = "a.txt", .data = "a\n", .summary = "First" },
+        .{ .file = "u.txt", .data = "u\n", .summary = "Untouched" },
+    });
     // A fast-forward: theirs changes a.txt and adds dir/b.txt.
     try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
     try s.commitFile("other", "dir/b.txt", "b\n", "Add b");
@@ -5866,15 +5796,7 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
 test "the status says a pull rebases as the branch's config, else pull.rebase, says, and git refuses it over changes" {
     const s = try Sandbox.create();
     defer s.destroy();
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "First");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
-    const repo = try s.path("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     try s.commitFile("other", "b.txt", "b\n", "Second");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
     try s.commitFile("work", "c.txt", "c\n", "Third");

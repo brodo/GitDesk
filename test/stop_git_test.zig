@@ -326,18 +326,11 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
 /// `origin.git`, and its clone `work`, which has a commit `Add b` the remote lacks, while the
 /// remote has a commit `Add c` the clone has not fetched. The path of `work`.
 fn diverged(s: *Sandbox) ![]const u8 {
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
-    try s.identify("other");
-    try s.commitFile("other", "a.txt", "a\n", "Add a");
-    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
-    try s.identify("work");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("other", "c.txt", "c\n", "Add c");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    return s.path("work");
+    return repo;
 }
 
 test "a quit during the merge of a pull held in its hook waits, and the pull merges" {
