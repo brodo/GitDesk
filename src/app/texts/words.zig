@@ -34,11 +34,47 @@ pub fn operationWords(operation: t.Operation) ?OperationWords {
     return switch (operation) {
         .merge => .{ .object = "the merge", .title = "Merge" },
         .rebase => .{ .object = "the rebase", .title = "Rebase" },
-        .cherryPick => .{ .object = "the cherry-pick", .title = "Cherry-Pick" },
+        // GitHub Desktop's macOS menus write it "Cherry-pick" in title case.
+        .cherryPick => .{ .object = "the cherry-pick", .title = "Cherry-pick" },
         .revert => .{ .object = "the revert", .title = "Revert" },
         .am => .{ .object = "applying patches", .title = "Applying Patches" },
         .conflictsLeft => null,
     };
+}
+
+/// `text` is in title case, as the title of an alert and a button are in macOS
+/// (docs/ux/macos-conventions.md): every word starts with a capital, but the articles, the
+/// conjunctions and the prepositions of up to four letters inside it, and a word that starts with
+/// none, such as a number or a path. A title that is a whole question, "Trust example.com?", is a
+/// sentence, and is not asked of.
+pub fn titleCased(text: []const u8) bool {
+    const small = [_][]const u8{
+        "a",  "an", "the", "and", "but",  "or",   "nor",  "for",  "to", "in",
+        "on", "at", "by",  "of",  "from", "with", "into", "onto", "as",
+    };
+    var parts = std.mem.splitScalar(u8, text, ' ');
+    var first = true;
+    while (parts.next()) |part| : (first = false) {
+        if (part.len == 0 or !std.ascii.isLower(part[0])) continue;
+        const is_small = for (small) |word| {
+            if (std.mem.eql(u8, word, part)) break true;
+        } else false;
+        if (first or !is_small or parts.peek() == null) return false;
+    }
+    return true;
+}
+
+/// A test fails with `text` where it is not in title case.
+pub fn expectTitleCase(text: []const u8) !void {
+    if (!titleCased(text)) try std.testing.expectEqualStrings("a text in title case", text);
+}
+
+test "a title in title case has a capital on each word but the small ones inside it" {
+    try std.testing.expect(titleCased("Cherry-pick 1 Commit to a Branch"));
+    try std.testing.expect(titleCased("Rebase Will Require Force Push"));
+    try std.testing.expect(!titleCased("Abort applying patches"));
+    try std.testing.expect(!titleCased("to Begin"));
+    try std.testing.expect(!titleCased("Begin to"));
 }
 
 /// A commit as a dialog names it: the first characters of its sha, and its

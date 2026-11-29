@@ -877,13 +877,13 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Checkout Commit",
             "Checking out a1 \u{201c}Initial commit\u{201d} leaves you on no branch. Commits you make there " ++
                 "belong to no branch until you create one.",
-            "Checkout commit",
+            "Checkout Commit",
         }, false) },
         .{ .ConfirmForcePushDialog, asks(.ConfirmForcePushDialog, {}, .{
             "Are you sure you want to force push?",
             "A force push rewrites the history of main on the remote. Anyone who has its commits will need to " ++
                 "reset their branch to match it.",
-            "I'm sure",
+            "Force Push",
         }, true) },
         .{ .ConfirmUndoCommitDialog, asks(.ConfirmUndoCommitDialog, {}, .{
             "Undo Commit",
@@ -912,9 +912,9 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Delete Tags", "Are you sure you want to delete the tags v1.0 and v1.1?", "Delete",
         }, true) },
         .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, {}, .{
-            "Rebase will require force push",
+            "Rebase Will Require Force Push",
             "main is on the remote. Rebasing it rewrites its commits, so you will need to force push it afterwards.",
-            "Begin rebase",
+            "Begin Rebase",
         }, false) },
         .{ .StashBeforeRebaseDialog, asks(.StashBeforeRebaseDialog, .{ .stashFor = .rebase }, .{
             "Stash Changes and Rebase",
@@ -955,9 +955,9 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Remove",
         }, false) },
         .{ .ConfirmAbortOperationDialog, asks(.ConfirmAbortOperationDialog, {}, .{
-            "Abort merge",
+            "Abort Merge",
             "Aborting the merge puts the branch and its files back as they were before it. What you resolved is lost.",
-            "Abort merge",
+            "Abort Merge",
         }, true) },
         // ssh's question of a host seen for the first time (ADR 0252).
         .{ .TrustHostDialog, asks(.TrustHostDialog, .{

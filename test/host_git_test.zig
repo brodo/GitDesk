@@ -860,8 +860,8 @@ test "a git am that stops in a terminal is named applying patches, and is contin
 
     const asked = try c.send(.@"operation.abort", {});
     const confirmation = asked.view_model.ConfirmAbortOperationDialog.confirmation;
-    try expectEqualStrings("Abort applying patches", confirmation.title);
-    try expectEqualStrings("Abort applying patches", confirmation.primary);
+    try expectEqualStrings("Abort Applying Patches", confirmation.title);
+    try expectEqualStrings("Abort Applying Patches", confirmation.primary);
     _ = try c.send(.@"dialog.cancel", {});
 
     const resolved = try c.send(.@"conflict.useIncoming", .{ .path = "a.txt" });
@@ -900,7 +900,7 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
 
     const dialog = try c.send(.@"conflicts.view", {});
     const model = dialog.view_model.ConflictsDialog;
-    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings("Patch Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
@@ -948,7 +948,7 @@ test "a patch whose conflict is resolved to the branch's side in the dialog is n
     const resolved = try c.send(.@"conflict.useHead", .{ .path = "a.txt" });
     try expect(resolved.status.patchNotApplied);
     const model = resolved.view_model.ConflictsDialog;
-    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings("Patch Not Applied", model.title);
     // The file resolved has no row: the dialog says what the patch is.
     try expectEqual(0, model.resolved.len);
     try expect(!resolved.can(.@"operation.continue"));

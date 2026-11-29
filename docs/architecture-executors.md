@@ -422,9 +422,9 @@ How an executor works:
   still conflicted, changes at an `edit` stop, or a patch not applied; the event lists
   continuing as withheld for it, and the app core's `whyNot` words it
   ([ADR 0178](adr/index.md#0178)).
-  While the patch is not applied, the dialog is titled "Patch not applied", has no rows, and
+  While the patch is not applied, the dialog is titled "Patch Not Applied", has no rows, and
   offers `operation.skip`, `Op.SkipPatch`, by its button "Skip Patch"; for a rebase, whose patch
-  is a commit of the branch, "Commit not applied" and "Skip Commit". It offers to abort while
+  is a commit of the branch, "Commit Not Applied" and "Skip Commit". It offers to abort while
   the status names an operation other than `conflictsLeft` (`canAbort`,
   [ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for

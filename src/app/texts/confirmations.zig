@@ -11,6 +11,8 @@ const must = uim.must;
 const words = @import("words.zig");
 const plural = words.plural;
 const listed = words.listed;
+const operationWords = words.operationWords;
+const expectTitleCase = words.expectTitleCase;
 
 /// What a dialog asks before it acts, with the values its words name.
 pub const Asked = union(enum) {
@@ -160,9 +162,11 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                     "until you create one.",
                 .{commit},
             )),
-            .primary = "Checkout commit",
+            .primary = "Checkout Commit",
             .destructive = false,
         },
+        // GitHub Desktop's title, a whole question (`confirm-force-push.tsx`); the button says what
+        // it does.
         .forcePush => |branch| .{
             .title = "Are you sure you want to force push?",
             .message = must(a.print(
@@ -170,7 +174,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                     "need to reset their branch to match it.",
                 .{branch},
             )),
-            .primary = "I'm sure",
+            .primary = "Force Push",
             .destructive = true,
         },
         .undoCommit => |summary| .{
@@ -221,8 +225,9 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Delete",
             .destructive = true,
         },
+        // GitHub Desktop's words on macOS (`warn-force-push-dialog.tsx`).
         .rebaseForcePush => |rebase| .{
-            .title = "Rebase will require force push",
+            .title = "Rebase Will Require Force Push",
             .message = if (rebase.base) |base| must(a.print(
                 "{s} is on the remote. Rebasing it onto {s} rewrites its commits, so you will need to force " ++
                     "push it afterwards.",
@@ -232,7 +237,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                     "afterwards.",
                 .{rebase.branch},
             )),
-            .primary = "Begin rebase",
+            .primary = "Begin Rebase",
             .destructive = false,
         },
         .amendForcePush => |branch| .{
@@ -371,29 +376,60 @@ fn abort(operation: ?t.Operation) t.Confirmation {
         .destructive = true,
     };
     return switch (operation orelse return nothing) {
-        .merge => aborting("merge"),
-        .rebase => aborting("rebase"),
-        .cherryPick => aborting("cherry-pick"),
-        .revert => aborting("revert"),
-        // Patches are applied one by one: the sentence names when.
-        .am => .{
-            .title = "Abort applying patches",
-            .message = "Aborting puts the branch and its files back as they were before the patches were " ++
-                "applied. What you resolved is lost.",
-            .primary = "Abort applying patches",
+        inline else => |op| if (comptime operationWords(op)) |named| .{
+            .title = "Abort " ++ named.title,
+            // Patches are applied one by one: the sentence names when.
+            .message = if (op == .am)
+                "Aborting puts the branch and its files back as they were before the patches were applied. " ++
+                    "What you resolved is lost."
+            else
+                "Aborting " ++ named.object ++ " puts the branch and its files back as they were before it. " ++
+                    "What you resolved is lost.",
+            .primary = "Abort " ++ named.title,
             .destructive = true,
-        },
-        .conflictsLeft => nothing,
+        } else nothing,
     };
 }
 
-/// The dialog that confirms aborting the operation named `word`.
-fn aborting(comptime word: []const u8) t.Confirmation {
-    return .{
-        .title = "Abort " ++ word,
-        .message = "Aborting the " ++ word ++ " puts the branch and its files back as they were before it. " ++
-            "What you resolved is lost.",
-        .primary = "Abort " ++ word,
-        .destructive = true,
+test "a confirmation's title and button are in title case, but a title that is a whole question" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var asked: std.ArrayList(Asked) = .empty;
+    const each = [_]Asked{
+        .{ .discardFile = "a.txt" },
+        .{ .discardLines = .{ .path = "a.txt", .lines = 2 } },
+        .{ .discardHunk = .{ .path = "a.txt", .line = 3 } },
+        .{ .discardAll = .{ .name = "demo", .files = 2 } },
+        .{ .discardStash = "main" },
+        .{ .overwriteStash = "main" },
+        .{ .checkoutCommit = "a1" },
+        .{ .forcePush = "main" },
+        .{ .undoCommit = "Fix it" },
+        .{ .removeWorktree = "/r/review" },
+        .{ .commitHidden = .{ .files = 2, .branch = "main" } },
+        .{ .resetToCommit = .{ .branch = "main", .commit = "a1" } },
+        .{ .deleteTag = &.{"v1"} },
+        .{ .deleteTag = &.{ "v1", "v2" } },
+        .{ .rebaseForcePush = .{ .branch = "main", .base = null } },
+        .{ .amendForcePush = "main" },
+        .{ .pushRejected = .{ .branch = "main", .published = true } },
+        .{ .abort = null },
+        .{ .removeRepository = .{ .name = "demo", .path = "/r/demo" } },
+        .{ .removeMissingRepository = .{ .name = "demo", .path = "/r/demo" } },
+        .{ .deleteBranch = "main" },
+        .{ .switchBranch = "main" },
+        .{ .trustHost = .{ .host = "example.com", .keyType = "ED25519", .fingerprint = "SHA256:x" } },
     };
+    try asked.appendSlice(a, &each);
+    for (std.enums.values(t.Operation)) |operation| try asked.append(a, .{ .abort = operation });
+    for (std.enums.values(t.StashFor)) |stash_for| switch (stash_for) {
+        .stash, .checkout => {},
+        else => try asked.append(a, .{ .stashBeforeRebase = .{ .branch = "main", .stashFor = stash_for } }),
+    };
+    for (asked.items) |one| {
+        const said = confirmation(a, one);
+        if (!std.mem.endsWith(u8, said.title, "?")) try expectTitleCase(said.title);
+        try expectTitleCase(said.primary);
+    }
 }

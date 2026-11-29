@@ -85,15 +85,16 @@ pub fn rebaseTitle(a: Allocator, current: []const u8) []const u8 {
     return must(a.print("Rebase {s}", .{current}));
 }
 
-pub const start_rebase = "Start rebase";
+pub const start_rebase = "Start Rebase";
 
-/// The title of the dialog that picks `count` commits onto a branch.
+/// The title of the dialog that picks `count` commits onto a branch, in title case as a dialog's
+/// title is in macOS, with GitHub Desktop's "Cherry-pick" of its macOS menus.
 pub fn cherryPickTitle(a: Allocator, count: usize) []const u8 {
-    return must(a.print("Cherry-pick {d} {s} to a branch", .{ count, plural(count, "commit", "commits") }));
+    return must(a.print("Cherry-pick {d} {s} to a Branch", .{ count, plural(count, "Commit", "Commits") }));
 }
 
 pub fn cherryPickButton(a: Allocator, count: usize) []const u8 {
-    return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "commit", "commits") }));
+    return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "Commit", "Commits") }));
 }
 
 /// What a merge of `picked` into `current` does, as `how` says, with the commits `counts` says

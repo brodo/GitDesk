@@ -1114,7 +1114,7 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     try expectEqualStrings("Resolve 1 conflicted file first", held.why);
     j.send(.@"operation.abort", {});
     const confirmation = (try j.top()).view_model.ConfirmAbortOperationDialog.confirmation;
-    try expectEqualStrings("Abort applying patches", confirmation.title);
+    try expectEqualStrings("Abort Applying Patches", confirmation.title);
 }
 
 test "a git am stopped at a patch that is not applied says so, withholds continuing, and skips the patch" {
@@ -1136,7 +1136,7 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     );
     j.send(.@"conflicts.view", {});
     const model = (try j.top()).view_model.ConflictsDialog;
-    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings("Patch Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
@@ -1230,7 +1230,7 @@ test "a rebase that applies patches stopped at a commit not applied names the co
     );
     j.send(.@"conflicts.view", {});
     const model = (try j.top()).view_model.ConflictsDialog;
-    try expectEqualStrings("Commit not applied", model.title);
+    try expectEqualStrings("Commit Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
             "files, or each conflict was resolved to the base's side.",

@@ -872,10 +872,10 @@ the model section 7.4 names.
   - Fields / widgets: Branch picker. Status "This will update {current} by applying its N commits on
     top of {base}", "This will fast-forward {current} by N commits to match {base}" where it has
     none of its own, "{current} is already up to date with {base}" where the base has none
-  - Primary: Start rebase; off where the base has no commit of its own
+  - Primary: Start Rebase; off where the base has no commit of its own
 - `ConfirmRebaseForcePushDialog`†
-  - Title: Rebase will require force push
-  - Primary: Begin rebase
+  - Title: Rebase Will Require Force Push
+  - Primary: Begin Rebase
 - `StashBeforeRebaseDialog`
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
     `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
@@ -921,7 +921,7 @@ the model section 7.4 names.
     "Resolve 2 conflicted files first", "Nothing waits to be continued"
     ([ADR 0178](../adr/index.md#0178))
   - A `git am` stopped at a patch that is not applied, one that didn't apply or whose conflicts
-    were all resolved to the branch's side: title "Patch not applied", the summary "None of the
+    were all resolved to the branch's side: title "Patch Not Applied", the summary "None of the
     changes of “Change a on topic” are in main: they don't apply to its files, or each conflict
     was resolved to main's side." ("of the current patch" where its subject can't be read), no
     rows, *Skip Patch* (`operation.skip`) in place of continuing, which is withheld with "None of
@@ -957,13 +957,13 @@ the model section 7.4 names.
     of what the operation brings in (git's theirs); `useIncoming` is null where both sides
     deleted the file and `useHead` is the one choice. `resolved` are the rows of the files
     resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".
-    *Undo* and *Open in command line* are texts of the machine
+    *Undo* and *Open in Command Line* are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, and the row's choices of a
     side
 - `ConfirmAbortMergeDialog`†
-  - Title: Abort merge
-  - Primary: Abort merge
+  - Title: Abort Merge
+  - Primary: Abort Merge
 
 ### 7.3 Commits and tags
 
@@ -972,10 +972,10 @@ the model section 7.4 names.
   - Fields / widgets: Name (validated)
   - Primary: Create Tag
 - `CherryPickDialog`
-  - Title: Cherry-pick N commit(s) to a branch
+  - Title: Cherry-pick N Commit(s) to a Branch
   - Fields / widgets: `BranchPickerList` with filter and *New Branch* button (create the target
     branch)
-  - Primary: Cherry-pick N commit(s)
+  - Primary: Cherry-pick N Commit(s)
 - `SquashDialog`
   - Opened by commits dragged onto a commit of the history (params: the commits and the drop),
     before anything is squashed, as GitHub Desktop's `CommitMessageDialog`
@@ -1028,10 +1028,10 @@ kept with its saved state
   - Primary: Discard
 - `ConfirmCheckoutCommitDialog`†
   - Setting key: `checkingOutCommit`
-  - Primary: Checkout commit
+  - Primary: Checkout Commit
 - `ConfirmForcePushDialog`
   - Setting key: `forcePushing`
-  - Primary: I'm sure
+  - Primary: Force Push
 - `ConfirmUndoCommitDialog`†
   - Setting key: `undoCommit`
   - Primary: Undo

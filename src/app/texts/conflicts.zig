@@ -8,6 +8,7 @@ const core = @import("../../app.zig");
 const t = core.t;
 const must = uim.must;
 const plural = @import("words.zig").plural;
+const operationWords = @import("words.zig").operationWords;
 
 /// What the banner of `operation` says: what is left to do, with the
 /// number of `conflicts`, and what waits for it. A rebase stopped at an
@@ -15,17 +16,10 @@ const plural = @import("words.zig").plural;
 pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: bool) []const u8 {
     const files = if (conflicts == 1) "file" else "files";
     if (editing and conflicts == 0) return edit_stop;
-    const waits = switch (operation) {
-        .merge => "the merge",
-        .rebase => "the rebase",
-        .cherryPick => "the cherry-pick",
-        .revert => "the revert",
-        .am => "applying patches",
-        .conflictsLeft => {
-            if (conflicts == 0) return "No conflicted files are left";
-            return must(a.print("{d} conflicted {s} left", .{ conflicts, files }));
-        },
-    };
+    const waits = (operationWords(operation) orelse {
+        if (conflicts == 0) return "No conflicted files are left";
+        return must(a.print("{d} conflicted {s} left", .{ conflicts, files }));
+    }).object;
     if (conflicts == 0) return must(a.print("All conflicts are resolved: continue {s}", .{waits}));
     return must(a.print("Resolve {d} conflicted {s} to continue {s}", .{ conflicts, files, waits }));
 }
@@ -67,15 +61,15 @@ const SideName = struct { where: []const u8, name: []const u8 };
 pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     if (s.patchNotApplied) return if (s.operation == .rebase) .{
         .conflicts = &.{},
-        .title = "Commit not applied",
+        .title = "Commit Not Applied",
         .summary = notAppliedSummary(a, s.patch, "commit", "the base"),
-        .abortButton = "Abort Rebase",
+        .abortButton = abortOf(.rebase),
         .skipButton = "Skip Commit",
     } else .{
         .conflicts = &.{},
-        .title = "Patch not applied",
+        .title = "Patch Not Applied",
         .summary = notAppliedSummary(a, s.patch, "patch", s.branch),
-        .abortButton = "Abort Applying Patches",
+        .abortButton = abortOf(.am),
         .skipButton = "Skip Patch",
     };
     const operation = s.operation;
@@ -104,58 +98,29 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         "All conflicted files have been resolved"
     else
         null;
-    const words: struct { []const u8, SideName, SideName, ?[]const u8, ?[]const u8 } =
-        switch (operation orelse .conflictsLeft) {
-            .merge => .{
-                "Resolve conflicts before Merge",
-                current,
-                merged,
-                "Abort Merge",
-                "Continue Merge",
-            },
-            // A rebase replays the commits of the branch on the base: HEAD is the base, and the
-            // commit applied is of the branch rebased.
-            .rebase => .{
-                "Resolve conflicts before Rebase",
-                .{ .where = "on", .name = "the base" },
-                rebased,
-                "Abort Rebase",
-                "Continue Rebase",
-            },
-            .cherryPick => .{
-                "Resolve conflicts before Cherry-pick",
-                current,
-                .{ .where = "in", .name = "the picked commit" },
-                "Abort Cherry-pick",
-                "Continue Cherry-pick",
-            },
-            .revert => .{
-                "Resolve conflicts before Revert",
-                current,
-                .{ .where = "by", .name = "the revert" },
-                "Abort Revert",
-                "Continue Revert",
-            },
-            // A patch is applied to the current branch, as a picked commit is.
-            .am => .{
-                "Resolve conflicts before Applying Patches",
-                current,
-                .{ .where = "in", .name = "the patch" },
-                "Abort Applying Patches",
-                "Continue Applying Patches",
-            },
-            // Nothing waits to be continued or aborted: the conflicts are resolved, or left as
-            // they are
-            // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
-            .conflictsLeft => .{
-                "Resolve conflicts",
-                current,
-                .{ .where = "in", .name = "the incoming changes" },
-                null,
-                null,
-            },
-        };
-    const head, const incoming = .{ words[1], words[2] };
+    const waiting = operation orelse .conflictsLeft;
+    const head: SideName, const incoming: SideName = switch (waiting) {
+        .merge => .{ current, merged },
+        // A rebase replays the commits of the branch on the base: HEAD is the base, and the
+        // commit applied is of the branch rebased.
+        .rebase => .{ .{ .where = "on", .name = "the base" }, rebased },
+        .cherryPick => .{ current, .{ .where = "in", .name = "the picked commit" } },
+        .revert => .{ current, .{ .where = "by", .name = "the revert" } },
+        // A patch is applied to the current branch, as a picked commit is.
+        .am => .{ current, .{ .where = "in", .name = "the patch" } },
+        .conflictsLeft => .{ current, .{ .where = "in", .name = "the incoming changes" } },
+    };
+    // GitHub Desktop's title, "Resolve conflicts before Merge" (docs/decisions.md), and the buttons
+    // in title case; nothing waits to be continued or aborted where the conflicts are a command's
+    // that is over: they are resolved, or left as they are
+    // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    const title: []const u8, const abort: ?[]const u8, const go_on: ?[]const u8 = switch (waiting) {
+        inline else => |op| if (comptime operationWords(op)) |named| .{
+            "Resolve conflicts before " ++ named.title,
+            abortOf(op),
+            "Continue " ++ named.title,
+        } else .{ "Resolve conflicts", null, null },
+    };
     const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
     for (rows, conflicted) |*row, c| {
         const file: t.Path = .{ .path = c.path };
@@ -179,12 +144,17 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     return .{
         .conflicts = rows,
         .resolved = done,
-        .title = words[0],
+        .title = title,
         .summary = summary,
         .elsewhere = if (left > 0) resolve_elsewhere else null,
-        .abortButton = words[3],
-        .continueButton = words[4],
+        .abortButton = abort,
+        .continueButton = go_on,
     };
+}
+
+/// The button that aborts `operation`, which waits: the title of the confirmation it opens too.
+fn abortOf(comptime operation: t.Operation) []const u8 {
+    return "Abort " ++ comptime operationWords(operation).?.title;
 }
 
 /// What the conflicts dialog says of a patch that is not applied, `what` it is, named by its
@@ -229,6 +199,47 @@ fn useSide(a: Allocator, change: t.SideChange, side: SideName) []const u8 {
         .added => must(a.print("Use the added file from {s}", .{side.name})),
         .deleted => must(a.print("Delete the file, as {s} did", .{side.name})),
     };
+}
+
+test "the conflicts dialog's buttons and its own titles are in title case, and so are the form dialogs'" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectTitleCase = @import("words.zig").expectTitleCase;
+    for (std.enums.values(t.Operation)) |operation| {
+        for ([_]bool{ false, true }) |not_applied| {
+            const model = conflictsDialog(a, .{
+                .version = 1,
+                .branch = "main",
+                .defaultBranch = "main",
+                .branches = &.{"main"},
+                .published = &.{},
+                .remote = false,
+                .ahead = 0,
+                .behind = 0,
+                .unpushedTags = 0,
+                .changes = &.{},
+                .stash = false,
+                .operation = operation,
+                .patchNotApplied = not_applied and (operation == .am or operation == .rebase),
+                .conflicts = &.{},
+                .resolved = &.{},
+                .commits = &.{},
+                .totalCommits = 0,
+            });
+            // GitHub Desktop's title of an operation that waits stays as it has it (docs/decisions.md).
+            if (!std.mem.startsWith(u8, model.title, "Resolve conflicts")) try expectTitleCase(model.title);
+            if (model.abortButton) |button| try expectTitleCase(button);
+            if (model.continueButton) |button| try expectTitleCase(button);
+            if (model.skipButton) |button| try expectTitleCase(button);
+        }
+    }
+    const form_dialogs = @import("form_dialogs.zig");
+    try expectTitleCase(form_dialogs.start_rebase);
+    for ([_]usize{ 1, 2 }) |count| {
+        try expectTitleCase(form_dialogs.cherryPickTitle(a, count));
+        try expectTitleCase(form_dialogs.cherryPickButton(a, count));
+    }
 }
 
 test "a banner names what waits and counts the conflicted files" {
@@ -291,7 +302,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
         .totalCommits = 0,
     };
     const model = conflictsDialog(a, s);
-    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings("Patch Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
@@ -390,7 +401,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
         .totalCommits = 0,
     };
     const model = conflictsDialog(a, s);
-    try expectEqualStrings("Commit not applied", model.title);
+    try expectEqualStrings("Commit Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
             "files, or each conflict was resolved to the base's side.",

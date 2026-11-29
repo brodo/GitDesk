@@ -778,7 +778,7 @@ test "rebasing a published branch warns about the force push first" {
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     const model = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqualStrings("Rebase main", model.title);
-    try expectEqualStrings("Start rebase", model.primary);
+    try expectEqualStrings("Start Rebase", model.primary);
     try expectEqualStrings("This will update main by applying its commits on top of feature-x", model.status.?);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
@@ -1197,8 +1197,8 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
     j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
     const model = (try j.shown()).top().view_model.CherryPickDialog;
-    try expectEqualStrings("Cherry-pick 1 commit to a branch", model.title);
-    try expectEqualStrings("Cherry-pick 1 commit", model.primary);
+    try expectEqualStrings("Cherry-pick 1 Commit to a Branch", model.title);
+    try expectEqualStrings("Cherry-pick 1 Commit", model.primary);
     try expectEqualStrings("This will apply a1 \u{201c}Initial commit\u{201d} to feature-x", model.status.?);
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CherryPick");

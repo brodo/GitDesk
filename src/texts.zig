@@ -215,7 +215,7 @@ pub const view_conflicts_ellipsis = "View Conflicts\u{2026}";
 
 // The conflicts dialog. Its title, the count of the files, the items that take one side, its
 // buttons and the line under its rows are its model's; undoing a choice is `undo`.
-pub const open_in_command_line = "Open in command line";
+pub const open_in_command_line = "Open in Command Line";
 
 // The about dialog. The version is the package's, as `build.zig.zon` states it, which the build
 // hands the machine as an option. Its buttons open the release notes and the third-party notices,

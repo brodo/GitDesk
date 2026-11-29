@@ -1955,7 +1955,7 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect changes.banner The patch “Spell three” is not applied: skip it, or abort applying patches
 click banner.conflicts
-expect dialog.title Patch not applied
+expect dialog.title Patch Not Applied
 expect dialog.message None of the changes of “Spell three” are in main
 expect conflicts.abort Abort Applying Patches
 expect conflicts.skip Skip Patch
@@ -1966,7 +1966,7 @@ click conflicts.skip
 # The next patch doesn't apply either: the skip is done, with no failure, the dialog stays, and it
 # and the banner name that patch (ADR 0187).
 expect dialog.message None of the changes of “Spell one hundred” are in main
-expect dialog.title Patch not applied
+expect dialog.title Patch Not Applied
 expect changes.banner The patch “Spell one hundred” is not applied: skip it, or abort applying patches
 gone dialog.error
 gone dialog.submit
@@ -2067,7 +2067,7 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect changes.banner The commit “Make numbers executable” is not applied: skip it, or abort the rebase
 click banner.conflicts
-expect dialog.title Commit not applied
+expect dialog.title Commit Not Applied
 expect dialog.message None of the changes of “Make numbers executable” are in the base
 expect conflicts.abort Abort Rebase
 expect conflicts.skip Skip Commit
@@ -2076,7 +2076,7 @@ gone conflicts.elsewhere
 snapshot $out/14m-commit-not-applied
 click conflicts.skip
 expect dialog.message None of the changes of “Make numbers not executable” are in the base
-expect dialog.title Commit not applied
+expect dialog.title Commit Not Applied
 expect changes.banner The commit “Make numbers not executable” is not applied: skip it, or abort the rebase
 gone dialog.error
 gone dialog.submit
@@ -2187,7 +2187,7 @@ snapshot $out/12-banner.png
 click banner.conflicts
 wait conflicts.abort
 click conflicts.abort
-expect dialog.title Abort merge
+expect dialog.title Abort Merge
 click dialog.submit
 gone changes.banner
 gone dialog.title
@@ -2212,7 +2212,7 @@ click resolved.undo:numbers.txt
 wait conflict.incoming:numbers.txt
 expect conflict.sides:numbers.txt Modified on main, deleted on gone
 click conflicts.abort
-expect dialog.title Abort merge
+expect dialog.title Abort Merge
 click dialog.submit
 gone changes.banner
 gone dialog.title
@@ -2365,7 +2365,7 @@ click branch:main
 wait dialog.submit
 snapshot $out/21-rebase
 click dialog.submit
-expect dialog.title Rebase will require force push
+expect dialog.title Rebase Will Require Force Push
 snapshot $out/22-force-push
 click dialog.submit
 gone dialog.title
@@ -2802,7 +2802,7 @@ wait resolved:clash-a.txt
 help dialog.submit Resolve 1 conflicted file first
 snapshot $out/30-withheld
 click conflicts.abort
-expect dialog.title Abort merge
+expect dialog.title Abort Merge
 send dialog.submit
 gone changes.banner
 gone dialog.title
