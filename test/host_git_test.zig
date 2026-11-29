@@ -377,6 +377,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try expectEqual(1, failed.status.totalCommits);
 
     // The change is taken back behind the app's back: the status that comes with the diff says so.
+    seen = failed;
     while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", {});
     try s.remove("work/.git/hooks/pre-commit");
     _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
