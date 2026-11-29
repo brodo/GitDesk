@@ -462,8 +462,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   for each version, both of which the build hands the core
 - `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
-  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), and those
-  that run a command on a rented server
+  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the planter of faults in
+  the app core and the scripts that run the tests on each, and those that run a command on a
+  rented server
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
