@@ -452,7 +452,7 @@ class Badge: NSView {
     private let tint: NSColor
     private let image: NSImageView?
 
-    init(_ value: String = "", tint: NSColor = .systemBlue, symbolName: String? = nil) {
+    init(_ value: String = "", tint: NSColor, symbolName: String? = nil) {
         fill = Fill(tint.withAlphaComponent(0.16), radius: 4)
         self.tint = tint
         image = symbolName.map { symbol($0, size: 8, weight: .semibold, color: tint) }

@@ -53,7 +53,7 @@ enum Menus {
         /// The item that takes the place of the last one while Option is held, where its action is
         /// offered.
         func addAlternate(_ title: String, id: String, action: gd_action_id, in shown: Shown,
-                          subtitle: String? = nil, send: @escaping () -> Void) {
+                          subtitle: String, send: @escaping () -> Void) {
             guard shown.can(action), menu.items.last?.isSeparatorItem == false else { return }
             add(title, id: id, action: action, in: shown, subtitle: subtitle, send: send)
             guard let item = menu.items.last else { return }

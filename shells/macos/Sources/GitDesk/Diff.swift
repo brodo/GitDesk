@@ -1005,7 +1005,7 @@ final class DiffLines: NSView {
     /// The point of the window of the row at `index` of `side`, where it is shown: near the leading
     /// edge of its gutter, or in its text before the character `column`, after its text where it
     /// has fewer.
-    func point(row index: Int, side: DiffSide, inText: Bool, column: Int = 0) -> NSPoint? {
+    func point(row index: Int, side: DiffSide, inText: Bool, column: Int) -> NSPoint? {
         let shownSide = view(side)
         let text = shownSide.text
         let y = (CGFloat(index) + 0.5) * DiffLines.rowHeight
