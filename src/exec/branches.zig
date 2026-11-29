@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const shared = @import("shared.zig");
+const git = @import("git.zig");
 const status = @import("status.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
@@ -278,11 +279,24 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
         of_head.* = std.mem.startsWith(u8, commit.sha, "<");
         commit.sha = std.mem.trimStart(u8, commit.sha, "<>-");
     }
-    if (commits.len != 0) try status.History.markPushed(r, commits);
+    if (commits.len != 0) try markPushed(r, commits, range);
     var ahead: std.ArrayList(t.CommitInfo) = .empty;
     var behind: std.ArrayList(t.CommitInfo) = .empty;
     for (commits, left) |commit, of_head| try (if (of_head) &ahead else &behind).append(a, commit);
     return .{ .ahead = ahead.items, .behind = behind.items };
+}
+
+/// Marks the `commits` of the comparison `range` that a branch of a remote holds as pushed: every
+/// one but those `git rev-list` lists of the range without what the remotes' branches hold, which
+/// is every one where the repository has none. The commands' arguments don't grow with the
+/// commits, however far the branches are apart.
+fn markPushed(r: *git.Run, commits: []t.CommitInfo, range: []const u8) !void {
+    const a = r.arena;
+    var unpushed: std.StringHashMapUnmanaged(void) = .empty;
+    const listed = try r.out(&.{ "rev-list", "--not", "--remotes", "--not", "--end-of-options", range, "--" });
+    var lines = std.mem.tokenizeAny(u8, listed, "\r\n");
+    while (lines.next()) |sha| try unpushed.put(a, sha, {});
+    for (commits) |*commit| commit.pushed = !unpushed.contains(commit.sha);
 }
 
 /// Where the upstream of a branch is.

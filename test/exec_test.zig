@@ -5079,6 +5079,56 @@ test "a comparison lists the commits each branch has that the other hasn't, newe
     _ = try s.expectFailure(.@"Git.Compare", repo, .{ .branch = "--all" });
 }
 
+test "a comparison says which commits a branch of a remote holds, as the history does" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try s.commitFile("work", "b.txt", "b\n", "Pushed on main");
+    _ = try s.git("work", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Not pushed on main");
+    try commitOn(s, "work", "topic", "d.txt", "d\n", "Pushed on topic");
+    _ = try s.git("work", &.{ "push", "--quiet", "origin", "topic" });
+    try commitOn(s, "work", "topic", "e.txt", "e\n", "Not pushed on topic");
+
+    const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" });
+    try expectEqual(.{ 2, 2 }, .{ compared.ahead.len, compared.behind.len });
+    try expectEqualStrings("Not pushed on main", compared.ahead[0].summary);
+    try expectEqual(.{ false, true }, .{ compared.ahead[0].pushed, compared.ahead[1].pushed });
+    try expectEqualStrings("Not pushed on topic", compared.behind[0].summary);
+    try expectEqual(.{ false, true }, .{ compared.behind[0].pushed, compared.behind[1].pushed });
+    // The history says the same of the commits of the current branch.
+    const history = try s.call(.@"Git.Log", repo, .{ .from = "HEAD", .offset = 0, .limit = 2 });
+    for (history.commits, compared.ahead) |logged, commit| {
+        try expectEqualStrings(logged.sha, commit.sha);
+        try expectEqual(logged.pushed, commit.pushed);
+    }
+}
+
+test "a comparison with a branch more commits away than a command takes as arguments reads them all" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    // More commits than the arguments of a program hold as shas, on macOS and on Linux, made by
+    // one `git fast-import`.
+    const far = 50_000;
+    var stream: std.Io.Writer.Allocating = .init(s.arena());
+    const from = try s.revParse("work", "HEAD");
+    for (0..far) |n| {
+        try stream.writer.print("commit refs/heads/far\ncommitter Ada Lovelace <ada@example.com> {d} +0000\n" ++
+            "data 4\nfar\n", .{1_700_000_000 + n});
+        if (n == 0) try stream.writer.print("from {s}\n", .{from});
+        try stream.writer.writeByte('\n');
+    }
+    try s.write("far.stream", stream.written());
+    const load = try s.arena().print("alias.load=!git fast-import --quiet < '{s}'", .{try s.path("far.stream")});
+    _ = try s.git("work", &.{ "-c", load, "load" });
+
+    const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "far" });
+    try expectEqual(.{ 0, far }, .{ compared.ahead.len, compared.behind.len });
+    for (compared.behind) |commit| try expect(!commit.pushed);
+}
+
 /// The summaries of the history of the repository `name`, newest first, one per line.
 fn summaries(s: *Sandbox, name: []const u8) ![]const u8 {
     return s.git(name, &.{ "log", "--format=%s" });

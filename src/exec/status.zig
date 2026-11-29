@@ -1139,7 +1139,7 @@ pub const History = struct {
     /// reachable from, and walks only the commits newer than the oldest one
     /// it is asked about, so the cost grows with the page and not with the
     /// commits that are unpushed.
-    pub fn markPushed(r: *Run, commits: []t.CommitInfo) git.Error!void {
+    fn markPushed(r: *Run, commits: []t.CommitInfo) git.Error!void {
         const a = r.arena;
         const args = try a.alloc([]const u8, commits.len + 2);
         args[0] = "name-rev";

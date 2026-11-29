@@ -453,7 +453,8 @@ How an executor works:
   Resetting to a commit keeps the changes in the working tree.
 - **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
   and those the other has that it hasn't, each read as the history reads a commit
-  (`git log --left-right` in the history's format, and `git name-rev` for those a remote has);
+  (`git log --left-right` in the history's format, and `git rev-list` of the range without the
+  remotes' branches for those no remote has, with arguments that don't grow with the commits);
   a branch without a commit has none of its own
   ([ADR 0116](adr/index.md#0116)). The app core
   asks for the comparison again after the status of every call that can change the commits of a
