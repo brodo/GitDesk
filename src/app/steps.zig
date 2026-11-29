@@ -64,7 +64,8 @@ pub fn next(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last:
 /// What holds of a call after each of its steps, `asked` being the next:
 /// - while the saved state is made to name what the call opens, the status read for it is held and
 ///   not taken, no command failed, and the step asked for is that save or the call's failure;
-/// - a stash is restored only where the call's own push made one and a command after it failed;
+/// - a stash is restored only where the call's own `Git.StashPush` made one and a command after it
+///   failed;
 /// - a call that is done had no command fail, and holds no status the model didn't take;
 /// - once the status that ends its commands is read, a call asks for no command: for the reads
 ///   after the status, for what records what it did, or for its end.
@@ -418,7 +419,7 @@ fn succeeded(
         };
         return taken(app, op, call, result);
     }
-    // Whether the push made a stash is the call's, whatever repository is shown (ADR 0218).
+    // Whether `Git.StashPush` made a stash is the call's, whatever repository is shown (ADR 0218).
     if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
     // A prompt turned off, and the tags that wait for a push, are the app's, whatever repository is
     // shown.
@@ -1098,7 +1099,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
         // The changes are stashed, the branch pulled, and the changes restored, as before a rewrite:
         // a pull that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/index.md#0210); restored only where the push made a stash (ADR 0218).
+        // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
         .@"Op.StashAndPull" => &.{
             .@"Git.StashPush",
             .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },
@@ -1179,8 +1180,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/index.md#0210); restored only where
-        // the push made a stash (ADR 0218).
+        // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
         .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },

@@ -627,8 +627,9 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
             },
         },
-        // ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or
-        // WorkingDiffView.
+        // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
+        // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
+        // and 5.2).
         .{
             .name = .ChangesView,
             .kind = .main,
@@ -743,7 +744,9 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"amend.stop", .do = .to(.@"Op.StopAmend"), .when = .amending },
             },
         },
-        // HistoryTab active. Commit list (optionally comparing to a branch) and CommitDetailsView.
+        // The History of the sidebar, or a branch of it: the commits, of a comparison with a branch
+        // where one is asked for, and the commit selected with its files and its diff
+        // (docs/ux/ui-catalog.md, sections 6.1 and 6.2).
         .{
             .name = .HistoryView,
             .kind = .main,
@@ -2008,7 +2011,8 @@ pub const machine: uim.Machine = .{
             .effects = &.{ .@"Git.Status", .@"State.Open" },
         },
         // Save the repositories open in windows, then quit: a quit runs it first, and nothing
-        // else saves them; however it ends, the quit goes on
+        // else saves them; the quit goes on once it is done or failed, and is withdrawn where it
+        // ends `Cancelled`
         // (docs/adr/0235-what-gitdesk-saves-on-disk.md,
         // docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
         .{
@@ -2444,9 +2448,8 @@ pub const machine: uim.Machine = .{
         },
         // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
         // compared branch, and restore them. A rebase that stops keeps the stash: the pop is not run
-        // (docs/adr/index.md#0210). The pop runs only after
-        // a push that stashed, and also after a rebase that fails without stopping
-        // (docs/adr/index.md#0218).
+        // (docs/adr/index.md#0210). The pop runs only where `Git.StashPush` made a stash, and also
+        // after a rebase that fails without stopping (docs/adr/index.md#0218).
         .{
             .name = .@"Op.StashAndRebase",
             .effects = &.{

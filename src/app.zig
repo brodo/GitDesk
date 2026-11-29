@@ -1840,7 +1840,8 @@ pub const Window = struct {
     /// are read. `step` hands it `call.read()`.
     fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         // The save a quit runs first, whose call runs beside the others as a concurrent one: the
-        // app quits however it ends, and no window says it failed.
+        // app quits once it failed, or the quit is withdrawn where it ended `Cancelled`, and no
+        // window says it failed.
         if (comptime op == M.at_quit) return;
         if (app.dropped(op, call.subject)) return;
         // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).

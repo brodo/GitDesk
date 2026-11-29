@@ -169,7 +169,7 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **A quit** saves the windows open first: `Op.SaveWindows` is the operation a quit runs first
   (`at_quit`), made whatever runs, the start among it, while every action is busy; it saves none
   while the start has not read the saved state, nor after a start that failed, and the quit goes
-  on however it ends
+  on once it is done or failed, and is withdrawn where it ends `Cancelled`
   ([ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)). A call
   that ends meanwhile follows no target, and its window shows its views as the quit found them:
   a removal of its repository leaves them over none, which they require, and they are left for

@@ -515,7 +515,7 @@ How an executor works:
   `Op.StashAndPull` blocks the window while the changes are stashed, where `Op.Pull` runs
   beside it; git may ask it for credentials, over the question, and the remote's button says
   "Pulling origin" while it runs. The pop
-  runs only after a push that stashed (`Kept.stashed`). A command that stops at a conflict ends
+  runs only where `Git.StashPush` made a stash (`Kept.stashed`). A command that stops at a conflict ends
   the commands: the stash stays on git's stack, and the user restores it from the stash view
   once the rebase is done; GitDesk restores no stash by itself later. One that fails without
   stopping, is cancelled, or whose question of git's is given up (`Git.GiveUp` ends no

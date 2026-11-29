@@ -129,7 +129,7 @@ The cycle is the library's. What GitDesk adds:
   - a call's steps (`inOrder` and the steps, `src/app/steps.zig`): a call asks for its commands
     in their order, each once, and for no command once the status that ends them is read; it is
     done only where no command failed; it holds a status only while the saved state is made to
-    name what it opens; it restores a stash only where its own push made one; the status it
+    name what it opens; it restores a stash only where its own `Git.StashPush` made one; the status it
     reads to open a working tree is of the first candidate left, the repository's own folder
     being the last; a page of the history adds to the commits loaded and takes none away, and a
     diff shown is no older than the one it replaces;
