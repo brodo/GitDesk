@@ -217,12 +217,9 @@ pub const view_conflicts_ellipsis = "View Conflicts\u{2026}";
 // buttons and the line under its rows are its model's; undoing a choice is `undo`.
 pub const open_in_command_line = "Open in Command Line";
 
-// The about dialog. The version is the package's, as `build.zig.zon` states it, which the build
-// hands the machine as an option. Its buttons open the release notes and the third-party notices,
-// each in a dialog titled as the button.
+// The about dialog. Its name and version are its model's (`AboutModel`). Its buttons open the
+// release notes and the third-party notices, each in a dialog titled as the button.
 pub const about_title = "About GitDesk";
-pub const about_name = "GitDesk";
-pub const about_version = "Version " ++ @import("gitdesk_options").version;
 pub const release_notes = "Release Notes";
 pub const third_party_notices = "Third-Party Notices";
 
@@ -239,12 +236,8 @@ pub const keyboard_shortcuts = "Keyboard Shortcuts";
 
 // The settings, whose panes are named by `SettingsPane.text`: the button that opens git's global
 // config in another app, in title case and with its ellipsis, and the label of the confirmations'
-// boxes. The choices of the editor and the terminal are their model's (`FormDialogModel.editors`,
-// `.terminals`): the first is `default_program`, and a program the settings name that the shell
-// didn't find is marked `program_not_found`
-// (docs/adr/index.md#0207).
-pub const default_program = "Default";
-pub const program_not_found = "Not found";
+// boxes. The choices of the editor and the terminal, with their words, are their model's
+// (`FormDialogModel.editors`, `.terminals`, docs/adr/index.md#0207).
 pub const edit_git_config = "Edit Your Global Git Config File\u{2026}";
 pub const show_confirmation_before = "Show a confirmation dialog before";
 

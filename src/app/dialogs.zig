@@ -394,7 +394,7 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
     const found = forms.listed(read orelse t.Programs{}, kind);
     var items: std.ArrayList(t.ProgramItem) = .empty;
     const default_held = if (held) |choice| choice == .default else false;
-    must(items.append(a, .{ .choice = .default, .name = M.texts.default_program, .chosen = default_held }));
+    must(items.append(a, .{ .choice = .default, .name = texts.default_program, .chosen = default_held }));
     for (found) |program| must(items.append(a, .{
         .choice = .{ .program = program.id },
         .name = program.name,
@@ -405,7 +405,7 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
         must(items.append(a, .{
             .choice = .{ .program = kept.id },
             .name = kept.name,
-            .mark = if (read != null) M.texts.program_not_found else null,
+            .mark = if (read != null) texts.program_not_found else null,
             .chosen = chosen(held, kept.id),
         }));
     }

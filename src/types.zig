@@ -2512,8 +2512,8 @@ pub const MissingRepositoryModel = struct {
     details: []const u8,
 };
 
-/// The view model of `AboutDialog`: the app's name and its version, as `build.zig.zon` states it,
-/// which are texts of the machine too (`about_name`, `about_version`). It offers the release notes
+/// The view model of `AboutDialog`: the app's name and its version, as `build.zig.zon` states it
+/// (`src/shipped.zig`), which the app core words. It offers the release notes
 /// and the third-party notices, and no check for updates
 /// (docs/adr/0254-gitdesk-checks-for-no-updates.md).
 pub const AboutModel = struct {

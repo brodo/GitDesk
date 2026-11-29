@@ -1166,7 +1166,7 @@ test "About shows the release notes and the third-party notices the app ships, e
     const notes = (try j.shown()).top().view_model.ReleaseNotesDialog;
     try expectEqualStrings("Release Notes", notes.title);
     // The entry of the version build.zig.zon states, which every version of the app has.
-    try expect(std.mem.indexOf(u8, notes.text, "\n## " ++ M.texts.about_version["Version ".len..] ++ "\n") != null);
+    try expect(std.mem.indexOf(u8, notes.text, "\n## " ++ app_texts.about_version["Version ".len..] ++ "\n") != null);
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.AboutDialog});
 
@@ -1190,7 +1190,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expect(try j.can(.@"dialog.cancel"));
     try expectEqualStrings("About GitDesk", M.texts.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
-    try expectEqualStrings("Version 0.1.0", M.texts.about_version);
+    try expectEqualStrings("Version 0.1.0", app_texts.about_version);
     const about = (try j.shown()).top().view_model.AboutDialog;
     try expectEqualStrings("GitDesk", about.name);
     try expectEqualStrings("Version 0.1.0", about.version);

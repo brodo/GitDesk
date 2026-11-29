@@ -17,6 +17,7 @@ const history = @import("texts/history.zig");
 const times = @import("texts/times.zig");
 const remote = @import("texts/remote.zig");
 const calls = @import("texts/calls.zig");
+const app_windows = @import("texts/app_windows.zig");
 
 pub const commitName = words.commitName;
 pub const shortSha = words.shortSha;
@@ -141,6 +142,11 @@ pub const lastingFailure = calls.lastingFailure;
 pub const askedOf = calls.askedOf;
 pub const doing = calls.doing;
 
+pub const about_name = app_windows.about_name;
+pub const about_version = app_windows.about_version;
+pub const default_program = app_windows.default_program;
+pub const program_not_found = app_windows.program_not_found;
+
 test {
     _ = words;
     _ = changes;
@@ -154,4 +160,5 @@ test {
     _ = times;
     _ = remote;
     _ = calls;
+    _ = app_windows;
 }

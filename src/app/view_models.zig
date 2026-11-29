@@ -86,7 +86,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.ConflictsModel => texts.conflictsDialog(a, app.st()),
-        t.AboutModel => .{ .name = M.texts.about_name, .version = M.texts.about_version },
+        t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
