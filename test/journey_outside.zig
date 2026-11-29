@@ -133,14 +133,14 @@ test "the minute comes from its source while a working tree is open, and words t
     // Before the model has a time, a date says when.
     const dated = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", dated.commits.?.items[0].byline.?);
-    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.remote.fetched.?);
+    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.chrome.remote.fetched.?);
 
     // The time the run posts at once: the times are worded by it.
     try j.post(.{ .minute = .{ .milliseconds = (at + 30) * std.time.ms_per_s } });
     const revision = (try j.shown()).revision;
     const before = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} just now", before.commits.?.items[0].byline.?);
-    try expectEqualStrings("Last fetched just now", before.remote.fetched.?);
+    try expectEqualStrings("Last fetched just now", before.chrome.remote.fetched.?);
 
     // A minute later the same history is worded again, and nothing else happens.
     try j.post(.{ .minute = .{ .milliseconds = (at + 90) * std.time.ms_per_s } });
@@ -148,15 +148,15 @@ test "the minute comes from its source while a working tree is open, and words t
     try expectEqual(revision, (try j.shown()).revision);
     const after = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 1 minute ago", after.commits.?.items[0].byline.?);
-    try expectEqualStrings("Last fetched 1 minute ago", after.remote.fetched.?);
-    try expectEqualStrings("Fetch origin", after.remote.title);
+    try expectEqualStrings("Last fetched 1 minute ago", after.chrome.remote.fetched.?);
+    try expectEqualStrings("Fetch origin", after.chrome.remote.title);
     try j.expectSteps(&.{});
     try j.expectRunning(&.{});
     // A wall clock set back: a time after the model's is the present.
     try j.post(.{ .minute = .{ .milliseconds = (at - 600) * std.time.ms_per_s } });
     const back = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} just now", back.commits.?.items[0].byline.?);
-    try expectEqualStrings("Last fetched just now", back.remote.fetched.?);
+    try expectEqualStrings("Last fetched just now", back.chrome.remote.fetched.?);
     // A kind a source posts comes with a run of it.
     j.notify(.{ .minute = .{ .milliseconds = at * std.time.ms_per_s } });
     try j.expectRejected(.wrong_source);

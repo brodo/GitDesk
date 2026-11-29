@@ -1750,8 +1750,8 @@ pub const AreaItem = struct {
 };
 
 /// The rows of the sidebar, in order; an area that is not listed has no row. A main view's model
-/// carries it as it carries the toolbar: Changes and History while a repository is open, Stashed
-/// Changes while the current branch has a stash, and none while no repository is open.
+/// carries it in its `Chrome`, beside the toolbar: Changes and History while a repository is open,
+/// Stashed Changes while the current branch has a stash, and none while no repository is open.
 pub const Sidebar = struct {
     areas: []const AreaItem,
     /// The repository open, by its path as the list of repositories holds it, whichever of its
@@ -1810,9 +1810,11 @@ pub const BranchRow = struct {
     selected: bool = false,
 };
 
-pub const ChangesModel = struct {
-    notice: ?Notice = null,
-    /// The rows of the sidebar.
+/// What frames a main view of a repository, which the model of each of the three carries as its
+/// `chrome`: the rows of the sidebar, the toolbar's buttons and the items of the Branch menu that
+/// name a branch (docs/adr/index.md#0096).
+pub const Chrome = struct {
+    /// The rows of the sidebar, the main view's own area among them.
     sidebar: Sidebar,
     /// The repository that is open, by the name the list of repositories gives it: its alias, or
     /// the last part of its path. The toolbar's repository button shows it
@@ -1829,6 +1831,11 @@ pub const ChangesModel = struct {
     /// Branch" while it shows none
     /// (docs/adr/index.md#0215).
     checkoutSelected: []const u8 = "",
+};
+
+pub const ChangesModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
     /// Branch › Ignore All *.txt Files (Add to .gitignore), which names the extension of the
     /// changed file selected; null while no changed file with one is, and the item says
     /// `ignore_extension_of_selected`
@@ -1910,15 +1917,7 @@ pub const Compare = struct {
 
 pub const HistoryModel = struct {
     notice: ?Notice = null,
-    /// The rows of the sidebar, as `ChangesModel.sidebar`.
-    sidebar: Sidebar,
-    /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
-    repository: ?[]const u8 = null,
-    remote: RemoteButton,
-    /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
-    updateFromDefault: []const u8,
-    /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
-    checkoutSelected: []const u8 = "",
+    chrome: Chrome,
     /// The items of the menu Commit whose words have values, for the commits selected, as the
     /// menu of a commit words them for its commit: Reorder counts the commits it moves, "Reorder
     /// Commit" with none or one selected, "Reorder 3 Commits…"; the item that deletes the tags of
@@ -2125,15 +2124,7 @@ pub const SquashDrop = struct {
 
 pub const StashModel = struct {
     notice: ?Notice = null,
-    /// The rows of the sidebar, as `ChangesModel.sidebar`.
-    sidebar: Sidebar,
-    /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
-    repository: ?[]const u8 = null,
-    remote: RemoteButton,
-    /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
-    updateFromDefault: []const u8,
-    /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
-    checkoutSelected: []const u8 = "",
+    chrome: Chrome,
     /// The files the stash holds.
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.
@@ -2141,7 +2132,7 @@ pub const StashModel = struct {
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias
-/// or the last part of its path, as the main views' `repository` names the one open.
+/// or the last part of its path, as `Chrome.repository` names the one open.
 pub const RepositoryItem = struct {
     path: []const u8,
     name: []const u8,

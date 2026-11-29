@@ -474,7 +474,7 @@ test "the primary remote button does what the remote needs" {
     try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
     // The remote's button is busy as it is for a publish, and no fetch is due meanwhile.
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    const button = (try j.shown()).stack[0].view_model.ChangesView.remote;
+    const button = (try j.shown()).stack[0].view_model.ChangesView.chrome.remote;
     try expect(button.busy);
     try expectEqualStrings("Publishing branch", button.title);
     try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
@@ -852,7 +852,7 @@ test "the remote's button says what a click does, as the route takes it, and cou
     };
     for (cases) |case| {
         j.notify(.{ .status = j.status(case.over) });
-        const button = (try j.shown()).top().view_model.ChangesView.remote;
+        const button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
         try expectEqual(case.action, button.action);
         try expectEqualStrings(case.title, button.title);
         try expect(!button.busy);
@@ -871,20 +871,20 @@ test "the remote's button words its help and its counts" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .behind = 1 }) });
-    var button = (try j.shown()).top().view_model.ChangesView.remote;
+    var button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
     try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
     // Its help says what a click does, and the button of its menu is shown with a remote
     // (docs/adr/index.md#0104).
     try expectEqualStrings("Pull 1 commit from origin", button.help);
     try expect(button.hasMenu);
     j.notify(.{ .status = j.status(.{ .published = &.{} }) });
-    button = (try j.shown()).top().view_model.ChangesView.remote;
+    button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
     try expectEqualStrings("Publish branch", button.title);
     try expectEqualStrings("Publish this branch to origin", button.help);
     try expectEqual(null, button.badge);
     try expect(button.hasMenu); // fetching is offered for a branch not published
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null }) });
-    button = (try j.shown()).top().view_model.ChangesView.remote;
+    button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
     try expectEqualStrings("Add remote", button.title);
     try expectEqualStrings("Add the URL of a remote, to publish this repository", button.help);
     try expect(!button.hasMenu);
@@ -893,7 +893,7 @@ test "the remote's button words its help and its counts" {
 
 /// What the remote's button of the changes view shown says of the last fetch.
 fn fetched(j: *Journey) !?[]const u8 {
-    return (try j.shown()).top().view_model.ChangesView.remote.fetched;
+    return (try j.shown()).top().view_model.ChangesView.chrome.remote.fetched;
 }
 
 test "the remote's button says when the repository was last fetched, by the status after a fetch" {
@@ -924,7 +924,7 @@ test "while a call of the remote runs, the button says which, in every main view
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
-    var button = (try j.shown()).top().view_model.ChangesView.remote;
+    var button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
     try expect(button.busy);
     try expectEqualStrings("Pushing to origin", button.title);
     try expectEqualStrings("Hang on\u{2026}", button.help);
@@ -932,16 +932,16 @@ test "while a call of the remote runs, the button says which, in every main view
     try expect(!try j.can(.@"remote.primary"));
 
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Pushing to origin", (try j.shown()).top().view_model.HistoryView.remote.title);
+    try expectEqualStrings("Pushing to origin", (try j.shown()).top().view_model.HistoryView.chrome.remote.title);
     try j.finishWith(.@"Op.Push", j.status(.{}));
-    button = (try j.shown()).top().view_model.HistoryView.remote;
+    button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
     try expect(!button.busy);
     try expectEqualStrings("Fetch origin", button.title);
 
     j.notify(.{ .status = j.status(.{ .stash = true }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"remote.fetch", {});
-    try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.remote.title);
+    try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.chrome.remote.title);
 }
 
 // ---- the remotes' branches in the sidebar ----
@@ -961,7 +961,7 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
             .{ .remote = "upstream", .branch = "main", .head = true },
         },
     }) });
-    const sidebar = (try j.shown()).top().view_model.ChangesView.sidebar;
+    const sidebar = (try j.shown()).top().view_model.ChangesView.chrome.sidebar;
     const Want = struct { kind: t.BranchRowKind, id: []const u8, name: []const u8, parent: ?u32 };
     const want = [_]Want{
         .{ .kind = .remote, .id = "refs/remotes/origin/", .name = "origin", .parent = null },
@@ -1004,7 +1004,7 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
     try expectEqual(null, local[2].remote);
     // A status without a remote's branch has no remote's row.
     j.notify(.{ .status = j.status(.{ .remoteBranches = &.{} }) });
-    try expectEqual(0, (try j.shown()).top().view_model.ChangesView.sidebar.remoteBranches.len);
+    try expectEqual(0, (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches.len);
 }
 
 /// origin's branches: `feature-x` and `main`, each tracked by the local branch of its name, and
@@ -1060,7 +1060,7 @@ test "a double click on a remote's branch checks out the local branch that track
             .{ .remote = "origin", .branch = "topic", .trackedBy = "topic" },
         },
     }));
-    const rows = (try j.shown()).top().view_model.ChangesView.sidebar.remoteBranches;
+    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
     try expectEqualStrings("Tracked by topic", rows[3].trackedBy.?);
 }
 
@@ -1219,7 +1219,7 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v2"}) }) });
     try expectEqual(1, j.app.st().unpushedTags);
     try expectEqual(.ahead, j.state().repo.remoteStatus);
-    var button = (try j.shown()).top().view_model.HistoryView.remote;
+    var button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
     try expectEqual(.push, button.action);
     try expectEqualStrings("1\u{2191}", button.badge.?);
     try expectEqualStrings("Push 1 tag to origin", button.help);
@@ -1228,7 +1228,7 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     try expect(items[0].unpushed and items[0].pushed and !items[1].unpushed);
     // With a commit ahead, both are counted.
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = tagged(&.{"v2"}) }) });
-    button = (try j.shown()).top().view_model.HistoryView.remote;
+    button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
     try expectEqualStrings("2\u{2191}", button.badge.?);
     try expectEqualStrings("Push 1 commit and 1 tag to origin", button.help);
 
@@ -1333,5 +1333,5 @@ test "the tags that wait survive a quit, and are counted when the window opens a
     try expectEqualStrings("v1", read.tags[0]);
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v1"}) }) });
     try expectEqual(1, j.app.st().unpushedTags);
-    try expectEqualStrings("1\u{2191}", (try j.shown()).top().view_model.ChangesView.remote.badge.?);
+    try expectEqualStrings("1\u{2191}", (try j.shown()).top().view_model.ChangesView.chrome.remote.badge.?);
 }

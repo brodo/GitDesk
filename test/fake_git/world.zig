@@ -1103,7 +1103,7 @@ pub const World = struct {
     /// removed (docs/adr/index.md#0172).
     fn checkSavedName(world: *World, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
         const said = switch (main.view_model) {
-            inline .ChangesView, .HistoryView, .StashView => |of_view| of_view.repository,
+            inline .ChangesView, .HistoryView, .StashView => |of_view| of_view.chrome.repository,
             else => return,
         };
         const open = world.app.current.get() orelse return;
@@ -1403,11 +1403,11 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
                     fresh.branch, seen.repo.branch,
                 });
             const has_remote = seen.repo.git.remotes.items.len != 0;
-            if (model.remote.hasMenu != has_remote)
+            if (model.chrome.remote.hasMenu != has_remote)
                 try problems.add("the remote's button has a menu: {}, and a remote: {}", .{
-                    model.remote.hasMenu, has_remote,
+                    model.chrome.remote.hasMenu, has_remote,
                 });
-            try checkSidebar(app, model.sidebar, fresh, problems);
+            try checkSidebar(app, model.chrome.sidebar, fresh, problems);
             switch (view) {
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
                 .HistoryView => try checkHistoryView(world, model, seen, problems),
@@ -1742,7 +1742,7 @@ fn checkRepositoryName(
     problems: *uim.sim.Problems,
 ) !void {
     const said = switch (main.view_model) {
-        inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
+        inline .ChangesView, .HistoryView, .StashView => |model| model.chrome.repository,
         else => return,
     };
     const open = app.current.get() orelse {
@@ -1774,8 +1774,8 @@ fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *u
         inline else => |model| {
             const Model = @TypeOf(model);
             if (comptime @typeInfo(Model) != .@"struct") return;
-            if (comptime @hasField(Model, "remote") and @FieldType(Model, "remote") == t.RemoteButton) {
-                const said = model.remote.fetched;
+            if (comptime @hasField(Model, "chrome") and @FieldType(Model, "chrome") == t.Chrome) {
+                const said = model.chrome.remote.fetched;
                 if (said == null and status.remote)
                     try problems.add("the remote's button doesn't say when the repository was fetched", .{});
                 if (said != null and !status.remote)

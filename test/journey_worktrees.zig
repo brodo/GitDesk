@@ -40,7 +40,7 @@ fn reviewStatus(j: *Journey) t.Status {
 test "the sidebar names each worktree, what it has checked out, and which one is open" {
     const j = try withWorktrees();
     defer j.destroy();
-    const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    const items = (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees;
     try expectEqual(3, items.len);
     try expectEqualStrings(journey.demo, items[0].path);
     try expect(items[0].current);
@@ -68,7 +68,7 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     // docs/adr/index.md#0225
     const j = try withWorktrees();
     defer j.destroy();
-    const rows = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    const rows = (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees;
     try expectEqual(3, rows.len);
     try expectEqualStrings(journey.demo, rows[0].path);
     try expect(rows[0].current);
@@ -78,7 +78,7 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try expect(rows[2].locked and rows[2].prunable);
     // The three main views carry them.
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqual(3, (try j.modelOf(.HistoryView)).sidebar.worktrees.len);
+    try expectEqual(3, (try j.modelOf(.HistoryView)).chrome.sidebar.worktrees.len);
 
     // A row's menu is global. Its first item is withheld on the worktree open, and offered on one
     // whose folder is missing.
@@ -99,11 +99,11 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
-    const switched = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    const switched = (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees;
     try expect(!switched[0].current and switched[1].current);
     // The sidebar names the repository by its path in the list, whichever worktree is open: the
     // shell keeps the folders open by it (docs/adr/index.md#0215).
-    try expectEqualStrings(journey.demo, (try j.modelOf(.ChangesView)).sidebar.repository.?);
+    try expectEqualStrings(journey.demo, (try j.modelOf(.ChangesView)).chrome.sidebar.repository.?);
 
     // A double click on the row of the worktree open changes nothing, as the area shown stays.
     j.asked.clearRetainingCapacity();
@@ -125,9 +125,9 @@ test "the sidebar shows no worktrees while the repository has only its own, nor 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .worktrees = worktrees[0..1] }) });
-    try expectEqual(0, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
+    try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
     j.notify(.{ .status = j.status(.{ .worktrees = worktrees[0..2] }) });
-    try expectEqual(2, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
+    try expectEqual(2, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
 
     const blank = try Journey.start(.{ .blank = true });
     defer blank.destroy();
@@ -264,7 +264,7 @@ test "the row of the main worktree, read in a linked one, opens the repository i
     try expectEqualStrings(review, j.app.workTree().?);
     // The status read in the worktree names the main one as the list names the repository
     // (ADR 0244), and its row is that of the repository's own folder.
-    const items = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    const items = (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees;
     try expectEqualStrings(journey.demo, items[0].path);
     try expect(!items[0].current);
     j.send(.@"worktree.select", .{ .worktree = items[0].path });
@@ -413,7 +413,7 @@ test "a linked worktree is removed by what its row names it, after the prompt" {
     const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
     try expectEqualStrings(review, removed.worktree);
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
-    try expectEqual(0, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
+    try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
 }
 
 // ---- the commit form of a worktree ----

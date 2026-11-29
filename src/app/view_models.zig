@@ -101,7 +101,20 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
     };
 }
 
-/// The remote's button of the toolbar, which a main view's model carries
+/// What frames the main view of the area `shown`: its sidebar, the toolbar and the items of the
+/// Branch menu that name a branch, the same for each of the three but for the sidebar's row
+/// selected (docs/adr/index.md#0096).
+fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core.Running) t.Chrome {
+    return .{
+        .sidebar = sidebar(a, app, shown),
+        .repository = repositoryButton(app),
+        .remote = remoteButton(a, app, running),
+        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
+        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+    };
+}
+
+/// The remote's button of the toolbar, which a main view's `Chrome` carries
 /// (docs/adr/index.md#0096), which says as of
 /// the model's time when the repository was last fetched.
 fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running) t.RemoteButton {
@@ -122,7 +135,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
     };
 }
 
-/// The rows of the sidebar, which a main view's model carries, `shown` the area of that view:
+/// The rows of the sidebar, which a main view's `Chrome` carries, `shown` the area of that view:
 /// Changes, with the count of the changed files, and History while a repository is open, and
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/index.md#0213); then the local
@@ -481,11 +494,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
     return .{
-        .sidebar = sidebar(a, app, .changes),
-        .repository = repositoryButton(app),
-        .remote = remoteButton(a, app, running),
-        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .chrome = chrome(a, app, .changes, running),
         .ignoreExtension = if (app.selectedChangedFile()) |path|
             if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
         else
@@ -532,11 +541,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     // The first page of a branch not checked out loads (ADR 0215).
     const loading = app.listedList().get() == null and app.showsOther();
     return .{
-        .sidebar = sidebar(a, app, .history),
-        .repository = repositoryButton(app),
-        .remote = remoteButton(a, app, running),
-        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .chrome = chrome(a, app, .history, running),
         .reorder = texts.reorderCommits(a, @max(1, picked.len)),
         .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, tagsOf(app, sha)) else null,
         .title = historyTitle(a, app),
@@ -643,11 +648,7 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
 fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.StashModel {
     const s = app.st();
     return .{
-        .sidebar = sidebar(a, app, .stash),
-        .repository = repositoryButton(app),
-        .remote = remoteButton(a, app, running),
-        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .chrome = chrome(a, app, .stash, running),
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };

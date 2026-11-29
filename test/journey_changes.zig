@@ -1746,7 +1746,8 @@ test "an outcome for a repository that is no longer current is dropped" {
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", j.app.st().branch);
-    try expectEqualStrings("other", (try j.shown()).top().view_model.ChangesView.repository.?); // the toolbar names it
+    // The toolbar names it.
+    try expectEqualStrings("other", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
 
     j.resolve(diff, .{ .result = .{ .@"Git.Diff" = two_hunks } });

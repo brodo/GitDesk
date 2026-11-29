@@ -135,17 +135,17 @@ pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 pub const edit_alias_ellipsis = "Edit Alias\u{2026}";
 pub const remove_alias = "Remove Alias";
 // The menu of a branch: checking the branch of the menu out (`branch.checkoutSelected`), which
-// Branch › Check Out does with the words of the main views' models (`checkoutSelected`), and
+// Branch › Check Out does with the words of the main views' models (`Chrome.checkoutSelected`), and
 // checking it out in a new worktree (`branch.checkoutInWorktree`)
 // (docs/adr/index.md#0215).
 pub const check_out = "Check Out";
-// Branch › Update from {default} while no main view's model words it (`updateFromDefault`), as
+// Branch › Update from {default} while no main view's model words it (`Chrome.updateFromDefault`), as
 // GitHub Desktop words it with no repository.
 pub const update_from_default_branch = "Update from Default Branch";
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
 // The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the
-// repository open, which is the main views' model's (`ChangesModel.repository`)
+// repository open, which is the main views' model's (`Chrome.repository`)
 // (docs/adr/index.md#0164).
 pub const current_repository = "Current Repository";
 

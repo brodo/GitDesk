@@ -1863,7 +1863,7 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     for (items) |action| try expect(!try j.can(action));
     const none = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Reorder Commit", none.reorder);
-    try expectEqualStrings("Update from main", none.updateFromDefault);
+    try expectEqualStrings("Update from main", none.chrome.updateFromDefault);
 
     // HEAD, which no remote holds and a tag points at.
     try selectCommits(j, &.{"c3"});
@@ -2202,7 +2202,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
 
 /// The row of the sidebar's branches whose branch is `branch`.
 fn branchRow(model: t.HistoryModel, branch: []const u8) !t.BranchRow {
-    for (model.sidebar.branches) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
+    for (model.chrome.sidebar.branches) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
     return error.TestExpectedRow;
 }
 
@@ -2228,9 +2228,9 @@ test "selecting a branch shows its history, read by its full ref, and touches no
     try expectEqualStrings("Loading\u{2026}", model.commitsLabel);
     try expectEqualStrings("feature-x", model.title);
     try expect((try branchRow(model, "feature-x")).selected);
-    for (model.sidebar.areas) |area| try expect(!area.selected);
+    for (model.chrome.sidebar.areas) |area| try expect(!area.selected);
     try expect(j.state().history.showsOther);
-    try expectEqualStrings("Check Out feature-x", model.checkoutSelected);
+    try expectEqualStrings("Check Out feature-x", model.chrome.checkoutSelected);
     try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "f2", "b2" }), .total = 70 } });
     // The page alone: no status is read.
     try j.expectSteps(&.{.@"Git.Log"});
@@ -2254,7 +2254,7 @@ test "selecting a branch shows its history, read by its full ref, and touches no
     j.send(.@"area.select", .{ .area = .changes });
     const changes = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("main", j.app.st().branch);
-    for (changes.sidebar.branches) |row| try expect(!row.selected);
+    for (changes.chrome.sidebar.branches) |row| try expect(!row.selected);
 }
 
 test "the branch asked for last is shown, and the checked-out one shows HEAD's history" {
@@ -2395,8 +2395,8 @@ test "a branch shown is checked out by the menu bar, follows a switch away, a re
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("main", model.title);
     try expect(!j.state().history.showsOther);
-    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
-    try expectEqualStrings("Check Out Branch", model.checkoutSelected);
+    for (model.chrome.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+    try expectEqualStrings("Check Out Branch", model.chrome.checkoutSelected);
     try expect(!try j.can(.@"branch.checkoutSelected"));
 }
 
@@ -2429,8 +2429,8 @@ test "History, and Compare to Branch, go back from a branch shown to the history
     try j.expectSteps(&.{});
     try j.expectStack(&.{.HistoryView});
     var model = (try j.shown()).top().view_model.HistoryView;
-    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
-    for (model.sidebar.branches) |row| try expect(!row.selected);
+    for (model.chrome.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+    for (model.chrome.sidebar.branches) |row| try expect(!row.selected);
     try expectEqualStrings("main", model.title);
     try expectEqualStrings("b2", model.commits.?.items[0].sha);
     try expect(!j.state().history.showsBranch and try j.can(.@"compare.branch.select"));
@@ -2488,7 +2488,7 @@ const with_topic: []const t.RemoteBranchInfo = &.{
 
 /// The row of the sidebar's remote branches of `remote`'s `branch`.
 fn remoteRow(model: t.HistoryModel, remote: []const u8, branch: []const u8) !t.BranchRow {
-    for (model.sidebar.remoteBranches) |row| if (row.branch) |name| {
+    for (model.chrome.sidebar.remoteBranches) |row| if (row.branch) |name| {
         if (std.mem.eql(u8, name, branch) and std.mem.eql(u8, row.remote.?, remote)) return row;
     };
     return error.TestExpectedRow;
@@ -2511,10 +2511,10 @@ test "selecting a remote's branch shows its history, read by refs/remotes, and p
     var model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(null, model.commits);
     try expectEqualStrings("origin/topic", model.title);
-    try expectEqualStrings("Check Out origin/topic", model.checkoutSelected);
+    try expectEqualStrings("Check Out origin/topic", model.chrome.checkoutSelected);
     try expect((try remoteRow(model, "origin", "topic")).selected);
-    for (model.sidebar.branches) |row| try expect(!row.selected);
-    for (model.sidebar.areas) |area| try expect(!area.selected);
+    for (model.chrome.sidebar.branches) |row| try expect(!row.selected);
+    for (model.chrome.sidebar.areas) |area| try expect(!area.selected);
     try expect(j.state().history.showsOther and j.state().history.showsBranch);
     try expect(try j.can(.@"branch.checkoutSelected"));
     const asked = try j.step(.@"Op.ShowBranch", .@"Git.Log");
@@ -2539,7 +2539,7 @@ test "selecting a remote's branch shows its history, read by refs/remotes, and p
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("main", model.title);
     try expect(!j.state().history.showsOther);
-    for (model.sidebar.remoteBranches) |row| try expect(!row.selected);
+    for (model.chrome.sidebar.remoteBranches) |row| try expect(!row.selected);
     // A remote's branch the status doesn't list is not shown.
     j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "gone" });
     try j.expectView(.ErrorDialog);
@@ -2581,7 +2581,7 @@ test "a remote's branch shown is read again after a fetch, and pruned, History i
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("main", model.title);
     try expect(!j.state().history.showsBranch);
-    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+    for (model.chrome.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
 }
 
 test "a branch shown that can't be read again after a fetch leaves the fetch done, and its history as it was" {

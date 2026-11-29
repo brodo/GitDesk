@@ -20,7 +20,7 @@ test "the sidebar's branches show what each branch is" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "local" } }) });
     // In the order of their full refs: feature-x, local, main.
-    const rows = (try j.modelOf(.ChangesView)).sidebar.branches;
+    const rows = (try j.modelOf(.ChangesView)).chrome.sidebar.branches;
     try expectEqual(3, rows.len);
     try expectEqualStrings("main", rows[2].branch.?);
     try expect(rows[2].current and rows[2].isDefault and rows[2].published);
@@ -365,9 +365,9 @@ test "updating from the default branch merges it" {
     try expect(!try j.can(.@"branch.updateFromDefault")); // on the default branch
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .defaultBranch = "trunk" }) });
     // The item of the Branch menu names the default branch, which the main view's model words.
-    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.ChangesView.updateFromDefault);
+    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.ChangesView.chrome.updateFromDefault);
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.HistoryView.updateFromDefault);
+    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.HistoryView.chrome.updateFromDefault);
     j.send(.@"area.select", .{ .area = .changes });
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.updateFromDefault", {});
@@ -1345,13 +1345,13 @@ test "the conflicts a stash pop in a terminal left are resolved, not aborted, an
 test "changes go to the stash and come back" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expect(!listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
+    try expect(!listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true }));
     try j.expectStack(&.{.ChangesView});
-    try expect(listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
+    try expect(listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 
     j.send(.@"area.select", .{ .area = .stash });
     try j.expectView(.StashView);
@@ -1369,7 +1369,7 @@ test "changes go to the stash and come back" {
     try j.finishWith(.@"Op.RestoreStash", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasStash);
-    try expect(!listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
+    try expect(!listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 }
 
 /// Whether `sidebar` has a row of `area`.
@@ -1390,17 +1390,17 @@ fn expectAreas(sidebar: t.Sidebar, areas: []const t.Area, selected: t.Area) !voi
 test "the sidebar lists the areas of the repository open, the one shown selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectAreas((try j.modelOf(.ChangesView)).sidebar, &.{ .changes, .history }, .changes);
+    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, &.{ .changes, .history }, .changes);
     j.send(.@"area.select", .{ .area = .history });
-    try expectAreas((try j.modelOf(.HistoryView)).sidebar, &.{ .changes, .history }, .history);
+    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, &.{ .changes, .history }, .history);
 
     // Stashed Changes is listed while the current branch has a stash.
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    try expectAreas((try j.modelOf(.HistoryView)).sidebar, &.{ .changes, .history, .stash }, .history);
+    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, &.{ .changes, .history, .stash }, .history);
     j.send(.@"area.select", .{ .area = .stash });
-    try expectAreas((try j.modelOf(.StashView)).sidebar, &.{ .changes, .history, .stash }, .stash);
+    try expectAreas((try j.modelOf(.StashView)).chrome.sidebar, &.{ .changes, .history, .stash }, .stash);
     j.send(.@"area.select", .{ .area = .changes });
-    try expectAreas((try j.modelOf(.ChangesView)).sidebar, &.{ .changes, .history, .stash }, .changes);
+    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, &.{ .changes, .history, .stash }, .changes);
 
     // Each row is worded by the core.
     try expectEqualStrings("Stashed Changes", t.Area.stash.text());
@@ -1410,17 +1410,17 @@ test "the sidebar lists the areas of the repository open, the one shown selected
 test "the sidebar's row of the changes counts the changed files, in every area" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectEqualStrings("2", (try j.modelOf(.ChangesView)).sidebar.areas[0].badge.?);
-    try expectEqual(null, (try j.modelOf(.ChangesView)).sidebar.areas[1].badge);
+    try expectEqualStrings("2", (try j.modelOf(.ChangesView)).chrome.sidebar.areas[0].badge.?);
+    try expectEqual(null, (try j.modelOf(.ChangesView)).chrome.sidebar.areas[1].badge);
     j.notify(.{ .status = j.status(.{ .stash = true }) });
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("2", (try j.modelOf(.HistoryView)).sidebar.areas[0].badge.?);
+    try expectEqualStrings("2", (try j.modelOf(.HistoryView)).chrome.sidebar.areas[0].badge.?);
     j.send(.@"area.select", .{ .area = .stash });
-    try expectEqualStrings("2", (try j.modelOf(.StashView)).sidebar.areas[0].badge.?);
-    try expectEqual(null, (try j.modelOf(.StashView)).sidebar.areas[2].badge);
+    try expectEqualStrings("2", (try j.modelOf(.StashView)).chrome.sidebar.areas[0].badge.?);
+    try expectEqual(null, (try j.modelOf(.StashView)).chrome.sidebar.areas[2].badge);
     // Without a changed file, the row has no count.
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true }) });
-    try expectEqual(null, (try j.modelOf(.StashView)).sidebar.areas[0].badge);
+    try expectEqual(null, (try j.modelOf(.StashView)).chrome.sidebar.areas[0].badge);
 }
 
 test "area.select goes to each area, stays on the one shown, and shows the changes for a stash that is gone" {
@@ -1468,7 +1468,7 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     try expectEqual(2, model.files.?.len);
     try expectEqual(.new, model.files.?[1].kind);
     try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
-    try expectEqualStrings("Fetch origin", model.remote.title);
+    try expectEqualStrings("Fetch origin", model.chrome.remote.title);
 
     j.send(.@"stashFile.select", .{ .path = "new.txt" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
@@ -1564,7 +1564,7 @@ test "the sidebar lists the local branches as a tree, folders before what they h
         .published = &.{ "main", "feature/a" },
         .worktrees = worktrees,
     }) });
-    const rows = (try j.shown()).top().view_model.ChangesView.sidebar.branches;
+    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.branches;
     const Want = struct { kind: t.BranchRowKind, id: []const u8, name: []const u8, parent: ?u32 };
     const want = [_]Want{
         .{ .kind = .branch, .id = "refs/heads/feature-x", .name = "feature-x", .parent = null },
@@ -1596,5 +1596,5 @@ test "the sidebar lists the local branches as a tree, folders before what they h
     try expectEqual(null, rows[5].worktree); // the worktree open has it, which is no other
     // A detached HEAD marks no row.
     j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
-    for ((try j.shown()).top().view_model.ChangesView.sidebar.branches) |row| try expect(!row.current);
+    for ((try j.shown()).top().view_model.ChangesView.chrome.sidebar.branches) |row| try expect(!row.current);
 }

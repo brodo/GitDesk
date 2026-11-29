@@ -81,7 +81,7 @@ Why: [ADR 0045](adr/index.md#0045).
   another appearance or width and kept at the line as the list scrolls
   ([conventions](ux/macos-conventions.md#a-drop-within-a-list)).
   The remotes and folders open in the sidebar's trees are kept in the user
-  defaults, `sidebar.folders.<path>`, by the path of the repository the model's `sidebar.repository`
+  defaults, `sidebar.folders.<path>`, by the path of the repository the model's `chrome.sidebar.repository`
   names, so that each repository opens with those it had, and not at all under a UI script
   ([ADR 0215](adr/index.md#0215), [ADR 0154](adr/index.md#0154)). They are kept by the
   sidebar, not by `NSOutlineView.autosaveExpandedItems`, which keeps one set for the outline and
@@ -208,10 +208,10 @@ Why: [ADR 0045](adr/index.md#0045).
   [ADR 0246](adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)), the item of
   a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
-  items of the menu under it, which each main view's model carries
+  items of the menu under it, which each main view's model carries in its `chrome`
   ([ADR 0096](adr/index.md#0096)), the name of
   the repository open, its alias or the last part of its path, which those models carry as
-  `repository` for the toolbar's repository button, one line with a pull-down's chevron, whose
+  `chrome.repository` for the toolbar's repository button, one line with a pull-down's chevron, whose
   accessibility label is "Current Repository", and
   which the list of repositories gives each repository beside its path, the open one marked
   `current`; the button opens and closes the list, which opens under it, and so does View › Show

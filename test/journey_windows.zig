@@ -39,7 +39,7 @@ test "a repository picked from the list opens in the window, which keeps its id 
     try expectEqualStrings("/r/other", j.app.current.get().?);
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasChanges);
-    try expectEqualStrings("other", (try j.modelOf(.ChangesView)).repository.?);
+    try expectEqualStrings("other", (try j.modelOf(.ChangesView)).chrome.repository.?);
 }
 
 test "what a switch read for its window is taken once: a window that opens the repository later reads it" {

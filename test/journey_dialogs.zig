@@ -26,7 +26,7 @@ test "a repository is shown under its alias" {
     defer j.destroy();
     // The toolbar names the repository open as the list does
     // (docs/adr/index.md#0164).
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
     var list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
@@ -43,9 +43,9 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Demo app", request.alias);
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.HistoryView.repository.?);
+    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.HistoryView.chrome.repository.?);
     j.send(.@"area.select", .{ .area = .changes });
 
     j.send(.@"repositoryList.toggle", {});
@@ -67,14 +67,14 @@ test "a repository is shown under its alias" {
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
     try expectEqualStrings("Renamed", (try j.shown()).top().view_model.RepositoryListFoldout.repositories.?[0].name);
 }
 
 /// The name the toolbar gives the repository open.
 fn toolbarName(j: *Journey) ![]const u8 {
-    return (try j.modelOf(.ChangesView)).repository.?;
+    return (try j.modelOf(.ChangesView)).chrome.repository.?;
 }
 
 /// The alias dialog shown has the title `title` and the primary button `primary`: "Create Alias"
@@ -127,7 +127,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try expectEqual(null, removed.alias);
     try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
     try j.expectStack(&.{.HistoryView});
-    try expectEqualStrings("demo", (try j.modelOf(.HistoryView)).repository.?);
+    try expectEqualStrings("demo", (try j.modelOf(.HistoryView)).chrome.repository.?);
     try expectEqual(0, j.app.shared.aliases.get().?.len);
     try expect(!try j.can(.@"repository.alias.remove"));
     j.send(.@"repositoryList.toggle", {});
@@ -162,16 +162,16 @@ test "a row of the list of repositories has no menu, and what acts on a reposito
 test "the toolbar names the repository open, after a switch by its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
     defer j.destroy();
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     // The toolbar's button and the View menu's item open the list.
     try expect(try j.can(.@"repositoryList.toggle") and try j.can(.@"repositoryList.open"));
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stash = true }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.HistoryView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.HistoryView.chrome.repository.?);
     j.send(.@"area.select", .{ .area = .stash });
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.StashView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.StashView.chrome.repository.?);
     j.send(.@"repositoryList.open", {});
     const list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("/r/other", list.current.?);
@@ -181,7 +181,7 @@ test "the toolbar names the repository open, after a switch by its alias" {
     j.send(.@"repositoryList.toggle", {});
     try j.expectStack(&.{.StashView});
     try j.switchTo(journey.demo, j.status(.{}));
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
 }
 
 test "without a repository, the list of repositories is not offered" {

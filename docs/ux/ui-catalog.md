@@ -204,7 +204,7 @@ beside the title and what the subtitle says otherwise in the button's help:
 as in "Fetch upstream/videotoolbox".
 
 The model of each main view (`ChangesModel`, `HistoryModel`, `StashModel`) carries the button as
-`remote`, a `RemoteButton`: `action`, what a click does (`addRemote`, `publish`, `push`, `pull`
+`chrome.remote`, a `RemoteButton`: `action`, what a click does (`addRemote`, `publish`, `push`, `pull`
 or `fetch`, the way `RemoteAction.Route` takes), `busy`, the `title` worded above with the
 remote the status names ("Fetch origin"), `fetched`, when the repository was last fetched
 ("Last fetched 5 minutes ago", null without a remote), and `badge`, the commits ahead and
@@ -1221,7 +1221,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   With… ⌥⇧⌘A (`repository.openWith`, offered while the shell names `chooseProgram`), New
   Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`)
 - Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'
-  `checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
+  `chrome.checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
   [ADR 0215](../adr/index.md#0215)),
   New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Copy Branch Name
   (`branch.copyName`, the current branch's; GitDesk's own, as a branch's menu has it), Delete…
@@ -1284,7 +1284,7 @@ has an alias, names it by the last part of its path again
 ([ADR 0172](../adr/index.md#0172)).
 The app menu, File, Edit, View, Window and Help are named
 by the platform ([ADR 0098](../adr/index.md#0098)). *Update from
-{default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from
+{default}* names a branch: the main views' models carry it as `chrome.updateFromDefault`, "Update from
 main" ([ADR 0123](../adr/index.md#0123)).
 
 ## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))

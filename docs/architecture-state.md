@@ -245,15 +245,15 @@ The library's rule, applied to GitDesk:
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
     `StashView`
   - Why: The sidebar lists the areas, and the model of each of the three main views carries its
-    rows as it carries the toolbar
+    rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
-    `sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
+    `chrome.sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
     the current branch has a stash (`repo.hasStash`), none while no repository is open, each an
     `Area` worded by `Area.text`, the one shown `selected`, and Changes with the count of the
     changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes. Under the branches, `sidebar.worktrees` lists the worktrees of
+    without one shows the changes. Under the branches, `chrome.sidebar.worktrees` lists the worktrees of
     the repository open, as `WorktreeItem`s in the status's order, while it has more than the one
     it was opened in; `worktree.select`, a double click, switches to one through
     `Worktree.Route`, which stays on the one open, and `worktree.contextMenu` opens
