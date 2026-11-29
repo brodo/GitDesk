@@ -1537,7 +1537,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try expectEqualStrings("a1", (try j.step(.@"Op.StashAndReorder", .@"Git.Reorder")).before.?);
-    try expectEqualStrings("Rebasing\u{2026}", (try j.busy()).?);
+    try expectEqualStrings("Reordering the commits\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
     try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
     try j.finishWith(.@"Op.StashAndReorder", j.status(.{}));

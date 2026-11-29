@@ -10,6 +10,7 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 const questions = @import("questions.zig");
+const operationWords = @import("words.zig").operationWords;
 
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
 /// (docs/adr/index.md#0137).
@@ -386,7 +387,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => switch (waits_for) {
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
-            else => "Rebasing\u{2026}",
+            else => switch (op) {
+                .@"Op.StashAndReorder" => "Reordering the commits\u{2026}",
+                .@"Op.StashAndSquash" => "Squashing the commits\u{2026}",
+                else => "Rebasing\u{2026}",
+            },
         },
         .@"Op.StashAndPull" => switch (waits_for) {
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
@@ -405,7 +410,67 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Saving the repository settings\u{2026}",
         .@"Op.SaveSettings" => "Saving the settings\u{2026}",
         .@"Op.ListPrograms" => "Opening the settings\u{2026}",
-        else => "Working\u{2026}",
+        .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => "Opening\u{2026}",
+        .@"Op.OpenHelp" => "Opening the help\u{2026}",
+        .@"Op.CopyToClipboard" => "Copying\u{2026}",
+        .@"Op.CreateBranch" => "Creating the branch\u{2026}",
+        .@"Op.RenameBranch" => "Renaming the branch\u{2026}",
+        .@"Op.DeleteBranch" => "Deleting the branch\u{2026}",
+        .@"Op.IgnorePath" => "Adding to .gitignore\u{2026}",
+        .@"Op.RestoreStash" => "Restoring the stashed changes\u{2026}",
+        .@"Op.DiscardStash" => "Discarding the stashed changes\u{2026}",
+        .@"Op.ResolveConflictedFile" => "Resolving the file\u{2026}",
+        .@"Op.ContinueOperation" => continuing(waiting),
+        .@"Op.AbortOperation" => aborting(waiting),
+        .@"Op.LoadCompare" => "Loading the comparison\u{2026}",
+        .@"Op.SaveDiffSettings" => "Saving the diff settings\u{2026}",
+        .@"Op.ResetToCommit" => "Resetting to the commit\u{2026}",
+        .@"Op.CheckoutCommit" => "Checking out the commit\u{2026}",
+        .@"Op.RevertCommit" => "Reverting the commit\u{2026}",
+        .@"Op.ReorderCommits" => "Reordering the commits\u{2026}",
+        .@"Op.SquashCommits" => "Squashing the commits\u{2026}",
+        .@"Op.CreateTag" => "Creating the tag\u{2026}",
+        .@"Op.DeleteTag" => "Deleting the tag\u{2026}",
+        .@"Op.LoadHistory" => "Loading the history\u{2026}",
+        .@"Op.SetRepositoryAlias" => "Saving the alias\u{2026}",
+        .@"Op.RemoveAlias" => "Removing the alias\u{2026}",
+        // An operation without effects ends in the message that starts it: it never waits for one.
+        .@"Op.ApplySetting",
+        .@"Op.ShowSettingsPane",
+        .@"Op.ToggleDontShowAgain",
+        .@"Op.BeginAmend",
+        .@"Op.StopAmend",
+        .@"Op.ShowCompareTab",
+        .@"Op.SelectDiffText",
+        .@"Op.UpdatePartialSelection",
+        .@"Op.FilterChanges",
+        .@"Op.SetCommitOption",
+        .@"Op.SetMergeStrategy",
+        .@"Op.BeginReorder",
+        .@"Op.MoveReorderPlace",
+        .@"Op.StopReorder",
+        .@"Op.ShowHistory",
+        => unreachable,
+    };
+}
+
+/// What continuing `waiting`, the operation that waits, is doing.
+fn continuing(waiting: ?t.Operation) []const u8 {
+    return switch (waiting orelse return "Continuing\u{2026}") {
+        inline else => |op| if (comptime operationWords(op)) |words|
+            "Continuing " ++ words.object ++ "\u{2026}"
+        else
+            "Continuing\u{2026}",
+    };
+}
+
+/// What aborting `waiting`, the operation that waits, is doing.
+fn aborting(waiting: ?t.Operation) []const u8 {
+    return switch (waiting orelse return "Aborting\u{2026}") {
+        inline else => |op| if (comptime operationWords(op)) |words|
+            "Aborting " ++ words.object ++ "\u{2026}"
+        else
+            "Aborting\u{2026}",
     };
 }
 
@@ -473,6 +538,22 @@ test "what a call is doing is its operation's, its status read's, or the wait fo
     try expectEqualStrings("Waiting for another operation\u{2026}", doing(.@"Op.Fetch", null, null));
     try expectEqualStrings("Skipping the patch\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .am));
     try expectEqualStrings("Skipping the commit\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .rebase));
+}
+
+test "every operation says what it does at each of its effects, in words of its own" {
+    @setEvalBranchQuota(100_000);
+    const waiting = [_]?t.Operation{null} ++ comptime std.enums.values(t.Operation)[0..].*;
+    inline for (comptime std.enums.values(M.Operation)) |op| {
+        inline for (@typeInfo(M.EffectOf(op)).@"enum".field_names) |name| {
+            for (waiting) |w| {
+                const said = doing(op, @field(M.Effect, name), w);
+                // The test says which operation at which effect has none.
+                if (std.mem.eql(u8, said, "Working\u{2026}"))
+                    try std.testing.expectEqualStrings("the words of " ++ @tagName(op) ++ " at " ++ name, said);
+                try std.testing.expect(std.mem.endsWith(u8, said, "\u{2026}"));
+            }
+        }
+    }
 }
 
 test "a command that talks to a remote and fails says which, and gives git's words as its cause" {
