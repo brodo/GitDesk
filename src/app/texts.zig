@@ -124,6 +124,9 @@ pub const remoteHelp = remote.remoteHelp;
 pub const remoteBadge = remote.remoteBadge;
 pub const remoteMenu = remote.remoteMenu;
 
+pub const no_repository = calls.no_repository;
+pub const commit_conflicted = calls.commit_conflicted;
+pub const rewrites_merge = calls.rewrites_merge;
 pub const statusUnread = calls.statusUnread;
 pub const gitTooOld = calls.gitTooOld;
 pub const notice = calls.notice;

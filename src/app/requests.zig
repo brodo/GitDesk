@@ -17,6 +17,7 @@ const diffs = @import("diffs.zig");
 const lines = @import("lines.zig");
 const folds = @import("steps/folds.zig");
 const templates = @import("templates.zig");
+const texts = @import("texts.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -82,7 +83,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // (docs/adr/index.md#0223).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
-                return invalid(op, no_repository);
+                return invalid(op, texts.no_repository);
             break :remove .{
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
@@ -93,11 +94,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, texts.no_repository)),
             .alias = text(a, formValues(.CreateAliasDialog, app).alias),
         },
         .@"Op.RemoveAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, texts.no_repository)),
         },
         // A repository opens with the worktree it had open
         // (docs/adr/index.md#0115).
@@ -107,7 +108,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
-            const repository = app.current.get() orelse return invalid(op, no_repository);
+            const repository = app.current.get() orelse return invalid(op, texts.no_repository);
             const own = std.mem.eql(u8, p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
@@ -307,9 +308,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
     return .{ .request = request };
 }
 
-/// The cause of a call that names no repository while none is open.
-const no_repository = "no repository is open";
-
 /// The call can't be made into a request: what it names is not there.
 fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
@@ -493,7 +491,7 @@ fn external(
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.
             const repository = p.worktree orelse app.workTree() orelse
-                return invalid(op, no_repository);
+                return invalid(op, texts.no_repository);
             const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
             else

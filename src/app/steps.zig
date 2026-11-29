@@ -259,10 +259,7 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
     const r = call.request;
     return switch (op) {
         // docs/adr/index.md#0107
-        .@"Op.Commit", .@"Op.AmendCommit" => if (app.st().conflicts.len != 0)
-            "a file is conflicted: resolve it before committing"
-        else
-            null,
+        .@"Op.Commit", .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) texts.commit_conflicted else null,
         // docs/adr/index.md#0108
         // Those that stash first are checked before the stash and before the rewrite; the pop after
         // the rewrite is not one (docs/adr/index.md#0210).
@@ -272,7 +269,7 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
             if (stashes and call.kept.taken > 1) return null;
             const named: ?[]const u8 = if (reorder) r.before else r.onto;
             if (!writesMergeAgain(app, r.shas, named)) return null;
-            return "a merge is among the commits this would write again, and a rebase leaves merges out";
+            return texts.rewrites_merge;
         },
         else => null,
     };
@@ -345,7 +342,7 @@ fn keep(comptime op: M.Operation, call: Rt.StepCall(op), text: []const u8) []con
 }
 
 fn noRepository(comptime op: M.Operation) M.Next(op) {
-    return .{ .fail = .{ .name = .@"Git.Failed", .cause = "no repository is open" } };
+    return .{ .fail = .{ .name = .@"Git.Failed", .cause = texts.no_repository } };
 }
 
 /// A step ended with `result`: the model takes it, and the call goes on.

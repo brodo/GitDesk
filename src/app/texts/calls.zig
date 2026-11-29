@@ -12,6 +12,15 @@ const must = uim.must;
 const questions = @import("questions.zig");
 const operationWords = @import("words.zig").operationWords;
 
+/// Why a call fails that acts on the repository open, or names none, while none is.
+pub const no_repository = "no repository is open";
+
+/// Why a commit or an amend is refused while a file is conflicted (docs/adr/index.md#0107).
+pub const commit_conflicted = "a file is conflicted: resolve it before committing";
+
+/// Why a reorder or a squash is refused that would write a merge again (docs/adr/index.md#0108).
+pub const rewrites_merge = "a merge is among the commits this would write again, and a rebase leaves merges out";
+
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
 /// (docs/adr/index.md#0137).
 pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
