@@ -198,16 +198,25 @@ final class RemoteControl {
         view.setCustomSpacing(6, after: badge)
     }
 
-    /// The symbol of what a click does.
+    /// The symbol of what a click does, each made once.
     private static func symbol(_ action: gd_RemoteAction) -> NSImage? {
-        let name = switch action {
-        case GD_RemoteAction_addRemote: "plus.circle"
-        case GD_RemoteAction_publish: "icloud.and.arrow.up"
-        case GD_RemoteAction_push: "arrow.up.circle"
-        case GD_RemoteAction_pull: "arrow.down.circle"
-        default: "arrow.trianglehead.2.clockwise.rotate.90.circle"
+        switch action {
+        case GD_RemoteAction_addRemote: addRemote
+        case GD_RemoteAction_publish: publish
+        case GD_RemoteAction_push: push
+        case GD_RemoteAction_pull: pull
+        default: fetch
         }
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+
+    private static let addRemote = symbol("plus.circle")
+    private static let publish = symbol("icloud.and.arrow.up")
+    private static let push = symbol("arrow.up.circle")
+    private static let pull = symbol("arrow.down.circle")
+    private static let fetch = symbol("arrow.trianglehead.2.clockwise.rotate.90.circle")
+
+    private static func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: "arrow.clockwise.circle", accessibilityDescription: nil)
     }
 
@@ -224,7 +233,8 @@ final class RemoteControl {
         button.help = text(remote.help)
         menuButton.isHidden = remote.hasMenu == 0
         let busy = remote.busy != 0
-        button.image = busy ? nil : RemoteControl.symbol(remote.action)
+        let image = busy ? nil : RemoteControl.symbol(remote.action)
+        if button.image !== image { button.image = image }
         spinner.isHidden = !busy
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         let when = optional(remote.has_fetched, remote.fetched)

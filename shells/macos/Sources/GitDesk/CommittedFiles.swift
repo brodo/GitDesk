@@ -93,15 +93,24 @@ final class CommittedFileCell: NSTableCellView {
 }
 
 /// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind.
+/// Each symbol is made once.
 enum KindMark {
-    static func show(_ kind: gd_ChangeKind, in view: NSImageView) {
-        let (name, color): (String, NSColor) = switch kind {
-        case GD_ChangeKind_new: ("plus.square.fill", .systemGreen)
-        case GD_ChangeKind_deleted: ("minus.square.fill", .systemRed)
-        default: ("dot.square.fill", .systemOrange)
-        }
-        view.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+    private static let new = symbol("plus.square.fill")
+    private static let deleted = symbol("minus.square.fill")
+    private static let changed = symbol("dot.square.fill")
+
+    private static func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+    }
+
+    static func show(_ kind: gd_ChangeKind, in view: NSImageView) {
+        let (image, color): (NSImage?, NSColor) = switch kind {
+        case GD_ChangeKind_new: (new, .systemGreen)
+        case GD_ChangeKind_deleted: (deleted, .systemRed)
+        default: (changed, .systemOrange)
+        }
+        if view.image !== image { view.image = image }
         view.contentTintColor = color
     }
 }

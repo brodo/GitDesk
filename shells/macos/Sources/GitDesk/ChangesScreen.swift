@@ -21,6 +21,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The text of the filter, which each keystroke sends, and the button of its options.
     private let filter = NSSearchField()
     private let filterOptions: ActionButton
+    /// The symbol of the button of the options while one is on, and while none is: each made once.
+    private static let optionsOn = optionsSymbol("line.3.horizontal.decrease.circle.fill")
+    private static let optionsOff = optionsSymbol("line.3.horizontal.decrease.circle")
     /// Why no file shows while the filter hides them all, and the button that clears it.
     private let hidesAll = label(size: NSFont.smallSystemFontSize)
     private let clearFilter: ActionButton
@@ -309,11 +312,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.contentTintColor = label == nil ? nil : .controlAccentColor
     }
 
+    private static func optionsSymbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: GD_TEXT_filter_options_help)
+    }
+
     /// The button of the options shows whether one is on, as this screen's model says, also under
     /// the popover the button opened.
     private func showOptions(on: Bool) {
-        let name = on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-        filterOptions.image = NSImage(systemSymbolName: name, accessibilityDescription: GD_TEXT_filter_options_help)
+        let image = on ? ChangesScreen.optionsOn : ChangesScreen.optionsOff
+        if filterOptions.image !== image { filterOptions.image = image }
         filterOptions.contentTintColor = on ? .controlAccentColor : nil
         filterOptions.setAccessibilityValue(on ? "on" : "off")
     }
