@@ -7,6 +7,7 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 
 - `uim/`: the UI machine library, a Zig package of its own with its own docs and tests
 - `src/machine.zig`, `src/types.zig`: GitDesk's machine and its types
+- `src/machine/`: the machine's conditions, and its views and operations by area
 - `src/app.zig`, `src/app/`: the pure app core
 - `src/exec/`: executors, which run the `git` command line
 - `src/core.zig`: the core as a library, exporting `gd_*`
