@@ -70,7 +70,7 @@ pub fn confirmation(
         .ConfirmDeleteTagDialog => .{ .deleteTag = if (params.tag) |tag|
             must(a.dupe([]const u8, &.{tag}))
         else
-            tagsOf(app, params.sha) },
+            app.tagsOf(params.sha) },
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
             .branch = s.branch,
             .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
@@ -424,9 +424,4 @@ fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
     return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
-}
-
-/// The tags of the commit `sha`.
-fn tagsOf(app: *const Window, sha: []const u8) []const []const u8 {
-    return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }

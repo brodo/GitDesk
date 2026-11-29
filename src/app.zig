@@ -748,6 +748,11 @@ pub const Window = struct {
         return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
     }
 
+    /// The tags of the commit `sha`, where a list `commitOf` reads holds it; none otherwise.
+    pub fn tagsOf(app: *const Window, sha: []const u8) []const []const u8 {
+        return if (app.commitOf(sha)) |commit| commit.tags else &.{};
+    }
+
     // ---- the branch the sidebar selected ----
     // docs/adr/index.md#0215
 

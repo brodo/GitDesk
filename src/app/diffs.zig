@@ -332,17 +332,10 @@ fn selectedOf(selection: ?t.DiffTextSelection, row: u32, kind: t.DiffRowKind, te
 /// The row `row` of `hunks` as `rows` counts them, the first being 1: its kind and its text, the
 /// header of its hunk or a line without its sign. Null past the last.
 pub fn rowAt(hunks: []const t.DiffHunk, row: u32) ?struct { kind: t.DiffRowKind, text: []const u8 } {
-    if (row == 0) return null;
-    var at: usize = 1;
-    for (hunks) |hunk| {
-        if (row == at) return .{ .kind = .hunk, .text = hunk.header };
-        if (row <= at + hunk.lines.len) {
-            const line = hunk.lines[row - at - 1];
-            return .{ .kind = rowKind(line.kind), .text = line.text };
-        }
-        at += 1 + hunk.lines.len;
-    }
-    return null;
+    const place = lines.rowPlace(hunks, row) orelse return null;
+    const hunk = hunks[place.hunk];
+    const line = hunk.lines[place.line orelse return .{ .kind = .hunk, .text = hunk.header }];
+    return .{ .kind = rowKind(line.kind), .text = line.text };
 }
 
 /// What is wrong with `selection` of the text of `hunks`; null if nothing is: each place is at

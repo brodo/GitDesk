@@ -51,8 +51,8 @@ pub fn of(
         },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
-            .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)),
-            .deleteTags = tagItems(a, tagsOf(app, params.sha)),
+            .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
+            .deleteTags = tagItems(a, app.tagsOf(params.sha)),
         },
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.
@@ -534,7 +534,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     return .{
         .chrome = chrome(a, app, .history, running),
         .reorder = texts.reorderCommits(a, @max(1, picked.len)),
-        .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, tagsOf(app, sha)) else null,
+        .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, app.tagsOf(sha)) else null,
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
             .loaded = @intCast(shown.len),
@@ -623,7 +623,7 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     if (app.commitOf(sha)) |commit| {
         return .{
             .sha = commit.sha,
-            .shortSha = commit.sha[0..@min(commit.sha.len, 7)],
+            .shortSha = texts.shortSha(commit.sha),
             .summary = commit.summary,
             .description = commit.description,
             .authorName = if (commit.author) |author| author.name else null,
@@ -643,11 +643,6 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
-}
-
-/// The tags of the commit `sha`, if the history has loaded it or the comparison lists it.
-fn tagsOf(app: *const Window, sha: []const u8) []const []const u8 {
-    return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is

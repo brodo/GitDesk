@@ -139,16 +139,28 @@ pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool
 /// The line the row `row` of the rows of `hunks` is, as an index into their lines, the first row
 /// being 1; null for the header of a hunk and for a row beyond them.
 pub fn lineOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
+    const place = rowPlace(hunks, row) orelse return null;
+    return place.first + (place.line orelse return null);
+}
+
+/// Where a row of the rows of `hunks` is: its hunk, the index among the lines of all of them of
+/// that hunk's first line, and the index of its line in the hunk, null for the hunk's header.
+pub const RowPlace = struct { hunk: usize, first: usize, line: ?usize };
+
+/// Where the row `row` of the rows of `hunks` is, the first row being 1, each hunk a row of its
+/// header and then one of each line; null for 0 and for a row beyond them.
+pub fn rowPlace(hunks: []const t.DiffHunk, row: u32) ?RowPlace {
     if (row == 0) return null;
     var at: usize = 1;
-    var line: usize = 0;
-    for (hunks) |hunk| {
+    var first: usize = 0;
+    for (hunks, 0..) |hunk, index| {
         // The rows before this hunk are not the row: it is the header, a line of it, or beyond.
         assert(row >= at);
-        if (row == at) return null; // the header
-        if (row <= at + hunk.lines.len) return line + (row - at - 1);
+        if (row <= at + hunk.lines.len) {
+            return .{ .hunk = index, .first = first, .line = if (row == at) null else row - at - 1 };
+        }
         at += 1 + hunk.lines.len;
-        line += hunk.lines.len;
+        first += hunk.lines.len;
     }
     return null;
 }
@@ -189,12 +201,7 @@ pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, w
 
 /// The hunk the row `row` belongs to, its header or one of its lines; null beyond them.
 pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
-    var at: usize = 1;
-    for (hunks, 0..) |hunk, index| {
-        if (row >= at and row <= at + hunk.lines.len) return index;
-        at += 1 + hunk.lines.len;
-    }
-    return null;
+    return if (rowPlace(hunks, row)) |place| place.hunk else null;
 }
 
 /// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`: the first of them

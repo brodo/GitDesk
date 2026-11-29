@@ -77,10 +77,16 @@ test "a title in title case has a capital on each word but the small ones inside
     try std.testing.expect(!titleCased("Begin to"));
 }
 
+/// A commit by the first characters of its sha, as the texts and the history's details name it:
+/// "4e99f16".
+pub fn shortSha(sha: []const u8) []const u8 {
+    return sha[0..@min(sha.len, 7)];
+}
+
 /// A commit as a dialog names it: the first characters of its sha, and its
 /// summary where it is known.
 pub fn commitName(a: Allocator, sha: []const u8, summary: ?[]const u8) []const u8 {
-    const short = sha[0..@min(sha.len, 7)];
+    const short = shortSha(sha);
     const said = summary orelse return short;
     return must(a.print("{s} \u{201c}{s}\u{201d}", .{ short, said }));
 }

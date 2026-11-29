@@ -269,7 +269,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The one tag named, or every tag of the commit.
         .@"Op.DeleteTag" => tags: {
-            const all = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag");
+            const tagged = app.tagsOf(p.sha);
+            if (tagged.len == 0) return invalid(op, "the commit has no tag");
+            const all = uim.typed.clone(a, tagged);
             const one = p.tag orelse break :tags .{ .tags = all };
             if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
             break :tags .{ .tags = uim.typed.clone(a, @as([]const []const u8, &.{one})) };
@@ -400,12 +402,6 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
         forms.contains(s.branches, s.branch) and !forms.contains(s.published, s.branch);
     if (publishes) out.publish = dupe(a, s.branch);
     return out;
-}
-
-/// The tags of the commit `sha`; null if it has none.
-fn tagsOf(a: Allocator, app: *const Window, sha: []const u8) ?[]const []const u8 {
-    const known = app.commitOf(sha) orelse return null;
-    return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
 }
 
 /// The commits to pick and the branch to pick them onto: what the dialog

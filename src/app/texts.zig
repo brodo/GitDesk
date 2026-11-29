@@ -19,6 +19,7 @@ const remote = @import("texts/remote.zig");
 const calls = @import("texts/calls.zig");
 
 pub const commitName = words.commitName;
+pub const shortSha = words.shortSha;
 
 pub const commitButton = changes.commitButton;
 pub const branchLabel = changes.branchLabel;

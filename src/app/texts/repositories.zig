@@ -5,6 +5,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
+const shortSha = @import("words.zig").shortSha;
 
 /// The title of the view of a window whose repository, `name`, can't be found, as GitHub Desktop
 /// words it.
@@ -50,7 +51,7 @@ pub fn trackedBy(a: Allocator, branch: []const u8) []const u8 {
 pub fn checkedOut(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
     if (branch) |name| return name;
     const sha = head orelse return "Detached";
-    return must(a.print("Detached at {s}", .{sha[0..@min(sha.len, 7)]}));
+    return must(a.print("Detached at {s}", .{shortSha(sha)}));
 }
 
 /// The count beside the title of a row of the sidebar: "12"; null for 0.
