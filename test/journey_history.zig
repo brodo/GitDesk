@@ -1860,8 +1860,11 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
         .@"commit.createTag", .@"commit.createBranch", .@"tag.delete",
         .@"commit.copySha",   .@"commit.copyTag",
     };
-    // Nothing is selected: none is offered.
+    // Nothing is selected: none is offered, and the items are worded all the same, by the model.
     for (items) |action| try expect(!try j.can(action));
+    const none = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("Reorder Commit", none.reorder);
+    try expectEqualStrings("Update from main", none.updateFromDefault);
 
     // HEAD, which no remote holds and a tag points at.
     try selectCommits(j, &.{"c3"});

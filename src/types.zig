@@ -1844,7 +1844,7 @@ pub const ChangesModel = struct {
     remote: RemoteButton,
     /// The item of the Branch menu that merges the default branch into the current one, which
     /// names it: "Update from main" (docs/adr/index.md#0123).
-    updateFromDefault: []const u8 = "",
+    updateFromDefault: []const u8,
     /// Branch › Check Out (`branch.checkoutSelected`), which names the branch the history shows:
     /// "Check Out feature/login", of a remote's "Check Out origin/feature/login", or "Check Out
     /// Branch" while it shows none
@@ -1946,15 +1946,15 @@ pub const HistoryModel = struct {
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
-    updateFromDefault: []const u8 = "",
+    updateFromDefault: []const u8,
     /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
     checkoutSelected: []const u8 = "",
     /// The items of the menu Commit whose words have values, for the commits selected, as the
     /// menu of a commit words them for its commit: Reorder counts the commits it moves, "Reorder
-    /// Commit", "Reorder 3 Commits…"; the item that deletes the tags of the one commit selected
-    /// names them, and is null while it has none, or none or several are selected
-    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-    reorder: []const u8 = "",
+    /// Commit" with none or one selected, "Reorder 3 Commits…"; the item that deletes the tags of
+    /// the one commit selected names them, and is null while it has none, or none or several are
+    /// selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    reorder: []const u8,
     deleteTag: ?[]const u8 = null,
     /// What the list lists, by name: the branch the sidebar selected, or of History the current
     /// branch, or for a detached HEAD "Detached at 4e99f16"
@@ -2036,7 +2036,7 @@ pub const CommitMenuModel = struct {
     /// The item that starts moving commits by the keyboard (`commit.reorder`): "Reorder Commit"
     /// for the commit of the menu, "Reorder 3 Commits…" for the commits selected where it is one
     /// of them and each can be written again.
-    reorder: []const u8 = "",
+    reorder: []const u8,
     /// The item that deletes the commit's tags: "Delete Tag v1.0", "Delete Tags v1 and v2"; null for
     /// a commit without one. It sends `tag.delete`.
     deleteTag: ?[]const u8 = null,
@@ -2167,7 +2167,7 @@ pub const StashModel = struct {
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
-    updateFromDefault: []const u8 = "",
+    updateFromDefault: []const u8,
     /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
     checkoutSelected: []const u8 = "",
     /// The files the stash holds.

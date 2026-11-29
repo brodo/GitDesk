@@ -333,8 +333,7 @@ enum MainMenu {
     static func render(_ shown: Shown?) {
         let main = shown?.main
         let model = main.flatMap(RepositoryModel.init)
-        updateFromDefault?.title = model.map(\.updateFromDefault).flatMap { $0.isEmpty ? nil : $0 }
-            ?? GD_TEXT_update_from_default_branch
+        updateFromDefault?.title = model?.updateFromDefault ?? GD_TEXT_update_from_default_branch
         checkOut?.title = model?.checkoutSelected ?? GD_TEXT_check_out
         // The items for what is selected: the changes word the one that ignores the extension of
         // the file selected, the history Reorder and the one that deletes tags (ADR 0259).
@@ -342,7 +341,7 @@ enum MainMenu {
         ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
             ?? GD_TEXT_ignore_extension_of_selected
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
-        reorder?.title = history.map { text($0.reorder) }.flatMap { $0.isEmpty ? nil : $0 } ?? GD_TEXT_reorder_commit
+        reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
     }
 
