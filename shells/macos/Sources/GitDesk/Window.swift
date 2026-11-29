@@ -240,7 +240,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private let outline = Outline()
     /// The main view drawn: which rows it lists, and which actions are offered.
     private var shown: Shown?
-    private var areas: [gd_AreaItem] = []
+    /// The rows of the areas, as the model lists them.
+    private var areas: [AreaEntry] = []
     /// The rows of the group Branches, as the model lists them.
     private var branches = Tree()
     /// The rows of the group Remote Branches, as the model lists them.
@@ -299,6 +300,19 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let name: String
         init(_ name: String) {
             self.name = name
+        }
+    }
+
+    /// A row of `gd_AreaItem`, read out of the event.
+    private struct AreaEntry {
+        let area: gd_Area
+        let selected: Bool
+        let badge: String?
+
+        init(_ item: gd_AreaItem) {
+            area = item.area
+            selected = item.selected != 0
+            badge = optional(item.has_badge, item.badge)
         }
     }
 
@@ -459,7 +473,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func render(_ main: Shown) {
         shown = main
         let sidebar = RepositoryModel(main.main)?.sidebar
-        let given = sidebar.map { Array(list($0.areas, $0.areas_len)) } ?? []
+        let given = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []
         let givenBranches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
         let givenRemoteBranches = Tree(
             sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
@@ -474,8 +488,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 ?? [])
             marked = []
         }
-        let same = sameRepository && given.map { ($0.area, optional($0.has_badge, $0.badge)) }
-            .elementsEqual(areas.map { ($0.area, optional($0.has_badge, $0.badge)) }) { $0 == $1 }
+        // An area's row is drawn again where the area or its badge changed, not its selection.
+        let same = sameRepository && given.elementsEqual(areas) { $0.area == $1.area && $0.badge == $1.badge }
             && givenBranches == branches && givenRemoteBranches == remoteBranches && givenWorktrees == worktrees
         areas = given
         branches = givenBranches
@@ -533,7 +547,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Selects the row of the area shown or of the branch shown, as the model says.
     private func select() {
         let branch = branches.rows.first(where: \.selected) ?? remoteBranches.rows.first(where: \.selected)
-        if let area = areas.first(where: { $0.selected != 0 }), let row = rows[area.area.rawValue] {
+        if let area = areas.first(where: \.selected), let row = rows[area.area.rawValue] {
             outline.selectRowIndexes([outline.row(forItem: row)], byExtendingSelection: false)
         } else if let branch, let node = nodes[branch.id], outline.row(forItem: node) >= 0 {
             outline.selectRowIndexes([outline.row(forItem: node)], byExtendingSelection: false)
@@ -692,7 +706,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         guard let row = item as? Row, let area = areas.first(where: { $0.area == row.area }) else { return nil }
         let cell = outline.makeView(withIdentifier: AreaCell.id, owner: nil) as? AreaCell ?? AreaCell()
-        cell.show(title: text(gd_Area_text(area.area)), badge: optional(area.has_badge, area.badge),
+        cell.show(title: text(gd_Area_text(area.area)), badge: area.badge,
                   symbol: Sidebar.symbol(area.area), help: Sidebar.help(area.area),
                   identifier: "sidebar.\(Sidebar.name(area.area))")
         return cell
@@ -701,7 +715,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func outlineViewSelectionDidChange(_: Notification) {
         guard !applying else { return }
         let item = outline.item(atRow: outline.selectedRow)
-        if let row = item as? Row, let picked = areas.first(where: { $0.area == row.area }), picked.selected == 0,
+        if let row = item as? Row, let picked = areas.first(where: { $0.area == row.area }), !picked.selected,
            shown?.can(GD_ACTION_area_select) == true {
             core.select(area: picked.area)
         } else if let picked = entry(of: item), let branch = picked.branch, !picked.selected,
