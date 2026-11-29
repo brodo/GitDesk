@@ -167,6 +167,45 @@ test "a quit during the removal of the current repository forgets it once its fo
     try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
 }
 
+/// A removal of the window's repository, with no confirmation, waits for the saved state to forget
+/// it as the quit is sent, and the saved state forgets it while the app decides to quit.
+fn removedWhileDeciding() !*Journey {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    errdefer j.destroy();
+    j.send(.@"repository.remove.open", {});
+    _ = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    j.send(.@"app.quit", {});
+    _ = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    // The model forgot it; the window shows its views as the quit found them.
+    try expectEqual(.deciding, (try j.shown()).quit);
+    try expect(!j.state().window.repositoryOpen);
+    try j.expectStack(&.{.ChangesView});
+    return j;
+}
+
+test "a removal that ends while the app decides to quit leaves the blank slate once the quit is withdrawn" {
+    const j = try removedWhileDeciding();
+    defer j.destroy();
+    // The save is cancelled: the quit is withdrawn, and the window shows what the model says.
+    try j.fail(.@"Op.SaveWindows", .{ .name = .Cancelled, .cause = "killed" });
+    const shown = try j.shown();
+    try expectEqual(.none, shown.quit);
+    try expectEqual(1, shown.withdrawn);
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expect(!j.state().window.repositoryOpen);
+    try expectEqual(0, j.app.repositoryList().len);
+}
+
+test "a removal that ends while the app decides to quit is forgotten, and the quit goes on" {
+    const j = try removedWhileDeciding();
+    defer j.destroy();
+    try j.answer(.@"Op.SaveWindows", .{ .@"State.Windows" = {} });
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{ .@"State.Forget", .@"State.Windows" });
+    try expectEqual(0, j.app.repositoryList().len);
+}
+
 test "while the quit saves the windows, every action is busy, and a save that fails quits all the same" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();

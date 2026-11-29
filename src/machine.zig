@@ -633,6 +633,7 @@ pub const machine: uim.Machine = .{
             .name = .ChangesView,
             .kind = .main,
             .global = true,
+            .requires = of_repository,
             .form = .CommitMessageForm,
             .view_model = t.ChangesModel,
             // The rows of the diff, and the rows of its split layout (docs/decisions.md).
@@ -747,6 +748,7 @@ pub const machine: uim.Machine = .{
             .name = .HistoryView,
             .kind = .main,
             .global = true,
+            .requires = of_repository,
             .view_model = t.HistoryModel,
             .lists = &.{
                 .{ .name = .commits, .type = t.CommitInfo },
@@ -936,6 +938,7 @@ pub const machine: uim.Machine = .{
             .name = .RemoteActionMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .view_model = t.RemoteMenuModel,
             .actions = &.{
                 .{ .name = .dismiss, .do = .back },
@@ -946,6 +949,7 @@ pub const machine: uim.Machine = .{
             .name = .BranchContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.Branch,
             .view_model = t.ViewModel,
             .actions = &.{
@@ -960,6 +964,7 @@ pub const machine: uim.Machine = .{
             .name = .RemoteBranchContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.RemoteBranch,
             .view_model = t.ViewModel,
             .actions = &.{
@@ -971,6 +976,7 @@ pub const machine: uim.Machine = .{
             .name = .WorktreeContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.Worktree,
             .view_model = t.ViewModel,
             .actions = &.{
@@ -988,6 +994,7 @@ pub const machine: uim.Machine = .{
             .name = .ChangedFileContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.Path,
             .view_model = t.ChangedFileMenuModel,
             .actions = &.{
@@ -1006,6 +1013,7 @@ pub const machine: uim.Machine = .{
             .name = .CommittedFileContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.Path,
             .view_model = t.ViewModel,
             .actions = &.{
@@ -1019,6 +1027,7 @@ pub const machine: uim.Machine = .{
             .name = .DiffGutterContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.GutterParams,
             .view_model = t.DiffGutterMenuModel,
             .actions = &.{
@@ -1039,6 +1048,7 @@ pub const machine: uim.Machine = .{
             .name = .DiffTextContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.DiffTextSide,
             .view_model = t.ViewModel,
             .actions = &.{
@@ -1052,6 +1062,7 @@ pub const machine: uim.Machine = .{
             .name = .CommitContextMenu,
             .kind = .menu,
             .global = true,
+            .requires = over_repository,
             .params = t.Commit,
             .view_model = t.CommitMenuModel,
             .actions = &.{
@@ -1100,6 +1111,7 @@ pub const machine: uim.Machine = .{
             .name = .ChangesFilterPopover,
             .kind = .popover,
             .global = true,
+            .requires = over_repository,
             .view_model = t.ChangesFilterModel,
             .actions = &.{
                 .{ .name = .@"changesFilter.toggle", .do = .to(.@"Op.FilterChanges"), .payload = t.FilterOptionToggle },
@@ -1112,6 +1124,7 @@ pub const machine: uim.Machine = .{
             .name = .DiffSettingsPopover,
             .kind = .popover,
             .global = true,
+            .requires = over_repository,
             .view_model = t.DiffSettingsModel,
             .actions = &.{
                 .{ .name = .@"diffSettings.hideWhitespace.toggle", .do = .to(.@"Op.SaveDiffSettings") },
@@ -2971,6 +2984,14 @@ pub const machine: uim.Machine = .{
 /// `Git.Answer` name them in `asks` (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
 const asked_by_git: []const uim.def.Name = &.{ .SignInDialog, .PassphraseDialog, .TrustHostDialog, .GitQuestionDialog };
 
+/// The views of `showsRepository` are shown while a repository is open. A call that ends while the
+/// app decides to quit follows no target, and a removal among them leaves its window with no
+/// repository under the views of one: once the quit is withdrawn, a menu or a popover over them
+/// closes, and the main view gives way to the blank slate, where the removal leads
+/// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+const of_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .to(.NoRepositoriesView) };
+const over_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .back };
+
 /// What a call made in a window does with an error its operation has no route of its own for: a
 /// cancel shows no error, and the view the call was made from comes back as it was
 /// (docs/adr/index.md#0208); any other shows the error in its dialog.
@@ -3731,7 +3752,8 @@ fn areaOf(payload: Payload) ?t.Area {
 
 /// Whether `view` shows the repository open in its window: a main view of it, or a menu or a
 /// popover over one. Of the views that accept the global actions, the list of repositories alone
-/// shows over the blank slate too, with none open (test/gitdesk_invariants.zig).
+/// shows over the blank slate too, with none open (test/gitdesk_invariants.zig). Each requires a
+/// repository open (`of_repository`, `over_repository`), the stash by its stash.
 pub fn showsRepository(view: View) bool {
     return switch (view) {
         .ChangesView,

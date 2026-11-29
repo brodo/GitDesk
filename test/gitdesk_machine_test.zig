@@ -375,15 +375,18 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     defer arena.deinit();
     var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
     var state = std.mem.zeroes(types.WindowState);
-    try invariants.check(state, .WelcomeConfigureGit, &problems);
+    try invariants.check(state, .WelcomeConfigureGit, false, &problems);
     try std.testing.expectEqual(0, problems.list.items.len);
-    try invariants.check(state, .ChangesView, &problems);
+    try invariants.check(state, .ChangesView, false, &problems);
     try std.testing.expectEqual(1, problems.list.items.len);
     try std.testing.expect(std.mem.startsWith(u8, problems.list.items[0], "RepositoryViewsNeedRepository"));
+    // While a quit holds the views, the model may have moved on from what they show.
+    try invariants.check(state, .ChangesView, true, &problems);
+    try std.testing.expectEqual(1, problems.list.items.len);
     state.repositoryOpen = true;
     state.repo.conflictedFiles = 2;
     state.repo.branchPublished = true;
-    try invariants.check(state, .ChangesView, &problems);
+    try invariants.check(state, .ChangesView, false, &problems);
     try std.testing.expectEqual(3, problems.list.items.len);
 }
 
@@ -407,10 +410,25 @@ const World = struct {
             const state = switch (sim.rt.stateOfWindow(w.id).*) {
                 inline else => |of_kind| of_kind,
             };
-            try invariants.check(state, top.view, problems);
+            try invariants.check(state, top.view, w.closing or shown.quit != .none, problems);
         }
     }
 };
+
+// The stash requires a stash, and leads to the changes, which require the repository.
+test "a view that shows the repository requires it, and is left where it is gone" {
+    inline for (gitdesk.machine.views) |v| {
+        const view = @field(g.View, @tagName(v.name));
+        if (gitdesk.showsRepository(view)) {
+            const requires = v.requires orelse {
+                std.debug.print("{t} shows the repository and requires nothing\n", .{view});
+                return error.TestExpectedRequires;
+            };
+            const holds = if (view == .StashView) .hasStash else .repositoryOpen;
+            try std.testing.expectEqual(holds, requires.holds);
+        }
+    }
+}
 
 /// An app core whose state, requests, subjects and view models are all zero.
 const EmptyApp = struct {

@@ -168,7 +168,11 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   (`at_quit`), made whatever runs, the start among it, while every action is busy; it saves none
   while the start has not read the saved state, nor after a start that failed, and the quit goes
   on however it ends
-  ([ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)). The quit then
+  ([ADR 0265](adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md)). A call
+  that ends meanwhile follows no target, and its window shows its views as the quit found them:
+  a removal of its repository leaves them over none, which they require, and they are left for
+  the blank slate once the views move again, where a save that ends `Cancelled` withdraws the
+  quit. The quit then
   waits for the calls that run, and each call stops, as the calls of a window do at
   its close. Its step hears the report of its effect, and once stopping it asks for no read,
   the status, the diff, the comparison and the history: a working tree no window shows is read

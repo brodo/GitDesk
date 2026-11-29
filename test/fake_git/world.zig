@@ -1215,7 +1215,7 @@ pub const World = struct {
     ) !void {
         world.app = world.core.ofId(shown.id);
         const app = world.app;
-        try invariants.check(state, shown.top().?.view, problems);
+        try invariants.check(state, shown.top().?.view, ending, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {
