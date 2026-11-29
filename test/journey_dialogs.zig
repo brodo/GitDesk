@@ -622,26 +622,58 @@ test "a clone, a new repository and a new worktree go in the default folder of t
     }
 }
 
-test "a folder typed from ~ is refused, saying why, and one with no home known starts empty" {
-    // GitHub Desktop's clone, create and worktree dialogs expand no `~`, and git would make a folder
-    // of that name: the form says so, and the person types the whole path.
-    const from_home = "Enter the whole path: GitDesk doesn't read ~ as your home folder";
+test "a folder typed from ~ is read from the person's home, and git is handed the whole path" {
+    // git expands no `~` and would make a folder of that name: the core reads `~` and `~/…` from
+    // the home the shell names, in each dialog that takes a path.
+    {
+        const j = try atHome();
+        defer j.destroy();
+        j.send(.@"repository.clone.open", {});
+        j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "~/code" } });
+        try expectEqual(null, (try j.form(.CloneRepositoryDialog)).errors.path);
+        j.send(.@"dialog.submit", {});
+        const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
+        try expectEqualStrings("/Users/ada/code/engine.git", clone.path);
+    }
+    {
+        const j = try atHome();
+        defer j.destroy();
+        j.send(.@"repository.create.open", {});
+        j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "~" } });
+        const form = try j.form(.CreateRepositoryDialog);
+        try expectEqualStrings("The repository will be created at /Users/ada/notes", form.hints.path.?);
+        j.send(.@"dialog.submit", {});
+        const create = (try j.request(.@"Op.CreateRepository")).request.@"Op.CreateRepository";
+        try expectEqualStrings("/Users/ada/notes", create.path);
+    }
+    {
+        const j = try atHome();
+        defer j.destroy();
+        j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+        j.send(.@"branch.checkoutInWorktree", {});
+        j.edit(.{ .AddWorktreeDialog = .{ .name = "review", .path = " ~/Documents/ " } });
+        j.send(.@"dialog.submit", {});
+        const worktree = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
+        try expectEqualStrings("/Users/ada/Documents/review", worktree.path);
+    }
+    {
+        const j = try atHome();
+        defer j.destroy();
+        j.send(.@"repository.addLocal.open", {});
+        j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "~/code/engine" } });
+        j.send(.@"dialog.submit", {});
+        const add = (try j.request(.@"Op.AddLocalRepository")).request.@"Op.AddLocalRepository";
+        try expectEqualStrings("/Users/ada/code/engine", add.path);
+    }
+}
+
+test "another person's ~ and a ~ with no home known are refused, saying why" {
     const j = try atHome();
     defer j.destroy();
     j.send(.@"repository.clone.open", {});
-    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "~/code" } });
-    try expectEqualStrings(from_home, (try j.form(.CloneRepositoryDialog)).errors.path.?);
-    try expect(!try j.can(.@"dialog.submit"));
-    j.send(.@"dialog.cancel", {});
-    j.send(.@"repository.create.open", {});
-    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "~" } });
-    try expectEqualStrings(from_home, (try j.form(.CreateRepositoryDialog)).errors.path.?);
-    try expect(!try j.can(.@"dialog.submit"));
-    j.send(.@"dialog.cancel", {});
-    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
-    j.send(.@"branch.checkoutInWorktree", {});
-    j.edit(.{ .AddWorktreeDialog = .{ .name = "review", .path = " ~/Documents" } });
-    try expectEqualStrings(from_home, (try j.form(.AddWorktreeDialog)).errors.path.?);
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "~bob/code" } });
+    const other = "Enter the whole path: GitDesk reads ~ as your home folder alone";
+    try expectEqualStrings(other, (try j.form(.CloneRepositoryDialog)).errors.path.?);
     try expect(!try j.can(.@"dialog.submit"));
 
     // A shell that names no home: the field starts empty and quiet, and the person types the folder.
@@ -651,6 +683,10 @@ test "a folder typed from ~ is refused, saying why, and one with no home known s
     const empty = try none.form(.CloneRepositoryDialog);
     try expectEqualStrings("", empty.fields.path.?);
     try expectEqual(.quiet, empty.state(.path));
+    none.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "~/code" } });
+    const unknown = "Enter the whole path: GitDesk doesn't know your home folder";
+    try expectEqualStrings(unknown, (try none.form(.CloneRepositoryDialog)).errors.path.?);
+    try expect(!try none.can(.@"dialog.submit"));
 }
 
 test "a submit the form refuses shows every error, until the dialog opens again" {

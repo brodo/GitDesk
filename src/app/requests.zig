@@ -51,7 +51,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             // (docs/adr/index.md#0120).
             const holder = if (app.shared.identity.get()) |who| (if (who.name.len != 0) who.name else name) else name;
             break :create .{
-                .path = forms.inFolder(a, v.path, name),
+                .path = forms.inFolder(a, app.shared.home.get(), v.path, name),
                 .description = text(a, v.description),
                 .readme = v.readme orelse false,
                 .gitIgnore = templates.gitIgnore(v.gitIgnore orelse .none),
@@ -61,16 +61,19 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The path typed; or Open Repository of the dialog that creates one, the folder that dialog
         // names, which holds a repository GitDesk knows.
         .@"Op.AddLocalRepository" => switch (call.action) {
-            .@"dialog.submit" => .{ .path = text(a, formValues(.AddLocalRepositoryDialog, app).path) },
+            .@"dialog.submit" => .{
+                .path = forms.wholePath(a, app.shared.home.get(), formValues(.AddLocalRepositoryDialog, app).path),
+            },
             .@"repository.openKnown" => known: {
                 const v = formValues(.CreateRepositoryDialog, app);
-                break :known .{ .path = forms.inFolder(a, v.path, forms.trimmed(v.name)) };
+                break :known .{ .path = forms.inFolder(a, app.shared.home.get(), v.path, forms.trimmed(v.name)) };
             },
         },
         .@"Op.CloneRepository" => clone: {
             const v = formValues(.CloneRepositoryDialog, app);
             const source = text(a, v.source);
-            break :clone .{ .source = source, .path = forms.inFolder(a, v.path, forms.lastPart(source)) };
+            const home = app.shared.home.get();
+            break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, forms.lastPart(source)) };
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
         // The folder goes to the trash through the shell, before GitDesk forgets it
@@ -112,7 +115,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.AddWorktree" => worktree: {
             const v = formValues(.AddWorktreeDialog, app);
             break :worktree .{
-                .path = forms.inFolder(a, v.path, forms.trimmed(v.name)),
+                .path = forms.inFolder(a, app.shared.home.get(), v.path, forms.trimmed(v.name)),
                 .branch = text(a, v.branch),
             };
         },

@@ -33,6 +33,8 @@ pub const Facts = struct {
     showsRemote: bool = false,
     /// The paths of the repositories GitDesk knows.
     repositories: []const []const u8,
+    /// The person's home, from which a path typed from `~` is read; null where the shell names none.
+    home: ?[]const u8 = null,
     /// The commits loaded so far, for their tags.
     commits: []const t.CommitInfo,
     /// The worktrees of the current repository, for the branches they have checked out.
@@ -174,27 +176,67 @@ pub fn folderOf(path: []const u8) []const u8 {
 
 /// Whether the folder the dialog that creates a repository names, its name in its path, is one of
 /// `repositories`: where its field `name` says it already holds a repository.
-pub fn createsKnown(repositories: []const []const u8, v: t.CreateRepositoryFields) bool {
+pub fn createsKnown(home: ?[]const u8, repositories: []const []const u8, v: t.CreateRepositoryFields) bool {
     const name = trimmed(v.name);
     if (name.len == 0 or trimmed(v.path).len == 0) return false;
-    const folder = std.mem.trimEnd(u8, trimmed(v.path), "/");
-    for (repositories) |repository| {
-        if (repository.len == folder.len + 1 + name.len and std.mem.startsWith(u8, repository, folder) and
-            repository[folder.len] == '/' and std.mem.endsWith(u8, repository, name)) return true;
-    }
+    const typed: Typed = .of(home, v.path);
+    const parts = [_][]const u8{ typed.head, std.mem.trimEnd(u8, typed.tail, "/"), "/", name };
+    for (repositories) |repository| if (isParts(repository, &parts)) return true;
     return false;
 }
 
 /// Whether the path the dialog that adds a repository holds is one of `repositories`, which Add only
 /// opens.
-pub fn addsKnown(repositories: []const []const u8, path: ?[]const u8) bool {
-    const whole = std.mem.trimEnd(u8, trimmed(path), "/");
-    return whole.len != 0 and contains(repositories, whole);
+pub fn addsKnown(home: ?[]const u8, repositories: []const []const u8, path: ?[]const u8) bool {
+    const typed: Typed = .of(home, path);
+    const parts = [_][]const u8{ typed.head, std.mem.trimEnd(u8, typed.tail, "/") };
+    if (parts[0].len + parts[1].len == 0) return false;
+    for (repositories) |repository| if (isParts(repository, &parts)) return true;
+    return false;
 }
 
-/// Where `name` is in `folder`: what a form with a folder and a name creates.
-pub fn inFolder(a: Allocator, folder: ?[]const u8, name: []const u8) []const u8 {
-    return must(a.print("{s}/{s}", .{ std.mem.trimEnd(u8, trimmed(folder), "/"), name }));
+/// Where `name` is in `folder`, a path as it was typed: what a form with a folder and a name
+/// creates.
+pub fn inFolder(a: Allocator, home: ?[]const u8, folder: ?[]const u8, name: []const u8) []const u8 {
+    const typed: Typed = .of(home, folder);
+    return must(a.print("{s}{s}/{s}", .{ typed.head, std.mem.trimEnd(u8, typed.tail, "/"), name }));
+}
+
+/// The path `text` as it was typed, whole: without the white space around it, and from the
+/// person's home, `home`, where it is written from `~`.
+pub fn wholePath(a: Allocator, home: ?[]const u8, text: ?[]const u8) []const u8 {
+    const typed: Typed = .of(home, text);
+    return must(a.print("{s}{s}", .{ typed.head, typed.tail }));
+}
+
+/// A path as it was typed, in the two parts that make it up: `~` and what starts with `~/` are read
+/// from the person's home, as GitHub Desktop's `untildify` reads them; any other path, and every
+/// path where the shell names no home, is the path typed.
+const Typed = struct {
+    head: []const u8 = "",
+    tail: []const u8,
+
+    fn of(home: ?[]const u8, text: ?[]const u8) Typed {
+        const path = trimmed(text);
+        const from = home orelse return .{ .tail = path };
+        if (!fromHome(path)) return .{ .tail = path };
+        return .{ .head = std.mem.trimEnd(u8, from, "/"), .tail = path[1..] };
+    }
+};
+
+/// Whether `path` is written from the home of the person: `~`, or what starts with `~/`.
+fn fromHome(path: []const u8) bool {
+    return path.len != 0 and path[0] == '~' and (path.len == 1 or path[1] == '/');
+}
+
+/// Whether `path` is `parts`, one after the other.
+fn isParts(path: []const u8, parts: []const []const u8) bool {
+    var rest = path;
+    for (parts) |part| {
+        if (!std.mem.startsWith(u8, rest, part)) return false;
+        rest = rest[part.len..];
+    }
+    return rest.len == 0;
 }
 
 // ---- the rules ----
@@ -235,7 +277,7 @@ fn check(
         },
         .CreateRepositoryDialog => {
             errors.name = required(v.name);
-            errors.path = folderError(v.path);
+            errors.path = folderError(facts.home, v.path);
             // A license with a line of copyright names its year, which the core can't read off a
             // clock (ADR 0120).
             const license: t.License = v.license orelse .none;
@@ -245,19 +287,19 @@ fn check(
                 } else if (!isYear(trimmed(v.year))) errors.year = "Not a year";
             }
             if (blank(v.name) or errors.path != null) return;
-            const at = inFolder(a, v.path, trimmed(v.name));
+            const at = inFolder(a, facts.home, v.path, trimmed(v.name));
             errors.name = taken(a, facts, at);
             hints.path = must(a.print("The repository will be created at {s}", .{at}));
         },
         .AddLocalRepositoryDialog => {
             errors.path = required(v.path);
-            if (addsKnown(facts.repositories, v.path)) hints.path = "GitDesk has this repository already";
+            if (addsKnown(facts.home, facts.repositories, v.path)) hints.path = "GitDesk has this repository already";
         },
         .CloneRepositoryDialog => {
             errors.source = required(v.source);
-            errors.path = folderError(v.path);
+            errors.path = folderError(facts.home, v.path);
             if (errors.source != null or errors.path != null) return;
-            const at = inFolder(a, v.path, lastPart(trimmed(v.source)));
+            const at = inFolder(a, facts.home, v.path, lastPart(trimmed(v.source)));
             errors.path = taken(a, facts, at);
         },
         .RepositorySettingsDialog => {
@@ -270,7 +312,7 @@ fn check(
         .CreateAliasDialog => errors.alias = required(v.alias),
         .AddWorktreeDialog => {
             errors.name = required(v.name);
-            errors.path = folderError(v.path);
+            errors.path = folderError(facts.home, v.path);
             errors.branch = required(v.branch);
             // git checks a branch out in one worktree at a time.
             if (errors.branch == null) if (checkedOutIn(facts.worktrees, facts.branch, trimmed(v.branch))) |at| {
@@ -445,12 +487,21 @@ fn required(text: ?[]const u8) ?[]const u8 {
     return if (blank(text)) "Required" else null;
 }
 
+/// What the folder of a clone, a new repository or a new worktree says where it names another
+/// person's home, as `~ada` does.
+const other_home = "Enter the whole path: GitDesk reads ~ as your home folder alone";
+/// What it says where it is written from `~` and the shell names no home.
+const no_home = "Enter the whole path: GitDesk doesn't know your home folder";
+
 /// The error of the folder a clone, a new repository or a new worktree is made in: it is required,
-/// and is not written from `~`, which neither GitDesk nor git expands, as GitHub Desktop's dialogs
-/// expand none.
-fn folderError(text: ?[]const u8) ?[]const u8 {
+/// and where it starts with `~` it is one `Typed` reads from the person's home, `home`: git expands
+/// none, and would make a folder of that name.
+fn folderError(home: ?[]const u8, text: ?[]const u8) ?[]const u8 {
     if (required(text)) |why| return why;
-    return if (trimmed(text)[0] == '~') "Enter the whole path: GitDesk doesn't read ~ as your home folder" else null;
+    const path = trimmed(text);
+    if (path[0] != '~') return null;
+    if (!fromHome(path)) return other_home;
+    return if (home == null) no_home else null;
 }
 
 /// The error of a field that holds an email address: it is required, and has an `@`.
@@ -487,14 +538,14 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("", sanitizeRef(a, " ~^ "));
     try std.testing.expectEqualStrings("demo", lastPart("/r/demo/"));
     try std.testing.expectEqualStrings("demo", lastPart("demo"));
-    try std.testing.expectEqualStrings("/r/demo", inFolder(a, " /r/ ", "demo"));
-    try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "demo"));
+    try std.testing.expectEqualStrings("/r/demo", inFolder(a, null, " /r/ ", "demo"));
+    try std.testing.expectEqualStrings("/demo", inFolder(a, null, "/", "demo"));
     // A path splits into the folder and the last part, which `inFolder` joins again.
     try std.testing.expectEqualStrings("/r", folderOf("/r/demo/"));
     try std.testing.expectEqualStrings("/", folderOf("/demo"));
     try std.testing.expectEqualStrings("~", folderOf("~/demo"));
     try std.testing.expectEqualStrings("", folderOf("demo"));
-    try std.testing.expectEqualStrings("/r/demo", inFolder(a, folderOf("/r/demo"), lastPart("/r/demo")));
+    try std.testing.expectEqualStrings("/r/demo", inFolder(a, null, folderOf("/r/demo"), lastPart("/r/demo")));
 }
 
 test "a squash's message is GitHub Desktop's: the summary of the commit squashed into, then the others' messages" {
@@ -633,8 +684,24 @@ test "a form is valid when no field has an error" {
         const checked = validate(a, .CreateRepositoryDialog, no_facts, fields);
         const said = checked.errors.name orelse "";
         const taken_here = std.mem.endsWith(u8, said, "already holds a repository");
-        try std.testing.expectEqual(taken_here, createsKnown(no_facts.repositories, fields));
+        try std.testing.expectEqual(taken_here, createsKnown(null, no_facts.repositories, fields));
     }
+    // A path typed from `~` is read from the person's home, in what is said and in what is known.
+    var at_home = no_facts;
+    at_home.home = "/r/";
+    for ([_][]const u8{ "~", "~/", " ~ " }) |path| {
+        const fields: t.CreateRepositoryFields = .{ .name = "demo", .path = path };
+        const checked = validate(a, .CreateRepositoryDialog, at_home, fields);
+        try std.testing.expectEqualStrings("/r/demo already holds a repository", checked.errors.name.?);
+        try std.testing.expect(createsKnown(at_home.home, at_home.repositories, fields));
+        try std.testing.expect(!createsKnown(null, at_home.repositories, fields));
+    }
+    try std.testing.expect(addsKnown("/r", at_home.repositories, "~/demo/"));
+    try std.testing.expect(!addsKnown("/r", at_home.repositories, "~"));
+    try std.testing.expect(!addsKnown(null, at_home.repositories, "~/demo"));
+    try std.testing.expectEqualStrings("/r/demo", wholePath(a, "/r", " ~/demo "));
+    try std.testing.expectEqualStrings("~ada/demo", wholePath(a, "/r", "~ada/demo"));
+    try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "~", "demo"));
     const email = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
     try std.testing.expectEqualStrings("email: Not an email address", errorText(a, email.errors));
     const on_it = validate(a, .RebaseDialog, no_facts, .{ .branch = "main" });

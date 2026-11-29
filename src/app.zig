@@ -1117,6 +1117,7 @@ pub const Window = struct {
             .shown = if (app.showsOther()) app.shownLocal() else null,
             .showsRemote = if (app.shownBranch()) |shown| shown.remote != null else false,
             .repositories = app.repositoryList(),
+            .home = app.shared.home.get(),
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
             .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
@@ -1153,7 +1154,7 @@ pub const Window = struct {
             .aliases = .{ .open = app.current.get(), .held = app.shared.aliases.get() orelse &.{} },
             .made = app.made,
             .createsKnown = if (app.forms.get(.CreateRepositoryDialog)) |values|
-                forms.createsKnown(app.repositoryList(), values)
+                forms.createsKnown(app.shared.home.get(), app.repositoryList(), values)
             else
                 false,
             .missing = app.missing,
@@ -1431,7 +1432,7 @@ pub const Window = struct {
         var arena: std.heap.ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
         var fields: M.FieldsOf(form) = .{};
-        fields.path = forms.inFolder(arena.allocator(), home, t.default_folder);
+        fields.path = forms.inFolder(arena.allocator(), null, home, t.default_folder);
         app.forms.edit(form, fields);
     }
 

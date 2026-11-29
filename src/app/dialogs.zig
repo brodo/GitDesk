@@ -232,7 +232,7 @@ pub fn formDialog(
         // Add only opens a repository GitDesk knows already, and its button says so.
         .AddLocalRepositoryDialog => {
             const values = app.forms.get(.AddLocalRepositoryDialog) orelse t.PathFields.initial;
-            const known = forms.addsKnown(app.repositoryList(), values.path);
+            const known = forms.addsKnown(app.shared.home.get(), app.repositoryList(), values.path);
             return .{ .title = title, .primary = if (known) M.texts.open_repository else primary };
         },
         // git checks a branch out in one worktree at a time.
