@@ -1426,7 +1426,8 @@ test "amending starts with the message of the last commit" {
     try expectEqual(2, amend.paths.len);
     try j.finishWith(.@"Op.AmendCommit", j.status(.{ .ahead = 1, .changes = &.{}, .commits = &.{head} }));
     model = (try j.shown()).top().view_model.ChangesView;
-    try expect(!j.state().repo.amending and !j.state().repo.canUndoCommit);
+    // The commit amended is the most recent local commit, which Undo takes back, as after a commit.
+    try expect(!j.state().repo.amending and j.state().repo.canUndoCommit);
     try expectEqual(null, model.amending);
     try expect(!try j.can(.@"amend.stop"));
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
@@ -1457,6 +1458,21 @@ fn amendEnded(j: *Journey, summary: []const u8) !void {
 }
 
 const amended: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+
+test "Undo is hidden while the commit it would take back is amended" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const before: t.CommitInfo = .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} };
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{ amended, before }, .totalCommits = 3 }) });
+    try expect(try j.can(.@"commit.undo"));
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = amended.sha });
+    j.send(.@"commit.amend", {});
+    try expect(!try j.can(.@"commit.undo"));
+    try expectEqual(null, (try j.modelOf(.ChangesView)).lastCommit);
+    j.send(.@"amend.stop", {});
+    try expect(try j.can(.@"commit.undo"));
+}
 
 test "amend mode stays while a status names the commit it amends as HEAD" {
     const j = try amendingHead(amended);

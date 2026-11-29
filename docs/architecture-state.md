@@ -238,11 +238,6 @@ The library's rule, applied to GitDesk:
     reset made outside GitDesk ends it, one made while the draft waited once its working tree is
     open again, and the message stays as it was. Begun while a conflict waits, it fills the
     message and doesn't start
-- The commit just made, which Undo takes back
-  - Owner: core (`Window.undoable`, its sha), of the working tree open, not saved
-  - Why: Undo and "Committed: …" are offered while that commit is HEAD, as the status says, and no
-    remote holds it (`Window.canUndoCommit`): a checkout, a pull, a reset or a push since, in
-    GitDesk or outside it, leaves nothing to undo, and an amend or an undo ends it
 - The area of the repository shown: the changes, the history or the stash
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
     `StashView`

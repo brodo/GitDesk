@@ -534,6 +534,56 @@ test "a commit is undone only while it is HEAD" {
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.lastCommit);
 }
 
+/// A commit made outside GitDesk, which no remote holds.
+const outside: t.CommitInfo = .{ .sha = "c4", .summary = "Made in a terminal", .pushed = false, .tags = &.{} };
+const pushed_head: t.CommitInfo = .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} };
+
+test "Undo is offered for the most recent local commit, however it was made" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"commit.undo")); // HEAD is on origin
+    // A commit made in a terminal, ahead of the branch's upstream.
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{ outside, pushed_head }, .totalCommits = 3 }) });
+    try expect(try j.can(.@"commit.undo"));
+    try expectEqualStrings("Committed: Made in a terminal", (try j.modelOf(.ChangesView)).lastCommit.?);
+    // A branch without an upstream: its HEAD is local while no remote's branch holds it.
+    const unpublished: []const []const u8 = &.{"main"};
+    const work: []const t.CommitInfo = &.{ outside, pushed_head };
+    j.notify(.{ .status = j.status(.{ .branch = "work", .published = unpublished, .commits = work }) });
+    try expect(try j.can(.@"commit.undo"));
+    j.notify(.{ .status = j.status(.{ .branch = "work", .published = unpublished }) });
+    try expect(!try j.can(.@"commit.undo"));
+    // A detached HEAD, and the first commit, which has no parent to go back to, offer none.
+    j.notify(.{ .status = j.status(.{ .branch = t.detached_head, .commits = &.{ outside, pushed_head } }) });
+    try expect(!try j.can(.@"commit.undo"));
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{outside}, .totalCommits = 1 }) });
+    try expect(!try j.can(.@"commit.undo"));
+}
+
+test "Undo is hidden for a commit with a tag, which would keep it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var head = outside;
+    head.tags = &.{"v2"};
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{ head, pushed_head }, .totalCommits = 3 }) });
+    try expect(!try j.can(.@"commit.undo"));
+    try expectEqual(null, (try j.modelOf(.ChangesView)).lastCommit);
+}
+
+test "Undo is hidden while a rebase waits at a conflict" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const file: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
+    j.notify(.{ .status = j.status(.{
+        .ahead = 1,
+        .operation = .rebase,
+        .conflicts = &.{file},
+        .commits = &.{ outside, pushed_head },
+        .totalCommits = 3,
+    }) });
+    try expect(!try j.can(.@"commit.undo"));
+}
+
 test "AutoFetch fetches in the background and never navigates" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -622,9 +622,6 @@ pub const Window = struct {
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
-    /// The commit just made in the working tree open, by its sha: it can be undone while it is HEAD
-    /// and no remote holds it (`canUndoCommit`).
-    undoable: Held([]const u8) = .{},
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
     filter: Filter = .{},
@@ -738,7 +735,6 @@ pub const Window = struct {
         app.excluded.clear();
         app.partial.clear();
         app.amends.clear();
-        app.undoable.clear();
         app.excluded_index.deinit(app.gpa);
         app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -2099,7 +2095,6 @@ pub const Window = struct {
         app.showHistory();
         app.filter.text.clear();
         app.filter.options = .empty;
-        app.undoable.clear();
         app.created_branch.clear();
         // The commit form is that of the working tree opened: its draft, or an empty one.
         app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
@@ -2129,12 +2124,17 @@ pub const Window = struct {
         assert(Draft.same(app.draft(), d));
     }
 
-    /// The commit just made can be undone: it is HEAD as the status says, and no remote holds it.
-    /// A checkout, a pull, a reset or a push since, in GitDesk or outside it, leaves none to undo.
+    /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
+    /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch and has a parent, the branch's
+    /// upstream lacks it (no remote's branch holds it where the branch has no upstream), it has no
+    /// tag, which would keep it, and neither an amend nor a rebase waits.
     pub fn canUndoCommit(app: *const Window) bool {
-        const sha = app.undoable.get() orelse return false;
-        const commits = app.st().commits;
-        return commits.len != 0 and eql(commits[0].sha, sha) and !commits[0].pushed;
+        const s = app.st();
+        if (s.commits.len == 0 or s.totalCommits < 2 or eql(s.branch, t.detached_head)) return false;
+        if (app.amending() or s.operation == .rebase) return false;
+        const head = s.commits[0];
+        if (head.tags.len != 0) return false;
+        return if (forms.contains(s.published, s.branch)) s.ahead != 0 else !head.pushed;
     }
 
     /// Amend mode is on.

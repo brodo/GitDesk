@@ -1487,12 +1487,6 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             app.untouch(.CommitMessageForm);
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
-            // The commit made, which the status after it names HEAD, can be undone; one amended
-            // can't.
-            const commits = app.st().commits;
-            if (op == .@"Op.Commit" and commits.len != 0) {
-                app.undoable.set(app.gpa, commits[0].sha);
-            } else app.undoable.clear();
             app.amends.clear();
             app.clearExcluded();
             app.clearFileSelection();
@@ -1505,7 +1499,6 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
-            app.undoable.clear();
             app.forms.edit(.CommitMessageForm, .{
                 .summary = call.request.message,
                 .description = call.request.description,

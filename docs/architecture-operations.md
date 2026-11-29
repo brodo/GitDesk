@@ -244,7 +244,9 @@ none crosses as JSON text.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the
-  call is done.
+  call is done. Undo and "Committed: …" are offered from the status alone, for HEAD where it is
+  the most recent local commit, however it was made (`Window.canUndoCommit`, as GitHub Desktop
+  offers it: [decisions](decisions.md)).
   `Op.RemoveRepository` reads the status of the repository its request names as current
   afterwards, so that one is shown with its status at once; without one left, it reads none.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
