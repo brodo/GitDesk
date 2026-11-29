@@ -33,7 +33,7 @@ pub fn check(state: gitdesk.types.WindowState, view: g.View, held: bool, problem
     if ((history.placeUp or history.placeDown or history.placeByMoved) and !history.moving)
         try problems.add("PlaceNeedsMove: the place of a move is only while commits are moved", .{});
     // Each requires it, and is left where it doesn't hold, once the views move again.
-    if (gitdesk.showsRepository(view) and !state.repositoryOpen and !held) try problems.add(
+    if (gitdesk.conditions.showsRepository(view) and !state.repositoryOpen and !held) try problems.add(
         "RepositoryViewsNeedRepository: the repository's main views, and the menus and popovers over them, " ++
             "are only shown while a repository is open",
         .{},

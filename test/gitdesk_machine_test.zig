@@ -419,7 +419,7 @@ const World = struct {
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
-        if (gitdesk.showsRepository(view)) {
+        if (gitdesk.conditions.showsRepository(view)) {
             const requires = v.requires orelse {
                 std.debug.print("{t} shows the repository and requires nothing\n", .{view});
                 return error.TestExpectedRequires;

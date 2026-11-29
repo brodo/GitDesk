@@ -31,6 +31,7 @@ const files = [_]check.File{
 
 /// The folders whose files are all of one layer, as `sources` holds them.
 const folders = [_]check.Folder{
+    .{ .dir = "src/machine", .path = "machine", .layer = .machine },
     .{ .dir = "src/app", .path = "app", .layer = .app },
     .{ .dir = "src/exec", .path = "exec", .layer = .executors },
     .{ .dir = "uim", .path = "uim", .layer = .library, .root = .{ .module = "uim", .path = "root.zig" } },
