@@ -38,7 +38,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   ([ADR 0198](adr/index.md#0198)).
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
-  `AutoFetch` from starting during a push.
+  `AutoFetch` from starting during a push. A save of the repository settings that publishes the
+  branch is one; a deletion of a branch that deletes it on the remote too is none, as in GitHub
+  Desktop ([decisions](decisions.md)).
 - **Ordering.** The executor of `Git.Status` numbers the snapshots when their read begins
   (`version`). A call that changes the repository reads its status after its commands, so its
   snapshot is newer than any read beside it by a call that only reads. The app core ignores a

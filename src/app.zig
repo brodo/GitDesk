@@ -1322,7 +1322,7 @@ pub const Window = struct {
 
     /// The call of the remote that runs, if one does: `remoteStatus` is `busy` while it runs.
     pub fn remoteCall(_: *const Window, running: []const Running) ?M.Operation {
-        for (running) |request| if (isRemoteOp(request.op)) return request.op;
+        for (running) |*request| if (isRemoteCall(request)) return request.op;
         return null;
     }
 
@@ -2746,9 +2746,13 @@ pub const App = struct {
 
 // ---- what the operations are ----
 
-/// Operations that talk to the remote: while one runs, `remoteStatus` is `busy`.
-pub fn isRemoteOp(op: M.Operation) bool {
-    return switch (op) {
+/// Whether the call `call` is one of the remote's: while one runs, `remoteStatus` is `busy`. A save
+/// of the repository settings is one where it publishes the branch, as GitHub Desktop's publish of
+/// a repository pushes with its button busy; a deletion of a branch that deletes it on the remote
+/// too is none, as GitHub Desktop deletes it with its button idle.
+pub fn isRemoteCall(call: *const Running) bool {
+    if (call.call(.@"Op.SaveRepositorySettings")) |save| return (save.request orelse return false).publish != null;
+    return switch (call.op) {
         .@"Op.Fetch",
         .@"Op.Pull",
         .@"Op.StashAndPull",

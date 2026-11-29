@@ -470,6 +470,12 @@ test "the primary remote button does what the remote needs" {
     try expectEqualStrings("main", publish.branch);
     try expectEqual(.publish, publish.kind);
     try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
+    // The remote's button is busy as it is for a publish, and no fetch is due meanwhile.
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+    const button = (try j.shown()).stack[0].view_model.ChangesView.remote;
+    try expect(button.busy);
+    try expectEqualStrings("Publishing branch", button.title);
+    try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Push" = .{} });
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Status" = j.status(.{}) });
     try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.SetRemote", .@"Git.Push", .@"Git.Status" });
@@ -501,6 +507,8 @@ test "a publish the remote rejects after the URL is saved asks to fetch in place
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
     try expectEqual(null, (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings".publish);
+    // A save that publishes nothing is no call of the remote.
+    try expectEqual(.noRemote, j.state().repo.remoteStatus);
 }
 
 test "a pushed commit can't be undone" {

@@ -1123,7 +1123,7 @@ pub fn remoteButton(a: Allocator, action: t.RemoteAction, busy: ?M.Operation, re
         .@"Op.Fetch" => named(a, "Fetching", remote),
         .@"Op.Pull", .@"Op.StashAndPull" => named(a, "Pulling", remote),
         .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
-        .@"Op.PublishBranch" => "Publishing branch",
+        .@"Op.PublishBranch", .@"Op.SaveRepositorySettings" => "Publishing branch",
         .@"Op.CloneRepository" => "Cloning a repository",
         else => "Working",
     };
