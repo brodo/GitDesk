@@ -266,14 +266,11 @@ layout() {
 }
 
 # The lines of a UI script that take a snapshot of the window light, $1, and dark, $2, and leave
-# it light; with $3, they wait that many milliseconds before each snapshot. A script has it as
-# `$(light_and_dark $out/a-light $out/b-dark)`.
+# it light. A script has it as `$(light_and_dark $out/a-light $out/b-dark)`.
 light_and_dark() {
     echo appearance light
-    [ -z "${3:-}" ] || echo "sleep $3"
     echo "snapshot $1"
     echo appearance dark
-    [ -z "${3:-}" ] || echo "sleep $3"
     echo "snapshot $2"
     echo appearance light
 }
@@ -400,7 +397,6 @@ snapshot $out/3b-text-menu
 closemenu
 # The row after the last hunk is no text: a right click on it opens no menu (none open: -1).
 righttext diff.lines 29
-sleep 300
 menu -1
 righttext diff.lines 6
 item menu.expandWholeFile Expand Whole File
@@ -414,7 +410,6 @@ rows diff.lines 401
 gone expand.up:0
 gone expand.down:0
 scroll diff.lines 400
-sleep 300
 snapshot $out/4-long-diff
 click include:new.txt
 state changes.includeAll mixed
@@ -433,7 +428,6 @@ snapshot $out/5-committed
 menubar menubar.repository.clone.open
 expect dialog.title Clone a Repository
 menubar menubar.app.quit
-sleep 5000
 wait the.app.did.not.end.at.the.quit
 SCRIPT
 GITDESK_RECORD="$out/session.log" session
@@ -923,7 +917,7 @@ snapshot $out/7-merge
 scroll history.commits 0
 click commit:$(git rev-parse HEAD~1)
 selected history.commits 1
-sleep 300
+idle
 selected history.commits 1
 snapshot $out/7-history
 wait sidebar.changes
@@ -942,51 +936,41 @@ menubartitle menubar.view.sidebar Hide Sidebar
 menubar menubar.view.sidebar
 gone sidebar.changes
 menubartitle menubar.view.sidebar Show Sidebar
-sleep 600
 snapshot $out/8b-window-changes-1100-hidden
 menubar menubar.view.sidebar
 wait sidebar.history
-sleep 600
 select sidebar.history
 wait history.commits
 snapshot $out/8c-window-history-1100
 key ctrl+cmd+s
 gone sidebar.history
-sleep 600
 snapshot $out/8d-window-history-1100-hidden
 key ctrl+cmd+s
 wait sidebar.history
-sleep 600
 width 800
 gone sidebar.history
 menubartitle menubar.view.sidebar Show Sidebar
-sleep 600
 snapshot $out/8e-window-history-800-hidden
 menubar menubar.view.sidebar
 wait sidebar.history
-sleep 600
 snapshot $out/8f-window-history-800-shown
 width 800
 gone sidebar.history
 key cmd+1
 wait changes.filesLabel
-sleep 600
 snapshot $out/8g-window-changes-800-hidden
 menubar menubar.view.sidebar
 wait sidebar.changes
-sleep 600
-$(light_and_dark $out/8h-window-changes-800-shown-light $out/8h-window-changes-800-shown-dark 600)
+$(light_and_dark $out/8h-window-changes-800-shown-light $out/8h-window-changes-800-shown-dark)
 width 1100
 wait sidebar.changes
 # View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
 menubartitle menubar.view.toolbar Hide Toolbar
 menubar menubar.view.toolbar
 menubartitle menubar.view.toolbar Show Toolbar
-sleep 600
 snapshot $out/8k-window-changes-1100-no-toolbar
 key alt+cmd+t
 menubartitle menubar.view.toolbar Hide Toolbar
-sleep 600
 # The menus of the menu bar, looked at before a change of them: the app menu with Services and
 # the items that hide apps, Edit with Delete and Find, View with the toolbar's item, and Branch
 # with Update from main.
@@ -1048,18 +1032,14 @@ wait sidebar.refs/heads/release-next.symbol
 gone sidebar.refs/heads/release-next.current
 # The group closes and opens by its header's disclosure control, light and dark.
 appearance light
-sleep 600
 snapshot $out/8q-sidebar-open-light
 appearance dark
-sleep 600
 snapshot $out/8q-sidebar-open-dark
 disclose sidebar.branches
 gone sidebar.refs/heads/main
 wait sidebar.branches
-sleep 600
 snapshot $out/8r-sidebar-closed-dark
 appearance light
-sleep 600
 snapshot $out/8r-sidebar-closed-light
 disclose sidebar.branches
 wait sidebar.refs/heads/main.current
@@ -1099,7 +1079,6 @@ expect commit:$(git rev-parse feature/a) Commit 58
 gone commit:$(git rev-parse HEAD)
 wait sidebar.refs/heads/main.current
 menubartitle menubar.branch.checkoutSelected Check Out feature/a
-sleep 600
 snapshot $out/8i-window-history-branch-1100
 select sidebar.history
 rowselected sidebar.history
@@ -1109,7 +1088,6 @@ expect commit:$(git rev-parse HEAD) Commit 60
 menubartitle menubar.branch.checkoutSelected Check Out Branch
 select sidebar.changes
 wait changes.filesLabel
-sleep 600
 snapshot $out/8j-window-changes-branches-1100
 # A double click checks a branch out.
 doubleclick sidebar.refs/heads/feature/a
@@ -1195,7 +1173,6 @@ gone sidebar.worktree:$tmp/review.current
 disclose sidebar.worktrees
 gone sidebar.worktree:$tmp/review
 wait sidebar.worktrees.new
-sleep 600
 snapshot $out/9c-worktrees-closed
 disclose sidebar.worktrees
 wait sidebar.worktree:$tmp/review
@@ -1225,7 +1202,6 @@ wait sidebar.refs/heads/review.current
 expect changes.branchLabel Branch: review
 rows changes.files 1
 wait file:review.txt
-sleep 600
 snapshot $out/9a-worktree
 rightclick sidebar.worktree:$tmp/review
 item menu.showInFinder
@@ -1405,8 +1381,7 @@ option field:terminal Terminal
 gone field:name
 snapshot $out/14b-settings-integrations
 choose field:editor TextEdit
-sleep 500
-run grep -q '"com.apple.TextEdit"' $tmp/state/state.json
+holds grep -q '"com.apple.TextEdit"' $tmp/state/state.json
 toolbar settings.pane.git
 keytitle Git
 toolbarselected settings.pane.git
@@ -1420,8 +1395,7 @@ expect field:defaultBranch.hint Will be saved as my-trunk
 run test "\$(git config --global init.defaultBranch)" = main
 leave field:defaultBranch
 expect field:defaultBranch my-trunk
-sleep 500
-run test "\$(git config --global init.defaultBranch)" = my-trunk
+holds test "\$(git config --global init.defaultBranch)" = my-trunk
 # An email that is none says so once left, and is not written.
 type field:email ada
 leave field:email
@@ -1443,13 +1417,11 @@ state field:removingRepositories on
 state field:branchSwitchBehavior:0 on
 click field:discardingChanges
 state field:discardingChanges on
-sleep 500
-run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
+holds grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
 click field:branchSwitchBehavior:1
 state field:branchSwitchBehavior:1 on
 state field:branchSwitchBehavior:0 off
-sleep 500
-run grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
+holds grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
 $(light_and_dark $out/14d-settings-prompts $out/14e-settings-prompts-dark)
 # A change that fails to save, the state's folder not writable: the pane says so in its red bar,
 # naming the file, light and dark, and the box shows what was saved.
@@ -1537,11 +1509,9 @@ menubartitle menubar.repository.openInEditor Open in Editor
 menubartitle menubar.repository.copyName Copy Repository Name
 menubartitle menubar.repository.copyPath Copy Repository Path
 menubar menubar.repository.copyPath
-sleep 300
-run test "\$(pbpaste)" = $tmp/repo
+holds test "\$(pbpaste)" = $tmp/repo
 menubar menubar.repository.copyName
-sleep 300
-run test "\$(pbpaste)" = repo
+holds test "\$(pbpaste)" = repo
 menubartitle menubar.repository.create.open New Repository
 # Where the folder holds a repository GitDesk knows, the dialog that creates one offers to open
 # it, and opens it here.
@@ -2268,7 +2238,6 @@ expect dialog.title Discard Changes
 snapshot $out/14-discard
 # No button of a destructive confirmation is the default: Return discards nothing.
 key return
-sleep 300
 expect dialog.title Discard Changes
 click dialog.cancel
 gone dialog.title
@@ -2301,7 +2270,6 @@ gone dialog.title
 # A remote that takes its time: publishing the branch runs beside the user, and is cancelled.
 run git -C $tmp/repo config protocol.ext.allow always && git -C $tmp/repo remote add origin 'ext::sleep 5'
 activate
-sleep 500
 click toolbar.remote
 wait activity.cancel
 expect activity.doing Publishing
@@ -2406,8 +2374,7 @@ rightgutter diff.lines 1
 menu 1
 item menu.copySha Copy SHA
 pick menu.copySha
-sleep 300
-run test "\$(pbpaste)" = $main
+holds test "\$(pbpaste)" = $main
 # A commit's menu: a tag of the commit, which its menu then deletes.
 rightclick commit:$main
 pick menu.createTag
@@ -2430,8 +2397,7 @@ rightgutter diff.lines 1
 menu 2
 item menu.copyTag Copy Tag
 pick menu.copyTag
-sleep 300
-run test "\$(pbpaste)" = v1
+holds test "\$(pbpaste)" = v1
 # Branch › Stash All Changes, View › Stashed Changes by its shortcut and the sidebar's row, which
 # shows while there is a stash, and restoring them; the badge of Changes counts the changed files.
 run echo more >> $tmp/repo/moved.txt
@@ -2559,7 +2525,6 @@ expect history.title origin/topic/x
 expect commit:$topic Add topic
 wait sidebar.refs/heads/feature.current
 menubartitle menubar.branch.checkoutSelected Check Out origin/topic/x
-sleep 600
 snapshot $out/26a-remote-branches
 # Its menu checks it out and copies its name, the remote's before it.
 rightclick sidebar.refs/remotes/origin/topic/x
@@ -2568,8 +2533,7 @@ item menu.copyBranchName Copy Branch Name
 menu 3
 snapshot $out/26b-remote-branch-menu
 pick menu.copyBranchName
-sleep 300
-run test "\$(pbpaste)" = origin/topic/x
+holds test "\$(pbpaste)" = origin/topic/x
 # Its commit dropped on a local branch's row is picked onto that branch, which git checks out
 # for it; a remote's branch takes no drop.
 click commit:$topic
@@ -2580,7 +2544,6 @@ run test "\$(git -C $tmp/repo log -1 --format=%s pick)" = "Add topic"
 click sidebar.refs/heads/pick
 expect history.title pick
 wait history.count
-sleep 600
 snapshot $out/26c-dropped-on-branch
 # A double click on a branch a local one tracks checks that one out.
 doubleclick sidebar.refs/remotes/origin/feature
@@ -2670,19 +2633,16 @@ rightclick file:docs/notes.txt
 item menu.copyPath Copy File Path
 item menu.copyRelativePath Copy Relative File Path
 pick menu.copyPath
-sleep 300
-run test "\$(pbpaste)" = $tmp/repo/docs/notes.txt
+holds test "\$(pbpaste)" = $tmp/repo/docs/notes.txt
 rightclick file:docs/notes.txt
 pick menu.copyRelativePath
-sleep 300
-run test "\$(pbpaste)" = docs/notes.txt
+holds test "\$(pbpaste)" = docs/notes.txt
 click file:docs/notes.txt
 help diff.settings Change how diffs are shown
 # File and Branch act on the file selected: File › Copy Relative File Path copies its path.
 menubartitle menubar.changes.file.ignoreExtension Ignore All *.txt Files
 menubar menubar.file.copyRelativePath
-sleep 300
-run test "\$(pbpaste)" = docs/notes.txt
+holds test "\$(pbpaste)" = docs/notes.txt
 menubarmenu File
 item menubar.file.reveal Reveal File in Finder
 snapshot $out/31c-menubar-file
@@ -2695,14 +2655,12 @@ closemenu
 rightclick sidebar.refs/heads/main
 item menu.copyBranchName Copy Branch Name
 pick menu.copyBranchName
-sleep 300
-run test "\$(pbpaste)" = main
+holds test "\$(pbpaste)" = main
 # Branch › Copy Branch Name, the item of the row's menu in the menu bar, copies the current
 # branch's.
 menubartitle menubar.branch.copyName Copy Branch Name
 menubar menubar.branch.copyName
-sleep 300
-run test "\$(pbpaste)" = feature
+holds test "\$(pbpaste)" = feature
 # The shortcuts of the list of repositories and of the clone dialog.
 key cmd+t
 checked repository:$tmp/repo
@@ -2721,7 +2679,6 @@ gone dialog.title
 click commit.summary
 focused commit.summary
 key cmd+delete
-sleep 300
 gone dialog.title
 # Branch › Update from main, from the menu bar and then by its shortcut.
 menubartitle menubar.branch.updateFromDefault Update from main
@@ -2755,37 +2712,31 @@ rightclick commit:$main
 item menu.createBranch Create Branch from Commit…
 item menu.copySha Copy SHA
 pick menu.copySha
-sleep 300
-run test "\$(pbpaste)" = $main
+holds test "\$(pbpaste)" = $main
 rightclick commit:$main
 item menu.copyTag Copy Tag
 pick menu.copyTag
-sleep 300
-run test "\$(pbpaste)" = v1
+holds test "\$(pbpaste)" = v1
 click commit:$main
 rows history.files 1
 # The menu Commit acts on the commit selected, and names its tag; File on its file selected.
 menubartitle menubar.tag.delete Delete Tag v1
 menubarhelp menubar.commit.amend Only the latest commit of the branch can be amended
 menubar menubar.commit.copySha
-sleep 300
-run test "\$(pbpaste)" = $main
+holds test "\$(pbpaste)" = $main
 menubarmenu Commit
 item menubar.commit.copyTag Copy Tag
 snapshot $out/31f-menubar-commit
 closemenu
 click commitFile:moved.txt
 menubar menubar.file.copyRelativePath
-sleep 300
-run test "\$(pbpaste)" = moved.txt
+holds test "\$(pbpaste)" = moved.txt
 rightclick commitFile:moved.txt
 pick menu.copyPath
-sleep 300
-run test "\$(pbpaste)" = $tmp/repo/moved.txt
+holds test "\$(pbpaste)" = $tmp/repo/moved.txt
 rightclick commitFile:moved.txt
 pick menu.copyRelativePath
-sleep 300
-run test "\$(pbpaste)" = moved.txt
+holds test "\$(pbpaste)" = moved.txt
 # A merge that stops on two conflicts: continuing is withheld, and its help counts the files.
 select sidebar.changes
 run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
@@ -2854,15 +2805,12 @@ item menubar.repository.openWith Open With…
 snapshot $out/38-open-with-menu
 closemenu
 menubar menubar.repository.openWith
-sleep 500
 snapshot $out/38a-open-with-chooser
 chooser cancel
-sleep 300
 gone dialog.title
 rows changes.files 1
 run test ! -e $tmp/opened
 key cmd+alt+shift+a
-sleep 500
 run git init -q $tmp/other
 menubar menubar.window.new
 wait blank.addLocal
@@ -2873,17 +2821,14 @@ click dialog.submit
 gone dialog.title
 expect toolbar.repository other
 menubar menubar.repository.openWith
-sleep 500
 snapshot $out/38a2-open-with-two-choosers
 chooser cancel
-sleep 300
 run test ! -e $tmp/opened
 chooser $opener
-# The program runs once LaunchServices has started it.
-sleep 3000
 gone dialog.title
 expect toolbar.repository other
-run test -e $tmp/opened
+# The program runs once LaunchServices has started it.
+holds test -e $tmp/opened
 quit
 SCRIPT
 session
@@ -3554,7 +3499,7 @@ focused field:password
 snapshot $out/34-sign-in-password
 key escape
 gone dialog.title
-sleep 1000
+idle
 gone dialog.title
 # The questions of ssh.
 run git -C $tmp/asked/r.git config core.sshCommand $tmp/fakessh/ssh
@@ -3578,7 +3523,7 @@ wait dialog.submit
 snapshot $out/36-passphrase
 click dialog.submit
 gone dialog.title
-sleep 1000
+idle
 gone dialog.title
 run git -C $tmp/asked/r.git remote set-url origin ssh://git@other.example$tmp/http/r.git
 menubar menubar.remote.fetch
@@ -3591,7 +3536,7 @@ wait dialog.submit
 snapshot $out/37-git-asks
 click dialog.cancel
 gone dialog.title
-sleep 1000
+idle
 gone dialog.title
 quit
 SCRIPT

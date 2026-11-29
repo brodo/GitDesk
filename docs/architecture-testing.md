@@ -157,6 +157,14 @@ The levels are the library's. GitDesk's tests at each level:
     folder, by the same names whichever parts run, and the script prints the time each part took.
     `snapshot <name>` writes the window as `<name>.png` and what is over it as
     `<name>.sheet.png`, `<name>.menu.png` and the like
+  - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
+    or `holds`, which runs a shell command, tries again until it holds, and a command that acts
+    on a view until the view is there, enabled and not covered, each for 15 seconds before it
+    fails with what it waited for. A command that acts is followed once the main run loop is
+    about to wait and the core answered it and ran the calls it began, those that ask the person
+    or wait for the shell aside; `idle` waits for those calls alone, and a snapshot is taken once
+    two pictures in a row are the same. These three wait 2 seconds at most and go on, the next
+    check finding what came
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts

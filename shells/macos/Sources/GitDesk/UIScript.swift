@@ -131,13 +131,18 @@
 //                        another address
 //   browserrefuses <address> <said>  the same, answered as the system refusing it with these words
 //   run <command>        a shell command, such as a change of the working tree from outside
+//   holds <command>      until a shell command succeeds, such as a test of the clipboard or of a
+//                        file the app writes
+//   idle                 until the core runs no call but those that ask the person or wait for an
+//                        effect of the shell's: what the commands before began has ended
 //   snapshot <name>      the key window, else the app's window in front, with its toolbar as
 //                        <name>.png, and none of the app's windows behind it; its sheet as
 //                        <name>.sheet.png, its popover as <name>.popover.png, the open list of a
 //                        combo box as <name>.list.png and an open menu as <name>.menu.png, where
 //                        the menu is a window of the app; each as the screen shows it, so a
-//                        sheet's picture has its window under it, and the window's its sheet
-//   sleep <ms>
+//                        sheet's picture has its window under it, and the window's its sheet. It
+//                        waits until two pictures of them in a row are the same, what moves in
+//                        them done, for 2 seconds at most
 //   quit                 asks the core to quit, as the Quit item does; the app ends once it has
 
 import AppKit
@@ -370,7 +375,13 @@ final class UIScript {
     /// A window is captured from the screen, as the window server draws it, with its glass; where
     /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
     private func snapshot(_ name: String) {
+        for (file, png) in pictures(name) { try? png.write(to: URL(fileURLWithPath: file)) }
+    }
+
+    /// The PNGs `snapshot` writes, by their files.
+    private func pictures(_ name: String) -> [String: Data] {
         let front = frontWindow
+        var pictures: [String: Data] = [:]
         for window in NSApp.windows where window.isVisible && !behind(window, front: front) {
             let over = window.isSheet ? ".sheet"
                 : window === shell?.openedPopover?.contentViewController?.view.window ? ".popover"
@@ -378,27 +389,46 @@ final class UIScript {
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? ".menu"
                 : ""
             let file = name + over + ".png"
-            if capture(window, to: file) { continue }
+            if let png = capture(window) {
+                pictures[file] = png
+                continue
+            }
             guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
             else { continue }
             view.cacheDisplay(in: view.bounds, to: image)
-            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+            pictures[file] = image.representation(using: .png, properties: [:])
+        }
+        return pictures
+    }
+
+    /// The pixels of the pictures the last try of a snapshot took, and when its first try was.
+    private var lastPictures: (pixels: [String: Data], since: Double)?
+
+    /// The pixels of PNGs, by their files: two captures of what holds still differ in their
+    /// metadata alone.
+    private static func pixels(_ pictures: [String: Data]) -> [String: Data] {
+        pictures.compactMapValues { png in
+            NSBitmapImageRep(data: png).flatMap { image in
+                image.bitmapData.map { Data(bytes: $0, count: image.bytesPerRow * image.pixelsHigh) }
+            }
         }
     }
 
-    /// Captures `window` from the screen with `screencapture`, without its shadow. False where
-    /// that writes no file: the process may not record the screen, or the display is asleep.
-    private func capture(_ window: NSWindow, to file: String) -> Bool {
+    /// Captures `window` from the screen with `screencapture`, without its shadow, as a PNG. Nil
+    /// where that writes no file: the process may not record the screen, or the display is asleep.
+    private func capture(_ window: NSWindow) -> Data? {
         window.displayIfNeeded()
         CATransaction.flush()
+        let file = NSTemporaryDirectory() + "gitdesk-ui-script-\(ProcessInfo.processInfo.processIdentifier).png"
         try? FileManager.default.removeItem(atPath: file)
+        defer { try? FileManager.default.removeItem(atPath: file) }
         let run = Process()
         run.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         run.arguments = ["-x", "-o", "-l", String(window.windowNumber), file]
         run.standardError = FileHandle.nullDevice
-        guard (try? run.run()) != nil else { return false }
+        guard (try? run.run()) != nil else { return nil }
         run.waitUntilExit()
-        return run.terminationStatus == 0 && FileManager.default.fileExists(atPath: file)
+        return run.terminationStatus == 0 ? FileManager.default.contents(atPath: file) : nil
     }
 
     /// The rows of `box`'s list as text, from its items or from its data source.
@@ -1005,10 +1035,25 @@ final class UIScript {
             shell.waitUntilExit()
             if shell.terminationStatus != 0 { fail("the command failed") }
         case "snapshot":
-            snapshot(argument)
-        case "sleep":
-            commands.removeFirst()
-            return after((Double(argument) ?? 0) / 1000) { self.step() }
+            // Two pictures in a row the same: what moves, such as a sidebar that hides, is done.
+            let pictures = pictures(argument)
+            let pixels = Self.pixels(pictures)
+            let since = lastPictures?.since ?? Self.now
+            if lastPictures?.pixels != pixels, Self.now - since < 2 {
+                lastPictures = (pixels, since)
+                return after(0.02) { self.step() }
+            }
+            lastPictures = nil
+            for (file, png) in pictures { try? png.write(to: URL(fileURLWithPath: file)) }
+        case "holds":
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = ["-c", command.dropFirst().joined(separator: " ")]
+            try? shell.run()
+            shell.waitUntilExit()
+            if shell.terminationStatus != 0 { return retry("the command fails") }
+        case "idle":
+            if working { return retry("the core runs a call") }
         case "quit":
             windows?.quit()
         default:
