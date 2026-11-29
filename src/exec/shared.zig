@@ -7,7 +7,7 @@ const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
 const store = @import("store.zig");
-const status = @import("status.zig");
+const history = @import("history.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -16,7 +16,7 @@ pub const Job = Host.Job;
 
 /// What the executors share: git and what it runs with, the environment of git in each
 /// repository, the app's saved state, the number of the last status snapshot and the count of
-/// each working tree's history (`status.Totals`). It stays where
+/// each working tree's history (`history.Totals`). It stays where
 /// it is made, as the environments point at its git.
 pub const Shared = struct {
     git: git.Git,
@@ -28,7 +28,7 @@ pub const Shared = struct {
     /// commands, has a higher number.
     version: std.atomic.Value(u64) = .init(0),
     /// The commits of the history of each working tree at the HEAD it was last read at.
-    totals: status.Totals,
+    totals: history.Totals,
 
     /// `program` and `environment` are copied; `state_dir` is the folder of the app's state.
     pub fn init(

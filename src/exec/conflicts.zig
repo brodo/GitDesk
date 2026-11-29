@@ -10,7 +10,7 @@
 
 const std = @import("std");
 const shared = @import("shared.zig");
-const status = @import("status.zig");
+const what_waits = @import("waiting.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
 const git = @import("git.zig");
@@ -125,7 +125,7 @@ fn stagesOf(r: *git.Run, path: []const u8) !Stages {
 }
 
 /// The command of git that continues or gives up what waits; a squash merge has none.
-fn command(waiting: status.Waiting) ?[]const u8 {
+fn command(waiting: what_waits.Waiting) ?[]const u8 {
     return switch (waiting) {
         .merge => "merge",
         .rebase_merge, .rebase_edit, .rebase_apply => "rebase",
@@ -149,7 +149,7 @@ fn command(waiting: status.Waiting) ?[]const u8 {
 pub fn continueWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const found = try status.found(r) orelse return r.fail("nothing waits to be continued", .{});
+    const found = try what_waits.found(r) orelse return r.fail("nothing waits to be continued", .{});
     const waiting = found.waiting;
     switch (waiting) {
         // A rebase by the sequencer drops a commit that a resolution left empty itself; a merge
@@ -184,7 +184,7 @@ pub fn commitSquash(r: *git.Run) git.Error!void {
 /// fails with git's words: at the step itself, by a hook or a lock
 /// (docs/adr/index.md#0187,
 /// `test/exec_test.zig`, "a continue that commits its step and stops at the next one's conflict").
-fn goOn(r: *git.Run, found: status.Found, args: []const []const u8) git.Error!void {
+fn goOn(r: *git.Run, found: what_waits.Found, args: []const []const u8) git.Error!void {
     const before = try found.place(r);
     _ = r.out(args) catch |e| {
         if (e != error.GitFailed) return e;
@@ -209,7 +209,7 @@ const not_applied = "the patch {s} stopped at is not applied: there is nothing t
 pub fn skipPatch(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const found = try status.found(r) orelse return r.fail(no_patch, .{});
+    const found = try what_waits.found(r) orelse return r.fail(no_patch, .{});
     const what = switch (found.waiting) {
         .am => "git am",
         .rebase_apply => "the rebase",
@@ -225,7 +225,7 @@ const no_patch = "no git am or rebase that applies patches waits at a patch to s
 
 /// Whether the index holds what the last commit has: no conflicted file and no change to commit.
 fn nothingToCommit(r: *git.Run) !bool {
-    return r.succeeds(&status.index_is_head_args);
+    return r.succeeds(&what_waits.index_is_head_args);
 }
 
 /// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits, or a squash merge that
@@ -235,7 +235,7 @@ fn nothingToCommit(r: *git.Run) !bool {
 pub fn abortWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const waiting = try status.waiting(r) orelse return r.fail("nothing is in progress", .{});
+    const waiting = try what_waits.waiting(r) orelse return r.fail("nothing is in progress", .{});
     if (command(waiting)) |name| {
         _ = try r.out(&.{ name, "--abort" });
         return;

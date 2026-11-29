@@ -9,7 +9,8 @@
 const std = @import("std");
 const shared = @import("shared.zig");
 const git = @import("git.zig");
-const status = @import("status.zig");
+const refs_of = @import("refs.zig");
+const history_of = @import("history.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
@@ -226,7 +227,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     const r = &work.run;
     const branch = request.branch;
     const current = try stash.currentBranch(r);
-    const default = try status.defaultBranch(r, current);
+    const default = try refs_of.defaultBranch(r, current);
     if (std.mem.eql(u8, branch, default)) return r.fail("{s} is the default branch, and is not deleted", .{branch});
     if (current) |on| if (std.mem.eql(u8, on, branch)) {
         _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", default });
@@ -269,11 +270,11 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     const unborn = !try changes.hasHead(r);
     const full = try refOf(work, branch);
     const range = if (unborn) full else try a.print("HEAD...{s}", .{full});
-    const format = "--format=%m" ++ status.History.fields_format;
+    const format = "--format=%m" ++ history_of.History.fields_format;
     const text = try r.out(&([_][]const u8{ "log", "-z", "--left-right", format, "--date=raw" } ++
-        status.History.decorations ++
+        history_of.History.decorations ++
         [_][]const u8{ "--no-color", "--no-show-signature", "--end-of-options", range, "--" }));
-    const commits = try status.parseLog(a, text);
+    const commits = try history_of.parseLog(a, text);
     const left = try a.alloc(bool, commits.len);
     for (commits, left) |*commit, *of_head| {
         of_head.* = std.mem.startsWith(u8, commit.sha, "<");

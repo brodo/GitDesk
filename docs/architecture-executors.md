@@ -98,10 +98,14 @@ How an executor works:
   [ADR 0051](adr/index.md#0051)).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
-  - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `stash_entries.zig` and `status.zig`:
-    running git, the words of a disk's error, the saved state, a patch read into the machine's
-    types, git's stack of stashes read into the entries that name a branch, and the status
-    snapshot and what git prints of it read into the machine's types;
+  - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`, `refs.zig`,
+    `branch_config.zig`, `waiting.zig`, `history.zig` and `status.zig`: running git, the words
+    of a disk's error, the saved state, a patch read into the machine's types, git's stack of
+    stashes read into the entries that name a branch, what the status reads, each by what it
+    reads, into the machine's types (the refs and the counts of the branches against HEAD, what
+    git's config says of the branches, what waits and where it stands, the history and its
+    count), and the status snapshot, which reads the working tree, its worktrees and the stash
+    and puts those together;
   - `shared.zig`: the machine's names and `Shared`, what the executors share;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
   - `work.zig`: `Work`, one effect on its way through its executor;
@@ -112,7 +116,7 @@ How an executor works:
 
   Within a file the map names cycles that are accepted: a command that may ask points at the
   socket that holds it (`askpass.zig`), and a parser and the type it fills name each other
-  (`git.zig`, `status.zig`).
+  (`git.zig`, `history.zig`).
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
@@ -149,7 +153,7 @@ How an executor works:
   the operation in progress and its conflicts, and the first page of
   commits of the commit the status names as HEAD. How many commits that history holds,
   `git rev-list --count`, is counted where the executors hold no count of the working tree at
-  that commit: they keep the last count of each working tree (`status.Totals`, in `Shared`),
+  that commit: they keep the last count of each working tree (`history.Totals`, in `Shared`),
   which holds while HEAD is the same commit and the file `shallow` git keeps of a shallow clone
   is as it was, so a read where HEAD didn't move, the watcher's among them, counts nothing, and
   one after a commit, a checkout, a reset or a fetch that deepened the clone counts again.

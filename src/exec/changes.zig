@@ -9,6 +9,8 @@ const shared = @import("shared.zig");
 const git = @import("git.zig");
 const disk = @import("disk.zig");
 const status_of = @import("status.zig");
+const history_of = @import("history.zig");
+const what_waits = @import("waiting.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
 const Work = @import("work.zig").Work;
@@ -257,7 +259,7 @@ pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
     const r = &work.run;
     const remote_refs = try r.out(&.{ "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes" });
     const has_remote_refs = std.mem.trim(u8, remote_refs, " \r\n").len != 0;
-    const history = try status_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit, null);
+    const history = try history_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit, null);
     return .{ .commits = history.commits, .total = history.total };
 }
 
@@ -420,7 +422,7 @@ pub fn resetSoft(work: *Work) !void {
 pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
     try work.inSubject();
     const r = &work.run;
-    if (try status_of.waiting(r)) |waiting|
+    if (try what_waits.waiting(r)) |waiting|
         return r.fail("a {t} is in progress", .{waiting.operation()});
     if ((try r.out(&.{ "ls-files", "--unmerged", "-z" })).len != 0) return r.fail("a file is conflicted", .{});
     const ref = try r.exec(&.{ "symbolic-ref", "--quiet", "HEAD" });

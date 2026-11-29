@@ -12,7 +12,7 @@ const Io = std.Io;
 const shared = @import("shared.zig");
 const branches = @import("branches.zig");
 const disk = @import("disk.zig");
-const status = @import("status.zig");
+const branch_config = @import("branch_config.zig");
 const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
@@ -22,19 +22,19 @@ pub const Error = error{
     Rejected,
 };
 
-/// The remote of `branch`, as the status names it (`status.remoteNameOf`): the one its config
+/// The remote of `branch`, as the status names it (`branch_config.remoteNameOf`): the one its config
 /// names, else `origin`, else the first there is.
 fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
     const r = &work.run;
     const remotes = try r.out(&.{"remote"});
-    return status.remoteNameOf(try branchesConfigured(work), branch, remotes) orelse
+    return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes) orelse
         r.fail("the repository has no remote", .{});
 }
 
-/// What git's config says of the remotes and the pulls of the branches, as `status.branch_remotes_args`
+/// What git's config says of the remotes and the pulls of the branches, as `branch_config.branch_remotes_args`
 /// prints it; nothing where none of its keys is set.
 fn branchesConfigured(work: *Work) ![]const u8 {
-    return try work.run.config(&status.branch_remotes_args) orelse "";
+    return try work.run.config(&branch_config.branch_remotes_args) orelse "";
 }
 
 /// Clones `request.source` into the folder `request.path`, absolute, which
@@ -208,14 +208,14 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
 }
 
 /// How a pull brings the commits it fetched, as git's config says for the current branch, as the
-/// status reads it (`status.pullConfigOf`): `branch.<name>.rebase`, else `pull.rebase`; a merge
+/// status reads it (`branch_config.pullConfigOf`): `branch.<name>.rebase`, else `pull.rebase`; a merge
 /// where neither says anything, and on a detached HEAD.
-fn pullsBy(work: *Work) !status.PullBy {
+fn pullsBy(work: *Work) !branch_config.PullBy {
     const branch = try stash.currentBranch(&work.run) orelse return .merge;
-    return status.pullConfigOf(try branchesConfigured(work), branch).by;
+    return branch_config.pullConfigOf(try branchesConfigured(work), branch).by;
 }
 
-const isFalse = status.isFalse;
+const isFalse = branch_config.isFalse;
 
 /// The value of `key` in git's config of the repository, null where it is not set.
 fn configOf(work: *Work, key: []const u8) !?[]const u8 {
