@@ -258,6 +258,19 @@ layout() {
     grep -q "\"$1\"" "$tmp/state/state.json"
 }
 
+# The lines of a UI script that take a snapshot of the window light, $1, and dark, $2, and leave
+# it light; with $3, they wait that many milliseconds before each snapshot. A script has it as
+# `$(light_and_dark $out/a-light.png $out/b-dark.png)`.
+light_and_dark() {
+    echo appearance light
+    [ -z "${3:-}" ] || echo "sleep $3"
+    echo "snapshot $1"
+    echo appearance dark
+    [ -z "${3:-}" ] || echo "sleep $3"
+    echo "snapshot $2"
+    echo appearance light
+}
+
 # A command that fails says which part it is of and what it is, as the script has it (the shell
 # gives no line in a function), and where the folder of the part is; one of a command
 # substitution, whose status the part tests itself, says nothing. A session that fails ends the
@@ -596,11 +609,7 @@ mark diff.lines 4 on
 mark diff.lines 0 mixed
 markhelp diff.lines 4r Left out of the next commit
 state include:lines.txt mixed
-appearance light
-snapshot $out/6a-split-pairs-light.png
-appearance dark
-snapshot $out/6b-split-pairs-dark.png
-appearance light
+$(light_and_dark $out/6a-split-pairs-light.png $out/6b-split-pairs-dark.png)
 gutter diff.lines 4r
 mark diff.lines 4r on
 mark diff.lines 0 on
@@ -660,11 +669,7 @@ wait expand.down:2
 gone expand.all:1
 gone expand.up:2
 help expand.all:2 Expand all
-appearance light
-snapshot $out/6c-hunk-controls-split-light.png
-appearance dark
-snapshot $out/6d-hunk-controls-split-dark.png
-appearance light
+$(light_and_dark $out/6c-hunk-controls-split-light.png $out/6d-hunk-controls-split-dark.png)
 # Expand all shows the 8 lines, and the second hunk and the third are one, of 57 to 78.
 click expand.all:2
 rows diff.lines 32
@@ -685,11 +690,7 @@ wait expand.down:0
 wait expand.up:1
 wait expand.all:2
 wait expand.down:2
-appearance light
-snapshot $out/6e-hunk-controls-unified-light.png
-appearance dark
-snapshot $out/6f-hunk-controls-unified-dark.png
-appearance light
+$(light_and_dark $out/6e-hunk-controls-unified-light.png $out/6f-hunk-controls-unified-dark.png)
 # The first hunk grows down by 20 lines, to 53: three lines are hidden above the second, which
 # one control shows now.
 click expand.down:0
@@ -828,11 +829,7 @@ key cmd+f
 findbar diff.lines old
 findtype four
 key cmd+g
-appearance light
-snapshot $out/16c-find-unified-light.png
-appearance dark
-snapshot $out/16d-find-unified-dark.png
-appearance light
+$(light_and_dark $out/16c-find-unified-light.png $out/16d-find-unified-dark.png)
 # Escape closes the bar, gives the focus back to the text and selects the match marked, which the
 # core holds: Copy copies it, as the core words it.
 run printf nothing | pbcopy
@@ -871,11 +868,7 @@ key cmd+f
 findbar diff.lines new
 findtype four
 key cmd+g
-appearance light
-snapshot $out/16e-find-split-light.png
-appearance dark
-snapshot $out/16f-find-split-dark.png
-appearance light
+$(light_and_dark $out/16e-find-split-light.png $out/16f-find-split-dark.png)
 run printf nothing | pbcopy
 key escape
 findbar diff.lines none
@@ -975,13 +968,7 @@ snapshot $out/8g-window-changes-800-hidden.png
 menubar menubar.view.sidebar
 wait sidebar.changes
 sleep 600
-appearance light
-sleep 600
-snapshot $out/8h-window-changes-800-shown-light.png
-appearance dark
-sleep 600
-snapshot $out/8h-window-changes-800-shown-dark.png
-appearance light
+$(light_and_dark $out/8h-window-changes-800-shown-light.png $out/8h-window-changes-800-shown-dark.png 600)
 width 1100
 wait sidebar.changes
 # View › Hide Toolbar and Show Toolbar say what they do, and ⌥⌘T does the same.
@@ -1454,10 +1441,7 @@ state field:branchSwitchBehavior:1 on
 state field:branchSwitchBehavior:0 off
 sleep 500
 run grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
-snapshot $out/14d-settings-prompts
-appearance dark
-snapshot $out/14e-settings-prompts-dark
-appearance light
+$(light_and_dark $out/14d-settings-prompts $out/14e-settings-prompts-dark)
 # A change that fails to save, the state's folder not writable: the pane says so in its red bar,
 # naming the file, light and dark, and the box shows what was saved.
 run chmod 500 $tmp/state
@@ -1465,10 +1449,7 @@ click field:undoCommit
 expect settings.notice Couldn't save the settings: $tmp/state/state.json can't be written
 expect settings.notice can't be written, as GitDesk may not write in its folder
 state field:undoCommit on
-snapshot $out/14f-settings-not-saved
-appearance dark
-snapshot $out/14g-settings-not-saved-dark
-appearance light
+$(light_and_dark $out/14f-settings-not-saved $out/14g-settings-not-saved-dark)
 run chmod 700 $tmp/state
 click field:undoCommit
 state field:undoCommit off
@@ -2987,10 +2968,7 @@ expect shortcuts.keys:menubar.app.settings.open ⌘,
 expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
 expect shortcuts.keys:menubar.window.new ⌥⌘N
 expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
-snapshot $out/40-shortcuts.png
-appearance dark
-snapshot $out/40a-shortcuts-dark.png
-appearance light
+$(light_and_dark $out/40-shortcuts.png $out/40a-shortcuts-dark.png)
 scroll shortcuts.list 51
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
@@ -3029,27 +3007,18 @@ expect about.name GitDesk
 expect about.version Version $version
 expect about.releaseNotes Release Notes
 expect about.notices Third-Party Notices
-snapshot $out/39-about.png
-appearance dark
-snapshot $out/39a-about-dark.png
-appearance light
+$(light_and_dark $out/39-about.png $out/39a-about-dark.png)
 click about.releaseNotes
 expect dialog.title Release Notes
 expect shipped.text ## $version
-snapshot $out/39b-release-notes.png
-appearance dark
-snapshot $out/39c-release-notes-dark.png
-appearance light
+$(light_and_dark $out/39b-release-notes.png $out/39c-release-notes-dark.png)
 click dialog.cancel
 gone dialog.title
 click about.notices
 expect dialog.title Third-Party Notices
 expect shipped.text nightwatch
 expect shipped.text The Zig standard library
-snapshot $out/39d-notices.png
-appearance dark
-snapshot $out/39e-notices-dark.png
-appearance light
+$(light_and_dark $out/39d-notices.png $out/39e-notices-dark.png)
 key return
 gone dialog.title
 # Return and Escape close the sheet with the focus in its text too.
@@ -3089,10 +3058,7 @@ run sh -c 'echo broken > $tmp/repo/.git/index'
 activate
 expect changes.notice Couldn't read the changes
 rows diff.lines 401
-snapshot $out/notice-changes.png
-appearance dark
-snapshot $out/notice-changes-dark.png
-appearance light
+$(light_and_dark $out/notice-changes.png $out/notice-changes-dark.png)
 # The find bar opens under the notice, over the text.
 text diff.lines 1
 key cmd+f
