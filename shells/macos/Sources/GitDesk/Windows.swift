@@ -44,8 +44,8 @@ final class Windows: NSObject, NSMenuItemValidation {
         case GD_EVENT_REJECTED:
             // A stale message is an ordinary race; any other is a bug of this shell.
             guard let refused = event.c.pointee.rejected?.pointee, refused.reason != GD_REJECTED_STALE else { return }
-            NSLog("GitDesk: message %u was refused (%u): %@", event.c.pointee.answers.message.rawValue,
-                  refused.reason.rawValue, text(refused.detail))
+            NSLog("GitDesk: message %u was refused (%@): %@", event.c.pointee.answers.message.rawValue,
+                  text(gd_rejected_reason_name(refused.reason)), text(refused.detail))
         case GD_EVENT_FAILED:
             let alert = NSAlert()
             alert.alertStyle = .critical
