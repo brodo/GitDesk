@@ -224,7 +224,7 @@ enum FormFields {
                 }
             } else {
                 let popup = PopupButton(titles: cases.map { GitDesk.text(title($0)) }, identifier: "field:\(name)")
-                popup.picked = { picked(popup.indexOfSelectedItem) }
+                popup.picked = picked
                 popup.controlSize = .large
                 popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
                 control = popup
@@ -250,8 +250,7 @@ enum FormFields {
             // What each item stands for, the default (nil) or a program by its id, and what it shows.
             var choices: [String?] = []
             var drawn: [[String?]] = []
-            popup.picked = {
-                let index = popup.indexOfSelectedItem
+            popup.picked = { index in
                 guard index >= 0, index < choices.count else { return }
                 let program = choices[index]
                 CText.lend { text in
@@ -595,9 +594,10 @@ final class RadioButton: NSButton {
 }
 
 /// A popup of a form the core holds: a choice reports its index, and the next event says which
-/// item is selected.
+/// item is selected. The index is handed to `picked`, so that it needs no reference to the popup,
+/// which would keep the popup alive by itself.
 final class PopupButton: NSPopUpButton {
-    var picked: () -> Void = {}
+    var picked: (Int) -> Void = { _ in }
 
     convenience init(titles: [String], identifier: String) {
         self.init(frame: .zero, pullsDown: false)
@@ -608,7 +608,7 @@ final class PopupButton: NSPopUpButton {
     }
 
     @objc private func chose() {
-        picked()
+        picked(indexOfSelectedItem)
     }
 }
 
