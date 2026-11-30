@@ -10,6 +10,7 @@ const gitdesk_app = @import("gitdesk_app");
 const app_lines = gitdesk_app.lines;
 const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
+const repo_file = @import("fake_git/repository.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -640,6 +641,50 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     }} }, "a.txt", .discard);
     _ = try s.expectFailure(.@"Git.Apply", repo, none);
     try f.fails(.@"Git.Apply", none);
+}
+
+test "a diff too long to read has no lines, and one not in UTF-8 says so, of the working tree and of a commit" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const long = repo_file.too_long_file;
+    const latin = repo_file.not_utf8_file;
+    // Longer than the executors read, as their test of it writes one.
+    const line = "a line of a file that grows far beyond what a diff view shows\n";
+    const text = try s.arena().alloc(u8, sandbox.exec.changes.diff_cap + 64 * line.len);
+    for (0..text.len / line.len) |i| @memcpy(text[i * line.len ..][0..line.len], line);
+    @memset(text[text.len / line.len * line.len ..], '\n');
+    try s.write("work/" ++ long, text);
+    try s.write("work/" ++ latin, "caf\xe9\nna\xefve\n");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.change(&.{ .{ .path = long, .kind = .new }, .{ .path = latin, .kind = .new } });
+
+    const paths = [_][]const u8{ long, latin };
+    const contents = [_]t.DiffContent{ .tooLong, .text };
+    for (paths, contents) |path, content| {
+        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
+        for ([_]t.LoadedDiff{ try s.call(.@"Git.Diff", repo, of), try f.call(.@"Git.Diff", of) }) |diff| {
+            try expectEqual(content, diff.content);
+            try expectEqual(content == .text, diff.notUtf8);
+            try expectEqual(content == .text, diff.hunks.len != 0);
+        }
+    }
+    // The diff of each in the commit that adds them, which the fake holds without its lines.
+    _ = try s.commit(repo, message("Add them"), &paths);
+    try f.call(.@"Git.Add", .{ .paths = &paths });
+    try f.call(.@"Git.Commit", message("Add them"));
+    const heads = [_][]const u8{ try revParse(s, "HEAD"), f.head(0) };
+    for (paths, contents) |path, content| {
+        for (heads, 0..) |head, side| {
+            const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = path } } } };
+            const diff = try if (side == 0) s.call(.@"Git.Diff", repo, of) else f.call(.@"Git.Diff", of);
+            try expectEqual(content, diff.content);
+            try expectEqual(content == .text, diff.notUtf8);
+        }
+    }
 }
 
 test "an add of no path adds every change, a new file and the rest of one partly added, and no ignored file" {

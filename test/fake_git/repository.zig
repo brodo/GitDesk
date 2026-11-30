@@ -282,8 +282,9 @@ pub const rebased_commit = "Change of the rebased branch";
 pub const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
 
 /// Files of names git and a shell must take as they are: with a space, quotes or a line end, not
-/// in UTF-8, long, or differing from another by case only; and of kinds whose diff has no lines
-/// of text the fake counts (`Special`). A change from outside edits one now and then.
+/// in UTF-8, long, or differing from another by case only; and of kinds whose diff git answers
+/// apart from the lines of text the fake counts (`Special`). A change from outside edits one now
+/// and then.
 pub const odd_files = [_][]const u8{
     "docs/read me.md",
     "say \"hi\".txt",
@@ -297,13 +298,23 @@ pub const odd_files = [_][]const u8{
     "run.sh",
     "link",
     "vendor/lib",
+    too_long_file,
+    not_utf8_file,
 };
+
+/// A file each change of which rewrites it whole, as a build does, whose patch is longer than
+/// the executors read.
+pub const too_long_file = "dist/bundle.min.js";
+
+/// A file of text in Latin-1, each line of which has a byte that is not UTF-8.
+pub const not_utf8_file = "legacy-latin1.txt";
 
 /// What a file of `odd_files` is beside text: a binary, whose diff says so and has no lines; an
 /// empty one, and one whose mode changed, whose diff has no lines; a symbolic link, whose diff has
 /// the one line of its target; a submodule, whose diff has the line of the commit it was at and
-/// the one it is at.
-pub const Special = enum { binary, empty, mode, link, submodule };
+/// the one it is at; one whose diff is too long, which has no lines; and one not in UTF-8, whose
+/// diff says so where it has lines.
+pub const Special = enum { binary, empty, mode, link, submodule, tooLong, notUtf8 };
 
 pub fn specialOf(path: []const u8) ?Special {
     const named = [_]struct { []const u8, Special }{
@@ -312,6 +323,8 @@ pub fn specialOf(path: []const u8) ?Special {
         .{ "run.sh", .mode },
         .{ "link", .link },
         .{ "vendor/lib", .submodule },
+        .{ too_long_file, .tooLong },
+        .{ not_utf8_file, .notUtf8 },
     };
     for (named) |n| if (eql(n[0], path)) return n[1];
     return null;
@@ -1597,15 +1610,16 @@ pub fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {
     if (indexOf(list.items, item)) |i| _ = list.orderedRemove(i);
 }
 
-/// Which lines of a file a change has when nothing left others: the first two to four, by its path;
-/// none of a binary, an empty file or one whose mode changed, the one of a link, and two of a
-/// submodule.
+/// Which lines of a file a change has when nothing left others: the first two to four, by its path,
+/// as of a file too long to diff and one not in UTF-8, which are text; none of a binary, an empty
+/// file or one whose mode changed, the one of a link, and two of a submodule.
 pub fn ownLines(path: []const u8) []const u32 {
     const first = [_]u32{ 1, 2, 3, 4 };
-    if (specialOf(path)) |special| return switch (special) {
-        .binary, .empty, .mode => &.{},
-        .link => first[0..1],
-        .submodule => first[0..2],
+    if (specialOf(path)) |special| switch (special) {
+        .binary, .empty, .mode => return &.{},
+        .link => return first[0..1],
+        .submodule => return first[0..2],
+        .tooLong, .notUtf8 => {},
     };
     return first[0 .. 2 + @as(usize, @intCast(std.hash.Wyhash.hash(0, path) % 3))];
 }

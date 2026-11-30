@@ -739,6 +739,13 @@ pub const World = struct {
             },
             else => {},
         }
+        // Now and then a new file whose diff git answers apart from its lines: one too long to
+        // read, or one not in UTF-8. Drawn apart, as the programs are.
+        var diffs_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x3c6ef372fe94f82b);
+        const d = diffs_prng.random();
+        if (one(d, 4) and repo.operation == null and repo.conflicts.items.len == 0) {
+            try world.writeFile(repo, if (d.boolean()) repo_file.too_long_file else repo_file.not_utf8_file);
+        }
     }
 
     /// True one time in `n`.

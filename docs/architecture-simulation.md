@@ -212,7 +212,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
-  whose diffs have no lines, one or two.
+  whose diffs have no lines, one or two; or a file each change of which rewrites it whole, whose
+  diff is too long to read and has no lines, of the working tree, of a commit and of the stash,
+  and one of text not in UTF-8, whose diff says so where it has lines. One session in four of the
+  varied ones starts with one of these two new in the working tree.
   A change holds which of its lines changed, by number, which its diff shows in one hunk, each
   saying its number, and a patch names its lines: added to the index, committed, or discarded,
   and refused where the file lacks one or the index already holds it

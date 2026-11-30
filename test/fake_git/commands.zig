@@ -1141,13 +1141,22 @@ pub fn run(
                 },
                 .commits, .commit, .stash => &.{},
             };
-            const binary = switch (request.of()) {
-                .working => |file| specialOf(file.path) == .binary and changed(repo, file.path),
-                .commits, .commit, .stash => false,
+            // A binary says so, a change of the working tree. A patch of the file too long to read
+            // is none, of the working tree or of a commit or the stash, and has no lines (the
+            // executor reads no more than `diff_cap`). The file not in UTF-8 says so where its
+            // patch has lines, as each of a commit and of the stash has, which the fake leaves out.
+            const special = if (request.of().path()) |path| specialOf(path) else null;
+            const of_change = switch (request.of()) {
+                .working => |file| changed(repo, file.path),
+                .commits => false,
+                .commit, .stash => true,
             };
+            if (special == .tooLong and of_change) return .{ .path = request.of().path(), .content = .tooLong };
+            const binary = special == .binary and request.of() == .working and of_change;
             return .{
                 .path = request.of().path(),
                 .content = if (binary) .binary else .text,
+                .notUtf8 = special == .notUtf8 and (hunks.len != 0 or request.of() != .working),
                 .files = touched,
                 .hunks = hunks,
             };
