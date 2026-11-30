@@ -180,6 +180,9 @@ pub fn build(b: *std.Build) void {
     b.step("probe", "Explore, and run sessions through a host, for a planted fault").dependOn(
         &b.addRunArtifact(probe_tests).step,
     );
+    // `test` compiles it, and runs it not, so that a change to what it reads that breaks it is
+    // found. `test-fast` doesn't: the compile adds half again to its time.
+    test_step.dependOn(&probe_tests.step);
 
     // The exploration with seeds of the day, built `ReleaseSafe` whatever `-Doptimize` says, as
     // the app ships (ADR 0242), where it runs five to ten times as fast as in Debug. The test
@@ -202,11 +205,11 @@ pub fn build(b: *std.Build) void {
         "seeds",
         "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
     ));
-    const daily_modules = addModules(b, target, .ReleaseSafe, null, machine_imports);
+    const daily_modules = addModules(b, target, .safe, null, machine_imports);
     const daily_tests = addSimulationTest(
         b,
         "test/simulation_test.zig",
-        .ReleaseSafe,
+        .safe,
         null,
         daily_modules,
         daily_options.createModule(),
@@ -232,6 +235,8 @@ pub fn build(b: *std.Build) void {
     });
     b.step("bench", "Measure what the view models cost with a long history or many changed files")
         .dependOn(&b.addRunArtifact(bench).step);
+    // Compiled by `test`, and not run, as the probe is.
+    test_step.dependOn(&bench.step);
 
     // The askpass helper git and ssh start to ask the person, a program of its own beside the core,
     // installed as `zig-out/bin/gitdesk-askpass`. A shell ships it and names it in the settings
@@ -243,7 +248,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     const askpass = b.addExecutable(.{ .name = "gitdesk-askpass", .root_module = askpass_module });
-    b.installArtifact(askpass);
+    const install_askpass = b.addInstallArtifact(askpass, .{});
+    b.getInstallStep().dependOn(&install_askpass.step);
 
     // A remote over HTTP that asks for a password: what the tests' remote answers with, and a
     // program of its own the smoke test of the macOS shell serves a repository with. It is not
@@ -270,7 +276,9 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_askpass", .module = askpass_module },
         },
     });
-    for ([_]std.builtin.LinkMode{ .static, .dynamic }) |linkage| {
+    // The installed static library, with the header: what the macOS shell links and reads.
+    var install_static: *std.Build.Step = undefined;
+    for ([_]std.lang.LinkMode{ .static, .dynamic }) |linkage| {
         const lib = b.addLibrary(.{ .name = "gitdesk", .linkage = linkage, .root_module = core });
         // A shell is linked by another compiler, which brings no compiler-rt of Zig's.
         lib.bundle_compiler_rt = true;
@@ -280,28 +288,36 @@ pub fn build(b: *std.Build) void {
         if (optimize == .fast or optimize == .small) lib.step.dependOn(&b.addFail(
             "the core a shell links is built with safety checks: -Doptimize=ReleaseSafe (ADR 0242)",
         ).step);
-        b.installArtifact(lib);
+        const install = b.addInstallArtifact(lib, .{});
+        b.getInstallStep().dependOn(&install.step);
+        if (linkage == .static) install_static = &install.step;
     }
     // The core's own tests, the parsers of git's output beside the executors among them: they
     // need no git, so a step runs them.
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
 
-    // The macOS shell, a Swift package that links the static library and reads the header.
+    // The macOS shell, a Swift package that links the static library and reads the header, and
+    // carries the askpass helper: what it needs of the core is installed, and no more. Its
+    // commands run in the repository's folder, from whichever folder `zig build` is run in.
     if (target.result.os.tag == .macos) {
         // The shell is built as the core is: for debugging, or as it ships.
         const configuration = if (optimize == .debug) "debug" else "release";
         const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version, configuration });
-        build_shell.step.dependOn(b.getInstallStep());
+        build_shell.setCwd(b.path("."));
+        build_shell.step.dependOn(install_static);
+        build_shell.step.dependOn(&install_askpass.step);
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
             .dependOn(&build_shell.step);
         const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});
+        run_shell.setCwd(b.path("."));
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
         // Not a part of `test`: the app draws on the screen, so the display must be awake.
         // The script serves the remote that asks for a password with the program it is handed,
         // and runs the parts named after `--`, or all of them: `zig build smoke -- history`.
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
-        smoke.addArtifactArg(http_remote);
+        smoke.setCwd(b.path("."));
+        smoke.addArtifactArg2(http_remote, .{});
         smoke.addPassthruArgs();
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
@@ -363,7 +379,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const shell_report_run = b.addRunArtifact(shell_report);
-    shell_report_run.addDirectoryArg(b.path("shells/macos/Sources/GitDesk"));
+    shell_report_run.addDirectoryArg2(b.path("shells/macos/Sources/GitDesk"), .{});
     b.step("shell-report", "Print the views the macOS shell doesn't draw and the actions it doesn't send")
         .dependOn(&shell_report_run.step);
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
@@ -436,7 +452,7 @@ const Modules = struct {
 fn addModules(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
     sanitize_thread: ?bool,
     machine_imports: []const std.Build.Module.Import,
 ) Modules {
@@ -487,7 +503,7 @@ fn addModules(
 fn addSimulationTest(
     b: *std.Build,
     path: []const u8,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
     sanitize_thread: ?bool,
     modules: Modules,
     simulation_options: *std.Build.Module,
