@@ -9,7 +9,11 @@
 # A slot is a lock on a file, held by lockf(1) for as long as the command runs and released
 # when it ends or dies. A command that finds no slot free waits for one, about
 # GITDESK_SLOT_WAIT seconds at most (an hour), and then fails with 75. The command's own
-# status is passed on.
+# status is passed on, 75 among them.
+#
+# An interrupt, a TERM or a hangup ends the command and lockf at once, and so frees the slot:
+# the script waits for lockf in the background, where a signal reaches its trap while the
+# command runs. It then ends with 130, 143 or 129.
 #
 # Each run appends a line to GITDESK_SLOT_LOG (slots.tsv beside the slots), with tabs between:
 # when it was asked for (UTC), the kind, the seconds it waited for a slot, the seconds it ran
@@ -32,16 +36,18 @@ busy=75 # what lockf answers where the lock is not its within the time
 log=${GITDESK_SLOT_LOG:-$(dirname "$slots")/slots.tsv}
 mkdir -p "$slots" "$(dirname "$log")"
 
-# The command writes the time it got its slot here, first thing; what is in it when the
-# command ends parts the wait from the run.
+# The command writes the time it got its slot here, and its process, first thing: what is in
+# it when the command ends parts the wait from the run, tells the command's own 75 from a slot
+# that was not free, and names the process a signal ends.
 asked=$(date +%s)
 command="$*"
 taken=$(mktemp "${TMPDIR:-/tmp}/slot.XXXXXX")
 export GITDESK_SLOT_TAKEN="$taken"
+locker= # the lockf that waits for a slot or holds one
 
 finish() {
     ended=$(date +%s)
-    got=$(cat "$taken" 2>/dev/null || true)
+    got=$(cut -d ' ' -f 1 "$taken" 2>/dev/null || true)
     rm -f "$taken"
     if [ -n "$got" ]; then
         waited=$((got - asked))
@@ -54,23 +60,44 @@ finish() {
         "$waited" "$ran" "$1" "$PWD" "$command" >>"$log" || true
     exit "$1"
 }
-trap 'finish 130' INT
-trap 'finish 143' TERM
-trap 'finish 129' HUP
+
+# Ends the command, then lockf, whose end frees the slot, and logs the status `$1`.
+stop() {
+    trap '' INT TERM HUP
+    process=$(cut -s -d ' ' -f 2 "$taken" 2>/dev/null || true)
+    [ -z "$process" ] || kill -TERM "$process" 2>/dev/null || true
+    if [ -n "$locker" ]; then
+        kill -TERM "$locker" 2>/dev/null || true
+        wait "$locker" 2>/dev/null || true
+    fi
+    finish "$1"
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
+
+# Runs the script `$3` with the command's arguments under the lock of the file `$2`, waiting
+# `$1` seconds at most for it, and sets `status` to how it ended.
+locked() {
+    limit=$1 file=$2 script=$3
+    shift 3
+    lockf -k -s -t "$limit" "$file" sh -c "echo \"\$(date +%s) \$\$\" >\"\$GITDESK_SLOT_TAKEN\"; $script" sh "$@" &
+    locker=$!
+    status=0
+    wait "$locker" || status=$?
+    locker=
+}
 
 case $kind in
 test)
     # The first of the two that is free; with none, each is waited for in turn, a while at a
-    # time, so the one that is free first is taken soon after. A command that ends with 75
-    # itself is taken for a slot that was not free, and is run again.
+    # time, so the one that is free first is taken soon after.
     patience=0
     deadline=$(($(date +%s) + wait))
     while :; do
         for slot in 1 2; do
-            status=0
-            lockf -k -s -t "$patience" "$slots/test-$slot" \
-                sh -c 'date +%s >"$GITDESK_SLOT_TAKEN"; exec "$@"' sh "$@" || status=$?
-            [ "$status" -eq "$busy" ] || finish "$status"
+            locked "$patience" "$slots/test-$slot" 'exec "$@"' "$@"
+            [ "$status" -eq "$busy" ] && [ ! -s "$taken" ] || finish "$status"
         done
         [ "$(date +%s)" -lt "$deadline" ] || finish "$busy"
         [ "$patience" -ne 0 ] || echo "slot.sh: both test slots are taken, waiting for one" >&2
@@ -87,9 +114,7 @@ smoke)
     # turned off first where one runs. The display is kept awake for as long as the
     # command runs, by a caffeinate that holds none of its output: one that kept a pipe open
     # would keep whatever reads the command's output waiting after the command has ended.
-    status=0
-    lockf -k -s -t "$wait" "$slots/smoke" sh -c '
-        date +%s >"$GITDESK_SLOT_TAKEN"
+    locked "$wait" "$slots/smoke" '
         caffeinate -d -u -w $$ >/dev/null 2>&1 &
         awake=$!
         tries=0
@@ -109,10 +134,7 @@ smoke)
         done
         kill "$awake"
         echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
-        exit 69' sh "$@" || status=$?
+        exit 69' "$@"
     finish "$status"
-    ;;
-*)
-    usage
     ;;
 esac
