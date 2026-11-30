@@ -26,6 +26,7 @@ const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const recorder = @import("recorder.zig");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
@@ -37,14 +38,6 @@ const main = uim.runtime.main_window;
 /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
 const added = main;
 
-/// The window in front of `shown`, as a person sees it.
-fn frontOf(shown: *const Rt.Shown) ?*const Rt.OpenWindow {
-    var front: ?*const Rt.OpenWindow = null;
-    for (shown.windows) |*w| if (front == null or w.front > front.?.front) {
-        front = w;
-    };
-    return front;
-}
 const Log = uim.MessageLog(M);
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -100,13 +93,8 @@ fn letGoAfter(io: Io, go_path: []const u8, ms: i64) void {
 
 /// The events of a host, as far as the test waits for them.
 const Events = struct {
-    io: Io,
-    mutex: Io.Mutex = .init,
-    changed: Io.Condition = .init,
-    /// The views shown with nothing in flight, in order, up to 64.
-    settled: [64]M.View = undefined,
-    count: usize = 0,
-    cursor: usize = 0,
+    /// The views shown with nothing in flight, in order.
+    settled: recorder.Records(M.View) = .{},
     /// What the first event shown while quitting says the core waits for: the words of each call,
     /// one a line.
     waits_for: [256]u8 = undefined,
@@ -115,74 +103,56 @@ const Events = struct {
     offered: usize = 0,
     finished: bool = false,
 
-    const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } };
-
     fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
-        const e: *Events = @ptrCast(@alignCast(ctx.?));
-        e.mutex.lockUncancelable(e.io);
-        defer {
-            e.mutex.unlock(e.io);
-            e.changed.broadcast(e.io);
-        }
+        const r: *Recorder = @ptrCast(@alignCast(ctx.?));
+        const e = r.lock();
+        defer r.unlock();
         // The first window, which the start opens.
         switch (event) {
             .shown => |shown| if (shown.quit == .waiting) {
                 if (e.waits_len != null) return;
                 var w: Io.Writer = .fixed(&e.waits_for);
-                for (shown.running) |r| w.print("{s}\n", .{r.doing}) catch {};
+                for (shown.running) |running| w.print("{s}\n", .{running.doing}) catch {};
                 e.waits_len = w.end;
-                e.offered = (if (frontOf(shown)) |front| front.actions.len else 0) + shown.app_actions.len;
-            } else if (shown.running.len == 0 and e.count < e.settled.len) {
-                const top = (frontOf(shown) orelse return).top() orelse return;
-                e.settled[e.count] = top.view;
-                e.count += 1;
+                const front = recorder.frontOf(shown.windows);
+                e.offered = (if (front) |window| window.actions.len else 0) + shown.app_actions.len;
+            } else if (shown.running.len == 0) {
+                const top = (recorder.frontOf(shown.windows) orelse return).top() orelse return;
+                e.settled.add(std.testing.allocator, top.view);
             },
             .finished => e.finished = true,
             else => {},
         }
     }
 
-    /// Waits until `view` is shown with nothing in flight, after what was waited for before.
-    fn awaitView(e: *Events, view: M.View) !void {
-        e.mutex.lockUncancelable(e.io);
-        defer e.mutex.unlock(e.io);
-        while (true) {
-            while (e.cursor < e.count) {
-                e.cursor += 1;
-                if (e.settled[e.cursor - 1] == view) return;
-            }
-            try e.changed.waitTimeout(e.io, &e.mutex, timeout);
-        }
+    /// `view` shown with nothing in flight, after what was waited for before.
+    fn settledAt(e: *Events, view: M.View) !?M.View {
+        return e.settled.next(view, same);
     }
 
-    /// Waits until the core says it is quitting, and returns what it says it waits for.
-    fn awaitQuitting(e: *Events) ![]const u8 {
-        e.mutex.lockUncancelable(e.io);
-        defer e.mutex.unlock(e.io);
-        while (e.waits_len == null) try e.changed.waitTimeout(e.io, &e.mutex, timeout);
+    fn same(view: M.View, shown: M.View) bool {
+        return shown == view;
+    }
+
+    /// What the core says it waits for, once it says it is quitting.
+    fn quitting(e: *Events, _: void) !?[]const u8 {
+        const len = e.waits_len orelse return null;
         try expectEqual(0, e.offered);
-        return e.waits_for[0..e.waits_len.?];
+        return e.waits_for[0..len];
     }
 
-    fn awaitFinished(e: *Events) !void {
-        e.mutex.lockUncancelable(e.io);
-        defer e.mutex.unlock(e.io);
-        while (!e.finished) try e.changed.waitTimeout(e.io, &e.mutex, timeout);
-    }
-
-    fn isFinished(e: *Events) bool {
-        e.mutex.lockUncancelable(e.io);
-        defer e.mutex.unlock(e.io);
-        return e.finished;
+    fn finishedYet(e: *Events, _: void) ?void {
+        return if (e.finished) {} else null;
     }
 };
+const Recorder = recorder.Recorder(Events);
 
 /// A core without a shell, with the executors of the sandbox, whose session is recorded.
 const Core = struct {
     app: *App,
     rt: *Rt,
     host: ?*Host,
-    events: Events,
+    events: Recorder,
     out: std.Io.Writer.Allocating,
     log: Log,
 
@@ -194,7 +164,7 @@ const Core = struct {
             .app = App.create(gpa, .every),
             .rt = undefined,
             .host = null,
-            .events = .{ .io = s.io },
+            .events = .{ .io = s.io, .seen = .{} },
             .out = .init(gpa),
             .log = undefined,
         };
@@ -222,30 +192,50 @@ const Core = struct {
         c.rt.destroy();
         c.app.destroy();
         c.out.deinit();
+        c.events.seen.settled.deinit(std.testing.allocator);
         std.testing.allocator.destroy(c);
+    }
+
+    /// Waits until `view` is shown with nothing in flight, after what was waited for before.
+    fn awaitView(c: *Core, view: M.View) !void {
+        _ = try c.events.wait(view, Events.settledAt);
+    }
+
+    /// Waits until the core says it is quitting, and returns what it says it waits for.
+    fn awaitQuitting(c: *Core) ![]const u8 {
+        return c.events.wait({}, Events.quitting);
+    }
+
+    fn awaitFinished(c: *Core) !void {
+        try c.events.wait({}, Events.finishedYet);
+    }
+
+    fn isFinished(c: *Core) bool {
+        defer c.events.unlock();
+        return c.events.lock().finished;
     }
 
     /// Opens the repository at `path` through its dialog, in the window it is added in: `added`.
     fn open(c: *Core, path: []const u8) !void {
         const host = c.host.?;
         _ = host.start();
-        try c.events.awaitView(.NoRepositoriesView);
+        try c.awaitView(.NoRepositoriesView);
         _ = host.send(main, .@"repository.addLocal.open", {}, null);
-        try c.events.awaitView(.AddLocalRepositoryDialog);
+        try c.awaitView(.AddLocalRepositoryDialog);
         _ = host.edit(main, .{ .AddLocalRepositoryDialog = .{ .path = path } }, null);
         _ = host.send(main, .@"dialog.submit", {}, null);
-        try c.events.awaitView(.ChangesView);
+        try c.awaitView(.ChangesView);
     }
 
     /// Quits while the held command waits: the core says it waits for `words`, and doesn't
     /// finish until the command is let go; then the session finishes.
     fn quitWhileHeld(c: *Core, s: *Sandbox, words: []const u8) !void {
         _ = c.host.?.send(main, .@"app.quit", {}, null);
-        try expectEqualStrings(words, try c.events.awaitQuitting());
+        try expectEqualStrings(words, try c.awaitQuitting());
         try s.io.sleep(.fromMilliseconds(100), .awake);
-        try expect(!c.events.isFinished());
+        try expect(!c.isFinished());
         letGo(s.io, try s.path(go));
-        try c.events.awaitFinished();
+        try c.awaitFinished();
     }
 
     /// The log of the session holds a line that reports how the effect `effect` ended, with a
@@ -308,7 +298,7 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
     _ = c.host.?.send(added, .@"branch.rebase.open", {}, null);
-    try c.events.awaitView(.RebaseDialog);
+    try c.awaitView(.RebaseDialog);
     _ = c.host.?.edit(added, .{ .RebaseDialog = .{ .branch = "feature" } }, null);
     _ = c.host.?.send(added, .@"dialog.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
@@ -379,9 +369,9 @@ test "a quit during a fetch kills it, and nothing is fetched" {
     _ = c.host.?.send(added, .@"remote.fetch", {}, null);
     try awaitFile(s.io, try s.path(began));
     _ = c.host.?.send(main, .@"app.quit", {}, null);
-    try expectEqualStrings("Fetching\u{2026}\n", try c.events.awaitQuitting());
+    try expectEqualStrings("Fetching\u{2026}\n", try c.awaitQuitting());
     // The fetch is killed though the remote never answers.
-    try c.events.awaitFinished();
+    try c.awaitFinished();
     try expectEqualStrings(remote, try s.git("work", &.{ "rev-parse", "origin/main" }));
     try expect(!try s.exists("work/.git/index.lock"));
 }

@@ -250,6 +250,13 @@ test of one executor runs it on the library's `TestJob(effect)`, which records t
 reports; the tests of fetch, pull and push read it. The tests through the C functions fill
 `gd_settings`, and set nothing in the environment of the process.
 
+The tests through a host and through the C functions (`test/host_git_test.zig`,
+`test/stop_git_test.zig`, `test/abi_test.zig`, `test/replay_test.zig`) are its shell through
+`test/recorder.zig`: what the host hands them on its threads is recorded under a lock, and the
+test thread waits for what it looks for there until 60 seconds have passed since the wait began,
+however often it is woken. The records of what was shown keep the first 1024; a wait that reads
+past them fails with `error.TestRecordsPastCapacityDropped`.
+
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
 It builds the test, the library, the machine and the app core `ReleaseSafe` whatever `-Doptimize`

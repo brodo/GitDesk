@@ -8,10 +8,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
-const Io = std.Io;
 const core = @import("gitdesk_core");
 const h = @import("gitdesk_h");
 const sandbox = @import("sandbox.zig");
+const recorder = @import("recorder.zig");
 const Sandbox = sandbox.Sandbox;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -74,77 +74,59 @@ const Seen = struct {
     }
 };
 
+/// The window of `shown` in front, as a person sees it.
+fn frontOf(shown: *const h.gd_shown) ?*const h.gd_window {
+    return recorder.frontOf(recorder.windowsOf(shown));
+}
+
 /// The shell of the test: it keeps what `gd_shown` events with nothing in flight say, with the
 /// message each answers, and passes over one that answers a runner's message, such as the time
 /// the run of `Clock.Minute` posts, whenever it comes
 /// (docs/adr/index.md#0199).
-/// The window of `shown` in front, as a person sees it: the one whose `front` is the greatest.
-pub fn frontOf(shown: *const h.gd_shown) ?*const h.gd_window {
-    var front: ?*const h.gd_window = null;
-    if (shown.windows_len == 0) return null;
-    const windows: [*]const h.gd_window = @ptrCast(shown.windows);
-    for (0..shown.windows_len) |i| {
-        const w = &windows[i];
-        if (front == null or w.front > front.?.front) front = w;
-    }
-    return front;
-}
-
-const Shell = struct {
-    gpa: Allocator,
-    io: Io,
+const Events = struct {
     arena: std.heap.ArenaAllocator,
-    mutex: Io.Mutex = .init,
-    changed: Io.Condition = .init,
-    seen: std.ArrayList(Seen) = .empty,
-    cursor: usize = 0,
+    seen: recorder.Records(Seen) = .{},
     rejected: bool = false,
     /// What each blocking request was doing, as `gd_blocking(event)->doing` said it.
     doing: std.ArrayList([]const u8) = .empty,
 
-    const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
-
     fn onEvent(ctx: ?*anyopaque, event: [*c]const h.gd_event) callconv(.c) void {
         const shell: *Shell = @ptrCast(@alignCast(ctx.?));
         defer h.gd_release_event(event);
-        shell.mutex.lockUncancelable(shell.io);
-        defer {
-            shell.mutex.unlock(shell.io);
-            shell.changed.broadcast(shell.io);
-        }
+        const e = shell.lock();
+        defer shell.unlock();
         switch (event.*.type) {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
                 // The window in front, as a person sees it; none while the start loads.
                 const id: u64 = if (frontOf(shown)) |front| front.id else 0;
                 if (@as(?*const h.gd_running, h.gd_blocking(event, id))) |blocking|
-                    shell.did(std.mem.span(blocking.doing));
+                    e.did(std.mem.span(blocking.doing));
                 const front = frontOf(shown) orelse return;
                 // Something is in flight: the view comes again when it is done.
                 if (shown.running_len != 0) return;
                 if (front.stack_len == 0) return;
                 // A runner's message is none of the test's.
                 if (event.*.answers.sender == h.GD_SENDER_RUNNER) return;
-                shell.seen.append(shell.arena.allocator(), shell.copy(event) catch @panic("out of memory")) catch
-                    @panic("out of memory");
+                e.seen.add(e.arena.allocator(), e.copy(event) catch @panic("out of memory"));
             },
             h.GD_EVENT_REJECTED => {
                 std.debug.print("rejected: {s}\n", .{event.*.rejected.*.detail});
-                shell.rejected = true;
+                e.rejected = true;
             },
             else => {},
         }
     }
 
     /// Keeps `doing`, once while it stays the same.
-    fn did(shell: *Shell, doing: []const u8) void {
-        const a = shell.arena.allocator();
-        if (shell.doing.items.len != 0 and std.mem.eql(u8, shell.doing.items[shell.doing.items.len - 1], doing)) return;
-        shell.doing.append(a, a.dupe(u8, doing) catch @panic("out of memory")) catch @panic("out of memory");
+    fn did(e: *Events, doing: []const u8) void {
+        const a = e.arena.allocator();
+        if (e.doing.items.len != 0 and std.mem.eql(u8, e.doing.items[e.doing.items.len - 1], doing)) return;
+        e.doing.append(a, a.dupe(u8, doing) catch @panic("out of memory")) catch @panic("out of memory");
     }
 
-    fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
-        const a = shell.arena.allocator();
+    fn copy(e: *Events, event: *const h.gd_event) !Seen {
+        const a = e.arena.allocator();
         const shown: *const h.gd_window = frontOf(event.shown).?;
         const top: *const h.gd_open_view = h.gd_top(shown);
         var seen: Seen = .{
@@ -154,9 +136,9 @@ const Shell = struct {
             .bottom = shown.stack[0].view_id,
             .revision = shown.revision,
         };
-        if (shown.@"error") |e| {
-            seen.failed = std.mem.span(h.gd_error_name(e.*.error_id));
-            seen.cause = try a.dupe(u8, std.mem.span(e.*.cause));
+        if (shown.@"error") |err| {
+            seen.failed = std.mem.span(h.gd_error_name(err.*.error_id));
+            seen.cause = try a.dupe(u8, std.mem.span(err.*.cause));
         }
         if (@as(?*const h.gd_form, shown.form)) |form| {
             seen.form_valid = form.valid != 0;
@@ -212,47 +194,28 @@ const Shell = struct {
         return seen;
     }
 
-    /// The view shown with nothing in flight once the message `number` was handled: the first
-    /// that answers it or a later message, an executor's that ends what it began among them.
-    fn after(shell: *Shell, number: u64) !Seen {
-        shell.mutex.lockUncancelable(shell.io);
-        defer shell.mutex.unlock(shell.io);
-        while (true) {
-            while (shell.cursor < shell.seen.items.len) {
-                shell.cursor += 1;
-                const seen = shell.seen.items[shell.cursor - 1];
-                if (seen.answers >= number) return seen;
-            }
-            if (shell.rejected) return error.Rejected;
-            try shell.changed.waitTimeout(shell.io, &shell.mutex, timeout);
-        }
+    fn after(e: *Events, number: u64) !?Seen {
+        if (try e.seen.next(number, answersFrom)) |seen| return seen;
+        if (e.rejected) return error.Rejected;
+        return null;
+    }
+
+    fn answersFrom(number: u64, seen: Seen) bool {
+        return seen.answers >= number;
     }
 };
+const Shell = recorder.Recorder(Events);
 
-/// The settings of the sandbox as a shell passes them to `gd_create`, in
-/// the sandbox's arena: its folder of the state, the git the harness found,
-/// and what git runs with, a home and a config home in the sandbox among it.
-fn settingsOf(s: *Sandbox) !h.gd_settings {
-    const a = s.arena();
-    const given = s.git_environment;
-    var environment: h.gd_GitEnvironment = std.mem.zeroes(h.gd_GitEnvironment);
-    inline for (@typeInfo(@TypeOf(given)).@"struct".field_names) |field| {
-        if (@field(given, field)) |value| {
-            @field(environment, "has_" ++ field) = 1;
-            @field(environment, field) = try a.dupeSentinel(u8, value, 0);
-        }
-    }
-    return .{
-        .stateDir = try a.dupeSentinel(u8, s.state_dir, 0),
-        .git = try a.dupeSentinel(u8, s.git_program, 0),
-        .gitEnvironment = environment,
-    };
+/// The view shown with nothing in flight once the message `number` was handled: the first that
+/// answers it or a later message, an executor's that ends what it began among them.
+fn after(shell: *Shell, number: u64) !Seen {
+    return shell.wait(number, Events.after);
 }
 
 test "a core is not created without the folder of its state or git" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const complete = try settingsOf(s);
+    const complete = try recorder.settingsOf(s, &.{});
     var no_state = complete;
     no_state.stateDir = null;
     try expectEqual(null, h.gd_create(&no_state));
@@ -278,35 +241,35 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\n12\n");
     try s.write("work/new.txt", "new\n");
 
-    var shell: Shell = .{ .gpa = std.testing.allocator, .io = s.io, .arena = .init(std.testing.allocator) };
-    defer shell.arena.deinit();
+    var shell: Shell = .{ .io = s.io, .seen = .{ .arena = .init(std.testing.allocator) } };
+    defer shell.seen.arena.deinit();
     // The core copies the settings when it is created.
-    const settings = try settingsOf(s);
+    const settings = try recorder.settingsOf(s, &.{});
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.
-    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
+    var seen = try after(&shell, h.gd_start(gd, Events.onEvent, null, null, null, &shell));
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     try expect(!seen.form_valid);
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
+    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
     try expect(!seen.form_valid); // no email yet
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
+    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
     try expect(seen.form_valid);
     try expectEqual(2, seen.form_edits);
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
+    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     try expect(try s.exists("state/state.json")); // where the settings say
     try expect(std.mem.find(u8, try s.read(sandbox.global_config), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.
-    seen = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
+    seen = try after(&shell, h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), seen.view);
     const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
+    seen = try after(&shell, h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
 
     // The changes of the repository, as git has them.
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
+    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     try expectEqual(null, seen.failed);
     try expectEqual(2, seen.files.len);
@@ -338,15 +301,15 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expect(h.GD_BranchRowKind_remote != h.GD_BranchRowKind_branch);
     try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
     const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
-    seen = try shell.after(h.gd_send_area_select(gd, seen.window, seen.revision, &history));
+    seen = try after(&shell, h.gd_send_area_select(gd, seen.window, seen.revision, &history));
     try expectEqual(@as(u32, h.GD_VIEW_HistoryView), seen.view);
     const changes: h.gd_AreaChoice = .{ .area = h.GD_Area_changes };
-    seen = try shell.after(h.gd_send_area_select(gd, seen.window, seen.revision, &changes));
+    seen = try after(&shell, h.gd_send_area_select(gd, seen.window, seen.revision, &changes));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };
-    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
+    seen = try after(&shell, h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_DiffArea_lines), seen.diff_area);
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.files[0].selected and !seen.files[1].selected);
@@ -381,7 +344,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     // The working tree changes behind the app's back; the app becomes active again.
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
     try s.write("work/more.txt", "more\n");
-    seen = try shell.after(h.gd_send_app_activated(gd, seen.window, seen.revision));
+    seen = try after(&shell, h.gd_send_app_activated(gd, seen.window, seen.revision));
     try expectEqual(3, seen.files.len);
     try expectEqualStrings("more.txt", seen.files[1].path);
     try expectEqualStrings("a.txt", seen.diff.?); // still selected, and read again
@@ -390,13 +353,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // The filter's popover over the changes: the list under it follows an option toggled in it,
     // read from the entry of the changes view in the same event.
-    seen = try shell.after(h.gd_send_changesFilter_open(gd, seen.window, seen.revision));
+    seen = try after(&shell, h.gd_send_changesFilter_open(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.bottom);
     try expectEqual(3, seen.files.len);
     try expect(!seen.filter_option_on);
     const new_files: h.gd_FilterOptionToggle = .{ .filterOption = h.GD_FilterOption_new };
-    seen = try shell.after(h.gd_send_changesFilter_toggle(gd, seen.window, seen.revision, &new_files));
+    seen = try after(&shell, h.gd_send_changesFilter_toggle(gd, seen.window, seen.revision, &new_files));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
     try expect(seen.filter_option_on);
     try expectEqual(2, seen.files.len);
@@ -404,11 +367,11 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("new.txt", seen.files[1].path);
 
     // What the blocking requests were doing, in the app's words, as a busy overlay shows it.
-    shell.mutex.lockUncancelable(shell.io);
-    defer shell.mutex.unlock(shell.io);
+    const doing = shell.lock().doing.items;
+    defer shell.unlock();
     // The start's comes first: the event lists the window while it waits for it before its first view.
-    try expectEqual(3, shell.doing.items.len);
-    try expectEqualStrings("Starting\u{2026}", shell.doing.items[0]);
-    try expectEqualStrings("Saving your name and email\u{2026}", shell.doing.items[1]);
-    try expectEqualStrings("Adding the repository\u{2026}", shell.doing.items[2]);
+    try expectEqual(3, doing.len);
+    try expectEqualStrings("Starting\u{2026}", doing[0]);
+    try expectEqualStrings("Saving your name and email\u{2026}", doing[1]);
+    try expectEqualStrings("Adding the repository\u{2026}", doing[2]);
 }

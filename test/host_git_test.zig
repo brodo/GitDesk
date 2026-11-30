@@ -4,12 +4,12 @@
 //! edits, and reads the view models it is shown.
 
 const std = @import("std");
-const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const recorder = @import("recorder.zig");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
@@ -58,49 +58,35 @@ const Seen = struct {
 };
 
 /// The events of a host, for the test's thread.
-const Recorder = struct {
-    gpa: Allocator,
-    io: Io,
+const Events = struct {
     app: *App,
     arena: std.heap.ArenaAllocator,
-    mutex: Io.Mutex = .init,
-    changed: Io.Condition = .init,
-    seen: std.ArrayList(Seen) = .empty,
-    cursor: usize = 0,
+    seen: recorder.Records(Seen) = .{},
     rejected: ?[]const u8 = null,
     /// Any request so far has reported progress.
     progress: bool = false,
 
-    const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
-
     /// On the core thread, which may read the app core.
     fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
         const r: *Recorder = @ptrCast(@alignCast(ctx.?));
-        r.mutex.lockUncancelable(r.io);
-        defer {
-            r.mutex.unlock(r.io);
-            r.changed.broadcast(r.io);
-        }
-        const a = r.arena.allocator();
+        const e = r.lock();
+        defer r.unlock();
+        const a = e.arena.allocator();
         switch (event) {
             .shown => |shown| {
                 for (shown.running) |running| {
-                    if (running.progress != null) r.progress = true;
+                    if (running.progress != null) e.progress = true;
                 }
                 // The window in front, as a person sees it: what the start opens first, which takes
                 // a repository added in it for its own. While the start
                 // runs, there is none, and while its repository is read, it shows no view yet.
-                var front: ?*const Rt.OpenWindow = null;
-                for (shown.windows) |*w| if (front == null or w.front > front.?.front) {
-                    front = w;
-                };
-                const window = front orelse return;
+                const window = recorder.frontOf(shown.windows) orelse return;
                 const top = window.top() orelse return;
-                const model = r.app.ofId(window.id);
-                r.seen.append(a, .{
+                const model = e.app.ofId(window.id);
+                e.seen.add(a, .{
                     .view = top.view,
-                    .failed = if (window.@"error") |e| @tagName(e.name) else null,
-                    .cause = if (window.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
+                    .failed = if (window.@"error") |err| @tagName(err.name) else null,
+                    .cause = if (window.@"error") |err| a.dupe(u8, err.cause) catch @panic("out of memory") else "",
                     .view_model = uim.typed.clone(a, top.view_model),
                     .form = uim.typed.clone(a, window.form),
                     .actions = a.dupe(M.Action, window.actions) catch @panic("out of memory"),
@@ -111,43 +97,32 @@ const Recorder = struct {
                     .revision = window.revision,
                     .window = window.id,
                     .settled = shown.running.len == 0,
-                    .progress = r.progress,
-                }) catch @panic("out of memory");
+                    .progress = e.progress,
+                });
             },
-            .rejected => |rejected| r.rejected = a.print("{t}: {t} ({s})", .{
+            .rejected => |rejected| e.rejected = a.print("{t}: {t} ({s})", .{
                 std.meta.activeTag(rejected.message), rejected.reason, rejected.detail,
             }) catch @panic("out of memory"),
             else => {},
         }
     }
 
-    /// The next view shown with nothing in flight. It is a copy: the list moves as the core
-    /// thread adds to it, while what a `Seen` points to stays in the arena.
-    fn settle(r: *Recorder) !Seen {
-        return r.until(null);
+    /// The next view `view` shown, whatever is in flight; with null, the next view shown with
+    /// nothing in flight. It is a copy: the list moves as the core thread adds to it, while what a
+    /// `Seen` points to stays in the arena.
+    fn next(e: *Events, view: ?M.View) !?Seen {
+        if (e.rejected) |why| {
+            std.debug.print("rejected {s}\n", .{why});
+            return error.Rejected;
+        }
+        return e.seen.next(view, isShown);
     }
 
-    /// The next view `view` shown, whatever is in flight; with null, the next view shown with
-    /// nothing in flight.
-    fn until(r: *Recorder, view: ?M.View) !Seen {
-        r.mutex.lockUncancelable(r.io);
-        defer r.mutex.unlock(r.io);
-        while (true) {
-            if (r.rejected) |why| {
-                std.debug.print("rejected {s}\n", .{why});
-                return error.Rejected;
-            }
-            while (r.cursor < r.seen.items.len) {
-                r.cursor += 1;
-                const seen = r.seen.items[r.cursor - 1];
-                if (view) |awaited| {
-                    if (seen.view == awaited) return seen;
-                } else if (seen.settled) return seen;
-            }
-            try r.changed.waitTimeout(r.io, &r.mutex, timeout);
-        }
+    fn isShown(view: ?M.View, seen: Seen) bool {
+        return if (view) |awaited| seen.view == awaited else seen.settled;
     }
 };
+const Recorder = recorder.Recorder(Events);
 
 /// A core without a shell: the app core, the runtime and a host with the
 /// executors of a sandbox.
@@ -171,15 +146,15 @@ const Core = struct {
             .app = app,
             .rt = undefined,
             .host = undefined,
-            .recorder = .{ .gpa = gpa, .io = s.io, .app = app, .arena = .init(gpa) },
+            .recorder = .{ .io = s.io, .seen = .{ .app = app, .arena = .init(gpa) } },
         };
-        errdefer c.recorder.arena.deinit();
+        errdefer c.recorder.seen.arena.deinit();
         c.rt = Rt.create(gpa, .of(app));
         errdefer c.rt.destroy();
         c.host = try Host.create(gpa, s.io, c.rt, .{
             .routes = &s.executors.routes,
             .ctx = &c.recorder,
-            .onEvent = Recorder.onEvent,
+            .onEvent = Events.onEvent,
         });
         return c;
     }
@@ -188,7 +163,7 @@ const Core = struct {
         c.host.destroy();
         c.rt.destroy();
         c.app.destroy();
-        c.recorder.arena.deinit();
+        c.recorder.seen.arena.deinit();
         std.testing.allocator.destroy(c);
     }
 
@@ -199,9 +174,15 @@ const Core = struct {
 
     /// What is shown once nothing is in flight, in the window in front, which the test follows.
     fn settle(c: *Core) !Seen {
-        const seen = try c.recorder.settle();
+        const seen = try c.until(null);
         c.window = seen.window;
         return seen;
+    }
+
+    /// The next view `view` shown, whatever is in flight; with null, the next view shown with
+    /// nothing in flight.
+    fn until(c: *Core, view: ?M.View) !Seen {
+        return c.recorder.wait(view, Events.next);
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
@@ -574,7 +555,7 @@ test "a fetch from a remote over HTTP that wants a password asks in its dialog, 
     _ = try c.start();
     try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
     _ = c.host.send(c.window, .@"remote.fetch", {}, null);
-    const asked = try c.recorder.until(.SignInDialog);
+    const asked = try c.until(.SignInDialog);
     const host = try s.arena().print("127.0.0.1:{d}", .{remote.port()});
     try expectEqualStrings(try s.arena().print("Sign in to {s}", .{host}), asked.view_model.SignInDialog.title);
     try expect(!asked.can(.@"dialog.submit"));
