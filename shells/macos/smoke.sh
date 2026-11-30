@@ -2811,6 +2811,7 @@ gone dialog.title
 rows changes.files 1
 run test ! -e $tmp/opened
 key cmd+alt+shift+a
+snapshot $out/38a1-open-with-by-key
 run git init -q $tmp/other
 menubar menubar.window.new
 wait blank.addLocal
