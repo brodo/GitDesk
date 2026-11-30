@@ -598,7 +598,7 @@ test "a clone, a new repository and a new worktree go in the default folder of t
         j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git" } });
         j.send(.@"dialog.submit", {});
         const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
-        try expectEqualStrings(default ++ "/engine.git", clone.path);
+        try expectEqualStrings(default ++ "/engine", clone.path);
     }
     {
         const j = try atHome();
@@ -698,7 +698,7 @@ test "a folder typed from ~ is read from the person's home, and git is handed th
         try expectEqual(null, (try j.form(.CloneRepositoryDialog)).errors.path);
         j.send(.@"dialog.submit", {});
         const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
-        try expectEqualStrings("/Users/ada/code/engine.git", clone.path);
+        try expectEqualStrings("/Users/ada/code/engine", clone.path);
     }
     {
         const j = try atHome();

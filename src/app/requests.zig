@@ -74,7 +74,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const v = formValues(.CloneRepositoryDialog, app);
             const source = text(a, v.source);
             const home = app.shared.home.get();
-            break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, forms.lastPart(source)) };
+            const name = forms.cloneName(source) orelse
+                return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "source: " ++ forms.names_no_folder } };
+            break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, name) };
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
         // The folder goes to the trash through the shell, before GitDesk forgets it

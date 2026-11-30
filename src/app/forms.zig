@@ -166,6 +166,22 @@ pub fn lastPart(path: []const u8) []const u8 {
     return whole[slash + 1 ..];
 }
 
+/// The name of the folder a clone of `source` makes, as git and GitHub Desktop take it from a URL,
+/// an scp-like address or a path: the last part after a `/` or a `:`, without a trailing `/`,
+/// `/.git` or `.git`. Null where that leaves nothing, `.` or `..`, which name no folder of its own.
+pub fn cloneName(source: []const u8) ?[]const u8 {
+    var whole = std.mem.trimEnd(u8, trimmed(source), "/");
+    if (std.mem.endsWith(u8, whole, "/.git")) whole = std.mem.trimEnd(u8, whole[0 .. whole.len - "/.git".len], "/");
+    const cut = std.mem.findLastAny(u8, whole, "/:");
+    var name = if (cut) |at| whole[at + 1 ..] else whole;
+    if (std.mem.endsWith(u8, name, ".git")) name = name[0 .. name.len - ".git".len];
+    if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return null;
+    return name;
+}
+
+/// What the source of a clone says where it names no folder the clone could make.
+pub const names_no_folder = "Names no folder to clone into";
+
 /// The folder `path` is in, as `lastPart` names what is in it: "/" for a path at the top, "" for a
 /// path of one part.
 pub fn folderOf(path: []const u8) []const u8 {
@@ -298,8 +314,9 @@ fn check(
         .CloneRepositoryDialog => {
             errors.source = required(v.source);
             errors.path = folderError(facts.home, v.path);
+            if (errors.source == null and cloneName(v.source.?) == null) errors.source = names_no_folder;
             if (errors.source != null or errors.path != null) return;
-            const at = inFolder(a, facts.home, v.path, lastPart(trimmed(v.source)));
+            const at = inFolder(a, facts.home, v.path, cloneName(v.source.?).?);
             errors.path = taken(a, facts, at);
         },
         .RepositorySettingsDialog => {
@@ -782,4 +799,24 @@ test "a clone needs its source and its folder, each saying so, before the folder
     // The folder a clone makes is named by the last part of its source.
     const here = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = source, .path = "/r" });
     try std.testing.expectEqualStrings("/r/demo already holds a repository", here.errors.path.?);
+    const scp = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = "git@example.com:demo.git", .path = "/r" });
+    try std.testing.expectEqualStrings("/r/demo already holds a repository", scp.errors.path.?);
+    // A source that leaves no name of a folder of its own is refused: git would be handed the
+    // folder the person picked, or the one above it.
+    const above = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = "https://example.com/..", .path = "/r" });
+    try std.testing.expectEqualStrings(names_no_folder, above.errors.source.?);
+}
+
+test "a clone's folder is named as GitHub Desktop's sanitizeCloneName names it" {
+    try std.testing.expectEqualStrings("Hello-World", cloneName("https://github.com/octocat/Hello-World.git").?);
+    try std.testing.expectEqualStrings("Hello-World", cloneName("https://github.com/octocat/Hello-World.git/").?);
+    try std.testing.expectEqualStrings("Hello-World", cloneName("git@github.com:octocat/Hello-World.git").?);
+    try std.testing.expectEqualStrings("demo", cloneName("git@example.com:demo.git").?);
+    try std.testing.expectEqualStrings("demo", cloneName("ssh://git@example.com/ada/demo").?);
+    try std.testing.expectEqualStrings("demo", cloneName(" /r/demo/.git/ ").?);
+    try std.testing.expectEqualStrings("demo", cloneName("/r/demo.git").?);
+    try std.testing.expectEqualStrings("otherdir", cloneName("desktop.git/../../otherdir").?);
+    try std.testing.expectEqual(null, cloneName("https://example.com/.."));
+    try std.testing.expectEqual(null, cloneName("example.com:"));
+    try std.testing.expectEqual(null, cloneName(".git"));
 }

@@ -155,7 +155,7 @@ fn cloned(j: *Journey) !void {
     j.send(.@"repository.clone.open", {});
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
-    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine.git", .changes = &.{} }));
+    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
 }
 
 /// Creates /r/notes from the window the journey follows: git init, the first commit, its status,
@@ -198,7 +198,7 @@ test "a clone opens in the window of no repository it was made in" {
     const id = j.window.?;
     try expectEqual(null, repositoryOf(j, id));
     try cloned(j);
-    try tookMade(j, id, "/r/engine.git", 0);
+    try tookMade(j, id, "/r/engine", 0);
 }
 
 test "a clone opens in the window of another repository it was made in, in place of that one" {
@@ -206,7 +206,7 @@ test "a clone opens in the window of another repository it was made in, in place
     defer j.destroy();
     const id = j.window.?;
     try cloned(j);
-    try tookMade(j, id, "/r/engine.git", 1);
+    try tookMade(j, id, "/r/engine", 1);
     try expect(listed(j, demo));
 }
 
@@ -479,10 +479,10 @@ test "a clone whose window closes records the clone once its git ends, and opens
     _ = try close(j);
     try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{} });
     try expect((try j.request(.@"Op.CloneRepository")).stopping);
-    try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
+    try expectEqualStrings("/r/engine", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
     try expectEqual(0, j.windows().len);
-    try expect(listed(j, "/r/engine.git"));
+    try expect(listed(j, "/r/engine"));
     try expectEqual(0, j.unresolved());
 }
 

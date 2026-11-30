@@ -126,14 +126,14 @@ test "a quit during a clone whose git ends records the clone, told to stop, and 
     // git had ended: the saved state names the clone, and the executor of that step is told to
     // stop as it starts, which runs a write of the saved state to its end.
     try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{} });
-    try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
+    try expectEqualStrings("/r/engine", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
     try expect((try j.request(.@"Op.CloneRepository")).stopping);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
     try expect(j.ev == .finished);
     try j.expectSteps(&.{ .@"Git.Clone", .@"State.Windows", .@"State.Open" });
     // The list of repositories holds it, and no window opened it: the window shows what it did.
     try expectEqual(2, j.app.repositoryList().len);
-    try expectEqualStrings("/r/engine.git", j.app.repositoryList()[1]);
+    try expectEqualStrings("/r/engine", j.app.repositoryList()[1]);
     try expectEqualStrings(journey.demo, j.app.current.get().?);
 }
 

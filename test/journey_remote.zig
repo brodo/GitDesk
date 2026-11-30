@@ -744,7 +744,7 @@ test "a cancelled clone leaves the dialog open with its input" {
     const request = try j.request(.@"Op.CloneRepository");
     try expect(request.cancellable);
     try expectEqualStrings("https://example.com/ada/engine.git", request.request.@"Op.CloneRepository".source);
-    try expectEqualStrings("/r/engine.git", request.request.@"Op.CloneRepository".path);
+    try expectEqualStrings("/r/engine", request.request.@"Op.CloneRepository".path);
     try expectEqual(.busy, j.state().repo.remoteStatus);
     j.progress(request.call.id, .{ .@"Git.Clone" = .{ .percent = 10 } });
     j.cancel(request.call.id);
@@ -757,12 +757,12 @@ test "a cancelled clone leaves the dialog open with its input" {
     try expectEqualStrings("https://example.com/ada/engine.git", form.fields.source.?);
 
     j.send(.@"dialog.submit", {});
-    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine.git", .changes = &.{} }));
+    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
     try j.expectSteps(&.{
         .@"Git.Clone", .@"Git.Status", .@"Git.Clone", .@"Git.Status", .@"State.Open",
     });
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("/r/engine.git", j.app.current.get().?);
+    try expectEqualStrings("/r/engine", j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
 }
 
