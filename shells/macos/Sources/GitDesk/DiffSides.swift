@@ -144,7 +144,7 @@ final class DiffTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         guard !applying, let range = ranges.first?.rangeValue else { return }
-        lines?.textSelected(side, range)
+        lines?.textViewSelected(side, range)
     }
 
     /// A press selects text as a text view does, but on the row after the last hunk; it gives the

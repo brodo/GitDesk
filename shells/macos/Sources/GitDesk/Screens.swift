@@ -1,5 +1,6 @@
-// The main views beside the changes view: the onboarding, the blank slate, the view of a
-// start that failed, and a placeholder for a view this shell doesn't draw.
+// The main views that fill the window: the onboarding, the blank slate, the view of a start that
+// failed, that of a repository that can't be found, and a placeholder for a view this shell
+// doesn't draw.
 
 import AppKit
 import CGitDesk

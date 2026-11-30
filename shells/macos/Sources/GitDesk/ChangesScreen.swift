@@ -420,21 +420,6 @@ final class FileTable: NSObject {
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: bar.frame.height + 16, right: 0)
     }
 
-    final class MenuTable: NSTableView {
-        var asked: (Int) -> Void = { _ in }
-        /// Takes a key before the table does, while it has the focus: true for one it took.
-        var keys: (NSEvent) -> Bool = { _ in false }
-
-        override func menu(for event: NSEvent) -> NSMenu? {
-            asked(row(at: convert(event.locationInWindow, from: nil)))
-            return nil
-        }
-
-        override func keyDown(with event: NSEvent) {
-            if !keys(event) { super.keyDown(with: event) }
-        }
-    }
-
     init(identifier: String = "changes.files") {
         super.init()
         setUpList(table, in: scroll, column: "file")

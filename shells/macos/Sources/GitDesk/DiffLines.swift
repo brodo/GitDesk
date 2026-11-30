@@ -413,7 +413,7 @@ final class DiffLines: NSView {
 
     /// The text view of `side` selected `range`: sends it as the text selected, of that side in
     /// the split layout, unless it is what the core holds or was sent last.
-    func textSelected(_ side: DiffSide, _ range: NSRange) {
+    func textViewSelected(_ side: DiffSide, _ range: NSRange) {
         guard shown?.can(GD_ACTION_diff_text_select) == true else { return }
         let first = place(range.location, side, forward: true)
         let last = place(range.location + range.length, side, forward: false)

@@ -412,6 +412,23 @@ extension NSView {
     }
 }
 
+/// A table that hands a right click to `asked`, with the row under it, for its menu, and a key to
+/// `keys` before it takes it itself: the files and the commits.
+final class MenuTable: NSTableView {
+    var asked: (Int) -> Void = { _ in }
+    /// Takes a key before the table does, while it has the focus: true for one it took.
+    var keys: (NSEvent) -> Bool = { _ in false }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        asked(row(at: convert(event.locationInWindow, from: nil)))
+        return nil
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !keys(event) { super.keyDown(with: event) }
+    }
+}
+
 /// Makes `table` a list of one column, `column` its identifier, without a header, in the style
 /// `style`, in `scroll`, a scroll view without a border or a background of its own, whose
 /// scroller shows while it scrolls. A list of the inset style has no background of its own

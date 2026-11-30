@@ -88,7 +88,8 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
-  [ADR 0213](adr/index.md#0213)). The sidebar's groups Branches and Remote Branches draw the
+  [ADR 0213](adr/index.md#0213)). In the sidebar (`Sidebar.swift`), the groups Branches and
+  Remote Branches draw the
   rows of `Sidebar.branches` and `Sidebar.remoteBranches`, an item made once per row's id; a row
   of a remote's branch, which carries its `remote`, sends `remoteBranch.show`, `.checkout` and
   `.contextMenu` where a local branch's sends `branch.*`. The sidebar reads the rows of its
@@ -333,7 +334,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the three
   panes their `FormDialogModel` lists for it, Integrations, Git and Prompts, named by
   `gd_SettingsPane_text`
-  ([ADR 0175](adr/index.md#0175)). `SettingsSheet` (`Settings.swift`) draws them in the
+  ([ADR 0175](adr/index.md#0175)). `SettingsPanel` (`Settings.swift`) draws them in the
   window of the settings: a toolbar of the system's style of a settings window with a button
   per pane, which sends `settings.pane.select` and can't be customized or hidden, the pane the
   model shows marked, the window titled by the model and as large as the pane; each control of
@@ -430,7 +431,7 @@ Why: [ADR 0045](adr/index.md#0045).
   `Windows.swift` makes a window for each window of the event that shows a view: a `Shell` for
   a window of a repository, and a `PanelShell` for the settings, About and the keyboard
   shortcuts, which draws its view as the dialog it is in a window of its own and a dialog over
-  it as a sheet. The keyboard shortcuts' view (`KeyboardShortcutsSheet`, `Shortcuts.swift`) has a
+  it as a sheet. The keyboard shortcuts' view (`KeyboardShortcutsPanel`, `Shortcuts.swift`) has a
   model that words its title alone: the list under it is the shell's, read from the menu bar as
   `MainMenu.make` makes it, before AppKit adds its items and a model words one
   (`MainMenu.shortcuts`): per menu, in their order, its items that have a key, a submenu's among

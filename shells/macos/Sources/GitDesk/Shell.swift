@@ -27,7 +27,8 @@ extension Screen {
     }
 }
 
-/// A dialog of the machine, as a sheet.
+/// A dialog of the machine, as a sheet; a panel (the settings, About, the keyboard shortcuts) is
+/// drawn as the window of its own it is (`PanelShell`).
 @MainActor
 protocol Sheet: AnyObject {
     var window: SheetWindow { get }

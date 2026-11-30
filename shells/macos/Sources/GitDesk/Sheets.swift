@@ -15,9 +15,9 @@ enum Dialogs {
         let top = shown.top
         switch shown.view {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
-        case GD_VIEW_AboutDialog: return AboutSheet(core: core)
-        case GD_VIEW_KeyboardShortcutsDialog: return KeyboardShortcutsSheet(core: core)
-        case GD_VIEW_AppSettingsDialog: return SettingsSheet(core: core)
+        case GD_VIEW_AboutDialog: return AboutPanel(core: core)
+        case GD_VIEW_KeyboardShortcutsDialog: return KeyboardShortcutsPanel(core: core)
+        case GD_VIEW_AppSettingsDialog: return SettingsPanel(core: core)
         case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
         default: break
@@ -60,7 +60,8 @@ final class SheetWindow: NSWindow {
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
 /// its buttons, Cancel and the primary one, after any others. Every dialog is as wide as
-/// `DialogFrame.width`, but for one with a list of files, which is wider.
+/// `DialogFrame.width`, but for the conflicts, which list files, and a text the app ships, which
+/// are wider.
 @MainActor
 class DialogFrame: NSObject, Sheet {
     static let width: CGFloat = 480
@@ -695,9 +696,9 @@ final class ErrorSheet: DialogFrame {
 /// third-party notices over it. The window's close button, ⌘W and Escape close it
 /// (docs/ux/macos-conventions.md, "About").
 @MainActor
-final class AboutSheet: NSObject, Sheet {
+final class AboutPanel: NSObject, Sheet {
     static let width: CGFloat = 300
-    let window = SheetWindow(width: AboutSheet.width)
+    let window = SheetWindow(width: AboutPanel.width)
     private let core: Core
     private let name = label(size: 14, bold: true)
     private let version = label(size: NSFont.smallSystemFontSize)
@@ -733,7 +734,7 @@ final class AboutSheet: NSObject, Sheet {
         stack.alignment = .centerX
         stack.setCustomSpacing(12, after: icon)
         stack.setCustomSpacing(16, after: version)
-        window.hold(stack, width: AboutSheet.width)
+        window.hold(stack, width: AboutPanel.width)
         window.cancelled = { core.send(gd_send_dialog_cancel) }
     }
 

@@ -10,10 +10,10 @@ import CGitDesk
 /// group per menu with the title of each item and its key on the right. Nothing in it is selected;
 /// the window's close button, ⌘W and Escape close it.
 @MainActor
-final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegate {
+final class KeyboardShortcutsPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegate {
     static let width: CGFloat = 360
     static let height: CGFloat = 480
-    let window = SheetWindow(width: KeyboardShortcutsSheet.width)
+    let window = SheetWindow(width: KeyboardShortcutsPanel.width)
     private let table = ShortcutsTable()
 
     /// A row of the list: the title of a menu, or an item of it.
@@ -36,8 +36,8 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("shortcuts.list")
-        scroll.width(KeyboardShortcutsSheet.width)
-        scroll.height(KeyboardShortcutsSheet.height)
+        scroll.width(KeyboardShortcutsPanel.width)
+        scroll.height(KeyboardShortcutsPanel.height)
         let stack = column([scroll], spacing: 0)
         stack.alignment = .width
         window.hold(stack)

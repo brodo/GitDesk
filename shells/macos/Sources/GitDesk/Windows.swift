@@ -170,10 +170,11 @@ final class Windows: NSObject, NSMenuItemValidation {
     }
 }
 
-/// A window of the settings or of About: the view of the window drawn as the dialog it is, in a
-/// window of its own, which takes the size of what it shows and is neither minimized nor zoomed; a
-/// dialog over it is a sheet. The settings draw their toolbar of panes and title the window by the
-/// pane shown (`SettingsSheet`); About has no toolbar. Its close button, ⌘W and Escape ask the
+/// A window of the settings, of About or of the keyboard shortcuts: the view of the window drawn as
+/// the dialog it is, in a window of its own, which takes the size of what it shows and is neither
+/// minimized nor zoomed; a dialog over it is a sheet. The settings draw their toolbar of panes and
+/// title the window by the pane shown (`SettingsPanel`); About and the keyboard shortcuts have no
+/// toolbar. Its close button, ⌘W and Escape ask the
 /// core to close it, once a field being edited ended its editing, which applies a field of the
 /// settings.
 @MainActor
@@ -210,7 +211,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         if main?.view != bottom {
             let made = Dialogs.make(shown, core: core)
             main = (bottom, made)
-            if let settings = made as? SettingsSheet {
+            if let settings = made as? SettingsPanel {
                 // It draws in this window, and sizes it to its pane.
                 settings.attach(to: window)
                 made.render(shown)

@@ -302,8 +302,9 @@ enum Menus {
 }
 
 /// The menu bar. Its items send actions through the shell, which enables each while the event
-/// offers its action; the keyboard shortcuts are those of GitHub Desktop on macOS, but for Open
-/// in Terminal, which has none (docs/ux/macos-conventions.md, "Keyboard shortcuts"). Each item that
+/// offers its action; an item has GitHub Desktop's key on macOS, but where the guidelines leave
+/// that key to the system, to Control or to a standard command, and an item GitHub Desktop lacks
+/// may have a key of its own (docs/ux/macos-conventions.md, "Keyboard shortcuts"). Each item that
 /// sends an action has the identifier `menubar.<action>`, for the script that drives the app; an
 /// item of an area adds the area: `menubar.area.select.changes`.
 @MainActor

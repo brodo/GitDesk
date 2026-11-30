@@ -6,7 +6,7 @@
 // flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
 // each case worded by its `text`. Fields that belong together are a group. A field that applies
 // only where the model says so, such as the year of a license, is hidden while it doesn't. The
-// settings have a list of rows per pane, which a `SettingsSheet` draws, and each of their controls
+// settings have a list of rows per pane, which a `SettingsPanel` draws, and each of their controls
 // applies its field: a checkbox, a popup and a radio button as it changes, a text field once it is
 // left or Return is pressed in it. A secret, a password or a passphrase of git's questions, is a
 // secure text field.

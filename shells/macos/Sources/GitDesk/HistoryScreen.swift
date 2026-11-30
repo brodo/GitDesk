@@ -24,7 +24,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var shown: Shown?
     private let scroll = NSScrollView()
     /// The commits. A right click on one asks for its menu.
-    private let table = FileTable.MenuTable()
+    private let table = MenuTable()
     /// What the list is the history of: the branch shown, or the detached HEAD.
     private let title: NSTextField = {
         let title = headerLabel("history.title")
