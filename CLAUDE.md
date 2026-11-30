@@ -26,7 +26,7 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   known and no task; `git issue tree` shows the sub-issues and what blocks what,
   `git issue show <id>` one issue, `git issue search <text>` finds one by its words.
 - **An issue has `todo` or `gap`, and the label of its area:** `core`, `executors`,
-  `macos-shell`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
+  `macos-shell`, `tui`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
   `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
   and built as recommended, `conventions` for the macOS shell against its conventions,
   `friction` for where the library got in the way.
