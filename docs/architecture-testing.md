@@ -310,7 +310,11 @@ scripts, which names the step it can't take and what was shown instead, as a jou
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
 journeys, the layers, the executors' parsers and the scripts: seeds 2 and 3, 25000 messages each, in Debug, held to the
-invariants alone, and each script once. It takes seconds and needs no slot. A violation a
+invariants alone, and each script once, with the tests of `test/simulation_test.zig` that explore
+nothing: the seeds of a day, a change from outside beside a switch, and a fetch told to stop. It
+takes seconds and needs no slot. The tests of the fake git alone and of the recorder run with the
+tests against git, in `zig build test` and `test-git`: their binary compiles the core with its
+executors, which would add more than half again to `test-fast`. A violation a
 change brings shows in the first messages of a seed most often; what the exploration reaches,
 and the points it misses, are the suite's to check.
 

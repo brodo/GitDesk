@@ -139,10 +139,14 @@ pub fn build(b: *std.Build) void {
     brief_options.addOption(?[]const u8, "date", null);
     brief_options.addOption(?[]const u8, "seeds", null);
     brief_options.addOption(bool, "brief", true);
-    // Each script of the simulation runs there too, and fails where it can't take a step.
+    // Each script of the simulation runs there too, and fails where it can't take a step, with the
+    // tests of the file that explore nothing.
     const brief_filters: []const []const u8 = &.{
         "an exploration keeps GitDesk's invariants",
         "every script takes its steps",
+        "a day names its seeds",
+        "a change from outside spares the worktree",
+        "a fetch told to stop is killed",
     };
     brief_options.addOption([]const []const u8, "filters", brief_filters);
     const brief_tests = addSimulationTest(
