@@ -76,9 +76,7 @@ enum FormFields {
             let title = GitDesk.label(words)
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
             let error = errorLabel(identifier: "field:\(name).error")
-            let hint = GitDesk.label(size: NSFont.smallSystemFontSize)
-            hint.textColor = .secondaryLabelColor
-            hint.setAccessibilityIdentifier("field:\(name).hint")
+            let hint = hintLabel(identifier: "field:\(name).hint")
             for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
             let view = column([title, control, error, hint], spacing: 4)
             view.setCustomSpacing(6, after: title)

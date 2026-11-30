@@ -166,15 +166,16 @@ Why: [ADR 0045](adr/index.md#0045).
   selected while the list has the focus, as a click does, sending `changes.file.toggleInclude`
   ([conventions](ux/macos-conventions.md#accessibility)), under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
-  field sends `changes.filter` with each keystroke and shows the text of the model while it is
-  not being typed into; the button opens `ChangesFilterPopover`, a popover with a box per option
-  as its model words it, and shows whether an option is on as `filterOptionOn` of the changes
-  view's model says it; the list and the button under the popover follow an option toggled in it
-  while it is open, drawn from the changes view's entry of each event; while the filter hides
-  every file, the list says so with `filterHidesAll` and a button
-  that clears the filter. The shell filters nothing (ADR 0153). By the commit button, a button
-  sends `commitOptions.open`, with `GD_TEXT_commit_options_help` as its help and the `label` of
-  the model's `commitOptions` beside its symbol while an option is on; `CommitOptionsMenu` is an
+  field sends `changes.filter` with each keystroke, and empty from its clear button and Escape,
+  and shows the text of the model while it is not being typed into; the button opens
+  `ChangesFilterPopover`, a popover with a box per option as its model words it, and shows
+  whether an option is on as `filterOptionOn` of the changes view's model says it; the list and
+  the button under the popover follow an option toggled in it while it is open, drawn from the
+  changes view's entry of each event; while the filter hides every file, the list says so with
+  `filterHidesAll` and a button that clears the filter. The shell filters nothing (ADR 0153).
+  By the commit button, a button sends `commitOptions.open`, with `GD_TEXT_commit_options_help`
+  as its help and the `label` of the model's `commitOptions` beside its symbol while an option is
+  on; `CommitOptionsMenu` is an
   `NSMenu` under it with an item per entry of its model, in the model's words and checked while
   it is on, and a pick sends `commitOptions.toggle` with the option
   ([ADR 0171](adr/index.md#0171)). The

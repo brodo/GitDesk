@@ -330,6 +330,15 @@ func errorLabel(identifier: String) -> NSTextField {
     return label
 }
 
+/// The hint of a field, under it in secondary text.
+@MainActor
+func hintLabel(identifier: String) -> NSTextField {
+    let label = label(size: NSFont.smallSystemFontSize)
+    label.textColor = .secondaryLabelColor
+    label.setAccessibilityIdentifier(identifier)
+    return label
+}
+
 /// The window's notice in a main view: a box tinted red, as the banner of an operation that waits
 /// is tinted orange, with a symbol of warning before the core's words, which wrap. It takes room
 /// of its own over what it is of, which it covers none of (docs/ux/macos-conventions.md,
