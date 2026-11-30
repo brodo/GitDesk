@@ -136,12 +136,40 @@ pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool
     return out;
 }
 
-/// The line the row `row` of the rows of `hunks` is, as an index into their lines, the first row
-/// being 1; null for the header of a hunk and for a row beyond them.
-pub fn lineOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
-    const place = rowPlace(hunks, row) orelse return null;
-    return place.first + (place.line orelse return null);
-}
+/// The lines the rows `from` to `to` of `hunks` show, the first row being 1, as spans of indexes
+/// into their lines, one for each hunk they reach: a header shows no line, and a row beyond the
+/// hunks none. Each hunk is walked once, however many rows the range names.
+const RowSpans = struct {
+    hunks: []const t.DiffHunk,
+    from: usize,
+    to: usize,
+    /// The hunk to look at next, the row of its header and the index of its first line.
+    hunk: usize = 0,
+    header: usize = 1,
+    first: usize = 0,
+
+    const Span = struct { start: usize, end: usize };
+
+    fn of(hunks: []const t.DiffHunk, from: u32, to: u32) RowSpans {
+        return .{ .hunks = hunks, .from = from, .to = to };
+    }
+
+    fn next(spans: *RowSpans) ?Span {
+        while (spans.hunk < spans.hunks.len and spans.header <= spans.to) {
+            const count = spans.hunks[spans.hunk].lines.len;
+            const header = spans.header;
+            const first = spans.first;
+            spans.hunk += 1;
+            spans.header += 1 + count;
+            spans.first += count;
+            // The rows of this hunk's lines are `header + 1` to `header + count`.
+            const low = @max(spans.from, header + 1);
+            const high = @min(spans.to, header + count);
+            if (low <= high) return .{ .start = first + (low - header - 1), .end = first + (high - header) };
+        }
+        return null;
+    }
+};
 
 /// Where a row of the rows of `hunks` is: its hunk, the index among the lines of all of them of
 /// that hunk's first line, and the index of its line in the hunk, null for the hunk's header.
@@ -188,13 +216,11 @@ pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, w
             any = true;
         };
     } else {
-        var row = from;
-        while (row <= to) : (row += 1) {
-            const i = lineOfRow(hunks, row) orelse continue;
-            if (!isChange(lines[i])) continue;
+        var spans: RowSpans = .of(hunks, from, to);
+        while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
             out[i] = true;
             any = true;
-        }
+        };
     }
     return if (any) out else null;
 }
@@ -211,14 +237,12 @@ pub fn toggleRows(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.Dif
     // `lines` are those of `hunks`, and `picks` has a flag for each.
     assert(picks.len == lines.len);
     var to_pick: ?bool = null;
-    var row = from;
-    while (row <= to) : (row += 1) {
-        const i = lineOfRow(hunks, row) orelse continue;
-        if (!isChange(lines[i])) continue;
+    var spans: RowSpans = .of(hunks, from, to);
+    while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
         const pick = to_pick orelse !picks[i];
         to_pick = pick;
         picks[i] = pick;
-    }
+    };
     return to_pick != null;
 }
 
@@ -377,14 +401,30 @@ const sample: []const t.DiffHunk = &.{
     } },
 };
 
+/// The lines the rows `from` to `to` of `sample` show, in order.
+fn rowLines(a: Allocator, from: u32, to: u32) []const usize {
+    var out: std.ArrayList(usize) = .empty;
+    var spans: RowSpans = .of(sample, from, to);
+    while (spans.next()) |span| for (span.start..span.end) |i| must(out.append(a, i));
+    return out.items;
+}
+
 test "rows name lines, hunks and the header of each" {
-    try expectEqual(null, lineOfRow(sample, 1)); // the first header
-    try expectEqual(0, lineOfRow(sample, 2));
-    try expectEqual(5, lineOfRow(sample, 7));
-    try expectEqual(null, lineOfRow(sample, 8)); // the second header
-    try expectEqual(7, lineOfRow(sample, 10));
-    try expectEqual(null, lineOfRow(sample, 11));
-    try expectEqual(null, lineOfRow(sample, 0));
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 1, 1)); // the first header
+    try std.testing.expectEqualSlices(usize, &.{0}, rowLines(a, 2, 2));
+    try std.testing.expectEqualSlices(usize, &.{5}, rowLines(a, 7, 7));
+    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 8, 8)); // the second header
+    try std.testing.expectEqualSlices(usize, &.{7}, rowLines(a, 10, 10));
+    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 11, 11));
+    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 0, 0));
+    try std.testing.expectEqualSlices(usize, &.{ 4, 5, 6 }, rowLines(a, 6, 9));
+    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 9, 6));
+    // Rows up to the last a u32 names reach the last line, and no further.
+    const all = rowLines(a, 0, std.math.maxInt(u32));
+    try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4, 5, 6, 7 }, all);
     try expectEqual(1, hunkOfRow(sample, 8));
     try expectEqual(0, hunkOfRow(sample, 7));
 }
@@ -558,4 +598,10 @@ test "the patch of a new file starts after nothing" {
     try expect(rows[0] and rows[1] and !rows[2]);
     const whole = pickedRows(a, hunks, 3, 3, true).?;
     try expect(whole[0] and whole[1] and whole[2]);
+    // A range past the rows picks up to the last line, without walking the rows it names.
+    const past = pickedRows(a, hunks, 3, std.math.maxInt(u32), false).?;
+    try expect(!past[0] and past[1] and past[2]);
+    var toggled = [_]bool{ false, false, false };
+    try expect(toggleRows(&toggled, hunks, hunks[0].lines, 2, std.math.maxInt(u32)));
+    try expect(toggled[0] and toggled[1] and toggled[2]);
 }

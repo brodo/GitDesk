@@ -11,6 +11,7 @@ const uim = @import("uim");
 const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const lines = @import("lines.zig");
+const diffs = @import("diffs.zig");
 /// The model of the window a view is shown in (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -18,9 +19,10 @@ const t = core.t;
 const must = uim.must;
 
 /// How many changed lines the rows `from` to `to` of the diff shown hold, as the gutter names them:
-/// the lines a discard of them takes back.
+/// the lines a discard of them takes back. Rows past the diff's are none of its.
 pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32) usize {
-    const picked = lines.pickedRows(a, app.shownHunks(), from, to, false) orelse return 0;
+    const hunks = app.shownHunks();
+    const picked = lines.pickedRows(a, hunks, from, @min(to, diffs.rowCount(hunks)), false) orelse return 0;
     var count: usize = 0;
     for (picked) |pick| count += @intFromBool(pick);
     return count;

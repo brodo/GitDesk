@@ -194,7 +194,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             };
             const from = p.from orelse break :discard whole_file;
             const diff = shownLines(app, path) orelse return invalid(op, "the lines of the file are not shown");
-            const picked = lines.pickedRows(a, diff.hunks, from, p.to orelse from, p.wholeHunk == true) orelse
+            const to = p.to orelse from;
+            if (to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+            const picked = lines.pickedRows(a, diff.hunks, from, to, p.wholeHunk == true) orelse
                 return invalid(op, "no changed line is picked");
             // Every changed line of the file: the file is discarded whole.
             if (lines.inclusionOfAll(a, diff.hunks, picked) == .all) break :discard whole_file;
