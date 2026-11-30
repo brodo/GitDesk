@@ -81,8 +81,8 @@ final class StashScreen: Screen {
     func render(_ shown: Shown) {
         guard let model = gd_shown_StashView(shown.window)?.pointee else { return }
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
-        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
-                     canSelect: shown.can(GD_ACTION_stashFile_select))
+        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0), of: shown,
+                     canSelect:shown.can(GD_ACTION_stashFile_select))
         diff.render(model.diff, of: shown)
         restore.enable(shown)
         discard.enable(shown)

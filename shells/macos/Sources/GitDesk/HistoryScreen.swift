@@ -252,8 +252,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details.render(optional(model.has_commit, model.commit))
         detailsLine.isHidden = model.has_commit == 0
         filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
-        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
-                     canSelect: shown.can(GD_ACTION_commitFile_select))
+        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0), of: shown,
+                     canSelect:shown.can(GD_ACTION_commitFile_select))
         bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
         // The diff is of the commit selected, which the menu of its gutter names.
         diff.render(model.diff, of: shown, commit: optional(model.has_commit, model.commit).map { text($0.sha) })
@@ -293,12 +293,17 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         applying = false
     }
 
-    /// The commit at `index`, read with its neighbours if the event didn't carry it.
+    /// The commit at `index`, read with its neighbours if the event didn't carry it. A read the core
+    /// refuses, as the view changed since the event rendered, leaves the row blank, and the next
+    /// event draws the rows again whatever its key.
     private func commit(_ index: Int) -> gd_CommitInfo? {
         if index < first.count { return first[index] }
         let offset = index / HistoryScreen.chunk * HistoryScreen.chunk
         if ranges[offset] == nil { ranges[offset] = core.commitRows(offset: offset, limit: HistoryScreen.chunk) }
-        guard let range = ranges[offset]?.c.pointee else { return nil }
+        guard let range = ranges[offset]?.c.pointee else {
+            rowsShown = nil
+            return nil
+        }
         let rows = list(gd_items_commits(ranges[offset]?.c), range.items_len)
         return index - offset < rows.count ? rows[index - offset] : nil
     }
@@ -326,9 +331,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying, let shown, shown.can(GD_ACTION_commit_select) else { return }
+        guard !applying else { return }
         let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
-        if !shas.isEmpty { core.select(commits: shas) }
+        if let shown, shown.can(GD_ACTION_commit_select), !shas.isEmpty {
+            core.select(commits: shas)
+        } else {
+            // A click on no commit sends nothing: what the model selects stays selected.
+            syncSelection()
+        }
     }
 
     // ---- dragging commits: a drop between two rows moves them, a drop on a row squashes them, a

@@ -141,9 +141,11 @@ final class DiffTextView: NSTextView {
         fatalError("not used")
     }
 
+    /// What is selected is sent once the selecting ends: a drag of the mouse sends where it let go,
+    /// not each step.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        guard !applying, let range = ranges.first?.rangeValue else { return }
+        guard !applying, !stillSelecting, let range = ranges.first?.rangeValue else { return }
         lines?.textViewSelected(side, range)
     }
 

@@ -352,6 +352,11 @@ expect changes.filterHidesAll None of the 2 changed files matches the filter
 click changes.filter.clear
 rows changes.files 2
 is changes.filesLabel 2 changed files
+type changes.filter NUMB
+rows changes.files 1
+click changes.filter
+key escape
+rows changes.files 2
 click changes.filterOptions
 wait filter:2
 expect filter:2 New files (1)

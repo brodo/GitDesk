@@ -9,7 +9,9 @@ import CGitDesk
 @MainActor
 final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let files: FileTable
-    /// The files of the event drawn, which it holds.
+    /// The event drawn, which holds its files.
+    private var shown: Shown?
+    /// The files of the event drawn.
     private var shownFiles: UnsafeBufferPointer<gd_CommittedFile> = list(nil, 0)
     private var canSelect = false
     private var select: (String) -> Void
@@ -32,13 +34,21 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 
-    /// Shows `given`, which an event holds; a click selects one where `canSelect`.
-    func render(_ given: UnsafeBufferPointer<gd_CommittedFile>, canSelect: Bool) {
+    /// Shows `given`, which `shown` holds; a click selects one where `canSelect`.
+    func render(_ given: UnsafeBufferPointer<gd_CommittedFile>, of shown: Shown, canSelect: Bool) {
+        self.shown = shown
         shownFiles = given
         self.canSelect = canSelect
         applying = true
         files.table.reloadData()
-        if let selected = given.firstIndex(where: { $0.selected != 0 }) {
+        applying = false
+        selectFromModel()
+    }
+
+    /// Selects the row of the file the model says is selected, or none.
+    private func selectFromModel() {
+        applying = true
+        if let selected = shownFiles.firstIndex(where: { $0.selected != 0 }) {
             files.table.selectRowIndexes([selected], byExtendingSelection: false)
         } else {
             files.table.deselectAll(nil)
@@ -59,9 +69,14 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     func tableViewSelectionDidChange(_: Notification) {
+        guard !applying else { return }
         let row = files.table.selectedRow
-        guard !applying, canSelect, row >= 0, row < shownFiles.count else { return }
-        select(text(shownFiles[row].path))
+        if canSelect, row >= 0, row < shownFiles.count {
+            select(text(shownFiles[row].path))
+        } else {
+            // A click on no file sends nothing: what the model selects stays selected.
+            selectFromModel()
+        }
     }
 }
 

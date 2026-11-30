@@ -21,6 +21,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// The text of the filter, which each keystroke sends, and the button of its options.
     private let filter = NSSearchField()
+    /// The text of the filter sent last, or the model's: the field and its action each tell of a
+    /// keystroke, which is sent once.
+    private var filterSent = ""
     private let filterOptions: ActionButton
     /// The symbol of the button of the options while one is on, and while none is: each made once.
     private static let optionsOn = optionsSymbol("line.3.horizontal.decrease.circle.fill")
@@ -129,6 +132,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filter.placeholderString = GD_TEXT_filter
         filter.sendsSearchStringImmediately = true
         filter.delegate = self
+        filter.target = self
+        filter.action = #selector(filterAction)
         filter.setAccessibilityIdentifier("changes.filter")
         filter.controlSize = .regular
         filterOptions.bezelStyle = .glass
@@ -258,6 +263,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if filter.currentEditor() == nil, filter.stringValue != text(model.filter) {
             filter.stringValue = text(model.filter)
         }
+        filterSent = text(model.filter)
         filter.enable(GD_ACTION_changes_filter, in: shown)
         filterOptions.enable(shown)
         showOptions(on: model.filterOptionOn != 0)
@@ -276,12 +282,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
         applying = true
         files.table.reloadData()
-        if let selected = changed.firstIndex(where: { $0.selected != 0 }) {
-            files.table.selectRowIndexes([selected], byExtendingSelection: false)
-        } else {
-            files.table.deselectAll(nil)
-        }
         applying = false
+        selectFromModel()
         includeAll.enable(GD_ACTION_changes_includeAll_toggle, in: shown)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
         // Named by the count beside it, as GitHub Desktop's box is labelled by its count.
@@ -350,8 +352,21 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filterOptions.setAccessibilityValue(on ? "on" : "off")
     }
 
+    /// A keystroke in the field.
     func controlTextDidChange(_: Notification) {
-        guard let shown, shown.can(GD_ACTION_changes_filter) else { return }
+        sendFilter()
+    }
+
+    /// The field's action: the clear button and Escape empty the field and send it, which a
+    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
+    @objc private func filterAction() {
+        sendFilter()
+    }
+
+    /// Sends the text of the field, unless it was sent last or is the model's.
+    private func sendFilter() {
+        guard let shown, shown.can(GD_ACTION_changes_filter), filter.stringValue != filterSent else { return }
+        filterSent = filter.stringValue
         core.send(filter.stringValue, gd_send_changes_filter)
     }
 
@@ -389,10 +404,26 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         return cell
     }
 
+    /// Selects the row of the file the model says is selected, or none.
+    private func selectFromModel() {
+        applying = true
+        if let selected = changed.firstIndex(where: { $0.selected != 0 }) {
+            files.table.selectRowIndexes([selected], byExtendingSelection: false)
+        } else {
+            files.table.deselectAll(nil)
+        }
+        applying = false
+    }
+
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying, let shown, shown.can(GD_ACTION_changes_file_select) else { return }
+        guard !applying else { return }
         let row = files.table.selectedRow
-        if row >= 0, row < changed.count { core.send(text(changed[row].path), gd_send_changes_file_select) }
+        if let shown, shown.can(GD_ACTION_changes_file_select), row >= 0, row < changed.count {
+            core.send(text(changed[row].path), gd_send_changes_file_select)
+        } else {
+            // A click on no file sends nothing: what the model selects stays selected.
+            selectFromModel()
+        }
     }
 
     /// Space with no modifier includes or leaves out the file selected, as a click on its checkbox
