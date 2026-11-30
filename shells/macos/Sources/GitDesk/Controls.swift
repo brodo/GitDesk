@@ -344,7 +344,7 @@ final class NoticeBar: NSView {
         Fill(NSColor.systemRed.withAlphaComponent(0.12), radius: Metrics.radius).pin(to: self)
         let warning = symbol("exclamationmark.triangle.fill", size: 13, color: .systemRed)
         let stack = row([warning, text], spacing: 8)
-        stack.alignment = .top
+        stack.alignment = .centerY
         stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         stack.pin(to: self)
         isHidden = true

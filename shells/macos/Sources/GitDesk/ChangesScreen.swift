@@ -176,7 +176,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // each is said, so that one text has one height.
         let bannerWords = column([banner, conflicts], spacing: 6)
         let bannerStack = row([warning, bannerWords], spacing: 8)
-        bannerStack.alignment = .top
+        bannerStack.alignment = .centerY
         bannerStack.distribution = .fill
         banner.widthAnchor.constraint(equalTo: bannerWords.widthAnchor).isActive = true
         bannerWords.setHuggingPriority(.init(1), for: .horizontal)
