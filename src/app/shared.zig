@@ -4,12 +4,10 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
 const t = core.t;
-const must = uim.must;
 const eql = core.eql;
 const optionalEql = core.optionalEql;
 const sameSetting = core.sameSetting;
@@ -95,13 +93,8 @@ pub const Shared = struct {
 
     /// The tags of `repository` that wait for its next push are `tags` from now on, a copy of them.
     pub fn setTagsWaiting(shared: *Shared, repository: []const u8, tags: []const []const u8) void {
-        var rest: std.ArrayList(t.RepositoryTags) = .empty;
-        defer rest.deinit(shared.gpa);
-        for (shared.tags_to_push.get() orelse &.{}) |held| {
-            if (!eql(held.repository, repository)) must(rest.append(shared.gpa, held));
-        }
-        if (tags.len != 0) must(rest.append(shared.gpa, .{ .repository = repository, .tags = tags }));
-        shared.tags_to_push.set(shared.gpa, rest.items);
+        const added: ?t.RepositoryTags = if (tags.len != 0) .{ .repository = repository, .tags = tags } else null;
+        shared.tags_to_push.setAllBut(shared.gpa, &.{"repository"}, repository, added);
         assert(shared.tagsWaiting(repository).len == tags.len);
     }
 
@@ -215,15 +208,8 @@ pub const Shared = struct {
     /// The draft of `work_tree`, of the repository `repository`, is `d` from now on, a copy of it; an
     /// empty one is no draft.
     pub fn setDraft(shared: *Shared, work_tree: []const u8, repository: []const u8, d: Draft) void {
-        var rest: std.ArrayList(KeptDraft) = .empty;
-        defer rest.deinit(shared.gpa);
-        for (shared.drafts.get() orelse &.{}) |kept| {
-            if (!eql(kept.work_tree, work_tree)) must(rest.append(shared.gpa, kept));
-        }
-        if (!d.isEmpty()) {
-            must(rest.append(shared.gpa, .{ .work_tree = work_tree, .repository = repository, .draft = d }));
-        }
-        shared.drafts.set(shared.gpa, rest.items);
+        const kept: KeptDraft = .{ .work_tree = work_tree, .repository = repository, .draft = d };
+        shared.drafts.setAllBut(shared.gpa, &.{"work_tree"}, work_tree, if (d.isEmpty()) null else kept);
         assert(Draft.same(shared.draftOf(work_tree) orelse .{}, d));
     }
 
@@ -235,14 +221,7 @@ pub const Shared = struct {
     /// The working trees of `repository`, its own folder among them, have no draft from now on:
     /// it left the list.
     pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {
-        var rest: std.ArrayList(KeptDraft) = .empty;
-        defer rest.deinit(shared.gpa);
-        for (shared.drafts.get() orelse &.{}) |kept| {
-            if (!eql(kept.repository, repository) and !eql(kept.work_tree, repository)) {
-                must(rest.append(shared.gpa, kept));
-            }
-        }
-        shared.drafts.set(shared.gpa, rest.items);
+        shared.drafts.setAllBut(shared.gpa, &.{ "repository", "work_tree" }, repository, null);
         assert(shared.draftOf(repository) == null);
     }
 

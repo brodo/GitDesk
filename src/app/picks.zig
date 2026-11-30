@@ -60,18 +60,14 @@ pub fn partialOf(app: *const Window, path: []const u8) ?lines.PartialFile {
 
 /// The files of `partial` but the one at `path`, which is `file` if it is not null.
 pub fn setPartial(app: *Window, path: []const u8, file: ?lines.PartialFile) void {
-    var rest: std.ArrayList(lines.PartialFile) = .empty;
-    defer rest.deinit(app.gpa);
-    for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
     if (file) |f| {
         // The file is the one at `path`, with a pick for each line of its hunks, and the next
         // commit doesn't leave it out.
         assert(eql(f.path, path));
         assert(f.picks.len == lines.lineCount(f.hunks));
         assert(!app.isExcluded(path));
-        must(rest.append(app.gpa, f));
     }
-    app.partial.set(app.gpa, rest.items);
+    app.partial.setAllBut(app.gpa, &.{"path"}, path, file);
 }
 
 /// How much of the changes of the file at `path` the next commit includes.

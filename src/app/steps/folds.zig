@@ -316,13 +316,8 @@ fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
 /// `repository` is shown as `alias` from now on, or by the last part of its path where `alias` is
 /// null.
 fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
-    var others: std.ArrayList(t.RepositoryAlias) = .empty;
-    defer others.deinit(app.gpa);
-    for (app.shared.aliases.get() orelse &.{}) |held| {
-        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
-    }
-    if (alias) |name| must(others.append(app.gpa, .{ .repository = repository, .alias = name }));
-    app.shared.aliases.set(app.gpa, others.items);
+    const added: ?t.RepositoryAlias = if (alias) |name| .{ .repository = repository, .alias = name } else null;
+    app.shared.aliases.setAllBut(app.gpa, &.{"repository"}, repository, added);
     // The repository has the one alias, or none.
     assert(core.optionalEql(app.aliasOf(repository), alias));
 }
@@ -575,25 +570,15 @@ pub fn forgotten(app: *Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void 
 
 /// The repository `repository` has `worktree` open from now on, or its own folder for null.
 fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
-    var others: std.ArrayList(t.RepositoryWorktree) = .empty;
-    defer others.deinit(app.gpa);
-    for (app.shared.open_worktrees.get() orelse &.{}) |held| {
-        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
-    }
-    if (worktree) |path| must(others.append(app.gpa, .{ .repository = repository, .worktree = path }));
-    app.shared.open_worktrees.set(app.gpa, others.items);
+    const added: ?t.RepositoryWorktree = if (worktree) |path| .{ .repository = repository, .worktree = path } else null;
+    app.shared.open_worktrees.setAllBut(app.gpa, &.{"repository"}, repository, added);
     // The repository keeps the one worktree open, or none.
     assert(core.optionalEql(app.openWorktreeOf(repository), worktree));
 }
 
 /// GitDesk forgot the repository `removed`: the list holds the others.
 fn repositoryRemoved(app: *Window, removed: []const u8) void {
-    var rest: std.ArrayList([]const u8) = .empty;
-    defer rest.deinit(app.gpa);
-    for (app.repositoryList()) |known| {
-        if (!eql(known, removed)) must(rest.append(app.gpa, known));
-    }
-    app.shared.repositories.set(app.gpa, rest.items);
+    app.shared.repositories.setAllBut(app.gpa, &.{}, removed, null);
     keepsOpen(app, removed, null);
     // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
     app.shared.setTagsWaiting(removed, &.{});
