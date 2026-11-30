@@ -356,7 +356,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 test "each line of the paths is the one its name asks for" {
     try expectEqualStrings("rev-parse", operation_args[0]);
     try expectEqualStrings("rebase-merge", operation_args[2]);
-    try expectEqualStrings("FETCH_HEAD", operation_args[2 * @backingInt(PathLine.fetch_head) + 2]);
+    try expectEqualStrings("FETCH_HEAD", operation_args[2 * @as(usize, @backingInt(PathLine.fetch_head)) + 2]);
     try expectEqualStrings("--show-toplevel", operation_args[operation_args.len - 1]);
     const paths = ".git/rebase-merge\r\n.git/rebase-apply\n" ++ "x\nx\nx\nx\nx\nx\n" ++ ".git/FETCH_HEAD\n/r/w\n";
     try expectEqualStrings(".git/rebase-merge", pathOf(paths, .rebase_merge).?);
