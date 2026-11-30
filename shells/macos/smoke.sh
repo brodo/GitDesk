@@ -94,6 +94,12 @@
 #                        error dialog whose cause is its own
 #   clone-cancel         a clone a hook holds, cancelled from the overlay, and a move to the Trash
 #                        the system refuses
+#   accessibility        what VoiceOver is told of the marks, fields and checkboxes: the kinds of
+#                        the changed files and of a commit's files, the boxes that include them,
+#                        the arrow of a commit not pushed, the checkmark of the branch checked
+#                        out and the toolbar's symbols; Space including and leaving out the file
+#                        selected; and a merge dialog whose branch picked is deleted, with the
+#                        branch's error in red under the list
 #   repositories         two repositories more: the filter with a selection and a commit of a file
 #                        it hides, the toolbar's repository button, light and dark, and its list
 #                        with the items that add a repository, switching between them from it, and
@@ -127,7 +133,7 @@
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
 worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with help shortcuts about notices clone-cancel repositories git-asks
+remote-branches copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks
 quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -3169,6 +3175,83 @@ test ! -e "$tmp/cloned/remote.git"
 test -z "$(git config --global core.hooksPath)"
 test -d "$kept/.git"
 test "$(grep -c untrashable "$tmp/state/state.json")" = 0
+}
+
+# ---- what VoiceOver is told ----
+part_accessibility() {
+begin accessibility
+published_repo
+open_repo
+# A commit on feature that origin lacks, which deletes new.txt; and the changes of each kind:
+# docs/notes.txt new, moved.txt modified, numbers.txt deleted. The branch doomed, a commit over
+# main that feature lacks, is deleted from outside while the merge dialog has it picked.
+git rm -q new.txt
+git commit -qm "Remove new"
+head="$(git rev-parse HEAD)"
+rm numbers.txt
+git branch doomed "$(git commit-tree -p main -m Doomed 'main^{tree}')"
+cat > "$tmp/script" <<SCRIPT
+expect changes.filesLabel 3 changed files
+# The kind of each file says itself beside its colour and symbol, as its help too.
+label file.kind:docs/notes.txt New
+label file.kind:moved.txt Modified
+label file.kind:numbers.txt Deleted
+help file.kind:numbers.txt Deleted
+# A file's box is named by the file, and says what it includes; the box over them all by the count.
+label include:moved.txt moved.txt
+help include:moved.txt Included in the next commit
+label changes.includeAll 3 changed files
+label changes.filter Filter
+label commit.summary Summary
+label diff.settings Diff Settings
+wait toolbar.remoteMenu
+label toolbar.remoteMenu Push, pull, fetch options
+label sidebar.refs/heads/feature.current Current branch
+# Space leaves out the file selected while the list has the focus, and includes it again.
+click file:moved.txt
+rowselected file:moved.txt
+key space
+state include:moved.txt off
+help include:moved.txt Left out of the next commit
+state changes.includeAll mixed
+snapshot $out/accessible-changes
+key space
+state include:moved.txt on
+state changes.includeAll on
+# The commit origin lacks has its arrow, which says so; its file deleted says so too.
+select sidebar.history
+wait unpushed:$head
+label unpushed:$head This commit has not been pushed to the remote repository
+help unpushed:$head This commit has not been pushed to the remote repository
+click commit:$head
+label commitFile.kind:new.txt Deleted
+snapshot $out/accessible-history
+select sidebar.changes
+wait changes.filesLabel
+# The merge dialog names its list and its strategy by their labels; the branch picked, deleted
+# from outside, has its error in red under the list, and the dialog can't be submitted.
+send branch.merge.open
+expect dialog.title Merge into feature
+label dialog.branches Branch to merge
+label dialog.strategy Merge strategy
+click branch:doomed
+wait dialog.submit
+gone field:branch.error
+run git -C $tmp/repo branch -q -D doomed
+expect field:branch.error Branch doomed no longer exists
+disabled dialog.submit
+snapshot $out/accessible-merge-branch-gone
+click dialog.cancel
+gone dialog.title
+# A form's field is named by its label.
+key cmd+shift+n
+expect dialog.title Create a Branch
+label field:name Name
+click dialog.cancel
+gone dialog.title
+quit
+SCRIPT
+session
 }
 
 # ---- the filter, and two repositories ----

@@ -553,7 +553,9 @@ the app, Edit, View, Branch and Repository menus, the last with its keys; the He
 pages of the web the UI script answers in place of a browser, as opened and as refused, from a
 repository's window, the settings and no window; the window of the keyboard shortcuts, its
 menus and keys, light and dark, closed by Escape and ⌘W; a clone a hook holds, cancelled
-from the overlay, and a move to the Trash the system refuses; the notice of a status that can't
+from the overlay, and a move to the Trash the system refuses; what VoiceOver is told of the
+marks, fields and checkboxes, Space including and leaving out the file selected, and the error
+of a branch picked in red under a merge dialog's list; the notice of a status that can't
 be read, between a file's path and its diff, unified and side by side, over the find bar, under
 the filter's popover and a file's menu that stay open as it comes, and left out of an error
 dialog whose cause is its own; and two

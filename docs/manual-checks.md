@@ -135,6 +135,13 @@ keyboard.
   the system's contrast
 - [ ] The arrows in the tree of branches: whether they close a folder from a branch in it,
   where a folder is never selected
+- [ ] With VoiceOver on (⌘F5): a row of the changed files says the file's name, whether its box
+  is checked, and its kind; a commit's row says its arrow while not pushed; a branch's row its
+  checkmark while checked out; a dialog's field its label; the toolbar's diff settings and the
+  remote's menu their names; and Space in the list of the changes includes or leaves out the
+  file selected, with Full Keyboard Access on too. The smoke test reads the labels as text alone
+- [ ] Cancel of a clone or a push, disabled from the click until the call ends: too brief for the
+  smoke test to see, where git ends at once on its signal
 
 ## What reaches outside the app
 
