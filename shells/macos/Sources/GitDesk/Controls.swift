@@ -376,6 +376,23 @@ extension NSView {
     }
 }
 
+/// Makes `table` a list of one column, `column` its identifier, without a header, in the style
+/// `style`, in `scroll`, a scroll view without a border or a background of its own, whose
+/// scroller shows while it scrolls. A list of the inset style has no background of its own
+/// either; a source list keeps the one AppKit gives it.
+@MainActor
+func setUpList(_ table: NSTableView, in scroll: NSScrollView, column: String, style: NSTableView.Style = .inset) {
+    table.addTableColumn(NSTableColumn(identifier: .init(column)))
+    table.headerView = nil
+    table.style = style
+    if style == .inset { table.backgroundColor = .clear }
+    scroll.documentView = table
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    scroll.borderType = .noBorder
+    scroll.drawsBackground = false
+}
+
 /// The sizes the views share, on a grid of 4 points.
 enum Metrics {
     /// The height of the header row over a pane: the count of the commits, a file's path.

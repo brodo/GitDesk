@@ -27,23 +27,15 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
     init(core: Core) {
         rows = MainMenu.shortcuts.flatMap { group in [Row.menu(group.menu)] + group.items.map { Row.item($0) } }
         super.init()
-        let only = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("shortcut"))
-        table.addTableColumn(only)
-        table.headerView = nil
-        table.style = .inset
+        let scroll = NSScrollView()
+        setUpList(table, in: scroll, column: "shortcut")
         table.selectionHighlightStyle = .none
         table.allowsEmptySelection = true
         table.focusRingType = .none
         table.rowHeight = 24
-        table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("shortcuts.list")
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
         scroll.width(KeyboardShortcutsSheet.width)
         scroll.height(KeyboardShortcutsSheet.height)
         let stack = column([scroll], spacing: 0)

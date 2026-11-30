@@ -387,18 +387,10 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     init(core: Core, form: gd_form_id) {
         self.form = form
         let table = NSTableView()
-        table.addTableColumn(NSTableColumn(identifier: .init("branch")))
-        table.headerView = nil
-        table.rowHeight = 28
-        table.style = .inset
-        table.backgroundColor = .clear
-        table.setAccessibilityIdentifier("dialog.branches")
         let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
+        setUpList(table, in: scroll, column: "branch")
+        table.rowHeight = 28
+        table.setAccessibilityIdentifier("dialog.branches")
         // The branches in a rounded box.
         let list = NSView()
         Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: list)

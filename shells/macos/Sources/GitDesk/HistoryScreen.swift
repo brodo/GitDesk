@@ -121,13 +121,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             core.send(path, gd_send_commitFile_contextMenu)
         }
 
-        let commits = NSTableColumn(identifier: .init("commit"))
-        commits.resizingMask = .autoresizingMask
-        table.addTableColumn(commits)
-        table.headerView = nil
+        setUpList(table, in: scroll, column: "commit")
+        table.tableColumns[0].resizingMask = .autoresizingMask
         table.rowHeight = 44
-        table.style = .inset
-        table.backgroundColor = .clear
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
@@ -142,11 +138,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.registerForDraggedTypes([HistoryScreen.commitType])
         // Moved within the list, copied onto a branch of the sidebar.
         table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
         files.files.scroll.automaticallyAdjustsContentInsets = false

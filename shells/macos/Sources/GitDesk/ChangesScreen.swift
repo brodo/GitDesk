@@ -441,23 +441,14 @@ final class FileTable: NSObject {
 
     init(identifier: String = "changes.files") {
         super.init()
-        let column = NSTableColumn(identifier: .init("file"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
-        table.headerView = nil
+        setUpList(table, in: scroll, column: "file")
+        table.tableColumns[0].resizingMask = .autoresizingMask
         table.rowHeight = 28
-        table.style = .inset
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
         table.setAccessibilityIdentifier(identifier)
         table.asked = { [weak self] row in self?.contextMenu(row) }
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
-        table.backgroundColor = .clear
     }
 }
 

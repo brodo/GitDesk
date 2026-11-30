@@ -427,11 +427,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     override func loadView() {
-        let column = NSTableColumn(identifier: .init("area"))
-        outline.addTableColumn(column)
-        outline.outlineTableColumn = column
-        outline.headerView = nil
-        outline.style = .sourceList
+        let scroll = NSScrollView()
+        setUpList(outline, in: scroll, column: "area", style: .sourceList)
+        outline.outlineTableColumn = outline.tableColumns.first
         // The rows' size follows the sidebar icon size of the system's settings.
         outline.rowSizeStyle = .default
         outline.floatsGroupRows = false
@@ -445,11 +443,6 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outline.asked = { [unowned self] row in contextMenu(row) }
         outline.registerForDraggedTypes([HistoryScreen.commitType])
         outline.setAccessibilityIdentifier("sidebar")
-        let scroll = NSScrollView()
-        scroll.documentView = outline
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
         view = scroll
     }
 
