@@ -212,7 +212,7 @@ points tall, one selected at most; the rows of commits 44 points, several select
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
 right click on a row asks the core for the row's menu. Space includes or leaves out the changed
 file selected, as its checkbox does (see [Accessibility](#accessibility)). The sidebar is an outline view in the
-sidebar style (`Window.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
+sidebar style (`Sidebar.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
 areas, then the groups Branches, Remote Branches and Worktrees, whose headers have the sidebar's
 disclosure control and whose remotes and folders have disclosure triangles. A remote or a folder
 starts closed; one that holds the branch checked out or the
@@ -263,7 +263,8 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
 
 GitDesk: in the split layout each row of the diff is a pair the core makes (`DiffPair`): the old
 side on the left, the new side on the right, each a text of its own in a scroll view of its own
-with its gutter of a check column and its line number at its leading edge (`Diff.swift`), as
+with its gutter of a check column and its line number at its leading edge (`DiffSides.swift`,
+`DiffGutter.swift`), as
 Xcode and FileMerge set them. The two sides are as wide as each other and scroll up and down
 together, a row of one level with the row of the other; each scrolls sideways on its own, its
 gutter staying where it is. A line of context stands on both sides untinted; a removed line is
@@ -303,7 +304,8 @@ starts and the side the pointer is on, and a right click opens the menu of that 
 
 GitDesk: the header of a hunk has the controls of the lines hidden above it in its gutter, where
 a line's numbers stand, and its text after the gutter, as GitHub Desktop has them; the row after
-the last hunk is a header without text with the control of the lines below it (`Diff.swift`).
+the last hunk is a header without text with the control of the lines below it (`DiffLines.swift`,
+`DiffGutter.swift`).
 Each control is a borderless image button, 22 points wide and as tall as the row, with a symbol
 of SF Symbols in the secondary label color, semibold at 10 points: `arrow.up.to.line` grows a
 hunk up, `arrow.down.to.line` grows the hunk above down, and
@@ -347,7 +349,8 @@ while the core offers to expand.
   one line each.
 
 GitDesk: each side of a diff is a text view, one in the unified layout and one per side in the
-split layout (`Diff.swift`), which selects characters as any text view does: a drag from the
+split layout (`DiffSides.swift`, `DiffLines.swift`), which selects characters as any text view
+does: a drag from the
 middle of one line to the middle of another selects just those characters, a double click a
 word, a triple click a line, a click with Shift extends the selection, Shift and the arrow keys
 too, and a drag past the top or the bottom of the pane scrolls it. A click gives the side the
@@ -401,7 +404,7 @@ header keeps its controls in its gutter. Edit › Find finds in the side that ha
   the last match to the first.
 
 GitDesk: each text view of a diff has the platform's find bar, with incremental searching
-(`Diff.swift`). Edit › Find › Find… ⌘F opens it over the text of the side that has the focus,
+(`DiffSides.swift`). Edit › Find › Find… ⌘F opens it over the text of the side that has the focus,
 in the diff's pane under the file's path, not over the window; typing dims the text, shows the
 matches in sight and marks the first after the insertion point; Return, Find Next ⌘G and Find
 Previous ⇧⌘G mark the next or the one before, and round; Done or Escape closes the bar, selects
@@ -591,7 +594,8 @@ it moves. File's name the file, apart from Repository › Open in Editor and Sho
 open the repository's folder; Commit has one Delete Tag, which names the tags of the commit
 selected and deletes them all, where the context menu has an item per tag. None of them has a
 key: Copy SHA's ⌘C would be Edit › Copy's, live at the same time
-([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). An
+([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). Each group of items a
+context menu and the menu bar both have is one table, `SharedItems`, which both read. An
 item that
 sends an action sends it to the key window, and is disabled while that window's event doesn't
 offer it; with no window open, the app's items send to the app and the others are disabled.
@@ -694,11 +698,11 @@ the standard About panel of AppKit (`orderFrontStandardAboutPanel(options:)`)
 
 GitDesk: App › About GitDesk opens About in a window of its own, titled "About GitDesk", with
 its close button alone, which comes forward where it is open. It shows, centered as the system's
-panel does, the app's icon, "GitDesk" in bold, its version, and two buttons, Release Notes and
-Third-Party Notices, the texts the app ships (`RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`).
-Each opens a sheet over the window, titled as its button, with the text, Markdown shown as plain
-text in the system's monospaced font in a sheet wide enough for a line of 100 characters, where a
-longer line wraps, in a view that scrolls and can be selected, and Close, the default button;
+panel does, the app's icon, "GitDesk" in bold, its version, and two buttons, Release Notes… and
+Third-Party Notices…, the texts the app ships (`RELEASE_NOTES.md`, `THIRD_PARTY_NOTICES.md`).
+Each opens a sheet over the window, titled as its button without the ellipsis, with the text,
+Markdown shown as plain text in the system's monospaced font in a sheet wide enough for a line
+of 100 characters, where a longer line wraps, in a view that scrolls and can be selected, and Close, the default button;
 Return and Escape close it with the focus in the text too. Two texts long enough to be read apart
 don't share the one area of credits of the system's panel, and GitHub Desktop opens its notices
 in a dialog of their own from About too. The close button, ⌘W and

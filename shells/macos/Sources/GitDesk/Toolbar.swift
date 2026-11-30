@@ -274,6 +274,11 @@ final class DiffSettingsView: NSObject, PopoverContent {
         display.stringValue = GD_TEXT_diff_display
         let whitespace = headerLabel("diffSettings.whitespace")
         whitespace.stringValue = GD_TEXT_whitespace
+        // The radio buttons of the layouts are a group, as a form's are, which its header names.
+        layouts.setAccessibilityElement(true)
+        layouts.setAccessibilityRole(.radioGroup)
+        layouts.setAccessibilityLabel(GD_TEXT_diff_display)
+        layouts.setAccessibilityIdentifier("diffSettings.layouts")
         let stack = column([display, layouts, separator(vertical: false), whitespace, hide], spacing: 8, insets: 16)
         stack.setCustomSpacing(12, after: layouts)
         stack.setCustomSpacing(12, after: stack.arrangedSubviews[2])

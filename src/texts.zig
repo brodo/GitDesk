@@ -42,8 +42,10 @@ pub const core_failed_title = "GitDesk stopped working";
 pub const check_again = "Check Again";
 pub const remove = "Remove";
 
-// The error dialog, whose title its model words by what failed.
+// The error dialog, whose title its model words by what failed. Its button opens another app, so
+// it ends with an ellipsis, as an item of a menu that does so doesn't.
 pub const open_in_terminal = "Open in Terminal";
+pub const open_in_terminal_ellipsis = "Open in Terminal\u{2026}";
 
 // Any dialog: the button of one with nothing to cancel, which closes it (`dialog.cancel`), and what
 // a shell says on the placeholder of a view it doesn't draw. OK and Cancel are the platform's
@@ -231,13 +233,16 @@ pub const view_conflicts_ellipsis = "View Conflicts\u{2026}";
 
 // The conflicts dialog. Its title, the count of the files, the items that take one side, its
 // buttons and the line under its rows are its model's; undoing a choice is `undo`.
-pub const open_in_command_line = "Open in Command Line";
+pub const open_in_command_line_ellipsis = "Open in Command Line\u{2026}";
 
 // The about dialog. Its name and version are its model's (`AboutModel`). Its buttons open the
-// release notes and the third-party notices, each in a dialog titled as the button.
+// release notes and the third-party notices, each in a dialog titled as the button without its
+// ellipsis.
 pub const about_title = "About GitDesk";
 pub const release_notes = "Release Notes";
+pub const release_notes_ellipsis = "Release Notes\u{2026}";
 pub const third_party_notices = "Third-Party Notices";
+pub const third_party_notices_ellipsis = "Third-Party Notices\u{2026}";
 
 // The items of the Help menu that open a page of the web (`help.open`): the help, which the
 // guidelines make the menu's first item, and the issues, in GitHub Desktop's words on macOS. The
@@ -292,6 +297,8 @@ pub const end_comparison = "End the comparison";
 pub const merge_options = "Merge options";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
+/// The button of a conflicted file of the conflicts dialog, which opens another app.
+pub const open_in_editor_ellipsis = "Open in Editor\u{2026}";
 pub const copy_path = "Copy File Path";
 pub const copy_relative_path = "Copy Relative File Path";
 

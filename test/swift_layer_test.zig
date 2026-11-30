@@ -111,6 +111,9 @@ const platform_words = [_][]const u8{
     "Show in Finder",
     "Reveal in Finder",
     "Open with Default Program",
+    // The same as buttons of a conflicted file, which open another app.
+    "Reveal in Finder…",
+    "Open with Default Program…",
     "Reveal File in Finder",
     "Open File with Default Program",
     // The standard buttons, and the title of the settings' window.

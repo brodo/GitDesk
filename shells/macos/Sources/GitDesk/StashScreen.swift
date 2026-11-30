@@ -33,11 +33,8 @@ final class StashScreen: Screen {
         }
         restore.tintProminence = .primary
         restore.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        // Discarding the stash destroys it: its title is red.
-        discard.hasDestructiveAction = true
-        discard.attributedTitle = NSAttributedString(string: GD_TEXT_discard, attributes: [
-            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.systemRed,
-        ])
+        // Discard is a plain button, as GitHub Desktop's is: the dialog it opens asks first, and its
+        // button is the destructive one (docs/decisions.md).
         let title = headerLabel("stash.title")
         title.stringValue = GD_TEXT_stashed_changes
         let explanation = label(GD_TEXT_restore_explanation, size: NSFont.smallSystemFontSize)

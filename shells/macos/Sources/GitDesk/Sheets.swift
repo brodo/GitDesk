@@ -29,8 +29,9 @@ enum Dialogs {
         if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
             return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
         }
-        if gd_model_as_BranchPickModel(top) != nil, let form = shown.form {
-            return BranchPickSheet(core: core, form: form.form_id)
+        if gd_model_as_BranchPickModel(top) != nil, let form = shown.form,
+           let picks = BranchPickSheet.Picks(form.form_id) {
+            return BranchPickSheet(core: core, form: form.form_id, picks: picks)
         }
         return UnbuiltSheet(core: core, view: shown.view)
     }
@@ -185,6 +186,10 @@ final class ConfirmSheet: DialogFrame {
 
     init(core: Core) {
         let choices = column([], spacing: 4)
+        // The radio buttons are a group, as a form's are, which the dialog's message names.
+        choices.setAccessibilityElement(true)
+        choices.setAccessibilityRole(.radioGroup)
+        choices.setAccessibilityIdentifier("dialog.choices")
         let warningText = label(size: NSFont.smallSystemFontSize)
         warningText.textColor = .secondaryLabelColor
         warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
@@ -216,6 +221,7 @@ final class ConfirmSheet: DialogFrame {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .switchBranch
             showChoices(list(model.changes, model.changes_len))
+            choices.setAccessibilityLabel(text(model.confirmation.message))
         } else if let model = gd_model_as_DeleteBranchModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .deleteBranch
@@ -376,6 +382,22 @@ final class FormSheet: DialogFrame {
 /// error, and what a submit does with the one picked. The merge dialog also picks
 /// whether it merges or squashes. Cherry-picking offers to create a branch instead.
 final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
+    /// The forms of the dialogs that pick a branch.
+    enum Picks {
+        case merge, rebase, cherryPick
+
+        /// The dialog of `form`; nil for a form that picks no branch.
+        init?(_ form: gd_form_id) {
+            switch form {
+            case GD_FORM_MergeDialog: self = .merge
+            case GD_FORM_RebaseDialog: self = .rebase
+            case GD_FORM_CherryPickDialog: self = .cherryPick
+            default: return nil
+            }
+        }
+    }
+
+    private let picks: Picks
     private let form: gd_form_id
     private let newBranch: ActionButton
     private let table: NSTableView
@@ -390,8 +412,9 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     private var applying = false
     private static let strategies = [GD_MergeOrSquash_merge, GD_MergeOrSquash_squash]
 
-    init(core: Core, form: gd_form_id) {
+    init(core: Core, form: gd_form_id, picks: Picks) {
         self.form = form
+        self.picks = picks
         let table = NSTableView()
         let scroll = NSScrollView()
         setUpList(table, in: scroll, column: "branch")
@@ -415,17 +438,17 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         let strategyLabel = NSTextField(labelWithString: "")
         (self.table, self.status, self.fieldError, self.strategy, self.strategyLabel) =
             (table, status, fieldError, strategy, strategyLabel)
-        let merges = form == GD_FORM_MergeDialog
+        let merges = picks == .merge
         newBranch = offeredButton(GD_TEXT_new_branch_ellipsis, identifier: "dialog.newBranch",
                                   action: GD_ACTION_branch_new_open, core: core, send: gd_send_branch_new_open)
         super.init(core: core, body: merges ? [branches, row([strategyLabel, strategy]), status] : [branches, status],
                    buttons: [newBranch])
         for part in [list, fieldError] { part.widthAnchor.constraint(equalTo: branches.widthAnchor).isActive = true }
         // The list and the popup are named by their fields' labels for VoiceOver.
-        let branchLabel = switch form {
-        case GD_FORM_MergeDialog: gd_MergeDialog_label(GD_MergeDialog_branch)
-        case GD_FORM_RebaseDialog: gd_RebaseDialog_label(GD_RebaseDialog_branch)
-        default: gd_CherryPickDialog_label(GD_CherryPickDialog_branch)
+        let branchLabel = switch picks {
+        case .merge: gd_MergeDialog_label(GD_MergeDialog_branch)
+        case .rebase: gd_RebaseDialog_label(GD_RebaseDialog_branch)
+        case .cherryPick: gd_CherryPickDialog_label(GD_CherryPickDialog_branch)
         }
         table.setAccessibilityLabel(text(branchLabel))
         table.dataSource = self
@@ -440,14 +463,14 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     /// The branch the form holds, and its error.
     private func picked(_ shown: Shown) -> (branch: String?, error: String) {
         let window = shown.window
-        switch form {
-        case GD_FORM_MergeDialog:
+        switch picks {
+        case .merge:
             return (gd_form_MergeDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_MergeDialog_error(shown.c.form, GD_MergeDialog_branch)))
-        case GD_FORM_RebaseDialog:
+        case .rebase:
             return (gd_form_RebaseDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_RebaseDialog_error(shown.c.form, GD_RebaseDialog_branch)))
-        default:
+        case .cherryPick:
             return (gd_form_CherryPickDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
                     text(gd_CherryPickDialog_error(shown.c.form, GD_CherryPickDialog_branch)))
         }
@@ -497,10 +520,10 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     func tableViewSelectionDidChange(_: Notification) {
         guard !applying, table.selectedRow >= 0, table.selectedRow < branches.count else { return }
         let branch = branches[table.selectedRow]
-        switch form {
-        case GD_FORM_MergeDialog: core.edit(form, branch, gd_edit_MergeDialog_branch)
-        case GD_FORM_RebaseDialog: core.edit(form, branch, gd_edit_RebaseDialog_branch)
-        default: core.edit(form, branch, gd_edit_CherryPickDialog_branch)
+        switch picks {
+        case .merge: core.edit(form, branch, gd_edit_MergeDialog_branch)
+        case .rebase: core.edit(form, branch, gd_edit_RebaseDialog_branch)
+        case .cherryPick: core.edit(form, branch, gd_edit_CherryPickDialog_branch)
         }
     }
 
@@ -526,7 +549,7 @@ final class ConflictsSheet: DialogFrame {
     private var rows: [[String?]] = []
 
     init(core: Core) {
-        commandLine = ActionButton(GD_TEXT_open_in_command_line, identifier: "conflicts.commandLine",
+        commandLine = ActionButton(GD_TEXT_open_in_command_line_ellipsis, identifier: "conflicts.commandLine",
                                    stands: GD_ACTION_conflict_openCommandLine) {
             core.send(gd_send_conflict_openCommandLine)
         }
@@ -616,16 +639,18 @@ final class ConflictsSheet: DialogFrame {
             }
             sides.append(incoming)
         }
-        let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)",
+        // Each opens another app, and ends with an ellipsis (docs/ux/macos-conventions.md, "Buttons,
+        // text fields, pop-up buttons and toggles").
+        let editor = ActionButton(GD_TEXT_open_in_editor_ellipsis, identifier: "conflict.editor:\(path)",
                                   stands: GD_ACTION_conflict_openInEditor) {
             core.send(path, gd_send_conflict_openInEditor)
         }
         // The platform's words for the default program and Finder (ADR 0098).
-        let program = ActionButton("Open with Default Program", identifier: "conflict.openDefault:\(path)",
+        let program = ActionButton("Open with Default Program…", identifier: "conflict.openDefault:\(path)",
                                    stands: GD_ACTION_conflict_openDefault) {
             core.send(path, gd_send_conflict_openDefault)
         }
-        let reveal = ActionButton("Reveal in Finder", identifier: "conflict.reveal:\(path)",
+        let reveal = ActionButton("Reveal in Finder…", identifier: "conflict.reveal:\(path)",
                                   stands: GD_ACTION_conflict_reveal) {
             core.send(path, gd_send_conflict_reveal)
         }
@@ -662,7 +687,7 @@ final class ErrorSheet: DialogFrame {
     private let readAgain: ActionButton
 
     init(core: Core) {
-        terminal = ActionButton(GD_TEXT_open_in_terminal, identifier: "error.terminal") {
+        terminal = ActionButton(GD_TEXT_open_in_terminal_ellipsis, identifier: "error.terminal") {
             core.send(gd_send_error_openInTerminal)
         }
         readAgain = ActionButton(GD_TEXT_try_again, identifier: "error.readAgain") {
@@ -707,11 +732,11 @@ final class AboutPanel: NSObject, Sheet {
 
     init(core: Core) {
         self.core = core
-        releaseNotes = ActionButton(GD_TEXT_release_notes, identifier: "about.releaseNotes",
+        releaseNotes = ActionButton(GD_TEXT_release_notes_ellipsis, identifier: "about.releaseNotes",
                                     stands: GD_ACTION_about_releaseNotes_open) {
             core.send(gd_send_about_releaseNotes_open)
         }
-        notices = ActionButton(GD_TEXT_third_party_notices, identifier: "about.notices",
+        notices = ActionButton(GD_TEXT_third_party_notices_ellipsis, identifier: "about.notices",
                                stands: GD_ACTION_about_notices_open) {
             core.send(gd_send_about_notices_open)
         }

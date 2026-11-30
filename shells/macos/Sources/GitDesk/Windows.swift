@@ -218,8 +218,10 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
             } else {
                 made.render(shown)
                 made.window.layoutIfNeeded()
+                // As large as the content of the sheet's window, without its title bar.
+                let size = made.window.contentRect(forFrameRect: made.window.frame).size
                 window.contentView = made.window.contentView
-                window.setContentSize(made.window.frame.size)
+                window.setContentSize(size)
             }
             window.center()
         } else if shown.view == bottom {

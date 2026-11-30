@@ -732,6 +732,7 @@ rows diff.lines 401
 gone diff.right
 click diff.settings
 wait diffSettings.hideWhitespace
+label diffSettings.layouts Diff display
 click layout:1
 wait diff.right
 click diffSettings.hideWhitespace
@@ -2277,6 +2278,7 @@ type field:name feature
 snapshot $out/16-branch
 click dialog.submit
 expect dialog.title Switch Branch
+label dialog.choices What would you like to do with them?
 snapshot $out/17-switch
 click choice:1
 click dialog.submit
@@ -2343,7 +2345,7 @@ sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
 gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
-# Check Out and Checkout in New Worktree…, Rename… and Copy Branch Name: no Delete… for the
+# Check Out and Check Out in New Worktree…, Rename… and Copy Branch Name: no Delete… for the
 # default branch.
 rightclick sidebar.refs/heads/main
 menu 5
@@ -2997,8 +2999,8 @@ appearance light
 send app.about.open
 expect about.name GitDesk
 expect about.version Version $version
-expect about.releaseNotes Release Notes
-expect about.notices Third-Party Notices
+expect about.releaseNotes Release Notes…
+expect about.notices Third-Party Notices…
 $(light_and_dark $out/39-about $out/39a-about-dark)
 click about.releaseNotes
 expect dialog.title Release Notes

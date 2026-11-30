@@ -968,7 +968,7 @@ the model section 7.4 names.
     of what the operation brings in (git's theirs); `useIncoming` is null where both sides
     deleted the file and `useHead` is the one choice. `resolved` are the rows of the files
     resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".
-    *Undo* and *Open in Command Line* are texts of the machine
+    *Undo* and *Open in Command Line…* are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, and the row's choices of a
     side
@@ -1121,7 +1121,7 @@ other tabs have no pane of GitDesk's yet.
 Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
 repository, [ADR 0191](../adr/index.md#0191)),
 `AboutDialog` (the view of the window About: the app's name and version, which its
-`AboutModel` carries, and *Release Notes* and *Third-Party Notices*, which open
+`AboutModel` carries, and *Release Notes…* and *Third-Party Notices…*, which open
 `ReleaseNotesDialog` and `ThirdPartyNoticesDialog` over it, each a `ShippedTextModel` with its
 title, the text the app ships and *Close*; the version is the core's, as `build.zig.zon` states
 it, and GitDesk checks for no updates,
@@ -1133,7 +1133,7 @@ shell's; it offers only its close),
 `ErrorDialog` (titled by what failed, "Couldn't Push", which its model, `ErrorModel`, words from
 the error the dialog holds, the operation whose call failed; the message, that error's cause; the
 window's notice, but where its error says
-the same or has the same cause; *Close*; *Open in Terminal* where a command of
+the same or has the same cause; *Close*; *Open in Terminal…* where a command of
 git failed in the working tree open (`failedInGit`) / *Try
 Again*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
