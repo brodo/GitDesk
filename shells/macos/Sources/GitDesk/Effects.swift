@@ -105,11 +105,10 @@ enum Effects {
         }
     }
 
-    /// The first of the files of git's global config `config` names that is there, else the first,
-    /// which is not; nil where it names none.
+    /// The first of the files of git's global config `config` names that is there; nil where none
+    /// is.
     private static func gitConfig(_ config: gd_GitConfigIn) -> String? {
-        let paths = list(config.paths, config.paths_len).map { text($0) }
-        return paths.first { FileManager.default.fileExists(atPath: $0) } ?? paths.first
+        list(config.paths, config.paths_len).map { text($0) }.first { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.
@@ -123,23 +122,27 @@ enum Effects {
         if request.tag == GD_OpenRequest_web, let address = request.web {
             return Browser.open(text(address), done)
         }
-        let named: String? = switch request.tag {
-        case GD_OpenRequest_fileManager: request.fileManager.map { text($0) }
-        case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
-        case GD_OpenRequest_chooser: request.chooser.map { text($0) }
-        case GD_OpenRequest_editor: request.editor.map { text($0.pointee.path) }
-        case GD_OpenRequest_terminal: request.terminal.map { text($0.pointee.path) }
-        case GD_OpenRequest_gitConfig: request.gitConfig.flatMap { gitConfig($0.pointee) }
-        default: nil
-        }
-        let program: String? = switch request.tag {
-        case GD_OpenRequest_editor: request.editor.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
-        case GD_OpenRequest_terminal: request.terminal.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
+        // The path, and the program of an editor or a terminal.
+        let (named, program): (String?, String?) = switch request.tag {
+        case GD_OpenRequest_fileManager: (request.fileManager.map { text($0) }, nil)
+        case GD_OpenRequest_defaultProgram: (request.defaultProgram.map { text($0) }, nil)
+        case GD_OpenRequest_chooser: (request.chooser.map { text($0) }, nil)
+        case GD_OpenRequest_editor:
+            (request.editor.map { text($0.pointee.path) },
+             request.editor.flatMap { optional($0.pointee.has_program, $0.pointee.program) })
+        case GD_OpenRequest_terminal:
+            (request.terminal.map { text($0.pointee.path) },
+             request.terminal.flatMap { optional($0.pointee.has_program, $0.pointee.program) })
         case GD_OpenRequest_gitConfig:
-            request.gitConfig.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
-        default: nil
+            (request.gitConfig.flatMap { gitConfig($0.pointee) },
+             request.gitConfig.flatMap { optional($0.pointee.has_program, $0.pointee.program) })
+        default: (nil, nil)
         }
-        guard let path = named else { return done(Failure(error: GD_ERROR_Shell_Unsupported)) }
+        guard let path = named else {
+            // None of the files git's global config may be in is there.
+            let missing = request.tag == GD_OpenRequest_gitConfig && request.gitConfig != nil
+            return done(Failure(error: missing ? GD_ERROR_Path_Missing : GD_ERROR_Shell_Unsupported))
+        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             return done(Failure(error: GD_ERROR_Path_Missing))

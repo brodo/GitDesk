@@ -4,8 +4,10 @@
 // event that window rendered last, or to the app with none
 // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 //
-// - Everything but the inbox and the log file is the main actor's. The inbox is the one place
-//   where what the core hands over crosses from the core thread to the main thread.
+// - The session and each `Core` are the main actor's, and the rest of this file is used on the
+//   main thread, but for the inbox and the log file, which the core thread uses, each under a
+//   lock of its own, and the `Delivery` the inbox hands over. The inbox is the one place where
+//   what the core hands over crosses from the core thread to the main thread.
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
 //   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
 // - The typed `gd_send_<action>` and `gd_edit_<Form>_<field>` only queue a message. `gd_slice`
@@ -411,22 +413,12 @@ extension Core {
     /// `GD_DropTarget_commitList` right before the commit `sha`, the one of the row above, or at
     /// the newest end without one; with `GD_DropTarget_commit` onto it.
     func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String?) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
+        drag(commits: shas) { text, send in
             let named = sha.map { text($0) }
-            let place = gd_MaybeSha(has_sha: sha == nil ? 0 : 1, sha: named)
-            let commit = gd_Commit(sha: named)
-            withUnsafePointer(to: place) { place in
-                withUnsafePointer(to: commit) { commit in
-                    pointers.withUnsafeBufferPointer { buffer in
-                        let target = gd_DropTarget(
-                            tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
-                            commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil)
-                        var payload = gd_CommitDrag(
-                            shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
-                        gd_send_commit_drag(core, window, revision, &payload)
-                    }
+            withUnsafePointer(to: gd_MaybeSha(has_sha: sha == nil ? 0 : 1, sha: named)) { place in
+                withUnsafePointer(to: gd_Commit(sha: named)) { commit in
+                    send(gd_DropTarget(tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
+                                       commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil))
                 }
             }
         }
@@ -435,13 +427,21 @@ extension Core {
     /// `commit.drag` of the commits `shas` dropped on the row of the local branch `branch`, which
     /// picks them onto it.
     func drag(commits shas: [String], onto branch: String) {
+        drag(commits: shas) { text, send in
+            withUnsafePointer(to: gd_Branch(branch: text(branch))) { branch in
+                send(gd_DropTarget(tag: GD_DropTarget_branch, commitList: nil, commit: nil, branch: branch))
+            }
+        }
+    }
+
+    /// `commit.drag` of the commits `shas` to the target `target` makes, with the C copies of its
+    /// `CText`, and hands to its `send`, which is valid inside it alone.
+    private func drag(commits shas: [String], _ target: (CText, (gd_DropTarget) -> Void) -> Void) {
         guard case let (window, revision)? = shown else { return }
         CText.lend { text in
             let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
-            let target = gd_Branch(branch: text(branch))
-            withUnsafePointer(to: target) { target in
-                pointers.withUnsafeBufferPointer { buffer in
-                    let drop = gd_DropTarget(tag: GD_DropTarget_branch, commitList: nil, commit: nil, branch: target)
+            pointers.withUnsafeBufferPointer { buffer in
+                target(text) { drop in
                     var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: drop)
                     gd_send_commit_drag(core, window, revision, &payload)
                 }

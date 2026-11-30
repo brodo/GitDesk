@@ -6,6 +6,76 @@
 import AppKit
 import CGitDesk
 
+/// An item of the menu of a view that the menu bar has too, for what is selected: its title, the
+/// identifier of the view's item (`menu.<id>`), its action and what it sends. The menu bar's item
+/// is `menubar.<action>`.
+struct SharedItem {
+    let title: String
+    let id: String
+    let action: gd_action_id
+    let send: Send
+}
+
+/// The groups of items the menu of a view and the menu bar share, each in its order, spelled once
+/// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md). An item a model words takes the
+/// model's title in the view's menu, and the menu bar's while a main view's model words it.
+@MainActor
+enum SharedItems {
+    /// A changed file's items that change the changes; the one that ignores its extension, which a
+    /// model words, follows them.
+    static let changedFile = [
+        SharedItem(title: GD_TEXT_discard_changes, id: "discard", action: GD_ACTION_changes_file_discard,
+                   send: gd_send_changes_file_discard),
+        SharedItem(title: GD_TEXT_ignore_file, id: "ignore", action: GD_ACTION_changes_file_ignore,
+                   send: gd_send_changes_file_ignore),
+    ]
+    /// A file's items that copy its path.
+    static let filePath = [
+        SharedItem(title: GD_TEXT_copy_path, id: "copyPath", action: GD_ACTION_file_copyPath,
+                   send: gd_send_file_copyPath),
+        SharedItem(title: GD_TEXT_copy_relative_path, id: "copyRelativePath",
+                   action: GD_ACTION_file_copyRelativePath, send: gd_send_file_copyRelativePath),
+    ]
+    /// The items of the diff's text that show more of the file or less.
+    static let diffExpand = [
+        SharedItem(title: GD_TEXT_expand_whole_file, id: "expandWholeFile", action: GD_ACTION_diff_expandWholeFile,
+                   send: gd_send_diff_expandWholeFile),
+        SharedItem(title: GD_TEXT_collapse_expanded_lines, id: "collapseExpanded",
+                   action: GD_ACTION_diff_collapseExpanded, send: gd_send_diff_collapseExpanded),
+    ]
+    /// A commit's items that write a branch with it, cherry-picking it among them; Reorder counts
+    /// the commits it moves where a model words it.
+    static let commitWrites = [
+        SharedItem(title: GD_TEXT_amend_commit_ellipsis, id: "amend", action: GD_ACTION_commit_amend,
+                   send: gd_send_commit_amend),
+        SharedItem(title: GD_TEXT_reset_to_commit_ellipsis, id: "reset", action: GD_ACTION_commit_reset,
+                   send: gd_send_commit_reset),
+        SharedItem(title: GD_TEXT_checkout_commit, id: "checkoutCommit", action: GD_ACTION_commit_checkout,
+                   send: gd_send_commit_checkout),
+        SharedItem(title: GD_TEXT_reorder_commit, id: "reorder", action: GD_ACTION_commit_reorder,
+                   send: gd_send_commit_reorder),
+        SharedItem(title: GD_TEXT_revert_changes_in_commit, id: "revert", action: GD_ACTION_commit_revert,
+                   send: gd_send_commit_revert),
+        SharedItem(title: GD_TEXT_cherry_pick_commit_ellipsis, id: "cherryPick", action: GD_ACTION_commit_cherryPick,
+                   send: gd_send_commit_cherryPick),
+    ]
+    /// A commit's items that make a branch or a tag of it; those that delete its tags, which a
+    /// model words, follow them.
+    static let commitMakes = [
+        SharedItem(title: GD_TEXT_create_branch_from_commit_ellipsis, id: "createBranch",
+                   action: GD_ACTION_commit_createBranch, send: gd_send_commit_createBranch),
+        SharedItem(title: GD_TEXT_create_tag_ellipsis, id: "createTag", action: GD_ACTION_commit_createTag,
+                   send: gd_send_commit_createTag),
+    ]
+    /// A commit's items that copy its sha and its tag.
+    static let commitCopies = [
+        SharedItem(title: GD_TEXT_copy_sha, id: "copySha", action: GD_ACTION_commit_copySha,
+                   send: gd_send_commit_copySha),
+        SharedItem(title: GD_TEXT_copy_tag, id: "copyTag", action: GD_ACTION_commit_copyTag,
+                   send: gd_send_commit_copyTag),
+    ]
+}
+
 @MainActor
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
@@ -52,6 +122,14 @@ enum Menus {
             menu.addItem(item)
         }
 
+        /// Adds the items of a group the menu bar shares, each where `shown` offers its action, with
+        /// the title `titled` gives it.
+        func add(_ items: [SharedItem], in shown: Shown, core: Core, titled: (SharedItem) -> String = \.title) {
+            for item in items {
+                add(titled(item), id: "menu.\(item.id)", action: item.action, in: shown) { core.send(item.send) }
+            }
+        }
+
         /// The item that takes the place of the last one while Option is held, where its action is
         /// offered.
         func addAlternate(_ title: String, id: String, action: gd_action_id, in shown: Shown,
@@ -84,12 +162,7 @@ enum Menus {
         // The menu is the top view: it reads its own entry.
         let top = shown.top
         if let model = gd_model_ChangedFileContextMenu(top)?.pointee {
-            open.add(GD_TEXT_discard_changes, id: "menu.discard", action: GD_ACTION_changes_file_discard, in: shown) {
-                core.send(gd_send_changes_file_discard)
-            }
-            open.add(GD_TEXT_ignore_file, id: "menu.ignore", action: GD_ACTION_changes_file_ignore, in: shown) {
-                core.send(gd_send_changes_file_ignore)
-            }
+            open.add(SharedItems.changedFile, in: shown, core: core)
             if let ignoreExtension = optional(model.has_ignoreExtension, model.ignoreExtension) {
                 open.add(ignoreExtension, id: "menu.ignoreExtension", action: GD_ACTION_changes_file_ignoreExtension,
                          in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
@@ -120,10 +193,7 @@ enum Menus {
                 core.send(gd_DiffTextSide(side: side), gd_send_diff_text_selectAll)
             }
             open.separate()
-            open.add(GD_TEXT_expand_whole_file, id: "menu.expandWholeFile", action: GD_ACTION_diff_expandWholeFile,
-                     in: shown) { core.send(gd_send_diff_expandWholeFile) }
-            open.add(GD_TEXT_collapse_expanded_lines, id: "menu.collapseExpanded",
-                     action: GD_ACTION_diff_collapseExpanded, in: shown) { core.send(gd_send_diff_collapseExpanded) }
+            open.add(SharedItems.diffExpand, in: shown, core: core)
             open.trim()
         } else if shown.view == GD_VIEW_CommittedFileContextMenu {
             fileItems(open, shown: shown, core: core)
@@ -234,11 +304,7 @@ enum Menus {
     /// The items of a file's menu that copy its path and open it: the core's words, and the
     /// platform's for Finder and the default program.
     private static func fileItems(_ open: Open, shown: Shown, core: Core) {
-        open.add(GD_TEXT_copy_path, id: "menu.copyPath", action: GD_ACTION_file_copyPath, in: shown) {
-            core.send(gd_send_file_copyPath)
-        }
-        open.add(GD_TEXT_copy_relative_path, id: "menu.copyRelativePath", action: GD_ACTION_file_copyRelativePath,
-                 in: shown) { core.send(gd_send_file_copyRelativePath) }
+        open.add(SharedItems.filePath, in: shown, core: core)
         open.separate()
         open.add("Reveal in Finder", id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
             core.send(gd_send_file_reveal)
@@ -254,26 +320,13 @@ enum Menus {
     /// write a branch with the commit, cherry-picking it among them; those that make a branch or a
     /// tag of it; and copying its sha or its tag.
     private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, shown: Shown, core: Core) {
-        let items: [(String, String, gd_action_id, Send)] = [
-            (GD_TEXT_amend_commit_ellipsis, "menu.amend", GD_ACTION_commit_amend, gd_send_commit_amend),
-            (GD_TEXT_reset_to_commit_ellipsis, "menu.reset", GD_ACTION_commit_reset, gd_send_commit_reset),
-            (GD_TEXT_checkout_commit, "menu.checkoutCommit", GD_ACTION_commit_checkout, gd_send_commit_checkout),
-            // The item counts the commits it moves, and is the model's.
-            (text(model.reorder), "menu.reorder", GD_ACTION_commit_reorder, gd_send_commit_reorder),
-            (GD_TEXT_revert_changes_in_commit, "menu.revert", GD_ACTION_commit_revert, gd_send_commit_revert),
-            (GD_TEXT_cherry_pick_commit_ellipsis, "menu.cherryPick", GD_ACTION_commit_cherryPick,
-             gd_send_commit_cherryPick),
-        ]
-        for (title, id, action, send) in items {
-            open.add(title, id: id, action: action, in: shown) { core.send(send) }
+        // Reorder counts the commits it moves, in the model's words.
+        open.add(SharedItems.commitWrites, in: shown, core: core) { item in
+            item.action == GD_ACTION_commit_reorder ? text(model.reorder) : item.title
         }
         open.separate()
-        // The core gives it the menu's commit as the start of the branch.
-        open.add(GD_TEXT_create_branch_from_commit_ellipsis, id: "menu.createBranch",
-                 action: GD_ACTION_commit_createBranch, in: shown) { core.send(gd_send_commit_createBranch) }
-        open.add(GD_TEXT_create_tag_ellipsis, id: "menu.createTag", action: GD_ACTION_commit_createTag, in: shown) {
-            core.send(gd_send_commit_createTag)
-        }
+        // The core gives Create Branch the menu's commit as the start of the branch.
+        open.add(SharedItems.commitMakes, in: shown, core: core)
         if let deleteTag = optional(model.has_deleteTag, model.deleteTag) {
             open.add(deleteTag, id: "menu.deleteTag", action: GD_ACTION_tag_delete, in: shown) {
                 core.send(gd_send_tag_delete)
@@ -292,12 +345,7 @@ enum Menus {
 
     /// The items that copy the sha and the tag of the commit a menu names.
     private static func copyCommitItems(_ open: Open, shown: Shown, core: Core) {
-        open.add(GD_TEXT_copy_sha, id: "menu.copySha", action: GD_ACTION_commit_copySha, in: shown) {
-            core.send(gd_send_commit_copySha)
-        }
-        open.add(GD_TEXT_copy_tag, id: "menu.copyTag", action: GD_ACTION_commit_copyTag, in: shown) {
-            core.send(gd_send_commit_copyTag)
-        }
+        open.add(SharedItems.commitCopies, in: shown, core: core)
     }
 }
 
@@ -386,6 +434,18 @@ enum MainMenu {
             item.identifier = NSUserInterfaceItemIdentifier("menubar.\(id)")
             return item
         }
+        // Adds to `menu` the items of a group the menu of a view has too; the item of `action`, if
+        // the group has it, is returned.
+        @discardableResult
+        func addShared(_ items: [SharedItem], to menu: NSMenu, returning action: gd_action_id? = nil) -> NSMenuItem? {
+            var found: NSMenuItem?
+            for shared in items {
+                let made = item(shared.title, shared.action, shared.send)
+                menu.addItem(made)
+                if shared.action == action { found = made }
+            }
+            return found
+        }
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
 
         let main = NSMenu()
@@ -441,8 +501,7 @@ enum MainMenu {
         file.addItem(item("Open File with Default Program", GD_ACTION_file_openDefault, gd_send_file_openDefault))
         file.addItem(item("Reveal File in Finder", GD_ACTION_file_reveal, gd_send_file_reveal))
         file.addItem(.separator())
-        file.addItem(item(GD_TEXT_copy_path, GD_ACTION_file_copyPath, gd_send_file_copyPath))
-        file.addItem(item(GD_TEXT_copy_relative_path, GD_ACTION_file_copyRelativePath, gd_send_file_copyRelativePath))
+        addShared(SharedItems.filePath, to: file)
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -504,9 +563,7 @@ enum MainMenu {
                           key: "t"))
         view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
         // The items of the menu of the diff's text that are no Edit's.
-        view.addItem(item(GD_TEXT_expand_whole_file, GD_ACTION_diff_expandWholeFile, gd_send_diff_expandWholeFile))
-        view.addItem(item(GD_TEXT_collapse_expanded_lines, GD_ACTION_diff_collapseExpanded,
-                          gd_send_diff_collapseExpanded))
+        addShared(SharedItems.diffExpand, to: view)
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
@@ -574,8 +631,7 @@ enum MainMenu {
         branch.addItem(.separator())
         // The items of the menu of a changed file that change the changes, for the one selected
         // (ADR 0259); the one that ignores its extension is worded by the changes' model.
-        branch.addItem(item(GD_TEXT_discard_changes, GD_ACTION_changes_file_discard, gd_send_changes_file_discard))
-        branch.addItem(item(GD_TEXT_ignore_file, GD_ACTION_changes_file_ignore, gd_send_changes_file_ignore))
+        addShared(SharedItems.changedFile, to: branch)
         let ignoreExtensionItem = item(GD_TEXT_ignore_extension_of_selected, GD_ACTION_changes_file_ignoreExtension,
                                        gd_send_changes_file_ignoreExtension)
         ignoreExtension = ignoreExtensionItem
@@ -600,25 +656,14 @@ enum MainMenu {
         // commit, as a menu always shows the same items (ADR 0259). No item has a key: Copy SHA's
         // ⌘C would be Edit › Copy's.
         let commit = NSMenu(title: GD_TEXT_commit_menu)
-        commit.addItem(item(GD_TEXT_amend_commit_ellipsis, GD_ACTION_commit_amend, gd_send_commit_amend))
-        commit.addItem(item(GD_TEXT_reset_to_commit_ellipsis, GD_ACTION_commit_reset, gd_send_commit_reset))
-        commit.addItem(item(GD_TEXT_checkout_commit, GD_ACTION_commit_checkout, gd_send_commit_checkout))
-        let reorderItem = item(GD_TEXT_reorder_commit, GD_ACTION_commit_reorder, gd_send_commit_reorder)
-        reorder = reorderItem
-        commit.addItem(reorderItem)
-        commit.addItem(item(GD_TEXT_revert_changes_in_commit, GD_ACTION_commit_revert, gd_send_commit_revert))
-        commit.addItem(item(GD_TEXT_cherry_pick_commit_ellipsis, GD_ACTION_commit_cherryPick,
-                            gd_send_commit_cherryPick))
+        reorder = addShared(SharedItems.commitWrites, to: commit, returning: GD_ACTION_commit_reorder)
         commit.addItem(.separator())
-        commit.addItem(item(GD_TEXT_create_branch_from_commit_ellipsis, GD_ACTION_commit_createBranch,
-                            gd_send_commit_createBranch))
-        commit.addItem(item(GD_TEXT_create_tag_ellipsis, GD_ACTION_commit_createTag, gd_send_commit_createTag))
+        addShared(SharedItems.commitMakes, to: commit)
         let deleteTagItem = item(GD_TEXT_delete_tag, GD_ACTION_tag_delete, gd_send_tag_delete)
         deleteTag = deleteTagItem
         commit.addItem(deleteTagItem)
         commit.addItem(.separator())
-        commit.addItem(item(GD_TEXT_copy_sha, GD_ACTION_commit_copySha, gd_send_commit_copySha))
-        commit.addItem(item(GD_TEXT_copy_tag, GD_ACTION_commit_copyTag, gd_send_commit_copyTag))
+        addShared(SharedItems.commitCopies, to: commit)
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")
