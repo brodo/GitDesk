@@ -60,6 +60,9 @@ const selections = @import("app/selection.zig");
 pub const Selection = selections.Selection;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
+const notices = @import("app/notices.zig");
+pub const Failure = notices.Failure;
+const FetchedRemote = notices.FetchedRemote;
 const windows = @import("app/windows.zig");
 pub const App = windows.App;
 pub const texts = @import("app/texts.zig");
@@ -116,34 +119,6 @@ comptime {
             @compileError("the form " ++ name ++ " has more fields than `Touched` holds");
     }
 }
-
-/// A call that failed with no dialog to say so: what a notice shows.
-pub const Failure = struct {
-    op: M.Operation,
-    /// The task that made the call, if one did.
-    task: ?M.Task = null,
-    err: OpError,
-    /// What failed and why, in the app's words: the `text` of the notice.
-    text: []const u8,
-    /// It says that the status after a command couldn't be read (`statusNotRead`), which holds
-    /// until a status is taken.
-    unread: bool = false,
-    /// The cause the call that set it failed with, where it failed with no failure of its own but
-    /// that the status couldn't be read and a dialog says why: an error dialog that holds an error
-    /// of this cause says what this says.
-    said: ?[]const u8 = null,
-};
-
-/// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
-/// as the status names it.
-pub const FetchedRemote = struct {
-    work_tree: []const u8,
-    remote: ?[]const u8,
-
-    fn eql(x: FetchedRemote, y: FetchedRemote) bool {
-        return std.mem.eql(u8, x.work_tree, y.work_tree) and optionalEql(x.remote, y.remote);
-    }
-};
 
 /// What the app core holds that is no window's: what every window reads of the app, and what the
 /// saved state keeps of it. One for the app core, which each window's model points to.
@@ -1273,68 +1248,10 @@ pub const Window = struct {
         app.untouch(.AppSettingsDialog);
     }
 
-    /// The notice a view of the window shows. The error dialog, which holds the error of
-    /// `shown`, the cause it shows, shows none where its error says what the notice does: the
-    /// cause the notice said its call would fail with, or the notice's own.
-    pub fn noticeOf(app: *const Window, shown: ?[]const u8) ?t.Notice {
-        const failure = app.notice.get() orelse return null;
-        if (shown) |cause| {
-            if (failure.said) |said| if (eql(said, cause)) return null;
-            if (cause.len != 0 and eql(failure.err.cause, cause)) return null;
-        }
-        return .{ .text = failure.text };
-    }
+    // ---- the notice (app/notices.zig) ----
 
-    /// The call of `op` failed with `err`: its subject, stack, mode and task
-    /// are read. `step` hands it `call.read()`.
-    fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
-        // The save a quit runs first, whose call runs beside the others as a concurrent one: the
-        // app quits once it failed, or the quit is withdrawn where it ended `Cancelled`, and no
-        // window says it failed.
-        if (comptime op == M.at_quit) return;
-        if (app.dropped(op, call.subject)) return;
-        // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).
-        if (call.request) |request| if (!folds.wanted(app, op, request)) return;
-        // A dialog that asked for the checkout stays, and may try it again (ADR 0247).
-        const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null or
-            std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
-        if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
-        if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
-        // The restore after a command that failed left conflicts: the changes show them with no
-        // dialog, and a notice says why the command failed
-        // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
-        if (comptime steps.restoresStash(op)) if (call.kept) |kept| {
-            if (kept.restoring and err.name == .@"Git.MergeConflict") app.setNotice(op, call.task, err);
-        };
-        // No dialog shows the failure of a concurrent call.
-        if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
-            app.setNotice(op, call.task, err);
-    }
-
-    /// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
-    /// itself, `task`, that fails as the last fetch of its remote did, with `Remote.Failed`, and so
-    /// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
-    /// (docs/adr/index.md#0165).
-    fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
-        switch (err.name) {
-            .@"Remote.Failed" => {},
-            .Cancelled, .Busy, .Superseded => return false,
-            else => {
-                app.fetch_failed.clear();
-                return false;
-            },
-        }
-        const now: FetchedRemote = .{ .work_tree = app.workTree() orelse "", .remote = app.st().remoteName };
-        const again = if (app.fetch_failed.get()) |last| last.eql(now) else false;
-        app.fetch_failed.set(app.gpa, now);
-        return again and task == .AutoFetch;
-    }
-
-    fn setNotice(app: *Window, op: M.Operation, task: ?M.Task, err: OpError) void {
-        const text = texts.notice(app.gpa, op, err.cause);
-        defer app.gpa.free(text);
-        app.notice.set(app.gpa, .{ .op = op, .task = task, .err = err, .text = text });
-    }
+    pub const noticeOf = notices.noticeOf;
+    const failed = notices.failed;
 
     // ---- the status the window holds (app/status.zig) ----
 
@@ -1567,10 +1484,6 @@ pub fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool 
 pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
     const x = a orelse return b == null;
     return eql(x, b orelse return false);
-}
-
-fn isCheckout(op: M.Operation) bool {
-    return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
 }
 
 /// Two values of one field of the settings say the same.
