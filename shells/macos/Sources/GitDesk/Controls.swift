@@ -351,6 +351,27 @@ final class NoticeBar: NSView {
     }
 }
 
+/// The window's notice as a part of a column of a main view: its bar inset by 8 points, which
+/// takes no room while there is none.
+@MainActor
+final class NoticeBox {
+    let view: NSStackView
+    private let bar: NoticeBar
+
+    init(identifier: String) {
+        bar = NoticeBar(identifier: identifier)
+        view = column([bar], insets: 8)
+        bar.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -16).isActive = true
+        view.isHidden = true
+    }
+
+    /// Shows `notice`, or hides the box where there is none.
+    func show(_ notice: String?) {
+        bar.show(notice)
+        view.isHidden = bar.isHidden
+    }
+}
+
 @MainActor
 func column(_ views: [NSView], spacing: CGFloat = 8, insets: CGFloat = 0) -> NSStackView {
     let stack = NSStackView(views: views)

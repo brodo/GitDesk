@@ -58,9 +58,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var moving = false
     /// The row the place was drawn over last.
     private var placeRow: Int?
-    private let notice = NoticeBar(identifier: "history.notice")
-    /// The notice, inset, which shows while the model has one.
-    private var noticeBox: NSView?
+    /// The notice, which shows while the model has one.
+    private let notice = NoticeBox(identifier: "history.notice")
     private let details: CommitDetailsView
     /// The line under the details, which shows with them.
     private let detailsLine = separator(vertical: false)
@@ -202,9 +201,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         ])
 
         // The detail: the notice and the details over the files and the diff.
-        let noticeBox = column([notice], insets: 8)
-        notice.widthAnchor.constraint(equalTo: noticeBox.widthAnchor, constant: -16).isActive = true
-        let right = column([noticeBox, details.view, detailsLine, bottom], spacing: 0)
+        let right = column([notice.view, details.view, detailsLine, bottom], spacing: 0)
         for part in right.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
@@ -219,8 +216,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             right.trailingAnchor.constraint(equalTo: rightView.trailingAnchor),
             right.bottomAnchor.constraint(equalTo: rightView.bottomAnchor),
         ])
-        noticeBox.isHidden = true
-        self.noticeBox = noticeBox
     }
 
     var content: ScreenContent {
@@ -240,7 +235,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         rowsShown = key
         if !same { ranges = [:] }
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
-        noticeBox?.isHidden = notice.isHidden
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
