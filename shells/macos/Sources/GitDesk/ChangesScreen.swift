@@ -98,6 +98,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.table.dataSource = self
         files.table.delegate = self
         files.contextMenu = { [weak self] row in self?.openMenu(row) }
+        files.table.keys = { [weak self] event in self?.toggleSelected(event) ?? false }
         lastCommit.setAccessibilityIdentifier("commit.last")
         amending.setAccessibilityIdentifier("commit.amending")
         for text in [lastCommit, amending] {
@@ -374,6 +375,20 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         guard !applying, let shown, shown.can(GD_ACTION_changes_file_select) else { return }
         let row = files.table.selectedRow
         if row >= 0, row < changed.count { core.send(path: text(changed[row].path), gd_send_changes_file_select) }
+    }
+
+    /// Space with no modifier includes or leaves out the file selected, as a click on its checkbox
+    /// does and as GitHub Desktop's Space does; Return stays the table's
+    /// (docs/ux/macos-conventions.md, "Accessibility"). True where it took the key.
+    private func toggleSelected(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard event.charactersIgnoringModifiers == " ", modifiers.isEmpty else { return false }
+        let row = files.table.selectedRow
+        guard let shown, row >= 0, row < changed.count else { return false }
+        if shown.can(GD_ACTION_changes_file_toggleInclude) {
+            core.send(path: text(changed[row].path), gd_send_changes_file_toggleInclude)
+        }
+        return true
     }
 
     private func openMenu(_ row: Int) {

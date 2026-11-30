@@ -113,7 +113,8 @@ Why: [ADR 0045](adr/index.md#0045).
   be closed; `zig build shell-report` lists what it doesn't draw and the actions it doesn't send
   ([section 5](architecture-testing.md)).
 - **The changes view** lists the files the model lists with a checkbox each, named by the file's
-  name and with the text of its `Inclusion` as its help
+  name and with the text of its `Inclusion` as its help, which Space toggles for the file
+  selected while the list has the focus, as a click does, sending `changes.file.toggleInclude`
   ([conventions](ux/macos-conventions.md#accessibility)), under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is

@@ -210,7 +210,8 @@ one column, without a heading, in the inset style (`ChangesScreen.swift`, `Histo
 `CommittedFiles.swift`). The changed files and the commits have a header over them. The rows of files are 28
 points tall, one selected at most; the rows of commits 44 points, several selected at once. No
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
-right click on a row asks the core for the row's menu. The sidebar is an outline view in the
+right click on a row asks the core for the row's menu. Space includes or leaves out the changed
+file selected, as its checkbox does (see [Accessibility](#accessibility)). The sidebar is an outline view in the
 sidebar style (`Window.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
 areas, then the groups Branches, Remote Branches and Worktrees, whose headers have the sidebar's
 disclosure control and whose remotes and folders have disclosure triangles. A remote or a folder
@@ -974,7 +975,10 @@ of what VoiceOver says. A field of a form is named by its label over it, and a f
 name as a placeholder alone, the commit's summary and description and the filter of the changed
 files, by that name. The checkbox of a changed file is named by the file's name, and has the
 words of what it includes as its help ("Left out of the next commit: click to include it"); the
-box that includes every file is named by the count beside it, as GitHub Desktop's is.
+box that includes every file is named by the count beside it, as GitHub Desktop's is. Space
+includes or leaves out the changed file selected while the list has the focus, as a click on its
+checkbox does, and as GitHub Desktop's Space does; Return is left to the list, as a list of macOS
+opens or edits its row with it, as the Finder renames one ([decisions](../decisions.md)).
 
 ## Keyboard shortcuts
 
@@ -1039,7 +1043,9 @@ command makes no sense in the app: ⌘P (Print) pushes and ⇧⌘P (Page Setup) 
 prints nothing; ⌘T (the Fonts window) shows the list of repositories, ⇧⌘A (Deselect All)
 opens the editor, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and hides the sidebar, the
 key of the Finder and Mail; no other key of GitDesk's takes Control, and Open in Terminal has
-none, as \` with Command is the system's.
+none, as \` with Command is the system's. Space with no modifier, which the guidelines' table of keys
+gives no command, includes or leaves out the changed file selected
+while the list of the changes has the focus; it is no item of a menu.
 
 ## The list of keyboard shortcuts
 

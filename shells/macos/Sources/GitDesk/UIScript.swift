@@ -52,7 +52,7 @@
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
-//                        return, up, down or delete
+//                        return, up, down, delete or space
 //   focused <id>         until the text field with this identifier has the keyboard focus
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
@@ -494,7 +494,7 @@ final class UIScript {
             default: fail("unknown modifier \(part)")
             }
         }
-        let named: [String: UInt16] = ["escape": 53, "return": 36, "up": 126, "down": 125, "delete": 51]
+        let named: [String: UInt16] = ["escape": 53, "return": 36, "up": 126, "down": 125, "delete": 51, "space": 49]
         // The other keys, each by the index of its character here.
         let layout = Array("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `")
         guard let code = named[key] ?? (key.count == 1 ? layout.firstIndex(of: Character(key)).map(UInt16.init) : nil)

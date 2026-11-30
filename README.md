@@ -321,7 +321,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0087](docs/adr/index.md#0087)):
   the onboarding, the blank slate, shown while no repository is open, with a button that opens the
   list of the repositories kept, the changes view with the filter and its options and the file
-  list, the diff as a
+  list, whose Space includes or leaves out the file selected, as GitHub Desktop's does, every
+  mark, field and checkbox with words for VoiceOver, the kind of a file's change among them, the
+  diff as a
   text view for each side, laid out as it scrolls, whose gutter includes and discards lines and
   hunks, unified or side by side
   with a removed line beside the added one that replaces it and the part of a line that changed
