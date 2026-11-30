@@ -112,7 +112,9 @@ Why: [ADR 0045](adr/index.md#0045).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
   be closed; `zig build shell-report` lists what it doesn't draw and the actions it doesn't send
   ([section 5](architecture-testing.md)).
-- **The changes view** lists the files the model lists with a checkbox each, under the filter's
+- **The changes view** lists the files the model lists with a checkbox each, named by the file's
+  name and with the text of its `Inclusion` as its help
+  ([conventions](ux/macos-conventions.md#accessibility)), under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is
   not being typed into; the button opens `ChangesFilterPopover`, a popover with a box per option
@@ -187,17 +189,20 @@ Why: [ADR 0045](adr/index.md#0045).
   ⇧⌘/ is the system's search of the Help menu, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
-  ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
-  and that of the button that ends a comparison. The marks of a branch's row of the sidebar are
-  texts too, each shown where the row's bool says so: "Default" (`GD_TEXT_default_branch`) where
-  `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
+  ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit and of a commit not
+  pushed, and that of the button that ends a comparison, and what VoiceOver says of a control
+  that shows a symbol alone and of the checkmark of the branch checked out and the worktree open
+  ([conventions](ux/macos-conventions.md#accessibility)). The marks of a branch's row of the
+  sidebar are texts too, each shown where the row's bool says so: "Default"
+  (`GD_TEXT_default_branch`) where `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
   `BranchRow.published` is false; a row can have both, and a published branch has no mark
   ([ADR 0192](adr/index.md#0192)); the worktree that has it and, on a remote's branch, the local
   branch that tracks it are the core's words of `BranchRow.worktree` and `BranchRow.trackedBy`.
   A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`, `SettingsPane.text`, the name of a pane of the
-  settings), and the text of an `Inclusion` is the help of a mark of the
-  diff's gutter: what it says and what a click on it does
+  settings, `ChangeKind.text`, the help and the accessibility label of the mark of a file's kind),
+  and the text of an `Inclusion` is the help of a mark of the
+  diff's gutter and of the checkbox of a changed file: what it says and what a click on it does
   ([ADR 0141](adr/index.md#0141)). A case has its other words too: a row of the sidebar's areas
   is titled by `gd_Area_text` and has `gd_Area_help` as its help
   ([ADR 0261](adr/0261-the-header-has-every-word-of-an-enum.md)). What has values in
@@ -343,7 +348,9 @@ Why: [ADR 0045](adr/index.md#0045).
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
   refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
-  is one: a field that is empty and untouched is quiet, and has none (ADR 0101). A field of a
+  is one: a field that is empty and untouched is quiet, and has none (ADR 0101). Its label is
+  its accessibility label too, of the control typed into or picked from, and of a group of radio
+  buttons ([conventions](ux/macos-conventions.md#accessibility)). A field of a
   secret (`gd_Secret`), the password, the passphrase and the answer of git's questions, is an
   `NSSecureTextField`, and its edit hands the core a C copy of the text that the bridge
   overwrites once the core has it (`Core.edit(_:secret:_:)`); the shell writes a secret

@@ -684,6 +684,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             // The branch it has checked out, or the commit, then whether git keeps it locked and
             // whether its folder is gone; its folder is its help.
             cell.show("tree", title: entry.name, help: entry.path, current: entry.current,
+                      currentWords: GD_TEXT_current_worktree,
                       marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
                               entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
                       identifier: "sidebar.worktree:\(entry.path)")
@@ -697,6 +698,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             default: "arrow.triangle.branch"
             }
             cell.show(symbol, title: entry.name, help: entry.branch, current: entry.current,
+                      currentWords: GD_TEXT_current_branch,
                       marks: [entry.isDefault ? ("default", GD_TEXT_default_branch) : nil,
                               entry.published ? nil : ("notPublished", GD_TEXT_not_published),
                               entry.worktree.map { ("worktree", $0) },
@@ -1071,11 +1073,14 @@ private final class BranchCell: NSTableCellView {
     }
 
     /// Shows the row: `marks` are the core's words, each with the name of its identifier,
-    /// `<identifier>.<name>`; the checkmark, in the symbol's place, is `<identifier>.current`.
-    func show(_ symbol: String, title: String, help: String?, current checkedOut: Bool,
+    /// `<identifier>.<name>`; the checkmark, in the symbol's place, is `<identifier>.current`, and
+    /// VoiceOver says `currentWords` of it, where the symbol is no more than decoration.
+    func show(_ symbol: String, title: String, help: String?, current checkedOut: Bool, currentWords: String,
               marks given: [(String, String)], identifier: String) {
         imageView?.image = NSImage(systemSymbolName: checkedOut ? "checkmark" : symbol, accessibilityDescription: nil)
         imageView?.setAccessibilityIdentifier(checkedOut ? "\(identifier).current" : "\(identifier).symbol")
+        imageView?.setAccessibilityElement(checkedOut)
+        imageView?.setAccessibilityLabel(checkedOut ? currentWords : nil)
         textField?.stringValue = title
         toolTip = help
         marks.arrangedSubviews.forEach { $0.removeFromSuperview() }

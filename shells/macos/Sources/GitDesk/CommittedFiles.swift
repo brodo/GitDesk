@@ -89,11 +89,13 @@ final class CommittedFileCell: NSTableCellView {
         path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: text(file.path),
                   prefix: prefix)
         KindMark.show(file.kind, in: kind)
+        kind.setAccessibilityIdentifier("\(prefix).kind:\(text(file.path))")
     }
 }
 
-/// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind.
-/// Each symbol is made once.
+/// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind,
+/// with the kind's words as its help and its accessibility label, so that neither colour nor
+/// symbol says it alone. Each symbol is made once.
 enum KindMark {
     private static let new = symbol("plus.square.fill")
     private static let deleted = symbol("minus.square.fill")
@@ -112,5 +114,8 @@ enum KindMark {
         }
         if view.image !== image { view.image = image }
         view.contentTintColor = color
+        let words = text(gd_ChangeKind_text(kind))
+        view.toolTip = words
+        view.setAccessibilityLabel(words)
     }
 }

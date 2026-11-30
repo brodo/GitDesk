@@ -790,7 +790,8 @@ final class TagBadge: Badge {
 }
 
 /// A row of the history: the initials of its author, the summary of a commit and its tags over
-/// its byline, the mark of a merge, and an arrow while the core marks it as not pushed.
+/// its byline, the mark of a merge, and an arrow while the core marks it as not pushed, each mark
+/// with the core's words as its help and its accessibility label.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
     private let avatar = Avatar(size: 24)
@@ -805,6 +806,8 @@ final class CommitCell: NSTableCellView {
         identifier = CommitCell.id
         merge.toolTip = GD_TEXT_merge_commit_help
         merge.setAccessibilityLabel(GD_TEXT_merge_commit_help)
+        unpushed.toolTip = GD_TEXT_unpushed_commit_help
+        unpushed.setAccessibilityLabel(GD_TEXT_unpushed_commit_help)
         for text in [summary, byline] {
             text.lineBreakMode = .byTruncatingTail
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

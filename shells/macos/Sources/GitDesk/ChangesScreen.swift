@@ -129,6 +129,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         clearFilter.controlSize = .small
         hidesAllBox.alignment = .centerX
         hidesAllBox.isHidden = true
+        // The fields that show their names as placeholders alone are named by them for VoiceOver.
+        filter.setAccessibilityLabel(GD_TEXT_filter)
+        summary.field.setAccessibilityLabel(GD_TEXT_commit_summary)
+        details.text.setAccessibilityLabel(GD_TEXT_commit_description)
         summary.field.controlSize = .large
         summary.field.font = .systemFont(ofSize: NSFont.systemFontSize)
         commit.bezelStyle = .glass
@@ -261,6 +265,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         applying = false
         includeAll.enable(GD_ACTION_changes_includeAll_toggle, in: shown)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
+        // Named by the count beside it, as GitHub Desktop's box is labelled by its count.
+        includeAll.setAccessibilityLabel(filesLabel.stringValue)
 
         diff.render(model.diff, of: shown)
 
@@ -434,8 +440,8 @@ final class FileTable: NSObject {
 }
 
 /// A row of the file list: whether the next commit includes all of the file, some of its lines or
-/// none, its folder and its name,
-/// and the mark of its kind.
+/// none, a checkbox named by the file's name with the inclusion's words as its help, its folder
+/// and its name, and the mark of its kind.
 final class FileCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("file")
     private let include = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -472,9 +478,13 @@ final class FileCell: NSTableCellView {
         include.state = inclusion
         include.isEnabled = canToggle
         include.setAccessibilityIdentifier("include:\(shownPath)")
+        // The checkbox is named by the file, and says what it is and what a click does.
+        include.setAccessibilityLabel(text(file.name))
+        include.toolTip = text(gd_Inclusion_text(file.inclusion))
         path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: shownPath,
                   prefix: "file")
         KindMark.show(file.kind, in: kind)
+        kind.setAccessibilityIdentifier("file.kind:\(shownPath)")
         self.toggled = toggled
     }
 

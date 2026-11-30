@@ -62,11 +62,15 @@ enum FormFields {
         let fields: (UnsafePointer<gd_window>?) -> UnsafePointer<Fields>?
 
         /// The label, the error and the hint of `field`, under the control. The core says when the
-        /// error shows: a field that is not valid has none while it has nothing to show yet.
-        private func row(_ name: String, _ field: Field, control: NSView, input: NSTextField? = nil,
-                         show: @escaping (Shown, Bool) -> Void,
+        /// error shows: a field that is not valid has none while it has nothing to show yet. The
+        /// label names `named`, the control a person types into or picks from, else `control`, for
+        /// VoiceOver, as a placeholder names nothing once typed over.
+        private func row(_ name: String, _ field: Field, control: NSView, named: NSView? = nil,
+                         input: NSTextField? = nil, show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
-            let title = GitDesk.label(GitDesk.text(label(field)))
+            let words = GitDesk.text(label(field))
+            (named ?? control).setAccessibilityLabel(words)
+            let title = GitDesk.label(words)
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
             let error = errorLabel(identifier: "field:\(name).error")
             let hint = GitDesk.label(size: NSFont.smallSystemFontSize)
@@ -115,7 +119,7 @@ enum FormFields {
             }
             choose.controlSize = .large
             let control: NSView = folder ? GitDesk.row([input.field, choose]) : input.field
-            return row(name, field, control: control, input: input.field, show: { shown, current in
+            return row(name, field, control: control, named: input.field, input: input.field, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
@@ -187,7 +191,7 @@ enum FormFields {
                 ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
                 : .systemFont(ofSize: NSFont.systemFontSize)
             input.view.height(112)
-            return row(name, field, control: input.view, show: { shown, current in
+            return row(name, field, control: input.view, named: input.text, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
             })
@@ -218,7 +222,10 @@ enum FormFields {
                         picked(index)
                     }
                 }
+                // The radio buttons are a group, which the field's label names.
                 control = column(buttons, spacing: 6)
+                control.setAccessibilityElement(true)
+                control.setAccessibilityRole(.radioGroup)
                 select = { index in
                     for (at, radio) in buttons.enumerated() { radio.state = at == index ? .on : .off }
                 }

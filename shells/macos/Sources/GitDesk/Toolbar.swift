@@ -40,7 +40,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings = ActionButton("", identifier: "diff.settings") { core.send(gd_send_diffSettings_open) }
         diffSettings.stands = GD_ACTION_diffSettings_open
         diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
-                                     accessibilityDescription: GD_TEXT_diff_display)
+                                     accessibilityDescription: GD_TEXT_diff_settings)
+        diffSettings.setAccessibilityLabel(GD_TEXT_diff_settings)
         diffSettings.imagePosition = .imageOnly
         diffSettings.help = GD_TEXT_diff_settings_help
         super.init()
@@ -183,6 +184,7 @@ final class RemoteControl {
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         menuButton.imagePosition = .imageOnly
         menuButton.help = GD_TEXT_remote_menu_help
+        menuButton.setAccessibilityLabel(GD_TEXT_remote_menu)
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isHidden = true

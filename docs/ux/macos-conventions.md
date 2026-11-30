@@ -940,6 +940,42 @@ GitDesk: the shell has no segmented control. The sidebar's rows move between the
 repository
 ([ADR 0213](../adr/index.md#0213)).
 
+## Accessibility
+
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[VoiceOver](https://developer.apple.com/design/human-interface-guidelines/voiceover),
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)
+
+- **Every key element of the interface has a label,** which VoiceOver says and which isn't shown.
+  The system's controls have generic labels; an app gives them labels that say what they are
+  for, and gives one to each element of its own. The labels change as the interface does.
+- **An image that means something is described,** with only what the image itself says, as
+  VoiceOver says the captions beside it too; one that is decoration alone is left out, which
+  spares people's time.
+- **Information is conveyed with more than color,** by distinct shapes or symbols beside the
+  colors, as people who are color blind may not tell red from green or blue from orange apart.
+- **Elements are grouped as they belong together,** so VoiceOver says an image with its caption,
+  and a change of what is shown is told to VoiceOver.
+- **The keyboard alone can navigate and use the app,** with Full Keyboard Access; the system's
+  keyboard shortcuts, its accessibility shortcuts among them, are not overridden.
+- The pages don't say in which case a label is written, nor which key acts on the row of a list
+  that has the focus.
+
+GitDesk: a control that shows a symbol alone has the core's words as its label, as the toolbar's
+diff settings ("Diff Settings") and the button of the remote's menu ("Push, pull, fetch
+options"), and the button of a comparison's strategies ("Merge options"), in GitHub Desktop's
+words ([decisions](../decisions.md)); one whose label is a title, as the repository button's
+"Current Repository", is in title case, and one in GitHub Desktop's words is in its case. A mark
+that means something has the core's words as its label and its help: the kind of a changed file,
+"New", "Modified" or "Deleted", beside its color and its symbol; the arrow of a commit not
+pushed; the mark of a merge commit; the checkmark of the branch checked out ("Current branch")
+and of the worktree open ("Current worktree"). A row's symbol that only decorates it is left out
+of what VoiceOver says. A field of a form is named by its label over it, and a field that shows its
+name as a placeholder alone, the commit's summary and description and the filter of the changed
+files, by that name. The checkbox of a changed file is named by the file's name, and has the
+words of what it includes as its help ("Left out of the next commit: click to include it"); the
+box that includes every file is named by the count beside it, as GitHub Desktop's is.
+
 ## Keyboard shortcuts
 
 [Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)
