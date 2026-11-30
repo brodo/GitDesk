@@ -626,4 +626,7 @@ that needs a case the shell doesn't name
 and the macOS shell names the chooser of a program, an open panel of applications behind
 Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if it is set, else
 `~/Library/Application Support/GitDesk`, and the first `git` on its `PATH`, else
-`/usr/bin/git`. The callbacks come with `gd_start`; a message sent before it is dropped.
+`/usr/bin/git`. Where `gd_create` makes no core it returns `NULL` and says why in the
+`gd_create_failure` a shell passes: a kind, which the shell words for a person, and a sentence
+for its log ([ADR 0275](docs/adr/0275-the-librarys-create-says-why-it-made-no-core.md)). The
+callbacks come with `gd_start`; a message sent before it is dropped.

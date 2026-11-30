@@ -18,10 +18,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
-        guard let session = Session() else {
+        var why = gd_create_failure()
+        guard let session = Session(why: &why) else {
+            let said = withUnsafeBytes(of: why.text) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            NSLog("GitDesk: the core could not be created (%u): %@", why.kind.rawValue, said)
             let alert = NSAlert()
             alert.messageText = GD_TEXT_core_not_created_title
-            alert.informativeText = GD_TEXT_core_not_created_explanation
+            switch why.kind {
+            case GD_CREATE_FAILURE_SETTINGS: alert.informativeText = GD_TEXT_core_not_created_settings
+            case GD_CREATE_FAILURE_MEMORY: alert.informativeText = GD_TEXT_core_not_created_memory
+            case GD_CREATE_FAILURE_THREADS: alert.informativeText = GD_TEXT_core_not_created_threads
+            case GD_CREATE_FAILURE_PROJECT: alert.informativeText = GD_TEXT_core_not_created_project
+            case GD_CREATE_FAILURE_ROUTES: alert.informativeText = GD_TEXT_core_not_created_routes
+            // A kind of a newer core than this shell knows: its sentence, which is all it says.
+            default: alert.informativeText = said
+            }
             alert.runModal()
             NSApp.terminate(nil)
             return

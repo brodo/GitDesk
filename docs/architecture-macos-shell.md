@@ -334,8 +334,13 @@ Why: [ADR 0045](adr/index.md#0045).
   sentence it shows on a view it doesn't draw, beside the name of its id
   (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). The alerts the shell shows with no
   core are worded by the core too, as the header's constants, which need none: "GitDesk can't
-  start" when the core can't be created (`GD_TEXT_core_not_created_title`,
-  `GD_TEXT_core_not_created_explanation`), and "GitDesk stopped working" when the session ends
+  start" when the core can't be created (`GD_TEXT_core_not_created_title`), whose message is the
+  core's sentence for the kind `gd_create` gives in its `gd_create_failure`, "GitDesk's settings
+  could not be read." for `GD_CREATE_FAILURE_SETTINGS` (`GD_TEXT_core_not_created_settings` and
+  the four others), or that failure's `text` for a kind the shell doesn't know; the shell writes
+  the kind and the `text` to the system's log with `NSLog`, which Console shows
+  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md)); and "GitDesk stopped
+  working" when the session ends
   with `failed` (`GD_TEXT_core_failed_title`), whose message is the failure's `cause`; their
   button is AppKit's OK. An effect
   that failed it reports with an error of the machine and what the platform said, and writes no

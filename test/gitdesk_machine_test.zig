@@ -662,7 +662,7 @@ test "the C ABI runs the machine: the shell is asked for git's version" {
         .utcOffset = 0,
     };
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
-    const core = C.create(&settings).?;
+    const core = C.create(&settings, null).?;
     defer C.destroy(core);
     _ = C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, null, null, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });

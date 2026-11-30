@@ -140,7 +140,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   asks through is in `tempDir`, else in the folder of the app's state. `gd_destroy` gives up
   every command that waits for an answer, and ends its git, before it returns.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
-  which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
+  which takes a `gd_settings` (the machine's `CoreSettings`) and a `gd_create_failure` of the
+  shell's, or null, which it writes where it makes no core: a kind, `GD_CREATE_FAILURE_SETTINGS`
+  for a field that can't be read, `_PROJECT` for a path that is not absolute, with the name of
+  the error (`StateDirNotAbsolute`, `GitNotAbsolute`, `AskpassNotAbsolute`), `_MEMORY`,
+  `_THREADS` and `_ROUTES`, and a sentence for a log
+  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md)); `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,
   `gd_slice`, `gd_release_event` and so on, a message naming its window by its id. The
   project's `create` (`src/core.zig`) creates the

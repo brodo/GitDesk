@@ -141,13 +141,14 @@ final class Session {
     /// The file the log of the session goes to, if the session is recorded.
     private let logFile: LogFile?
 
-    /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
-    /// its settings from the environment of the shell (`Session.create`). When `GITDESK_RECORD`
-    /// names a file, the core records the session, and each line of its log is appended to the
-    /// file as the core hands it over, on the core thread.
-    init?() {
+    /// Nil if the core can't be created, and then `why` says why where the core says it. The core
+    /// reads nothing of the process: the bridge fills its settings from the environment of the
+    /// shell (`Session.create`). When `GITDESK_RECORD` names a file, the core records the session,
+    /// and each line of its log is appended to the file as the core hands it over, on the core
+    /// thread.
+    init?(why: inout gd_create_failure) {
         let environment = ProcessInfo.processInfo.environment
-        guard let core = Session.create(environment) else { return nil }
+        guard let core = Session.create(environment, &why) else { return nil }
         pointer = core
         logFile = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : LogFile(path: $0) }
         if let logFile {
@@ -178,7 +179,8 @@ final class Session {
     ///   absolute path, so that git asks the person in a dialog; where the file isn't there, as in
     ///   a run of the executable outside the bundle, the shell names none, git asks nothing and a
     ///   remote that asks fails (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
-    private static func create(_ environment: [String: String]) -> OpaquePointer? {
+    /// - Where it makes no core, `gd_create` writes why to `why`.
+    private static func create(_ environment: [String: String], _ why: inout gd_create_failure) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("GitDesk").path
@@ -201,7 +203,7 @@ final class Session {
                     gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
                     utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
                     has_askpass: hasAskpass, askpass: askpass)
-                return gd_create(&settings)
+                return gd_create(&settings, &why)
             }
         }
     }

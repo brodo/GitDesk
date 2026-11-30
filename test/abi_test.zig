@@ -212,23 +212,35 @@ fn after(shell: *Shell, number: u64) !Seen {
     return shell.wait(number, Events.after);
 }
 
-test "a core is not created without the folder of its state or git" {
+test "a core is not created without the folder of its state or git, and says why" {
     const s = try Sandbox.create();
     defer s.destroy();
     const complete = try recorder.settingsOf(s, &.{});
+    var why: h.gd_create_failure = undefined;
+    // Settings that can't be read name their field.
     var no_state = complete;
     no_state.stateDir = null;
-    try expectEqual(null, h.gd_create(&no_state));
-    var relative_state = complete;
-    relative_state.stateDir = "state";
-    try expectEqual(null, h.gd_create(&relative_state));
+    try expectEqual(null, h.gd_create(&no_state, null));
+    try expectEqual(null, h.gd_create(&no_state, &why));
+    try expect(why.kind == h.GD_CREATE_FAILURE_SETTINGS);
+    try expect(std.mem.indexOf(u8, std.mem.sliceTo(&why.text, 0), "stateDir") != null);
     var no_git = complete;
     no_git.git = null;
-    try expectEqual(null, h.gd_create(&no_git));
+    try expectEqual(null, h.gd_create(&no_git, &why));
+    try expect(why.kind == h.GD_CREATE_FAILURE_SETTINGS);
+    try expect(std.mem.indexOf(u8, std.mem.sliceTo(&why.text, 0), "git") != null);
+    // A path that is not absolute is refused by the project's create, by the name of its error.
+    var relative_state = complete;
+    relative_state.stateDir = "state";
+    try expectEqual(null, h.gd_create(&relative_state, &why));
+    try expect(why.kind == h.GD_CREATE_FAILURE_PROJECT);
+    try expectEqualStrings("StateDirNotAbsolute", std.mem.sliceTo(&why.text, 0));
     var git_by_name = complete;
     git_by_name.git = "git";
-    try expectEqual(null, h.gd_create(&git_by_name));
-    h.gd_destroy(h.gd_create(&complete) orelse return error.NoCore);
+    try expectEqual(null, h.gd_create(&git_by_name, &why));
+    try expect(why.kind == h.GD_CREATE_FAILURE_PROJECT);
+    try expectEqualStrings("GitNotAbsolute", std.mem.sliceTo(&why.text, 0));
+    h.gd_destroy(h.gd_create(&complete, &why) orelse return error.NoCore);
     try expect(!try s.exists("state/state.json")); // nothing happens until gd_start
 }
 
@@ -245,7 +257,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     defer shell.seen.arena.deinit();
     // The core copies the settings when it is created.
     const settings = try recorder.settingsOf(s, &.{});
-    const gd = h.gd_create(&settings) orelse return error.NoCore;
+    const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.

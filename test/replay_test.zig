@@ -120,7 +120,7 @@ fn record(s: *Sandbox) !Recorded {
     var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
     defer recording.deinit();
     const settings = try recorder.settingsOf(s, &can);
-    const gd = h.gd_create(&settings) orelse return error.NoCore;
+    const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
     var seen = try after(&shell, h.gd_start(gd, Events.onEvent, null, null, null, &shell));
@@ -302,7 +302,7 @@ test "a change from outside a session recorded replays without its watcher" {
     var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
     defer recording.deinit();
     const settings = try recorder.settingsOf(s, &can);
-    const gd = h.gd_create(&settings) orelse return error.NoCore;
+    const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
 

@@ -13,6 +13,10 @@ in dark mode. What was done once says so.
   up to date, shown on a pause over the item; the UI script reads it as text alone
 - [ ] An app started from the Finder whose core ends at a failed assertion: macOS's dialog that
   GitDesk quit unexpectedly, and the windows that open again at its Reopen
+- [ ] The app started with `GITDESK_STATE_DIR` set to a relative path, as `state`: the alert
+  "GitDesk can't start" says "GitDesk could not be set up with its settings.", and Console shows
+  the line "the core could not be created" with `StateDirNotAbsolute`
+  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md))
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] The place of commits moved by the keyboard beside the table's own drop line: the smoke
   test's snapshots `14i-drop-line-*` (a drag held over a gap, the table's line) and
