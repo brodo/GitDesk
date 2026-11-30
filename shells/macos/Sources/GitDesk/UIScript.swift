@@ -270,12 +270,18 @@ final class UIScript {
 
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
+    /// What a command did: it is done, and the next one follows, or it runs again in a moment.
+    private enum Outcome {
+        case done, later
+    }
+
     /// Tries the command again in a moment, until it has tried for 15 seconds.
-    private func retry(_ why: @autoclosure () -> String) {
+    private func retry(_ why: @autoclosure () -> String) -> Outcome {
         let since = retrying ?? Self.now
         retrying = since
         if Self.now - since > 15 { fail(why()) }
         after(0.02) { self.step() }
+        return .later
     }
 
     /// The commands that act: each is followed once what it caused settled (`settled`).
@@ -557,7 +563,15 @@ final class UIScript {
     private func step() {
         if let settling, !settled(settling) { return after(0.01) { self.step() } }
         settling = nil
-        guard let command = commands.first else { return }
+        guard let command = commands.first, run(command) == .done else { return }
+        retrying = nil
+        commands.removeFirst()
+        if Self.acting.contains(command[0]) { settling = (heard, Self.now) }
+        whenStill { self.step() }
+    }
+
+    /// Runs `command`, the first of those left.
+    private func run(_ command: [String]) -> Outcome {
         let argument = command.count > 1 ? command[1] : ""
         let rest = command.count > 2 ? command[2] : ""
         switch command[0] {
@@ -1064,7 +1078,8 @@ final class UIScript {
             let since = lastPictures?.since ?? Self.now
             if lastPictures?.pixels != pixels, Self.now - since < 2 {
                 lastPictures = (pixels, since)
-                return after(0.02) { self.step() }
+                after(0.02) { self.step() }
+                return .later
             }
             lastPictures = nil
             for (file, png) in pictures { try? png.write(to: URL(fileURLWithPath: file)) }
@@ -1082,10 +1097,7 @@ final class UIScript {
         default:
             fail("unknown command \(command[0])")
         }
-        retrying = nil
-        commands.removeFirst()
-        if Self.acting.contains(command[0]) { settling = (heard, Self.now) }
-        whenStill { self.step() }
+        return .done
     }
 }
 
