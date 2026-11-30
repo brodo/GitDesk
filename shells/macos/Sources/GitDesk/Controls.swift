@@ -59,9 +59,9 @@ extension NSView {
 }
 
 extension NSControl {
-    /// Enables the control while `shown` offers `action` and `also` holds, and explains it.
-    func enable(_ action: gd_action_id, in shown: Shown, also: Bool = true) {
-        isEnabled = shown.can(action) && also
+    /// Enables the control while `shown` offers `action`, and explains it.
+    func enable(_ action: gd_action_id, in shown: Shown) {
+        isEnabled = shown.can(action)
         explain(action, in: shown)
     }
 }

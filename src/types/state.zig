@@ -94,9 +94,9 @@ pub const CommitWithheld = enum {
 /// Why merging the branch compared is not offered: the condition `canMergeCompared`.
 pub const MergeComparedWithheld = enum { notComparing, nothingBehind };
 
-/// Why what acts on the current branch's history is not offered while the history shows another
-/// branch: the condition `notShowingOther`.
-pub const OtherBranchWithheld = enum { showsOther };
+/// Why comparing the current branch with another is not offered: the history shows another branch,
+/// or the repository has no branch but the current one. The condition `canCompareBranch`.
+pub const CompareWithheld = enum { showsOther, noOtherBranch };
 
 // The reasons of the items of the menu Commit, which act on the commits the history has selected
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): commits are moved by the keyboard
@@ -277,6 +277,8 @@ pub const History = struct {
     /// offered what leaves the current branch as it is
     /// (docs/adr/index.md#0215).
     showsOther: bool = false,
+    /// The repository has a local branch besides the current one, which a comparison can be with.
+    hasOtherBranch: bool = false,
     /// The history shows a branch the sidebar selected, the one checked out included: the area
     /// History is not the one shown, and `area.select` of it goes back to it
     /// (docs/adr/index.md#0222).

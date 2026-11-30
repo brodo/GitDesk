@@ -249,8 +249,10 @@ pub fn Of(comptime M: type) type {
             return open and selectedIsCurrent == false;
         }
 
-        pub fn notShowingOther(showsOther: bool) uim.Holds(t.OtherBranchWithheld) {
-            return if (showsOther) .{ .no = .showsOther } else .yes;
+        pub fn canCompareBranch(showsOther: bool, hasOtherBranch: bool) uim.Holds(t.CompareWithheld) {
+            if (showsOther) return .{ .no = .showsOther };
+            if (!hasOtherBranch) return .{ .no = .noOtherBranch };
+            return .yes;
         }
 
         /// Commits of a branch not checked out were dropped into the list or on a commit: a reorder or

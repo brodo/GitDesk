@@ -178,12 +178,11 @@ pub fn mergeComparedWithheld(reason: t.MergeComparedWithheld) []const u8 {
     };
 }
 
-/// Why `action`, which acts on the history of the current branch, is not offered while the history
-/// shows another branch.
-pub fn otherBranchWithheld(action: M.Action) []const u8 {
-    return switch (action) {
-        .@"compare.branch.select" => "Check out the branch shown to compare it with another",
-        else => "Check out the branch shown to change its commits",
+/// Why comparing the current branch with another is not offered.
+pub fn compareWithheld(reason: t.CompareWithheld) []const u8 {
+    return switch (reason) {
+        .showsOther => "Check out the branch shown to compare it with another",
+        .noOtherBranch => "The repository has no other branch to compare with",
     };
 }
 

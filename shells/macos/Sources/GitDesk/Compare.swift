@@ -139,7 +139,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
             asked = nil
             branchField.stringValue = now ?? ""
         }
-        branchField.enable(GD_ACTION_compare_branch_select, in: shown, also: !names.isEmpty)
+        branchField.enable(GD_ACTION_compare_branch_select, in: shown)
         clear.isHidden = !shown.can(GD_ACTION_compare_clear)
 
         tabs.isHidden = !comparing

@@ -148,11 +148,12 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .diffPairs, .type = t.DiffPair },
         },
         .actions = &.{
-            // The comparison is of the current branch's history: none while another shows.
+            // The comparison is of the current branch's history: none while another shows, nor
+            // with no other branch.
             .{
                 .name = .@"compare.branch.select",
                 .do = .to(.@"Op.LoadCompare"),
-                .when = .notShowingOther,
+                .when = .canCompareBranch,
                 .payload = t.Branch,
             },
             .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },

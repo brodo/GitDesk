@@ -274,6 +274,15 @@ test "the commit button and the comparison's merge say why they are not offered"
     );
 }
 
+test "the comparison's field says why it is not offered in a repository of one branch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    try expect(try j.can(.@"compare.branch.select"));
+    j.notify(.{ .status = j.status(.{ .branches = &.{"main"} }) });
+    try expectEqualStrings("The repository has no other branch to compare with", try why(j, .@"compare.branch.select"));
+}
+
 test "on a detached HEAD the remote's button says Publish branch, dimmed, and Push and Pull say why" {
     const j = try Journey.start(.{});
     defer j.destroy();

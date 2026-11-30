@@ -624,6 +624,9 @@ pub const Window = struct {
                 .hasMore = !app.history.comparing and app.pagedList().get() != null and
                     app.pagedList().get().?.len < app.pagedTotal(),
                 .showsOther = app.showsOther(),
+                .hasOtherBranch = for (s.branches) |name| {
+                    if (!eql(name, s.branch)) break true;
+                } else false,
                 .showsBranch = app.shownBranch() != null,
                 .branch = app.listedBranch(),
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
@@ -942,7 +945,7 @@ pub const Window = struct {
             .onBranchWithCommit => texts.mergeWithheld(reason, action),
             .canCommit => texts.commitWithheld(a, reason, conflicted),
             .canMergeCompared => texts.mergeComparedWithheld(reason),
-            .notShowingOther => texts.otherBranchWithheld(action),
+            .canCompareBranch => texts.compareWithheld(reason),
             .oneCommitSelected,
             .oneCommitOfCurrentSelected,
             .commitIsHead,

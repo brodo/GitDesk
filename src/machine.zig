@@ -240,9 +240,13 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.selectedIsCurrent"),
             .window(.repositoryOpen),
         } },
-        // The history shows no branch that is not checked out: what writes on the current branch
-        // from where a commit is in it, and the comparison, are offered (ADR 0215).
-        .{ .name = .notShowingOther, .reads = &.{.window(.@"history.showsOther")}, .why = t.OtherBranchWithheld },
+        // The history shows no branch that is not checked out, and the repository has another
+        // branch: the comparison is offered (ADR 0215).
+        .{
+            .name = .canCompareBranch,
+            .reads = &.{ .window(.@"history.showsOther"), .window(.@"history.hasOtherBranch") },
+            .why = t.CompareWithheld,
+        },
         .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
         .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
         .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },

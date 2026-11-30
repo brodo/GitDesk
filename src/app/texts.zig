@@ -47,7 +47,7 @@ pub const mergeWithheld = withheld.mergeWithheld;
 pub const commitWithheld = withheld.commitWithheld;
 pub const continueWithheld = withheld.continueWithheld;
 pub const mergeComparedWithheld = withheld.mergeComparedWithheld;
-pub const otherBranchWithheld = withheld.otherBranchWithheld;
+pub const compareWithheld = withheld.compareWithheld;
 pub const selectedCommitsWithheld = withheld.selectedCommitsWithheld;
 
 pub const banner = conflicts.banner;
