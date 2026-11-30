@@ -570,10 +570,23 @@ final class UIScript {
         whenStill { self.step() }
     }
 
-    /// Runs `command`, the first of those left.
+    /// Runs `command`, the first of those left: each group of commands answers those it has, and
+    /// nil for the others.
     private func run(_ command: [String]) -> Outcome {
         let argument = command.count > 1 ? command[1] : ""
         let rest = command.count > 2 ? command[2] : ""
+        if let outcome = checkCommand(command, argument, rest) ?? menuCommand(command, argument, rest)
+            ?? menuBarCommand(command, argument, rest) ?? listCommand(command, argument, rest)
+            ?? viewCommand(command, argument, rest) ?? diffCommand(command, argument, rest)
+            ?? dragCommand(command, argument, rest) ?? appCommand(command, argument, rest) {
+            return outcome
+        }
+        fail("unknown command \(command[0])")
+    }
+
+    /// The checks of what the views show: whether one is there, enabled, focused or selected, its
+    /// state, its text, its help and its size, and the titles of the windows and the toolbar's mark.
+    private func checkCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
         case "wait":
             let view = find(argument)
@@ -585,6 +598,83 @@ final class UIScript {
         case "disabled":
             guard let control = find(argument) as? NSControl else { return retry("no control \(argument)") }
             if control.isEnabled { return retry("\(argument) is enabled") }
+        case "focused":
+            // A text field edits in its window's field editor, whose delegate it is.
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            let responder = view.window?.firstResponder
+            let editor = (responder as? NSTextView)?.delegate
+            if responder !== view, editor == nil || editor !== view {
+                return retry("\(argument) has no focus")
+            }
+        case "rowselected", "rowunselected":
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
+            let row = table.row(for: view)
+            let selected = row >= 0 && table.isRowSelected(row)
+            if selected != (command[0] == "rowselected") {
+                return retry("the row of \(argument) is \(selected ? "" : "not ")selected")
+            }
+        case "state":
+            let state = (find(argument) as? NSButton)?.state
+            let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
+            if name != rest { return retry("\(argument) is \(name), not \(rest)") }
+        case "wider":
+            if let lines = find(argument) as? DiffLines {
+                if !lines.wider { return retry("no side of \(argument) is wider than it shows") }
+                break
+            }
+            guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
+                return retry("no scrolled view \(argument)")
+            }
+            if view.frame.width <= clip.bounds.width {
+                return retry("\(argument) is \(view.frame.width) wide, no wider than \(clip.bounds.width)")
+            }
+        case "expect":
+            let view = find(argument)
+            let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView)?.string ?? ""
+            let title = (view as? NSButton)?.title ?? ""
+            if !shown.contains(rest), !title.contains(rest) {
+                return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")
+            }
+        case "help":
+            let help = find(argument)?.toolTip ?? ""
+            if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
+        case "label":
+            let said = find(argument)?.accessibilityLabel() ?? ""
+            if !said.contains(rest) { return retry("\(argument) has the label \"\(said)\", not \"\(rest)\"") }
+        case "height":
+            guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
+            let (tall, its) = (view.frame.height, other.frame.height)
+            if tall != its { return retry("\(argument) is \(tall) points tall, \(rest) \(its)") }
+        case "rows":
+            let view = find(argument)
+            let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
+            if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
+        case "selected":
+            let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
+            if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
+        case "title":
+            let title = mainWindow?.title ?? ""
+            if title != command.dropFirst().joined(separator: " ") {
+                return retry("the window is titled \"\(title)\"")
+            }
+        case "keytitle":
+            let title = NSApp.keyWindow?.title ?? ""
+            if title != command.dropFirst().joined(separator: " ") {
+                return retry("the key window is titled \"\(title)\"")
+            }
+        case "toolbarselected":
+            let selected = NSApp.keyWindow?.toolbar?.selectedItemIdentifier?.rawValue ?? "none"
+            if selected != argument { return retry("the toolbar marks \(selected), not \(argument)") }
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// The menu or the popover that is open: its items, a pick of one, and its close.
+    private func menuCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
         case "menu":
             let items = menu()?.items.count ?? -1
             if items != Int(argument) { return retry("the menu has \(items) items, not \(argument)") }
@@ -618,48 +708,38 @@ final class UIScript {
                 return retry("the menu has no item \(argument)")
             }
             if item.state != .on { return retry("\(argument) is not checked") }
-        case "choose", "option", "options":
-            let view = find(argument)
-            let box = view as? NSComboBox
-            let popup = view as? NSPopUpButton
-            // A row of a combo box is the name it offers, and what its list shows after a tab.
-            guard let rows = box.map(comboRows) ?? popup?.itemTitles else {
-                return retry("no combo box or popup \(argument)")
+        case "closemenu":
+            if closing == nil {
+                guard let open = menu() else { fail("no menu is open") }
+                closing = (open, open === menuBarMenu ? nil : shell?.shown?.view)
+                open.cancelTracking()
             }
-            let items = rows.map { String($0.split(separator: "\t", maxSplits: 1).first ?? "") }
-            if command[0] == "options" {
-                if items.count != Int(rest) { return retry("\(argument) offers \(items.count) items, not \(rest)") }
-            } else if command[0] == "option",
-                      rows.contains(where: { $0.replacingOccurrences(of: "\t", with: " ") == rest }) {
-                // A row that says the name and what its list shows after it, a space between.
-            } else if let index = items.firstIndex(of: rest) {
-                if command[0] == "choose" {
-                    if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
-                    if let box { box.selectItem(at: index) }
-                    if let popup, let action = popup.action {
-                        // As a choice from its menu: the popup selects the item and sends its action.
-                        popup.selectItem(at: index)
-                        NSApp.sendAction(action, to: popup.target, from: popup)
-                    }
-                }
-            } else {
-                return retry("\(argument) offers \(rows), not \"\(rest)\"")
+            // A menu of the menu bar leaves the view under it as it was: it names none.
+            if let left = closing, menu() === left.menu || (left.view != nil && shell?.shown?.view == left.view) {
+                // A menu that began to track after the first try closes at this one.
+                if menu() === left.menu { left.menu?.cancelTracking() }
+                return retry("the menu did not close")
             }
-        case "expand", "collapse":
-            // The list of a combo box opens or closes, as VoiceOver opens it.
-            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
-            // The cell's own actions of its button, which AppKit doesn't publish: the accessibility
-            // value says the list is open without opening it.
-            let expand = command[0] == "expand"
-            let shown = {
-                NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("ComboBox") }
+            closing = nil
+        case "closepopover":
+            if closing == nil {
+                guard let popover = shell?.openedPopover else { return retry("no popover is open") }
+                closing = (nil, shell?.shown?.view)
+                popover.performClose(nil)
             }
-            if shown() != expand, let cell = box.cell {
-                let action = NSSelectorFromString(expand ? "popUp:" : "dismissPopUp:")
-                if !cell.responds(to: action) { fail("the combo box \(argument) can't be opened or closed") }
-                cell.perform(action, with: nil)
-                if shown() != expand { return retry("the list of \(argument) didn't open or close") }
+            if let left = closing, shell?.openedPopover != nil || shell?.shown?.view == left.view {
+                return retry("the popover did not close")
             }
+            closing = nil
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// The items and the menus of the menu bar.
+    private func menuBarCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
         case "menubar":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             if !validate(item) { return retry("\(argument) is disabled") }
@@ -704,6 +784,67 @@ final class UIScript {
                 open.popUp(positioning: nil, at: at, in: view)
                 if self.menuBarMenu === open { self.menuBarMenu = nil }
             }
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// The list of a combo box or a popup: what it offers, a pick of it, and its opening.
+    private func listCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
+        case "choose", "option", "options":
+            let view = find(argument)
+            let box = view as? NSComboBox
+            let popup = view as? NSPopUpButton
+            // A row of a combo box is the name it offers, and what its list shows after a tab.
+            guard let rows = box.map(comboRows) ?? popup?.itemTitles else {
+                return retry("no combo box or popup \(argument)")
+            }
+            let items = rows.map { String($0.split(separator: "\t", maxSplits: 1).first ?? "") }
+            if command[0] == "options" {
+                if items.count != Int(rest) { return retry("\(argument) offers \(items.count) items, not \(rest)") }
+            } else if command[0] == "option",
+                      rows.contains(where: { $0.replacingOccurrences(of: "\t", with: " ") == rest }) {
+                // A row that says the name and what its list shows after it, a space between.
+            } else if let index = items.firstIndex(of: rest) {
+                if command[0] == "choose" {
+                    if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
+                    if let box { box.selectItem(at: index) }
+                    if let popup, let action = popup.action {
+                        // As a choice from its menu: the popup selects the item and sends its action.
+                        popup.selectItem(at: index)
+                        NSApp.sendAction(action, to: popup.target, from: popup)
+                    }
+                }
+            } else {
+                return retry("\(argument) offers \(rows), not \"\(rest)\"")
+            }
+        case "expand", "collapse":
+            // The list of a combo box opens or closes, as VoiceOver opens it.
+            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
+            // The cell's own actions of its button, which AppKit doesn't publish: the accessibility
+            // value says the list is open without opening it.
+            let expand = command[0] == "expand"
+            let shown = {
+                NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("ComboBox") }
+            }
+            if shown() != expand, let cell = box.cell {
+                let action = NSSelectorFromString(expand ? "popUp:" : "dismissPopUp:")
+                if !cell.responds(to: action) { fail("the combo box \(argument) can't be opened or closed") }
+                cell.perform(action, with: nil)
+                if shown() != expand { return retry("the list of \(argument) didn't open or close") }
+            }
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// What acts on a view: a click, a key, an action sent, a text typed or left, a row selected or
+    /// scrolled to, the width of the window and of the sidebar, an item of the toolbar.
+    private func viewCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
         case "press":
             guard let button = find(argument) as? NSButton else { return retry("no button \(argument)") }
             if !button.isEnabled { return retry("\(argument) is disabled") }
@@ -718,39 +859,8 @@ final class UIScript {
                   let control = Sidebar.disclosure(of: rowView)
             else { fail("the row of \(argument) has no disclosure control") }
             control.performClick(nil)
-        case "closemenu":
-            if closing == nil {
-                guard let open = menu() else { fail("no menu is open") }
-                closing = (open, open === menuBarMenu ? nil : shell?.shown?.view)
-                open.cancelTracking()
-            }
-            // A menu of the menu bar leaves the view under it as it was: it names none.
-            if let left = closing, menu() === left.menu || (left.view != nil && shell?.shown?.view == left.view) {
-                // A menu that began to track after the first try closes at this one.
-                if menu() === left.menu { left.menu?.cancelTracking() }
-                return retry("the menu did not close")
-            }
-            closing = nil
-        case "closepopover":
-            if closing == nil {
-                guard let popover = shell?.openedPopover else { return retry("no popover is open") }
-                closing = (nil, shell?.shown?.view)
-                popover.performClose(nil)
-            }
-            if let left = closing, shell?.openedPopover != nil || shell?.shown?.view == left.view {
-                return retry("the popover did not close")
-            }
-            closing = nil
         case "key":
             press(argument)
-        case "focused":
-            // A text field edits in its window's field editor, whose delegate it is.
-            guard let view = find(argument) else { return retry("no view \(argument)") }
-            let responder = view.window?.firstResponder
-            let editor = (responder as? NSTextView)?.delegate
-            if responder !== view, editor == nil || editor !== view {
-                return retry("\(argument) has no focus")
-            }
         case "send":
             guard let id = action(named: argument) else { fail("no action \(argument)") }
             core?.send(action: id)
@@ -793,14 +903,6 @@ final class UIScript {
                 else { fail("no event") }
                 NSApp.postEvent(event, atStart: false)
             }
-        case "rowselected", "rowunselected":
-            guard let view = find(argument) else { return retry("no view \(argument)") }
-            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
-            let row = table.row(for: view)
-            let selected = row >= 0 && table.isRowSelected(row)
-            if selected != (command[0] == "rowselected") {
-                return retry("the row of \(argument) is \(selected ? "" : "not ")selected")
-            }
         case "type":
             if let view = find(argument) as? NSTextView {
                 view.string = rest.replacingOccurrences(of: "\\n", with: "\n")
@@ -811,45 +913,6 @@ final class UIScript {
                 field.delegate?.controlTextDidChange?(
                     Notification(name: NSControl.textDidChangeNotification, object: field))
             }
-        case "state":
-            let state = (find(argument) as? NSButton)?.state
-            let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
-            if name != rest { return retry("\(argument) is \(name), not \(rest)") }
-        case "wider":
-            if let lines = find(argument) as? DiffLines {
-                if !lines.wider { return retry("no side of \(argument) is wider than it shows") }
-                break
-            }
-            guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
-                return retry("no scrolled view \(argument)")
-            }
-            if view.frame.width <= clip.bounds.width {
-                return retry("\(argument) is \(view.frame.width) wide, no wider than \(clip.bounds.width)")
-            }
-        case "expect":
-            let view = find(argument)
-            let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView)?.string ?? ""
-            let title = (view as? NSButton)?.title ?? ""
-            if !shown.contains(rest), !title.contains(rest) {
-                return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")
-            }
-        case "help":
-            let help = find(argument)?.toolTip ?? ""
-            if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
-        case "label":
-            let said = find(argument)?.accessibilityLabel() ?? ""
-            if !said.contains(rest) { return retry("\(argument) has the label \"\(said)\", not \"\(rest)\"") }
-        case "height":
-            guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
-            let (tall, its) = (view.frame.height, other.frame.height)
-            if tall != its { return retry("\(argument) is \(tall) points tall, \(rest) \(its)") }
-        case "rows":
-            let view = find(argument)
-            let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
-            if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
-        case "selected":
-            let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
-            if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
         case "scroll":
             guard let row = Int(rest) else { fail("no row") }
             if let lines = find(argument) as? DiffLines {
@@ -858,6 +921,46 @@ final class UIScript {
             }
             guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
             table.scrollRowToVisible(row)
+        case "select":
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
+            if !table.isEnabled { return retry("the table of \(argument) is disabled") }
+            let row = table.row(for: view)
+            if row < 0 { fail("\(argument) is in no row") }
+            table.selectRowIndexes([row], byExtendingSelection: false)
+        case "width":
+            guard let window = mainWindow, let width = Double(argument) else { fail("no window, or no width") }
+            // As a drag of the edge: the window's delegate gets the size asked for first.
+            let asked = NSSize(width: width, height: window.frame.height)
+            let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
+            window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        case "sidebarwidth":
+            guard let split = mainWindow?.contentViewController as? WindowContent, let width = Double(argument)
+            else { fail("no split view, or no width") }
+            if split.splitViewItems.count != 3 || split.splitViewItems[0].isCollapsed { fail("no sidebar is shown") }
+            // The panes take the widths they begin with first, which would undo this one.
+            if !split.placed { return retry("the panes are not placed yet") }
+            split.splitView.setPosition(width, ofDividerAt: 0)
+            split.splitView.layoutSubtreeIfNeeded()
+        case "leave":
+            guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
+            field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification,
+                                                                   object: field))
+        case "toolbar":
+            guard let item = NSApp.keyWindow?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == argument }),
+                  let action = item.action
+            else { return retry("the key window's toolbar has no item \(argument)") }
+            NSApp.sendAction(action, to: item.target, from: item)
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// The diff's text: the clicks and drags in its gutter and its text, its selection, its find
+    /// bar and the marks of its check column.
+    private func diffCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
         case "gutter", "rightgutter", "drag", "text", "righttext", "textdrag", "textword":
             let rows = rest.split(separator: " ").compactMap(UIScript.sideOf)
             guard let lines = find(argument) as? DiffLines, let window = lines.window, let first = rows.first else {
@@ -900,11 +1003,6 @@ final class UIScript {
             guard let lines = find("diff.lines") as? DiffLines else { return retry("no diff is shown") }
             let shown = lines.selectedText
             if shown != wanted { return retry("the diff shows \"\(shown.prefix(80))\" selected") }
-        case "pasteboard":
-            let words = rest.isEmpty ? argument : argument + " " + rest
-            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
-            let copied = NSPasteboard.general.string(forType: .string) ?? ""
-            if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "findbar":
             guard let lines = find(argument) as? DiffLines else { return retry("no diff \(argument)") }
             let wanted: [DiffSide] = switch rest {
@@ -934,6 +1032,35 @@ final class UIScript {
             else { return retry("no find bar has the focus") }
             editor.selectAll(nil)
             editor.insertText(words, replacementRange: editor.selectedRange())
+        case "mark":
+            let parts = rest.split(separator: " ").map(String.init)
+            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("mark needs a row and a state")
+            }
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
+                return retry("\(argument) shows no row \(row)")
+            }
+            let name = lines.markState(row: row, side: side)
+            if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
+        case "markhelp":
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("markhelp needs a row and a text")
+            }
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
+                return retry("\(argument) shows no row \(row)")
+            }
+            let help = lines.markHelp(row: row, side: side) ?? ""
+            if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// A drag of the rows of a table, dropped or held.
+    private func dragCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
         case "drop", "nodrop":
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")
@@ -986,69 +1113,22 @@ final class UIScript {
             guard let held else { fail("no drag is held") }
             held.table.draggingExited(held.drag)
             self.held = nil
-        case "mark":
-            let parts = rest.split(separator: " ").map(String.init)
-            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
-                fail("mark needs a row and a state")
-            }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
-                return retry("\(argument) shows no row \(row)")
-            }
-            let name = lines.markState(row: row, side: side)
-            if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
-        case "markhelp":
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
-                fail("markhelp needs a row and a text")
-            }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
-                return retry("\(argument) shows no row \(row)")
-            }
-            let help = lines.markHelp(row: row, side: side) ?? ""
-            if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
-        case "select":
-            guard let view = find(argument) else { return retry("no view \(argument)") }
-            guard let table = enclosing(view) else { fail("\(argument) is in no table") }
-            if !table.isEnabled { return retry("the table of \(argument) is disabled") }
-            let row = table.row(for: view)
-            if row < 0 { fail("\(argument) is in no row") }
-            table.selectRowIndexes([row], byExtendingSelection: false)
-        case "width":
-            guard let window = mainWindow, let width = Double(argument) else { fail("no window, or no width") }
-            // As a drag of the edge: the window's delegate gets the size asked for first.
-            let asked = NSSize(width: width, height: window.frame.height)
-            let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
-            window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
-        case "sidebarwidth":
-            guard let split = mainWindow?.contentViewController as? WindowContent, let width = Double(argument)
-            else { fail("no split view, or no width") }
-            if split.splitViewItems.count != 3 || split.splitViewItems[0].isCollapsed { fail("no sidebar is shown") }
-            // The panes take the widths they begin with first, which would undo this one.
-            if !split.placed { return retry("the panes are not placed yet") }
-            split.splitView.setPosition(width, ofDividerAt: 0)
-            split.splitView.layoutSubtreeIfNeeded()
-        case "title":
-            let title = mainWindow?.title ?? ""
-            if title != command.dropFirst().joined(separator: " ") {
-                return retry("the window is titled \"\(title)\"")
-            }
-        case "leave":
-            guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
-            field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification,
-                                                                   object: field))
-        case "keytitle":
-            let title = NSApp.keyWindow?.title ?? ""
-            if title != command.dropFirst().joined(separator: " ") {
-                return retry("the key window is titled \"\(title)\"")
-            }
-        case "toolbar":
-            guard let item = NSApp.keyWindow?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == argument }),
-                  let action = item.action
-            else { return retry("the key window's toolbar has no item \(argument)") }
-            NSApp.sendAction(action, to: item.target, from: item)
-        case "toolbarselected":
-            let selected = NSApp.keyWindow?.toolbar?.selectedItemIdentifier?.rawValue ?? "none"
-            if selected != argument { return retry("the toolbar marks \(selected), not \(argument)") }
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// The app and what is outside its views: the clipboard, the app made active, its appearance,
+    /// the program chooser and the browser answered, a shell command, a snapshot, the calls that
+    /// run, and a quit.
+    private func appCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
+        switch command[0] {
+        case "pasteboard":
+            let words = rest.isEmpty ? argument : argument + " " + rest
+            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
+            let copied = NSPasteboard.general.string(forType: .string) ?? ""
+            if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "activate":
             shell?.activated()
         case "appearance":
@@ -1095,7 +1175,7 @@ final class UIScript {
         case "quit":
             windows?.quit()
         default:
-            fail("unknown command \(command[0])")
+            return nil
         }
         return .done
     }
