@@ -4858,6 +4858,30 @@ test "a branch whose upstream has another name pushes to it, by force too, as Gi
     try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "main"));
 }
 
+test "a push a hook or a tag of the remote refuses fails as one of the remote, with git's words" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    try s.writeScript("origin.git/hooks/pre-receive", "echo 'no pushes here' >&2; exit 1");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    const declined = try s.expectError(.@"Git.Push", .@"Remote.Failed", repo, .{ .branch = "main", .kind = .plain });
+    try expectSays(declined, "no pushes here");
+    try expectSays(declined, "! [remote rejected] refs/heads/main -> refs/heads/main (pre-receive hook declined)");
+    try s.remove("origin.git/hooks/pre-receive");
+
+    // A tag the remote has on another commit: the branch goes, the tag doesn't.
+    _ = try s.git("other", &.{ "tag", "v1" });
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "v1" });
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "v1" });
+    const exists = try s.expectError(.@"Git.Push", .@"Remote.Failed", repo, .{
+        .branch = "main",
+        .kind = .plain,
+        .tags = &.{"v1"},
+    });
+    try expectSays(exists, "! [rejected] refs/tags/v1 -> refs/tags/v1 (already exists)");
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("origin.git", "main"));
+}
+
 test "a branch named like a refspec that forces is pushed as itself, and publishes on any push" {
     const s = try Sandbox.create();
     defer s.destroy();

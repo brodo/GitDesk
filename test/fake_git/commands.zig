@@ -2287,14 +2287,14 @@ fn saveTagsToPush(world: *World, waiting: t.RepositoryTags) !void {
 }
 
 /// The tags of `repo` on the commits of `tip` that `remote` lacks go there, as a push with
-/// `--follow-tags` takes them. Whether the remote has one of a name on another commit, which
-/// it refuses.
-pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: []const u8) !bool {
+/// `--follow-tags` takes them. The first the remote has of a name on another commit, which it
+/// refuses, if any.
+pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: []const u8) !?[]const u8 {
     const sent = try world.reach(a, &.{tip});
-    var refused = false;
+    var refused: ?[]const u8 = null;
     for (repo.git.tags.items) |tag| if (world.holds(sent, tag.sha)) {
         if (refIn(remote.tags.items, tag.name)) |theirs| {
-            if (!eql(theirs, tag.sha)) refused = true;
+            if (!eql(theirs, tag.sha) and refused == null) refused = tag.name;
         } else try remote.tags.append(world.w(), tag);
     };
     return refused;
@@ -2306,7 +2306,8 @@ pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: 
 /// branch has commits this one lacks, or by force, which it refuses where its branch is not what
 /// the last fetch saw; a branch without one, of any kind, plainly to its own name, which sets its
 /// upstream there. A tag named that `repo` lacks fails it before anything goes, as git finds no
-/// ref for it.
+/// ref for it; one the remote has on another commit fails it once the branch went, as one of the
+/// remote (`rejected` of src/exec/remote.zig).
 pub fn push(
     world: *World,
     a: Allocator,
@@ -2337,19 +2338,25 @@ pub fn push(
     try setRef(world.w(), &remote.branches, to, tip);
     try setRef(world.w(), &link.tracking, to, tip);
     if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
-    var refused = try world.sendTags(a, repo, remote, tip);
-    if (try sendNamed(world, repo, remote, tags)) refused = true;
-    if (refused) return error.Rejected;
+    const followed = try world.sendTags(a, repo, remote, tip);
+    const named = try sendNamed(world, repo, remote, tags);
+    // A tag the remote has on another commit is no commit the branch lacks: the push fails as one
+    // of the remote, with git's words, and the branch has gone.
+    if (followed orelse named) |tag| return world.failAs(
+        .@"Remote.Failed",
+        "error: failed to push some refs to '{s}'\n! [rejected] refs/tags/{s} -> refs/tags/{s} (already exists)",
+        .{ link.url, tag, tag },
+    );
 }
 
 /// The tags `names` of `repo` go to `remote`, whatever their commit, as a push that names them
-/// takes them: whether the remote has one of a name on another commit, which it refuses
+/// takes them: the first the remote has of a name on another commit, which it refuses, if any
 /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-fn sendNamed(world: *World, repo: *Repo, remote: *Remote, names: []const []const u8) !bool {
-    var refused = false;
+fn sendNamed(world: *World, repo: *Repo, remote: *Remote, names: []const []const u8) !?[]const u8 {
+    var refused: ?[]const u8 = null;
     for (repo.git.tags.items) |tag| if (has(names, tag.name)) {
         if (refIn(remote.tags.items, tag.name)) |theirs| {
-            if (!eql(theirs, tag.sha)) refused = true;
+            if (!eql(theirs, tag.sha) and refused == null) refused = tag.name;
         } else try remote.tags.append(world.w(), tag);
     };
     return refused;

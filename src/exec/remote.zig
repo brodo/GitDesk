@@ -2,7 +2,8 @@
 //! ones of the repository settings: the URL of `origin`, set or removed, what the settings start
 //! with, and the repository's own name and email. Those that talk to it report the
 //! progress git prints and stop when their call is cancelled. A push the
-//! remote refuses fails as `Git.PushRejected`, and any other failure of the command that talks
+//! remote refuses for commits it has that the push lacks (`rejected`) fails as `Git.PushRejected`,
+//! and any other failure of the command that talks
 //! to the remote as `Remote.Failed` (`Run.talk`,
 //! docs/adr/index.md#0165); what the status says
 //! after a failure is the app core's to read.
@@ -18,7 +19,7 @@ const Work = @import("work.zig").Work;
 const t = shared.t;
 
 pub const Error = error{
-    /// The remote refused the push.
+    /// The remote refused the push, as it has commits the push lacks.
     Rejected,
 };
 
@@ -290,21 +291,78 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
     const output = try r.exec(args.items);
     if (output.code == 0) return;
     const failure = r.failedTalking(args.items, output);
-    if (failure == error.RemoteFailed and rejected(output.stdout)) return error.Rejected;
+    if (failure != error.RemoteFailed) return failure;
+    if (rejected(output.stdout)) return error.Rejected;
+    // Why the remote refused a ref is said on stdout alone, under `--porcelain`.
+    const why = try refusals(a, output.stdout);
+    if (why.len != 0) r.cause = try std.mem.concat(a, u8, &.{ r.cause, "\n", why });
     return failure;
 }
 
-/// Whether the output of `git push --porcelain` holds a ref the remote
-/// refused: a line that starts with `!` and a tab.
+/// The refs `git push --porcelain` says were refused, each on a line as git says it to a person:
+/// `! [remote rejected] refs/heads/main -> refs/heads/main (pre-receive hook declined)`.
+fn refusals(a: std.mem.Allocator, porcelain: []const u8) ![]const u8 {
+    var said: std.ArrayList(u8) = .empty;
+    var lines = std.mem.tokenizeAny(u8, porcelain, "\r\n");
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "!\t")) continue;
+        var fields = std.mem.splitScalar(u8, line, '\t');
+        _ = fields.next();
+        const refs = fields.next() orelse continue;
+        const summary = fields.next() orelse continue;
+        const colon = std.mem.findScalar(u8, refs, ':') orelse refs.len;
+        const to = if (colon < refs.len) refs[colon + 1 ..] else refs;
+        const paren = std.mem.find(u8, summary, " (") orelse summary.len;
+        if (said.items.len != 0) try said.append(a, '\n');
+        try said.print(a, "! {s} {s} -> {s}{s}", .{ summary[0..paren], refs[0..colon], to, summary[paren..] });
+    }
+    return said.items;
+}
+
+test "a ref the remote refused is said as git says it to a person" {
+    const a = std.testing.allocator;
+    var arena: std.heap.ArenaAllocator = .init(a);
+    defer arena.deinit();
+    try std.testing.expectEqualStrings(
+        "! [remote rejected] refs/heads/main -> refs/heads/main (pre-receive hook declined)\n" ++
+            "! [rejected] refs/tags/v1 -> refs/tags/v1 (already exists)",
+        try refusals(arena.allocator(), "To /tmp/origin\n" ++
+            "!\trefs/heads/main:refs/heads/main\t[remote rejected] (pre-receive hook declined)\n" ++
+            "*\trefs/heads/b:refs/heads/b\t[new branch]\n" ++
+            "!\trefs/tags/v1:refs/tags/v1\t[rejected] (already exists)\nDone\n"),
+    );
+}
+
+/// Whether the output of `git push --porcelain` holds a ref the remote refused as it has commits the
+/// push lacks: a line that starts with `!` and a tab, whose summary is `[rejected]` for `fetch first`
+/// or `non-fast-forward`, or for `stale info` of a push by force whose lease the remote's branch
+/// broke. A fetch is what ends those. Any other refusal, a hook's or a protected branch's
+/// (`[remote rejected]`) or a tag the remote has already (`already exists`), is not: the push fails
+/// as one of the remote, with git's words, as GitHub Desktop shows it (docs/decisions.md).
 pub fn rejected(porcelain: []const u8) bool {
     var lines = std.mem.tokenizeAny(u8, porcelain, "\r\n");
-    while (lines.next()) |line| if (std.mem.startsWith(u8, line, "!\t")) return true;
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "!\t")) continue;
+        var fields = std.mem.splitScalar(u8, line, '\t');
+        _ = fields.next();
+        _ = fields.next();
+        const summary = fields.next() orelse continue;
+        inline for (.{ "fetch first", "non-fast-forward", "stale info" }) |reason| {
+            if (std.mem.eql(u8, summary, "[rejected] (" ++ reason ++ ")")) return true;
+        }
+    }
     return false;
 }
 
-test "a push the remote refused has a line that says so" {
+test "a push the remote refused for commits it has has a line that says so, and no other refusal does" {
     const expect = std.testing.expect;
-    try expect(rejected("To /tmp/origin\n!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone\n"));
-    try expect(!rejected("To /tmp/origin\n*\trefs/heads/main:refs/heads/main\t[new branch]\nDone\n"));
+    const to = "To /tmp/origin\n";
+    try expect(rejected(to ++ "!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone\n"));
+    try expect(rejected(to ++ "!\trefs/heads/main:refs/heads/main\t[rejected] (non-fast-forward)\nDone\n"));
+    try expect(rejected(to ++ "!\trefs/heads/main:refs/heads/main\t[rejected] (stale info)\nDone\n"));
+    try expect(!rejected(to ++ "!\trefs/heads/main:refs/heads/main\t[remote rejected] (pre-receive hook declined)\n"));
+    try expect(!rejected(to ++ "*\trefs/heads/main:refs/heads/main\t[new branch]\n" ++
+        "!\trefs/tags/v1:refs/tags/v1\t[rejected] (already exists)\nDone\n"));
+    try expect(!rejected(to ++ "*\trefs/heads/main:refs/heads/main\t[new branch]\nDone\n"));
     try expect(!rejected(""));
 }

@@ -277,8 +277,13 @@ How an executor works:
   are
   ([decisions](decisions.md), "Hide Whitespace").
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
-  publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
-  ([ADR 0109](adr/index.md#0109)).
+  publish the remote refuses as it has commits the push lacks, which a fetch ends, is
+  `Git.PushRejected`, which opens `PushRejectedDialog`
+  ([ADR 0109](adr/index.md#0109)): a ref `git push --porcelain` says is `[rejected]` for
+  `fetch first`, `non-fast-forward` or, by force, `stale info`. Any other refusal, a hook's or a
+  protected branch's (`[remote rejected]`) or a tag the remote has on another commit
+  (`already exists`), is `Remote.Failed`, whose cause adds git's line of each ref refused, as
+  GitHub Desktop shows such a refusal in its error dialog ([decisions](decisions.md)).
 - **A write of the saved state the disk refuses** fails as an error no executor expected fails
   (below), `Internal`, with words for its cause: the file, and why, such as
   "…/state.json can't be written, as GitDesk may not write in its folder" or "the disk is full"
@@ -304,8 +309,8 @@ How an executor works:
   - `Repository.Missing`: the folder of the working tree the command ran in is not there, or holds
     no repository: no `.git`, or a `.git` file that names a git folder that is not there.
   - `Remote.Failed`: a command that talks to a remote failed, known by the command: a fetch, a
-    push other than one the remote refuses (`Git.PushRejected`), a clone, a deletion of a branch
-    of the remote, and the fetch of a pull, which the executor runs apart from its merge
+    push other than one the remote refuses for its commits (`Git.PushRejected`), a clone, a
+    deletion of a branch of the remote, and the fetch of a pull, which the executor runs apart from its merge
     (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `branch.<name>.rebase`, else
     `pull.rebase`, asks for one, as the status says in `pullRebases`). A
     branch without a commit to push and a folder to clone into that holds something are refused
