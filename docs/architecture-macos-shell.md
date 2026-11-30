@@ -32,6 +32,26 @@ Why: [ADR 0045](adr/index.md#0045).
   deployment target, `build.zig` as the least system of the core's and the helper's target, and
   `build.sh` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
   it is built on, and what ships is built on Apple silicon.
+- **Files.** The Swift files of `shells/macos/Sources/GitDesk`, by area:
+  - the app and the core: `main.swift` (the app's delegate), `Bridge.swift` (the session, its
+    inbox and the messages it sends), `Values.swift` (what the core hands the shell and how a
+    view reads it), `Effects.swift` (the shell effects), `AppError.swift` (the app's error) and
+    `UIScript.swift` (the script that drives the app for the smoke test)
+  - the windows: `Windows.swift` (a window per window of the event), `Shell.swift` (a window of a
+    repository, its sheets and menus), `Window.swift` (its sidebar, list and detail),
+    `Toolbar.swift`, `Settings.swift` (the settings' window) and `Shortcuts.swift` (the window
+    Keyboard Shortcuts)
+  - the sidebar: `Sidebar.swift` and `SidebarCells.swift`
+  - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a
+    repository that can't be found), `ChangesScreen.swift`, `HistoryScreen.swift` with
+    `CommitCell.swift`, `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
+    `StashScreen.swift`, and `CommittedFiles.swift`, the files of a commit or of the stash
+  - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
+    `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
+    (the rows read) and `DiffGutter.swift`
+  - the dialogs and menus: `Sheets.swift` (the dialogs), `Forms.swift` (the fields of a form),
+    `Menus.swift` (the menus and the menu bar) and `Controls.swift` (small controls the views
+    share)
 - **A core that ends.** The core runs in the shell's process. Where an assertion of it fails,
   it writes what failed and where to the standard error and aborts, and the process ends with
   it: the shell does nothing more, and macOS writes its crash report. The app starts again on
