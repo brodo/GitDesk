@@ -23,8 +23,10 @@ or a gap among the issues of `git issue`.
 
 ## The status
 
-- **A snapshot is up to seven git commands after every operation,** run in three rounds that
-  each wait for their slowest command.
+- **A status read is up to fourteen git commands after every operation,** run in three rounds
+  that each wait for their slowest command: nine or ten where the branch has no stash and no
+  operation waits, as GitHub Desktop runs ten to twelve. A git older than 2.41 runs one more for
+  each other branch.
 - **A commit whose date is more than a day after a commit made later shows as unpushed.**
   `git name-rev` marks the commits of a page that a branch of a remote holds, and walks only
   the commits less than a day older than the oldest of them.
