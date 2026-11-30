@@ -72,26 +72,31 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details = FormTextView(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
-        commit = ActionButton("", identifier: "commit.submit") { core.send(gd_send_commit_submit) }
-        commit.stands = GD_ACTION_commit_submit
-        commitOptions = ActionButton("", identifier: "commit.options") { core.send(gd_send_commitOptions_open) }
-        commitOptions.stands = GD_ACTION_commitOptions_open
-        filterOptions = ActionButton("", identifier: "changes.filterOptions") { core.send(gd_send_changesFilter_open) }
-        filterOptions.stands = GD_ACTION_changesFilter_open
-        clearFilter = ActionButton(GD_TEXT_clear_filter, identifier: "changes.filter.clear") {
+        commit = ActionButton("", identifier: "commit.submit", stands: GD_ACTION_commit_submit) {
+            core.send(gd_send_commit_submit)
+        }
+        commitOptions = ActionButton("", identifier: "commit.options", stands: GD_ACTION_commitOptions_open) {
+            core.send(gd_send_commitOptions_open)
+        }
+        filterOptions = ActionButton("", identifier: "changes.filterOptions", stands: GD_ACTION_changesFilter_open) {
+            core.send(gd_send_changesFilter_open)
+        }
+        clearFilter = ActionButton(GD_TEXT_clear_filter, identifier: "changes.filter.clear",
+                                   stands: GD_ACTION_changes_filter_clear) {
             core.send(gd_send_changes_filter_clear)
         }
-        clearFilter.stands = GD_ACTION_changes_filter_clear
         hidesAllBox = column([hidesAll, clearFilter], spacing: 8)
-        undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo") { core.send(gd_send_commit_undo) }
-        undo.stands = GD_ACTION_commit_undo
-        conflicts = ActionButton(GD_TEXT_view_conflicts_ellipsis, identifier: "banner.conflicts") {
+        undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo", stands: GD_ACTION_commit_undo) {
+            core.send(gd_send_commit_undo)
+        }
+        conflicts = ActionButton(GD_TEXT_view_conflicts_ellipsis, identifier: "banner.conflicts",
+                                 stands: GD_ACTION_conflicts_view) {
             core.send(gd_send_conflicts_view)
         }
-        conflicts.stands = GD_ACTION_conflicts_view
         lastRow = row([lastCommit, undo], spacing: 8)
-        cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
-        cancelAmend.stands = GD_ACTION_amend_stop
+        cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop", stands: GD_ACTION_amend_stop) {
+            core.send(gd_send_amend_stop)
+        }
         amendRow = row([amending, cancelAmend], spacing: 8)
         diff = DiffPane(core: core, notice: "changes.notice")
         super.init()
@@ -526,10 +531,10 @@ final class ChangesFilterView: NSObject, PopoverContent {
     init(core: Core) {
         self.core = core
         view = NSView()
-        clear = ActionButton(GD_TEXT_clear_filter, identifier: "changesFilter.clear") {
+        clear = ActionButton(GD_TEXT_clear_filter, identifier: "changesFilter.clear",
+                             stands: GD_ACTION_changes_filter_clear) {
             core.send(gd_send_changes_filter_clear)
         }
-        clear.stands = GD_ACTION_changes_filter_clear
         clear.controlSize = .small
         super.init()
         column([options, clear], spacing: 12, insets: 16).pin(to: view)

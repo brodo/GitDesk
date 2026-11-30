@@ -73,7 +73,9 @@ class DialogFrame: NSObject, Sheet {
          cancelTitle: String = "Cancel") {
         self.core = core
         window = SheetWindow(width: width)
-        cancel = ActionButton(cancelTitle, identifier: "dialog.cancel") { core.send(gd_send_dialog_cancel) }
+        cancel = ActionButton(cancelTitle, identifier: "dialog.cancel", stands: GD_ACTION_dialog_cancel) {
+            core.send(gd_send_dialog_cancel)
+        }
         primary = ActionButton("", identifier: "dialog.submit") {}
         super.init()
         primary.run = { [unowned self] in submit() }
@@ -139,7 +141,7 @@ class DialogFrame: NSObject, Sheet {
         self.primary.explain(shown)
         self.primary.keyEquivalent = destructive ? "" : "\r"
         cancel.keyEquivalent = ""
-        cancel.enable(GD_ACTION_dialog_cancel, in: shown)
+        cancel.enable(shown)
         fit()
     }
 
@@ -299,8 +301,7 @@ final class ConfirmSheet: DialogFrame {
 @MainActor
 private func offeredButton(_ title: String, identifier: String, action: gd_action_id, core: Core,
                            send: @escaping Send) -> ActionButton {
-    let button = ActionButton(title, identifier: identifier) { core.send(send) }
-    button.stands = action
+    let button = ActionButton(title, identifier: identifier, stands: action) { core.send(send) }
     button.controlSize = .large
     button.isHidden = true
     return button
@@ -527,14 +528,16 @@ final class ConflictsSheet: DialogFrame {
     private var rows: [[String?]] = []
 
     init(core: Core) {
-        commandLine = ActionButton(GD_TEXT_open_in_command_line, identifier: "conflicts.commandLine") {
+        commandLine = ActionButton(GD_TEXT_open_in_command_line, identifier: "conflicts.commandLine",
+                                   stands: GD_ACTION_conflict_openCommandLine) {
             core.send(gd_send_conflict_openCommandLine)
         }
-        commandLine.stands = GD_ACTION_conflict_openCommandLine
-        abort = ActionButton("", identifier: "conflicts.abort") { core.send(gd_send_operation_abort) }
-        abort.stands = GD_ACTION_operation_abort
-        skip = ActionButton("", identifier: "conflicts.skip") { core.send(gd_send_operation_skip) }
-        skip.stands = GD_ACTION_operation_skip
+        abort = ActionButton("", identifier: "conflicts.abort", stands: GD_ACTION_operation_abort) {
+            core.send(gd_send_operation_abort)
+        }
+        skip = ActionButton("", identifier: "conflicts.skip", stands: GD_ACTION_operation_skip) {
+            core.send(gd_send_operation_skip)
+        }
         let files = column([], spacing: 0)
         self.files = files
         // The files in a rounded box, a row each.
@@ -603,31 +606,31 @@ final class ConflictsSheet: DialogFrame {
         conflict.textColor = .secondaryLabelColor
         conflict.setAccessibilityIdentifier("conflict.sides:\(path)")
         let core = self.core
-        let head = ActionButton(text(file.useHead), identifier: "conflict.head:\(path)") {
+        let head = ActionButton(text(file.useHead), identifier: "conflict.head:\(path)",
+                                stands: GD_ACTION_conflict_useHead) {
             core.send(path, gd_send_conflict_useHead)
         }
-        head.stands = GD_ACTION_conflict_useHead
         var sides = [head]
         if let words = optional(file.has_useIncoming, file.useIncoming) {
-            let incoming = ActionButton(words, identifier: "conflict.incoming:\(path)") {
+            let incoming = ActionButton(words, identifier: "conflict.incoming:\(path)",
+                                        stands: GD_ACTION_conflict_useIncoming) {
                 core.send(path, gd_send_conflict_useIncoming)
             }
-            incoming.stands = GD_ACTION_conflict_useIncoming
             sides.append(incoming)
         }
-        let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)") {
+        let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)",
+                                  stands: GD_ACTION_conflict_openInEditor) {
             core.send(path, gd_send_conflict_openInEditor)
         }
-        editor.stands = GD_ACTION_conflict_openInEditor
         // The platform's words for the default program and Finder (ADR 0098).
-        let program = ActionButton("Open with Default Program", identifier: "conflict.openDefault:\(path)") {
+        let program = ActionButton("Open with Default Program", identifier: "conflict.openDefault:\(path)",
+                                   stands: GD_ACTION_conflict_openDefault) {
             core.send(path, gd_send_conflict_openDefault)
         }
-        program.stands = GD_ACTION_conflict_openDefault
-        let reveal = ActionButton("Reveal in Finder", identifier: "conflict.reveal:\(path)") {
+        let reveal = ActionButton("Reveal in Finder", identifier: "conflict.reveal:\(path)",
+                                  stands: GD_ACTION_conflict_reveal) {
             core.send(path, gd_send_conflict_reveal)
         }
-        reveal.stands = GD_ACTION_conflict_reveal
         for button in sides + [editor, program, reveal] { button.controlSize = .small }
         let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
         let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
@@ -645,10 +648,9 @@ final class ConflictsSheet: DialogFrame {
         resolution.textColor = .secondaryLabelColor
         resolution.setAccessibilityIdentifier("resolved.state:\(path)")
         let core = self.core
-        let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)") {
+        let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)", stands: GD_ACTION_conflict_undo) {
             core.send(path, gd_send_conflict_undo)
         }
-        undo.stands = GD_ACTION_conflict_undo
         undo.controlSize = .small
         let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
         return column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12)
@@ -707,14 +709,14 @@ final class AboutSheet: NSObject, Sheet {
 
     init(core: Core) {
         self.core = core
-        releaseNotes = ActionButton(GD_TEXT_release_notes, identifier: "about.releaseNotes") {
+        releaseNotes = ActionButton(GD_TEXT_release_notes, identifier: "about.releaseNotes",
+                                    stands: GD_ACTION_about_releaseNotes_open) {
             core.send(gd_send_about_releaseNotes_open)
         }
-        releaseNotes.stands = GD_ACTION_about_releaseNotes_open
-        notices = ActionButton(GD_TEXT_third_party_notices, identifier: "about.notices") {
+        notices = ActionButton(GD_TEXT_third_party_notices, identifier: "about.notices",
+                               stands: GD_ACTION_about_notices_open) {
             core.send(gd_send_about_notices_open)
         }
-        notices.stands = GD_ACTION_about_notices_open
         super.init()
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown

@@ -22,10 +22,12 @@ final class StashScreen: Screen {
             core.send(path, gd_send_stashFile_select)
         }
         diff = DiffPane(core: core)
-        restore = ActionButton(GD_TEXT_restore, identifier: "stash.restore") { core.send(gd_send_stash_restore) }
-        restore.stands = GD_ACTION_stash_restore
-        discard = ActionButton(GD_TEXT_discard, identifier: "stash.discard") { core.send(gd_send_stash_discard) }
-        discard.stands = GD_ACTION_stash_discard
+        restore = ActionButton(GD_TEXT_restore, identifier: "stash.restore", stands: GD_ACTION_stash_restore) {
+            core.send(gd_send_stash_restore)
+        }
+        discard = ActionButton(GD_TEXT_discard, identifier: "stash.discard", stands: GD_ACTION_stash_discard) {
+            core.send(gd_send_stash_discard)
+        }
         for button in [restore, discard] {
             button.bezelStyle = .glass
             button.controlSize = .large

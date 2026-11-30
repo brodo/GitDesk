@@ -38,8 +38,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     init(core: Core) {
         repository = RepositoryButton(core: core)
         remote = RemoteControl(core: core)
-        diffSettings = ActionButton("", identifier: "diff.settings") { core.send(gd_send_diffSettings_open) }
-        diffSettings.stands = GD_ACTION_diffSettings_open
+        diffSettings = ActionButton("", identifier: "diff.settings", stands: GD_ACTION_diffSettings_open) {
+            core.send(gd_send_diffSettings_open)
+        }
         diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
                                      accessibilityDescription: GD_TEXT_diff_settings)
         diffSettings.setAccessibilityLabel(GD_TEXT_diff_settings)
@@ -134,8 +135,9 @@ final class RepositoryButton {
     private static let widest: CGFloat = 220
 
     init(core: Core) {
-        button = ActionButton("", identifier: "toolbar.repository") { core.send(gd_send_repositoryList_toggle) }
-        button.stands = GD_ACTION_repositoryList_toggle
+        button = ActionButton("", identifier: "toolbar.repository", stands: GD_ACTION_repositoryList_toggle) {
+            core.send(gd_send_repositoryList_toggle)
+        }
         button.bezelStyle = .toolbar
         button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
@@ -175,13 +177,15 @@ final class RemoteControl {
     private let badge = Badge(tint: .controlAccentColor)
 
     init(core: Core) {
-        button = ActionButton("", identifier: "toolbar.remote") { core.send(gd_send_remote_primary) }
-        button.stands = GD_ACTION_remote_primary
+        button = ActionButton("", identifier: "toolbar.remote", stands: GD_ACTION_remote_primary) {
+            core.send(gd_send_remote_primary)
+        }
         button.bezelStyle = .toolbar
         button.imagePosition = .imageLeading
         button.image = RemoteControl.symbol(GD_RemoteAction_fetch)
-        menuButton = ActionButton("", identifier: "toolbar.remoteMenu") { core.send(gd_send_remoteMenu_toggle) }
-        menuButton.stands = GD_ACTION_remoteMenu_toggle
+        menuButton = ActionButton("", identifier: "toolbar.remoteMenu", stands: GD_ACTION_remoteMenu_toggle) {
+            core.send(gd_send_remoteMenu_toggle)
+        }
         menuButton.bezelStyle = .toolbar
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))

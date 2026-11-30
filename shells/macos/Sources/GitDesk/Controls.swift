@@ -97,9 +97,11 @@ final class ActionButton: NSButton {
         explain(stands, in: shown)
     }
 
-    convenience init(_ title: String, identifier: String, run: @escaping () -> Void) {
+    /// A button that runs `run`, which sends `stands` where it is set.
+    convenience init(_ title: String, identifier: String, stands: gd_action_id? = nil, run: @escaping () -> Void) {
         self.init(title: title, target: nil, action: nil)
         self.run = run
+        self.stands = stands
         target = self
         action = #selector(clicked)
         setAccessibilityIdentifier(identifier)

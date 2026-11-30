@@ -312,8 +312,7 @@ enum FormFields {
     /// offered.
     static func button(_ title: String, identifier: String, action: gd_action_id,
                        send: @escaping () -> Void) -> Row {
-        let button = ActionButton(title, identifier: identifier, run: send)
-        button.stands = action
+        let button = ActionButton(title, identifier: identifier, stands: action, run: send)
         button.controlSize = .large
         let view = row([button, NSView()])
         return Row(view: view, render: { shown, _ in button.enable(shown) })

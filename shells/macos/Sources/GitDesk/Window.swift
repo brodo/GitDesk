@@ -919,14 +919,15 @@ private final class GroupCell: NSTableCellView {
     private var hover: NSTrackingArea?
 
     init(core: Core) {
-        add = ActionButton("", identifier: "") { core.send(gd_send_worktree_new_open) }
+        add = ActionButton("", identifier: "", stands: GD_ACTION_worktree_new_open) {
+            core.send(gd_send_worktree_new_open)
+        }
         super.init(frame: .zero)
         identifier = GroupCell.id
         let title = NSTextField(labelWithString: "")
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField = title
-        add.stands = GD_ACTION_worktree_new_open
         add.isBordered = false
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         add.imagePosition = .imageOnly

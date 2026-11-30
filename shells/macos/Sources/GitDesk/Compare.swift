@@ -42,21 +42,22 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
 
     init(core: Core) {
         self.core = core
-        clear = ActionButton("", identifier: "compare.clear") { core.send(gd_send_compare_clear) }
-        clear.stands = GD_ACTION_compare_clear
+        clear = ActionButton("", identifier: "compare.clear", stands: GD_ACTION_compare_clear) {
+            core.send(gd_send_compare_clear)
+        }
         clear.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: GD_TEXT_end_comparison)
         clear.help = GD_TEXT_end_comparison
         clear.imagePosition = .imageOnly
         clear.isBordered = false
         clear.contentTintColor = .secondaryLabelColor
-        behind = ActionButton("", identifier: "compare.behind") {}
-        behind.stands = GD_ACTION_compare_tab_behind
-        ahead = ActionButton("", identifier: "compare.ahead") {}
-        ahead.stands = GD_ACTION_compare_tab_ahead
-        merge = ActionButton("", identifier: "compare.merge") { core.send(gd_send_compare_merge) }
-        merge.stands = GD_ACTION_compare_merge
-        strategy = ActionButton("", identifier: "compare.strategy") { core.send(gd_send_mergeStrategyMenu_open) }
-        strategy.stands = GD_ACTION_mergeStrategyMenu_open
+        behind = ActionButton("", identifier: "compare.behind", stands: GD_ACTION_compare_tab_behind) {}
+        ahead = ActionButton("", identifier: "compare.ahead", stands: GD_ACTION_compare_tab_ahead) {}
+        merge = ActionButton("", identifier: "compare.merge", stands: GD_ACTION_compare_merge) {
+            core.send(gd_send_compare_merge)
+        }
+        strategy = ActionButton("", identifier: "compare.strategy", stands: GD_ACTION_mergeStrategyMenu_open) {
+            core.send(gd_send_mergeStrategyMenu_open)
+        }
         field = paneHeader([branchField, clear], spacing: 6)
         let tabRow = row([behind, ahead], spacing: 4)
         tabRow.distribution = .fillEqually

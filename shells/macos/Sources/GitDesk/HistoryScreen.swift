@@ -101,11 +101,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
-        moveDrop = ActionButton(GD_TEXT_move_here, identifier: "reorder.drop") { core.send(gd_send_reorder_drop) }
-        moveDrop.stands = GD_ACTION_reorder_drop
+        moveDrop = ActionButton(GD_TEXT_move_here, identifier: "reorder.drop", stands: GD_ACTION_reorder_drop) {
+            core.send(gd_send_reorder_drop)
+        }
         moveDrop.tintProminence = .primary
-        moveCancel = ActionButton(GD_TEXT_cancel, identifier: "reorder.cancel") { core.send(gd_send_reorder_cancel) }
-        moveCancel.stands = GD_ACTION_reorder_cancel
+        moveCancel = ActionButton(GD_TEXT_cancel, identifier: "reorder.cancel", stands: GD_ACTION_reorder_cancel) {
+            core.send(gd_send_reorder_cancel)
+        }
         for button in [moveCancel, moveDrop] {
             button.controlSize = .small
             button.setContentHuggingPriority(.required, for: .horizontal)

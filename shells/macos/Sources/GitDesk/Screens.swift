@@ -68,9 +68,13 @@ final class WelcomeScreen: Screen {
         email = FormField(placeholder: GD_TEXT_email, identifier: "welcome.email") {
             core.edit(form, $0, gd_edit_WelcomeConfigureGit_email)
         }
-        finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
+        finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish", stands: GD_ACTION_dialog_submit) {
+            core.send(gd_send_dialog_submit)
+        }
         finish.keyEquivalent = "\r"
-        quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit") { core.send(gd_send_app_quit) }
+        quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit", stands: GD_ACTION_app_quit) {
+            core.send(gd_send_app_quit)
+        }
         // Each field with its label and its error, apart from the next whether the error shows or not.
         let fields = column([
             column([fieldLabel(GD_TEXT_name), name.field, nameError], spacing: 6),
@@ -105,8 +109,8 @@ final class WelcomeScreen: Screen {
             nameError.isHidden = nameError.stringValue.isEmpty
             emailError.isHidden = emailError.stringValue.isEmpty
         }
-        finish.enable(GD_ACTION_dialog_submit, in: shown)
-        quit.enable(GD_ACTION_app_quit, in: shown)
+        finish.enable(shown)
+        quit.enable(shown)
     }
 }
 
@@ -124,32 +128,33 @@ final class NoRepositoriesScreen: Screen {
     private let list: ActionButton
 
     init(core: Core) {
-        let add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
+        let add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal",
+                               stands: GD_ACTION_repository_addLocal_open) {
             core.send(gd_send_repository_addLocal_open)
         }
-        add.stands = GD_ACTION_repository_addLocal_open
         add.tintProminence = .primary
-        let create = ActionButton(GD_TEXT_new_repository_ellipsis, identifier: "blank.create") {
+        let create = ActionButton(GD_TEXT_new_repository_ellipsis, identifier: "blank.create",
+                                  stands: GD_ACTION_repository_create_open) {
             core.send(gd_send_repository_create_open)
         }
-        create.stands = GD_ACTION_repository_create_open
-        let clone = ActionButton(GD_TEXT_clone_repository_ellipsis, identifier: "blank.clone") {
+        let clone = ActionButton(GD_TEXT_clone_repository_ellipsis, identifier: "blank.clone",
+                                 stands: GD_ACTION_repository_clone_open) {
             core.send(gd_send_repository_clone_open)
         }
-        clone.stands = GD_ACTION_repository_clone_open
         for button in [create, clone, add] { button.controlSize = .large }
-        list = ActionButton(GD_TEXT_show_repository_list, identifier: "blank.repositoryList") {
+        list = ActionButton(GD_TEXT_show_repository_list, identifier: "blank.repositoryList",
+                            stands: GD_ACTION_repositoryList_open) {
             core.send(gd_send_repositoryList_open)
         }
-        list.stands = GD_ACTION_repositoryList_open
-        let settings = ActionButton("Settings…", identifier: "blank.settings") {
+        let settings = ActionButton("Settings…", identifier: "blank.settings", stands: GD_ACTION_app_settings_open) {
             core.send(gd_send_app_settings_open)
         }
-        settings.stands = GD_ACTION_app_settings_open
-        let about = ActionButton(GD_TEXT_about_title, identifier: "blank.about") { core.send(gd_send_app_about_open) }
-        about.stands = GD_ACTION_app_about_open
-        let quit = ActionButton(GD_TEXT_quit, identifier: "blank.quit") { core.send(gd_send_app_quit) }
-        quit.stands = GD_ACTION_app_quit
+        let about = ActionButton(GD_TEXT_about_title, identifier: "blank.about", stands: GD_ACTION_app_about_open) {
+            core.send(gd_send_app_about_open)
+        }
+        let quit = ActionButton(GD_TEXT_quit, identifier: "blank.quit", stands: GD_ACTION_app_quit) {
+            core.send(gd_send_app_quit)
+        }
         for button in [settings, about, quit] {
             button.bezelStyle = .accessoryBarAction
             button.controlSize = .small
@@ -185,8 +190,12 @@ final class StartErrorScreen: Screen {
     private let quit: ActionButton
 
     init(core: Core) {
-        retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry") { core.send(gd_send_start_retry) }
-        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_app_quit) }
+        retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry", stands: GD_ACTION_start_retry) {
+            core.send(gd_send_start_retry)
+        }
+        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit", stands: GD_ACTION_app_quit) {
+            core.send(gd_send_app_quit)
+        }
         cause.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         cause.textColor = .secondaryLabelColor
         cause.isSelectable = true
@@ -204,8 +213,8 @@ final class StartErrorScreen: Screen {
 
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
-        retry.enable(GD_ACTION_start_retry, in: shown)
-        quit.enable(GD_ACTION_app_quit, in: shown)
+        retry.enable(shown)
+        quit.enable(shown)
     }
 }
 
@@ -219,8 +228,11 @@ final class MissingRepositoryScreen: Screen {
     private let again: ActionButton
 
     init(core: Core) {
-        remove = ActionButton(GD_TEXT_remove, identifier: "missing.remove") { core.send(gd_send_missing_remove) }
-        again = ActionButton(GD_TEXT_check_again, identifier: "missing.checkAgain") {
+        remove = ActionButton(GD_TEXT_remove, identifier: "missing.remove", stands: GD_ACTION_missing_remove) {
+            core.send(gd_send_missing_remove)
+        }
+        again = ActionButton(GD_TEXT_check_again, identifier: "missing.checkAgain",
+                             stands: GD_ACTION_missing_checkAgain) {
             core.send(gd_send_missing_checkAgain)
         }
         details.textColor = .secondaryLabelColor
@@ -237,8 +249,8 @@ final class MissingRepositoryScreen: Screen {
         let model = gd_model_MissingRepositoryView(shown.main)?.pointee
         title.stringValue = model.map { text($0.title) } ?? ""
         details.stringValue = model.map { text($0.details) } ?? ""
-        remove.enable(GD_ACTION_missing_remove, in: shown)
-        again.enable(GD_ACTION_missing_checkAgain, in: shown)
+        remove.enable(shown)
+        again.enable(shown)
     }
 }
 
