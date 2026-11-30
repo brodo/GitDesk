@@ -271,6 +271,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var marked: [String] = []
     /// The selection or the folders open are being set from an event, not by the user.
     private var applying = false
+    /// What the rows drawn are (`Sidebar.rowsKey`): an event that says the same has the same rows,
+    /// which are neither read again nor drawn again.
+    private var rowsShown: UInt64?
 
     private final class Row {
         let area: gd_Area
@@ -317,7 +320,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     /// A row of `gd_WorktreeItem`, read out of the event.
-    private struct WorktreeEntry: Equatable {
+    private struct WorktreeEntry {
         let path: String
         let name: String
         let checkedOut: String
@@ -336,7 +339,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     /// A row of `gd_BranchRow`, read out of the event.
-    private struct BranchEntry: Equatable {
+    private struct BranchEntry {
         let kind: gd_BranchRowKind
         let id: String
         let name: String
@@ -373,7 +376,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     /// The rows of a group of branches, as the model lists them, each with its parent by its index.
-    private struct Tree: Equatable {
+    private struct Tree {
         var rows: [BranchEntry] = []
         /// The rows each row holds, by its index in `rows`, and those at the top under nil.
         private(set) var held: [Int?: [Int]] = [:]
@@ -473,11 +476,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func render(_ main: Shown) {
         shown = main
         let sidebar = RepositoryModel(main.main)?.sidebar
-        let given = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []
-        let givenBranches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
-        let givenRemoteBranches = Tree(
-            sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
-        let givenWorktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
+        // The areas, which are few, are read in every event: the one selected is not in the key.
+        areas = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []
         // Another repository: its folders open are those it had.
         let givenRepository: String? = sidebar.flatMap { optional($0.has_repository, $0.repository) }
         let sameRepository = givenRepository == repository
@@ -488,16 +488,18 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 ?? [])
             marked = []
         }
-        // An area's row is drawn again where the area or its badge changed, not its selection.
-        let same = sameRepository && given.elementsEqual(areas) { $0.area == $1.area && $0.badge == $1.badge }
-            && givenBranches == branches && givenRemoteBranches == remoteBranches && givenWorktrees == worktrees
-        areas = given
-        branches = givenBranches
-        remoteBranches = givenRemoteBranches
-        worktrees = givenWorktrees
+        // The rows are read and drawn again only where the core says they may differ: an area or its
+        // badge, a row of a group, not which area is selected.
+        let key = sidebar?.rowsKey
+        let same = sameRepository && key == rowsShown
+        rowsShown = key
         under = [:]
         applying = true
         if !same {
+            branches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
+            remoteBranches = Tree(
+                sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
+            worktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
             outline.reloadData()
             open()
             keep()

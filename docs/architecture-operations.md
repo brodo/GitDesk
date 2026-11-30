@@ -391,8 +391,9 @@ none crosses as JSON text.
   history started over to another commit, or another page was added meanwhile.
 - **Finding a commit by its sha.** The app core holds the commits loaded, and those of each
   side of a comparison, each as a `CommitList` (`src/app/commit_list.zig`): the list, the
-  place of each commit in it by its sha, and how many of its commits come before the first
-  merge, set and cleared with the list. A row of the comparison finds its place in the history,
+  place of each commit in it by its sha, how many of its commits come before the first merge,
+  and a hash of what it holds, of which the view model makes `CommitList.rowsKey`, set and
+  cleared with the list. A row of the comparison finds its place in the history,
   a view the commit it names, the selection whether the list shows it, and a row whether a
   reorder or a squash can write it again, in constant time, however many commits are loaded. The
   simulation checks after each message that every place is the commit's and the count before the

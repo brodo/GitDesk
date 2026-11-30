@@ -146,6 +146,73 @@ test "the pages loaded are kept while the first page is unchanged" {
     try expect(try j.can(.@"history.loadMore"));
 }
 
+/// The `rowsKey` of the history's commits in the event.
+fn commitsKey(j: *Journey) !u64 {
+    return (try j.modelOf(.HistoryView)).commits.?.rowsKey;
+}
+
+test "the rowsKey of the history's commits stays while its rows do, and changes with what a row says" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    var key = try commitsKey(j);
+    // The same status read again and a menu over the history change no row.
+    j.notify(.{ .status = longStatus(j) });
+    try expectEqual(key, try commitsKey(j));
+    j.send(.@"commit.contextMenu", .{ .sha = "c60" });
+    try expectEqual(key, try commitsKey(j));
+    j.send(.dismiss, {});
+    // Each of these changes what a row says: a page loaded, a commit selected, a tag that waits
+    // for the push, a summary, the model's time a minute later, by which an author's is worded,
+    // and no remote.
+    const changes = [_]*const fn (*Journey) anyerror!void{
+        struct {
+            fn f(jj: *Journey) !void {
+                try loadSecondPage(jj);
+            }
+        }.f,
+        struct {
+            fn f(jj: *Journey) !void {
+                jj.send(.@"commit.select", .{ .shas = &.{"c69"} });
+            }
+        }.f,
+        struct {
+            fn f(jj: *Journey) !void {
+                const page = jj.arena.allocator().dupe(t.CommitInfo, commits(jj, 70, 21)) catch @panic("out of memory");
+                page[0].tags = &.{"v1"};
+                jj.notify(.{ .status = jj.status(.{ .commits = page, .totalCommits = 70, .unpushedTags = 1 }) });
+            }
+        }.f,
+        struct {
+            fn f(jj: *Journey) !void {
+                const page = jj.arena.allocator().dupe(t.CommitInfo, commits(jj, 70, 21)) catch @panic("out of memory");
+                page[3].summary = "Another summary";
+                jj.notify(.{ .status = jj.status(.{ .commits = page, .totalCommits = 70 }) });
+            }
+        }.f,
+        struct {
+            fn f(jj: *Journey) !void {
+                try jj.post(.{ .minute = .{ .milliseconds = journey.started + std.time.ms_per_min } });
+            }
+        }.f,
+        struct {
+            fn f(jj: *Journey) !void {
+                jj.notify(.{ .status = jj.status(.{
+                    .commits = commits(jj, 70, 21),
+                    .totalCommits = 70,
+                    .remote = false,
+                    .remoteName = null,
+                }) });
+            }
+        }.f,
+    };
+    for (changes) |change| {
+        try change(j);
+        const next = try commitsKey(j);
+        try expect(next != key);
+        key = next;
+    }
+}
+
 test "a page that was asked for before the history started over is not added" {
     const j = try inLongHistory();
     defer j.destroy();

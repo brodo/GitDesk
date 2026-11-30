@@ -33,6 +33,64 @@ test "the sidebar's branches show what each branch is" {
     try expect(try j.can(.@"branch.merge.open"));
 }
 
+/// The `rowsKey` of the sidebar of the history in the event.
+fn sidebarKey(j: *Journey) !u64 {
+    return (try j.modelOf(.HistoryView)).chrome.sidebar.rowsKey;
+}
+
+test "the sidebar's rowsKey stays while its rows do, and changes with what a row says" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const changes_key = (try j.modelOf(.ChangesView)).chrome.sidebar.rowsKey;
+    // Which area is selected is not in it, nor is the same status read again.
+    j.send(.@"area.select", .{ .area = .history });
+    var key = try sidebarKey(j);
+    try expectEqual(changes_key, key);
+    j.notify(.{ .status = j.status(.{}) });
+    try expectEqual(key, try sidebarKey(j));
+    // Each of these changes a row: a branch, a branch not published, a count of changed files, a
+    // remote's branch tracked by none, worktrees, and a branch shown.
+    const statuses = [_]journey.Over{
+        .{ .branches = &.{ "main", "feature-x", "local" }, .published = &.{ "main", "feature-x", "local" } },
+        .{ .branches = &.{ "main", "feature-x", "local" }, .published = &.{ "main", "feature-x" } },
+        .{
+            .branches = &.{ "main", "feature-x", "local" },
+            .published = &.{ "main", "feature-x" },
+            .changes = no_changes,
+        },
+        .{
+            .branches = &.{ "main", "feature-x", "local" },
+            .published = &.{ "main", "feature-x" },
+            .changes = no_changes,
+            .remoteBranches = &.{
+                .{ .remote = "origin", .branch = "feature-x" },
+                .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+            },
+        },
+        .{
+            .branches = &.{ "main", "feature-x", "local" },
+            .published = &.{ "main", "feature-x" },
+            .changes = no_changes,
+            .remoteBranches = &.{
+                .{ .remote = "origin", .branch = "feature-x" },
+                .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+            },
+            .worktrees = &.{
+                .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+                .{ .path = "/r/demo-review", .branch = "feature-x", .head = "f1" },
+            },
+        },
+    };
+    for (statuses) |over| {
+        j.notify(.{ .status = j.status(over) });
+        const next = try sidebarKey(j);
+        try expect(next != key);
+        key = next;
+    }
+    j.send(.@"branch.show", .{ .branch = "local" });
+    try expect(try sidebarKey(j) != key);
+}
+
 test "a new branch is cleaned, created and checked out" {
     const j = try Journey.start(.{});
     defer j.destroy();

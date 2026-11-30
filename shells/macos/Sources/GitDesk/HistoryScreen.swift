@@ -75,6 +75,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var first: UnsafeBufferPointer<gd_CommitInfo> = list(nil, 0)
     /// The ranges read since, by the index of their first row.
     private var ranges: [Int: ListRange] = [:]
+    /// What the rows of the list drawn were made of (`CommitList.rowsKey`): an event that says the
+    /// same has the same rows, which are neither read again nor drawn again.
+    private var rowsShown: UInt64?
     /// The number of loaded commits `history.loadMore` was sent at: once for each page.
     private var askedMore: Int?
     /// The selection of the rows is being set from an event, not by the user.
@@ -239,7 +242,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let commits = optional(model.has_commits, model.commits)
         loaded = Int(commits?.loaded ?? 0)
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
-        ranges = [:]
+        // Rows made of the same as those drawn are the same: the ranges read are kept, and the
+        // rows are drawn again only where the core says they may differ.
+        let key = commits?.rowsKey
+        let same = key == rowsShown
+        rowsShown = key
+        if !same { ranges = [:] }
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         noticeBox?.isHidden = notice.isHidden
         title.stringValue = text(model.title)
@@ -248,9 +256,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         countHeader.isHidden = comparing
         inset()
 
-        applying = true
-        table.reloadData()
-        applying = false
+        if !same {
+            applying = true
+            table.reloadData()
+            applying = false
+        }
         syncSelection()
         showMove(optional(model.has_moving, model.moving), of: shown)
 

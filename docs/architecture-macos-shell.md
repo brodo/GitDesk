@@ -72,7 +72,14 @@ Why: [ADR 0045](adr/index.md#0045).
   [ADR 0213](adr/index.md#0213)). The sidebar's groups Branches and Remote Branches draw the
   rows of `Sidebar.branches` and `Sidebar.remoteBranches`, an item made once per row's id; a row
   of a remote's branch, which carries its `remote`, sends `remoteBranch.show`, `.checkout` and
-  `.contextMenu` where a local branch's sends `branch.*`. Commits dragged from the history carry
+  `.contextMenu` where a local branch's sends `branch.*`. The sidebar reads the rows of its
+  groups, and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of
+  the rows drawn; it reads the areas, which are few, in every event, as which one is selected is
+  not in the key. The history reads its commits past the first page with `gd_slice`, a range of
+  200 at a time, and keeps the ranges read and the rows drawn while the model's
+  `CommitList.rowsKey` is that of the rows drawn; it differs where a row may have changed: a commit
+  selected, a page loaded, other commits read, a tag that waits for the push, a minute passed.
+  Commits dragged from the history carry
   their shas on the pasteboard (`HistoryScreen.commitType`) with whether each can be written
   again, which the list's own drop reads; a local branch's row takes them and sends `commit.drag`
   with the branch as its drop target. While commits are moved by the keyboard, the history draws

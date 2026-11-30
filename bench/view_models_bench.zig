@@ -138,7 +138,7 @@ fn windowsCost(io: Io, gpa: Allocator, out: *Io.Writer, changes: usize) !void {
     const paths: []const []const u8 = &.{ "/bench/one", "/bench/two", "/bench/three" };
     var each: [2]f64 = undefined;
     for ([_]usize{ 1, 3 }, &each) |count, *cost| {
-        const app = core.App.create(gpa, .every);
+        const app = core.App.create(gpa, .every(now_ms));
         defer app.destroy();
         const rt = Rt.create(gpa, .of(app));
         defer rt.destroy();
@@ -162,15 +162,17 @@ fn timeView(
 ) f64 {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
+    // The view holds no error.
+    const held = uim.typed.blank(M.ErrorHeld(view));
     // Warm up: the arena grows to what a call takes.
     for (0..2) |_| {
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, &.{}));
+        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, held, &.{}));
         _ = arena.reset(.retain_capacity);
     }
     var ns: i96 = 0;
     for (0..calls) |_| {
         const began = Io.Timestamp.now(io, .awake);
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, &.{}));
+        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, held, &.{}));
         ns += began.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
         _ = arena.reset(.retain_capacity);
     }

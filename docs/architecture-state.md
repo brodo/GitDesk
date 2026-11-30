@@ -72,6 +72,18 @@ The library's rule, applied to GitDesk:
     changes what rows are made of changes the key with them. Rows read again the same may have
     another key. The journeys hold it after every event: where a window's diff keeps its key in
     the same view, its rows read whole are the same
+- What the rows of the history's commits and of the sidebar are made of: `CommitList.rowsKey`
+  and `Sidebar.rowsKey`
+  - Owner: core, made in the view model of each event; the commits of each list the app core
+    holds by a hash of what it holds (`CommitList.key`, set with the list)
+  - Why: A shell that holds the rows of the history read past its first page, or the sidebar's
+    rows, reads and draws them again only where they may have changed. The history's key is made
+    of what `listed` makes the rows of: the commits listed and those of the history by their
+    `CommitList.key`, the commits selected, whether the repository has a remote, the tags that
+    wait for a push, whether a comparison or another branch is shown, and the model's time, by
+    which an author's time is worded. The sidebar's is a hash of its rows, all but which area is
+    selected. The journeys hold both after every event: where a window's history or sidebar keeps
+    its key, every row, read whole, is the same
 - The notice: what a call that failed with no dialog to say so failed with
   - Owner: core, one per window (`Window.notice`, a `Failure`)
   - Why: A call that runs beside the user, a task's among them, opens no dialog: its failure is

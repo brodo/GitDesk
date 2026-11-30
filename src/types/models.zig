@@ -164,6 +164,12 @@ pub const Sidebar = struct {
     /// repository has only the one it was opened in, and while none is open
     /// (docs/adr/index.md#0225).
     worktrees: []const WorktreeItem = &.{},
+    /// What the rows are, as a number: the same in two events of a window only where the
+    /// repository, each area and its badge, and every field of the rows of `branches`,
+    /// `remoteBranches` and `worktrees` are the same, so a shell that holds the rows reads them
+    /// again only where it differs. Which area is selected is not in it: a shell reads the areas,
+    /// which are few, in every event (`view_models.sidebarKey`).
+    rowsKey: u64,
 };
 
 pub const BranchRowKind = enum { remote, folder, branch };
@@ -270,6 +276,14 @@ pub const CommitList = struct {
     loaded: u32,
     /// The first page; slice reads the others.
     items: []const CommitInfo,
+    /// What the rows of the list `commits` are made of, as a number: the same in two events of a
+    /// window only where every row loaded is the same, so a shell that holds the rows read reads
+    /// them again only where it differs. Rows that are the same may have another one, where a
+    /// minute passed or the history of a comparison changed. It is made of what `listed` makes
+    /// the rows of: the commits listed and those of the history, every field of each, the commits
+    /// selected, whether the repository has a remote, the tags that wait for a push, whether a
+    /// comparison or another branch is shown, and the model's time (`view_models.commitsKey`).
+    rowsKey: u64,
 };
 
 pub const CompareTab = enum { ahead, behind };

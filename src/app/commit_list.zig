@@ -1,11 +1,13 @@
 //! `CommitList`: a list of commits the model holds, the place of each in it by its sha, for
-//! lookups in constant time, and how many come before the first merge. The list is set and cleared
-//! only with what it keeps of it, so they never differ; `agrees` says that they don't.
+//! lookups in constant time, how many come before the first merge, and what it holds as a number.
+//! The list is set and cleared only with what it keeps of it, so they never differ; `agrees` says
+//! that they don't.
 
 const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const must = @import("uim").must;
+const uim = @import("uim");
+const must = uim.must;
 const t = @import("gitdesk_machine").types;
 const Held = @import("held.zig").Held;
 
@@ -17,6 +19,10 @@ pub const CommitList = struct {
     /// How many of `commits`, from the first, come before the first merge: all of them where none
     /// is a merge, and none where the list holds none.
     before_merge: u32 = 0,
+    /// What `commits` holds, every field of each commit, or that it holds none, as a number
+    /// (`keyOf`): the same for lists that hold the same, and for lists that differ only by a
+    /// collision of a 64-bit hash.
+    key: u64 = keyOf(null),
 
     pub fn deinit(list: *CommitList, gpa: Allocator) void {
         list.commits.clear();
@@ -46,6 +52,7 @@ pub const CommitList = struct {
             assert(first <= i and std.mem.eql(u8, held[first].sha, commit.sha));
             assert(!commit.merge or list.before_merge <= i);
         }
+        list.key = keyOf(held);
         assert(list.places.count() <= held.len);
         assert((list.places.count() == 0) == (held.len == 0));
         assert(list.before_merge <= held.len);
@@ -56,7 +63,15 @@ pub const CommitList = struct {
         list.places.clearRetainingCapacity();
         list.before_merge = 0;
         list.commits.clear();
+        list.key = keyOf(null);
         assert(list.get() == null and list.places.count() == 0);
+    }
+
+    /// `commits`, every field of each one, or none, as a number.
+    fn keyOf(commits: ?[]const t.CommitInfo) u64 {
+        var h: std.hash.Wyhash = .init(0);
+        uim.typed.hash(&h, commits);
+        return h.final();
     }
 
     /// The place of the commit `sha` in the list, the first being 0; null if the list doesn't hold it.
@@ -73,7 +88,7 @@ pub const CommitList = struct {
     }
 
     /// Whether what the list keeps is of its commits: the place of each sha it holds, the first it
-    /// holds it at, and no other; and how many come before the first merge.
+    /// holds it at, and no other; how many come before the first merge; and its key.
     pub fn agrees(list: *const CommitList) bool {
         const commits = list.get() orelse &.{};
         var before_merge = commits.len;
@@ -88,7 +103,7 @@ pub const CommitList = struct {
             if (place > i or !std.mem.eql(u8, commits[place].sha, commit.sha)) return false;
             firsts += @intFromBool(place == i);
         }
-        return list.places.count() == firsts;
+        return list.places.count() == firsts and list.key == keyOf(list.get());
     }
 };
 
@@ -171,4 +186,25 @@ test "places that differ from the commits don't agree" {
     list.set(gpa, &.{named("a")});
     must(list.places.put(gpa, "c", 0));
     try std.testing.expect(!list.agrees());
+}
+
+test "a list's key is that of what it holds: the same commits again keep it, any field changed changes it" {
+    const gpa = std.testing.allocator;
+    var list: CommitList = .{};
+    defer list.deinit(gpa);
+    const none = list.key;
+    list.set(gpa, &.{ named("a"), named("b") });
+    const two = list.key;
+    try std.testing.expect(two != none);
+    list.set(gpa, &.{ named("a"), named("b") });
+    try std.testing.expectEqual(two, list.key);
+    var tagged = named("b");
+    tagged.tags = &.{"v1"};
+    list.set(gpa, &.{ named("a"), tagged });
+    try std.testing.expect(list.key != two);
+    list.set(gpa, &.{});
+    try std.testing.expect(list.key != none);
+    list.clear();
+    try std.testing.expectEqual(none, list.key);
+    try std.testing.expect(list.agrees());
 }

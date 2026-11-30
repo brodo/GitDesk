@@ -161,6 +161,10 @@ pub const Journey = struct {
     counter: S.Counter,
     /// The rows of the diff each window showed last, by the window's id (`checkRows`).
     rows_shown: std.AutoHashMapUnmanaged(u64, RowsShown) = .empty,
+    /// The commits of the history each window showed last, by the window's id (`checkLists`).
+    commits_shown: std.AutoHashMapUnmanaged(u64, CommitsShown) = .empty,
+    /// The sidebar each window showed last, by the window's id (`checkLists`).
+    sidebars_shown: std.AutoHashMapUnmanaged(u64, SidebarShown) = .empty,
 
     /// The rows of both lists of the diff a window showed, in a view, and their `rowsKey`.
     const RowsShown = struct {
@@ -169,6 +173,20 @@ pub const Journey = struct {
         key: u64,
         lines: []const M.Item,
         pairs: []const M.Item,
+    };
+
+    /// The rows of the list `commits` a window's history showed, every one loaded, and their
+    /// `rowsKey`.
+    const CommitsShown = struct {
+        arena: std.heap.ArenaAllocator,
+        key: u64,
+        items: []const M.Item,
+    };
+
+    /// The sidebar a window showed, with its `rowsKey`.
+    const SidebarShown = struct {
+        arena: std.heap.ArenaAllocator,
+        sidebar: t.Sidebar,
     };
 
     /// A session that has loaded its state: in `ChangesView` of `demo`, unless `options` say otherwise.
@@ -213,6 +231,7 @@ pub const Journey = struct {
             .shown => |s| {
                 j.last = s;
                 j.checkRows(s);
+                j.checkLists(s);
                 var front: ?*const Rt.OpenWindow = null;
                 for (s.windows) |*w| {
                     if (front == null or w.front > front.?.front) front = w;
@@ -276,6 +295,70 @@ pub const Journey = struct {
         }
     }
 
+    /// Holds `CommitList.rowsKey` and `Sidebar.rowsKey` to what they say, after every event of a
+    /// journey: where a window's history lists commits with the same key as the last event that
+    /// listed some, every row loaded, read whole as a shell reads them, is the same as then; and
+    /// where its sidebar has the same key as the last one it showed, so is every row of it but
+    /// which area is selected. A key that changed says nothing: the rows may be the same.
+    fn checkLists(j: *Journey, s: *const Rt.Shown) void {
+        for (s.windows) |*w| {
+            const history = mainModel(w, t.HistoryModel);
+            if (history) |model| if (model.commits) |list| {
+                var arena: std.heap.ArenaAllocator = .init(j.gpa);
+                const a = arena.allocator();
+                const read = j.rt.slice(a, w.id, .commits, 0, std.math.maxInt(u32), w.revision) orelse &.{};
+                const items = uim.typed.clone(a, read);
+                // The arena moves into what is kept once nothing more is made in it.
+                const next: CommitsShown = .{ .arena = arena, .key = list.rowsKey, .items = items };
+                const entry = must(j.commits_shown.getOrPut(j.gpa, w.id));
+                if (entry.found_existing) {
+                    const before = entry.value_ptr;
+                    if (before.key == list.rowsKey and !uim.typed.eql(before.items, next.items)) {
+                        std.debug.panic("the commits of the history changed, and their rowsKey did not", .{});
+                    }
+                    before.arena.deinit();
+                }
+                entry.value_ptr.* = next;
+            };
+            const sidebar = if (mainModel(w, t.ChangesModel)) |model|
+                model.chrome.sidebar
+            else if (history) |model|
+                model.chrome.sidebar
+            else if (mainModel(w, t.StashModel)) |model|
+                model.chrome.sidebar
+            else
+                continue;
+            var arena: std.heap.ArenaAllocator = .init(j.gpa);
+            const copy = uim.typed.clone(arena.allocator(), sidebar);
+            const next: SidebarShown = .{ .arena = arena, .sidebar = copy };
+            const entry = must(j.sidebars_shown.getOrPut(j.gpa, w.id));
+            if (entry.found_existing) {
+                const before = entry.value_ptr;
+                if (before.sidebar.rowsKey == sidebar.rowsKey and !sameRows(before.sidebar, sidebar)) {
+                    std.debug.panic("the rows of the sidebar changed, and its rowsKey did not", .{});
+                }
+                before.arena.deinit();
+            }
+            entry.value_ptr.* = next;
+        }
+    }
+
+    /// Whether the sidebars `x` and `y` have the same rows, whichever area each selects.
+    fn sameRows(x: t.Sidebar, y: t.Sidebar) bool {
+        if (x.areas.len != y.areas.len) return false;
+        for (x.areas, y.areas) |p, q| if (p.area != q.area or !uim.typed.eql(p.badge, q.badge)) return false;
+        return uim.typed.eql(x.repository, y.repository) and uim.typed.eql(x.branches, y.branches) and
+            uim.typed.eql(x.remoteBranches, y.remoteBranches) and uim.typed.eql(x.worktrees, y.worktrees);
+    }
+
+    /// The model of the type `Model` of the view of `w` nearest its bottom that has one.
+    fn mainModel(w: *const Rt.OpenWindow, comptime Model: type) ?Model {
+        for (w.stack) |*open| switch (open.view_model) {
+            inline else => |model| if (comptime @TypeOf(model) == Model) return model,
+        };
+        return null;
+    }
+
     /// The view of `w` nearest its top that shows the rows of a diff, and the diff.
     fn shownDiff(w: *const Rt.OpenWindow) ?struct { M.View, t.DiffView } {
         var i = w.stack.len;
@@ -315,6 +398,12 @@ pub const Journey = struct {
         var kept = j.rows_shown.valueIterator();
         while (kept.next()) |rows| rows.arena.deinit();
         j.rows_shown.deinit(j.gpa);
+        var commits = j.commits_shown.valueIterator();
+        while (commits.next()) |kept_commits| kept_commits.arena.deinit();
+        j.commits_shown.deinit(j.gpa);
+        var sidebars = j.sidebars_shown.valueIterator();
+        while (sidebars.next()) |kept_sidebar| kept_sidebar.arena.deinit();
+        j.sidebars_shown.deinit(j.gpa);
         j.arena.deinit();
         j.gpa.destroy(j);
     }

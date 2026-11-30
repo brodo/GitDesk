@@ -143,7 +143,25 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// is the area shown, or of the history the branch it shows, never both
 /// (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
-    if (app.workTree() == null) return .{ .areas = &.{} };
+    var rows = sidebarRows(a, app, shown);
+    rows.rowsKey = sidebarKey(rows);
+    return rows;
+}
+
+/// What the rows of `sidebar` are, as a number (`t.Sidebar.rowsKey`): all of it but its key and
+/// which area is selected. Rows that are the same have the same number; different rows have the
+/// same number only by a collision of a 64-bit hash.
+fn sidebarKey(rows: t.Sidebar) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, rows.areas.len);
+    for (rows.areas) |item| uim.typed.hash(&h, .{ item.area, item.badge });
+    uim.typed.hash(&h, .{ rows.repository, rows.branches, rows.remoteBranches, rows.worktrees });
+    return h.final();
+}
+
+/// The rows of `sidebar`, without their key.
+fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
+    if (app.workTree() == null) return .{ .areas = &.{}, .rowsKey = undefined };
     const s = app.st();
     const branch_shown: ?core.BranchOf = if (shown == .history) app.shownBranch() else null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
@@ -163,6 +181,7 @@ fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
+        .rowsKey = undefined,
     };
 }
 
@@ -321,6 +340,27 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
     return out;
+}
+
+/// What the rows `listed` makes are made of, as a number (`t.CommitList.rowsKey`): each thing it
+/// reads of the model, the commits by what their lists hold (`CommitList.key`). The history's own
+/// commits are in it beside those listed, as a commit of a comparison is written again as the
+/// history has it. Rows made of the same have the same number; different rows have the same
+/// number only by a collision of a 64-bit hash.
+fn commitsKey(app: *const Window) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    const parts = .{
+        app.listedList().key,
+        app.history.commits.key,
+        app.history.comparing,
+        app.showsOther(),
+        app.selection.commits.get(),
+        app.st().remote,
+        app.tagsWaiting(),
+        app.shared.now,
+    };
+    uim.typed.hash(&h, parts);
+    return h.final();
 }
 
 /// Whether one of `tags` is among `waiting`.
@@ -539,6 +579,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         .commits = if (loading) null else .{
             .loaded = @intCast(shown.len),
             .items = listed(a, app, 0, t.page_size),
+            .rowsKey = commitsKey(app),
         },
         .commitsLabel = if (loading) texts.loading else texts.commitCount(a, total),
         .compare = comparison(a, app),
