@@ -83,6 +83,10 @@ pub const remote_branches = "Remote Branches";
 pub const current_repository_help = "Switch to another repository, or add one";
 pub const remote_menu_help = "More actions of the remote";
 pub const diff_settings_help = "Change how diffs are shown";
+// What VoiceOver says of the toolbar's buttons that show a symbol alone: the button of the remote's
+// menu and the diff settings, in GitHub Desktop's words on macOS.
+pub const remote_menu = "Push, pull, fetch options";
+pub const diff_settings = "Diff Settings";
 
 // The changes view: undoing the commit just made (`commit.undo`), and leaving amend mode
 // (`amend.stop`), which the model words as `ChangesModel.amending`.
@@ -154,6 +158,10 @@ pub const current_repository = "Current Repository";
 // (docs/adr/index.md#0192).
 pub const default_branch = "Default";
 pub const not_published = "Not published";
+// What VoiceOver says of the checkmark in the place of the symbol of a row of the sidebar: the
+// branch checked out (`BranchRow.current`), and the worktree open (`WorktreeItem.current`).
+pub const current_branch = "Current branch";
+pub const current_worktree = "Current worktree";
 
 // The worktrees: the marks of a row of the sidebar (`WorktreeItem.locked`, `WorktreeItem.prunable`).
 // The button of the group that adds one is `new_worktree_ellipsis` (`worktree.new.open`), and the
@@ -265,10 +273,15 @@ pub const discard_hunk_ellipsis = "Discard Hunk\u{2026}";
 pub const expand_whole_file = "Expand Whole File";
 pub const collapse_expanded_lines = "Collapse Expanded Lines";
 
-// The history: the help of the mark of a merge commit (`CommitInfo.merge`), and the button that
-// ends a comparison (`compare.clear`), an icon whose words are its help.
+// The history: the help of the mark of a merge commit (`CommitInfo.merge`), the help of the mark
+// of a commit not pushed (`CommitInfo.unpushed`), in GitHub Desktop's words, and the button that
+// ends a comparison (`compare.clear`), an icon whose words are its help. What VoiceOver says of
+// the button by a comparison's merge button that opens the menu of its strategies
+// (`mergeStrategyMenu.open`), a symbol alone, is GitHub Desktop's.
 pub const merge_commit_help = "A merge commit: it has more than one parent";
+pub const unpushed_commit_help = "This commit has not been pushed to the remote repository";
 pub const end_comparison = "End the comparison";
+pub const merge_options = "Merge options";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 pub const copy_path = "Copy File Path";

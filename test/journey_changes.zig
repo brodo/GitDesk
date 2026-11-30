@@ -792,6 +792,39 @@ test "leaving a file out needs no request and shapes the commit" {
     try expectEqual(.ahead, j.state().repo.remoteStatus);
 }
 
+test "the kind of a changed file has its words, as GitHub Desktop words it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = &.{
+        .{ .path = "app.js", .kind = .modified },
+        .{ .path = "gone.txt", .kind = .deleted },
+        .{ .path = "notes.txt", .kind = .untracked },
+        .{ .path = "staged.txt", .kind = .added },
+    } }) });
+    const files = (try j.shown()).top().view_model.ChangesView.files.?;
+    const words = [_][]const u8{ "Modified", "Deleted", "New", "New" };
+    try expectEqual(words.len, files.len);
+    for (files, words) |file, said| try expectEqualStrings(said, t.ChangeKind.text(file.kind));
+}
+
+test "the selected file is left out and included again, as the space bar toggles it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, diffOf("notes.txt"));
+    // The shell sends the toggle of the selected file's checkbox: the file is left out at once.
+    try expect(try j.can(.@"changes.file.toggleInclude"));
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    try expectEqual(0, j.unresolved());
+    var files = (try j.shown()).top().view_model.ChangesView.files.?;
+    try expectEqual(.none, files[1].inclusion);
+    try expect(files[1].selected);
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    files = (try j.shown()).top().view_model.ChangesView.files.?;
+    try expectEqual(.all, files[1].inclusion);
+    try expect(files[1].selected);
+}
+
 test "a file that goes away is no longer left out when it comes back" {
     const j = try Journey.start(.{});
     defer j.destroy();

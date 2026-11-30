@@ -53,7 +53,21 @@ pub const Author = struct {
 /// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
 /// of the stash
 /// (docs/adr/index.md#0186).
-pub const ChangeKind = enum { new, modified, deleted };
+pub const ChangeKind = enum {
+    new,
+    modified,
+    deleted,
+
+    /// The words of the mark of the kind, its help and what VoiceOver says of it, in GitHub
+    /// Desktop's words.
+    pub fn text(kind: ChangeKind) []const u8 {
+        return switch (kind) {
+            .new => "New",
+            .modified => "Modified",
+            .deleted => "Deleted",
+        };
+    }
+};
 
 /// What git's status says of a changed path against the last commit and the index
 /// (docs/adr/index.md#0186).
