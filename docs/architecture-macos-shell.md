@@ -284,7 +284,9 @@ Why: [ADR 0045](adr/index.md#0045).
   global config is picked:
   [ADR 0143](adr/index.md#0143)), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
-  the one picked), and the label of each field is declared by the form's fields type
+  the one picked, which the sheet shows in secondary text; the error of the branch picked, as
+  `gd_<Form>_error` reads it, is in red under the list, as a form's field has its error under it),
+  and the label of each field is declared by the form's fields type
   (`src/types/forms.zig`), which the header has as `gd_<Form>_label(field)`
   ([ADR 0076](adr/index.md#0076)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch, and says what a

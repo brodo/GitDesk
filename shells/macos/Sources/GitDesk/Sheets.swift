@@ -355,13 +355,17 @@ final class FormSheet: DialogFrame {
 }
 
 /// A dialog that picks a branch, `BranchPickModel`: the branches to pick from, which set the
-/// branch of the form, and what a submit does with the one picked. The merge dialog also picks
+/// branch of the form, with the error of that field under them in red, as a form's field has its
+/// error, and what a submit does with the one picked. The merge dialog also picks
 /// whether it merges or squashes. Cherry-picking offers to create a branch instead.
 final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
     private let form: gd_form_id
     private let newBranch: ActionButton
     private let table: NSTableView
+    /// What a submit does with the branch picked, in secondary text.
     private let status: NSTextField
+    /// Why the branch picked can't be submitted, in red under the list.
+    private let fieldError: NSTextField
     private let strategy: NSPopUpButton
     private let strategyLabel: NSTextField
     private var branches: [String] = []
@@ -393,21 +397,35 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         status.preferredMaxLayoutWidth = DialogFrame.width - 40
         status.setAccessibilityIdentifier("dialog.status")
         status.textColor = .secondaryLabelColor
+        // The error of the branch picked, under the list, as a form's field has its error under it.
+        let fieldError = errorLabel(identifier: "field:branch.error")
+        fieldError.preferredMaxLayoutWidth = DialogFrame.width - 40
+        let branches = column([list, fieldError], spacing: 4)
         let strategy = NSPopUpButton()
         strategy.setAccessibilityIdentifier("dialog.strategy")
         let strategyLabel = NSTextField(labelWithString: "")
-        (self.table, self.status, self.strategy, self.strategyLabel) = (table, status, strategy, strategyLabel)
+        (self.table, self.status, self.fieldError, self.strategy, self.strategyLabel) =
+            (table, status, fieldError, strategy, strategyLabel)
         let merges = form == GD_FORM_MergeDialog
         newBranch = offeredButton(GD_TEXT_new_branch_ellipsis, identifier: "dialog.newBranch",
                                   action: GD_ACTION_branch_new_open, core: core, send: gd_send_branch_new_open)
-        super.init(core: core, body: merges ? [list, row([strategyLabel, strategy]), status] : [list, status],
+        super.init(core: core, body: merges ? [branches, row([strategyLabel, strategy]), status] : [branches, status],
                    buttons: [newBranch])
+        for part in [list, fieldError] { part.widthAnchor.constraint(equalTo: branches.widthAnchor).isActive = true }
+        // The list and the popup are named by their fields' labels for VoiceOver.
+        let branchLabel = switch form {
+        case GD_FORM_MergeDialog: gd_MergeDialog_label(GD_MergeDialog_branch)
+        case GD_FORM_RebaseDialog: gd_RebaseDialog_label(GD_RebaseDialog_branch)
+        default: gd_CherryPickDialog_label(GD_CherryPickDialog_branch)
+        }
+        table.setAccessibilityLabel(text(branchLabel))
         table.dataSource = self
         table.delegate = self
         strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text($0)) })
         strategy.target = self
         strategy.action = #selector(pickStrategy)
         strategyLabel.stringValue = text(gd_MergeDialog_label(GD_MergeDialog_mergeOrSquash))
+        strategy.setAccessibilityLabel(strategyLabel.stringValue)
     }
 
     /// The branch the form holds, and its error.
@@ -443,7 +461,10 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         }
         offer(newBranch, in: shown)
         let said = optional(model.has_status, model.status)
-        status.stringValue = [said ?? "", fieldError].filter { !$0.isEmpty }.joined(separator: "\n")
+        status.stringValue = said ?? ""
+        status.isHidden = said == nil
+        self.fieldError.stringValue = fieldError
+        self.fieldError.isHidden = fieldError.isEmpty
         show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
              primary: text(model.primary), canSubmit: shown.can(GD_ACTION_dialog_submit))
     }

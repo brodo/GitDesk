@@ -841,7 +841,9 @@ with the application chosen; Cancel opens nothing, and nothing says so.
 - The pages don't say whether a choice in a form applies at once.
 
 GitDesk: a form's field has its label over it and its error and hint under it (`Forms.swift`),
-large controls, a text field at least 300 points wide; a folder's field has Choose…. A text of
+and the list of a dialog that picks a branch has the error of the branch picked under it, in red
+as a field's, apart from what a submit does with it, in secondary text (`Sheets.swift`). A form
+has large controls, a text field at least 300 points wide; a folder's field has Choose…. A text of
 several lines is a text view in a box drawn as a text field's, monospaced for patterns of files
 and in the system font for prose, such as the squash's description. A flag is a
 checkbox, an enum a pop-up button or radio buttons. The core checks a field at each edit and
