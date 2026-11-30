@@ -76,11 +76,12 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // commit of those (docs/adr/index.md#0120).
         .@"Op.CreateRepository" => &.{
             .{ .@"Git.Init" = .{ .path = r.path } },
-            if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(op, call, r) } } else null,
+            // Its text is made once it is the command asked (`made`).
+            if (r.readme) .{ .@"File.Write" = .{ .path = readme_path, .text = "" } } else null,
             if (r.gitIgnore) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
             if (r.license) |license| .{ .@"File.Write" = .{ .path = "LICENSE", .text = license } } else null,
-            if (firstFiles(op, call, r)) |paths| .{ .@"Git.Add" = .{ .paths = paths } } else null,
-            if (firstFiles(op, call, r) != null) .{ .@"Git.Commit" = .{
+            if (firstFiles(r)) |paths| .{ .@"Git.Add" = .{ .paths = paths } } else null,
+            if (firstFiles(r) != null) .{ .@"Git.Commit" = .{
                 .summary = "Initial commit",
                 .description = "",
                 .amend = false,
@@ -194,10 +195,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 else
                     .{ .@"Git.Clean" = .{ .path = file.path } },
             },
-            .lines => |file| &.{ off, .{ .@"Git.Apply" = .{
-                .files = must(call.keep.dupe(t.FilePatch, &.{file})),
-                .action = .discard,
-            } } },
+            // The list of the one file is made once it is the command asked (`made`).
+            .lines => &.{ off, .{ .@"Git.Apply" = .{ .files = &.{}, .action = .discard } } },
         },
         .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
         // Back to HEAD's parent, or, for the first commit, which has none, the branch without a
@@ -242,13 +241,34 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
     };
     var at: u32 = 0;
     for (steps) |maybe| if (maybe) |s| {
-        if (at == i) return s;
+        if (at == i) return made(op, call, s);
         at += 1;
     };
     // A call asks for its commands in their order, each once: it is past the last, and no further.
     assert(i == at);
     return null;
 }
+
+/// The command `s` of the table, the one asked, with what the table names it by and doesn't
+/// make, since it is asked for once and the table is made for each command asked: the text of the
+/// README of a new repository, and the list of the one file whose lines a discard takes back.
+fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(op) {
+    var command_asked = s;
+    switch (op) {
+        .@"Op.CreateRepository" => if (command_asked == .@"File.Write") {
+            const write = &command_asked.@"File.Write";
+            if (std.mem.eql(u8, write.path, readme_path)) write.text = readme(op, call, call.request);
+        },
+        .@"Op.DiscardChanges" => if (command_asked == .@"Git.Apply") {
+            command_asked.@"Git.Apply".files = must(call.keep.dupe(t.FilePatch, &.{call.request.lines}));
+        },
+        else => {},
+    }
+    return command_asked;
+}
+
+/// The path of the README of a new repository, by which `made` knows the command that writes it.
+const readme_path = "README.md";
 
 /// The push of the branch of a call of `op`, with the tags that wait for it.
 fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may_ask: bool) M.Next(op) {
@@ -273,13 +293,92 @@ fn tagsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
 }
 
 /// The files the first commit of a new repository takes, in the order they are written; null for
-/// none, and then there is no first commit.
-fn firstFiles(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) ?[]const []const u8 {
-    var paths: std.ArrayList([]const u8) = .empty;
-    if (r.readme) must(paths.append(call.keep, "README.md"));
-    if (r.gitIgnore != null) must(paths.append(call.keep, ".gitignore"));
-    if (r.license != null) must(paths.append(call.keep, "LICENSE"));
-    return if (paths.items.len != 0) paths.items else null;
+/// none, and then there is no first commit. Each choice of them is a list of its own, made at
+/// compile time.
+fn firstFiles(r: t.CreateRepositoryRequest) ?[]const []const u8 {
+    const files = [_][]const u8{ readme_path, ".gitignore", "LICENSE" };
+    const lists = comptime lists: {
+        var each: [1 << files.len][]const []const u8 = undefined;
+        for (&each, 0..) |*list, chosen| {
+            var paths: []const []const u8 = &.{};
+            for (files, 0..) |file, k| if (chosen & (1 << k) != 0) {
+                paths = paths ++ .{file};
+            };
+            list.* = paths;
+        }
+        break :lists each;
+    };
+    const chosen = @as(usize, @intFromBool(r.readme)) |
+        @as(usize, @intFromBool(r.gitIgnore != null)) << 1 |
+        @as(usize, @intFromBool(r.license != null)) << 2;
+    return if (chosen != 0) lists[chosen] else null;
+}
+
+/// A call of `op` with `request`, which keeps what it makes with `keep`: what `command` reads.
+fn testCall(
+    comptime op: M.Operation,
+    keep: std.mem.Allocator,
+    request: M.OpRequestOf(op),
+    kept: *Kept,
+) Rt.StepCall(op) {
+    return .{
+        .action = undefined,
+        .params = undefined,
+        .form = null,
+        .view = null,
+        .stack = &.{},
+        .task = null,
+        .mode = .blocking,
+        .id = 1,
+        .window = null,
+        .request = request,
+        .subject = null,
+        .step = null,
+        .effect = null,
+        .kept = kept,
+        .keep = keep,
+    };
+}
+
+test "the commands of a call that are made, not named, are made once, as each is asked" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var counting: std.testing.FailingAllocator = .init(arena.allocator(), .{});
+    var kept: Kept = .{};
+    const create = testCall(.@"Op.CreateRepository", counting.allocator(), .{
+        .path = "/r/demo",
+        .description = "A demo",
+        .readme = true,
+        .gitIgnore = "zig-out/\n",
+        .license = "MIT",
+    }, &kept);
+    var i: u32 = 0;
+    while (command(.@"Op.CreateRepository", create, i)) |asked| : (i += 1) switch (asked) {
+        .@"File.Write" => |write| if (std.mem.eql(u8, write.path, readme_path)) {
+            try std.testing.expectEqualStrings("# demo\n\nA demo\n", write.text);
+        },
+        .@"Git.Add" => |add| try std.testing.expectEqual(3, add.paths.len),
+        else => {},
+    };
+    // git init, three files written, added and committed: the README's text alone is made, once.
+    try std.testing.expectEqual(6, i);
+    const asked = counting.allocations;
+    _ = readme(.@"Op.CreateRepository", create, create.request);
+    try std.testing.expectEqual(counting.allocations - asked, asked);
+
+    const file: t.FilePatch = .{ .path = "a", .hunks = &.{.{
+        .header = "",
+        .oldStart = 1,
+        .oldLines = 0,
+        .newStart = 1,
+        .newLines = 0,
+        .lines = &.{},
+    }} };
+    const discard = testCall(.@"Op.DiscardChanges", counting.allocator(), .{ .lines = file }, &kept);
+    const before = counting.allocations;
+    try std.testing.expectEqual(1, command(.@"Op.DiscardChanges", discard, 0).?.@"Git.Apply".files.len);
+    try std.testing.expectEqual(null, command(.@"Op.DiscardChanges", discard, 1));
+    try std.testing.expectEqual(1, counting.allocations - before);
 }
 
 /// The README of a new repository: its name, and the description of the form.
