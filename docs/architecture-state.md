@@ -13,7 +13,8 @@ The library's rule, applied to GitDesk:
     keeps the model of each open window by its id (`App`, `src/app/windows.zig`; `Window`,
     `src/app.zig`), made at
     `onOpenWindow` and freed at `onCloseWindow`, and one model for what runs in no window, the
-    start and a quit sent to the app. What is no window's is one `Shared`: the list of repositories, their
+    start and a quit sent to the app. What is no window's is one `Shared` (`src/app/shared.zig`):
+    the list of repositories, their
     aliases and the worktree each keeps open, the identity, the settings, how a diff is shown,
     the programs found and the time. The live state is two: the app's (`State`: the welcome, the
     list, a start that failed, what the shell can do and the settings), which the conditions read
@@ -227,11 +228,11 @@ The library's rule, applied to GitDesk:
     on in that order, and counts them while one is: "1 option"
 - The commit form of each working tree: its message, which of its fields were edited, the options
   of its next commit and amend mode
-  - Owner: core, as a `Draft` per working tree in `Shared.drafts` (`src/app/drafts.zig`), kept
+  - Owner: core, as a `Draft` per working tree in `Shared.drafts` (`src/app/shared.zig`), kept
     while the app runs and not
     saved ([ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). A window shows the draft of the
     working tree open in its `CommitMessageForm`, `commit_options` and `amends`, the sha of the
-    commit amend mode amends
+    commit amend mode amends (`src/app/drafts.zig`)
   - Why: Each working tree has its own HEAD and changes, so a message, the options and amend mode
     are written for one: the main worktree and each linked one have their own, as GitHub
     Desktop keeps them in the state of each repository and worktree. After each edit, refused

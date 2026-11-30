@@ -43,12 +43,12 @@ Beside these documents:
   [src/types/](../src/types/): what git's status says, the settings, the fields of the forms,
   the params and payloads, diffs, the requests and results of the effects, the live state and the
   view models. A machine with a mistake doesn't compile
-- [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`) and what
-  every window shares (`Shared`), with a file each in `src/app/` for the rest: `App`, which the
-  runtime calls (`windows.zig`), the window's history, selection, lines picked, status, notice
-  and form hooks (`history.zig`, `selection.zig`, `picks.zig`, `status.zig`, `notices.zig`,
-  `form_hooks.zig`), and the request builders, the steps of each operation, view models and
-  forms
+- [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`), with a
+  file each in `src/app/` for the rest: what every window shares, the drafts among it
+  (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's
+  history, selection, lines picked, status, notice, form hooks and draft (`history.zig`,
+  `selection.zig`, `picks.zig`, `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`),
+  and the request builders, the steps of each operation, view models and forms
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
 - [adr/](adr/): The reasons behind the design, as architecture decision records
