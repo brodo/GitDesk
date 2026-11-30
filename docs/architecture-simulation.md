@@ -60,8 +60,9 @@ in three keeps them all. A round that never sends `app.quit`, or never cancels a
 deeper, and one that sends no outcome of an effect piles calls up in flight. It prefers what no
 round had reached as its round began: an action never sent in its view, an error an effect
 never ended with, a report late for a step whose effect none was late for, for which a round
-plays the shell beside for such an effect and those a call was seen to ask for right after it:
-one a call of the round it goes on from asked for after its place, where there is one. It aims a
+plays the shell beside for such an effect: one a call of the round it goes on from asked for
+after its place, where there is one; the report goes once its call waits at a later step,
+whoever runs that ([ADR 0276](adr/0276-a-refused-message-is-held-to-what-is-shown.md)). It aims a
 command that talks to a remote at a question of a kind no call of its operation was seen to ask
 (the world's `Aim`, `commands.aims`), and while a dialog of such a question is open it answers
 and cancels where no call of its operation was answered or cancelled there. A round goes on
@@ -92,7 +93,10 @@ test runs the journeys, each with a counter on its runtime (`S.Counter`), which 
 it reaches as a session counts its own, and a point no round reached counts as reached where a
 journey reached it. The session sends a result, a failure or
 progress of a step its call
-has left now and then, as the shell, which must be refused as stale. One round in four, of the
+has left now and then, as the shell, which must be refused as stale; every message the runtime
+refuses, that one, a misuse of the session's and an edit refused while the app decides to quit
+among them, must leave what is shown as it was, but the count of a refused edit in its form
+([ADR 0276](adr/0276-a-refused-message-is-held-to-what-is-shown.md)). One round in four, of the
 exploration and of the brief one, is replayed through its message log once it kept every
 invariant (`budget.replay_every`,
 [ADR 0249](adr/0249-a-value-says-what-a-log-holds-of-it.md)): its messages, as a log holds
