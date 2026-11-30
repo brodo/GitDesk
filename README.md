@@ -49,8 +49,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 77 operations,
-  66 effects, 18 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 79 operations,
+  67 effects, 19 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -134,7 +134,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
-  A window's stack of views holds six at most, which the machine declares: a test lists the
+  A window's stack of views holds seven at most, which the machine declares: a test lists the
   stacks a window can hold, and the runtime and the simulator hold every session to it
   ([ADR 0240](docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md)).
   A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its
@@ -281,7 +281,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and resolving, continuing and giving up the conflicts
   these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
   Desktop
-  ([ADR 0248](docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). They run the source that watches the working tree that is open, with
+  ([ADR 0248](docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
+  They run the source that watches the working tree that is open, with
   [nightwatch](https://github.com/neurocyte/nightwatch), and starts a read of a change made
   outside GitDesk, so it shows
   ([ADR 0136](docs/adr/index.md#0136),
@@ -453,9 +454,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 
 Not there yet:
 
-- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed; some
-  actions have no control. The Windows and the
-  Linux shell don't exist.
+- **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
+  of the machine and sends every action, as `zig build shell-report` counts them.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
 known and no task ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)),
@@ -477,11 +477,15 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   compiler-rt and what they ported from musl and LLVM, which the app holds too; the macOS app
   carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`, an entry
   for each version, both of which the build hands the core
+- `RELEASE_NOTES.md`: What each version brought, which About shows
 - `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the planter of faults in
-  the app core and the scripts that run the tests on each, and those that run a command on a
-  rented server
+  the app core and the scripts that run the tests on each, those that run a command on a
+  rented server, and a remote over HTTP that asks for a password (`tools/http_remote.zig`),
+  which the tests against git and the smoke test serve a repository with
+- `bench/`: What the view models cost with a long history or many changed files
+- `results/`: The runs of the planted faults, each with a summary of those no test caught
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
@@ -511,8 +515,13 @@ simulation, and the exploration with two seeds and a small budget held to the in
 in half a minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
-first and `-Dseeds=…` runs again. `zig build shell-report` prints which of the machine's views
-the macOS shell doesn't draw and which of its actions it doesn't send, and fails nothing.
+first and `-Dseeds=…` runs again. `zig build test-git` runs the tests against git and the fake
+git without the simulation, and `-Dtest-filter=<words>` keeps those whose names hold the words,
+in a slot as the suite is (`tools/slot.sh test zig build test-git -Dtest-filter=…`).
+`zig build probe` explores, and runs sessions through a host, for a fault `tools/mutate.zig`
+planted in the app core (`tools/mutants-run.sh`). `zig build shell-report` prints which of the
+machine's views the macOS shell doesn't draw and which of its actions it doesn't send, and
+fails nothing.
 
 ### Running the app on macOS
 
@@ -540,46 +549,18 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 25 parts, each in sessions of its own on a repository and a state of its
-own, in a temporary folder: the onboarding, a repository, the filter
-of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
-a diff side by side, its removed lines beside the added ones, light and dark; part of a line of
-a diff's text selected and copied, a word, and a selection that stays in its side; a word found
-in the diff by its find bar, unified and side by side, light and dark; the history; a
-`git am` stopped at a patch that is not applied, which is skipped, and then at the next one,
-which is skipped too; the help of continuing withheld at a rebase's `edit` stop;
-a rebase that applies patches stopped at a commit not applied, which is skipped, and then at the
-next one, which is skipped too;
-the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
-the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
-menu, its sha and tag copied from the menu of its diff's gutter, and the stash; what the menus
-of a changed file, a branch, a commit and a committed file copy, and Branch › Copy Branch Name,
-a commit's menu and the banner of conflicts, the help of some controls and
-of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the UI script posts, and
-*Update from main* from the Branch menu and by its shortcut; the toolbar hidden and shown, and
-the app, Edit, View, Branch and Repository menus, the last with its keys; the Help menu, whose
-pages of the web the UI script answers in place of a browser, as opened and as refused, from a
-repository's window, the settings and no window; the window of the keyboard shortcuts, its
-menus and keys, light and dark, closed by Escape and ⌘W; a clone a hook holds, cancelled
-from the overlay, and a move to the Trash the system refuses; what VoiceOver is told of the
-marks, fields and checkboxes, Space including and leaving out the file selected, and the error
-of a branch picked in red under a merge dialog's list; the notice of a status that can't
-be read, between a file's path and its diff, unified and side by side, over the find bar, under
-the filter's popover and a file's menu that stay open as it comes, and left out of an error
-dialog whose cause is its own; and two
-repositories more, the filter with a selection and a commit of a file it hides, and switching
-between them from the list of repositories, which the toolbar's
-repository button and the View menu open, the button naming the one open in the height of the
-remote's, light and dark, and the list's items that clone and create one opening their dialogs;
-and git's questions,
-through the askpass helper of the bundle: a clone from a remote over HTTP that wants a password,
-signed in, a fetch that asks for the password alone, cancelled, and the questions of an ssh of
-the script's, a new host trusted, a key's passphrase typed and another question cancelled, the
-recorded log holding none of what was typed into them; with a PNG of each step. It needs the
-display awake. `zig build smoke -- <part> …` runs the parts named alone, such as `split` or
-`history`, and `shells/macos/smoke.sh --list` names them all. A failure names the part, the
-command of `smoke.sh` that failed and the folder of the part, and a failed session the command
-of its UI script and why, with a PNG of the window.
+without a person in 33 parts, each in sessions of its own on a repository and a state of its
+own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
+through the diff, unified and side by side, its lines picked, its text selected and found, the
+history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
+comparison, the tags, a `git am` and rebases stopped at patches, the dialogs, the settings,
+what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what
+VoiceOver is told, a clone cancelled and the list of repositories, to git's questions through
+the askpass helper of the bundle and a quit as the app starts. The head of the script says what
+each part drives. It needs the display awake. `zig build smoke -- <part> …` runs the parts
+named alone, such as `split` or `history`, and `shells/macos/smoke.sh --list` names them all.
+A failure names the part, the command of `smoke.sh` that failed and the folder of the part, and
+a failed session the command of its UI script and why, with a PNG of the window.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
 is done, so a session that crashes leaves every message but the last
@@ -602,7 +583,7 @@ Other build steps:
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
   changes view cost with a long history or many changed files, and what a `shown` event costs
   with one window of a repository and with three (`bench/view_models_bench.zig`);
-  `-Doptimize=ReleaseFast` measures a release build
+  `-Doptimize=ReleaseSafe` measures them as the app ships
 
 ### Linking the core
 

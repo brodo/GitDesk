@@ -1,5 +1,6 @@
 //! What GitDesk's view models cost to build, per event, with a long history or many changed
-//! files. `zig build bench` runs it; `-Doptimize=ReleaseFast` measures what a release build costs.
+//! files. `zig build bench` runs it; `-Doptimize=ReleaseSafe` measures what it costs in the app
+//! as it ships (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md).
 //!
 //! It fills an app core with the commits loaded, one of them selected, and times `App.viewModel`
 //! of `HistoryView` and of `CommitContextMenu` on the selected commit, with the history alone and
