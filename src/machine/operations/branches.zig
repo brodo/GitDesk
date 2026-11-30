@@ -150,4 +150,24 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // git branch <name>, not checked out; then the cherry-pick dialog's commit picked onto it, as
+    // GitHub Desktop's `startCherryPickWithBranchName` does. A branch git refuses to make picks
+    // nothing.
+    .{
+        .name = .@"Op.CreateBranchAndCherryPick",
+        .effects = &.{
+            .@"Git.Branch",
+            .@"Git.CherryPick",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+            .@"Git.Log",
+        },
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"NewBranchPickConflict.Route") }},
+        .params = t.CherryPickParams,
+        .request = t.NewBranchPick,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
 };

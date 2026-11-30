@@ -156,6 +156,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
         .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
         .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
+        .@"Op.CreateBranchAndCherryPick" => &.{ .{ .@"Git.Branch" = r.create }, .{ .@"Git.CherryPick" = r.pick } },
         .@"Op.ResolveConflictedFile" => &.{.{ .@"Git.ResolveFile" = r }},
         .@"Op.ContinueOperation" => &.{.@"Git.Continue"},
         .@"Op.SkipPatch" => &.{.@"Git.Skip"},

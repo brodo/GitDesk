@@ -329,6 +329,15 @@ pub const MaybeStartPoint = struct {
     startPoint: ?[]const u8 = null,
 };
 
+/// What the dialog that creates a branch holds: the commit it starts at, or none for the current
+/// branch; and opened from the cherry-pick dialog (`picksCommit`), the commit that dialog picks,
+/// which the branch made takes, as GitHub Desktop's `startCherryPickWithBranchName` does.
+pub const NewBranchParams = struct {
+    startPoint: ?[]const u8 = null,
+    sha: ?[]const u8 = null,
+    picksCommit: ?bool = null,
+};
+
 /// What Commit › Create Branch from Commit… is given: the one commit the history has selected,
 /// which its condition reads, as the start of the branch; null while none or several are
 /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).

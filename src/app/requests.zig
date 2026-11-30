@@ -156,6 +156,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .reorder, .squash, .pull, .pullMerge, .stash, .checkout => return invalid(op, "no rebase was asked for"),
         } },
         .@"Op.CherryPick" => return cherryPick(a, app, call),
+        // The branch the dialog names, from HEAD, and the cherry-pick dialog's commit picked onto it.
+        .@"Op.CreateBranchAndCherryPick" => made: {
+            const name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse "");
+            const sha = p.sha orelse return invalid(op, "no commit to pick is named");
+            const shas = must(a.dupe([]const u8, &.{dupe(a, sha)}));
+            break :made .{ .create = .{ .name = name }, .pick = .{ .shas = shas, .branch = name } };
+        },
         .@"Op.ResolveConflictedFile" => .{
             .path = dupe(a, p.path),
             .choice = switch (call.action) {

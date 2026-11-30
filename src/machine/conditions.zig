@@ -715,6 +715,12 @@ pub fn Of(comptime M: type) type {
             return strategy == .rebase and stashable(changes, conflictedFiles, operation, tip);
         }
 
+        /// The dialog that creates a branch was opened from the cherry-pick dialog, whose commit is
+        /// picked onto the branch it makes.
+        pub fn picksOntoNewBranch(picksCommit: ?bool) bool {
+            return picksCommit == true;
+        }
+
         /// The dialog that stashes the changes first was opened for a reorder.
         pub fn stashesForReorder(stashFor: t.StashFor) bool {
             return stashFor == .reorder;

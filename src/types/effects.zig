@@ -538,6 +538,14 @@ pub const CherryPickRequest = struct {
     branch: []const u8,
 };
 
+/// What a branch made from the cherry-pick dialog does: `create` makes it, without checking it out,
+/// and `pick` picks the commit onto it, which checks it out first, as GitHub Desktop's
+/// `startCherryPickWithBranchName` does.
+pub const NewBranchPick = struct {
+    create: CreateBranchRequest,
+    pick: CherryPickRequest,
+};
+
 pub const SquashRequest = struct {
     shas: []const []const u8,
     /// The commit they are squashed into.

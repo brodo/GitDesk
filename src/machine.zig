@@ -416,6 +416,8 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
             .window(.@"repo.tip"),
         } },
+        // The dialog that creates a branch was opened from the cherry-pick dialog.
+        .{ .name = .picksOntoNewBranch, .reads = &.{.param(.picksCommit)} },
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
@@ -684,6 +686,16 @@ pub const machine: uim.Machine = .{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
         }, .otherwise = .to(.@"Op.Commit") },
+        // The dialog that creates a branch: opened from the cherry-pick dialog, it makes the branch
+        // and picks that dialog's commit onto it, as GitHub Desktop's
+        // `startCherryPickWithBranchName` does (docs/decisions.md); else it makes the branch, which
+        // is checked out next.
+        .{ .name = .@"CreateBranch.Route", .cases = &.{
+            .{ .when = .picksOntoNewBranch, .do = .to(.@"Op.CreateBranchAndCherryPick") },
+        }, .otherwise = .to(.@"Op.CreateBranch") },
+        // A pick onto a branch made for it that stops at a conflict: the cherry-pick dialog under
+        // the one that made the branch closes too, and the conflicts show in their place.
+        .{ .name = .@"NewBranchPickConflict.Route", .cases = &.{}, .otherwise = .replace(.ConflictsDialog) },
         // † Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
         // a branch. Commits dropped next to or onto themselves, or on the row of the branch the
         // history lists, stay where they are (ADR 0108), and so do those of a branch not checked

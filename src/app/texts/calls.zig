@@ -88,7 +88,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         => "Couldn't Reorder the Commits",
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Couldn't Switch Branch",
         .@"Op.CheckoutCommit" => "Couldn't Check Out the Commit",
-        .@"Op.CherryPick" => "Couldn't Cherry-Pick",
+        .@"Op.CherryPick", .@"Op.CreateBranchAndCherryPick" => "Couldn't Cherry-Pick",
         .@"Op.CloneRepository" => "Couldn't Clone the Repository",
         .@"Op.Commit" => "Couldn't Commit",
         .@"Op.CompleteWelcome" => "Couldn't Save Your Name and Email",
@@ -408,6 +408,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             else => "Pulling\u{2026}",
         },
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
+        .@"Op.CreateBranchAndCherryPick" => if (waits_for == .@"Git.Branch")
+            "Creating the branch\u{2026}"
+        else
+            "Cherry-picking\u{2026}",
         .@"Op.SkipPatch" => if (waiting == .rebase) "Skipping the commit\u{2026}" else "Skipping the patch\u{2026}",
         .@"Op.StashAll" => "Stashing the changes\u{2026}",
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",

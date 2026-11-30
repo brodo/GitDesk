@@ -1162,7 +1162,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `CreateRepositoryDialog`: `repository.openKnown`, *Open Repository*, while the folder it names
   holds a repository GitDesk knows, which opens that repository as Add opens one GitDesk knows
   (`Op.AddLocalRepository`): its window comes to the front, else this window opens it
-- `CherryPickDialog`: `branch.new.open`
+- `CherryPickDialog`: `branch.new.open`, which opens `CreateBranchDialog` over it, whose submit
+  makes the branch and picks the commit onto it
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
@@ -1358,7 +1359,11 @@ conventions on top of it:
 * **Two meanings, two names.** `CherryPickDialog` holds the `sha` of the commit to pick, and
   `CreateBranchDialog` the `startPoint` of the branch it creates. `commit.createBranch` is given
   the commit as its `startPoint`; `branch.new.open` of `CherryPickDialog` hands no
-  `startPoint` on, so that branch starts at the current branch, not at the commit to pick.
+  `startPoint` on, so that branch starts at the current branch, not at the commit to pick. It
+  hands on the `sha` to pick and `picksCommit`, so the submit (`CreateBranch.Route`) makes the
+  branch without checking it out and picks the commit onto it,
+  `Op.CreateBranchAndCherryPick`, as GitHub Desktop's `startCherryPickWithBranchName` does;
+  a pick that stops at a conflict closes both dialogs and shows `ConflictsDialog`.
 * **Forms.** Each form step has its own form id, a field of the state's `forms`, and its submit
   has `valid_form = true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
   core (see the format spec, section 9).

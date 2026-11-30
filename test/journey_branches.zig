@@ -138,19 +138,47 @@ test "a branch created from a commit starts at it" {
     try expectEqualStrings("a1", create.from.?);
 }
 
-test "a branch created from the cherry-pick dialog starts at the current branch, not at the picked commit" {
+test "a branch created from the cherry-pick dialog starts at the current branch, and the commit is picked onto it" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.cherryPick", {});
     j.send(.@"branch.new.open", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .CreateBranchDialog });
-    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.edit(.{ .CreateBranchDialog = .{ .name = "hot fix" } });
     j.send(.@"dialog.submit", {});
-    const create = (try j.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch";
-    try expectEqualStrings("topic", create.name);
+    // The branch is made where HEAD is, not checked out, and the commit is picked onto it, as
+    // GitHub Desktop's `startCherryPickWithBranchName` does.
+    const create = try j.step(.@"Op.CreateBranchAndCherryPick", .@"Git.Branch");
+    try expectEqualStrings("hot-fix", create.name);
     try expectEqual(null, create.from);
+    try expectEqualStrings("Creating the branch\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.Branch" = {} });
+    const pick = try j.step(.@"Op.CreateBranchAndCherryPick", .@"Git.CherryPick");
+    try expectEqualStrings("hot-fix", pick.branch);
+    try expectEqual(1, pick.shas.len);
+    try expectEqualStrings("a1", pick.shas[0]);
+    try expectEqualStrings("Cherry-picking\u{2026}", (try j.busy()).?);
+    const with_branch: []const []const u8 = &.{ "main", "feature-x", "hot-fix" };
+    const picked = j.status(.{ .branch = "hot-fix", .branches = with_branch, .changes = no_changes });
+    try j.answer(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.CherryPick" = {} });
+    try j.finishWith(.@"Op.CreateBranchAndCherryPick", picked);
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, j.app.created_branch.get());
+
+    // A pick that stops at a conflict closes both dialogs, and shows the conflicts in their place.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.cherryPick", {});
+    j.send(.@"branch.new.open", {});
+    j.edit(.{ .CreateBranchDialog = .{ .name = "other" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.Branch" = {} });
+    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
+    const stopped = j.status(.{ .branch = "other", .operation = .cherryPick, .conflicts = conflicts });
+    try j.failWith(.@"Op.CreateBranchAndCherryPick", .{ .name = .@"Git.Failed", .cause = "conflict" }, stopped);
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
 }
 
 test "a new branch with uncommitted changes asks what to do with them" {

@@ -29,15 +29,16 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.cancel", .do = .back },
         },
     },
-    // New branch from the current branch (or from a commit). The core sanitizes the name.
+    // New branch from the current branch (or from a commit). The core sanitizes the name. Opened
+    // from the cherry-pick dialog, it picks that dialog's commit onto the branch it makes.
     .{
         .name = .CreateBranchDialog,
         .kind = .dialog,
         .form = .CreateBranchDialog,
-        .params = t.MaybeStartPoint,
+        .params = t.NewBranchParams,
         .view_model = t.FormDialogModel,
         .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateBranch"), .valid_form = true },
+            .{ .name = .@"dialog.submit", .do = .to(.@"CreateBranch.Route"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
         },
     },
@@ -152,7 +153,8 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
-            .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
+            // A branch made for the commit, which it is picked onto (`CreateBranch.Route`).
+            .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .params = .of(.{ .picksCommit = true }) },
         },
     },
     // The message of the commit a squash makes, which opens with GitHub Desktop's from the

@@ -49,7 +49,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 79 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 80 operations,
   67 effects, 19 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -261,8 +261,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   for a call that can ask alone
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), making,
   switching, renaming and deleting a branch, a switch that brings changes git refuses to carry
-  stashing, switching and restoring them, as GitHub Desktop does, checking out a commit, merging, rebasing,
-  cherry-picking, resetting to a commit, reverting a commit, comparing branches, each branch to
+  stashing, switching and restoring them, as GitHub Desktop does, checking out a commit,
+  merging, rebasing, cherry-picking, onto a branch the cherry-pick dialog makes for it too,
+  resetting to a commit, reverting a commit, comparing branches, each branch to
   compare with counting the commits it is ahead and behind, as GitHub Desktop's list does, and the
   merge and rebase dialogs counting the commits they bring and offering no submit for a branch
   that brings none, reordering and
