@@ -45,7 +45,8 @@ parts GitDesk has, and section 11 lists what it leaves out of GitHub Desktop.
 MainWindow
 ├─ Toolbar
 │  ├─ RepositoryButton          → RepositoryListFoldout
-│  ├─ WorktreeButton            → WorktreeListFoldout   (only shown when there are linked worktrees or "Always show worktree list" is on)
+│  ├─ WorktreeButton            → WorktreeListFoldout   (only shown when there are linked worktrees
+│  │                                                      or "Always show worktree list" is on)
 │  ├─ BranchButton              → BranchListFoldout
 │  ├─ RemoteActionButton        (Add remote / Publish branch / Fetch / Pull / Push; changes with the repo state)
 │  └─ RemoteActionMenuButton    → RemoteActionMenu      (hidden while the mode is plain "Fetch")
@@ -557,8 +558,8 @@ stash and shows `ChangesView` too, with no dialog: its banner, "1 conflicted fil
 the conflicts. So does the restore after a switch or a rewrite that stashed, whose dialogs close;
 where the switch or the rewrite failed, the notice over the diff says why ("Couldn't switch
 branch: …")
-([ADR 0248](../adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). The title, the buttons and the help
-text are texts of the machine; `StashModel` has the `files` of the stash, each with whether it
+([ADR 0248](../adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). The title, the buttons and
+the help text are texts of the machine; `StashModel` has the `files` of the stash, each with whether it
 is selected, and the `diff` of the one picked, a `DiffArea` as the changes view has.
 
 **Conflicted file in the list**: the row shows red ⚠, and the diff shows the conflict markers
@@ -721,8 +722,8 @@ Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a f
 button is disabled until the form is valid. A dialog whose primary button carries a choice has
 an action of its own for it, named below. Below, only the fields and any extra actions are listed.
 A dialog with nothing to cancel, `ConflictsDialog`, `ReleaseNotesDialog` and
-`ThirdPartyNoticesDialog`, words its `dialog.cancel` *Close* (`GD_TEXT_close`); the placeholder of a view a shell doesn't draw says *This view is not
-built yet.* (`GD_TEXT_view_not_built`) and closes with *Close*
+`ThirdPartyNoticesDialog`, words its `dialog.cancel` *Close* (`GD_TEXT_close`); the placeholder of a view a
+shell doesn't draw says *This view is not built yet.* (`GD_TEXT_view_not_built`) and closes with *Close*
 ([ADR 0189](../adr/index.md#0189)).
 
 The core gives each dialog its words in a model of its kind
@@ -1210,10 +1211,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Edit: Standard text editing items (no app-specific actions)
 - View: Show Changes ⌘1 and Show History ⌘2 (`area.select` with the area `changes`, `history`),
   Show Repository List (`repositoryList.open`), Show Branches List, Show Worktrees List, Go to
-  Summary (`commit.summary.focus`), Show Stashed
-  Changes (`area.select` with the area `stash`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
-  Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
-  (`view.resize`), Toggle Developer Tools
+  Summary (`commit.summary.focus`), Show Stashed Changes (`area.select` with the area `stash`),
+  Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full Screen, Reset Zoom /
+  Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable (`view.resize`), Toggle
+  Developer Tools
 - Repository: Push ⌘P (`remote.push`), Pull ⇧⌘P (`remote.pull`), Fetch ⇧⌘T (`remote.fetch`), Remove…
   (`repository.remove.open`), Edit Alias… (`repository.alias.edit`), Remove Alias
   (`repository.alias.remove`), Open in Terminal, which has no key, where GitHub Desktop's ⌃\`
@@ -1294,8 +1295,8 @@ specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDes
 conventions on top of it:
 
 * **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `NoRepositoriesView`,
-  `StartErrorView` and the onboarding `WelcomeConfigureGit` are `main` views. Toolbar drop-downs are `foldout`s. Context and
-  drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
+  `StartErrorView` and the onboarding `WelcomeConfigureGit` are `main` views. Toolbar drop-downs are
+  `foldout`s. Context and drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
   modal is a `dialog`.
 * **Leaving a view.** Dialogs accept `dialog.cancel` → `back`. Foldouts, popovers and menus accept
   `dismiss` → `back` (Escape or a click outside), and foldouts also accept their toolbar toggle.
@@ -1356,8 +1357,8 @@ conventions on top of it:
 * **Live state** is the type `State` of `types.zig`:
   * `app.{welcomeCompleted, hasRepositories, repositoryOpen}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
-    canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
-    hasRemote}`
+    canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault,
+    actsOnDefaultBranch, branchPublished, hasRemote}`
   * `selection.{file, diffOf, diffCanExpand, diffSelectable}`
   * `history.{comparing, hasMore, compareBehind}`
   * `filter.{optionOn, hidesEveryFile, hidesIncluded}`

@@ -496,7 +496,8 @@ dialog reads the remote URL, `.gitignore` and local identity before it opens, sa
 
 <a id="0122"></a>**ADR 0122: A removed repository goes to the trash through the shell.** Moving a removed repository's
 folder to the trash is an effect the shell runs, `Folder.Trash`, routed to no executor; the shell also words the
-checkbox (the core words it with [ADR 0256](0256-the-core-words-the-remove-dialogs-box.md)). A folder that does not move fails the call and the repository stays in the list. Part of [ADR
+checkbox (the core words it with [ADR 0256](0256-the-core-words-the-remove-dialogs-box.md)). A folder that does
+not move fails the call and the repository stays in the list. Part of [ADR
 0229](0229-what-is-the-cores-and-what-is-a-shells.md).
 
 <a id="0123"></a>**ADR 0123: A menu item that names a value is worded by a model.** The main views' models word the
@@ -716,7 +717,8 @@ safe calls and waits for git commands that rewrite the repository.
 starts the core with carry `can`, a set of `ShellCan` (`chooseProgram`; its case
 `checkForUpdates` is gone with [ADR 0254](0254-gitdesk-checks-for-no-updates.md), `notify` with
 [ADR 0257](0257-gitdesk-asks-for-no-permission-to-notify.md), and `installCLI` with
-[ADR 0258](0258-gitdesk-ships-no-command-line-tool.md)); machine conditions offer the matching actions, and models omit their parts, only where the shell names the case. Part
+[ADR 0258](0258-gitdesk-ships-no-command-line-tool.md)); machine conditions offer the matching actions, and
+models omit their parts, only where the shell names the case. Part
 of [ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md).
 
 <a id="0177"></a>**ADR 0177: A patch that is not applied is skipped by its own action.** The status gains
