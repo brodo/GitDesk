@@ -68,6 +68,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the C ABI. At the close of a window and at a quit, each call stops: its `step` hears how each
   effect ended, and every effect it asks for after is told to stop as it is handed out
   ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
+  An action may cancel the calls of an operation in its window and go on to a target, offered
+  only while one is there to cancel, as a Stop item of a menu or the Stop of "Stop syncing?"
+  does; GitDesk's own machine names none
+  ([ADR 0273](docs/adr/0273-an-action-cancels-the-calls-of-an-operation.md)).
   `uim-gen` writes a C header with a struct for
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it

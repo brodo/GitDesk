@@ -160,6 +160,10 @@ fn checkTarget(t: m.Target) !void {
             try std.testing.expect(o.kind < mach.windows.len);
             try checkTarget(o.target.*);
         },
+        .cancel_of => |x| {
+            try std.testing.expect(x.operation < mach.operations.len);
+            try checkTarget(x.target.*);
+        },
         .back, .home, .stay, .quit, .close => {},
     }
 }
