@@ -134,7 +134,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
-  A window's stack of views holds seven at most, which the machine declares: a test lists the
+  A window's stack of views holds eight at most, which the machine declares: a test lists the
   stacks a window can hold, and the runtime and the simulator hold every session to it
   ([ADR 0240](docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md)).
   A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its
