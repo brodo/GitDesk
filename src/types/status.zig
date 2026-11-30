@@ -1,0 +1,292 @@
+//! What git's status says of a working tree (`Status`): its branch and remote, its changes and
+//! conflicts, its commits, worktrees and the branches of its remotes, and how each local branch
+//! stands to HEAD.
+
+const std = @import("std");
+
+/// A commit of the history. The executors of `Git.Status` and `Git.Log` read what git says of it;
+/// the app core adds what a view shows of it, `selected` and `byline`, in what the history lists
+/// (docs/adr/index.md#0097).
+pub const CommitInfo = struct {
+    sha: []const u8,
+    summary: []const u8,
+    /// A branch of a remote holds it. Without a remote, or before a fetch, none does.
+    pushed: bool,
+    tags: []const []const u8,
+    /// A view marks it as not pushed: no branch of a remote holds it, and the repository has a
+    /// remote to push it to. A result leaves it false
+    /// (docs/adr/index.md#0147).
+    unpushed: bool = false,
+    /// Who wrote it, and when; null where the executor read none.
+    author: ?Author = null,
+    /// The message after the summary, without the blank line between them; null for none.
+    description: ?[]const u8 = null,
+    /// It has more than one parent. A reorder or a squash writes no merge again
+    /// (docs/adr/index.md#0108).
+    merge: bool = false,
+    /// The commit is one of those selected in the history. A result leaves it false.
+    selected: bool = false,
+    /// A reorder or a squash can write it again: neither it nor a commit after it up to HEAD is a
+    /// merge. A shell starts no reorder or squash of a commit without it, and squashes none into
+    /// one. A result leaves it false.
+    rewritable: bool = false,
+    /// Who wrote it and how long ago, in words, from seven days on the date in the author's time
+    /// zone: "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03"
+    /// (docs/adr/index.md#0152). Null in a result, and where the
+    /// author is not known.
+    byline: ?[]const u8 = null,
+    /// The initials of the author's name, for an avatar: "AL" of "Ada Lovelace". Null in a
+    /// result, and where the author is not known or the name is blank.
+    initials: ?[]const u8 = null,
+};
+
+/// Who wrote a commit, and when, as git keeps it.
+pub const Author = struct {
+    name: []const u8,
+    email: []const u8,
+    /// When it was written: seconds since 1970-01-01 00:00 UTC.
+    time: i64,
+    /// The author's time zone then, in minutes east of UTC: 60 for +0100.
+    offset: i16 = 0,
+};
+
+/// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
+/// of the stash
+/// (docs/adr/index.md#0186).
+pub const ChangeKind = enum { new, modified, deleted };
+
+/// What git's status says of a changed path against the last commit and the index
+/// (docs/adr/index.md#0186).
+pub const StatusKind = enum {
+    /// A file git doesn't track.
+    untracked,
+    /// A file the index has and the last commit has not: added whole or some of its lines, or
+    /// with intent only (`git add -N`).
+    added,
+    modified,
+    deleted,
+
+    /// The kind a person sees of it: a file untracked or added is new.
+    pub fn seen(kind: StatusKind) ChangeKind {
+        return switch (kind) {
+            .untracked, .added => .new,
+            .modified => .modified,
+            .deleted => .deleted,
+        };
+    }
+};
+
+/// A change of the working tree, as the status lists it.
+pub const Change = struct {
+    path: []const u8,
+    kind: StatusKind,
+};
+
+/// A file of a commit or of the stash, and how it was changed.
+pub const ChangedFile = struct {
+    path: []const u8,
+    kind: ChangeKind,
+};
+
+/// Why a repository has conflicted files, or waits to be continued
+/// (docs/adr/index.md#0071).
+pub const Operation = enum {
+    merge,
+    rebase,
+    cherryPick,
+    revert,
+    /// A `git am` that stopped at a patch: the head side is the current branch, the incoming
+    /// side the patch
+    /// (docs/adr/index.md#0168).
+    am,
+    /// Conflicted files a command left that is over, such as a stash pop:
+    /// nothing waits to be continued or aborted, and resolving the last one ends it
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    conflictsLeft,
+};
+
+/// How many commits a page of the history holds. A status carries the first
+/// page, and `Op.LoadHistory` asks for the next ones.
+pub const page_size = 50;
+
+/// What `Status.branch` holds while HEAD is detached: a name git reads as the commit, which git
+/// gives no branch.
+pub const detached_head = "HEAD";
+
+pub const Status = struct {
+    /// A git status snapshot is versioned: the executor of `Git.Status` numbers the snapshots it
+    /// reads, and a higher version is newer.
+    version: u64,
+    /// The path of the repository; this identifies it.
+    repository: ?[]const u8 = null,
+    branch: []const u8,
+    defaultBranch: []const u8,
+    branches: []const []const u8,
+    published: []const []const u8,
+    remote: bool,
+    /// The remote that fetch, pull and push of the branch use: the one its config names, else
+    /// `origin`, else the first there is
+    /// (docs/adr/index.md#0148). Null without a
+    /// remote, and where the executor read none.
+    remoteName: ?[]const u8 = null,
+    ahead: u32,
+    behind: u32,
+    /// How many tags made in GitDesk wait for the next push: the app core counts them, and the
+    /// executor leaves 0, since it knows none of them
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    unpushedTags: u32,
+    /// Of the tags the read asked about (`StatusRead.tags`), those the repository lacks: deleted
+    /// outside GitDesk, they wait for no push.
+    goneTags: []const []const u8 = &.{},
+    /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
+    /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
+    /// (docs/adr/index.md#0152).
+    lastFetched: ?i64 = null,
+    /// A pull of the current branch rebases it, as `branch.<name>.rebase`, else `pull.rebase`, of
+    /// git's config says, and git's rebase stashes no change itself (`rebase.autoStash`): git
+    /// refuses it over a change of a file it tracks. False on a detached HEAD.
+    pullRebases: bool = false,
+    changes: []const Change,
+    /// The current branch has a stash: the newest entry of git's stack whose message names it with
+    /// GitHub Desktop's marker, `!!GitHub_Desktop<branch>`. A detached HEAD and a branch without a
+    /// commit have none
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    stash: bool,
+    /// The files the current branch's stash holds, its untracked ones among them; empty without one.
+    stashFiles: []const ChangedFile = &.{},
+    operation: ?Operation = null,
+    /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
+    /// changed, and is continued and given up as a rebase
+    /// (docs/adr/index.md#0168).
+    editing: bool = false,
+    /// A `git am` or a rebase that applies patches waits, no file is conflicted, and the index
+    /// holds what HEAD has: none of the changes of the patch it stopped at are applied, whether it
+    /// didn't apply or each conflict was resolved to the branch's side
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
+    patchNotApplied: bool = false,
+    /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
+    /// would commit it with, for a rebase the subject of the commit picked: the first line of
+    /// `rebase-apply/final-commit`. Null while neither waits, and where it can't be read.
+    patch: ?[]const u8 = null,
+    /// The branch a rebase that waits rebases, as git keeps it in `head-name` of `rebase-merge`
+    /// or `rebase-apply`, without `refs/heads/`: what the conflicts dialog names its incoming side
+    /// by. Null while no rebase waits, where it started on a detached HEAD, and where it can't be
+    /// read
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    rebasedBranch: ?[]const u8 = null,
+    /// The one local branch whose tip is the commit a merge that waits brings, `MERGE_HEAD`: what
+    /// the conflicts dialog names its incoming side by. Null while no merge waits, for a squash
+    /// merge, which keeps no `MERGE_HEAD`, and where no branch or several are at that commit
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    mergedBranch: ?[]const u8 = null,
+    /// The conflicted files, each with what each side did to it.
+    conflicts: []const Conflict,
+    /// The files whose conflict was resolved and git still holds, by path, which undoing makes
+    /// conflicted again: read only while an operation waits or conflicts are left, and empty
+    /// otherwise. A file conflicted again is not among them
+    /// (docs/adr/index.md#0173).
+    resolved: []const []const u8 = &.{},
+    /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
+    commits: []const CommitInfo,
+    totalCommits: u32,
+    /// The working trees of the repository, as `git worktree list` lists them: the main one first,
+    /// then the linked ones. The one the status is read in has the path `repository` names.
+    /// Empty where the executor read none
+    /// (docs/adr/index.md#0117).
+    worktrees: []const WorktreeInfo = &.{},
+    /// The branches of the remotes as the last fetch, push or publish of each saw them, in the
+    /// order of their full refs, byte by byte, as git sorts refs: `refs/remotes/<remote>/<name>`.
+    /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
+    /// (docs/adr/index.md#0215).
+    remoteBranches: []const RemoteBranchInfo = &.{},
+    /// Every local branch with a commit but the current one, in git's order, with the commits it
+    /// and HEAD have that the other hasn't, as GitHub Desktop's `getAheadBehind` counts them for the
+    /// rows of its comparison: empty while HEAD has no commit. The read counts only the branches
+    /// whose tip `StatusRead.counted` doesn't name with HEAD, and answers the counts it names of
+    /// the others.
+    branchCounts: []const BranchCount = &.{},
+
+    /// Whether the file at `path` is conflicted.
+    pub fn conflicted(s: Status, path: []const u8) bool {
+        for (s.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return true;
+        return false;
+    }
+};
+
+/// What one side of a conflict did to the file, as the two letters of an unmerged entry of
+/// `git status --porcelain=v2` say
+/// (docs/adr/index.md#0167). A side that has
+/// no version of the file deleted it: taking it removes the file.
+pub const SideChange = enum { modified, added, deleted };
+
+/// A conflicted file of a status: its path, and what each side did to it
+/// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+pub const Conflict = struct {
+    path: []const u8,
+    /// What HEAD holds, git's ours, stage 2: in a rebase, the base.
+    head: SideChange,
+    /// What the operation brings in, git's theirs, stage 3: in a rebase, the commit applied.
+    incoming: SideChange,
+};
+
+/// A working tree of a repository, as git keeps it: the main one, whose folder holds the
+/// repository, or a linked one, which `git worktree add` made.
+pub const WorktreeInfo = struct {
+    /// Its folder, absolute: what names the worktree (`Worktree`).
+    path: []const u8,
+    /// The branch it has checked out; null for a detached HEAD.
+    branch: ?[]const u8 = null,
+    /// The sha of the commit it has checked out; null on a branch without a commit.
+    head: ?[]const u8 = null,
+    /// The main worktree.
+    main: bool = false,
+    /// git keeps it from being removed or pruned until it is unlocked.
+    locked: bool = false,
+    /// Its folder is gone: git forgets it at the next prune.
+    prunable: bool = false,
+};
+
+/// A branch of a remote, as the status lists it.
+pub const RemoteBranchInfo = struct {
+    /// The remote, as `git remote` lists it: the longest of those whose name starts the ref, so a
+    /// remote whose name has a slash is cut right.
+    remote: []const u8,
+    /// The name the remote gives it: what its ref has after `refs/remotes/<remote>/`.
+    branch: []const u8,
+    /// The remote's HEAD names it: it is the remote's default branch.
+    head: bool = false,
+    /// The local branch whose upstream it is: the current one if it is, else the first by name;
+    /// null where none is.
+    trackedBy: ?[]const u8 = null,
+};
+
+/// How many commits HEAD and a branch each have that the other hasn't.
+pub const AheadBehind = struct {
+    /// The commits HEAD has that the branch hasn't.
+    ahead: u32,
+    /// The commits the branch has that HEAD hasn't.
+    behind: u32,
+};
+
+/// A local branch of a status, its tip, and how it stands to HEAD.
+pub const BranchCount = struct {
+    branch: []const u8,
+    /// The sha of the commit it points to, which with HEAD's is what the counts are of.
+    tip: []const u8,
+    /// Null where git couldn't count them.
+    counts: ?AheadBehind = null,
+};
+
+/// The counts against the commit `head` the app core holds, by the tips of the branches, which a
+/// status read answers as they are and counts again only once HEAD is another commit.
+pub const Counted = struct {
+    head: ?[]const u8 = null,
+    tips: []const TipCount = &.{},
+};
+
+/// The counts of a branch whose tip is `tip`.
+pub const TipCount = struct {
+    tip: []const u8,
+    counts: AheadBehind,
+};

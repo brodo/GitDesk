@@ -19,11 +19,11 @@ The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine
 areas in [src/machine/](src/machine/), that
 declares the views, the actions available in each, the operations they start, where results and
 errors lead, and background tasks. The types of the values it describes are plain Zig types,
-[src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which
-holds the model of repositories and builds requests, the steps of each operation, view models
-and form validators. An operation is steps the app core orders, each asking for one effect: one
-git command, one read such as the status, or one change of the saved state
-([ADR 0060](docs/adr/index.md#0060)).
+[src/types.zig](src/types.zig), a file each by role in [src/types/](src/types/). A runtime runs
+that machine against GitDesk's app core, which holds the model of repositories and builds
+requests, the steps of each operation, view models and form validators. An operation is steps
+the app core orders, each asking for one effect: one git command, one read such as the status,
+or one change of the saved state ([ADR 0060](docs/adr/index.md#0060)).
 The app core is pure: git and the file system are executors injected into it, one per effect,
 which run the `git` command line
 ([ADR 0042](docs/adr/index.md#0042)), and platform effects such as

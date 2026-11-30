@@ -1,0 +1,451 @@
+//! Diffs: the diff a call reads and how much of its file it shows, its hunks and lines, the rows
+//! a view lists of it in either layout, the text selected of it, how much of it the next commit
+//! includes, and the params of the actions on it.
+
+const std = @import("std");
+const status = @import("status.zig");
+const params = @import("params.zig");
+const ChangedFile = status.ChangedFile;
+const Path = params.Path;
+const Shas = params.Shas;
+
+/// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
+/// the list being 1 (docs/adr/index.md#0112).
+pub const LineRange = struct {
+    path: []const u8,
+    from: u32,
+    to: u32,
+};
+
+/// Rows of the diff of a file of the commit `sha`, as `LineRange` has them.
+pub const CommitLines = struct {
+    sha: []const u8,
+    path: []const u8,
+    from: u32,
+    to: u32,
+};
+
+/// The params of the menu of a diff's gutter: the rows it was opened on, and over the diff of a
+/// commit that commit
+/// (docs/adr/index.md#0166).
+pub const GutterParams = struct {
+    path: []const u8,
+    from: u32,
+    to: u32,
+    sha: ?[]const u8 = null,
+};
+
+pub const Hunk = struct {
+    path: []const u8,
+    hunk: u32,
+};
+
+/// How much the next commit includes of the changes of a file, of the changed lines of a hunk, or
+/// of a changed line: all of them, some, or none. A line is included or not, never `some`.
+pub const Inclusion = enum {
+    all,
+    some,
+    none,
+
+    /// The help of the mark that shows it, in the gutter of a diff: what the mark says, and what a
+    /// click on it does (docs/adr/index.md#0141).
+    pub fn text(inclusion: Inclusion) []const u8 {
+        return switch (inclusion) {
+            .all => "Included in the next commit: click to leave it out",
+            .some => "Partly included in the next commit: click to include all of it",
+            .none => "Left out of the next commit: click to include it",
+        };
+    }
+};
+
+pub const Layout = enum {
+    unified,
+    split,
+
+    /// The layout as a choice of the diff settings.
+    pub fn text(layout: Layout) []const u8 {
+        return switch (layout) {
+            .unified => "Unified",
+            .split => "Split",
+        };
+    }
+};
+
+/// A layout the diff settings offer, and whether diffs are shown in it.
+pub const LayoutChoice = struct {
+    layout: Layout,
+    selected: bool,
+};
+
+/// The view model of the diff settings: the layouts to choose from, and
+/// whether white space is hidden.
+pub const DiffSettingsModel = struct {
+    /// Every layout, in the order they are offered; one is selected.
+    layouts: []const LayoutChoice,
+    hideWhitespace: bool,
+};
+
+/// The view model of the menu of a diff's gutter. Its item that discards the hunk is a text of the
+/// machine (docs/adr/index.md#0141).
+pub const DiffGutterMenuModel = struct {
+    /// The item that discards the changed lines of the rows, which counts them: "Discard Line…",
+    /// "Discard 3 Lines…". Null where the rows hold no changed line, such as a hunk's header, and
+    /// the menu offers the hunk alone; and over the diff of a commit, which discards nothing.
+    discardLines: ?[]const u8 = null,
+};
+
+pub const DiffLineKind = enum { context, added, removed };
+
+/// A line of a hunk, without the sign in front of it.
+pub const DiffLine = struct {
+    kind: DiffLineKind,
+    /// The number of the line in the old file; an added line has none.
+    oldLine: ?u32 = null,
+    /// The number of the line in the new file; a removed line has none.
+    newLine: ?u32 = null,
+    text: []const u8,
+    /// The file ends with this line, and without a line break.
+    noNewline: bool = false,
+};
+
+/// A hunk of the diff of one file: where it starts in the old and the new
+/// file, how many lines of each it holds, its lines, and whether it can still grow.
+pub const DiffHunk = struct {
+    /// The line that begins the hunk in a patch: `@@ -4,7 +4,8 @@ fn main()`.
+    header: []const u8,
+    oldStart: u32,
+    oldLines: u32,
+    newStart: u32,
+    newLines: u32,
+    lines: []const DiffLine,
+    /// A line of the file right above the hunk is not shown: it is not at the first line, nor
+    /// right under the hunk before it. False in the diff of a file that is new or deleted, which
+    /// shows it whole.
+    growsUp: bool = false,
+    /// A line of the file right below the hunk is not shown: it is not at the last line, nor
+    /// right above the hunk after it.
+    growsDown: bool = false,
+};
+
+/// What a diff holds: the lines of a text file, or none, because the file
+/// is binary or its patch is longer than the executor reads.
+pub const DiffContent = enum { text, binary, tooLong };
+
+pub const DiffRowKind = enum { hunk, context, added, removed };
+
+/// The controls a hunk's header has, which stand for the lines of the file hidden above the hunk,
+/// or the row after the last hunk, as GitHub Desktop has them (`DiffHunkExpansionType`,
+/// docs/decisions.md). A control that grows a hunk up names the row's hunk in `diff.expand`, one
+/// that grows a hunk down names the hunk `above`. Their help is `expand_up`, `expand_down` and
+/// `expand_all` of the texts.
+pub const HunkExpansion = enum {
+    /// No line of the file is hidden above the hunk, or the view expands nothing.
+    none,
+    /// The first hunk, under lines that are hidden: one control, which grows it up.
+    up,
+    /// The row after the last hunk, over lines that are hidden: one control, which grows the last
+    /// hunk down.
+    down,
+    /// More lines than one expansion shows (`diffs.expand_step`) are hidden between the hunk above
+    /// and this one: a control that grows the hunk above down, then one that grows this one up.
+    both,
+    /// As many lines as one expansion shows, or fewer, are hidden between the hunk above and this
+    /// one: one control, which shows them all by growing this hunk up, and it joins the hunk above.
+    short,
+};
+
+/// Bytes of a line's text, `start` to before `end`, each at the start of a character.
+pub const TextSpan = struct {
+    start: u32,
+    end: u32,
+};
+
+/// A row of a diff as a view lists it: the header of a hunk, then its lines.
+pub const DiffRow = struct {
+    kind: DiffRowKind,
+    /// The index of the hunk the row belongs to: what the controls that grow it up name in
+    /// `diff.expand`.
+    hunk: u32,
+    /// The controls of a hunk's header, which show the lines of the file hidden above the hunk, or
+    /// of the row after the last hunk, which show those below it. None on a line, and in the
+    /// stash's view, which expands nothing (docs/adr/index.md#0102).
+    expansion: HunkExpansion = .none,
+    /// The hunk the control that grows a hunk down names in `diff.expand`: the hunk above the
+    /// header, or the last hunk on the row after it. The row's own hunk where it has no such
+    /// control.
+    above: u32 = 0,
+    /// Where the row is in the list `diffLines`, the first being 1: what `diff.line.toggleInclude`
+    /// and the menu of the gutter name it by, in either layout (`LineRange`).
+    row: u32,
+    oldLine: ?u32 = null,
+    newLine: ?u32 = null,
+    /// The header of the hunk, or the line without its sign.
+    text: []const u8,
+    noNewline: bool = false,
+    /// How much of the row the next commit includes: of an added or a removed line `all` or
+    /// `none`, of the header of a hunk how many of its changed lines. Null for a line of context,
+    /// and in a diff that is not of a change of the working tree.
+    inclusion: ?Inclusion = null,
+    /// A click in the gutter of the row includes or leaves out what it is: the line, with
+    /// `diff.line.toggleInclude`, or the hunk, with `diff.hunk.toggleInclude`. False for a line
+    /// of context, and wherever the diff's `selectable` is.
+    toggles: bool = false,
+    /// The part of an added or a removed line that differs from the line it stands beside in the
+    /// split layout: what is left between the two lines' common start and common end. Only where
+    /// the run of changed lines it is in removes as many lines as it adds, and both lines are
+    /// shorter than `diffs.intraline_limit`, as in GitHub Desktop; null where the part is empty
+    /// (docs/decisions.md).
+    changed: ?TextSpan = null,
+    /// The part of the row's text the selection of the diff's text holds (`DiffTextSelection`):
+    /// all of it where the selection runs on past the row both ways, which an empty line shows as
+    /// an empty span. Null for a row the selection doesn't reach, or a line of the other side.
+    selected: ?TextSpan = null,
+};
+
+/// A side of a diff: the old file's, its removed lines and those of context, or the new file's,
+/// its added lines and those of context. The header of a hunk is of both.
+pub const DiffSide = enum { old, new };
+
+/// A place in the text of a diff: before the byte `offset` of the text of the row `row` of
+/// `diffLines`, the first row being 1, at the start of a character.
+pub const TextPlace = struct {
+    row: u32,
+    offset: u32,
+};
+
+/// Text of the diff shown, selected from `start` to before `end`, the rows between whole: of
+/// every row in the unified layout, or of one side's in the split layout, as GitHub Desktop
+/// selects within the column a selection starts in (docs/decisions.md). The rows are those of
+/// `diffLines` in either layout. A match a search finds is text so too.
+pub const DiffTextSelection = struct {
+    /// The side whose lines the selection holds; null for every line.
+    side: ?DiffSide = null,
+    start: TextPlace,
+    end: TextPlace,
+};
+
+/// The side the text of a diff is selected on, or its menu opened on: null in the unified layout.
+pub const DiffTextSide = struct {
+    side: ?DiffSide = null,
+};
+
+/// The rows of a diff: how many there are, and the first of them. The
+/// list `diffLines` has them all.
+pub const DiffRows = struct {
+    total: u32,
+    items: []const DiffRow,
+};
+
+/// A row of the split layout: the header of a hunk across both sides, or a line of the old file
+/// on the left beside a line of the new file on the right, each a row of `diffLines`. A line of
+/// context stands on both sides. In a run of changed lines between two lines of context, the
+/// first removed line stands beside the first added one, the second beside the second, and the
+/// lines the longer side has more beside nothing, removed ones before added ones, as in GitHub
+/// Desktop (docs/decisions.md).
+pub const DiffPair = struct {
+    /// The header of the hunk, which runs across both sides; null for a pair of lines.
+    header: ?DiffRow = null,
+    /// The line of the old file: removed, or of context. Null beside an added line that replaces
+    /// none, and for a header.
+    left: ?DiffRow = null,
+    /// The line of the new file: added, or of context. Null beside a removed line that nothing
+    /// replaces, and for a header.
+    right: ?DiffRow = null,
+};
+
+/// The rows of the split layout: how many there are, and the first of them. The list
+/// `diffPairs` has them all.
+pub const DiffPairs = struct {
+    total: u32,
+    items: []const DiffPair,
+};
+
+/// A diff of a text file with lines, as a view shows it: of a change, of a file of the selected
+/// commits or of a file of the stash.
+pub const DiffView = struct {
+    /// The file the diff is of, its folder and its name, as a file row has them.
+    path: []const u8,
+    folder: ?[]const u8 = null,
+    name: []const u8,
+    layout: Layout,
+    /// The rows of the unified layout, which the actions on lines name in either layout.
+    lines: DiffRows,
+    /// The rows of the split layout: none while the layout is unified.
+    pairs: DiffPairs = .{ .total = 0, .items = &.{} },
+    /// The row after the last hunk, in either layout, where lines of the file below it are hidden:
+    /// a row of the kind `hunk` without text, whose control grows the last hunk down (`down`). It
+    /// is in neither list, and no action on lines names it. Null where the last hunk reaches the
+    /// end of the file, and where the view expands nothing.
+    end: ?DiffRow = null,
+    /// Its lines and hunks can be included in the next commit and left out one by one, and
+    /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
+    /// and not conflicted, while no operation waits and white space is shown, and whose lines are
+    /// all UTF-8 (docs/adr/index.md#0112,
+    /// docs/adr/index.md#0150).
+    selectable: bool = false,
+    /// What the rows of `diffLines` and `diffPairs` are made of, as a number: the same in two
+    /// events of a window only where the rows of both lists are the same, so a shell that holds
+    /// the rows of the one reads none of the other. Rows that are the same may have another one,
+    /// where the diff was read again. It is made of the diff held and of what the rows say of it,
+    /// the lines the next commit picks, the text selected, and whether lines toggle and hunks
+    /// grow (`diffs.rowsKey`).
+    rowsKey: u64,
+};
+
+/// What the diff area of the changes view, the history or the stash shows:
+/// the rows of a diff, or why there are none.
+pub const DiffArea = union(enum) {
+    /// The working tree has no changes.
+    noChanges,
+    /// There are files to pick, and none of them is selected: of the changes,
+    /// of the selected commits, or of the stash.
+    nothingSelected,
+    /// The diff of the selected file, with its rows.
+    lines: DiffView,
+    /// The selected file is binary.
+    binary,
+    /// The patch of the selected file is longer than the executor reads.
+    tooLong,
+    /// The diff of the selected file has no lines, such as an empty new file.
+    noLinesChanged,
+    /// White space is hidden, and the selected file changes nothing else.
+    onlyWhitespace,
+    /// The history has no commit selected.
+    noCommitSelected,
+    /// A call in flight reads the diff of the selected file, or the files of the selected
+    /// commits, and nothing of them is shown yet.
+    loading,
+
+    /// What the diff area says in place of the rows: nothing for `lines`,
+    /// which shows the rows.
+    pub fn text(area: std.meta.Tag(DiffArea)) []const u8 {
+        return switch (area) {
+            .noChanges => "No local changes",
+            .noCommitSelected => "No commit selected",
+            .loading => "Loading the changes\u{2026}",
+            .nothingSelected => "Select a file to see its changes",
+            .lines => "",
+            .binary => "This is a binary file",
+            .tooLong => "This diff is too long to show",
+            .noLinesChanged => "No lines changed",
+            .onlyWhitespace => "Only whitespace changes found",
+        };
+    }
+};
+
+pub const Direction = enum { up, down };
+
+pub const ExpandDiff = struct {
+    hunk: u32,
+    direction: Direction,
+};
+
+pub const DiffLayout = struct {
+    layout: Layout,
+};
+
+pub const DiscardParams = struct {
+    path: ?[]const u8 = null,
+    from: ?u32 = null,
+    to: ?u32 = null,
+    /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.
+    wholeHunk: ?bool = null,
+};
+
+pub const LoadDiffParams = struct {
+    path: ?[]const u8 = null,
+    shas: ?[]const []const u8 = null,
+    hunk: ?u32 = null,
+    direction: ?Direction = null,
+};
+
+/// A file of the selected commits.
+pub const CommitsFile = struct {
+    shas: []const []const u8,
+    path: []const u8,
+};
+
+/// Whose diff: a file of the working tree, a file of the selected commits,
+/// the selected commits with all their files, or a file of the stash.
+pub const DiffOf = union(enum) {
+    working: Path,
+    commit: CommitsFile,
+    commits: Shas,
+    stash: Path,
+
+    /// The file the diff is of; null for the diff of commits with all their files.
+    pub fn path(of: DiffOf) ?[]const u8 {
+        return switch (of) {
+            .working, .stash => |file| file.path,
+            .commit => |file| file.path,
+            .commits => null,
+        };
+    }
+};
+
+/// A diff that shows more of its file than the context around its changes.
+pub const ExpandedDiff = struct {
+    of: DiffOf,
+    /// The lines of the new file to show beside the changes and the context around them.
+    shown: []const LineSpan,
+};
+
+/// The diff to read and how much of its file it shows.
+pub const DiffExtent = union(enum) {
+    /// The changes and the context around them.
+    plain: DiffOf,
+    /// The changes, the context around them, and more lines of the file.
+    expanded: ExpandedDiff,
+    /// The whole file.
+    wholeFile: DiffOf,
+};
+
+/// The diff to read, how much of its file it shows, and whether it hides white space.
+pub const DiffRequest = struct {
+    extent: DiffExtent,
+    /// A change of white space alone is no change, as `git diff -w` reads it: a line whose white
+    /// space alone changed is a line of context, as the new file has it
+    /// (docs/decisions.md, "Hide Whitespace").
+    hideWhitespace: bool = false,
+
+    /// Whose diff it is.
+    pub fn of(request: DiffRequest) DiffOf {
+        return switch (request.extent) {
+            .plain, .wholeFile => |diff| diff,
+            .expanded => |diff| diff.of,
+        };
+    }
+};
+
+/// The lines `from` to `to` of a file, counted from 1.
+pub const LineSpan = struct {
+    from: u32,
+    to: u32,
+};
+
+/// The diff of one file. A diff of commits without a file has no hunks.
+pub const LoadedDiff = struct {
+    path: ?[]const u8 = null,
+    content: DiffContent = .text,
+    hunks: []const DiffHunk = &.{},
+    /// The files a diff of commits without a file changes, in the order git lists them; empty for
+    /// the diff of a file.
+    files: []const ChangedFile = &.{},
+    /// A line of it is not UTF-8: its text has U+FFFD in place of the bytes that are not, so its
+    /// lines are no patch git applies, and none of them can be picked
+    /// (docs/adr/index.md#0150).
+    notUtf8: bool = false,
+    /// It was read hiding white space, and the file changes nothing but white space: it has no
+    /// hunks (docs/decisions.md, "Hide Whitespace").
+    onlyWhitespace: bool = false,
+
+    /// A line of the file is not shown: a hunk can still grow up or down.
+    pub fn canExpand(diff: LoadedDiff) bool {
+        for (diff.hunks) |hunk| if (hunk.growsUp or hunk.growsDown) return true;
+        return false;
+    }
+};
+
+pub const SaveDiffSettingsParams = struct {
+    layout: ?Layout = null,
+};

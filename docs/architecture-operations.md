@@ -382,7 +382,7 @@ none crosses as JSON text.
   ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A failure on
   the branch left, conflicted files there among them, is git's words over the dialog.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
-  (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
+  (`src/types/status.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
   long as that first page is unchanged. A new commit shifts every page, so loading starts over.
   A page is added when it arrives if it continues the commits loaded then: the commit it names

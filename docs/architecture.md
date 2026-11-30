@@ -39,7 +39,10 @@ Beside these documents:
   [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions
   and [src/machine/kept.zig](../src/machine/kept.zig) what a call keeps, each a function of the
   machine compiled, which the library hands in (`holds_of`, `keeps_of`); and
-  [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
+  [src/types.zig](../src/types.zig) its types, which names those of a file each by role in
+  [src/types/](../src/types/): what git's status says, the settings, the fields of the forms,
+  the params and payloads, diffs, the requests and results of the effects, the live state and the
+  view models. A machine with a mistake doesn't compile
 - [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`) and what
   every window shares (`Shared`), with a file each in `src/app/` for the rest: `App`, which the
   runtime calls (`windows.zig`), the window's history, selection, lines picked, status, notice

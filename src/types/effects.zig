@@ -1,0 +1,609 @@
+//! What a call is to do and what an effect is asked for, and what it answers: the subject of a
+//! call, the requests, results and progress of the effects, git's questions and their answers,
+//! and the app's saved state. The status a read answers is status.zig's, and a diff diff.zig's.
+
+const std = @import("std");
+const uim = @import("uim");
+const status = @import("status.zig");
+const params = @import("params.zig");
+const settings = @import("settings.zig");
+const diff = @import("diff.zig");
+const CommitInfo = status.CommitInfo;
+const Counted = status.Counted;
+const RemoteBranch = params.RemoteBranch;
+const MergeStrategy = params.MergeStrategy;
+const StateSettings = settings.StateSettings;
+const DiffHunk = diff.DiffHunk;
+const Layout = diff.Layout;
+
+/// What two branches have that the other hasn't: the commits of each, newest first, as the
+/// history lists them (docs/adr/index.md#0116).
+pub const Compared = struct {
+    /// The commits the branch has that the compared one hasn't.
+    ahead: []const CommitInfo,
+    /// The commits the compared branch has that the branch hasn't.
+    behind: []const CommitInfo,
+};
+
+/// What a call acts on. The runtime runs the calls of one subject one at a
+/// time, so the steps of one call never interleave with those of another of
+/// its subject.
+pub const Subject = struct {
+    /// The working tree of the repository, which identifies it.
+    repository: ?[]const u8 = null,
+    /// The call reads or writes git's global config, which is no repository's.
+    globalConfig: bool = false,
+};
+
+pub const Progress = struct {
+    phase: ?[]const u8 = null,
+    percent: ?f64 = null,
+};
+
+/// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
+/// (docs/adr/index.md#0157).
+pub const Folder = struct {
+    path: []const u8,
+};
+
+/// What `Git.StashPush` did: it made a stash, where `refs/stash` names another commit after it
+/// than before (docs/adr/index.md#0218).
+pub const Stashed = struct {
+    stashed: bool,
+};
+
+/// What a read of the status is asked: the working tree it reads in, the repository's own folder
+/// or a worktree open in it, and the repository as the list names it, which is `worktree` where
+/// the repository itself is read. The status names the worktree read in by `worktree`, and the
+/// folder of `repository` by `repository`, which git names by its path without the links on the
+/// way to it (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
+pub const StatusRead = struct {
+    worktree: []const u8,
+    repository: []const u8,
+    /// The tags of the repository that wait for its next push, which the status says are gone where
+    /// the repository lacks one (`Status.goneTags`)
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags: []const []const u8 = &.{},
+    /// The counts of the branches the app core holds, which the status answers and doesn't count
+    /// again (`Status.branchCounts`).
+    counted: Counted = .{},
+};
+
+/// The repository that is current, by its path in the list, and the working tree open in it:
+/// another of its worktrees, or null for its own folder.
+pub const OpenRepository = struct {
+    repository: []const u8,
+    worktree: ?[]const u8 = null,
+};
+
+/// A repository of the list, and the worktree of it that is open in place of its own folder.
+pub const RepositoryWorktree = struct {
+    repository: []const u8,
+    worktree: []const u8,
+};
+
+/// A changed file whose changes a discard throws away.
+pub const DiscardFile = struct {
+    path: []const u8,
+    /// The last commit has the file: it is restored from there, not deleted.
+    committed: bool,
+};
+
+/// How much of the changes a discard throws away.
+pub const DiscardRequest = union(enum) {
+    /// Every change of the working tree.
+    all,
+    /// The changes of a file.
+    file: DiscardFile,
+    /// Some changed lines of a file, those of the gutter's lines or of its hunk: the patch that
+    /// is taken back out of the working tree.
+    lines: FilePatch,
+};
+
+/// Changed lines of one file, as hunks of its diff against the last commit: a patch. Its hunks
+/// have the numbers of the patch git applies; the numbers of their lines are not read
+/// (docs/adr/index.md#0113).
+pub const FilePatch = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    hunks: []const DiffHunk,
+};
+
+/// What `Git.Apply` does with a patch.
+pub const PatchAction = enum {
+    /// Adds it to the index, which holds the last commit: the lines a commit takes of a file.
+    /// A file git doesn't track is added as one it is to track first.
+    stage,
+    /// Takes it back out of the working tree: the lines a discard throws away.
+    discard,
+};
+
+/// A patch of one or more files, and what `Git.Apply` does with it.
+pub const Patch = struct {
+    files: []const FilePatch,
+    action: PatchAction,
+};
+
+/// The app's state that survives a restart, as `State.Read` reads it.
+pub const SavedState = struct {
+    welcomeCompleted: bool,
+    /// The working trees GitDesk knows, in the order they were added.
+    repositories: []const []const u8,
+    /// The repositories open in windows at the last quit, the one in front last: the windows the
+    /// start opens again
+    /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    windows: []const []const u8 = &.{},
+    /// The repositories that are shown under another name than the last part of their path.
+    aliases: []const RepositoryAlias = &.{},
+    diff: DiffSettings,
+    /// The repositories that have another of their worktrees open in place of their own folder.
+    worktrees: []const RepositoryWorktree = &.{},
+    /// The app's settings; a file that holds none has the defaults.
+    settings: StateSettings = .{},
+    /// The tags made in GitDesk that no push has taken yet, of each repository that has any
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tagsToPush: []const RepositoryTags = &.{},
+};
+
+/// The tags made in GitDesk that wait for the next push of the repository `repository`, the
+/// path the list names it by, in the order they were made; `State.TagsToPush` saves them, and an
+/// empty list leaves none of it
+/// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+pub const RepositoryTags = struct {
+    repository: []const u8,
+    tags: []const []const u8 = &.{},
+};
+
+/// The three numbers of a version of git: `2.54.0`.
+pub const Version = struct {
+    major: u32,
+    minor: u32,
+    patch: u32,
+
+    /// How `a` is ordered against `b`: by the major number, then the minor one, then the patch.
+    pub fn order(a: Version, b: Version) std.math.Order {
+        const pairs = [_][2]u32{ .{ a.major, b.major }, .{ a.minor, b.minor }, .{ a.patch, b.patch } };
+        for (pairs) |pair| switch (std.math.order(pair[0], pair[1])) {
+            .eq => {},
+            else => |o| return o,
+        };
+        return .eq;
+    }
+
+    /// The three numbers, with dots between them.
+    pub fn format(v: Version, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        try w.print("{d}.{d}.{d}", .{ v.major, v.minor, v.patch });
+    }
+};
+
+/// The git the executors run: the path of the program the settings name, and its version as
+/// `git --version` prints it, without what follows the numbers
+/// (docs/adr/index.md#0162). The
+/// result of `Git.Version`, and the data of `Git.TooOld`.
+pub const GitVersion = struct {
+    program: []const u8,
+    version: Version,
+};
+
+/// The name and email of git's global config, if it has either, and the branch a new repository
+/// starts on, `init.defaultBranch`, if it names one.
+pub const MaybeIdentity = struct {
+    identity: ?Identity = null,
+    defaultBranch: ?[]const u8 = null,
+};
+
+/// A value of git's global config GitDesk writes: `user.name`, `user.email`, and
+/// `init.defaultBranch`, the branch a new repository starts on.
+pub const ConfigKey = enum { userName, userEmail, initDefaultBranch };
+
+pub const ConfigValue = struct {
+    key: ConfigKey,
+    value: []const u8,
+};
+
+/// GitDesk forgets a repository.
+pub const ForgetRepository = struct {
+    repository: []const u8,
+};
+
+/// What a quit saves: the repositories open in windows, the one in front last
+/// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+pub const OpenWindows = struct {
+    windows: []const []const u8,
+};
+
+pub const RepositoryAlias = struct {
+    /// The path of the repository.
+    repository: []const u8,
+    alias: []const u8,
+};
+
+/// What `State.Rename` saves of a repository: the alias it is shown under, or none, which names it
+/// by the last part of its path
+/// (docs/adr/index.md#0172).
+pub const RepositoryRename = struct {
+    /// The path of the repository.
+    repository: []const u8,
+    alias: ?[]const u8 = null,
+};
+
+pub const Identity = struct {
+    name: []const u8,
+    email: []const u8,
+};
+
+pub const ClipboardText = struct {
+    text: []const u8,
+};
+
+pub const CreateBranchRequest = struct {
+    name: []const u8,
+    from: ?[]const u8 = null,
+};
+
+pub const MergeRequest = struct {
+    branch: []const u8,
+    strategy: MergeStrategy,
+};
+
+/// What `Git.Switch` checks out: the local branch `branch`; with `track`, a branch of that name
+/// made from the remote's branch and tracking it, in one command, which git refuses where the
+/// name is taken or the remote's branch is not there
+/// (docs/adr/index.md#0215).
+pub const SwitchRequest = struct {
+    branch: []const u8,
+    track: ?RemoteBranch = null,
+};
+
+/// The side a conflicted file is resolved to, `head` (git's ours) or `incoming` (git's theirs),
+/// or the undo of that
+/// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+pub const ConflictChoice = enum { head, incoming, undo };
+
+pub const ResolveConflictRequest = struct {
+    path: []const u8,
+    choice: ConflictChoice,
+};
+
+pub const CommitFlag = enum { bypassHooks, signedOffBy };
+
+pub const CommitRequest = struct {
+    summary: []const u8,
+    description: []const u8,
+    /// The files the commit takes whole.
+    paths: []const []const u8,
+    /// The files it takes some lines of: the patch of those lines, added to the index after
+    /// `paths` (docs/adr/index.md#0113).
+    lines: []const FilePatch = &.{},
+    allowEmpty: bool,
+    options: []const CommitFlag,
+    /// The status names an operation: the index holds its result, and is not set back.
+    keepIndex: bool = false,
+};
+
+/// What `Git.Commit` commits: the index, with this message.
+pub const CommitMessage = struct {
+    summary: []const u8,
+    description: []const u8,
+    /// The last commit is replaced.
+    amend: bool,
+    allowEmpty: bool,
+    options: []const CommitFlag,
+};
+
+pub const Paths = struct {
+    paths: []const []const u8,
+};
+
+/// A file of the working tree of the call's subject, and all it holds.
+pub const FileText = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    text: []const u8,
+};
+
+/// A line to add at the end of a file of the working tree of the call's subject.
+pub const FileLine = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    line: []const u8,
+};
+
+/// What undoing the last commit puts back into the commit form.
+pub const UndoCommitRequest = struct {
+    /// The summary of the commit that is undone.
+    message: []const u8,
+    /// Its description, empty where it has none or the history doesn't know it.
+    description: []const u8 = "",
+    /// The commit undone where it is the first of its branch, which has no parent to go back
+    /// to: the branch's ref is deleted, and HEAD is on the branch without a commit. Null where
+    /// HEAD has a parent, which a soft reset goes back to
+    /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
+    first: ?[]const u8 = null,
+};
+
+/// How a push goes beside pushing the branch and the tags of its commits.
+pub const PushKind = enum {
+    plain,
+    /// Over what the remote has, if it is what was fetched last.
+    force,
+    /// The branch is new on the remote, and tracks it from now on.
+    publish,
+};
+
+pub const PushRequest = struct {
+    branch: []const u8,
+    kind: PushKind,
+    /// The tags made in GitDesk that wait for the push, which it names after the branch, whatever
+    /// their commit and their kind
+    /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags: []const []const u8 = &.{},
+    /// git may ask the person (`FetchRequest.mayAsk`).
+    mayAsk: bool = false,
+};
+
+/// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`.
+pub const FetchRequest = struct {
+    branch: []const u8,
+    /// git may ask the person, through the askpass helper, where its call can ask: one the person
+    /// made in a window that shows a view, which is no task's and doesn't stop. Without it the
+    /// command gets no helper, and fails as git does where nothing answers
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    mayAsk: bool = false,
+};
+
+/// The commits a reorder moves and their place: right before the commit `before`, the one above
+/// the place, which becomes the child of the newest of them, or at the newest end without one.
+/// Every place has a commit loaded to name, the one under the last row and the one under the
+/// first commit too.
+pub const CommitsBefore = struct {
+    shas: []const []const u8,
+    before: ?[]const u8 = null,
+};
+
+/// A page of the history of `from`: the `limit` commits after its first `offset`, newest first.
+/// `from` is the sha of the newest commit loaded, so the page continues the history loaded whatever
+/// HEAD is when it is read, or a branch's full ref, `refs/heads/feature`, for the first page of a
+/// branch, so a tag of its name is not read
+/// (docs/adr/index.md#0215).
+pub const HistoryPage = struct {
+    from: []const u8,
+    offset: u32,
+    limit: u32,
+};
+
+pub const HistoryResult = struct {
+    commits: []const CommitInfo,
+    total: u32,
+};
+
+pub const CreateRepositoryRequest = struct {
+    /// Where the repository is created: the folder of the form and the name in it.
+    path: []const u8,
+    description: []const u8,
+    readme: bool,
+    /// What `.gitignore` holds, from the template picked; null for none.
+    gitIgnore: ?[]const u8 = null,
+    /// What `LICENSE` holds, the license picked with its year and author; null for none.
+    license: ?[]const u8 = null,
+};
+
+pub const CloneRequest = struct {
+    /// The URL git clones from.
+    source: []const u8,
+    /// Where the clone goes: the folder of the form and the last part of the source in it.
+    path: []const u8,
+    /// git may ask the person (`FetchRequest.mayAsk`): set by the step that clones.
+    mayAsk: bool = false,
+};
+
+/// How a command that talks to a remote ended: a clone, a fetch, a pull, a push, a deletion of a
+/// branch on its remote, or the answer that let one go on. `prompt` is null where it ended; else
+/// git or ssh asked it, and the command waits for the answer in the executors, kept by the id of
+/// the call, until `Git.Answer` or `Git.GiveUp`
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). A failure is the effect's error, as
+/// without a question.
+pub const RemoteEnd = struct {
+    prompt: ?GitPrompt = null,
+    /// A pull that merges fetched, and merged nothing: these changes of the working tree are in the
+    /// way of its merge, which git would refuse over them. Each is a changed or untracked file at a
+    /// path the merge writes, or where it writes a folder, or in a folder where it writes a file;
+    /// for a merge that is no fast-forward, also a change in the index. Empty for any other end.
+    inTheWay: []const []const u8 = &.{},
+};
+
+/// What git or ssh asked of the person, as the executors read the question
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+pub const GitPrompt = union(enum) {
+    /// The username and the password of a remote over HTTPS.
+    credentials: CredentialsPrompt,
+    /// The passphrase of an SSH key.
+    passphrase: PassphrasePrompt,
+    /// An SSH host seen for the first time.
+    host: HostPrompt,
+    /// Any other question, as git or ssh worded it.
+    other: OtherPrompt,
+};
+
+pub const CredentialsPrompt = struct {
+    /// The host git names, with its port where the URL has one: `example.com`, `127.0.0.1:8080`.
+    host: []const u8,
+    /// The username the URL names, which git asks no more for; null where git asks for it too.
+    username: ?[]const u8 = null,
+};
+
+pub const PassphrasePrompt = struct {
+    /// The path of the key, as ssh names it: no more than its first 100 characters.
+    key: []const u8,
+};
+
+pub const HostPrompt = struct {
+    /// The host of the remote the command talks to, with its port where its URL has one.
+    host: []const u8,
+    /// The key's type, as ssh prints it: `ED25519`.
+    keyType: []const u8,
+    /// The key's fingerprint, as ssh prints it: `SHA256:…`.
+    fingerprint: []const u8,
+};
+
+pub const OtherPrompt = struct {
+    /// The question, its lines as git or ssh wrote them.
+    text: []const u8,
+};
+
+/// What `Git.Answer` hands to the question a command waits on.
+pub const Answer = union(enum) {
+    /// To `credentials`: the username, where git asks for it, and the password. git asks for each
+    /// apart; the executors hand it the password at its second question.
+    credentials: CredentialsAnswer,
+    /// To `passphrase` and `other`: what was typed.
+    secret: uim.Secret,
+    /// To `host`: trust it, "yes".
+    trust,
+};
+
+pub const CredentialsAnswer = struct {
+    username: []const u8,
+    password: uim.Secret,
+};
+
+/// What `Git.SetRemote` sets.
+pub const RemoteSettings = struct {
+    /// The URL of origin; null leaves the remote as it is.
+    remoteUrl: ?[]const u8 = null,
+};
+
+/// What the repository settings start with, as git and the working tree of the call's subject have
+/// it (docs/adr/index.md#0121).
+pub const RepositorySettings = struct {
+    /// The URL of `origin`; null where the repository has no remote of that name.
+    remoteUrl: ?[]const u8 = null,
+    /// What `.gitignore` at the top of the working tree holds; empty where there is none.
+    ignored: []const u8 = "",
+    /// The name and email of the repository's own config; null where it sets neither, and
+    /// git's global config names the author. One it doesn't set is empty.
+    identity: ?Identity = null,
+};
+
+/// The name and email of a repository's own config: `Git.SetLocalConfig` sets both, or unsets
+/// both for null, so that git's global config names the author.
+pub const LocalConfig = struct {
+    identity: ?Identity = null,
+};
+
+/// What saving the repository settings changes: only what differs from what they started with.
+pub const RepositorySettingsRequest = struct {
+    /// The URL origin is set to, and added with where there is none; null leaves it.
+    remoteUrl: ?[]const u8 = null,
+    /// origin is removed: the URL was emptied.
+    removeRemote: bool = false,
+    /// What `.gitignore` is written with; null leaves the file as it is.
+    ignored: ?[]const u8 = null,
+    /// The repository's own name and email, set or unset; null leaves them.
+    localConfig: ?LocalConfig = null,
+    /// The branch published to the remote once its URL is set; null publishes none.
+    publish: ?[]const u8 = null,
+};
+
+pub const RemoveRepositoryRequest = struct {
+    /// The path of the repository GitDesk forgets.
+    repository: []const u8,
+    moveToTrash: bool,
+};
+
+pub const AddWorktreeRequest = struct {
+    /// Where the worktree is created: the folder of the form and the name in it.
+    path: []const u8,
+    /// The branch it checks out.
+    branch: []const u8,
+};
+
+pub const RenameBranchRequest = struct {
+    branch: []const u8,
+    /// Its new name.
+    name: []const u8,
+};
+
+pub const DeleteBranchRequest = struct {
+    branch: []const u8,
+    deleteRemote: bool,
+    /// git may ask the person where it deletes the branch on its remote (`FetchRequest.mayAsk`):
+    /// set by the step that deletes.
+    mayAsk: bool = false,
+};
+
+pub const CherryPickRequest = struct {
+    shas: []const []const u8,
+    /// The branch the commits are picked onto.
+    branch: []const u8,
+};
+
+pub const SquashRequest = struct {
+    shas: []const []const u8,
+    /// The commit they are squashed into.
+    onto: []const u8,
+    /// The message of the commit they make, as a commit's: the summary, then the description after
+    /// a blank line where it has one.
+    summary: []const u8,
+    description: []const u8,
+};
+
+pub const TagRequest = struct {
+    name: []const u8,
+    /// The commit that is tagged.
+    sha: []const u8,
+};
+
+pub const Tags = struct {
+    tags: []const []const u8,
+};
+
+/// How a diff is shown.
+pub const DiffSettings = struct {
+    layout: Layout,
+    hideWhitespace: bool,
+};
+
+pub const IgnoreRequest = struct {
+    /// The line added to `.gitignore`: a path, or `*.ext`.
+    pattern: []const u8,
+};
+
+/// What is opened outside GitDesk, and with what: a case per target, with the
+/// value the target needs (docs/adr/index.md#0040).
+pub const OpenRequest = union(enum) {
+    /// The folder or file in the editor or in a terminal the settings name
+    /// (docs/adr/index.md#0207).
+    editor: OpenIn,
+    terminal: OpenIn,
+    /// The folder or file, absolute, in the file manager (a file is revealed), with the default
+    /// program of its type, or with a program the user picks.
+    fileManager: []const u8,
+    defaultProgram: []const u8,
+    chooser: []const u8,
+    /// An address on the web, in the default browser: a page of the help, which the core names.
+    web: []const u8,
+    /// The global git config file, in the editor the settings name.
+    gitConfig: GitConfigIn,
+};
+
+/// What an editor or a terminal opens, and which one: the program the settings name, by the id the
+/// shell gave it, or null for the system's default.
+pub const OpenIn = struct {
+    /// The folder or file, absolute.
+    path: []const u8,
+    program: ?[]const u8 = null,
+};
+
+/// Git's global config and the editor it opens in: the program the settings name, by the id the
+/// shell gave it, or null for the system's default.
+pub const GitConfigIn = struct {
+    /// The files git keeps its global config in, absolute, in git's order: the first that is
+    /// there is the one git writes, and the one opened; where none is, the request fails with
+    /// `Path.Missing`. Empty where the settings name no home for git, and the request fails.
+    paths: []const []const u8 = &.{},
+    program: ?[]const u8 = null,
+};
+
+/// What an open request opens something with.
+pub const ExternalTarget = std.meta.Tag(OpenRequest);

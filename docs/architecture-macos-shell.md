@@ -274,7 +274,7 @@ Why: [ADR 0045](adr/index.md#0045).
   [ADR 0143](adr/index.md#0143)), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
   the one picked), and the label of each field is declared by the form's fields type
-  (`src/types.zig`), which the header has as `gd_<Form>_label(field)`
+  (`src/types/forms.zig`), which the header has as `gd_<Form>_label(field)`
   ([ADR 0076](adr/index.md#0076)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`

@@ -1,0 +1,286 @@
+//! The live state the machine's conditions read: the app's (`State`), with `.state(…)`, and each
+//! window's (`WindowState`), with `.window(…)`; and the reasons a condition gives where it
+//! withholds an action, which the app core words.
+
+const std = @import("std");
+const status = @import("status.zig");
+const params = @import("params.zig");
+const settings = @import("settings.zig");
+const effects = @import("effects.zig");
+const Operation = status.Operation;
+const FileOf = params.FileOf;
+const MergeStrategy = params.MergeStrategy;
+const ShellCans = settings.ShellCans;
+const StateSettings = settings.StateSettings;
+const RepositoryAlias = effects.RepositoryAlias;
+
+/// Why continuing what waits is not offered: the reasons of the condition `canContinue`
+/// (docs/adr/index.md#0178).
+pub const ContinueWithheld = enum {
+    /// No operation waits.
+    nothingWaits,
+    /// The conflicted files are those a command left that is over: nothing waits to be continued.
+    conflictsLeft,
+    /// Files are still conflicted.
+    conflicted,
+    /// A rebase stopped at an `edit` step, and a file git tracks is changed, which git would
+    /// refuse to continue with, or amend the commit with
+    /// (docs/adr/index.md#0168,
+    /// docs/adr/index.md#0185).
+    changesAtEditStop,
+    /// A `git am` or a rebase that applies patches stopped at a patch that is not applied: there
+    /// is nothing to commit, and the patch is skipped by its own action
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
+    patchNotApplied,
+};
+
+// Why an action of a control is not offered, by the condition of its `when`: the reasons the
+// app core words for the control's help (docs/adr/0230-the-ui-machine-and-its-format.md). A
+// global action's are given in the list of repositories over the blank slate too, with no
+// repository open (`noRepository`). A call of the remote that runs keeps Fetch, Pull and Push out
+// by itself, with no reason.
+
+/// Why Fetch is not offered: the condition `canFetch`.
+pub const FetchWithheld = enum { noRepository, noRemote };
+
+/// Why Pull is not offered: the condition `canPull`.
+pub const PullWithheld = enum { noRepository, noRemote, unpublished, upToDate, ahead };
+
+/// Why Push is not offered: the condition `canPush`.
+pub const PushWithheld = enum { noRepository, upToDate, behind, diverged };
+
+/// Why stashing every change is not offered: the condition `changesOnBranch`. HEAD is detached,
+/// or on a branch without a commit, which has no stash (ADR 0247).
+pub const StashWithheld = enum { noRepository, noChanges, notOnBranch };
+
+/// Why deleting the current branch is not offered: the condition `actsOnNonDefaultBranch`.
+pub const DeleteBranchWithheld = enum { noRepository, defaultBranch };
+
+/// Why the commit is not offered: the condition `canCommit`.
+pub const CommitWithheld = enum {
+    /// No changed file is included, and the commit is no amend and allows no empty one.
+    nothingIncluded,
+    conflicted,
+};
+
+/// Why merging the branch compared is not offered: the condition `canMergeCompared`.
+pub const MergeComparedWithheld = enum { notComparing, nothingBehind };
+
+/// Why what acts on the current branch's history is not offered while the history shows another
+/// branch: the condition `notShowingOther`.
+pub const OtherBranchWithheld = enum { showsOther };
+
+// The reasons of the items of the menu Commit, which act on the commits the history has selected
+// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): commits are moved by the keyboard
+// (`moving`), the history shows a branch not checked out (`otherBranch`), a comparison is shown
+// (`comparing`), and no commit or several are selected (`notOne`).
+
+/// The condition `oneCommitSelected`.
+pub const OneCommitWithheld = enum { moving, notOne };
+
+/// The condition `oneCommitOfCurrentSelected`.
+pub const RevertWithheld = enum { moving, otherBranch, notOne };
+
+/// The condition `commitIsHead`: the commit selected is not the latest one, or none is.
+pub const AmendWithheld = enum { moving, otherBranch, notHead };
+
+/// The condition `commitIsNotHead`.
+pub const CheckoutCommitWithheld = enum { moving, notOne, head };
+
+/// The condition `commitNotPushed`.
+pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
+
+/// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
+/// them up to HEAD.
+pub const ReorderWithheld = enum { moving, otherBranch, comparing, noneSelected, notRewritable };
+
+/// The condition `commitHasTag`.
+pub const TagWithheld = enum { moving, notOne, untagged };
+
+pub const App = struct {
+    welcomeCompleted: bool,
+    hasRepositories: bool,
+    /// A window has a working tree open: the minute is posted while one has
+    /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    repositoryOpen: bool = false,
+    /// The app's saved state could not be loaded at start: the window the start opens shows why.
+    startFailed: bool = false,
+    /// What the shell can do, as the settings the app core was created with say (ADR 0175).
+    can: ShellCans = .{},
+};
+
+/// The live state of a window: its repository's, which the conditions read with `.window(…)`. A
+/// window of the settings or of About has none open.
+pub const WindowState = struct {
+    /// A working tree is open in the window: its repository's, or a worktree of it.
+    repositoryOpen: bool = false,
+    /// The repositories that have an alias, and the window's, which the conditions of removing one
+    /// look a repository up in.
+    aliases: KnownAliases = .{},
+    /// A clone, a create or an add of the window made, since its dialog opened, what another
+    /// window has open, which came to the front: the dialog closes.
+    made: bool = false,
+    /// The dialog that creates a repository is open and names a folder that holds a repository
+    /// GitDesk knows, which its field `name` says: the dialog offers to open it instead.
+    createsKnown: bool = false,
+    /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
+    /// no repository.
+    missing: bool = false,
+    repo: Repo,
+    selection: Selection,
+    history: History,
+    filter: Filter = .{},
+};
+
+/// The repositories shown under an alias, by their path, and the one open, as the conditions of
+/// removing an alias read them
+/// (docs/adr/index.md#0172).
+pub const KnownAliases = struct {
+    /// The current repository; null while none is open.
+    open: ?[]const u8 = null,
+    held: []const RepositoryAlias = &.{},
+
+    /// Whether the repository at `path` has an alias.
+    pub fn has(known: KnownAliases, path: []const u8) bool {
+        for (known.held) |alias| if (std.mem.eql(u8, alias.repository, path)) return true;
+        return false;
+    }
+
+    /// Whether a repository is open and has an alias.
+    pub fn openHasOne(known: KnownAliases) bool {
+        return known.has(known.open orelse return false);
+    }
+};
+
+pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
+
+/// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
+pub const RemoteAction = enum {
+    /// Opens the repository settings, where the URL of a remote is entered.
+    addRemote,
+    publish,
+    push,
+    pull,
+    fetch,
+};
+
+pub const Repo = struct {
+    remoteStatus: RemoteStatus,
+    hasChanges: bool,
+    /// The status has a change of a file git tracks: one whose kind is not `untracked`
+    /// (docs/adr/index.md#0185).
+    hasTrackedChanges: bool,
+    hasIncludedChanges: bool,
+    allowEmptyCommit: bool,
+    amending: bool,
+    canUndoCommit: bool,
+    /// The current branch has a stash (`Status.stash`).
+    hasStash: bool,
+    /// HEAD is on a branch that has a commit: not detached, and not before the first commit. Only
+    /// such a branch has a stash
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    onBranch: bool = false,
+    /// A pull of the current branch rebases it (`Status.pullRebases`).
+    pullRebases: bool = false,
+    branchIsDefault: bool,
+    /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
+    /// current one) is the default branch.
+    actsOnDefaultBranch: bool,
+    /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
+    /// the one the history shows, is the current one, which a remote's branch never is; null while
+    /// none is
+    /// (docs/adr/index.md#0215).
+    selectedIsCurrent: ?bool = null,
+    branchPublished: bool,
+    hasRemote: bool,
+    operation: ?Operation = null,
+    /// A rebase waits at an `edit` step (`Status.editing`).
+    editing: bool = false,
+    /// A `git am` or a rebase that applies patches waits at a patch that is not applied
+    /// (`Status.patchNotApplied`).
+    patchNotApplied: bool = false,
+    conflictedFiles: u32,
+    /// The status after a command couldn't be read: what is shown is from before it
+    /// (docs/adr/index.md#0137).
+    statusUnread: bool = false,
+};
+
+pub const Selection = struct {
+    file: ?[]const u8 = null,
+    /// How many commits the history has selected, which Commit › Reorder acts on where no menu
+    /// names a commit (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    commits: u32 = 0,
+    /// The commits selected can be written again by a reorder, every one of them.
+    commitsRewritable: bool = false,
+    /// The kind of the file whose diff is shown, which says the view that shows it; null while
+    /// none is. A diff's actions are offered in that view alone
+    /// (docs/adr/index.md#0102).
+    diffOf: ?FileOf = null,
+    /// The diff shown has lines of its file it doesn't show.
+    diffCanExpand: bool,
+    /// The diff shown was asked for whole, by `diff.expandWholeFile`: the lines it shows around
+    /// its hunks can be hidden again.
+    diffExpandedWhole: bool = false,
+    /// Text of the diff shown is selected: a selection of a character or more, not a place
+    /// between two, which a click in a text view puts the insertion point at.
+    diffTextSelected: bool = false,
+    /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
+    /// change of the working tree (`DiffView.selectable`).
+    diffSelectable: bool = false,
+    /// The diff shown is of a file of one commit (`DiffOf.commit` of one sha): the menu of its
+    /// gutter names that commit
+    /// (docs/adr/index.md#0190).
+    diffOfOneCommit: bool = false,
+};
+
+pub const History = struct {
+    comparing: bool,
+    hasMore: bool,
+    /// The history shows a branch the sidebar selected that is not checked out: its commits are
+    /// offered what leaves the current branch as it is
+    /// (docs/adr/index.md#0215).
+    showsOther: bool = false,
+    /// The history shows a branch the sidebar selected, the one checked out included: the area
+    /// History is not the one shown, and `area.select` of it goes back to it
+    /// (docs/adr/index.md#0222).
+    showsBranch: bool = false,
+    /// The local branch the history is of: the branch the sidebar selected, else the current one,
+    /// in a comparison too; null for a remote's branch. Commits dropped on its row stay where they
+    /// are, those of the compared branch among them, as in GitHub Desktop (docs/decisions.md,
+    /// docs/adr/index.md#0215).
+    branch: ?[]const u8 = null,
+    /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
+    /// of it brings something.
+    compareBehind: bool = false,
+    /// How the comparison's button brings the compared branch in: a rebase over changes asks to
+    /// stash them first (docs/adr/index.md#0210).
+    mergeStrategy: MergeStrategy = .merge,
+    /// Commits are moved by the keyboard: `reorder.drop` and `reorder.cancel` are offered, and
+    /// neither a drag nor a commit's menu is
+    /// (docs/adr/index.md#0184).
+    moving: bool = false,
+    /// The place of the move can go one row towards the newest commit, or towards the oldest:
+    /// it stays among the loaded commits that can be written again.
+    placeUp: bool = false,
+    placeDown: bool = false,
+    /// The place of the move is just after one of the commits moved: a drop there moves nothing.
+    placeByMoved: bool = false,
+};
+
+/// What the filter of the changed files hides, which the app core keeps
+/// (docs/adr/index.md#0153).
+pub const Filter = struct {
+    /// An option of the filter is on.
+    optionOn: bool = false,
+    /// The working tree has changes, the filter holds something, and no file shows.
+    hidesEveryFile: bool = false,
+    /// A file the next commit includes, whole or in part, doesn't show.
+    hidesIncluded: bool = false,
+};
+
+/// The live state of the app, which the conditions read with `.state(…)`: what is no window's.
+pub const State = struct {
+    app: App,
+    settings: StateSettings,
+};

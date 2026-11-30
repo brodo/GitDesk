@@ -1,0 +1,347 @@
+//! The fields of the forms, and the choices a field of one picks from. The fields of the app's
+//! settings are the settings' (settings.zig).
+
+const std = @import("std");
+const uim = @import("uim");
+
+// The fields of the forms. A form opens with the `initial` of its type, or with every field
+// null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
+// forms of one fields type have the same labels; the header has `gd_<Form>_label(field)`. The
+// title and the buttons of a dialog are its model's.
+
+/// Where a form that makes a repository or a worktree proposes to put it, in the person's home
+/// (`GitEnvironment.home`), as GitHub Desktop's `getDefaultDir` proposes `Documents/GitHub`: the
+/// app core sets the field to the whole path as the dialog opens, and leaves it empty where the
+/// shell names no home.
+pub const default_folder = "Documents/GitDesk";
+
+pub const IdentityFields = struct {
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
+
+    pub const initial: IdentityFields = .{ .name = "", .email = "" };
+
+    pub fn label(field: std.meta.FieldEnum(IdentityFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .email => "Email",
+        };
+    }
+};
+
+pub const NameFields = struct {
+    name: ?[]const u8 = null,
+
+    pub const initial: NameFields = .{ .name = "" };
+
+    pub fn label(field: std.meta.FieldEnum(NameFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+        };
+    }
+};
+
+pub const PathFields = struct {
+    path: ?[]const u8 = null,
+
+    pub const initial: PathFields = .{ .path = "" };
+
+    pub fn label(field: std.meta.FieldEnum(PathFields)) []const u8 {
+        return switch (field) {
+            .path => "Local Path",
+        };
+    }
+};
+
+pub const CloneFields = struct {
+    source: ?[]const u8 = null,
+    path: ?[]const u8 = null,
+
+    pub const initial: CloneFields = .{ .source = "", .path = "" };
+
+    pub fn label(field: std.meta.FieldEnum(CloneFields)) []const u8 {
+        return switch (field) {
+            .source => "URL",
+            .path => "Local Path",
+        };
+    }
+};
+
+/// The fields of the repository settings, which open with what the repository has
+/// (docs/adr/index.md#0121).
+pub const RemoteFields = struct {
+    /// The URL of `origin`; blank removes it.
+    remoteUrl: ?[]const u8 = null,
+    /// What `.gitignore` at the top of the working tree holds.
+    ignored: ?[]const u8 = null,
+    /// Whose name and email the commits of the repository have.
+    gitConfig: ?GitConfigScope = null,
+    /// The name and email of the repository's own config, while `gitConfig` is `local`.
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
+
+    pub const initial: RemoteFields = .{
+        .remoteUrl = "",
+        .ignored = "",
+        .gitConfig = .global,
+        .name = "",
+        .email = "",
+    };
+
+    pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
+        return switch (field) {
+            .remoteUrl => "Primary Remote Repository (origin)",
+            .ignored => "Ignored Files",
+            .gitConfig => "Git Config",
+            .name => "Name",
+            .email => "Email",
+        };
+    }
+};
+
+/// Which git config names the author of a repository's commits.
+pub const GitConfigScope = enum {
+    global,
+    local,
+
+    /// The choice as the repository settings offer it.
+    pub fn text(scope: GitConfigScope) []const u8 {
+        return switch (scope) {
+            .global => "Use my global Git config",
+            .local => "Use a local Git config",
+        };
+    }
+};
+
+pub const AliasFields = struct {
+    alias: ?[]const u8 = null,
+
+    pub const initial: AliasFields = .{ .alias = "" };
+
+    pub fn label(field: std.meta.FieldEnum(AliasFields)) []const u8 {
+        return switch (field) {
+            .alias => "Alias",
+        };
+    }
+};
+
+/// The fields of the dialog that signs in to a remote over HTTPS for git: the username, filled in
+/// where the URL names it, and the password, a secret
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+pub const SignInFields = struct {
+    username: ?[]const u8 = null,
+    password: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(SignInFields)) []const u8 {
+        return switch (field) {
+            .username => "Username",
+            .password => "Password",
+        };
+    }
+};
+
+/// The field of the dialog that asks for the passphrase of an SSH key, a secret.
+pub const PassphraseFields = struct {
+    passphrase: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(PassphraseFields)) []const u8 {
+        return switch (field) {
+            .passphrase => "Passphrase",
+        };
+    }
+};
+
+/// The field of the dialog that shows any other question of git or ssh: a secret, since it may ask
+/// for one.
+pub const AnswerFields = struct {
+    answer: ?uim.Secret = null,
+
+    pub fn label(field: std.meta.FieldEnum(AnswerFields)) []const u8 {
+        return switch (field) {
+            .answer => "Answer",
+        };
+    }
+};
+
+pub const WorktreeFields = struct {
+    name: ?[]const u8 = null,
+    path: ?[]const u8 = null,
+    branch: ?[]const u8 = null,
+
+    pub const initial: WorktreeFields = .{ .name = "", .path = "", .branch = "" };
+
+    pub fn label(field: std.meta.FieldEnum(WorktreeFields)) []const u8 {
+        return switch (field) {
+            .name => "Worktree Name",
+            .path => "Local Path",
+            .branch => "Branch Name",
+        };
+    }
+};
+
+pub const CommitMessageFields = struct {
+    summary: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+
+    pub const initial: CommitMessageFields = .{ .summary = "", .description = "" };
+};
+
+/// The message of a squash: what the dialog that asks for it opens with is GitHub Desktop's, from
+/// the commits squashed (`forms.squashMessage`).
+pub const SquashFields = struct {
+    summary: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+
+    pub const initial: SquashFields = .{ .summary = "", .description = "" };
+
+    pub fn label(field: std.meta.FieldEnum(SquashFields)) []const u8 {
+        return switch (field) {
+            .summary => "Summary",
+            .description => "Description",
+        };
+    }
+};
+
+pub const CreateRepositoryFields = struct {
+    name: ?[]const u8 = null,
+    path: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+    readme: ?bool = null,
+    /// The `.gitignore` the first commit has, by a template compiled into the core
+    /// (docs/adr/index.md#0120).
+    gitIgnore: ?GitIgnore = null,
+    /// The license the first commit has, as `LICENSE`.
+    license: ?License = null,
+    /// The year the license names: the core reads no clock.
+    year: ?[]const u8 = null,
+
+    pub const initial: CreateRepositoryFields = .{
+        .name = "",
+        .path = "",
+        .description = "",
+        .readme = false,
+        .gitIgnore = .none,
+        .license = .none,
+        .year = "",
+    };
+
+    pub fn label(field: std.meta.FieldEnum(CreateRepositoryFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .path => "Local Path",
+            .description => "Description",
+            .readme => "Initialize this repository with a README",
+            .gitIgnore => "Git Ignore",
+            .license => "License",
+            .year => "Year of the License",
+        };
+    }
+};
+
+/// A `.gitignore` a new repository can start with: a template the core holds
+/// (docs/adr/index.md#0120).
+pub const GitIgnore = enum {
+    none,
+    macOS,
+    node,
+    python,
+    rust,
+    zig,
+
+    /// The template as the popup offers it.
+    pub fn text(template: GitIgnore) []const u8 {
+        return switch (template) {
+            .none => "None",
+            .macOS => "macOS",
+            .node => "Node",
+            .python => "Python",
+            .rust => "Rust",
+            .zig => "Zig",
+        };
+    }
+};
+
+/// A license a new repository can start with, as `LICENSE`: a text the core holds, the official
+/// one. MIT, ISC and BSD 2-Clause name the year of the form and the author of git's config;
+/// Apache-2.0, GPL-3.0 and MPL-2.0 name no one.
+pub const License = enum {
+    none,
+    mit,
+    isc,
+    bsd2Clause,
+    apache2,
+    gpl3,
+    mpl2,
+
+    /// The license as the popup offers it.
+    pub fn text(license: License) []const u8 {
+        return switch (license) {
+            .none => "None",
+            .mit => "MIT License",
+            .isc => "ISC License",
+            .bsd2Clause => "BSD 2-Clause License",
+            .apache2 => "Apache License 2.0",
+            .gpl3 => "GNU General Public License v3.0",
+            .mpl2 => "Mozilla Public License 2.0",
+        };
+    }
+
+    /// Its text has a line of copyright, with the year and the holder in it.
+    pub fn namesHolder(license: License) bool {
+        return switch (license) {
+            .mit, .isc, .bsd2Clause => true,
+            .none, .apache2, .gpl3, .mpl2 => false,
+        };
+    }
+};
+
+/// The branch a rebase puts the current one on top of.
+pub const RebaseFields = struct {
+    branch: ?[]const u8 = null,
+
+    pub fn label(field: std.meta.FieldEnum(RebaseFields)) []const u8 {
+        return switch (field) {
+            .branch => "Base branch",
+        };
+    }
+};
+
+/// The branch a cherry-pick puts the commits on.
+pub const CherryPickFields = struct {
+    branch: ?[]const u8 = null,
+
+    pub fn label(field: std.meta.FieldEnum(CherryPickFields)) []const u8 {
+        return switch (field) {
+            .branch => "Target branch",
+        };
+    }
+};
+
+/// How the merge dialog brings the branch in.
+pub const MergeOrSquash = enum {
+    merge,
+    squash,
+
+    /// The choice of the split button, and the primary button while it is chosen.
+    pub fn text(choice: MergeOrSquash) []const u8 {
+        return switch (choice) {
+            .merge => "Create a merge commit",
+            .squash => "Squash and merge",
+        };
+    }
+};
+
+pub const MergeFields = struct {
+    branch: ?[]const u8 = null,
+    mergeOrSquash: ?MergeOrSquash = null,
+
+    pub const initial: MergeFields = .{ .mergeOrSquash = .merge };
+
+    /// A strategy's text is its case's (`MergeOrSquash.text`).
+    pub fn label(field: std.meta.FieldEnum(MergeFields)) []const u8 {
+        return switch (field) {
+            .branch => "Branch to merge",
+            .mergeOrSquash => "Merge strategy",
+        };
+    }
+};

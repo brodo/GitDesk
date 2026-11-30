@@ -1,0 +1,415 @@
+//! The params of a view or a window, the payloads of actions, and what an action is given: what
+//! a person picks, names or drops, by the path, the sha, the branch or the choice it carries. The
+//! params of a diff's actions are the diff's (diff.zig).
+
+const std = @import("std");
+const texts = @import("../texts.zig");
+const forms = @import("forms.zig");
+const MergeOrSquash = forms.MergeOrSquash;
+
+pub const Path = struct {
+    path: []const u8,
+
+    /// The extension of the file, with its dot: `.txt` of `docs/notes.txt`. A
+    /// file without a dot, or whose only dot starts or ends its name, has none.
+    pub fn extension(p: Path) ?[]const u8 {
+        const whole = std.mem.trimEnd(u8, p.path, "/");
+        const file = if (std.mem.findScalarLast(u8, whole, '/')) |slash| whole[slash + 1 ..] else whole;
+        const dot = std.mem.findScalarLast(u8, file, '.') orelse return null;
+        return if (dot == 0 or dot + 1 == file.len) null else file[dot..];
+    }
+
+    /// The folder the file is in, with the slash after it: `docs/api/` of `docs/api/notes.txt`.
+    /// A file at the top of the working tree has none. The folder and the name make the path.
+    pub fn folder(p: Path) ?[]const u8 {
+        const slash = std.mem.findScalarLast(u8, p.path, '/') orelse return null;
+        return p.path[0 .. slash + 1];
+    }
+
+    /// The name of the file, without its folder: `notes.txt` of `docs/api/notes.txt`.
+    pub fn name(p: Path) []const u8 {
+        const slash = std.mem.findScalarLast(u8, p.path, '/') orelse return p.path;
+        return p.path[slash + 1 ..];
+    }
+};
+
+/// What kind of file a diff is of, and so which main view shows it: a change of the working
+/// tree in `ChangesView`, a file of the selected commits in `HistoryView`, a file of the stash in
+/// `StashView`.
+pub const FileOf = enum { working, commit, stash };
+
+pub const Branch = struct {
+    branch: []const u8,
+};
+
+/// A branch of a remote, as a row of the sidebar's Remote Branches names it: the remote, and the
+/// name the remote gives it, `feature/login` of `refs/remotes/origin/feature/login`
+/// (docs/adr/index.md#0215).
+pub const RemoteBranch = struct {
+    remote: []const u8,
+    branch: []const u8,
+};
+
+pub const Commit = struct {
+    sha: []const u8,
+};
+
+/// The params of the repository settings: they were opened to give the repository a remote, and
+/// publish the current branch to it once it is saved.
+pub const RepositorySettingsParams = struct {
+    publishBranch: ?bool = null,
+};
+
+/// Which window of the kind `Repository` it is: the one of the repository at `repository`, by its
+/// path in the list, or the one with none, the welcome and the blank slate
+/// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+pub const RepositoryWindow = struct {
+    repository: ?[]const u8 = null,
+};
+
+/// What `help.open` opens: the help is the repository of GitDesk on the web. The keyboard
+/// shortcuts are a window of the app (`app.keyboardShortcuts.open`).
+pub const HelpTopic = enum {
+    /// Help › Report Issue…: the issues of the repository.
+    reportIssue,
+    /// Help › GitDesk Help: the repository.
+    userGuides,
+};
+
+pub const HelpOpen = struct {
+    topic: HelpTopic,
+};
+
+/// An option of the filter of the changed files. A file passes a kind of options none of whose
+/// options is on, or one of whose options that are on holds for it: `included` and `excluded`
+/// are one kind, `new`, `modified` and `deleted` the other
+/// (docs/adr/index.md#0153).
+pub const FilterOption = enum {
+    /// The next commit includes the file, whole or in part.
+    included,
+    /// The next commit leaves the file out.
+    excluded,
+    new,
+    modified,
+    deleted,
+
+    /// The option as the popover offers it, before its count.
+    pub fn text(option: FilterOption) []const u8 {
+        return switch (option) {
+            .included => "Included in commit",
+            .excluded => "Excluded from commit",
+            .new => "New files",
+            .modified => "Modified files",
+            .deleted => "Deleted files",
+        };
+    }
+};
+
+/// The text of the filter of the changed files: what `changes.filter` sets it to.
+pub const ChangesFilter = struct {
+    filter: []const u8,
+};
+
+/// `changesFilter.toggle`: the option it turns on or off.
+pub const FilterOptionToggle = struct {
+    filterOption: FilterOption,
+};
+
+/// What `Op.FilterChanges` reads of its action: the text, or the option to toggle.
+pub const FilterParams = struct {
+    filter: ?[]const u8 = null,
+    filterOption: ?FilterOption = null,
+};
+
+/// An area of the repository open, a row of the sidebar. Its title is `text`
+/// (docs/adr/index.md#0213).
+pub const Area = enum {
+    changes,
+    history,
+    stash,
+
+    /// The title of its row and of its item of the View menu.
+    pub fn text(area: Area) []const u8 {
+        return switch (area) {
+            .changes => texts.changes,
+            .history => texts.history,
+            .stash => texts.stashed_changes,
+        };
+    }
+
+    /// The help of its row.
+    pub fn help(area: Area) []const u8 {
+        return switch (area) {
+            .changes => texts.changes_help,
+            .history => texts.history_help,
+            .stash => texts.stash_help,
+        };
+    }
+};
+
+/// The area `area.select` goes to.
+pub const AreaChoice = struct {
+    area: Area,
+};
+
+/// A tag of a commit, by its name.
+pub const Tag = struct {
+    tag: []const u8,
+};
+
+/// The params of the confirmation that deletes tags: the commit, and the one tag of it to delete,
+/// or null for all of them.
+pub const DeleteTagParams = struct {
+    sha: []const u8,
+    tag: ?[]const u8 = null,
+};
+
+pub const Shas = struct {
+    shas: []const []const u8,
+};
+
+/// Where dragged commits were dropped.
+pub const DropTarget = union(enum) {
+    /// Into the list of commits: right before the commit `sha`, the one of the row above the place,
+    /// so under it, or at the newest end, over the first row, without one.
+    commitList: MaybeSha,
+    /// On a commit, which they are squashed into.
+    commit: Commit,
+    /// On a branch, which they are picked onto.
+    branch: Branch,
+};
+
+pub const CommitDrag = struct {
+    shas: []const []const u8,
+    dropTarget: DropTarget,
+};
+
+/// What a confirmation that stashes the changes of the working tree was opened for: the rewrite of
+/// the current branch that runs once they are stashed
+/// (docs/adr/index.md#0210), a pull that rebases among them, a pull whose merge they are in the way
+/// of, and, for the one that overwrites the branch's stash, the stash alone or the switch that
+/// leaves the changes
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+pub const StashFor = enum {
+    /// The rebase of the rebase dialog, onto the base its form holds.
+    rebase,
+    /// The rebase onto the compared branch, which the comparison's button starts with the strategy
+    /// `rebase`.
+    rebaseOntoCompared,
+    /// A reorder: of the commits a drag dropped into the list, or of those moved by the keyboard.
+    reorder,
+    /// A squash of the commits a drag dropped on a commit.
+    squash,
+    /// Stash All Changes: the stash and nothing after it.
+    stash,
+    /// A switch of branches that leaves the changes on the branch left.
+    checkout,
+    /// A pull that rebases the current branch (`Status.pullRebases`).
+    pull,
+    /// A pull that merges, which fetched and merged nothing: changes are in the way of its merge
+    /// (`RemoteEnd.inTheWay`).
+    pullMerge,
+};
+
+/// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch
+/// goes to, and the commits a drag dropped and where
+/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+pub const OverwriteStashParams = struct {
+    stashFor: StashFor,
+    branch: ?[]const u8 = null,
+    remote: ?[]const u8 = null,
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
+/// The params of `StashBeforeRebaseDialog`: what it was opened for, and the commits a drag dropped
+/// and where, for a reorder or a squash a drag asked for. A move by the keyboard is the app core's,
+/// and names neither.
+pub const StashBeforeRebaseParams = struct {
+    stashFor: StashFor,
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
+/// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.
+pub const StashForParams = struct {
+    stashFor: StashFor,
+};
+
+/// The params of `Op.StashAndReorder` and `Op.StashAndSquash`: the commits a drag dropped and where;
+/// neither for commits moved by the keyboard.
+pub const StashedDrop = struct {
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
+/// The params of `SquashDialog` and `Op.SquashCommits`: the commits a drag dropped and the commit
+/// it dropped them on, which every way to them gives.
+pub const SquashDrop = struct {
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
+pub const Repository = struct {
+    repository: []const u8,
+};
+
+/// The repository a view or a call is about, or none for the current one.
+pub const MaybeRepository = struct {
+    repository: ?[]const u8 = null,
+};
+
+/// A worktree of the current repository, named by the absolute path of its folder, as
+/// `git worktree list` names it and `WorktreeInfo.path` has it: the main one or a linked one
+/// (docs/adr/index.md#0115).
+pub const Worktree = struct {
+    worktree: []const u8,
+};
+
+/// An option of the next commit, which `commitOptions.toggle` turns on or off, in the order of
+/// the menu that offers them
+/// (docs/adr/index.md#0171).
+pub const CommitOption = enum { bypassHooks, signedOffBy, allowEmpty };
+
+pub const CommitOptionToggle = struct {
+    option: CommitOption,
+};
+
+pub const MergeStrategy = enum {
+    merge,
+    squash,
+    rebase,
+
+    /// The strategy as the menu under the comparison's button offers it, and the button while it
+    /// is picked.
+    pub fn text(strategy: MergeStrategy) []const u8 {
+        return switch (strategy) {
+            .merge => "Create a merge commit",
+            .squash => "Squash and merge",
+            .rebase => "Rebase",
+        };
+    }
+};
+
+pub const MergeStrategyChoice = struct {
+    strategy: MergeStrategy,
+};
+
+pub const RemoveRepositoryChoice = struct {
+    moveToTrash: ?bool = null,
+};
+
+pub const MaybeBranch = struct {
+    branch: ?[]const u8 = null,
+};
+
+/// The branch a checkout goes to, as the action or the menu that asked for it names it: a local
+/// one, or with `remote` a remote's, whose local branch is checked out or made; neither for the
+/// one the history shows, or the one just created
+/// (docs/adr/index.md#0215).
+pub const CheckoutParams = struct {
+    branch: ?[]const u8 = null,
+    remote: ?[]const u8 = null,
+};
+
+/// A commit that may be named; what the menu bar's items of a commit are given: the one commit
+/// the history has selected, null while none or several are
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const MaybeSha = struct {
+    sha: ?[]const u8 = null,
+};
+
+/// The commit a new branch starts at.
+pub const StartPoint = struct {
+    startPoint: []const u8,
+};
+
+/// The commit a new branch starts at, or none for the current branch.
+pub const MaybeStartPoint = struct {
+    startPoint: ?[]const u8 = null,
+};
+
+/// What Commit › Create Branch from Commit… is given: the one commit the history has selected,
+/// which its condition reads, as the start of the branch; null while none or several are
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const SelectedStart = struct {
+    sha: ?[]const u8 = null,
+    startPoint: ?[]const u8 = null,
+};
+
+/// Where the changes go when the branch is switched: they stay on the
+/// branch, stashed, or come along.
+pub const LeaveOrBring = enum {
+    leave,
+    bring,
+
+    /// The choice without the branches it names, which the dialog's model words.
+    pub fn text(choice: LeaveOrBring) []const u8 {
+        return switch (choice) {
+            .leave => "Leave my changes",
+            .bring => "Bring my changes",
+        };
+    }
+};
+
+pub const SwitchBranchChoice = struct {
+    changes: LeaveOrBring,
+};
+
+pub const DeleteBranchChoice = struct {
+    deleteRemote: ?bool = null,
+};
+
+/// What the merge dialog opens with: each fills the field of its name.
+pub const MergeParams = struct {
+    branch: ?[]const u8 = null,
+    mergeOrSquash: ?MergeOrSquash = null,
+};
+
+pub const OpenExternalParams = struct {
+    path: ?[]const u8 = null,
+    worktree: ?[]const u8 = null,
+};
+
+pub const CopyParams = struct {
+    path: ?[]const u8 = null,
+    sha: ?[]const u8 = null,
+    branch: ?[]const u8 = null,
+    /// The remote of the branch of a remote's row menu: its name is copied as `origin/feature`.
+    remote: ?[]const u8 = null,
+};
+
+pub const CherryPickParams = struct {
+    sha: ?[]const u8 = null,
+    shas: ?[]const []const u8 = null,
+};
+
+/// A file that may be named; what the menu bar's items of a file are given: the changed file
+/// selected in the changes, the file of a commit selected in the history, null while none is
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const MaybePath = struct {
+    path: ?[]const u8 = null,
+};
+
+/// Where the dialog that creates a repository starts, its folder and its name, from the path the
+/// dialog that adds one holds, which its "create a repository" takes the place of; and what that
+/// action is given (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const NewRepositoryAt = struct {
+    name: ?[]const u8 = null,
+    path: ?[]const u8 = null,
+};
+
+pub const SetCommitOptionParams = struct {
+    option: CommitOption,
+};
+
+pub const SetMergeStrategyParams = struct {
+    strategy: MergeStrategy,
+};
+
+/// The params of a reorder: the commits a drag moves. Commits moved by the keyboard are those the
+/// app core holds
+/// (docs/adr/index.md#0184).
+pub const ReorderParams = struct {
+    shas: ?[]const []const u8 = null,
+};

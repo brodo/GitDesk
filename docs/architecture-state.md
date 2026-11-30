@@ -160,7 +160,7 @@ The library's rule, applied to GitDesk:
     them read
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
-    fields type (`src/types.zig`) and the params of its view, each filling the field of its
+    fields type (`src/types/forms.zig`) and the params of its view, each filling the field of its
     name (`openFor`,
     [ADR 0066](adr/index.md#0066)); the app core presets it
     from the model after, the Local Path of a clone, a new repository and a new worktree with the

@@ -1,0 +1,307 @@
+//! The settings: those a shell creates the core with (`CoreSettings`), and the app's own, as the
+//! saved state keeps them (`StateSettings`), the settings dialog edits them (`AppSettingsFields`)
+//! and a change of them is saved (`AppSettingsRequest`).
+
+const std = @import("std");
+
+/// What a shell creates the core with; not the app's settings, which are
+/// `StateSettings` and the core's own. The core reads nothing of the process it runs in: what it uses
+/// of the shell's environment is a field here (docs/architecture-core-abi.md).
+pub const CoreSettings = struct {
+    /// The folder of the app's state, absolute: where the shell's platform
+    /// keeps the data of an app.
+    stateDir: []const u8,
+    /// The git program, by its absolute path. The core starts this file and
+    /// searches no path for it.
+    git: []const u8,
+    /// What git and the programs it starts run with.
+    gitEnvironment: GitEnvironment,
+    /// What the shell can do of what a shell may lack. A case it doesn't name is one it can't, and
+    /// the core offers no action that needs it; a case named twice is named once
+    /// (docs/adr/index.md#0175).
+    can: []const ShellCan = &.{},
+    /// The askpass helper GitDesk ships, by its absolute path; null where there is none. git and
+    /// ssh start it to ask for a password, a passphrase or whether to trust a host, and the effect
+    /// that runs the command ends with the question
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). With null, git asks nothing and
+    /// fails as it does in no terminal.
+    askpass: ?[]const u8 = null,
+};
+
+/// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.
+/// Opening a web page or a file, git's config among them, is no case: every shell can.
+pub const ShellCan = enum {
+    /// The `chooser` of `External.Open`: a chooser of the program a folder opens with.
+    chooseProgram,
+};
+
+/// Whether the shell can, for each case of `ShellCan`: what the live state says of them.
+pub const ShellCans = std.enums.EnumFieldStruct(ShellCan, bool, false);
+
+/// The variables git and the programs it starts get, each from a variable of
+/// the shell's environment. A field that is null leaves its variable out. A
+/// field of one platform only is ignored on the others; the comment of each
+/// says which variable of which platform it is, and the core sets the same.
+pub const GitEnvironment = struct {
+    /// `PATH`, on every platform: where git finds the programs it starts,
+    /// such as ssh, a credential helper, gpg and hooks.
+    searchPath: ?[]const u8 = null,
+    /// `HOME`, on every platform: where git finds the global config.
+    home: ?[]const u8 = null,
+    /// The user's login name: `USER` on macOS and Linux, `USERNAME` on Windows.
+    user: ?[]const u8 = null,
+    /// The folder for temporary files: `TMPDIR` on macOS and Linux, `TEMP`
+    /// and `TMP` on Windows.
+    tempDir: ?[]const u8 = null,
+    /// `SSH_AUTH_SOCK`, on every platform: the socket of the SSH agent.
+    sshAgentSocket: ?[]const u8 = null,
+    /// `XDG_CONFIG_HOME`, on every platform: the other place of the global config.
+    xdgConfigHome: ?[]const u8 = null,
+    /// `GIT_CONFIG_NOSYSTEM`, on every platform: set, git reads no system config, such as
+    /// the one beside Apple's git (ADR 0250).
+    noSystemConfig: ?[]const u8 = null,
+    /// `USERPROFILE`, on Windows only: the user's folder.
+    userProfile: ?[]const u8 = null,
+    /// `APPDATA`, on Windows only.
+    appData: ?[]const u8 = null,
+    /// `LOCALAPPDATA`, on Windows only.
+    localAppData: ?[]const u8 = null,
+    /// `SYSTEMROOT`, on Windows only: the folder of Windows.
+    systemRoot: ?[]const u8 = null,
+    /// `PROGRAMDATA`, on Windows only: where Git for Windows keeps a config.
+    programData: ?[]const u8 = null,
+};
+
+/// A confirmation that Settings › Prompts can turn off, by its key: a field of `StatePrompts`
+/// (docs/adr/index.md#0119).
+pub const Prompt = enum {
+    removingRepositories,
+    discardingChanges,
+    discardingChangesPermanently,
+    discardingStash,
+    checkingOutCommit,
+    forcePushing,
+    undoCommit,
+    removingWorktrees,
+    committingHiddenChanges,
+
+    /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
+    pub fn text(prompt: Prompt) []const u8 {
+        return switch (prompt) {
+            .removingRepositories => "Removing repositories",
+            .discardingChanges => "Discarding changes",
+            .discardingChangesPermanently => "Discarding changes permanently",
+            .discardingStash => "Discarding the stash",
+            .checkingOutCommit => "Checking out a commit",
+            .forcePushing => "Force pushing",
+            .undoCommit => "Undoing a commit",
+            .removingWorktrees => "Removing worktrees",
+            .committingHiddenChanges => "Committing changes the filter hides",
+        };
+    }
+};
+
+/// What happens to the changes when the branch is switched.
+pub const BranchSwitchBehavior = enum {
+    ask,
+    bring,
+    stash,
+
+    /// The choice as the settings offer it.
+    pub fn text(behavior: BranchSwitchBehavior) []const u8 {
+        return switch (behavior) {
+            .ask => "Ask me where I want the changes to go",
+            .bring => "Always bring my changes to my new branch",
+            .stash => "Always stash and leave my changes on the current branch",
+        };
+    }
+};
+
+/// The fields of the app's settings: the editor and the terminal, the identity of git's global
+/// config, a checkbox per prompt and what a branch switch does with the changes. The form opens
+/// with what the core keeps.
+pub const AppSettingsFields = struct {
+    /// What things open in, of the choices `FormDialogModel.editors` and `.terminals` list.
+    editor: ?ProgramChoice = null,
+    terminal: ?ProgramChoice = null,
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
+    /// The branch a new repository starts on, `init.defaultBranch` of git's global config.
+    defaultBranch: ?[]const u8 = null,
+    removingRepositories: ?bool = null,
+    discardingChanges: ?bool = null,
+    discardingChangesPermanently: ?bool = null,
+    discardingStash: ?bool = null,
+    checkingOutCommit: ?bool = null,
+    forcePushing: ?bool = null,
+    undoCommit: ?bool = null,
+    removingWorktrees: ?bool = null,
+    committingHiddenChanges: ?bool = null,
+    branchSwitchBehavior: ?BranchSwitchBehavior = null,
+
+    pub const initial: AppSettingsFields = .{ .name = "", .email = "", .defaultBranch = new_repository_branch };
+
+    /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
+    /// (`BranchSwitchBehavior.text`).
+    pub fn label(field: std.meta.FieldEnum(AppSettingsFields)) []const u8 {
+        return switch (field) {
+            .editor => "External editor",
+            .terminal => "Terminal",
+            .name => "Name",
+            .email => "Email",
+            .defaultBranch => "Default branch name for new repositories",
+            .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
+            inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
+        };
+    }
+};
+
+/// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.
+pub const StatePrompts = struct {
+    removingRepositories: bool = true,
+    discardingChanges: bool = true,
+    discardingChangesPermanently: bool = true,
+    discardingStash: bool = true,
+    checkingOutCommit: bool = true,
+    forcePushing: bool = true,
+    undoCommit: bool = true,
+    removingWorktrees: bool = true,
+    committingHiddenChanges: bool = true,
+};
+
+/// The app's settings, which the core keeps in its saved state; a first start has these defaults
+/// (docs/adr/index.md#0119).
+pub const StateSettings = struct {
+    prompts: StatePrompts = .{},
+    branchSwitchBehavior: BranchSwitchBehavior = .ask,
+    /// The editor and the terminal things open in, each with the name it had when it was chosen;
+    /// null for the system's default
+    /// (docs/adr/index.md#0207).
+    editor: ?Program = null,
+    terminal: ?Program = null,
+    /// The pane the settings showed last, which they open at
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pane: SettingsPane = .integrations,
+};
+
+/// A program of the platform that a folder opens with, as the shell lists it.
+pub const Program = struct {
+    /// The platform's own identifier of it, such as a bundle identifier on macOS. The core keeps
+    /// it, hands it back in a request and compares it with those listed, and never reads into it.
+    id: []const u8,
+    /// What the system calls it.
+    name: []const u8,
+};
+
+/// The editors and the terminals the shell found installed, which it can open a folder with; a
+/// shell that lists none answers two empty lists.
+pub const Programs = struct {
+    editors: []const Program = &.{},
+    terminals: []const Program = &.{},
+};
+
+/// What the settings open something with: the system's default, or a program by its id.
+pub const ProgramChoice = union(enum) {
+    default,
+    program: []const u8,
+};
+
+/// A prompt a confirmation turned off, with its box "Do not show this message again".
+pub const PromptOff = struct {
+    prompt: Prompt,
+};
+
+/// What a change of the app's settings saves: what of git's global config waits to be written, the
+/// name, the email and the branch a new repository starts on, each null where it doesn't, and the
+/// settings the core keeps, null where none waits
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+pub const AppSettingsRequest = struct {
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
+    /// `init.defaultBranch` of git's global config, written where the settings changed it, as
+    /// GitHub Desktop writes it only then.
+    defaultBranch: ?[]const u8 = null,
+    settings: ?StateSettings = null,
+};
+
+/// A pane of the app's settings, with its name, which titles the window while it shows
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+pub const SettingsPane = enum {
+    /// The editor and the terminal things open in.
+    integrations,
+    /// The identity of git's global config, the branch a new repository starts on, and the button
+    /// that opens the file.
+    git,
+    /// The confirmations, and what a branch switch does with the changes.
+    prompts,
+
+    pub fn text(pane: SettingsPane) []const u8 {
+        return switch (pane) {
+            .integrations => "Integrations",
+            .git => "Git",
+            .prompts => "Prompts",
+        };
+    }
+
+    /// The pane the saved state names: one this GitDesk doesn't know, which a newer one wrote, is
+    /// the first, so the file still reads (docs/adr/0235-what-gitdesk-saves-on-disk.md).
+    pub fn jsonParse(
+        a: std.mem.Allocator,
+        source: anytype,
+        options: std.json.ParseOptions,
+    ) std.json.ParseError(@TypeOf(source.*))!SettingsPane {
+        const name = try std.json.innerParse([]const u8, a, source, options);
+        return std.meta.stringToEnum(SettingsPane, name) orelse .integrations;
+    }
+
+    pub fn jsonParseFromValue(
+        a: std.mem.Allocator,
+        source: std.json.Value,
+        options: std.json.ParseOptions,
+    ) std.json.ParseFromValueError!SettingsPane {
+        const name = try std.json.innerParseFromValue([]const u8, a, source, options);
+        return std.meta.stringToEnum(SettingsPane, name) orelse .integrations;
+    }
+};
+
+/// The pane of the settings to show, the payload of `settings.pane.select`.
+pub const SettingsPanePick = struct {
+    pane: SettingsPane,
+};
+
+/// A field of the app's settings, one per field of `AppSettingsFields`, in their order.
+pub const SettingsField = enum {
+    editor,
+    terminal,
+    name,
+    email,
+    defaultBranch,
+    removingRepositories,
+    discardingChanges,
+    discardingChangesPermanently,
+    discardingStash,
+    checkingOutCommit,
+    forcePushing,
+    undoCommit,
+    removingWorktrees,
+    committingHiddenChanges,
+    branchSwitchBehavior,
+
+    comptime {
+        const fields = @typeInfo(AppSettingsFields).@"struct".field_names;
+        const cases = @typeInfo(SettingsField).@"enum".field_names;
+        std.debug.assert(fields.len == cases.len);
+        for (fields, cases) |field, case| std.debug.assert(std.mem.eql(u8, field, case));
+    }
+};
+
+/// The field of the settings a control applies, the payload of `settings.apply`: a checkbox, a
+/// pop-up button or a radio button as it changes, a text field as it is left or Return is pressed
+/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+pub const SettingsApply = struct {
+    field: SettingsField,
+};
+
+/// The branch a repository GitDesk makes starts on where git's global config names none, as
+/// GitHub Desktop's `DefaultBranchInDesktop`.
+pub const new_repository_branch = "main";

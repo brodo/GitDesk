@@ -11,15 +11,16 @@ The levels are the library's. GitDesk's tests at each level:
     reads the process ([ADR 0059](adr/index.md#0059))
   - Uses: the rules of each layer, in the module `gitdesk_layers` (`tools/layers.zig`), which
     `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
-    at the top of `src/` with their layer, reads the folders `src/app/` (the app core),
-    `src/exec/` (the executors) and the library's `src/` (so that a path through `uim` is
-    followed into it) from a copy of their `.zig` files when it runs, fails on a file of `src/`
-    with no layer, follows a path through `uim`, `gitdesk_machine` or `gitdesk_app` into their
-    root files, and checks by type what the public declarations of the machine hold, take and
-    return, knowing the library's types by path. The app core checks its own files by type from
-    its test: `src/app.zig` imports `src/app_types_test.zig`, of the layer `checks`, from its
-    `test` declaration, and it walks `app.zig` and each file of `src/app/`, the private ones
-    among them. Only a test of the layer `app` may import a file of `checks`
+    at the top of `src/` with their layer, reads the folders `src/machine/` and `src/types/` (the
+    machine), `src/app/` (the app core), `src/exec/` (the executors) and the library's `src/` (so
+    that a path through `uim` is followed into it) from a copy of their `.zig` files when it
+    runs, fails on a file of `src/` with no layer, follows a path through `uim`,
+    `gitdesk_machine` or `gitdesk_app` into their root files, and checks by type what the public
+    declarations of the machine hold, take and return, knowing the library's types by path. The
+    app core checks its own files by type from its test: `src/app.zig` imports
+    `src/app_types_test.zig`, of the layer `checks`, from its `test` declaration, and it walks
+    `app.zig` and each file of `src/app/`, the private ones among them. Only a test of the layer
+    `app` may import a file of `checks`
     ([ADR 0073](adr/index.md#0073),
     [ADR 0128](adr/index.md#0128),
     [ADR 0129](adr/index.md#0129),

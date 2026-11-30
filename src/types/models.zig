@@ -1,0 +1,764 @@
+//! The view models: what each view renders, with the items of its lists and menus, as the app
+//! core words them. The view models of a diff and its rows are the diff's (diff.zig).
+
+const status = @import("status.zig");
+const diff = @import("diff.zig");
+const params = @import("params.zig");
+const settings = @import("settings.zig");
+const state = @import("state.zig");
+const CommitInfo = status.CommitInfo;
+const ChangeKind = status.ChangeKind;
+const Inclusion = diff.Inclusion;
+const DiffArea = diff.DiffArea;
+const FilterOption = params.FilterOption;
+const Area = params.Area;
+const MaybeSha = params.MaybeSha;
+const CommitOption = params.CommitOption;
+const MergeStrategy = params.MergeStrategy;
+const LeaveOrBring = params.LeaveOrBring;
+const SettingsPane = settings.SettingsPane;
+const ProgramChoice = settings.ProgramChoice;
+const RemoteAction = state.RemoteAction;
+
+/// A concurrent request failed, and no dialog says so. Which call failed, and
+/// with which error, the app core keeps (`Failure`, src/app.zig).
+pub const Notice = struct {
+    /// What failed and why, in the app's words: "Couldn't load the diff: …".
+    text: []const u8,
+};
+
+/// The remote's button of the toolbar, as the model of a main view carries it
+/// (docs/adr/index.md#0096).
+pub const RemoteButton = struct {
+    /// What a click does once no call of the remote runs; `remote.primary` is offered while none does.
+    action: RemoteAction,
+    /// A call of the remote runs: the title says which.
+    busy: bool,
+    /// "Fetch origin", "Push origin", "Publish branch", "Pushing to origin".
+    title: []const u8,
+    /// When the repository was last fetched, in words, worded as a commit's time is: "Last fetched
+    /// 5 minutes ago", "Never fetched"; null without a remote
+    /// (docs/adr/index.md#0152).
+    fetched: ?[]const u8 = null,
+    /// The commits the branch has that its upstream hasn't, and its upstream has that the branch
+    /// hasn't, in words: "2↑ 1↓"; null while both are 0.
+    badge: ?[]const u8 = null,
+    /// What a click does, as the button's help: "Push 2 commits to origin", "Publish this branch
+    /// to origin"; "Hang on…" while a call of the remote runs.
+    help: []const u8,
+    /// The button of the menu under it is shown: false without a remote, where the menu has no
+    /// item to offer (docs/adr/index.md#0104).
+    hasMenu: bool,
+};
+
+/// An item of a menu whose words have values in them.
+pub const MenuItem = struct {
+    title: []const u8,
+    /// What the item does, in words; null for nothing.
+    description: ?[]const u8 = null,
+};
+
+/// The view model of the menu under the remote's button. An item is there while the event offers
+/// its action: `remote.fetch`, `remote.forcePush`.
+pub const RemoteMenuModel = struct {
+    /// "Fetch origin", "Fetch the latest changes from origin".
+    fetch: MenuItem,
+    /// "Force push origin", "Overwrite any changes on origin with your local changes".
+    forcePush: MenuItem,
+};
+
+/// A choice of the editor or the terminal, as the settings list it: "Default" first, then the
+/// programs the shell found, and a program the settings name that it didn't find.
+pub const ProgramItem = struct {
+    /// What picking it sets the field to.
+    choice: ProgramChoice,
+    /// "Default", or what the system calls the program; for one the shell didn't find, the name
+    /// the settings kept with it.
+    name: []const u8,
+    /// The mark of a program the settings name that the shell didn't find, "Not found"; null for
+    /// the others.
+    mark: ?[]const u8 = null,
+    /// The form holds it.
+    chosen: bool = false,
+};
+
+/// A changed file, as the list of the changes shows it. Its path is the folder and the name
+/// (docs/adr/index.md#0103).
+pub const FileChange = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it: `docs/`; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder: `notes.txt`.
+    name: []const u8,
+    kind: ChangeKind,
+    /// How much of its changes the next commit includes, as its checkbox shows it: all, some
+    /// lines, or none (docs/adr/index.md#0112,
+    /// docs/adr/index.md#0194).
+    inclusion: Inclusion = .all,
+    selected: bool,
+};
+
+/// The view model of the menu of a changed file.
+pub const ChangedFileMenuModel = struct {
+    /// The item that ignores every file of the file's extension, in words:
+    /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
+    /// one, which the menu doesn't offer to ignore by its extension.
+    ignoreExtension: ?[]const u8 = null,
+};
+
+/// An operation that waits to be continued, or conflicted files a command left.
+pub const Banner = struct {
+    /// What waits and what is left to do, in words: "Resolve 2 conflicted
+    /// files to continue the merge".
+    text: []const u8,
+};
+
+/// Which changed files the next commit includes, as the checkbox that
+/// includes them all shows it: every one whole, none, or some files or lines.
+pub const IncludeAll = enum { on, off, mixed };
+
+/// An option of the filter as its popover offers it.
+pub const FilterChoice = struct {
+    option: FilterOption,
+    /// Its words with how many changed files of the working tree it holds for, counted without
+    /// the filter: "New files (3)".
+    title: []const u8,
+    on: bool,
+};
+
+/// The view model of `ChangesFilterPopover`: the options of the filter, in the order of
+/// `FilterOption`. The button under it that opens it reads `ChangesModel.filterOptionOn` of the
+/// same event.
+pub const ChangesFilterModel = struct {
+    options: []const FilterChoice,
+};
+
+/// A row of the sidebar.
+pub const AreaItem = struct {
+    area: Area,
+    /// The main view shown is this area's.
+    selected: bool,
+    /// The count beside the title, in words: "12" changed files; null for none.
+    badge: ?[]const u8 = null,
+};
+
+/// The rows of the sidebar, in order; an area that is not listed has no row. A main view's model
+/// carries it in its `Chrome`, beside the toolbar: Changes and History while a repository is open,
+/// Stashed Changes while the current branch has a stash, and none while no repository is open.
+pub const Sidebar = struct {
+    areas: []const AreaItem,
+    /// The repository open, by its path as the list of repositories holds it, whichever of its
+    /// worktrees is open: what a shell keeps of the rows, the folders open, it keeps for it
+    /// (docs/adr/index.md#0215). Null while none is open.
+    repository: ?[]const u8 = null,
+    /// The section Branches (`texts.branches`): the local branches as a tree, a name split at each
+    /// `/` into folders; empty while no repository is open
+    /// (docs/adr/index.md#0215).
+    branches: []const BranchRow = &.{},
+    /// The section Remote Branches (`texts.remote_branches`): a row for each remote with a branch
+    /// known, and under it its branches as a tree, as `branches` has the local ones; empty while no
+    /// repository is open (ADR 0215).
+    remoteBranches: []const BranchRow = &.{},
+    /// The group Worktrees (`texts.worktrees`) under the branches: the worktrees of the repository
+    /// open, in the status's order, the main one first, the one open `current`; empty while the
+    /// repository has only the one it was opened in, and while none is open
+    /// (docs/adr/index.md#0225).
+    worktrees: []const WorktreeItem = &.{},
+};
+
+pub const BranchRowKind = enum { remote, folder, branch };
+
+/// A row of a section of branches, in the order they show, a remote or a folder before what it
+/// holds. The rows of a section are in the order of their full refs, byte by byte, as git sorts
+/// refs: a folder stands where its first branch would, and its branches follow it together.
+pub const BranchRow = struct {
+    kind: BranchRowKind,
+    /// What names the row in the sidebar: its full ref, `refs/heads/feature/login`,
+    /// `refs/remotes/origin/feature/login`; of a remote or a folder, with the slash after it,
+    /// `refs/remotes/origin/`, `refs/heads/feature/`.
+    id: []const u8,
+    /// Its title, the last part of the name: `login`, `feature`, `origin`.
+    name: []const u8,
+    /// The row it is in, by its place in its section; null at the top.
+    parent: ?u32 = null,
+    /// A branch's name, which its actions carry: a local one's, `feature/login`, or the name a
+    /// remote gives it; null for a remote and a folder.
+    branch: ?[]const u8 = null,
+    /// The remote of a remote's row and of its branches; null in Branches.
+    remote: ?[]const u8 = null,
+    /// The local branch is checked out in the working tree open: the row is marked. A detached
+    /// HEAD marks no row.
+    current: bool = false,
+    /// Marked "Default" (`texts.default_branch`): the default branch, as `BranchItem.isDefault`;
+    /// in Remote Branches, the branch the remote's HEAD names.
+    isDefault: bool = false,
+    /// Marked "Not published" (`texts.not_published`) where false; true for every other row.
+    published: bool = true,
+    /// Another worktree of the repository has the local branch checked out, in words: "In wt-1",
+    /// the last part of its folder, as the worktree list names it.
+    worktree: ?[]const u8 = null,
+    /// The local branch that tracks the remote's branch, in words: "Tracked by feature".
+    trackedBy: ?[]const u8 = null,
+    /// The history shows this branch.
+    selected: bool = false,
+};
+
+/// What frames a main view of a repository, which the model of each of the three carries as its
+/// `chrome`: the rows of the sidebar, the toolbar's buttons and the items of the Branch menu that
+/// name a branch (docs/adr/index.md#0096).
+pub const Chrome = struct {
+    /// The rows of the sidebar, the main view's own area among them.
+    sidebar: Sidebar,
+    /// The repository that is open, by the name the list of repositories gives it: its alias, or
+    /// the last part of its path. The toolbar's repository button shows it
+    /// (docs/adr/index.md#0164).
+    /// Null while none is open: after the current one was removed, until another opens; the
+    /// button is shown all the same, and opens the list.
+    repository: ?[]const u8 = null,
+    remote: RemoteButton,
+    /// The item of the Branch menu that merges the default branch into the current one, which
+    /// names it: "Update from main" (docs/adr/index.md#0123).
+    updateFromDefault: []const u8,
+    /// Branch › Check Out (`branch.checkoutSelected`), which names the branch the history shows:
+    /// "Check Out feature/login", of a remote's "Check Out origin/feature/login", or "Check Out
+    /// Branch" while it shows none
+    /// (docs/adr/index.md#0215).
+    checkoutSelected: []const u8 = "",
+};
+
+pub const ChangesModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// Branch › Ignore All *.txt Files (Add to .gitignore), which names the extension of the
+    /// changed file selected; null while no changed file with one is, and the item says
+    /// `ignore_extension_of_selected`
+    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    ignoreExtension: ?[]const u8 = null,
+    /// Which branch the changes are on, in words: "Branch: main".
+    branchLabel: ?[]const u8 = null,
+    /// The changed files the filter shows.
+    files: ?[]const FileChange = null,
+    /// How many files changed, in words, and how many of them show while the filter hides some:
+    /// "12 changed files", "3 of 12 changed files".
+    filesLabel: []const u8,
+    /// The text of the filter, which the field shows.
+    filter: []const u8 = "",
+    /// An option of the filter is on, as the button that opens its popover shows it.
+    filterOptionOn: bool = false,
+    /// Why no file shows while the working tree has changes and the filter hides them all, in
+    /// words: "None of the 12 changed files matches the filter". `changes.filter.clear` is
+    /// offered meanwhile.
+    filterHidesAll: ?[]const u8 = null,
+    /// Whether the next commit includes every changed file that shows, none or some; off
+    /// when none shows.
+    includeAll: IncludeAll,
+    diff: DiffArea,
+    /// The title of the commit button: what a click commits, and where to.
+    commitButton: []const u8,
+    /// The options of the next commit that are on, which the button of their menu shows by the
+    /// commit button (docs/adr/index.md#0171).
+    commitOptions: CommitOptionsOn = .{},
+    /// What the commit form amends while amend mode is on, in words: "Amending: Fix it"; null
+    /// otherwise. `amend.stop` is offered meanwhile, and its control is worded `cancel_amend`.
+    amending: ?[]const u8 = null,
+    /// The commit just made, while it can be undone, in words: "Committed: Fix it".
+    lastCommit: ?[]const u8 = null,
+    banner: ?Banner = null,
+};
+
+pub const CommitList = struct {
+    loaded: u32,
+    /// The first page; slice reads the others.
+    items: []const CommitInfo,
+};
+
+pub const CompareTab = enum { ahead, behind };
+
+/// The comparison of the current branch with another, as the history shows it
+/// (docs/adr/index.md#0116). While one is shown, the
+/// history's list `commits` holds the commits of the tab shown.
+pub const Compare = struct {
+    comparing: bool,
+    /// The branch compared with.
+    compareBranch: ?[]const u8 = null,
+    tab: CompareTab,
+    /// The branches to compare with, every one but the current, as the branch list has them.
+    branches: []const BranchItem = &.{},
+    /// What the field that picks a branch says while none is picked: "Select Branch to Compare…",
+    /// or "No Branches to Compare" where there is no other branch.
+    placeholder: []const u8 = "",
+    /// The tabs, with their counts: "Ahead (1)", "Behind (2)"; null while nothing is compared.
+    aheadLabel: ?[]const u8 = null,
+    behindLabel: ?[]const u8 = null,
+    /// What the tab shown says while it lists no commit: "Your branch is up to date with the
+    /// compared branch (main)"; null while it lists some, or nothing is compared.
+    empty: ?[]const u8 = null,
+    /// The button that brings the compared branch into the current one, as the strategy picked
+    /// says it: "Create a merge commit".
+    mergeButton: []const u8 = "",
+    /// What it does: "This will merge 2 commits from feature-x into main"; null while it would
+    /// bring nothing, and `compare.merge` is not offered.
+    mergeStatus: ?[]const u8 = null,
+};
+
+pub const HistoryModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// The items of the menu Commit whose words have values, for the commits selected, as the
+    /// menu of a commit words them for its commit: Reorder counts the commits it moves, "Reorder
+    /// Commit" with none or one selected, "Reorder 3 Commits…"; the item that deletes the tags of
+    /// the one commit selected names them, and is null while it has none, or none or several are
+    /// selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    reorder: []const u8,
+    deleteTag: ?[]const u8 = null,
+    /// What the list lists, by name: the branch the sidebar selected, or of History the current
+    /// branch, or for a detached HEAD "Detached at 4e99f16"
+    /// (docs/adr/index.md#0215).
+    title: []const u8 = "",
+    /// The commits the list shows: the history of the current branch, of the branch the sidebar
+    /// selected, or while a comparison is shown the commits of its tab. Null while the first page
+    /// of the branch selected loads.
+    commits: ?CommitList = null,
+    /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
+    /// comparison shown (docs/adr/index.md#0144);
+    /// "Loading…" while the first page of the branch selected loads.
+    commitsLabel: []const u8,
+    compare: ?Compare = null,
+    /// The commit selected, when it is one and the list shows it.
+    commit: ?CommitDetails = null,
+    /// The files the selected commits change, as their diff without a file read them; null while
+    /// the list doesn't show every commit selected, as are `filesLabel` and the diff.
+    files: ?[]const CommittedFile = null,
+    /// How many, in words: "3 changed files"; null while no commit is selected.
+    filesLabel: ?[]const u8 = null,
+    /// The diff of the selected file of the selected commits, or why there is none.
+    diff: DiffArea,
+    /// The commits moved by the keyboard and where they would go, while a move goes on; null
+    /// otherwise.
+    moving: ?Moving = null,
+};
+
+/// Commits moved by the keyboard in the history: the app core holds which and where, and a shell
+/// draws the place and the hint
+/// (docs/adr/index.md#0184).
+pub const Moving = struct {
+    /// The commits moved, newest first.
+    shas: []const []const u8,
+    /// Where they would go, as a drop into the list has it: right before the commit `sha`, so just
+    /// under its row, or at the newest end, over the first row, without one. A shell draws it as
+    /// the line a drag shows.
+    place: MaybeSha,
+    /// What is moved, in words: "Moving: Fix it", "Moving 3 commits". The buttons drawn with it
+    /// are worded `move_here` (`reorder.drop`) and `cancel` (`reorder.cancel`).
+    hint: []const u8,
+};
+
+/// A file of the selected commits or of the stash.
+pub const CommittedFile = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
+    kind: ChangeKind,
+    /// Its diff is the one shown.
+    selected: bool,
+};
+
+/// The commit selected in the history, as its details show it.
+pub const CommitDetails = struct {
+    sha: []const u8,
+    /// The first characters of the sha.
+    shortSha: []const u8,
+    summary: []const u8,
+    description: ?[]const u8 = null,
+    /// The author's name and email apart, and the initials of the name, for an avatar
+    /// (docs/adr/index.md#0105); null where the
+    /// history doesn't know the author, and the initials where the name is blank.
+    authorName: ?[]const u8 = null,
+    authorEmail: ?[]const u8 = null,
+    initials: ?[]const u8 = null,
+    /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
+    date: ?[]const u8 = null,
+    tags: []const []const u8,
+};
+
+/// The view model of the menu of a commit. Its other items are texts of the machine.
+pub const CommitMenuModel = struct {
+    /// The item that starts moving commits by the keyboard (`commit.reorder`): "Reorder Commit"
+    /// for the commit of the menu, "Reorder 3 Commits…" for the commits selected where it is one
+    /// of them and each can be written again.
+    reorder: []const u8,
+    /// The item that deletes the commit's tags: "Delete Tag v1.0", "Delete Tags v1 and v2"; null for
+    /// a commit without one. It sends `tag.delete`.
+    deleteTag: ?[]const u8 = null,
+    /// For a commit with more than one tag, an item per tag that deletes that one: it sends
+    /// `tag.deleteOne` with the tag (docs/adr/index.md#0123).
+    deleteTags: []const TagItem = &.{},
+};
+
+/// An item of a menu that acts on one tag: the tag its action carries, and the item's words.
+pub const TagItem = struct {
+    tag: []const u8,
+    /// "Delete Tag v1.0".
+    title: []const u8,
+};
+
+pub const StashModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// The files the stash holds.
+    files: ?[]const CommittedFile = null,
+    /// The diff of the selected file of the stash, or why there is none.
+    diff: DiffArea,
+};
+
+/// A repository of the list: its path, which tells two of one name apart, and its name, its alias
+/// or the last part of its path, as `Chrome.repository` names the one open.
+pub const RepositoryItem = struct {
+    path: []const u8,
+    name: []const u8,
+    /// The row's alternate, with Option held, which opens it in a window of its own: "demo in New
+    /// Window".
+    inNewWindow: []const u8,
+};
+
+/// The view model of the list of repositories, which the toolbar's repository button opens
+/// (docs/adr/index.md#0164).
+pub const RepositoryListModel = struct {
+    repositories: ?[]const RepositoryItem = null,
+    /// The path of the repository that is open.
+    current: ?[]const u8 = null,
+};
+
+/// A branch as the comparison lists it to compare with
+/// (docs/adr/index.md#0116). Its marks are texts of the
+/// machine, each shown where its bool says so, both where both hold
+/// (docs/adr/index.md#0192).
+pub const BranchItem = struct {
+    name: []const u8,
+    /// It is checked out: the row has the check mark.
+    current: bool,
+    /// It is the default branch the status names (`Status.defaultBranch`), marked "Default"
+    /// (`texts.default_branch`).
+    isDefault: bool,
+    /// The remote has it (`Status.published`). A row whose `published` is false is marked "Not
+    /// published" (`texts.not_published`); a published one has no mark.
+    published: bool,
+    /// The commits the current branch has that it hasn't, and it has that the current one hasn't,
+    /// behind first, as GitHub Desktop's row counts and shows them: "0↓ 3↑"; null while they are
+    /// not counted.
+    badge: ?[]const u8 = null,
+};
+
+/// A worktree as a row of the sidebar shows it (docs/adr/index.md#0225).
+pub const WorktreeItem = struct {
+    /// The folder of the worktree, absolute: what `worktree.select` and the menu of the row name.
+    path: []const u8,
+    /// The name of its folder: `wt-1`.
+    name: []const u8,
+    /// What it has checked out, in words: the branch, or "Detached at 4e99f16".
+    checkedOut: []const u8,
+    /// It is the one that is open: the row has the check mark.
+    current: bool,
+    /// git keeps it from being removed until it is unlocked.
+    locked: bool = false,
+    /// Its folder is gone.
+    prunable: bool = false,
+};
+
+/// An option of the next commit as its menu offers it.
+pub const CommitOptionItem = struct {
+    option: CommitOption,
+    /// Its words: "Bypass Commit Hooks".
+    label: []const u8,
+    on: bool,
+};
+
+/// The view model of `CommitOptionsMenu`: an item for each option, in the order of
+/// `CommitOption`.
+pub const CommitOptionsModel = struct {
+    items: []const CommitOptionItem,
+};
+
+/// The options of the next commit that are on, as the commit form shows them beside the button
+/// that opens their menu.
+pub const CommitOptionsOn = struct {
+    /// The options that are on, in the order of the menu.
+    options: []const CommitOption = &.{},
+    /// How many are on, in words, while one is: "1 option", "2 options".
+    label: ?[]const u8 = null,
+};
+
+/// A strategy the menu under the comparison's button offers, and whether it is the one picked.
+pub const MergeStrategyItem = struct {
+    strategy: MergeStrategy,
+    selected: bool,
+    /// What it does with the branches of the comparison: "The commits of feature-x are combined
+    /// into one commit on main" (docs/adr/index.md#0142).
+    description: []const u8 = "",
+};
+
+/// The view model of the menu that picks how the comparison's button brings the compared branch in.
+pub const MergeStrategyModel = struct {
+    /// Every strategy, in the order the menu offers them; one is selected.
+    strategies: []const MergeStrategyItem,
+};
+
+/// The view model of a dialog with a form. The label of a field is the
+/// text `<Form>_<field>` of the machine.
+pub const FormDialogModel = struct {
+    notice: ?Notice = null,
+    title: []const u8,
+    /// The text of the primary button, which submits the form.
+    primary: []const u8,
+    /// What the dialog says between its title and its fields, as an alert's informative text over
+    /// its text field: the question of git's it asks; null for nothing.
+    message: ?[]const u8 = null,
+    /// What the dialog says under its fields, such as where a new branch
+    /// starts; null for nothing.
+    explanation: ?[]const u8 = null,
+    /// The branches its field `branch` offers to pick from, where the form has one: those of
+    /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
+    branches: ?[]const []const u8 = null,
+    /// Where the form has the name and the email of a repository's own config, whether they can be
+    /// edited: false while git's global config is picked, whose name and email they show
+    /// read-only. Null for a dialog without them
+    /// (docs/adr/index.md#0143).
+    identityEditable: ?bool = null,
+    /// Where the form picks the license of a new repository, whether the license picked names a
+    /// year (`License.namesHolder`): a shell shows the field `year` only while it is true. Null for
+    /// a dialog without a license
+    /// (docs/adr/index.md#0193).
+    licenseNamesYear: ?bool = null,
+    /// Where the form signs in to a remote for git, whether it asks for the username: false where
+    /// the URL names it, which git asks no more for, and a shell leaves the field out, as GitHub
+    /// Desktop does. Null for a dialog that signs in to none
+    /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    asksUsername: ?bool = null,
+    /// Whether the dialog opens with the focus in its first empty field that shows, as one of git's
+    /// question does, a sign-in, a passphrase or another answer; false where the platform starts it
+    /// (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
+    focusesFirstEmpty: bool = false,
+    /// The panes of the app's settings, every one in their order, each a button of the window's
+    /// toolbar; null for another dialog.
+    panes: ?[]const SettingsPane = null,
+    /// The pane of the app's settings shown, which titles the window; null for another dialog
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pane: ?SettingsPane = null,
+    /// The choices of the app's settings for the editor and for the terminal, "Default" first;
+    /// null for another dialog
+    /// (docs/adr/index.md#0207).
+    editors: ?[]const ProgramItem = null,
+    terminals: ?[]const ProgramItem = null,
+};
+
+/// The view model of `MissingRepositoryView`: the repository of the window that can't be found,
+/// as GitHub Desktop says it.
+pub const MissingRepositoryModel = struct {
+    /// "Can't find "demo"".
+    title: []const u8,
+    /// "It was last seen at /r/demo."
+    details: []const u8,
+};
+
+/// The view model of `AboutDialog`: the app's name and its version, as `build.zig.zon` states it
+/// (`src/shipped.zig`), which the app core words. It offers the release notes
+/// and the third-party notices, and no check for updates
+/// (docs/adr/0254-gitdesk-checks-for-no-updates.md).
+pub const AboutModel = struct {
+    /// "GitDesk".
+    name: []const u8 = "",
+    /// "Version 0.1.0".
+    version: []const u8 = "",
+};
+
+/// The view model of `KeyboardShortcutsDialog`, the view of the window Keyboard Shortcuts: its
+/// title. The shell lists in it the items of its menus that have a key, by the titles and with
+/// the keys its menus are made with: the keys are the shell's, and the core holds none of them.
+pub const KeyboardShortcutsModel = struct {
+    /// "Keyboard Shortcuts".
+    title: []const u8 = "",
+};
+
+/// The view model of a dialog that shows a text the app ships, `ReleaseNotesDialog` and
+/// `ThirdPartyNoticesDialog`: its title, and the text, Markdown the shell shows as plain text
+/// (`src/shipped.zig`).
+pub const ShippedTextModel = struct {
+    /// "Release Notes".
+    title: []const u8 = "",
+    text: []const u8 = "",
+};
+
+/// The view model of `ErrorDialog`, worded from the error the dialog holds: its title says what
+/// failed, as "Couldn't Push", and its message why, the error's cause.
+pub const ErrorModel = struct {
+    notice: ?Notice = null,
+    title: []const u8 = "",
+    message: []const u8 = "",
+};
+
+/// The model of the app's error, which no window shows: an alert's title, which says what failed,
+/// as "Couldn't Open the Page", and its informative text, the error's cause
+/// (docs/adr/0270-the-apps-error-has-a-model-the-app-core-builds.md).
+pub const AppErrorModel = struct {
+    title: []const u8,
+    text: []const u8,
+};
+
+/// The view model of a dialog that picks a branch: to merge into the current
+/// one, to rebase it onto, or to pick a commit onto.
+pub const BranchPickModel = struct {
+    notice: ?Notice = null,
+    /// "Merge into main".
+    title: []const u8,
+    /// The text of the primary button, which submits the form.
+    primary: []const u8,
+    /// The branches to pick from: every branch but the current one.
+    branches: []const []const u8,
+    /// What a submit does with the branch picked: "This will merge
+    /// feature-x into main". Null while no branch to pick is picked.
+    status: ?[]const u8 = null,
+};
+
+/// What a dialog that asks before it acts says, and how its primary button
+/// looks. Cancel is the shell's word.
+pub const Confirmation = struct {
+    title: []const u8,
+    /// What the dialog asks or warns of, with what it names in it: a path,
+    /// lines, a commit, a tag, a worktree, a branch or the operation.
+    message: []const u8,
+    /// The text of the primary button, which submits.
+    primary: []const u8,
+    /// The primary button destroys what can't be got back: no button is the
+    /// default, so people read before they confirm. Otherwise the primary
+    /// button is the default.
+    destructive: bool,
+};
+
+/// The view model of a dialog that asks before it acts. The submit of
+/// `RemoveRepositoryDialog` carries whether the repository goes to the trash,
+/// the state of the box `moveToTrash` words (ADR 0256).
+pub const ConfirmModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+    /// The box of `RemoveRepositoryDialog` that also moves the folder to the trash: "Also move this
+    /// repository to the Trash", with the name of the trash of the platform the core is built for;
+    /// null for any other confirmation (ADR 0256). A confirmation that has it submits with
+    /// `repository.remove.submit` and the box's state, any other with `dialog.submit`.
+    moveToTrash: ?[]const u8 = null,
+    /// The box "Do not show this message again", for a confirmation a setting can turn off; null
+    /// for one that has no setting
+    /// (docs/adr/index.md#0119).
+    dontShowAgain: ?DontShowAgain = null,
+};
+
+/// The box of a confirmation that turns its prompt off once the dialog is confirmed.
+pub const DontShowAgain = struct {
+    /// "Do not show this message again".
+    text: []const u8,
+    /// The box is ticked: `prompt.dontShowAgain.toggle` ticks it and clears it.
+    checked: bool,
+};
+
+/// The view model of the dialog that deletes a branch.
+pub const DeleteBranchModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+    /// The remote has a branch of the name: only then the dialog shows the
+    /// box whose state the submit carries as `deleteRemote`.
+    remoteBranchExists: bool,
+    /// The text of that box.
+    deleteRemote: []const u8,
+};
+
+/// A choice of the dialog that switches branches with changes, in words
+/// that name the branches.
+pub const LeaveOrBringChoice = struct {
+    changes: LeaveOrBring,
+    /// "Leave my changes on main", "Bring my changes to feature-x".
+    text: []const u8,
+    /// What the choice overwrites, shown under it while it is chosen: the branch's stash, which
+    /// leaving the changes overwrites; null where it overwrites nothing
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    warning: ?[]const u8 = null,
+};
+
+/// The view model of the dialog that asks where the changes go when the
+/// branch is switched.
+pub const SwitchBranchModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+    /// What the submit can carry as `changes`, in the order the dialog
+    /// offers them; the first is chosen when it opens.
+    changes: []const LeaveOrBringChoice,
+};
+
+/// A conflicted file, as a row of the conflicts dialog shows it: what the conflict is, and the
+/// choices of a side, each worded by what that side did to the file
+/// (docs/adr/index.md#0167).
+pub const ConflictedFile = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
+    /// What each side did to it: "Modified on main, deleted on the merged branch".
+    conflict: []const u8,
+    /// The choice that takes the head side (`conflict.useHead`): "Use the modified file from
+    /// main", "Use the added file from main", "Delete the file, as main did". Where both sides
+    /// deleted the file, the one choice the row offers: "Delete the file"
+    /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
+    useHead: []const u8,
+    /// The choice that takes the incoming side (`conflict.useIncoming`), worded as `useHead`;
+    /// null where both sides deleted the file, and `useHead` is the one choice.
+    useIncoming: ?[]const u8 = null,
+};
+
+/// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the
+/// conflicted ones: it offers `conflict.undo` with its path, and nothing else
+/// (docs/adr/index.md#0173).
+pub const ResolvedFile = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
+    /// What it is: "Resolved".
+    resolution: []const u8,
+};
+
+/// The view model of the conflicts dialog: the conflicted files, the files resolved, and the
+/// words that name the operation.
+pub const ConflictsModel = struct {
+    notice: ?Notice = null,
+    /// The files that are still conflicted, a row each.
+    conflicts: ?[]const ConflictedFile = null,
+    /// The files whose conflict was resolved while the operation waits, a row each under the
+    /// conflicted ones.
+    resolved: []const ResolvedFile = &.{},
+    /// "Resolve conflicts before Merge".
+    title: []const u8,
+    /// How many files are left: "2 conflicted files", "All conflicted files have been resolved"
+    /// where files were and all are, as `resolved` lists them; what a patch not applied is. Null
+    /// where no file was conflicted and no patch is not applied: at an `edit` step, and at a pick
+    /// that brings nothing
+    /// (docs/adr/index.md#0188).
+    summary: ?[]const u8 = null,
+    /// "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
+    /// while `conflicts` has a row; null otherwise.
+    elsewhere: ?[]const u8 = null,
+    /// The button that aborts: "Abort Merge"; null where nothing waits, and for the conflicts a
+    /// command left that is over, which have nothing to abort
+    /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
+    abortButton: ?[]const u8 = null,
+    /// The button that continues: "Continue Merge"; null where nothing waits
+    /// to be continued, and while the patch a `git am` stopped at is not applied.
+    continueButton: ?[]const u8 = null,
+    /// The button that skips the patch a `git am` or a rebase that applies patches stopped at
+    /// (`operation.skip`): "Skip Patch", or "Skip Commit" for a rebase, while it is not applied;
+    /// null otherwise
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
+    skipButton: ?[]const u8 = null,
+};
