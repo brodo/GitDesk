@@ -8,7 +8,9 @@
 //! The test holds the run: it reads what the run starts, and turns it off. A start is waited
 //! for until it comes, with a limit that only a failing test reaches; that nothing is started is
 //! seen by a wait that ends at its limit. A run is known to watch once a change started the task,
-//! which a status read then covers.
+//! which a status read then covers. Where an event may reach the run late under load, as one of
+//! the writes that found it watching, a start is held to what the run had seen as it made it: the
+//! events of changes its watcher counted.
 
 const std = @import("std");
 const Io = std.Io;
@@ -33,8 +35,12 @@ const Watching = struct {
     s: *Sandbox,
     arena: std.heap.ArenaAllocator,
     run: Run,
+    /// The working tree watched.
+    tree: []const u8,
     /// How many times the run started `ReadChanges`.
     starts: std.atomic.Value(u32) = .init(0),
+    /// The events of changes the run had seen as it made each of its first starts, by start.
+    seen_at: [64]std.atomic.Value(u64) = @splat(.init(0)),
     /// The run posted something else.
     wrong: std.atomic.Value(bool) = .init(false),
     /// The error the run ended with.
@@ -47,7 +53,7 @@ const Watching = struct {
         const gpa = std.testing.allocator;
         const w = try gpa.create(Watching);
         errdefer gpa.destroy(w);
-        w.* = .{ .s = s, .arena = .init(gpa), .run = undefined };
+        w.* = .{ .s = s, .arena = .init(gpa), .run = undefined, .tree = tree };
         w.run = .{
             .id = 1,
             .source = .@"Folder.Watch",
@@ -71,7 +77,11 @@ const Watching = struct {
         const w: *Watching = @ptrCast(@alignCast(ptr.?));
         switch (what) {
             .task => |task| if (task == .ReadChanges) {
-                return w.starts.fetchAdd(1, .seq_cst) + 1;
+                // The run posts from its one thread: what it saw is kept before the start is counted.
+                const n = w.starts.load(.seq_cst);
+                if (n < w.seen_at.len) w.seen_at[n].store(w.seen(), .seq_cst);
+                w.starts.store(n + 1, .seq_cst);
+                return n + 1;
             },
             .notification => {},
         }
@@ -103,6 +113,52 @@ const Watching = struct {
             try w.s.io.sleep(look, .awake);
         }
         return true;
+    }
+
+    /// The events of changes the run saw so far, as the watcher counts them for its working tree.
+    fn seen(w: *Watching) u64 {
+        const watcher = &w.s.executors.watcher;
+        watcher.mutex.lockUncancelable(w.s.io);
+        defer watcher.mutex.unlock(w.s.io);
+        for (watcher.watches.items) |watch| {
+            if (std.mem.eql(u8, watch.tree, w.tree)) return watch.events.load(.seq_cst);
+        }
+        return 0;
+    }
+
+    /// Whether the run started the task within `limit` once it had seen more than `before`
+    /// events: for a change that reached it after it had seen `before`. A start for an event
+    /// before, which may reach it late under load, is not this one.
+    fn startedFor(w: *Watching, before: u64, limit: Io.Duration) !bool {
+        defer expect(!w.wrong.load(.seq_cst)) catch @panic("the run posted what its source doesn't");
+        var checked: u32 = 0;
+        var waited: i96 = 0;
+        while (true) : (waited += look.nanoseconds) {
+            const n = @min(w.starts.load(.seq_cst), w.seen_at.len);
+            while (checked < n) : (checked += 1) {
+                if (w.seen_at[checked].load(.seq_cst) > before) return true;
+            }
+            if (waited >= limit.nanoseconds) return false;
+            try w.s.io.sleep(look, .awake);
+        }
+    }
+
+    /// Whether the run started nothing within `limit` for what it had seen when it had seen
+    /// `covered` events, which a read that began after them covers: a start that comes is for
+    /// an event that reached it after them, which under load may be one of a change made
+    /// before that reached it late.
+    fn startsNothingFor(w: *Watching, covered: u64, limit: Io.Duration) !bool {
+        defer expect(!w.wrong.load(.seq_cst)) catch @panic("the run posted what its source doesn't");
+        var checked = w.starts.load(.seq_cst);
+        var waited: i96 = 0;
+        while (true) : (waited += look.nanoseconds) {
+            const n = @min(w.starts.load(.seq_cst), w.seen_at.len);
+            while (checked < n) : (checked += 1) {
+                if (w.seen_at[checked].load(.seq_cst) <= covered) return false;
+            }
+            if (waited >= limit.nanoseconds) return true;
+            try w.s.io.sleep(look, .awake);
+        }
     }
 
     /// The run watches: the file `file` of the sandbox is written until the run starts the task,
@@ -175,11 +231,14 @@ test "a fetch from outside that brings nothing new starts the task, and the stat
     try w.watches(repo, "work/a.txt");
     try expectEqual(long_ago, try lastFetched(s, "work"));
 
-    const before = w.starts.load(.seq_cst);
+    // The fetch's start is the run's after it saw the fetch's change, and the read after it covers
+    // what the run had seen by then.
+    const before = w.seen();
     _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
-    try expect(try w.startedBy(before + 1, at_most));
+    try expect(try w.startedFor(before, at_most));
+    const covered = w.seen();
     try expect(try lastFetched(s, "work") > long_ago);
-    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+    try expect(try w.startsNothingFor(covered, a_while));
 }
 
 test "a fetch in another worktree starts nothing, and one in a linked worktree starts the task for it" {
