@@ -34,6 +34,7 @@ test "the types of the app core hold no IO" {
         @import("app/steps/folds.zig"),
         @import("app/templates.zig"),
         @import("app/texts.zig"),
+        @import("app/texts/app_windows.zig"),
         @import("app/texts/calls.zig"),
         @import("app/texts/changes.zig"),
         @import("app/texts/confirmations.zig"),

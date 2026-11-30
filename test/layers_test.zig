@@ -3,7 +3,8 @@
 //! library's `src/`, as `uim/`, beside this file, so `@embedFile` reads them and
 //! the check reads their folders by the path `sources` gives it. It checks the
 //! machine by type, whose root makes its namespaces public; the app core checks
-//! its own files by type, from `src/app_types_test.zig` (ADR 0197).
+//! its own files by type, from `src/app_types_test.zig` (ADR 0197), which this
+//! file checks imports every file of `app/`.
 
 const std = @import("std");
 const gitdesk_machine = @import("gitdesk_machine");
@@ -74,6 +75,22 @@ test "every file of GitDesk has its layer" {
             std.debug.print("src/{s} has no layer\n", .{path});
             missing = true;
         }
+    }
+    if (missing) return error.LayerViolated;
+}
+
+test "the app core's check by type imports every file of app/" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const listed = @embedFile("src/app_types_test.zig");
+    var missing = false;
+    for (try everyFile(a)) |found| {
+        if (!std.mem.startsWith(u8, found.path, "app/")) continue;
+        const import = try std.fmt.allocPrint(a, "@import(\"{s}\")", .{found.path});
+        if (std.mem.find(u8, listed, import) != null) continue;
+        std.debug.print("src/app_types_test.zig doesn't import src/{s}\n", .{found.path});
+        missing = true;
     }
     if (missing) return error.LayerViolated;
 }
