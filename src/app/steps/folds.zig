@@ -513,12 +513,14 @@ pub fn handsOver(comptime op: M.Operation) bool {
 
 /// `open`, whose status `s` was read, is GitDesk's, and the next window that opens takes it with
 /// that status: the window of the call, which reopens with it. Where the window holds a newer one
-/// of that working tree, as a change from outside brought while the call ran, it takes that one.
+/// of that working tree, as a change from outside brought while the call ran, it takes that one;
+/// a status that names no repository is of no working tree the window could hold a newer one of.
 pub fn handOver(app: *Window, open: t.OpenRepository, s: t.Status) void {
     listed(app, open, true);
-    const newer = if (app.status.get()) |held| held.version > s.version and
-        eql(held.repository orelse "", s.repository orelse return) else false;
-    app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) app.status.get().? else s });
+    const held = app.status.get();
+    const newer = s.repository != null and held != null and held.?.version > s.version and
+        eql(held.?.repository orelse "", s.repository.?);
+    app.shared.handoff.set(app.gpa, .{ .open = open, .status = if (newer) held.? else s });
 }
 
 /// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list
@@ -604,6 +606,20 @@ test "a page of the history adds the commits it continues with, each at its plac
     historyLoaded(app, .{ .from = "x", .offset = 4, .limit = t.page_size }, .{ .commits = &.{c("y")}, .total = 6 });
     try std.testing.expect(app.commitListsAgree());
     try std.testing.expectEqual(null, app.commitIndex("y"));
+}
+
+test "what a call made is handed over with its status, or with a newer one the window holds" {
+    const app = core.testApp(&.{}, 0);
+    defer app.destroy();
+    var s = core.testStatus(1, &.{}, 0);
+    // The window holds status 1 of "/r": a status of "/r" read before it is not handed over.
+    s.version = 0;
+    handOver(app, .{ .repository = "/r" }, s);
+    try std.testing.expectEqual(1, app.shared.handoff.get().?.status.version);
+    // A status that names no repository is handed over as it is.
+    s.repository = null;
+    handOver(app, .{ .repository = "/r" }, s);
+    try std.testing.expectEqual(null, app.shared.handoff.get().?.status.repository);
 }
 
 test "a comparison that arrives sets each side and the places of its commits" {
