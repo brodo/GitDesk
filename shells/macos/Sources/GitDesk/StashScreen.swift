@@ -5,6 +5,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class StashScreen: Screen {
     /// The list: the title, the files and the buttons.
     private let listPane = NSView()

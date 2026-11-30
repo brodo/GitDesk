@@ -7,6 +7,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
     /// The header row with the field and the button that ends the comparison.
     let field: NSView

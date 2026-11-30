@@ -8,11 +8,12 @@ import CGitDesk
 import UniformTypeIdentifiers
 
 /// Why an effect failed: the error, and what the platform said, as it worded it, or "".
-struct Failure {
+struct Failure: Sendable {
     var error: gd_error_id
     var said = ""
 }
 
+@MainActor
 enum Effects {
     /// Runs `effect` and reports to `core` that it is done, or why it isn't.
     static func run(_ effect: Effect, on core: Core) {
@@ -88,18 +89,19 @@ enum Effects {
         }
     }
 
-    /// Moves the folder at `path` to the Trash, and calls `done` on the main thread with why it
-    /// couldn't, or nil.
+    /// Moves the folder at `path` to the Trash off the main thread, and calls `done` on the main
+    /// thread with why it couldn't, or nil.
     private static func trash(_ path: String, _ done: @escaping (Failure?) -> Void) {
         guard FileManager.default.fileExists(atPath: path) else { return done(Failure(error: GD_ERROR_Path_Missing)) }
-        DispatchQueue.global(qos: .userInitiated).async {
-            var failure: Failure?
-            do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
-            } catch {
-                failure = Failure(error: GD_ERROR_Shell_Refused, said: error.localizedDescription)
-            }
-            DispatchQueue.main.async { done(failure) }
+        Task {
+            done(await Task.detached(priority: .userInitiated) { () -> Failure? in
+                do {
+                    try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+                    return nil
+                } catch {
+                    return Failure(error: GD_ERROR_Shell_Refused, said: error.localizedDescription)
+                }
+            }.value)
         }
     }
 
@@ -178,10 +180,14 @@ enum Effects {
 
     /// Opens `url` with the application at `application`; `done` gets what the platform said if it couldn't.
     private static func open(_ url: URL, with application: URL, _ done: @escaping (Failure?) -> Void) {
-        NSWorkspace.shared.open([url], withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration()) {
-            _, error in
-            let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
-            DispatchQueue.main.async { done(failure) }
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.open(
+                    [url], withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration())
+                done(nil)
+            } catch {
+                done(Failure(error: GD_ERROR_Shell_Refused, said: error.localizedDescription))
+            }
         }
     }
 }
@@ -190,6 +196,7 @@ enum Effects {
 /// drives the app it opens none: the script answers each in place of the system (`answer`), so
 /// that no browser opens and nothing leaves the machine. The addresses asked wait for it in the
 /// order they were asked, as the browser would open each.
+@MainActor
 enum Browser {
     /// The addresses asked to be opened under a UI script, the first asked first, each with what
     /// it calls with why it couldn't, or nil.
@@ -203,9 +210,13 @@ enum Browser {
             asked.append((address, done))
             return
         }
-        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
-            DispatchQueue.main.async { done(failure) }
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
+                done(nil)
+            } catch {
+                done(Failure(error: GD_ERROR_Shell_Refused, said: error.localizedDescription))
+            }
         }
     }
 
@@ -226,6 +237,7 @@ enum Browser {
 /// window has a sheet or there is none. Neither is modal to the app, so a second panel opens beside
 /// the first, and each answers its own effect. A UI script answers them in place of a person, the
 /// first opened first (`answer`).
+@MainActor
 enum ProgramChooser {
     /// The panels that are open, the first opened first, each with what it calls with the
     /// application chosen, or nil.

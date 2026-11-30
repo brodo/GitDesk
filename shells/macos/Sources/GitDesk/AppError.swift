@@ -8,6 +8,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 enum AppError {
     /// What an alert shows: its title and its informative text.
     private struct Words: Equatable {

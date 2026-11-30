@@ -11,6 +11,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class SettingsSheet: NSObject, Sheet, NSToolbarDelegate {
     /// The width of every pane.
     static let width: CGFloat = 480

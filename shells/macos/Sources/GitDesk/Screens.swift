@@ -5,6 +5,7 @@ import AppKit
 import CGitDesk
 
 /// Centers `inner` in a view of its own.
+@MainActor
 private func centered(_ inner: NSView, width: CGFloat) -> NSView {
     let view = NSView()
     inner.translatesAutoresizingMaskIntoConstraints = false
@@ -18,6 +19,7 @@ private func centered(_ inner: NSView, width: CGFloat) -> NSView {
 }
 
 /// The top of a view of its own: a large symbol over the title and what it explains, centred.
+@MainActor
 private func intro(symbol name: String, title: String, explanation: String?) -> NSView {
     let image = symbol(name, size: 44, weight: .light, color: .secondaryLabelColor)
     let heading = label(title, size: 22)
@@ -38,6 +40,7 @@ private func intro(symbol name: String, title: String, explanation: String?) -> 
 }
 
 /// The label over a field of a form.
+@MainActor
 private func fieldLabel(_ text: String) -> NSTextField {
     let title = label(text)
     title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)

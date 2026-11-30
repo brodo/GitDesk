@@ -6,6 +6,7 @@ import CGitDesk
 
 /// The files of a commit or of the stash, `CommittedFile`. A click on a row sends `select` with
 /// its path; a right click sends `contextMenu`, where set.
+@MainActor
 final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let files: FileTable
     /// The files of the event drawn, which it holds.
@@ -96,6 +97,7 @@ final class CommittedFileCell: NSTableCellView {
 /// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind,
 /// with the kind's words as its help and its accessibility label, so that neither colour nor
 /// symbol says it alone. Each symbol is made once.
+@MainActor
 enum KindMark {
     private static let new = symbol("plus.square.fill")
     private static let deleted = symbol("minus.square.fill")

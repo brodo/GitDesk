@@ -9,6 +9,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     /// The list: the filter, the files and the commit form.
     private let listPane = NSView()
@@ -399,6 +400,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
 /// A table of files: those changed, those of a commit or of the stash. A right click asks for the
 /// menu of the row under it.
+@MainActor
 final class FileTable: NSObject {
     let scroll = NSScrollView()
     let table = MenuTable()
@@ -512,6 +514,7 @@ final class FileCell: NSTableCellView {
 
 /// `ChangesFilterPopover`: a box per option of the filter, with its words and its count as the
 /// model has them, ticked while it is on, and the button that clears the filter while one is.
+@MainActor
 final class ChangesFilterView: NSObject, PopoverContent {
     let view: NSView
     private let core: Core

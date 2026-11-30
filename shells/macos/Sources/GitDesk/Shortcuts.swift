@@ -9,6 +9,7 @@ import CGitDesk
 /// `KeyboardShortcutsDialog`, the view of the window Keyboard Shortcuts: one list that scrolls, a
 /// group per menu with the title of each item and its key on the right. Nothing in it is selected;
 /// the window's close button, ⌘W and Escape close it.
+@MainActor
 final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegate {
     static let width: CGFloat = 360
     static let height: CGFloat = 480

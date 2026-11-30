@@ -20,6 +20,8 @@ let package = Package(
         .executableTarget(
             name: "GitDesk",
             dependencies: ["CGitDesk"],
+            // The compiler checks the use of the main actor and data races, completely.
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")],
             // The static library by its path: `-lgitdesk` would pick the dynamic one beside it.
             linkerSettings: [.unsafeFlags([core])]
         ),

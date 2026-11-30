@@ -12,6 +12,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let repository: RepositoryButton
@@ -125,6 +126,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 /// the chevron of a button that opens a menu after it, in the height of the toolbar's other
 /// buttons. The caption is its accessibility label, and its help says what it does. A click sends
 /// `repositoryList.toggle`, which also closes the list while it is open (docs/adr/index.md#0164).
+@MainActor
 final class RepositoryButton {
     let button: ActionButton
 
@@ -163,6 +165,7 @@ final class RepositoryButton {
 /// hang on while a call runs), when the
 /// repository was last fetched, as the model words it, and the badge with the commits the remote
 /// lacks or has. Beside it the button of the remote's menu, while the model says it has one.
+@MainActor
 final class RemoteControl {
     let view: NSStackView
     private let button: ActionButton
@@ -249,6 +252,7 @@ final class RemoteControl {
 }
 
 /// `DiffSettingsPopover`: the layouts of a diff, one chosen, and whether it hides white space.
+@MainActor
 final class DiffSettingsView: NSObject, PopoverContent {
     let view: NSView
     private let core: Core

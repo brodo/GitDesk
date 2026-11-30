@@ -3,6 +3,15 @@
 import AppKit
 import CGitDesk
 
+extension RunLoop {
+    /// Runs `body` once the main run loop comes round to it in `modes`, with its `perform`, which
+    /// runs what it is handed on the run loop's thread: the main thread, so on the main actor.
+    static func performOnMain(inModes modes: [RunLoop.Mode] = [.common],
+                              _ body: @escaping @MainActor @Sendable () -> Void) {
+        RunLoop.main.perform(inModes: modes) { MainActor.assumeIsolated(body) }
+    }
+}
+
 /// The help of a control enabled from an event: why the event withholds its action, in the app
 /// core's words, while it does, and the control's own help otherwise. A control's tooltip is
 /// context-sensitive so, as the guidelines allow (docs/ux/macos-conventions.md, "Buttons, text
@@ -124,6 +133,7 @@ extension ActionButton: NSMenuItemValidation {
 /// has typed past, and the field keeps what it shows. A `secure` field hides what is typed, with
 /// a dot for each character, and can't be copied from (`NSSecureTextField`); `content` tells
 /// password AutoFill what the field holds.
+@MainActor
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
@@ -159,6 +169,7 @@ final class FormField: NSObject, NSTextFieldDelegate {
 
 /// A text of several lines of a form the core holds, which sends and shows its value as a
 /// `FormField` does. Its placeholder is a label over it while it is empty.
+@MainActor
 final class FormTextView: NSObject, NSTextViewDelegate {
     /// The text in a rounded box, as a text field draws itself.
     let view = FieldBox()
@@ -274,6 +285,7 @@ final class GlassPanel: NSGlassEffectView {
     }
 }
 
+@MainActor
 func label(_ text: String = "", size: CGFloat = NSFont.systemFontSize, bold: Bool = false) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
     label.font = bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)
@@ -282,6 +294,7 @@ func label(_ text: String = "", size: CGFloat = NSFont.systemFontSize, bold: Boo
 }
 
 /// The label under a field that says what is wrong with it.
+@MainActor
 func errorLabel(identifier: String) -> NSTextField {
     let label = label(size: NSFont.smallSystemFontSize)
     label.textColor = .systemRed
@@ -321,6 +334,7 @@ final class NoticeBar: NSView {
     }
 }
 
+@MainActor
 func column(_ views: [NSView], spacing: CGFloat = 8, insets: CGFloat = 0) -> NSStackView {
     let stack = NSStackView(views: views)
     stack.orientation = .vertical
@@ -330,6 +344,7 @@ func column(_ views: [NSView], spacing: CGFloat = 8, insets: CGFloat = 0) -> NSS
     return stack
 }
 
+@MainActor
 func row(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
     let stack = NSStackView(views: views)
     stack.orientation = .horizontal
@@ -370,6 +385,7 @@ enum Metrics {
 }
 
 /// A line between two parts of a view.
+@MainActor
 func separator(vertical: Bool) -> NSBox {
     let line = NSBox()
     line.boxType = .separator
@@ -379,6 +395,7 @@ func separator(vertical: Bool) -> NSBox {
 }
 
 /// The header row over a pane: `views` in a row, inset from the edges, over a line.
+@MainActor
 func paneHeader(_ views: [NSView], spacing: CGFloat = 8, leading: CGFloat = Metrics.inset) -> NSView {
     let header = NSView()
     let stack = row(views, spacing: spacing)
@@ -396,6 +413,7 @@ func paneHeader(_ views: [NSView], spacing: CGFloat = 8, leading: CGFloat = Metr
 }
 
 /// A secondary label of the size of a pane's header.
+@MainActor
 func headerLabel(_ identifier: String) -> NSTextField {
     let label = NSTextField(labelWithString: "")
     label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
@@ -407,6 +425,7 @@ func headerLabel(_ identifier: String) -> NSTextField {
 }
 
 /// An SF Symbol at `size` points, tinted with `color`.
+@MainActor
 func symbol(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular,
             color: NSColor = .secondaryLabelColor) -> NSImageView {
     let image = NSImageView()

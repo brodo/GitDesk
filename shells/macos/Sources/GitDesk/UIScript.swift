@@ -150,6 +150,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class UIScript {
     private var commands: [[String]]
     private weak var windows: Windows?
@@ -320,25 +321,28 @@ final class UIScript {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
-            guard let self,
-                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.processIdentifier != own else { return }
             let name = app.localizedName ?? app.bundleIdentifier ?? "pid \(app.processIdentifier)"
-            activated.append((name, commands.first?.joined(separator: " ") ?? ""))
+            // The observer runs on the main queue it names.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.activated.append((name, self.commands.first?.joined(separator: " ") ?? ""))
+            }
         }
         after(0.5) { self.step() }
     }
 
-    private func after(_ seconds: Double, _ run: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: run)
+    private func after(_ seconds: Double, _ run: @escaping @MainActor @Sendable () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { run() }
     }
 
     /// Runs `run` once the main run loop has nothing left to do and is about to wait: what came
     /// before it is handled, laid out and drawn, as Core Animation commits before it waits.
-    private func whenStill(_ run: @escaping () -> Void) {
+    private func whenStill(_ run: @escaping @MainActor @Sendable () -> Void) {
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false,
                                                           3_000_000) { _, _ in
-            DispatchQueue.main.async(execute: run)
+            DispatchQueue.main.async { run() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
@@ -682,7 +686,7 @@ final class UIScript {
             let screen = NSScreen.main?.visibleFrame ?? .zero
             let at = view.map { NSPoint(x: 40, y: $0.bounds.height - 8) }
                 ?? NSPoint(x: screen.minX + 40, y: screen.maxY - 8)
-            RunLoop.main.perform {
+            RunLoop.performOnMain {
                 open.popUp(positioning: nil, at: at, in: view)
                 if self.menuBarMenu === open { self.menuBarMenu = nil }
             }
@@ -1087,6 +1091,7 @@ final class UIScript {
 
 /// A drag of `drop` and `dragover`: what it carries, where it comes from and where it is, over the
 /// middle of the view it is dropped on or at a point of it.
+@MainActor
 private final class ScriptedDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingSource: Any?

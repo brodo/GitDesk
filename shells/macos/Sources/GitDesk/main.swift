@@ -4,6 +4,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var session: Session?
     private var windows: Windows?

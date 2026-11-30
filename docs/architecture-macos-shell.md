@@ -49,13 +49,14 @@ Why: [ADR 0045](adr/index.md#0045).
   system's time zone, `utcOffset`, from `TimeZone.current.secondsFromGMT()`
   ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). Of `can` it names
   `chooseProgram`, the chooser of the program a folder opens with, its one case. It passes
-  itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
+  the session's inbox (`Inbox`) as the context of the callbacks with `gd_start`; the core holds
+  it, and it the session, until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
   the platform's calls can be stopped, so it runs each to its end
   ([ADR 0212](adr/index.md#0212)).
   Each callback puts its event or effect into an
-  object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
-  the main thread; of the `shown` events that wait, the newest is kept. The views read the C
+  object of `Values.swift` that owns it and releases it in `deinit`, and queues the object in
+  the inbox for the main thread; of the `shown` events that wait, the newest is kept. The views read the C
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
   long as they keep the event. The session (`Session`) owns the core; a `Core` sends the messages
   of one window, with the revision of the event that window rendered last, or of the app with
@@ -66,6 +67,24 @@ Why: [ADR 0045](adr/index.md#0045).
   The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
   overlay the call it waits for, `gd_blocking(event, window)`.
   `gd_slice` is called on the main thread, and a range is kept like an event.
+- **Threads and actors.** The compiler checks the shell's use of the main actor and its data
+  races: `Package.swift` turns on complete concurrency checking. What draws, sends or keeps
+  the state of a window is the main actor's: the views and their controllers, the windows, the
+  menus, the effects, the UI script, the `Session` and each `Core`, and the protocols a view
+  conforms to (`Screen`, `Sheet`, `PopoverContent`, `WindowShell`). Two types are used on the
+  core thread, each `Sendable` and under a lock of its own: the session's `Inbox`, whose
+  callbacks queue each event and effect and hand them to the main queue in the order they came,
+  the one place a value crosses from the core thread to the main thread; and `LogFile`, which
+  appends each line of a recorded session's log there and is closed from the main thread. What
+  crosses is a `Delivery`, an `Event` or an `Effect`: the object that owns what the callback was
+  handed, `Sendable` unchecked in that one place on a rule of the C ABI, that it is one
+  allocation the core no longer touches, released once from any thread
+  ([uim/docs/shells.md](../uim/docs/shells.md), section 15). A `Shown`, a `ListRange` and the C
+  pointers into them are not `Sendable`, and stay on the main thread. What runs off it is
+  handed values alone: the Trash is asked on a task of its own with the folder's path, and
+  `NSWorkspace` opens on its own; each effect's outcome is reported back on the main actor. A
+  block the main run loop runs, as a menu opened from it, runs on the main actor
+  (`RunLoop.performOnMain`), and so does an observer on the main queue.
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,

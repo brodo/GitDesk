@@ -8,6 +8,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class Windows: NSObject, NSMenuItemValidation {
     private let session: Session
     /// What sends to the app, with no window: the app's actions, and the shell's effects' reports.
@@ -88,10 +89,10 @@ final class Windows: NSObject, NSMenuItemValidation {
         AppError.render(gd_app_error_model(event.c.pointee.shown)?.pointee, app: app)
         // Once a menu that tracks the pointer has closed: ordered while it tracks, a window goes
         // back behind the one of the menu.
-        let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window)
+        let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window.window)
         if ordered.isEmpty { return }
-        RunLoop.main.perform(inModes: [.default]) {
-            for window in ordered { window.window.makeKeyAndOrderFront(nil) }
+        RunLoop.performOnMain(inModes: [.default]) {
+            for window in ordered { window.makeKeyAndOrderFront(nil) }
         }
     }
 
@@ -175,6 +176,7 @@ final class Windows: NSObject, NSMenuItemValidation {
 /// pane shown (`SettingsSheet`); About has no toolbar. Its close button, ⌘W and Escape ask the
 /// core to close it, once a field being edited ended its editing, which applies a field of the
 /// settings.
+@MainActor
 final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     let core: Core
     let window: NSWindow

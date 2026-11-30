@@ -14,8 +14,10 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 enum FormFields {
     /// A field of a form on screen.
+    @MainActor
     final class Row {
         let view: NSView
         /// The text field of a row of one, which a dialog may start with the focus in.
@@ -53,6 +55,7 @@ enum FormFields {
 
     /// The typed functions of the header for one form, whose fields type is `Fields` and the
     /// enum of whose fields is `Field`.
+    @MainActor
     struct Form<Field, Fields> {
         let id: gd_form_id
         let core: Core
@@ -200,7 +203,7 @@ enum FormFields {
         /// An enum, each case worded by `title`, the header's `gd_<Enum>_text`, in their order: a
         /// popup, or a radio button per case. A popup is `field:<name>`, a radio button
         /// `field:<name>:<the case's raw value>`.
-        func choice<Case: RawRepresentable & Equatable>(
+        func choice<Case: RawRepresentable & Equatable & Sendable>(
             _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
             has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>, applies: gd_SettingsField? = nil,
             edit: @escaping (OpaquePointer?, UInt64, UInt64, Case) -> UInt64
@@ -544,6 +547,7 @@ enum FormFields {
 
 /// A combo box of a form the core holds: a text field with a list of choices. Each change of its
 /// text and each choice picked is sent as an edit, and it shows the value as a `FormField` does.
+@MainActor
 final class FormCombo: NSObject, NSComboBoxDelegate {
     let box = NSComboBox()
     private let edited: (String) -> Void

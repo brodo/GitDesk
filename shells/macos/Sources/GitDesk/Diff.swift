@@ -6,6 +6,7 @@ import CGitDesk
 
 /// A diff area, `DiffArea`: the path of the file over the text of a diff, its case `lines`, or a
 /// placeholder that says why there are none.
+@MainActor
 final class DiffPane {
     let view = NSView()
     private let lines = DiffLines()
@@ -1206,6 +1207,7 @@ private struct Line {
 }
 
 /// A side of the diff: its text view in a scroll view, with its gutter as the scroll view's ruler.
+@MainActor
 private final class DiffSideView {
     let side: DiffSide
     let scroll = DiffScrollView()
@@ -1275,7 +1277,8 @@ private final class DiffScrollView: NSScrollView {
 
 /// Lays out a line of a diff's text as tall as a row, its baseline where the gutter's numbers have
 /// theirs.
-private final class RowLayout: NSObject, NSLayoutManagerDelegate {
+@MainActor
+private final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
     static let shared = RowLayout()
 
     func layoutManager(_: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,

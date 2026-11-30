@@ -13,6 +13,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
     /// The list: the comparison and the commits.
     private let listPane = NSView()
@@ -713,6 +714,7 @@ private final class CountBadge: NSView {
 
 /// The selected commit, `CommitDetails`: its summary, its description, and under them who wrote
 /// it, with the initials of the author, the name and the email, when, its short sha and its tags.
+@MainActor
 final class CommitDetailsView {
     let view: NSStackView
     private let summary = label(size: 15)

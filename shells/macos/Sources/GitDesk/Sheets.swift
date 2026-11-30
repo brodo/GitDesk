@@ -8,6 +8,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 enum Dialogs {
     /// The sheet that draws the view of `shown`.
     static func make(_ shown: Shown, core: Core) -> Sheet {
@@ -52,6 +53,7 @@ final class SheetWindow: NSWindow {
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
 /// its buttons, Cancel and the primary one, after any others. Every dialog is as wide as
 /// `DialogFrame.width`, but for one with a list of files, which is wider.
+@MainActor
 class DialogFrame: NSObject, Sheet {
     static let width: CGFloat = 480
     static let wide: CGFloat = 640
@@ -288,6 +290,7 @@ final class ConfirmSheet: DialogFrame {
 }
 
 /// A button beside Cancel that opens another dialog, there while the event offers its action.
+@MainActor
 private func offeredButton(_ title: String, identifier: String, action: gd_action_id, core: Core,
                            send: @escaping Send) -> ActionButton {
     let button = ActionButton(title, identifier: identifier) { core.send(send) }
@@ -298,6 +301,7 @@ private func offeredButton(_ title: String, identifier: String, action: gd_actio
 }
 
 /// Shows `button` while `shown` offers its action.
+@MainActor
 private func offer(_ button: ActionButton, in shown: Shown) {
     button.isHidden = !(button.stands.map(shown.can) ?? false)
     button.enable(shown)
@@ -685,6 +689,7 @@ final class ErrorSheet: DialogFrame {
 /// icon, its name and its version, centered, and the buttons that open the release notes and the
 /// third-party notices over it. The window's close button, ⌘W and Escape close it
 /// (docs/ux/macos-conventions.md, "About").
+@MainActor
 final class AboutSheet: NSObject, Sheet {
     static let width: CGFloat = 300
     let window = SheetWindow(width: AboutSheet.width)

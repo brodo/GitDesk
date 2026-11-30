@@ -5,8 +5,12 @@
 
 import CGitDesk
 
-/// An event of the core.
-final class Event {
+/// An event of the core. It crosses from the core thread to the main thread, and is released on
+/// whichever it goes on. Unchecked, on a rule of the C ABI (uim/docs/architecture.md, section 6.5,
+/// "Memory"; uim/docs/shells.md, section 15): an event is one allocation the core no longer
+/// touches once handed over, read only through `const` pointers here, and released once, from any
+/// thread.
+final class Event: @unchecked Sendable {
     let c: UnsafePointer<gd_event>
 
     init(_ c: UnsafePointer<gd_event>) {
@@ -170,8 +174,10 @@ func progress(of running: gd_running) -> (phase: String?, percent: Double?)? {
     }
 }
 
-/// A shell effect to run.
-final class Effect {
+/// A shell effect to run. It crosses from the core thread to the main thread as an event does, and
+/// is unchecked on the same rule of the C ABI: one allocation the core no longer touches once
+/// handed over, read only through `const` pointers here, and released once, from any thread.
+final class Effect: @unchecked Sendable {
     let c: UnsafePointer<gd_effect>
 
     init(_ c: UnsafePointer<gd_effect>) {

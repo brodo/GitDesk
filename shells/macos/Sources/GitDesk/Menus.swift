@@ -6,6 +6,7 @@
 import AppKit
 import CGitDesk
 
+@MainActor
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a remote's branch, a worktree and the gutter and the text of a diff, the remote's
@@ -20,6 +21,7 @@ enum Menus {
     }
 
     /// A menu of a view, and whether the user chose one of its items.
+    @MainActor
     final class Open: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         private(set) var chosen = false
@@ -304,6 +306,7 @@ enum Menus {
 /// in Terminal, which has none (docs/ux/macos-conventions.md, "Keyboard shortcuts"). Each item that
 /// sends an action has the identifier `menubar.<action>`, for the script that drives the app; an
 /// item of an area adds the area: `menubar.area.select.changes`.
+@MainActor
 enum MainMenu {
     struct Entry {
         let action: gd_action_id

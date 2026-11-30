@@ -12,6 +12,7 @@ import AppKit
 import CGitDesk
 
 /// A main view of the machine.
+@MainActor
 protocol Screen: AnyObject {
     /// What it puts in the window: a list and a detail beside the sidebar, or the whole of it.
     var content: ScreenContent { get }
@@ -27,12 +28,14 @@ extension Screen {
 }
 
 /// A dialog of the machine, as a sheet.
+@MainActor
 protocol Sheet: AnyObject {
     var window: SheetWindow { get }
     func render(_ shown: Shown)
 }
 
 /// A popover of the machine: what it shows.
+@MainActor
 protocol PopoverContent: AnyObject {
     var view: NSView { get }
     func render(_ shown: Shown)
@@ -40,6 +43,7 @@ protocol PopoverContent: AnyObject {
 
 /// What `Windows` asks of a window of the shell: draw the window of an event, come to the front,
 /// close and say what it shows.
+@MainActor
 protocol WindowShell: AnyObject {
     var core: Core { get }
     var window: NSWindow { get }
@@ -50,6 +54,7 @@ protocol WindowShell: AnyObject {
     func close()
 }
 
+@MainActor
 final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     let core: Core
     let window: NSWindow
@@ -223,7 +228,8 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view)
         // The menu runs its own event loop until it closes. It is opened from the run loop, not
         // from a block of the main queue, which would hold up the core's events meanwhile.
-        RunLoop.main.perform {
+        let view = shown.view
+        RunLoop.performOnMain {
             self.openedMenu = menu.menu
             if let anchor {
                 menu.menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 6), in: anchor)
@@ -233,9 +239,9 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
             }
             // A menu an item of this one asked for may be open already: it stays the one open.
             if self.openedMenu === menu.menu { self.openedMenu = nil }
-            if self.menuView == shown.view { self.menuView = nil }
+            if self.menuView == view { self.menuView = nil }
             // The action of a chosen item has run by now. A view the core has left needs no dismiss.
-            if !menu.chosen, self.shown?.view == shown.view { self.core.send(gd_send_dismiss) }
+            if !menu.chosen, self.shown?.view == view { self.core.send(gd_send_dismiss) }
         }
     }
 
@@ -294,6 +300,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
 
 /// Where the next window opens: each a little below and right of the one opened before it, as
 /// AppKit cascades the windows of a document.
+@MainActor
 final class Cascade {
     private var last: NSPoint?
 
@@ -388,6 +395,7 @@ final class BusyView: NSView {
 /// The calls that run beside the user, a pill of glass at the bottom of the window: what each
 /// is doing, its progress, and Cancel where it can be cancelled. A call shows once it has run
 /// for a moment, so a quick read doesn't flash.
+@MainActor
 final class ActivityView {
     private let core: Core
     private let rows = column([], spacing: 6)
@@ -460,6 +468,7 @@ final class ActivityView {
 
     /// The row of a call: what it is doing, its progress where its effect reported a percent, and
     /// Cancel while it can be cancelled, disabled while it is being cancelled.
+    @MainActor
     private final class CallRow {
         let view: NSStackView
         private let doing = NSTextField(labelWithString: "")

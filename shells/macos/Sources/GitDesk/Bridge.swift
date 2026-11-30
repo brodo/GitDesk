@@ -1,9 +1,11 @@
-// The bridge to the core: the session owns the `gd_core`, receives its events and effects on the
-// core thread and hands each to the main thread in an object that owns it (Values.swift); a
-// `Core` sends the shell's messages to one window, with the revision of the event that window
-// rendered last, or to the app with none
+// The bridge to the core: the session owns the `gd_core`; its inbox receives the core's events
+// and effects on the core thread, each in an object that owns it (Values.swift), and hands them
+// to the main thread; a `Core` sends the shell's messages to one window, with the revision of the
+// event that window rendered last, or to the app with none
 // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 //
+// - Everything but the inbox and the log file is the main actor's. The inbox is the one place
+//   where what the core hands over crosses from the core thread to the main thread.
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
 //   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
 // - The typed `gd_send_<action>` and `gd_edit_<Form>_<field>` only queue a message. `gd_slice`
@@ -11,9 +13,10 @@
 
 import AppKit
 import CGitDesk
+import Synchronization
 
 /// What the core hands the main thread.
-enum Delivery {
+enum Delivery: Sendable {
     case event(Event)
     case effect(Effect)
 }
@@ -22,9 +25,10 @@ enum Delivery {
 /// newline, as it is handed over, on the core thread. A session that ends without quitting, such
 /// as one that crashes, leaves every line but that of the message it ended in. A file that can't
 /// be made or written is reported on the standard error once, and the app runs on without it.
-final class LogFile {
+/// The core thread appends to it and the main thread closes it, each under its lock.
+final class LogFile: Sendable {
     private let path: String
-    private var handle: FileHandle?
+    private let handle: Mutex<FileHandle?>
 
     init?(path: String) {
         self.path = path
@@ -34,26 +38,43 @@ final class LogFile {
             LogFile.report("the log can't be written to \(path)")
             return nil
         }
-        self.handle = handle
+        self.handle = Mutex(handle)
+    }
+
+    /// Has the core hand this file each line of its log; before `gd_start`. The core holds the
+    /// file without retaining it: the session holds it for longer than the core, which `destroy`
+    /// stops.
+    func record(_ core: OpaquePointer) {
+        gd_record(
+            core,
+            { context, line, length in
+                guard let context, let line else { return }
+                Unmanaged<LogFile>.fromOpaque(context).takeUnretainedValue().append(line, length)
+            },
+            Unmanaged.passUnretained(self).toOpaque()
+        )
     }
 
     /// On the core thread: `length` bytes of a line of the log.
-    func append(_ line: UnsafePointer<CChar>, _ length: Int) {
-        guard let handle else { return }
+    private func append(_ line: UnsafePointer<CChar>, _ length: Int) {
         var data = Data(bytes: line, count: length)
         data.append(0x0A)
-        do {
-            try handle.write(contentsOf: data)
-        } catch {
-            LogFile.report("the log can't be written to \(path): \(error)")
-            self.handle = nil
+        handle.withLock { handle in
+            do {
+                try handle?.write(contentsOf: data)
+            } catch {
+                LogFile.report("the log can't be written to \(path): \(error)")
+                handle = nil
+            }
         }
     }
 
     /// Once the core is destroyed, and hands over no more lines.
     func close() {
-        try? handle?.close()
-        handle = nil
+        handle.withLock { handle in
+            try? handle?.close()
+            handle = nil
+        }
     }
 
     private static func report(_ what: String) {
@@ -96,6 +117,7 @@ typealias Send = (OpaquePointer?, UInt64, UInt64) -> UInt64
 
 /// What sends the messages of one window, or of the app with none: every view of a window holds
 /// the `Core` of its window, and the app's items of the menu bar the one of the app.
+@MainActor
 final class Core {
     let session: Session
     private var core: OpaquePointer { session.pointer }
@@ -111,7 +133,7 @@ final class Core {
         return window == 0 || rendered ? (window, revision) : nil
     }
     /// The edits of each form sent, by the form's id. The core counts every edit it receives for
-    /// a form of the window, those it refuses too. Main thread only.
+    /// a form of the window, those it refuses too.
     private var edits: [UInt32: UInt64] = [:]
     private var destroyed: Bool { session.destroyed }
 
@@ -127,14 +149,76 @@ final class Core {
     }
 }
 
-/// The session of the core: it owns the `gd_core`, starts and destroys it, and hands what the core
-/// thread receives to the main thread.
+/// What the core thread hands the main thread: the one place where an event or an effect crosses
+/// threads. The callbacks `start` passes to `gd_start` run on the core thread and post to it; it
+/// keeps what they post in the order it came, under its lock, and hands it to the main thread.
+/// Of the `shown` events that wait, the newest is kept.
+final class Inbox: Sendable {
+    private struct Waiting {
+        var deliveries: [Delivery] = []
+        var scheduled = false
+    }
+
+    private let waiting = Mutex(Waiting())
+    /// Called on the main thread with what waited, in the order it came.
+    private let deliver: @MainActor @Sendable ([Delivery]) -> Void
+
+    init(deliver: @escaping @MainActor @Sendable ([Delivery]) -> Void) {
+        self.deliver = deliver
+    }
+
+    /// Starts `core` with the callbacks, whose context is `context`, the inbox retained until
+    /// `gd_destroy`.
+    func start(_ core: OpaquePointer, context: UnsafeMutableRawPointer) {
+        gd_start(
+            core,
+            { context, event in
+                guard let context, let event else { return }
+                Unmanaged<Inbox>.fromOpaque(context).takeUnretainedValue().post(.event(Event(event)))
+            },
+            { context, effect in
+                guard let context, let effect else { return }
+                Unmanaged<Inbox>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
+            },
+            // No effect of the shell's can be cancelled or replaced, and none of the platform's calls
+            // can be stopped: the shell runs each effect to its end, and hears of no stop.
+            nil,
+            // Every source of the machine runs in the core: the shell runs none.
+            nil,
+            context
+        )
+    }
+
+    /// On the core thread. An event the main thread never sees is released here.
+    private func post(_ delivery: Delivery) {
+        let schedule = waiting.withLock { waiting in
+            if case .event(let event) = delivery, event.type == GD_EVENT_SHOWN {
+                waiting.deliveries.removeAll {
+                    if case .event(let old) = $0 { return old.type == GD_EVENT_SHOWN } else { return false }
+                }
+            }
+            waiting.deliveries.append(delivery)
+            defer { waiting.scheduled = true }
+            return !waiting.scheduled
+        }
+        if schedule { DispatchQueue.main.async { self.drain() } }
+    }
+
+    @MainActor
+    private func drain() {
+        let deliveries = waiting.withLock { waiting in
+            defer { waiting = Waiting() }
+            return waiting.deliveries
+        }
+        deliver(deliveries)
+    }
+}
+
+/// The session of the core: it owns the `gd_core`, starts and destroys it, and receives on the
+/// main thread what its inbox hands over.
+@MainActor
 final class Session {
     let pointer: OpaquePointer
-    private let lock = NSLock()
-    /// What waits for the main thread, in the order it came.
-    private var waiting: [Delivery] = []
-    private var scheduled = false
     /// Called on the main thread with each event and effect.
     var receive: (Delivery) -> Void = { _ in }
 
@@ -151,17 +235,7 @@ final class Session {
         guard let core = Session.create(environment, &why) else { return nil }
         pointer = core
         logFile = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : LogFile(path: $0) }
-        if let logFile {
-            gd_record(
-                core,
-                { context, line, length in
-                    guard let context, let line else { return }
-                    Unmanaged<LogFile>.fromOpaque(context).takeUnretainedValue().append(line, length)
-                },
-                // The bridge holds the file for longer than the core, which `destroy` stops.
-                Unmanaged.passUnretained(logFile).toOpaque()
-            )
-        }
+        logFile?.record(core)
     }
 
     /// A core, with settings filled from `environment`, the shell's:
@@ -223,32 +297,17 @@ final class Session {
         return "/usr/bin/git"
     }
 
-    /// What the callbacks are handed: the core holds the bridge from `start` until `destroy`.
-    private var retained: Unmanaged<Session>?
+    /// What the callbacks are handed: the core holds the inbox, and the inbox the session, from
+    /// `start` until `destroy`.
+    private var inbox: Unmanaged<Inbox>?
     private(set) var destroyed = false
 
     /// Begins the session.
     func start() {
-        guard retained == nil, !destroyed else { return }
-        let bridge = Unmanaged.passRetained(self)
-        retained = bridge
-        gd_start(
-            pointer,
-            { context, event in
-                guard let context, let event else { return }
-                Unmanaged<Session>.fromOpaque(context).takeUnretainedValue().post(.event(Event(event)))
-            },
-            { context, effect in
-                guard let context, let effect else { return }
-                Unmanaged<Session>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
-            },
-            // No effect of the shell's can be cancelled or replaced, and none of the platform's calls
-            // can be stopped: the shell runs each effect to its end, and hears of no stop.
-            nil,
-            // Every source of the machine runs in the core: the shell runs none.
-            nil,
-            bridge.toOpaque()
-        )
+        guard inbox == nil, !destroyed else { return }
+        let inbox = Unmanaged.passRetained(Inbox { deliveries in self.deliver(deliveries) })
+        self.inbox = inbox
+        inbox.takeUnretainedValue().start(pointer, context: inbox.toOpaque())
     }
 
     /// Stops the core, then closes the log of a recorded session. No callback runs after it
@@ -258,33 +317,11 @@ final class Session {
         destroyed = true
         gd_destroy(pointer)
         logFile?.close()
-        retained?.release()
-        retained = nil
+        inbox?.release()
+        inbox = nil
     }
 
-    // ---- from the core thread to the main thread ----
-
-    /// On the core thread. An event or an effect the core never hands on is released.
-    private func post(_ delivery: Delivery) {
-        lock.lock()
-        if case .event(let event) = delivery, event.type == GD_EVENT_SHOWN {
-            waiting.removeAll {
-                if case .event(let old) = $0 { return old.type == GD_EVENT_SHOWN } else { return false }
-            }
-        }
-        waiting.append(delivery)
-        let schedule = !scheduled
-        scheduled = true
-        lock.unlock()
-        if schedule { DispatchQueue.main.async { self.deliver() } }
-    }
-
-    private func deliver() {
-        lock.lock()
-        let deliveries = waiting
-        waiting = []
-        scheduled = false
-        lock.unlock()
+    private func deliver(_ deliveries: [Delivery]) {
         for delivery in deliveries {
             // Receiving one may destroy the core: the rest is released unseen.
             if destroyed { break }
