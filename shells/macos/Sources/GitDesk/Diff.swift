@@ -142,8 +142,8 @@ final class DiffLines: NSView {
     /// The width of a column of line numbers, the space before a line's sign and the width of the
     /// sign with the space after it.
     private static let number: CGFloat = 48
-    fileprivate static let pad: CGFloat = 12
-    fileprivate static let sign = ("+ " as NSString).size(withAttributes: [.font: font]).width
+    static let pad: CGFloat = 12
+    static let sign = ("+ " as NSString).size(withAttributes: [.font: font]).width
     /// The width of the check column of a selectable diff.
     private static let check: CGFloat = 18
     private static let addedLine = NSColor.systemGreen.withAlphaComponent(0.12)
@@ -158,7 +158,7 @@ final class DiffLines: NSView {
     private static let checkImage = DiffLines.image("checkmark")
     private static let someImage = DiffLines.image("minus")
     /// The attributes of the text: its font, its colour and a line as tall as a row.
-    fileprivate static let attributes: [NSAttributedString.Key: Any] = {
+    static let attributes: [NSAttributedString.Key: Any] = {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = rowHeight
         style.maximumLineHeight = rowHeight
@@ -454,7 +454,7 @@ final class DiffLines: NSView {
     }
 
     /// The text of `text` was laid out further: it widens to the widest line laid out.
-    fileprivate func laidOut(_ text: DiffTextView) {
+    func laidOut(_ text: DiffTextView) {
         guard let shownSide = [old, new].first(where: { $0.text === text }), let layoutManager = text.layoutManager,
               let container = text.textContainer
         else { return }
@@ -501,7 +501,7 @@ final class DiffLines: NSView {
 
     /// The text view of `side` selected `range`: sends it as the text selected, of that side in
     /// the split layout, unless it is what the core holds or was sent last.
-    fileprivate func textSelected(_ side: DiffSide, _ range: NSRange) {
+    func textSelected(_ side: DiffSide, _ range: NSRange) {
         guard shown?.can(GD_ACTION_diff_text_select) == true else { return }
         let first = place(range.location, side, forward: true)
         let last = place(range.location + range.length, side, forward: false)
@@ -567,20 +567,20 @@ final class DiffLines: NSView {
     }
 
     /// The mouse made a selection in the text of `side`: it shows the core's.
-    fileprivate func tracked() {
+    func tracked() {
         showSelection()
     }
 
     /// Whether a press at `point` of the text of `side` selects text: on a row of the diff but
     /// the row after the last hunk, while the event offers it.
-    fileprivate func selectsText(at point: NSPoint, _ side: DiffSide) -> Bool {
+    func selectsText(at point: NSPoint, _ side: DiffSide) -> Bool {
         let index = Int(floor(point.y / DiffLines.rowHeight))
         return shown?.can(GD_ACTION_diff_text_select) == true && index >= 0 && index < lines(side).count
     }
 
     /// A right click at `point` of the text of `side`: whether it asks for the menu of the text,
     /// of that side, on a row of the diff but the row after the last hunk.
-    fileprivate func asksTextMenu(_ point: NSPoint, _ side: DiffSide) -> Bool {
+    func asksTextMenu(_ point: NSPoint, _ side: DiffSide) -> Bool {
         let index = Int(floor(point.y / DiffLines.rowHeight))
         guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, index >= 0, index < lines(side).count else {
             return false
@@ -591,17 +591,17 @@ final class DiffLines: NSView {
     }
 
     /// Whether the event offers `action`.
-    fileprivate func can(_ action: gd_action_id) -> Bool {
+    func can(_ action: gd_action_id) -> Bool {
         shown?.can(action) == true
     }
 
     /// Edit › Copy: the text selected.
-    fileprivate func copyText() {
+    func copyText() {
         core?.send(gd_send_diff_copy)
     }
 
     /// Edit › Select All: every line of `side`.
-    fileprivate func selectAllText(_ side: DiffSide) {
+    func selectAllText(_ side: DiffSide) {
         textSide = side
         core?.send(gd_DiffTextSide(side: split ? DiffLines.cSide(side) : nil), gd_send_diff_text_selectAll)
     }
@@ -611,7 +611,7 @@ final class DiffLines: NSView {
     /// Draws what is not text under the lines of `side` in `rect` of its text view: the tint of
     /// each line's kind across the side, the sign before a changed line and the mark of a missing
     /// line break after its text.
-    fileprivate func drawLines(_ side: DiffSide, in rect: NSRect, of text: DiffTextView) {
+    func drawLines(_ side: DiffSide, in rect: NSRect, of text: DiffTextView) {
         let height = DiffLines.rowHeight
         let first = max(0, Int(floor(rect.minY / height)))
         let last = min(rowCount - 1, Int(ceil(rect.maxY / height)))
@@ -689,7 +689,7 @@ final class DiffLines: NSView {
     /// faded where the line doesn't toggle; the highlight under the pointer or a drag, and the
     /// line numbers, the old and the new in the unified layout, those of the side in the split
     /// one, a shade darker on a changed line.
-    fileprivate func drawGutter(_ side: DiffSide, in rect: NSRect) {
+    func drawGutter(_ side: DiffSide, in rect: NSRect) {
         let shownSide = view(side)
         guard let rows = rows(in: rect, of: shownSide) else { return }
         let height = DiffLines.rowHeight
@@ -792,7 +792,7 @@ final class DiffLines: NSView {
 
     /// The help of the mark of `side` at `point` of its gutter: what it says and what a click does,
     /// the core's words of the case, for a line that toggles.
-    fileprivate func markHelp(at point: NSPoint, _ side: DiffSide) -> String {
+    func markHelp(at point: NSPoint, _ side: DiffSide) -> String {
         let index = Int(floor((point.y - top(0, in: view(side))) / DiffLines.rowHeight))
         return markHelp(row: index, side: side) ?? ""
     }
@@ -909,7 +909,7 @@ final class DiffLines: NSView {
     }
 
     /// Highlights the gutter under the pointer, at `point` of the window, or none where nil.
-    fileprivate func hovered(_ point: NSPoint?) {
+    func hovered(_ point: NSPoint?) {
         let next = point.flatMap { gutterLine(at: $0)?.0 }
         guard next != hover else { return }
         hover = next
@@ -917,7 +917,7 @@ final class DiffLines: NSView {
     }
 
     /// A press at `point` of the window in a gutter: whether it starts a click or a drag there.
-    fileprivate func pressed(_ point: NSPoint) -> Bool {
+    func pressed(_ point: NSPoint) -> Bool {
         guard let (place, shownLine) = gutterLine(at: point) else { return false }
         if shownLine.kind == GD_DiffRowKind_hunk {
             pressedHunk = place.index
@@ -929,14 +929,14 @@ final class DiffLines: NSView {
     }
 
     /// Whether a click or a drag in the gutter goes on.
-    fileprivate var tracking: Bool {
+    var tracking: Bool {
         drag != nil || pressedHunk != nil
     }
 
     /// The pointer of a drag in the gutter at `point` of the window: the drag reaches the line of
     /// the side under it, or the other side's where that side has none; the first line above the
     /// rows and the last below them.
-    fileprivate func dragged(_ point: NSPoint, with event: NSEvent) {
+    func dragged(_ point: NSPoint, with event: NSEvent) {
         guard var current = drag, !oldLines.isEmpty else { return }
         let place = row(at: point)
         view(place.side).text.autoscroll(with: event)
@@ -955,7 +955,7 @@ final class DiffLines: NSView {
     }
 
     /// The end of a click or a drag in the gutter, at `point` of the window.
-    fileprivate func released(_ point: NSPoint) {
+    func released(_ point: NSPoint) {
         if let current = drag, let path {
             drag = nil
             let (from, to) = (min(current.start, current.end), max(current.start, current.end))
@@ -973,7 +973,7 @@ final class DiffLines: NSView {
     /// A right click at `point` of the window in a gutter: whether it asks for the menu of the
     /// gutter, of the rows of the drag that goes on or of the line clicked; over a commit's diff,
     /// of the line clicked, or of the other side's line beside a side without one.
-    fileprivate func asksMenu(_ point: NSPoint) -> Bool {
+    func asksMenu(_ point: NSPoint) -> Bool {
         if let commit = commitOfMenu, let path {
             // The menu is the commit's: on a side without a line it names the other side's.
             guard let place = gutter(at: point),
@@ -1087,7 +1087,7 @@ final class DiffLines: NSView {
 /// What the lines of a side's text are made of: their bytes, a line break after each, the kind and
 /// the changed part of each, and whether the row after the last hunk follows them.
 /// The bytes are the shell's own copy of the core's text: the lines of a side point into them.
-private struct DiffText {
+struct DiffText {
     private var stored: [UInt8] = []
     private var kinds: [UInt64] = []
     private var end = false
@@ -1174,7 +1174,7 @@ private struct DiffText {
 
 /// A line of a side's text, as the shell keeps a row of the core's (`gd_DiffRow`) once it is read:
 /// what the side draws and sends of it, and where its text is in the side's bytes (`DiffText`).
-private struct Line {
+struct Line {
     let kind: gd_DiffRowKind
     let hunk: UInt32
     let expansion: gd_HunkExpansion
@@ -1211,7 +1211,7 @@ private struct Line {
 
 /// A side of the diff: its text view in a scroll view, with its gutter as the scroll view's ruler.
 @MainActor
-private final class DiffSideView {
+final class DiffSideView {
     let side: DiffSide
     let scroll = DiffScrollView()
     let text: DiffTextView
@@ -1253,7 +1253,7 @@ private final class DiffSideView {
 /// the gutter, and says when the bar shows, hides or changes its height. The bar hides as a
 /// person closes it, by Done or Escape: the focus goes back to the text, which the window would
 /// give to the next view in its key view loop.
-private final class DiffScrollView: NSScrollView {
+final class DiffScrollView: NSScrollView {
     var findBarChanged: (() -> Void)?
 
     override var isFindBarVisible: Bool {
@@ -1281,7 +1281,7 @@ private final class DiffScrollView: NSScrollView {
 /// Lays out a line of a diff's text as tall as a row, its baseline where the gutter's numbers have
 /// theirs.
 @MainActor
-private final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
+final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
     static let shared = RowLayout()
 
     func layoutManager(_: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
@@ -1308,7 +1308,7 @@ private final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
 /// The text of a side of a diff, which can be selected and not edited. It sends what it selects to
 /// its `lines`, and shows what they say the core holds; it hands Copy, Select All and its menu to
 /// them, and draws under its text what they draw.
-private final class DiffTextView: NSTextView {
+final class DiffTextView: NSTextView {
     weak var lines: DiffLines?
     let side: DiffSide
     /// While the core's selection is shown, or the text is replaced: what is selected then is not
@@ -1458,7 +1458,7 @@ private final class DiffTextView: NSTextView {
 /// The gutter of a side of a diff, the ruler of its scroll view: what its `lines` draw beside the
 /// text, which stays as the text scrolls sideways, and the controls of the hunks' headers. It
 /// hands what the mouse does in it to its `lines`.
-private final class DiffGutter: NSRulerView, NSViewToolTipOwner {
+final class DiffGutter: NSRulerView, NSViewToolTipOwner {
     weak var lines: DiffLines?
     let side: DiffSide
     private var controls: [ExpandButton] = []
@@ -1579,7 +1579,7 @@ private final class DiffGutter: NSRulerView, NSViewToolTipOwner {
 
 /// A control of a hunk's header or of the row after the last hunk (`HunkExpansion`): a borderless
 /// button with a symbol, the hunk it grows and the way.
-private final class ExpandButton: NSButton {
+final class ExpandButton: NSButton {
     /// Grow the hunk up, grow the hunk above down, or show all the lines between the two.
     enum Kind {
         case up, down, all
