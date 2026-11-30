@@ -67,10 +67,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
         .{ .name = .KeyboardShortcuts, .state = t.WindowState, .start = .to(.KeyboardShortcutsDialog) },
     },
-    // The deepest stack a window can hold, which the library lists: the changes with six dialogs
+    // The deepest stack a window can hold, which the library lists: the changes with seven dialogs
     // over them, the question a pull that merges asks once it fetched among them, which opens over
-    // whatever is shown (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
-    .max_depth = 7,
+    // whatever is shown, and the error of a read of the status the app's return asked for over the
+    // dialog on top (docs/adr/0240-a-windows-stack-of-views-has-a-bound-the-machine-declares.md).
+    .max_depth = 8,
     // The app's own, offered whatever window is in front and with none. The quit is taken whatever
     // blocks, the start among it: it saves the windows open first (`at_quit`), then waits for the
     // calls that run (docs/adr/0235-what-gitdesk-saves-on-disk.md,

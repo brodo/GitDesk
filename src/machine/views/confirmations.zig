@@ -2,6 +2,7 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const activated = @import("dialogs.zig").activated;
 
 pub const views: []const uim.def.View = &.{
     // Generic error from an operation: it holds the error that opened it, which words it.
@@ -12,6 +13,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .back },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
             .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal"), .when = .failedInGit },
             // The status after a command couldn't be read: it is read again
             // (docs/adr/index.md#0137).
@@ -33,6 +35,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Branch › Discard All Changes…
@@ -43,6 +46,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Confirm dropping the stash.
@@ -54,6 +58,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardStash") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † A branch has one stash: stashing where it has one asks first, and overwrites it (params:
@@ -67,6 +72,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"OverwriteStash.Route") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Checking out a commit detaches HEAD.
@@ -79,6 +85,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Are you sure you want to force push?
@@ -90,6 +97,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.ForcePush") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Confirm undoing the last commit.
@@ -101,6 +109,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.UndoCommit") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Confirm removing a linked worktree.
@@ -113,6 +122,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveWorktree") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Some included changes are hidden by the filter.
@@ -124,6 +134,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Commit") },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Reset the branch to the (unpushed) commit of the menu it was opened from.
@@ -135,6 +146,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToCommit") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Delete a local tag.
@@ -146,6 +158,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DeleteTag") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
 };

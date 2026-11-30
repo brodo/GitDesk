@@ -1981,3 +1981,23 @@ test "the box that moves a removed repository to the trash names the trash of th
     try expectEqualStrings("Trash", app_texts.trashName(.linux));
     try expectEqualStrings("Recycle Bin", app_texts.trashName(.windows));
 }
+
+test "returning to the app with the conflicts dialog on top reads the status, and the dialog shows it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }) });
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    // The conflict was resolved in an editor, outside GitDesk.
+    j.send(.@"app.activated", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .operation = .merge }) });
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expect(try j.can(.@"operation.continue"));
+
+    // A confirmation over the repository takes it too.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"changes.discardAll", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
+    try expect(try j.can(.@"app.activated"));
+}

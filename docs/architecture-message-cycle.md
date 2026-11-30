@@ -119,7 +119,8 @@ The cycle is the library's. What GitDesk adds:
   ([ADR 0198](adr/index.md#0198)). A
   shell also sends the action
   `app.activated` when the app becomes active again, which runs `Op.RefreshStatus`
-  ([ADR 0044](adr/index.md#0044)).
+  ([ADR 0044](adr/index.md#0044)), whatever is on top: the views that take the global actions
+  take it, and so does each dialog over a repository but git's questions.
 - **Background work**: a periodic fetch, as the task `AutoFetch`, which the source `Fetch.Due`
   starts with an interval; the read of changes from outside, as `ReadChanges`, which
   `Folder.Watch` starts (§7.1); and the notification `minute`, which the source `Clock.Minute`

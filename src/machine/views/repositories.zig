@@ -3,6 +3,7 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const activated = @import("dialogs.zig").activated;
 
 pub const views: []const uim.def.View = &.{
     // File › New Repository…: name, path, description, README, .gitignore, license.
@@ -68,6 +69,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveRepositorySettings"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Remove the repository open from GitDesk, optionally move the folder to Trash.
@@ -83,6 +85,7 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // A repository picked from the list that can't be opened, as its folder is gone or holds no

@@ -4,6 +4,15 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 
+/// The app became active again: a dialog over the repository open reads its status, as the views
+/// that take the global actions do, since what it shows, the conflicts among it, may have changed
+/// behind the window's back. Each dialog over a repository but git's questions takes it.
+pub const activated: uim.def.Action = .{
+    .name = .@"app.activated",
+    .do = .to(.@"Op.RefreshStatus"),
+    .when = .repositoryOpen,
+};
+
 pub const views: []const uim.def.View = &.{
     // † Give the repository open a display alias in the list. The field starts with the alias it
     // has (ADR 0172).
@@ -15,6 +24,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Worktree name, local path, branch name.
@@ -27,6 +37,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddWorktree"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // New branch from the current branch (or from a commit). The core sanitizes the name. Opened
@@ -40,6 +51,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"CreateBranch.Route"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Uncommitted changes: leave them on the current branch (stash) or bring them along. It
@@ -56,6 +68,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.SwitchBranchChoice,
             },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Rename the branch (warns that the remote branch is not renamed).
@@ -68,6 +81,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameBranch"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Delete the branch, optionally on the remote too.
@@ -79,6 +93,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"branch.delete.submit", .do = .to(.@"Op.DeleteBranch"), .payload = t.DeleteBranchChoice },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Pick a branch to merge into the current branch; split button picks the strategy (params:
@@ -92,6 +107,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Merge"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Pick a base branch to rebase the current branch onto.
@@ -104,6 +120,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Rebase.Route"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Rebase will require force push.
@@ -114,6 +131,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"RebaseConfirmed.Route") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree, or
@@ -129,6 +147,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"StashBeforeRebase.Route") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Tag the commit of the menu it was opened from.
@@ -141,6 +160,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Pick the target branch for the commit of the menu it was opened from.
@@ -153,6 +173,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
             // A branch made for the commit, which it is picked onto (`CreateBranch.Route`).
             .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .params = .of(.{ .picksCommit = true }) },
         },
@@ -168,6 +189,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Amending a pushed commit will require force push.
@@ -178,6 +200,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginAmend") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Remote has newer commits; offer to fetch.
@@ -188,6 +211,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Fetch") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert/Applying Patches, or those a
@@ -211,6 +235,7 @@ pub const views: []const uim.def.View = &.{
             // applied is left out (ADR 0177, ADR 0181).
             .{ .name = .@"operation.skip", .do = .to(.@"Op.SkipPatch"), .when = .patchNotApplied },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // † Confirm aborting the merge/rebase/cherry-pick/revert/patches.
@@ -221,6 +246,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AbortOperation") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
 };
