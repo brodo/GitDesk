@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 // GitDesk's macOS shell: an AppKit app on the Zig core. The core is built first, with
 // `zig build` at the top of the repository; this package links zig-out/lib/libgitdesk.a and
 // reads zig-out/include/gitdesk.h through the module map of CGitDesk.
@@ -20,11 +20,10 @@ let package = Package(
         .executableTarget(
             name: "GitDesk",
             dependencies: ["CGitDesk"],
-            // The compiler checks the use of the main actor and data races, completely.
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")],
             // The static library by its path: `-lgitdesk` would pick the dynamic one beside it.
             linkerSettings: [.unsafeFlags([core])]
         ),
     ],
-    swiftLanguageVersions: [.v5]
+    // Swift 6: the compiler checks the use of the main actor and data races, and fails on either.
+    swiftLanguageModes: [.v6]
 )
