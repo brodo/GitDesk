@@ -115,9 +115,9 @@ need no code in a shell.
   blocking or detached (`its call holds the window's slot until it ends`). `.cancelOf` stands as
   the `do` of an action only, and not in a view an operation asks with, whose `.cancel` it is.
 - **`uim.stacks`:** the target is followed as any; the cancel changes no stack.
-- **The simulator:** no world implements anything. Sending the action is what its `cancel` choice
-  does for each call it marks: the executor gives up, the world's `left` is asked what the effect
-  left. The action is a point as any action, reached where a call of the operation runs.
+- **The simulator:** no world implements anything. The executor of each call the action marks is
+  told to stop through the host, as at a window that closes, and the world sees `told_to_stop`.
+  The action is a point as any action, reached where a call of the operation runs.
 - **The header and the C ABI:** unchanged; the action is an action like any.
 - **GitDesk** drops nothing: its progress's and its activity's Cancel stay `cancel(id)`
   (`Shell.swift`), and its questions keep `.cancel`. A Stop item for the menu bar becomes a choice
