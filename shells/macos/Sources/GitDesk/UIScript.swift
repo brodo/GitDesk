@@ -673,8 +673,10 @@ final class UIScript {
             menuBarMenu = open
             // In the key window, the settings or About too, else the main one; with no window, at
             // the top left of the screen's visible frame.
+            // A window that closes is the key one for a moment after it left the screen, and a menu
+            // asked to open in it never does.
             let key = NSApp.keyWindow.flatMap { $0.isSheet ? nil : $0 }
-            let view = (key ?? mainWindow)?.contentView
+            let view = (key ?? mainWindow).flatMap { $0.isVisible ? $0.contentView : nil }
             let screen = NSScreen.main?.visibleFrame ?? .zero
             let at = view.map { NSPoint(x: 40, y: $0.bounds.height - 8) }
                 ?? NSPoint(x: screen.minX + 40, y: screen.maxY - 8)
