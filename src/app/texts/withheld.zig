@@ -10,16 +10,37 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 const plural = @import("words.zig").plural;
+const operationWords = @import("words.zig").operationWords;
+const remote = @import("remote.zig");
 
 /// Shown only in the list of repositories over the blank slate, which offers the actions of a
 /// repository with none open.
 const no_repository = "No repository is open";
+
+/// While a call of the remote runs, the user's or one in the background.
+const remote_busy = "Wait for the operation with the remote to finish";
+/// While a rebase waits, which leaves HEAD on no branch.
+const rebase_waits = "Continue or abort the rebase first";
+/// On a branch without a commit.
+const no_commits = "The branch has no commits yet: commit to it first";
+
+/// Why the remote's button is not offered: while a call of the remote runs it says what its help
+/// says then, and on a detached HEAD GitHub Desktop's words of its disabled button.
+pub fn remoteActionWithheld(reason: t.RemoteActionWithheld) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .busy => remote.hang_on,
+        .rebasing => "Rebase in progress",
+        .detached => "Cannot publish detached HEAD",
+    };
+}
 
 /// Why Fetch is not offered.
 pub fn fetchWithheld(reason: t.FetchWithheld) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
         .noRemote => "The repository has no remote to fetch from",
+        .busy => remote_busy,
     };
 }
 
@@ -28,6 +49,10 @@ pub fn pullWithheld(reason: t.PullWithheld) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
         .noRemote => "The repository has no remote to pull from",
+        .busy => remote_busy,
+        .rebasing => rebase_waits,
+        .detached => "HEAD is detached: check out a branch to pull into it",
+        .unborn => "The branch has no commits yet: commit to it and publish it first",
         .unpublished => "The branch is not published: publish it first",
         .upToDate => "The branch is up to date: there is nothing to pull",
         .ahead => "The remote has no commits to pull: push yours instead",
@@ -38,18 +63,52 @@ pub fn pullWithheld(reason: t.PullWithheld) []const u8 {
 pub fn pushWithheld(reason: t.PushWithheld) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
+        .rebasing => rebase_waits,
+        .detached => "HEAD is detached: check out a branch to push it",
+        .unborn => no_commits,
+        .busy => remote_busy,
         .upToDate => "The branch is up to date: there is nothing to push",
         .behind => "The remote has commits the branch doesn't: pull them first",
         .diverged => "The branch and its remote have diverged: pull first",
     };
 }
 
-/// Why Stash All Changes is not offered.
-pub fn stashWithheld(reason: t.StashWithheld) []const u8 {
+/// Why Stash All Changes is not offered, with the operation that waits and the number of files
+/// still `conflicted`.
+pub fn stashWithheld(a: Allocator, reason: t.StashWithheld, operation: ?t.Operation, conflicted: u32) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
         .noChanges => "There are no changes to stash",
+        .conflicted => resolveFirst(a, conflicted),
+        .waiting => continueOrAbortFirst(a, operation),
         .notOnBranch => "Changes are stashed on a branch with a commit: check one out first",
+    };
+}
+
+/// That `operation`, which waits, is to be continued or aborted first: "Continue or abort the
+/// merge first". The conflicts a command left that is over, which nothing continues, are resolved.
+fn continueOrAbortFirst(a: Allocator, operation: ?t.Operation) []const u8 {
+    const words = operationWords(operation orelse .conflictsLeft) orelse return "Resolve the conflicted files first";
+    return must(a.print("Continue or abort {s} first", .{words.object}));
+}
+
+/// Why New Branch… is not offered.
+pub fn createBranchWithheld(reason: t.CreateBranchWithheld) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .rebasing => rebase_waits,
+        .unborn => "The branch has no commits yet: a new branch starts at a commit",
+    };
+}
+
+/// Why Rename… of the current branch is not offered.
+pub fn renameBranchWithheld(reason: t.RenameBranchWithheld) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .rebasing => rebase_waits,
+        .detached => "HEAD is detached: check out a branch to rename it",
+        .unborn => no_commits,
+        .defaultPublished => "The default branch is published and can't be renamed",
     };
 }
 
@@ -57,7 +116,23 @@ pub fn stashWithheld(reason: t.StashWithheld) []const u8 {
 pub fn deleteBranchWithheld(reason: t.DeleteBranchWithheld) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
+        .rebasing => rebase_waits,
+        .detached => "HEAD is detached: check out a branch to delete it",
+        .unborn => no_commits,
         .defaultBranch => "The default branch can't be deleted",
+    };
+}
+
+/// Why `action`, a merge, a squash and merge or a rebase of the current branch, is not offered.
+pub fn mergeWithheld(reason: t.MergeWithheld, action: M.Action) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .rebasing => rebase_waits,
+        .detached => if (action == .@"branch.rebase.open")
+            "HEAD is detached: check out a branch to rebase it"
+        else
+            "HEAD is detached: check out a branch to merge into",
+        .unborn => no_commits,
     };
 }
 

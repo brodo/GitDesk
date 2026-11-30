@@ -30,6 +30,9 @@ pub fn remoteButton(a: Allocator, action: t.RemoteAction, busy: ?M.Operation, re
     };
 }
 
+/// The help of the remote's button while a call of the remote runs, GitHub Desktop's words.
+pub const hang_on = "Hang on\u{2026}";
+
 /// What a push takes to the remote: the commits ahead of it, and the tags made in GitDesk that
 /// wait for it (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 pub const Ahead = struct {
@@ -49,7 +52,7 @@ pub fn remoteHelp(
     behind: u32,
     remote: ?[]const u8,
 ) []const u8 {
-    if (busy) return "Hang on\u{2026}";
+    if (busy) return hang_on;
     const name = remote orelse "the remote";
     return switch (action) {
         .addRemote => "Add the URL of a remote, to publish this repository",

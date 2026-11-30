@@ -38,24 +38,51 @@ pub const ContinueWithheld = enum {
 // Why an action of a control is not offered, by the condition of its `when`: the reasons the
 // app core words for the control's help (docs/adr/0230-the-ui-machine-and-its-format.md). A
 // global action's are given in the list of repositories over the blank slate too, with no
-// repository open (`noRepository`). A call of the remote that runs keeps Fetch, Pull and Push out
-// by itself, with no reason.
+// repository open (`noRepository`). A call of the remote that runs, the user's or a task's, keeps
+// the remote's actions out with `busy`, as GitHub Desktop's `networkActionInProgress` does. What
+// needs HEAD on a branch with a commit is withheld on another `Tip` (`detached`, `unborn`), and
+// while a rebase waits, which leaves HEAD detached, for that (`rebasing`).
 
 /// Why Fetch is not offered: the condition `canFetch`.
-pub const FetchWithheld = enum { noRepository, noRemote };
+pub const FetchWithheld = enum { noRepository, noRemote, busy };
 
 /// Why Pull is not offered: the condition `canPull`.
-pub const PullWithheld = enum { noRepository, noRemote, unpublished, upToDate, ahead };
+pub const PullWithheld = enum {
+    noRepository,
+    noRemote,
+    busy,
+    rebasing,
+    detached,
+    unborn,
+    unpublished,
+    upToDate,
+    ahead,
+};
 
 /// Why Push is not offered: the condition `canPush`.
-pub const PushWithheld = enum { noRepository, upToDate, behind, diverged };
+pub const PushWithheld = enum { noRepository, rebasing, detached, unborn, busy, upToDate, behind, diverged };
 
-/// Why stashing every change is not offered: the condition `changesOnBranch`. HEAD is detached,
-/// or on a branch without a commit, which has no stash (ADR 0247).
-pub const StashWithheld = enum { noRepository, noChanges, notOnBranch };
+/// Why the remote's button is not offered: the condition `canUseRemote`. On an unborn branch it
+/// fetches, as GitHub Desktop's does.
+pub const RemoteActionWithheld = enum { noRepository, busy, rebasing, detached };
 
-/// Why deleting the current branch is not offered: the condition `actsOnNonDefaultBranch`.
-pub const DeleteBranchWithheld = enum { noRepository, defaultBranch };
+/// Why stashing every change is not offered: the condition `changesOnBranch`. Files are
+/// conflicted, or an operation waits, as GitHub Desktop's `hasConflicts` and `rebaseInProgress`
+/// say; HEAD is detached, or on a branch without a commit, which has no stash (ADR 0247).
+pub const StashWithheld = enum { noRepository, noChanges, conflicted, waiting, notOnBranch };
+
+/// Why creating a branch is not offered: the condition `canCreateBranch`.
+pub const CreateBranchWithheld = enum { noRepository, rebasing, unborn };
+
+/// Why renaming the current branch is not offered: the condition `canRenameBranch`.
+pub const RenameBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultPublished };
+
+/// Why deleting the current branch is not offered: the condition `canDeleteBranch`.
+pub const DeleteBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultBranch };
+
+/// Why merging into, squashing into or rebasing the current branch is not offered: the condition
+/// `onBranchWithCommit`.
+pub const MergeWithheld = enum { noRepository, rebasing, detached, unborn };
 
 /// Why the commit is not offered: the condition `canCommit`.
 pub const CommitWithheld = enum {
@@ -155,6 +182,17 @@ pub const KnownAliases = struct {
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 
+/// What HEAD is on, the three states of the tip GitHub Desktop tells apart (`TipState`): a branch
+/// with a commit, a branch without one, and no branch. The window tells them apart from the status
+/// (`Window.tip`).
+pub const Tip = enum {
+    branch,
+    /// A branch without a commit: a repository made and not committed to, or an orphan branch.
+    unborn,
+    /// No branch: a commit or a tag is checked out, or a rebase waits.
+    detached,
+};
+
 /// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
 pub const RemoteAction = enum {
     /// Opens the repository settings, where the URL of a remote is entered.
@@ -177,10 +215,9 @@ pub const Repo = struct {
     canUndoCommit: bool,
     /// The current branch has a stash (`Status.stash`).
     hasStash: bool,
-    /// HEAD is on a branch that has a commit: not detached, and not before the first commit. Only
-    /// such a branch has a stash
+    /// What HEAD is on. Only a branch that has a commit has a stash
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
-    onBranch: bool = false,
+    tip: Tip = .unborn,
     /// A pull of the current branch rebases it (`Status.pullRebases`).
     pullRebases: bool = false,
     branchIsDefault: bool,

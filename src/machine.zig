@@ -163,38 +163,74 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
-        .{ .name = .remoteIdle, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
-        // (docs/adr/0230-the-ui-machine-and-its-format.md).
+        // (docs/adr/0230-the-ui-machine-and-its-format.md). The remote's actions and those of the
+        // current branch read what HEAD is on (`repo.tip`), and whether a rebase waits, which leaves
+        // it detached.
+        .{ .name = .canUseRemote, .reads = &.{
+            .view,
+            .window(.@"repo.remoteStatus"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.RemoteActionWithheld },
         .{
             .name = .canFetch,
             .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
             .why = t.FetchWithheld,
         },
-        .{
-            .name = .canPull,
-            .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
-            .why = t.PullWithheld,
-        },
-        .{
-            .name = .canPush,
-            .reads = &.{ .view, .window(.@"repo.remoteStatus"), .window(.repositoryOpen) },
-            .why = t.PushWithheld,
-        },
+        .{ .name = .canPull, .reads = &.{
+            .view,
+            .window(.@"repo.remoteStatus"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.PullWithheld },
+        .{ .name = .canPush, .reads = &.{
+            .view,
+            .window(.@"repo.remoteStatus"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.PushWithheld },
+        .{ .name = .tipUnborn, .reads = &.{.window(.@"repo.tip")} },
         .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         // What takes a local branch, the one of a row's menu, else the current one, is not offered
         // over a remote's branch's menu, whose branch is the remote's name of it.
         .{ .name = .actsOnLocalBranch, .reads = &.{ .view, .window(.repositoryOpen) } },
-        .{ .name = .actsOnNonDefaultBranch, .reads = &.{
+        .{ .name = .canCreateBranch, .reads = &.{
+            .view,
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.CreateBranchWithheld },
+        .{ .name = .canRenameBranch, .reads = &.{
             .view,
             .window(.@"repo.actsOnDefaultBranch"),
+            .window(.@"repo.branchPublished"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.RenameBranchWithheld },
+        .{ .name = .canDeleteBranch, .reads = &.{
+            .view,
+            .window(.@"repo.actsOnDefaultBranch"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
             .window(.repositoryOpen),
         }, .why = t.DeleteBranchWithheld },
+        .{ .name = .onBranchWithCommit, .reads = &.{
+            .view,
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.MergeWithheld },
         .{ .name = .branchIsNotDefault, .reads = &.{
             .window(.@"repo.branchIsDefault"),
+            .window(.@"repo.tip"),
             .window(.repositoryOpen),
         } },
         // The branch of a row's menu, else the one the history shows, is there and not checked out
@@ -288,14 +324,17 @@ pub const machine: uim.Machine = .{
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
         // Only a branch with a commit has a stash: changes are stashed there alone, and a switch
-        // from a detached HEAD brings them along (ADR 0247).
+        // from a detached HEAD brings them along (ADR 0247). Conflicted files are stashed by no
+        // route, nor while an operation waits.
         .{ .name = .changesOnBranch, .reads = &.{
             .view,
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.onBranch"),
+            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
             .window(.repositoryOpen),
         }, .why = t.StashWithheld },
-        .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.onBranch")} },
+        .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.tip")} },
         // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
         // The conflicted files are those a restore of the stash left (ADR 0248).
@@ -373,7 +412,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .rebasesOverChanges, .reads = &.{
             .window(.@"history.mergeStrategy"),
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.onBranch"),
+            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
         } },
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
@@ -384,7 +425,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .pullRebasesOverChanges, .reads = &.{
             .window(.@"repo.pullRebases"),
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.onBranch"),
+            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
         } },
         .{ .name = .remoteAhead, .reads = &.{.window(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.window(.@"repo.hasChanges")} },
@@ -540,28 +583,28 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu), .when = .repositoryOpen },
         // Without a remote, both lead to the repository settings, which publish the branch once
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
-        .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .remoteIdle },
+        .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .canUseRemote },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
         .{ .name = .@"remote.pull", .do = .to(.@"Pull.Route"), .when = .canPull },
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
-        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .actsOnLocalBranch },
-        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .actsOnLocalBranch },
+        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .canCreateBranch },
+        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .canRenameBranch },
         // The default branch can't be deleted.
-        .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .actsOnNonDefaultBranch },
+        .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .canDeleteBranch },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),
-            .when = .repositoryOpen,
+            .when = .onBranchWithCommit,
             .params = .of(.{ .mergeOrSquash = .merge }),
         },
         .{
             .name = .@"branch.squashMerge.open",
             .do = .to(.MergeDialog),
-            .when = .repositoryOpen,
+            .when = .onBranchWithCommit,
             .params = .of(.{ .mergeOrSquash = .squash }),
         },
-        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog), .when = .repositoryOpen },
+        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog), .when = .onBranchWithCommit },
         .{
             .name = .@"branch.updateFromDefault",
             .do = .to(.@"Op.Merge"),
@@ -717,13 +760,15 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"StashRefused.Route", .cases = &.{
             .{ .when = .askedToStash, .do = .back },
         }, .otherwise = .stay },
-        // RemoteActionButton: what the toolbar's primary remote button does right now.
+        // RemoteActionButton: what the toolbar's primary remote button does right now. On a branch
+        // without a commit it fetches, as GitHub Desktop's does (`push-pull-button.tsx`).
         .{ .name = .@"RemoteAction.Route", .cases = &.{
             .{
                 .when = .hasNoRemote,
                 .do = .to(.@"Op.LoadRepositorySettings"),
                 .params = .of(.{ .publishBranch = true }),
             },
+            .{ .when = .tipUnborn, .do = .to(.@"Op.Fetch") },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
             .{ .when = .remoteAhead, .do = .to(.@"Op.Push") },
             .{ .when = .canPull, .do = .to(.@"Pull.Route") },

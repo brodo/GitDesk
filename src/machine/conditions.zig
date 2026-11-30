@@ -45,17 +45,16 @@ pub fn Of(comptime M: type) type {
             return areaOf(payload) == .stash;
         }
 
-        pub fn remoteIdle(remoteStatus: t.RemoteStatus, open: bool) bool {
-            return open and remoteStatus != .busy;
-        }
-
-        // Fetch, Pull and Push hold while a call of the remote runs (`busy`): the call keeps each out
-        // by itself, as each leads to a detached operation, and the status of the remote is not known
-        // meanwhile.
-        //
         // A condition with reasons of a global action gives `noRepository` in the list of repositories
         // alone: every other view that accepts the global actions shows a repository, which is open
         // there (`showsRepository`), so no reason is given there that can't be.
+        //
+        // The remote's actions are withheld while a call of the remote runs (`busy`), the user's or
+        // `AutoFetch`'s, whose call is concurrent and keeps no action out by itself, as GitHub
+        // Desktop's menu turns Push, Pull and Fetch off while `networkActionInProgress`
+        // (docs/decisions.md). What needs HEAD on a branch with a commit is withheld on a detached
+        // HEAD, while a rebase waits, and on a branch without a commit (`offBranch`), as GitHub
+        // Desktop's `menu-update.ts` and `push-pull-button.tsx` read its `TipState`.
 
         /// No repository is open in the window of `view`: the list of repositories over the blank
         /// slate, or a route reached with no view open yet. A route reads some of these conditions too.
@@ -63,31 +62,101 @@ pub fn Of(comptime M: type) type {
             return !open and !(if (view) |shown| showsRepository(shown) else false);
         }
 
-        pub fn canFetch(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.FetchWithheld) {
-            if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (remoteStatus == .noRemote) return .{ .no = .noRemote };
-            return .yes;
-        }
-
-        pub fn canPull(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.PullWithheld) {
-            if (noneOpen(view, open)) return .{ .no = .noRepository };
-            return switch (remoteStatus) {
-                .behind, .diverged, .busy => .yes,
-                .noRemote => .{ .no = .noRemote },
-                .unpublishedBranch => .{ .no = .unpublished },
-                .upToDate => .{ .no = .upToDate },
-                .ahead => .{ .no = .ahead },
+        /// Why HEAD is not on a branch with a commit; null where it is. A rebase that waits leaves
+        /// HEAD detached, and says so.
+        fn offBranch(tip: t.Tip, operation: ?t.Operation) ?OffBranch {
+            return switch (tip) {
+                .branch => null,
+                .unborn => .unborn,
+                .detached => if (operation == .rebase) .rebasing else .detached,
             };
         }
 
-        pub fn canPush(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.PushWithheld) {
+        /// The reason of `Why` of the same name as `off`.
+        fn offReason(comptime Why: type, off: OffBranch) Why {
+            return switch (off) {
+                inline else => |o| @field(Why, @tagName(o)),
+            };
+        }
+
+        /// The remote's button: what it does is the route's (`RemoteAction.Route`). Without a remote
+        /// it adds one, and on a branch without a commit it fetches, as GitHub Desktop's does; on a
+        /// detached HEAD it says "Publish branch", dimmed, as GitHub Desktop's `detachedHeadButton`.
+        pub fn canUseRemote(
+            view: ?View,
+            remoteStatus: t.RemoteStatus,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.RemoteActionWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (remoteStatus == .busy) return .{ .no = .busy };
+            if (remoteStatus == .noRemote) return .yes;
+            return switch (offBranch(tip, operation) orelse return .yes) {
+                .unborn => .yes,
+                .rebasing => .{ .no = .rebasing },
+                .detached => .{ .no = .detached },
+            };
+        }
+
+        pub fn canFetch(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.FetchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             return switch (remoteStatus) {
-                .ahead, .unpublishedBranch, .noRemote, .busy => .yes,
+                .noRemote => .{ .no = .noRemote },
+                .busy => .{ .no = .busy },
+                else => .yes,
+            };
+        }
+
+        /// Pull needs the branch published, which GitHub Desktop's `hasPublishedBranch` is only on
+        /// a branch with a commit.
+        pub fn canPull(
+            view: ?View,
+            remoteStatus: t.RemoteStatus,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.PullWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            switch (remoteStatus) {
+                .noRemote => return .{ .no = .noRemote },
+                .busy => return .{ .no = .busy },
+                else => {},
+            }
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PullWithheld, off) };
+            return switch (remoteStatus) {
+                .behind, .diverged => .yes,
+                .unpublishedBranch => .{ .no = .unpublished },
+                .upToDate => .{ .no = .upToDate },
+                .ahead => .{ .no = .ahead },
+                .noRemote, .busy => unreachable,
+            };
+        }
+
+        /// Push adds a remote, publishes or pushes, on a branch with a commit alone, as GitHub
+        /// Desktop's menu offers it.
+        pub fn canPush(
+            view: ?View,
+            remoteStatus: t.RemoteStatus,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.PushWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PushWithheld, off) };
+            return switch (remoteStatus) {
+                .ahead, .unpublishedBranch, .noRemote => .yes,
+                .busy => .{ .no = .busy },
                 .upToDate => .{ .no = .upToDate },
                 .behind => .{ .no = .behind },
                 .diverged => .{ .no = .diverged },
             };
+        }
+
+        /// HEAD is on a branch without a commit: the remote's button fetches, as GitHub Desktop's
+        /// does.
+        pub fn tipUnborn(tip: t.Tip) bool {
+            return tip == .unborn;
         }
 
         pub fn remoteDiverged(remoteStatus: t.RemoteStatus, open: bool) bool {
@@ -102,20 +171,77 @@ pub fn Of(comptime M: type) type {
             return open and view != .RemoteBranchContextMenu;
         }
 
-        /// The default branch can't be deleted. Over the menu of a remote's branch the condition can't
-        /// hold, so its function is not called there, and Delete… is absent with no reason.
-        pub fn actsOnNonDefaultBranch(
+        // What takes a local branch, the one of a row's menu, else the current one: over the menu of a
+        // remote's branch it holds for no value, so it can't hold there, and its item is absent with
+        // no reason. A row's menu names a branch with a commit, which `tip` doesn't say.
+
+        /// New Branch… needs a commit to start the branch at, and no rebase that waits, as GitHub
+        /// Desktop's `create-branch` item.
+        pub fn canCreateBranch(
+            view: View,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.CreateBranchWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (view == .RemoteBranchContextMenu) return .{ .no = .unborn };
+            if (operation == .rebase) return .{ .no = .rebasing };
+            if (tip == .unborn) return .{ .no = .unborn };
+            return .yes;
+        }
+
+        /// The current branch can't be renamed off a branch with a commit, nor where it is the
+        /// default branch and published, as GitHub Desktop's `rename-branch` item; a row's menu
+        /// renames its branch, as GitHub Desktop's menu of a branch does.
+        pub fn canRenameBranch(
             view: View,
             actsOnDefaultBranch: bool,
+            published: bool,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.RenameBranchWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (view == .RemoteBranchContextMenu) return .{ .no = .detached };
+            if (view == .BranchContextMenu) return .yes;
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.RenameBranchWithheld, off) };
+            if (actsOnDefaultBranch and published) return .{ .no = .defaultPublished };
+            return .yes;
+        }
+
+        /// The default branch can't be deleted, nor the current branch off a branch with a commit, as
+        /// GitHub Desktop's `delete-branch` item.
+        pub fn canDeleteBranch(
+            view: View,
+            actsOnDefaultBranch: bool,
+            tip: t.Tip,
+            operation: ?t.Operation,
             open: bool,
         ) uim.Holds(t.DeleteBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (actsOnDefaultBranch or view == .RemoteBranchContextMenu) return .{ .no = .defaultBranch };
+            if (view == .BranchContextMenu) return .yes;
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.DeleteBranchWithheld, off) };
             return .yes;
         }
 
-        pub fn branchIsNotDefault(branchIsDefault: bool, open: bool) bool {
-            return open and !branchIsDefault;
+        /// Merge, Squash and Merge and Rebase act on the current branch, which is one with a commit, as
+        /// GitHub Desktop's items need `onBranch`.
+        pub fn onBranchWithCommit(
+            view: View,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.MergeWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.MergeWithheld, off) };
+            return .yes;
+        }
+
+        /// The current branch is one with a commit, and not the default branch: it is updated from
+        /// the default branch, as GitHub Desktop's item needs `onBranch`.
+        pub fn branchIsNotDefault(branchIsDefault: bool, tip: t.Tip, open: bool) bool {
+            return open and tip == .branch and !branchIsDefault;
         }
 
         /// A branch is selected, by a row's menu or by the history, and it is not the current one.
@@ -333,18 +459,35 @@ pub fn Of(comptime M: type) type {
             return value;
         }
 
-        /// The working tree has changes, and HEAD is on a branch with a commit, which alone has a stash
-        /// (ADR 0247).
-        pub fn changesOnBranch(view: ?View, changes: bool, onBranch: bool, open: bool) uim.Holds(t.StashWithheld) {
+        /// The working tree has changes git can stash, and HEAD is on a branch with a commit, which
+        /// alone has a stash (ADR 0247): no file is conflicted, and nothing waits, as GitHub Desktop's
+        /// `stash-all-changes` item needs no conflicts and no rebase. A route that stashes first
+        /// reads it too.
+        pub fn changesOnBranch(
+            view: ?View,
+            changes: bool,
+            conflictedFiles: u32,
+            operation: ?t.Operation,
+            tip: t.Tip,
+            open: bool,
+        ) uim.Holds(t.StashWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (!changes) return .{ .no = .noChanges };
-            if (!onBranch) return .{ .no = .notOnBranch };
+            if (conflictedFiles != 0) return .{ .no = .conflicted };
+            if (operation != null) return .{ .no = .waiting };
+            if (tip != .branch) return .{ .no = .notOnBranch };
             return .yes;
         }
 
         /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
-        pub fn notOnBranch(onBranch: bool) bool {
-            return !onBranch;
+        pub fn notOnBranch(tip: t.Tip) bool {
+            return tip != .branch;
+        }
+
+        /// The working tree has changes a stash can take before a rewrite: on a branch with a commit,
+        /// with no file conflicted and nothing waiting, as `changesOnBranch` holds.
+        fn stashable(changes: bool, conflictedFiles: u32, operation: ?t.Operation, tip: t.Tip) bool {
+            return changes and conflictedFiles == 0 and operation == null and tip == .branch;
         }
 
         /// The switch dialog's choice leaves the changes, and the branch has a stash, which the new one
@@ -562,8 +705,14 @@ pub fn Of(comptime M: type) type {
         /// The comparison's button rebases, and the working tree has changes on a branch, which can
         /// stash them
         /// (docs/adr/index.md#0210, ADR 0247).
-        pub fn rebasesOverChanges(strategy: t.MergeStrategy, changes: bool, onBranch: bool) bool {
-            return strategy == .rebase and changes and onBranch;
+        pub fn rebasesOverChanges(
+            strategy: t.MergeStrategy,
+            changes: bool,
+            conflictedFiles: u32,
+            operation: ?t.Operation,
+            tip: t.Tip,
+        ) bool {
+            return strategy == .rebase and stashable(changes, conflictedFiles, operation, tip);
         }
 
         /// The dialog that stashes the changes first was opened for a reorder.
@@ -590,8 +739,14 @@ pub fn Of(comptime M: type) type {
         /// A pull of the current branch rebases it, which git refuses over changes, and the working
         /// tree has changes on a branch with a commit, which alone has a stash
         /// (docs/adr/index.md#0210, ADR 0247).
-        pub fn pullRebasesOverChanges(rebases: bool, changes: bool, onBranch: bool) bool {
-            return rebases and changes and onBranch;
+        pub fn pullRebasesOverChanges(
+            rebases: bool,
+            changes: bool,
+            conflictedFiles: u32,
+            operation: ?t.Operation,
+            tip: t.Tip,
+        ) bool {
+            return rebases and stashable(changes, conflictedFiles, operation, tip);
         }
 
         /// The dialog that stashes the changes was opened for a switch that leaves them (ADR 0247).
@@ -733,6 +888,9 @@ pub fn Of(comptime M: type) type {
         }
     };
 }
+
+/// Why HEAD is not on a branch with a commit, as the conditions' reasons of the same names say it.
+const OffBranch = enum { rebasing, detached, unborn };
 
 fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);

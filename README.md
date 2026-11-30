@@ -411,7 +411,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0259](docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md),
   [ADR 0267](docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md)); an item of the menu
   bar and a control that are dimmed say why as their help, where the reason is not in sight:
-  Push, Pull, Fetch, Stash All Changes, Delete… of the default branch, the commit, the
+  the remote's button, Push, Pull and Fetch, while a call of the remote runs too, Stash All
+  Changes, New Branch…, Rename…, Delete…, Merge, Squash and Merge and Rebase, which need HEAD on a
+  branch with a commit as GitHub Desktop's do, the commit, the
   comparison's merge and its branch field, and Commit's items; Help ›
   GitDesk Help and Report Issue…, which open the repository of GitDesk and its issues on the
   web in the default browser from any window and with none, a page that doesn't open said in an

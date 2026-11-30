@@ -276,17 +276,17 @@ test "off a branch nothing is stashed: a switch brings the changes, and Stash Al
     defer j.destroy();
     // A detached HEAD (ADR 0247).
     j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
-    try expect(!j.state().repo.onBranch);
+    try expectEqual(.detached, j.state().repo.tip);
     try expect(!try j.can(.@"changes.stashAll"));
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     const checkout = (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch";
     try expectEqualStrings("feature-x", checkout.branch);
     try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x" }));
-    try expect(j.state().repo.onBranch);
+    try expectEqual(.branch, j.state().repo.tip);
     try expect(try j.can(.@"changes.stashAll"));
     // A branch without a commit.
     j.notify(.{ .status = j.status(.{ .commits = &.{}, .totalCommits = 0 }) });
-    try expect(!j.state().repo.onBranch);
+    try expectEqual(.unborn, j.state().repo.tip);
     try expect(!try j.can(.@"changes.stashAll"));
 }
 
@@ -405,6 +405,8 @@ test "branch actions act on the branch of the context menu" {
 test "a branch can't be renamed to its own name" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    // The default branch, not published, which GitHub Desktop renames too.
+    j.notify(.{ .status = j.status(.{ .published = &.{"feature-x"} }) });
     j.send(.@"branch.rename.open", {});
     j.edit(.{ .RenameBranchDialog = .{ .name = "main" } });
     try expectEqualStrings("Enter a new name", (try j.form(.RenameBranchDialog)).errors.name.?);

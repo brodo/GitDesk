@@ -54,7 +54,6 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .placeCanGoDown, "a key of the history while commits are moved, with no control" },
     .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
-    .{ .remoteIdle, "the remote's button is kept out while a call of the remote runs, and says so" },
     .{ .repositoryOpen, "fails only in the list of repositories over the blank slate, a menu" },
     .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },

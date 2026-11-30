@@ -167,6 +167,11 @@ beside the title and what the subtitle says otherwise in the button's help:
   - Beside the title: Last fetched {relative time}
   - Icon: upload
   - `remote.primary` resolves to: `Op.PublishBranch`
+  - On a detached HEAD (`repo.tip`), with a remote: dimmed, with the help "Cannot publish
+    detached HEAD", or "Rebase in progress" while a rebase waits, as GitHub Desktop's
+    `detachedHeadButton`
+- On a branch without a commit (`repo.tip`), with a remote: the mode `upToDate`, whatever the
+  status of the remote, as GitHub Desktop's button fetches there
 - `upToDate`
   - Title: Fetch {remote}
   - Help: Fetch the latest changes from {remote}
@@ -199,7 +204,10 @@ beside the title and what the subtitle says otherwise in the button's help:
   - Title: Fetching / Pushing to / Pulling / Publishing branch
   - Help: Hang on…
   - Icon: spinner
-  - `remote.primary` resolves to: disabled
+  - `remote.primary` resolves to: disabled, with the reason `busy`, worded as the help; Fetch,
+    Pull and Push of the menus are dimmed too, "Wait for the operation with the remote to
+    finish", while a fetch of `AutoFetch` runs as well, as GitHub Desktop's menu turns them off
+    while `networkActionInProgress`
 
 `{remote}` is the tracking remote of the current branch. On a fork it is `upstream/<branch>`,
 as in "Fetch upstream/videotoolbox".

@@ -507,9 +507,25 @@ pub const Window = struct {
         return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
     }
 
+    /// What HEAD is on, as the status says it: no branch where it names `t.detached_head`, else a
+    /// branch, with a commit where the status lists one
+    /// (docs/adr/proposed/the-status-says-what-head-is-on.md).
+    pub fn tip(app: *const Window) t.Tip {
+        const s = app.st();
+        if (eql(s.branch, t.detached_head)) return .detached;
+        return if (s.commits.len == 0) .unborn else .branch;
+    }
+
     /// What the remote's button does once no call of the remote runs: the way
-    /// `RemoteAction.Route` takes by the status of the remote then.
+    /// `RemoteAction.Route` takes by the status of the remote then. With a remote, on a branch
+    /// without a commit it fetches, and on a detached HEAD it says it publishes, dimmed
+    /// (`canUseRemote`), as GitHub Desktop's button does.
     pub fn remoteAction(app: *const Window) t.RemoteAction {
+        if (app.st().remote) switch (app.tip()) {
+            .unborn => return .fetch,
+            .detached => return .publish,
+            .branch => {},
+        };
         return switch (app.remoteStatus(&.{})) {
             .noRemote => .addRemote,
             .unpublishedBranch => .publish,
@@ -567,7 +583,7 @@ pub const Window = struct {
                 .amending = app.amending(),
                 .canUndoCommit = app.canUndoCommit(),
                 .hasStash = s.stash,
-                .onBranch = !eql(s.branch, t.detached_head) and s.commits.len != 0,
+                .tip = app.tip(),
                 .pullRebases = s.pullRebases,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
@@ -868,7 +884,7 @@ pub const Window = struct {
     /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
     pub fn canUndoCommit(app: *const Window) bool {
         const s = app.st();
-        if (s.commits.len == 0 or eql(s.branch, t.detached_head)) return false;
+        if (app.tip() != .branch) return false;
         if (app.amending() or s.operation == .rebase) return false;
         if (s.totalCommits == 1 and s.operation != null) return false;
         const head = s.commits[0];
@@ -916,11 +932,15 @@ pub const Window = struct {
         const conflicted: u32 = @intCast(app.st().conflicts.len);
         return switch (condition) {
             .canContinue => texts.continueWithheld(a, reason, app.st().operation, conflicted),
+            .canUseRemote => texts.remoteActionWithheld(reason),
             .canFetch => texts.fetchWithheld(reason),
             .canPull => texts.pullWithheld(reason),
             .canPush => texts.pushWithheld(reason),
-            .changesOnBranch => texts.stashWithheld(reason),
-            .actsOnNonDefaultBranch => texts.deleteBranchWithheld(reason),
+            .changesOnBranch => texts.stashWithheld(a, reason, app.st().operation, conflicted),
+            .canCreateBranch => texts.createBranchWithheld(reason),
+            .canRenameBranch => texts.renameBranchWithheld(reason),
+            .canDeleteBranch => texts.deleteBranchWithheld(reason),
+            .onBranchWithCommit => texts.mergeWithheld(reason, action),
             .canCommit => texts.commitWithheld(a, reason, conflicted),
             .canMergeCompared => texts.mergeComparedWithheld(reason),
             .notShowingOther => texts.otherBranchWithheld(action),

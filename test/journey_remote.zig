@@ -1117,11 +1117,14 @@ test "the menu of a remote's branch offers nothing that takes a local branch" {
     try j.expectRejected(.not_available);
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     try j.expectRejected(.not_available);
-    // Closed, the menu leaves them offered again.
+    // Closed, the menu leaves them offered again; the published default branch is renamed by no
+    // item of the menu bar, as GitHub Desktop's is not.
     j.send(.dismiss, {});
     try j.expectView(.ChangesView);
-    try expect(try j.can(.@"branch.rename.open"));
+    try expect(try j.withheld(.@"branch.rename.open") != null);
     try expect(try j.can(.@"branch.checkout"));
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .changes = no_changes, .remoteBranches = with_topic }) });
+    try expect(try j.can(.@"branch.rename.open"));
 }
 
 test "the menu bar checks out the remote's branch shown, and the dialog over changes names the local one" {

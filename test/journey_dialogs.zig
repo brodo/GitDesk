@@ -1210,10 +1210,11 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     try expectEqualStrings(from_commit, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.rename.open", {});
     model = (try j.shown()).top().view_model.RenameBranchDialog;
-    try expectEqualStrings("Rename main", model.primary);
-    const kept = "main is on the remote. Renaming it here doesn't rename the branch on the remote.";
+    try expectEqualStrings("Rename feature-x", model.primary);
+    const kept = "feature-x is on the remote. Renaming it here doesn't rename the branch on the remote.";
     try expectEqualStrings(kept, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 
