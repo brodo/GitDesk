@@ -35,7 +35,6 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 pub const check = @import("app/check.zig");
@@ -61,6 +60,7 @@ pub const Selection = selections.Selection;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
 const notices = @import("app/notices.zig");
+const form_hooks = @import("app/form_hooks.zig");
 pub const Failure = notices.Failure;
 const FetchedRemote = notices.FetchedRemote;
 const windows = @import("app/windows.zig");
@@ -731,24 +731,6 @@ pub const Window = struct {
         return null;
     }
 
-    fn facts(app: *const Window) forms.Facts {
-        const s = app.st();
-        return .{
-            .branch = s.branch,
-            .branches = s.branches,
-            .shown = if (app.showsOther()) app.shownLocal() else null,
-            .showsRemote = if (app.shownBranch()) |shown| shown.remote != null else false,
-            .repositories = app.repositoryList(),
-            .home = app.shared.home.get(),
-            .commits = app.loadedCommits(),
-            .worktrees = s.worktrees,
-            .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
-            .programs = app.shared.programs.get() orelse t.Programs{},
-            .settings = app.shared.settings,
-            .counts = s.branchCounts,
-        };
-    }
-
     // ---- hooks: the sources ----
 
     /// The request of each source of the window, while its condition holds there, each a source
@@ -903,197 +885,19 @@ pub const Window = struct {
         };
     }
 
-    // ---- hooks: forms ----
+    // ---- hooks: forms (app/form_hooks.zig) ----
 
-    /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
-    /// the forms too, through the store, which touches nothing.
-    pub fn edit(app: *Window, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
-        app.forms.edit(form, fields);
-        const touched = app.touched.getPtr(form);
-        inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
-            if (@field(fields, name) != null) touched.set(i);
-        }
-    }
-
-    /// The fields of `form` are as the core set them: none is touched.
-    pub fn untouch(app: *Window, comptime form: M.Form) void {
-        app.touched.set(form, .empty);
-    }
-
-    /// A submit of `form` was refused because it is not valid: every field counts as touched, so
-    /// every error shows, until the form closes or the core sets it
-    /// (docs/adr/index.md#0126).
-    pub fn onRefused(app: *Window, comptime form: M.Form, _: M.WindowRef) void {
-        app.touchAll(form);
-    }
-
-    /// Every field of `form` counts as touched.
-    fn touchAll(app: *Window, form: M.Form) void {
-        app.touched.set(form, .full);
-    }
-
-    /// The values of `form` as the model holds them, checked against the
-    /// model as it is now. The runtime asks for the form of the top view,
-    /// which is open. A field that is empty and untouched is quiet: it says
-    /// nothing yet, and the form is still not valid; so is the branch of a
-    /// merge or a rebase that brings nothing, which the status line words.
-    pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
-        const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
-        const known = app.facts();
-        var checked = forms.validate(a, form, known, values);
-        forms.quietUntouched(form, &checked, app.touched.get(form));
-        forms.quietBringsNothing(form, known, &checked);
-        return checked;
-    }
-
-    /// The form a call of `op` submits: the one its action submitted, `submitted`, or the one a
-    /// confirmation in between leaves under it. Null for a call that submits none.
-    fn submits(comptime op: M.Operation, submitted: ?M.Form) ?M.Form {
-        return submitted orelse switch (op) {
-            // A commit confirmed in a dialog is still made from the commit message,
-            // and a rebase confirmed in one onto the base its dialog holds.
-            .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
-            .@"Op.Rebase", .@"Op.StashAndRebase" => .RebaseDialog,
-            // A squash confirmed in a dialog, with the message its dialog holds.
-            .@"Op.StashAndSquash" => .SquashDialog,
-            else => null,
-        };
-    }
-
-    /// Checks the form the call of `op` submits again, as the request is
-    /// built (ADR 0005). The error to fail with, if it is not valid.
-    fn recheck(app: *const Window, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
-        const form = submits(op, submitted) orelse return null;
-        switch (form) {
-            inline else => |f| {
-                const values = app.forms.get(f) orelse return null;
-                const checked = forms.validate(a, f, app.facts(), values);
-                if (checked.valid()) return null;
-                return .{ .name = .@"Form.Invalid", .cause = forms.errorText(a, checked.errors) };
-            },
-        }
-    }
-
-    pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
-        // The commit message outlives its view: it opens with the app core.
-        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-            app.forms.openFor(view, params);
-            app.untouch(form);
-        };
-        // A confirmation opens with its box "Do not show this message again" clear.
-        if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
-        const shared = app.shared;
-        switch (view) {
-            // What the model knows: the identity from git's config, loaded at start.
-            .WelcomeConfigureGit => if (shared.identity.get()) |identity| {
-                app.forms.edit(.WelcomeConfigureGit, .{ .name = identity.name, .email = identity.email });
-            },
-            // The settings the core keeps, the identity (ADR 0119), and the branch a new repository
-            // starts on, with what waits to be saved over them (ADR 0260).
-            .AppSettingsDialog => app.forms.edit(.AppSettingsDialog, shared.appliedFields()),
-            // What the repository has, as it was read just before (ADR 0121).
-            .RepositorySettingsDialog => if (app.repository_settings.get()) |read| {
-                const local = read.identity;
-                app.forms.edit(.RepositorySettingsDialog, .{
-                    .remoteUrl = read.remoteUrl orelse "",
-                    .ignored = read.ignored,
-                    .gitConfig = if (local != null) .local else .global,
-                    .name = if (local) |who| who.name else if (shared.identity.get()) |who| who.name else "",
-                    .email = if (local) |who| who.email else if (shared.identity.get()) |who| who.email else "",
-                });
-            },
-            // What a dialog that makes or adds a repository made is not made yet. The dialog that
-            // creates one, opened by the one that adds one, starts where its params say, which
-            // fill its fields of their names (`given`).
-            .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
-            // The alias the repository open has; else the field stays empty
-            // (docs/adr/index.md#0172).
-            .CreateAliasDialog => if (app.current.get()) |repository| {
-                app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
-            },
-            // GitHub Desktop's message, from the commits squashed: the one dropped on and the others
-            // loaded, newest first, as the history lists them.
-            .SquashDialog => if (params.dropTarget) |target| if (target == .commit) {
-                const onto = target.commit.sha;
-                if (app.commitOf(onto)) |into| {
-                    var arena: std.heap.ArenaAllocator = .init(app.gpa);
-                    defer arena.deinit();
-                    const a = arena.allocator();
-                    var others: std.ArrayList(t.CommitInfo) = .empty;
-                    const shas = params.shas orelse &.{};
-                    for (app.loadedCommits()) |commit| {
-                        if (!forms.contains(shas, commit.sha) or eql(commit.sha, onto)) continue;
-                        must(others.append(a, commit));
-                    }
-                    app.forms.edit(.SquashDialog, forms.squashMessage(a, into, others.items));
-                }
-            },
-            .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
-            .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
-            .SwitchBranchDialog => app.switch_asked = true,
-            else => {},
-        }
-        switch (view) {
-            .CloneRepositoryDialog, .CreateRepositoryDialog, .AddWorktreeDialog => app.proposeFolder(M.formOf(view).?),
-            else => {},
-        }
-        // A view with a form opens with its form open, none of its fields touched.
-        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-            assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
-        };
-        app.consistent();
-    }
-
-    /// The folder of `form`, which makes a repository or a worktree, is the default folder of the
-    /// person's home where its params named none, as GitHub Desktop's dialogs start from
-    /// `getDefaultDir`; it stays empty where the shell names no home.
-    fn proposeFolder(app: *Window, comptime form: M.Form) void {
-        const values = app.forms.get(form).?;
-        if (forms.trimmed(values.path).len != 0) return;
-        const home = app.shared.home.get() orelse return;
-        var arena: std.heap.ArenaAllocator = .init(app.gpa);
-        defer arena.deinit();
-        var fields: M.FieldsOf(form) = .{};
-        fields.path = forms.inFolder(arena.allocator(), null, home, t.default_folder);
-        app.forms.edit(form, fields);
-    }
-
-    pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
-        if (comptime M.formOf(view)) |form| {
-            if (form != .CommitMessageForm) {
-                app.forms.close(form);
-                app.untouch(form);
-            }
-        }
-        switch (view) {
-            .BranchContextMenu => app.menu_branch.clear(),
-            .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
-            // The checkout it asked about is over, or was cancelled.
-            .SwitchBranchDialog => {
-                app.created_branch.clear();
-                app.switch_asked = false;
-            },
-            // The checkout it asked about, alone, is over or was cancelled; over the switch's
-            // question, that one asks again (ADR 0247).
-            .ConfirmOverwriteStashDialog => if (params.stashFor == .checkout and !app.switch_asked) {
-                app.created_branch.clear();
-            },
-            // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
-            // (docs/adr/index.md#0210).
-            .StashBeforeRebaseDialog => switch (params.stashFor) {
-                .reorder => if (params.dropTarget == null) app.endMove(),
-                // The pull it asked about runs, or was cancelled.
-                .pullMerge => app.pull_in_the_way.clear(),
-                else => {},
-            },
-            else => {},
-        }
-        // A view with a form closes with its form, but for the commit message, which stays open.
-        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-            assert(app.forms.get(form) == null);
-        };
-        app.consistent();
-    }
+    pub const edit = form_hooks.edit;
+    pub const untouch = form_hooks.untouch;
+    pub const onRefused = form_hooks.onRefused;
+    const touchAll = form_hooks.touchAll;
+    pub const validate = form_hooks.validate;
+    const submits = form_hooks.submits;
+    const recheck = form_hooks.recheck;
+    pub const onOpen = form_hooks.onOpen;
+    pub const onClose = form_hooks.onClose;
+    pub const applySetting = form_hooks.applySetting;
+    const settingsNotSaved = form_hooks.settingsNotSaved;
 
     // ---- hooks: a call's request, and what it acts on ----
 
@@ -1203,49 +1007,6 @@ pub const Window = struct {
         // is not saved. One a newer call replaced is saved by that one.
         if (op == .@"Op.SaveSettings" and err.name != .Superseded) app.settingsNotSaved();
         if (op == .@"Op.OpenWindow") app.opening = false;
-    }
-
-    /// A field of the settings applied, by `settings.apply`: its value waits to be saved where it
-    /// is valid; one that is not shows its error and waits for nothing
-    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
-    pub fn applySetting(app: *Window, field: t.SettingsField) void {
-        const values = app.forms.get(.AppSettingsDialog) orelse return;
-        var arena: ArenaAllocator = .init(app.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const checked = forms.validate(a, .AppSettingsDialog, app.facts(), values);
-        // Left or changed, its error shows.
-        app.touched.getPtr(.AppSettingsDialog).set(@backingInt(field));
-        switch (field) {
-            inline else => |f| {
-                const name = @tagName(f);
-                if (@field(checked.errors, name) != null) return;
-                const value = @field(values, name) orelse return;
-                // What git takes: the name and the email without the white space around them, the
-                // branch as it will be saved.
-                const normal = switch (f) {
-                    .name, .email => forms.trimmed(value),
-                    .defaultBranch => forms.sanitizeRef(a, value),
-                    else => value,
-                };
-                app.shared.apply(f, normal);
-                // A text field left shows what is saved of it: "my trunk" as my-trunk.
-                if (comptime @TypeOf(value) == []const u8) if (!eql(normal, value)) {
-                    var shown: t.AppSettingsFields = .{};
-                    @field(shown, name) = normal;
-                    app.forms.edit(.AppSettingsDialog, shown);
-                };
-            },
-        }
-    }
-
-    /// A change of the settings failed to save, or ended unsaved: nothing waits, and the form, if
-    /// this window has it, shows what was saved.
-    fn settingsNotSaved(app: *Window) void {
-        app.shared.settingsNotSaved();
-        if (app.forms.get(.AppSettingsDialog) == null) return;
-        app.forms.edit(.AppSettingsDialog, app.shared.savedFields());
-        app.untouch(.AppSettingsDialog);
     }
 
     // ---- the notice (app/notices.zig) ----
