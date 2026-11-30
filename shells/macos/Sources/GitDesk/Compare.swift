@@ -67,8 +67,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
         for part in mergeBox.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: mergeBox.widthAnchor).isActive = true
         }
-        mergeBar = GlassPanel(mergeBox, shape: .concentric(16),
-                              padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        mergeBar = GlassPanel.bar(mergeBox)
         super.init()
 
         branchField.setAccessibilityIdentifier("compare.field")

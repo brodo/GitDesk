@@ -57,8 +57,7 @@ final class StashScreen: Screen {
         for part in actions.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: actions.widthAnchor).isActive = true
         }
-        let bar = GlassPanel(actions, shape: .concentric(16),
-                             padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        let bar = GlassPanel.bar(actions)
         let top = column([header, noticeBox], spacing: 0)
         header.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true
         for part in [top, files.files.scroll, bar] as [NSView] {
@@ -74,10 +73,7 @@ final class StashScreen: Screen {
             files.files.scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             files.files.scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             files.files.scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
-            bar.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
-            bar.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -8),
-            bar.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -8),
-        ])
+        ] + bar.floating(over: left))
         files.files.underBar = bar
         self.noticeBox = noticeBox
     }

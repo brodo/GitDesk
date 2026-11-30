@@ -265,6 +265,21 @@ final class GlassPanel: NSGlassEffectView {
         if #available(macOS 27, *) { effectIsInteractive = true }
     }
 
+    /// The bar of glass at the foot of a list, whose rows scroll under it: `content` inset by 12
+    /// points, its corners concentric with the window's.
+    static func bar(_ content: NSView) -> GlassPanel {
+        GlassPanel(content, shape: .concentric(16), padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+    }
+
+    /// Where a bar floats over `pane`: 8 points from its sides and its foot.
+    func floating(over pane: NSView) -> [NSLayoutConstraint] {
+        [
+            leadingAnchor.constraint(equalTo: pane.leadingAnchor, constant: 8),
+            trailingAnchor.constraint(equalTo: pane.trailingAnchor, constant: -8),
+            bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -8),
+        ]
+    }
+
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")

@@ -196,8 +196,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         formBox.setCustomSpacing(4, after: details.view)
         details.view.height(76)
-        let commitBar = GlassPanel(formBox, shape: .concentric(16),
-                                   padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        let commitBar = GlassPanel.bar(formBox)
         for part in [filterBar, header, bannerBox, files.scroll, hidesAllBox, commitBar] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
@@ -219,10 +218,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             files.scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             files.scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             files.scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
-            commitBar.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
-            commitBar.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -8),
-            commitBar.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -8),
-        ])
+        ] + commitBar.floating(over: left))
         filesUnderHeader = files.scroll.topAnchor.constraint(equalTo: header.bottomAnchor)
         filesUnderBanner = files.scroll.topAnchor.constraint(equalTo: bannerBox.bottomAnchor, constant: 4)
         filesUnderHeader.isActive = true

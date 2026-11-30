@@ -170,10 +170,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             comparison.empty.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 24),
             comparison.empty.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 24),
             comparison.empty.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -24),
-            comparison.mergeBar.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
-            comparison.mergeBar.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -8),
-            comparison.mergeBar.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -8),
-        ])
+        ] + comparison.mergeBar.floating(over: left))
         comparison.mergeBar.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(inset),
                                                name: NSView.frameDidChangeNotification, object: comparison.mergeBar)
