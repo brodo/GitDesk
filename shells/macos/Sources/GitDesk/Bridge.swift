@@ -115,6 +115,53 @@ final class CText {
 /// revision. It returns the number of its message, which this shell has no use for.
 typealias Send = (OpaquePointer?, UInt64, UInt64) -> UInt64
 
+/// A typed send of the header for an action whose payload is a `Payload`: the core, the window,
+/// the revision and the payload.
+typealias SendWith<Payload> = (OpaquePointer?, UInt64, UInt64, UnsafePointer<Payload>?) -> UInt64
+
+/// A payload of the header that is one string, made from its C copy.
+protocol TextPayload {
+    init(_ text: UnsafePointer<CChar>)
+}
+
+extension gd_Path: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(path: text) } }
+extension gd_Branch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(branch: text) } }
+extension gd_Repository: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(repository: text) } }
+extension gd_Tag: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(tag: text) } }
+/// The absolute path of the worktree's folder.
+extension gd_Worktree: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(worktree: text) } }
+extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(sha: text) } }
+extension gd_ChangesFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
+
+extension gd_DiffTextSide {
+    /// `side`, or every line for nil.
+    init(side: gd_DiffSide?) {
+        self.init(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old)
+    }
+}
+
+extension gd_DiffTextSelection {
+    /// The text of the diff from `start` to before `end`, each a row of the unified rows and a byte
+    /// of its text, of the lines of `side`, or of every line for nil.
+    init(side: gd_DiffSide?, start: gd_TextPlace, end: gd_TextPlace) {
+        self.init(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old, start: start, end: end)
+    }
+}
+
+extension gd_DeleteBranchChoice {
+    /// Whether the branch of the remote goes too, nil where the dialog didn't ask.
+    init(deleteRemote: Bool?) {
+        self.init(has_deleteRemote: deleteRemote == nil ? 0 : 1, deleteRemote: deleteRemote == true ? 1 : 0)
+    }
+}
+
+extension gd_RemoveRepositoryChoice {
+    /// Whether the folder goes to the Trash.
+    init(moveToTrash: Bool) {
+        self.init(has_moveToTrash: 1, moveToTrash: moveToTrash ? 1 : 0)
+    }
+}
+
 /// What sends the messages of one window, or of the app with none: every view of a window holds
 /// the `Core` of its window, and the app's items of the menu bar the one of the app.
 @MainActor
@@ -339,75 +386,25 @@ extension Core {
         _ = send(core, window, revision)
     }
 
-    /// An action whose payload is a `gd_Path`.
-    func send(path: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Path>?) -> UInt64) {
+    /// An action of the view shown whose payload `payload` makes, with `send`, the typed function
+    /// of the action: each string the payload holds is a copy its `CText` lends, valid while the
+    /// action is sent.
+    func send<Payload>(_ send: SendWith<Payload>, _ payload: (CText) -> Payload) {
         guard case let (window, revision)? = shown else { return }
         CText.lend { text in
-            var payload = gd_Path(path: text(path))
-            _ = send(core, window, revision, &payload)
+            var made = payload(text)
+            _ = send(core, window, revision, &made)
         }
     }
 
-    /// An action whose payload is a `gd_Branch`.
-    func send(branch: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Branch>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Branch(branch: text(branch))
-            _ = send(core, window, revision, &payload)
-        }
+    /// An action whose payload is `payload`, which holds no string.
+    func send<Payload>(_ payload: Payload, _ send: SendWith<Payload>) {
+        self.send(send) { _ in payload }
     }
 
-    /// An action whose payload is a `gd_RemoteBranch`: the remote, and the name it gives the branch.
-    func send(remote: String, branch: String,
-              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_RemoteBranch>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_RemoteBranch(remote: text(remote), branch: text(branch))
-            _ = send(core, window, revision, &payload)
-        }
-    }
-
-    /// An action whose payload is a `gd_Repository`.
-    func send(repository: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Repository>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Repository(repository: text(repository))
-            _ = send(core, window, revision, &payload)
-        }
-    }
-
-    /// An action whose payload is a `gd_Tag`.
-    func send(tag: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Tag>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Tag(tag: text(tag))
-            _ = send(core, window, revision, &payload)
-        }
-    }
-
-    /// An action whose payload is a `gd_Worktree`: the absolute path of its folder.
-    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Worktree>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Worktree(worktree: text(path))
-            _ = send(core, window, revision, &payload)
-        }
-    }
-
-    /// `merge.strategy.select`: the strategy the merge button of a comparison merges with.
-    func selectStrategy(_ strategy: gd_MergeStrategy) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_MergeStrategyChoice(strategy: strategy)
-        gd_send_merge_strategy_select(core, window, revision, &payload)
-    }
-
-    /// An action whose payload is a `gd_Commit`.
-    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Commit>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Commit(sha: text(sha))
-            _ = send(core, window, revision, &payload)
-        }
+    /// An action whose payload is one string, `value`: a path, the name of a branch, a sha.
+    func send<Payload: TextPayload>(_ value: String, _ send: SendWith<Payload>) {
+        self.send(send) { text in Payload(text(value)) }
     }
 
     /// `commit.drag` of the commits `shas` dropped in the list of commits: with `tag`
@@ -459,123 +456,10 @@ extension Core {
         gd_send(core, window, revision, action, nil)
     }
 
-    /// `branch.switch.submit`: whether the changes stay on the branch or come along.
-    func switchBranch(_ changes: gd_LeaveOrBring) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_SwitchBranchChoice(changes: changes)
-        gd_send_branch_switch_submit(core, window, revision, &payload)
-    }
-
-    /// `branch.delete.submit`: whether the branch of the remote goes too, if the dialog asked.
-    func deleteBranch(remote: Bool?) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_DeleteBranchChoice(has_deleteRemote: remote == nil ? 0 : 1,
-                                            deleteRemote: remote == true ? 1 : 0)
-        gd_send_branch_delete_submit(core, window, revision, &payload)
-    }
-
-    /// `repository.remove.submit`: whether the folder goes to the Trash.
-    func removeRepository(moveToTrash: Bool) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_RemoveRepositoryChoice(has_moveToTrash: 1, moveToTrash: moveToTrash ? 1 : 0)
-        gd_send_repository_remove_submit(core, window, revision, &payload)
-    }
-
-    /// `area.select`: the area of the repository open to show.
-    func select(area: gd_Area) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_AreaChoice(area: area)
-        gd_send_area_select(core, window, revision, &payload)
-    }
-
-    /// `help.open`, an action of the app sent from any window or none: the core names the page of
-    /// the topic.
-    func openHelp(_ topic: gd_HelpTopic) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_HelpOpen(topic: topic)
-        gd_send_help_open(core, window, revision, &payload)
-    }
-
-    /// `settings.apply`: the field of the settings a control applies, after its edit.
-    func apply(setting field: gd_SettingsField) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_SettingsApply(field: field)
-        gd_send_settings_apply(core, window, revision, &payload)
-    }
-
-    /// `settings.pane.select`: the pane of the settings to show.
-    func show(pane: gd_SettingsPane) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_SettingsPanePick(pane: pane)
-        gd_send_settings_pane_select(core, window, revision, &payload)
-    }
-
-    /// `diffSettings.layout.set`.
-    func setLayout(_ layout: gd_Layout) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_DiffLayout(layout: layout)
-        gd_send_diffSettings_layout_set(core, window, revision, &payload)
-    }
-
     /// Asks the core to cancel the call `id`, an entry of an event's `running`.
     func cancel(_ id: UInt64) {
         guard !destroyed else { return }
         gd_cancel(core, id)
-    }
-
-    /// `diff.expand`: the hunk, and the direction.
-    func expand(hunk: UInt32, direction: gd_Direction) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_ExpandDiff(hunk: hunk, direction: direction)
-        gd_send_diff_expand(core, window, revision, &payload)
-    }
-
-    /// `diff.text.select`: the text of the diff from `start` to before `end`, each a row of the
-    /// unified rows and a byte of its text, of the lines of `side`, or of every line for nil.
-    func selectText(side: gd_DiffSide?, start: gd_TextPlace, end: gd_TextPlace) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_DiffTextSelection(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old,
-                                           start: start, end: end)
-        gd_send_diff_text_select(core, window, revision, &payload)
-    }
-
-    /// An action whose payload is a `gd_DiffTextSide`: `diff.text.selectAll` or
-    /// `diff.text.contextMenu`, on `side`, or on every line for nil.
-    func send(side: gd_DiffSide?,
-              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_DiffTextSide>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_DiffTextSide(has_side: side == nil ? 0 : 1, side: side ?? GD_DiffSide_old)
-        _ = send(core, window, revision, &payload)
-    }
-
-    /// An action whose payload is a `gd_LineRange`: the rows `from` to `to` of the diff of the file
-    /// at `path`, the first row being 1.
-    func send(lines path: String, from: Int, to: Int,
-              _ send: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_LineRange>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_LineRange(path: text(path), from: UInt32(from), to: UInt32(to))
-            _ = send(core, window, revision, &payload)
-        }
-    }
-
-    /// `commitDiff.gutter.contextMenu`: the rows `from` to `to` of the diff of the file at `path` of
-    /// the commit `sha`, as `send(lines:)` names them.
-    func gutterMenu(commit sha: String, path: String, from: Int, to: Int) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_CommitLines(sha: text(sha), path: text(path), from: UInt32(from), to: UInt32(to))
-            gd_send_commitDiff_gutter_contextMenu(core, window, revision, &payload)
-        }
-    }
-
-    /// `diff.hunk.toggleInclude`: the hunk `hunk` of the diff of the file at `path`.
-    func toggleInclude(hunk: UInt32, path: String) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_Hunk(path: text(path), hunk: hunk)
-            gd_send_diff_hunk_toggleInclude(core, window, revision, &payload)
-        }
     }
 
     /// `commit.select`: the shas of the selected commits, in the order of the list.
@@ -588,29 +472,6 @@ extension Core {
                 gd_send_commit_select(core, window, revision, &payload)
             }
         }
-    }
-
-    /// `changes.filter`: the text of the filter of the changed files, as the field holds it.
-    func filter(_ value: String) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            var payload = gd_ChangesFilter(filter: text(value))
-            gd_send_changes_filter(core, window, revision, &payload)
-        }
-    }
-
-    /// `changesFilter.toggle`: the option of the filter it turns on or off.
-    func toggle(filterOption: gd_FilterOption) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_FilterOptionToggle(filterOption: filterOption)
-        gd_send_changesFilter_toggle(core, window, revision, &payload)
-    }
-
-    /// `commitOptions.toggle`: the option of the next commit it turns on or off.
-    func toggle(commitOption: gd_CommitOption) {
-        guard case let (window, revision)? = shown else { return }
-        var payload = gd_CommitOptionToggle(option: commitOption)
-        gd_send_commitOptions_toggle(core, window, revision, &payload)
     }
 
     /// An edit of one text field of `form` with `edit`, the typed function of the field.

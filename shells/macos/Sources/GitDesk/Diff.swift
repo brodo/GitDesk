@@ -514,9 +514,10 @@ final class DiffLines: NSView {
         let selection = Selection(side: split ? side : nil, start: start, end: stop)
         guard selection != sent else { return }
         sent = selection
-        core?.selectText(side: selection.side.map(DiffLines.cSide),
-                         start: gd_TextPlace(row: start.row, offset: start.offset),
-                         end: gd_TextPlace(row: stop.row, offset: stop.offset))
+        core?.send(gd_DiffTextSelection(side: selection.side.map(DiffLines.cSide),
+                                        start: gd_TextPlace(row: start.row, offset: start.offset),
+                                        end: gd_TextPlace(row: stop.row, offset: stop.offset)),
+                   gd_send_diff_text_select)
     }
 
     private static func cSide(_ side: DiffSide) -> gd_DiffSide {
@@ -585,7 +586,7 @@ final class DiffLines: NSView {
             return false
         }
         textSide = side
-        core?.send(side: split ? DiffLines.cSide(side) : nil, gd_send_diff_text_contextMenu)
+        core?.send(gd_DiffTextSide(side: split ? DiffLines.cSide(side) : nil), gd_send_diff_text_contextMenu)
         return true
     }
 
@@ -602,7 +603,7 @@ final class DiffLines: NSView {
     /// Edit › Select All: every line of `side`.
     fileprivate func selectAllText(_ side: DiffSide) {
         textSide = side
-        core?.send(side: split ? DiffLines.cSide(side) : nil, gd_send_diff_text_selectAll)
+        core?.send(gd_DiffTextSide(side: split ? DiffLines.cSide(side) : nil), gd_send_diff_text_selectAll)
     }
 
     // ---- drawing ----
@@ -786,7 +787,7 @@ final class DiffLines: NSView {
     }
 
     @objc private func expandClicked(_ button: ExpandButton) {
-        core?.expand(hunk: button.hunk, direction: button.direction)
+        core?.send(gd_ExpandDiff(hunk: button.hunk, direction: button.direction), gd_send_diff_expand)
     }
 
     /// The help of the mark of `side` at `point` of its gutter: what it says and what a click does,
@@ -958,13 +959,13 @@ final class DiffLines: NSView {
         if let current = drag, let path {
             drag = nil
             let (from, to) = (min(current.start, current.end), max(current.start, current.end))
-            core?.send(lines: path, from: Int(from), to: Int(to), gd_send_diff_line_toggleInclude)
+            core?.send(gd_send_diff_line_toggleInclude) { gd_LineRange(path: $0(path), from: from, to: to) }
             for side in sides { side.gutter.needsDisplay = true }
         }
         if let index = pressedHunk, let path {
             pressedHunk = nil
             if row(at: point).index == index, let header = line(index, .old) {
-                core?.toggleInclude(hunk: header.hunk, path: path)
+                core?.send(gd_send_diff_hunk_toggleInclude) { gd_Hunk(path: $0(path), hunk: header.hunk) }
             }
         }
     }
@@ -978,14 +979,16 @@ final class DiffLines: NSView {
             guard let place = gutter(at: point),
                   let clicked = line(place.index, place.side) ?? line(place.index, place.side == .old ? .new : .old)
             else { return false }
-            core?.gutterMenu(commit: commit, path: path, from: Int(clicked.row), to: Int(clicked.row))
+            core?.send(gd_send_commitDiff_gutter_contextMenu) {
+                gd_CommitLines(sha: $0(commit), path: $0(path), from: clicked.row, to: clicked.row)
+            }
             return true
         }
         guard let (_, clicked) = gutterLine(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
             return false
         }
         let rows = drag.map { (min($0.start, $0.end), max($0.start, $0.end)) } ?? (clicked.row, clicked.row)
-        core?.send(lines: path, from: Int(rows.0), to: Int(rows.1), gd_send_diff_gutter_contextMenu)
+        core?.send(gd_send_diff_gutter_contextMenu) { gd_LineRange(path: $0(path), from: rows.0, to: rows.1) }
         return true
     }
 

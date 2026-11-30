@@ -170,7 +170,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
     private func pick(_ branch: String) {
         guard branch != compared, branch != asked, shown?.can(GD_ACTION_compare_branch_select) == true else { return }
         asked = branch
-        core.send(branch: branch, gd_send_compare_branch_select)
+        core.send(branch, gd_send_compare_branch_select)
     }
 
     func comboBoxSelectionDidChange(_: Notification) {

@@ -104,7 +104,9 @@ enum FormFields {
                 core.edit(id, $0, edit)
             }
             // A field of the settings applies once it is left or Return is pressed (ADR 0260).
-            if let setting = applies { input.ended = { core.apply(setting: setting) } }
+            if let setting = applies {
+                input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+            }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
@@ -171,7 +173,7 @@ enum FormFields {
             let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
             box.toggled = {
                 core.edit(id, $0 ? 1 : 0, edit)
-                if let setting = applies { core.apply(setting: setting) }
+                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
             }
             let error = errorLabel(identifier: "field:\(name).error")
             return Row(view: column([box, error], spacing: 4), render: { shown, current in
@@ -215,7 +217,7 @@ enum FormFields {
             let picked: (Int) -> Void = { index in
                 guard index >= 0, index < cases.count else { return }
                 core.edit(id, cases[index], edit)
-                if let setting = applies { core.apply(setting: setting) }
+                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
             }
             let control: NSView
             let select: (Int?) -> Void
@@ -269,7 +271,7 @@ enum FormFields {
                         program: program.map { text($0) })
                     withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
                 }
-                if let setting = applies { core.apply(setting: setting) }
+                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
             }
             return row(name, field, control: popup, show: { shown, current in
                 let listed = items(shown)

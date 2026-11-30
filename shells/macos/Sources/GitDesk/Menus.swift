@@ -117,7 +117,7 @@ enum Menus {
                 core.send(gd_send_diff_copy)
             }
             open.add("Select All", id: "menu.selectAll", action: GD_ACTION_diff_text_selectAll, in: shown) {
-                core.send(side: side, gd_send_diff_text_selectAll)
+                core.send(gd_DiffTextSide(side: side), gd_send_diff_text_selectAll)
             }
             open.separate()
             open.add(GD_TEXT_expand_whole_file, id: "menu.expandWholeFile", action: GD_ACTION_diff_expandWholeFile,
@@ -176,12 +176,12 @@ enum Menus {
                 let path = text(repository.path)
                 open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
                          in: shown, on: path == current, subtitle: path) {
-                    core.send(repository: path, gd_send_repository_select)
+                    core.send(path, gd_send_repository_select)
                 }
                 // With Option held, the row opens the repository in a window of its own.
                 open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
                                   action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
-                    core.send(repository: path, gd_send_repository_openInNewWindow)
+                    core.send(path, gd_send_repository_openInNewWindow)
                 }
             }
             // After them, a group that adds one, as GitHub Desktop's Add button under its list
@@ -215,7 +215,7 @@ enum Menus {
                 open.add(text(gd_MergeStrategy_text(strategy)), id: "strategy:\(strategy.rawValue)",
                          action: GD_ACTION_merge_strategy_select, in: shown, on: choice.selected != 0,
                          subtitle: text(choice.description)) {
-                    core.selectStrategy(strategy)
+                    core.send(gd_MergeStrategyChoice(strategy: strategy), gd_send_merge_strategy_select)
                 }
             }
         } else if let model = gd_model_CommitOptionsMenu(top)?.pointee {
@@ -224,7 +224,7 @@ enum Menus {
                 let option = item.option
                 open.add(text(item.label), id: "commitOption:\(option.rawValue)",
                          action: GD_ACTION_commitOptions_toggle, in: shown, on: item.on != 0) {
-                    core.toggle(commitOption: option)
+                    core.send(gd_CommitOptionToggle(option: option), gd_send_commitOptions_toggle)
                 }
             }
         }
@@ -283,7 +283,7 @@ enum Menus {
         for item in list(model.deleteTags, model.deleteTags_len) {
             let tag = text(item.tag)
             open.add(text(item.title), id: "menu.deleteTag:\(tag)", action: GD_ACTION_tag_deleteOne, in: shown) {
-                core.send(tag: tag, gd_send_tag_deleteOne)
+                core.send(tag, gd_send_tag_deleteOne)
             }
         }
         open.separate()
@@ -371,7 +371,8 @@ enum MainMenu {
         }
         // An item of an area, which sends `area.select` with it.
         func areaItem(_ title: String, _ area: gd_Area, name: String, key: String) -> NSMenuItem {
-            add(title, Entry(action: GD_ACTION_area_select, send: { $0.select(area: area) }, area: area),
+            add(title, Entry(action: GD_ACTION_area_select,
+                             send: { $0.send(gd_AreaChoice(area: area), gd_send_area_select) }, area: area),
                 id: "\(text(gd_action_name(GD_ACTION_area_select))).\(name)", key: key, modifiers: .command)
         }
         func add(_ title: String, _ entry: Entry, id: String, key: String,
@@ -631,7 +632,9 @@ enum MainMenu {
         // ⇧⌘/ is the system's, which opens the search of the Help menu.
         let help = NSMenu(title: "Help")
         func helpItem(_ title: String, _ topic: gd_HelpTopic, name: String) -> NSMenuItem {
-            add(title, Entry(action: GD_ACTION_help_open, send: { $0.openHelp(topic) }),
+            // An action of the app, sent from any window or none: the core names the page of the topic.
+            add(title, Entry(action: GD_ACTION_help_open,
+                             send: { $0.send(gd_HelpOpen(topic: topic), gd_send_help_open) }),
                 id: "\(text(gd_action_name(GD_ACTION_help_open))).\(name)", key: "", modifiers: .command)
         }
         help.addItem(helpItem(GD_TEXT_gitdesk_help, GD_HelpTopic_userGuides, name: "userGuides"))

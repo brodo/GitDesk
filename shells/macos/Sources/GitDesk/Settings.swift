@@ -157,6 +157,6 @@ final class SettingsSheet: NSObject, Sheet, NSToolbarDelegate {
     @objc private func picked(_ item: NSToolbarItem) {
         guard let pane = pane(of: item.itemIdentifier) else { return }
         host?.makeFirstResponder(nil)
-        core.show(pane: pane)
+        core.send(gd_SettingsPanePick(pane: pane), gd_send_settings_pane_select)
     }
 }

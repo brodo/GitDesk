@@ -282,9 +282,15 @@ final class ConfirmSheet: DialogFrame {
     override func submit() {
         switch submits {
         case .confirm: core.send(gd_send_dialog_submit)
-        case .switchBranch: if chosen < cases.count { core.switchBranch(cases[chosen]) }
-        case .deleteBranch: core.deleteBranch(remote: boxShown ? box.state == .on : nil)
-        case .removeRepository: core.removeRepository(moveToTrash: box.state == .on)
+        case .switchBranch:
+            if chosen < cases.count {
+                core.send(gd_SwitchBranchChoice(changes: cases[chosen]), gd_send_branch_switch_submit)
+            }
+        case .deleteBranch:
+            core.send(gd_DeleteBranchChoice(deleteRemote: boxShown ? box.state == .on : nil),
+                      gd_send_branch_delete_submit)
+        case .removeRepository:
+            core.send(gd_RemoveRepositoryChoice(moveToTrash: box.state == .on), gd_send_repository_remove_submit)
         }
     }
 }
@@ -598,28 +604,28 @@ final class ConflictsSheet: DialogFrame {
         conflict.setAccessibilityIdentifier("conflict.sides:\(path)")
         let core = self.core
         let head = ActionButton(text(file.useHead), identifier: "conflict.head:\(path)") {
-            core.send(path: path, gd_send_conflict_useHead)
+            core.send(path, gd_send_conflict_useHead)
         }
         head.stands = GD_ACTION_conflict_useHead
         var sides = [head]
         if let words = optional(file.has_useIncoming, file.useIncoming) {
             let incoming = ActionButton(words, identifier: "conflict.incoming:\(path)") {
-                core.send(path: path, gd_send_conflict_useIncoming)
+                core.send(path, gd_send_conflict_useIncoming)
             }
             incoming.stands = GD_ACTION_conflict_useIncoming
             sides.append(incoming)
         }
         let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)") {
-            core.send(path: path, gd_send_conflict_openInEditor)
+            core.send(path, gd_send_conflict_openInEditor)
         }
         editor.stands = GD_ACTION_conflict_openInEditor
         // The platform's words for the default program and Finder (ADR 0098).
         let program = ActionButton("Open with Default Program", identifier: "conflict.openDefault:\(path)") {
-            core.send(path: path, gd_send_conflict_openDefault)
+            core.send(path, gd_send_conflict_openDefault)
         }
         program.stands = GD_ACTION_conflict_openDefault
         let reveal = ActionButton("Reveal in Finder", identifier: "conflict.reveal:\(path)") {
-            core.send(path: path, gd_send_conflict_reveal)
+            core.send(path, gd_send_conflict_reveal)
         }
         reveal.stands = GD_ACTION_conflict_reveal
         for button in sides + [editor, program, reveal] { button.controlSize = .small }
@@ -640,7 +646,7 @@ final class ConflictsSheet: DialogFrame {
         resolution.setAccessibilityIdentifier("resolved.state:\(path)")
         let core = self.core
         let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)") {
-            core.send(path: path, gd_send_conflict_undo)
+            core.send(path, gd_send_conflict_undo)
         }
         undo.stands = GD_ACTION_conflict_undo
         undo.controlSize = .small

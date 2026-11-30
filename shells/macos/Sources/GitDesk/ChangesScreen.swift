@@ -335,7 +335,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     func controlTextDidChange(_: Notification) {
         guard let shown, shown.can(GD_ACTION_changes_filter) else { return }
-        core.filter(filter.stringValue)
+        core.send(filter.stringValue, gd_send_changes_filter)
     }
 
     // ---- the file list ----
@@ -367,7 +367,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let cell = files.table.makeView(withIdentifier: FileCell.id, owner: nil) as? FileCell ?? FileCell()
         let path = text(file.path)
         cell.show(file, canToggle: shown.can(GD_ACTION_changes_file_toggleInclude)) { [core] in
-            core.send(path: path, gd_send_changes_file_toggleInclude)
+            core.send(path, gd_send_changes_file_toggleInclude)
         }
         return cell
     }
@@ -375,7 +375,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     func tableViewSelectionDidChange(_: Notification) {
         guard !applying, let shown, shown.can(GD_ACTION_changes_file_select) else { return }
         let row = files.table.selectedRow
-        if row >= 0, row < changed.count { core.send(path: text(changed[row].path), gd_send_changes_file_select) }
+        if row >= 0, row < changed.count { core.send(text(changed[row].path), gd_send_changes_file_select) }
     }
 
     /// Space with no modifier includes or leaves out the file selected, as a click on its checkbox
@@ -387,14 +387,14 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let row = files.table.selectedRow
         guard let shown, row >= 0, row < changed.count else { return false }
         if shown.can(GD_ACTION_changes_file_toggleInclude) {
-            core.send(path: text(changed[row].path), gd_send_changes_file_toggleInclude)
+            core.send(text(changed[row].path), gd_send_changes_file_toggleInclude)
         }
         return true
     }
 
     private func openMenu(_ row: Int) {
         guard let shown, row >= 0, row < changed.count, shown.can(GD_ACTION_changes_file_contextMenu) else { return }
-        core.send(path: text(changed[row].path), gd_send_changes_file_contextMenu)
+        core.send(text(changed[row].path), gd_send_changes_file_contextMenu)
     }
 }
 
@@ -545,7 +545,9 @@ final class ChangesFilterView: NSObject, PopoverContent {
             for choice in given {
                 let option = choice.option
                 let box = CheckBox(title: "", identifier: "filter:\(option.rawValue)")
-                box.toggled = { [core] _ in core.toggle(filterOption: option) }
+                box.toggled = { [core] _ in 
+                    core.send(gd_FilterOptionToggle(filterOption: option), gd_send_changesFilter_toggle)
+                }
                 options.addArrangedSubview(box)
             }
         }

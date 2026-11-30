@@ -97,7 +97,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details = CommitDetailsView()
         diff = DiffPane(core: core)
         files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
-            core.send(path: path, gd_send_commitFile_select)
+            core.send(path, gd_send_commitFile_select)
         }
         bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
@@ -116,7 +116,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         super.init()
         files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
-            core.send(path: path, gd_send_commitFile_contextMenu)
+            core.send(path, gd_send_commitFile_contextMenu)
         }
 
         let commits = NSTableColumn(identifier: .init("commit"))
@@ -508,7 +508,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private func openMenu(_ row: Int) {
         guard let shown, row >= 0, row < loaded, shown.can(GD_ACTION_commit_contextMenu),
               let commit = commit(row) else { return }
-        core.send(commit: text(commit.sha), gd_send_commit_contextMenu)
+        core.send(text(commit.sha), gd_send_commit_contextMenu)
     }
 }
 

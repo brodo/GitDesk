@@ -721,13 +721,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let item = outline.item(atRow: outline.selectedRow)
         if let row = item as? Row, let picked = areas.first(where: { $0.area == row.area }), !picked.selected,
            shown?.can(GD_ACTION_area_select) == true {
-            core.select(area: picked.area)
+            core.send(gd_AreaChoice(area: picked.area), gd_send_area_select)
         } else if let picked = entry(of: item), let branch = picked.branch, !picked.selected,
                   shown?.can(picked.remote == nil ? GD_ACTION_branch_show : GD_ACTION_remoteBranch_show) == true {
             if let remote = picked.remote {
-                core.send(remote: remote, branch: branch, gd_send_remoteBranch_show)
+                core.send(gd_send_remoteBranch_show) { gd_RemoteBranch(remote: $0(remote), branch: $0(branch)) }
             } else {
-                core.send(branch: branch, gd_send_branch_show)
+                core.send(branch, gd_send_branch_show)
             }
         } else {
             // What is shown stays selected until an event says otherwise.
@@ -791,17 +791,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let item = outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) : nil
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_select) == true {
-                core.send(worktree: picked.path, gd_send_worktree_select)
+                core.send(picked.path, gd_send_worktree_select)
             }
             return
         }
         guard let picked = entry(of: item), let branch = picked.branch else { return }
         if let remote = picked.remote {
             if shown?.can(GD_ACTION_remoteBranch_checkout) == true {
-                core.send(remote: remote, branch: branch, gd_send_remoteBranch_checkout)
+                core.send(gd_send_remoteBranch_checkout) { gd_RemoteBranch(remote: $0(remote), branch: $0(branch)) }
             }
         } else if shown?.can(GD_ACTION_branch_checkout) == true {
-            core.send(branch: branch, gd_send_branch_checkout)
+            core.send(branch, gd_send_branch_checkout)
         }
     }
 
@@ -811,17 +811,19 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let item = outline.item(atRow: row)
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_contextMenu) == true {
-                core.send(worktree: picked.path, gd_send_worktree_contextMenu)
+                core.send(picked.path, gd_send_worktree_contextMenu)
             }
             return
         }
         guard let picked = entry(of: item), let branch = picked.branch else { return }
         if let remote = picked.remote {
             if shown?.can(GD_ACTION_remoteBranch_contextMenu) == true {
-                core.send(remote: remote, branch: branch, gd_send_remoteBranch_contextMenu)
+                core.send(gd_send_remoteBranch_contextMenu) {
+                    gd_RemoteBranch(remote: $0(remote), branch: $0(branch))
+                }
             }
         } else if shown?.can(GD_ACTION_branch_contextMenu) == true {
-            core.send(branch: branch, gd_send_branch_contextMenu)
+            core.send(branch, gd_send_branch_contextMenu)
         }
     }
 

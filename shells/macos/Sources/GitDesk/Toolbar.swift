@@ -302,6 +302,6 @@ final class DiffSettingsView: NSObject, PopoverContent {
 
     @objc private func choose(_ radio: NSButton) {
         guard radio.tag < choices.count else { return }
-        core.setLayout(choices[radio.tag])
+        core.send(gd_DiffLayout(layout: choices[radio.tag]), gd_send_diffSettings_layout_set)
     }
 }
