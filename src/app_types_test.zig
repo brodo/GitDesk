@@ -42,5 +42,6 @@ test "the types of the app core hold no IO" {
         @import("app/texts/withheld.zig"),
         @import("app/texts/words.zig"),
         @import("app/view_models.zig"),
+        @import("app/windows.zig"),
     });
 }
