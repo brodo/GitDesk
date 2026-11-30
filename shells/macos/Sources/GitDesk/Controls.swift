@@ -310,6 +310,17 @@ func label(_ text: String = "", size: CGFloat = NSFont.systemFontSize, bold: Boo
     return label
 }
 
+/// A label that wraps at the width it is given, whichever pass of the layout measures it first: its
+/// height is one for one text and one width.
+final class WidthWrappedLabel: NSTextField {
+    override func layout() {
+        super.layout()
+        guard preferredMaxLayoutWidth != bounds.width else { return }
+        preferredMaxLayoutWidth = bounds.width
+        invalidateIntrinsicContentSize()
+    }
+}
+
 /// The label under a field that says what is wrong with it.
 @MainActor
 func errorLabel(identifier: String) -> NSTextField {

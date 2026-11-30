@@ -36,7 +36,12 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     /// The banner of an operation that waits, and the button that shows its conflicts.
-    private let banner = label(size: NSFont.smallSystemFontSize)
+    private let banner: NSTextField = {
+        let label = WidthWrappedLabel(wrappingLabelWithString: "")
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.isSelectable = false
+        return label
+    }()
     private let conflicts: ActionButton
     private let bannerBox = NSView()
     private let files = FileTable()
@@ -167,8 +172,19 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // The banner: a tinted box under the header, with what waits and the button to the conflicts.
         let bannerFill = Fill(NSColor.systemOrange.withAlphaComponent(0.14), radius: Metrics.radius)
         let warning = symbol("exclamationmark.triangle.fill", size: 13, color: .systemOrange)
-        let bannerStack = row([warning, column([banner, conflicts], spacing: 6)], spacing: 8)
+        // The text takes the width the box leaves it, and the box is as high as its text and button:
+        // each is said, so that one text has one height.
+        let bannerWords = column([banner, conflicts], spacing: 6)
+        let bannerStack = row([warning, bannerWords], spacing: 8)
         bannerStack.alignment = .top
+        bannerStack.distribution = .fill
+        banner.widthAnchor.constraint(equalTo: bannerWords.widthAnchor).isActive = true
+        bannerWords.setHuggingPriority(.init(1), for: .horizontal)
+        for way in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            warning.setContentHuggingPriority(.required, for: way)
+        }
+        bannerWords.setHuggingPriority(.required, for: .vertical)
+        bannerWords.bottomAnchor.constraint(equalTo: bannerStack.bottomAnchor, constant: -10).isActive = true
         bannerStack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         bannerFill.pin(to: bannerBox)
         bannerStack.pin(to: bannerBox)
