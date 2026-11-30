@@ -848,7 +848,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 }
 
 /// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge.
-private final class AreaCell: NSTableCellView {
+final class AreaCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("area")
     private let badge = NSTextField(labelWithString: "")
 
@@ -902,7 +902,7 @@ private final class AreaCell: NSTableCellView {
 /// and closes the group, with the core's words as its help, which sends `worktree.new.open`. The
 /// button shows while the pointer is over the header, as the disclosure control does and as
 /// Mail's header shows Add Mailbox; it is there for VoiceOver and a click all the while.
-private final class GroupCell: NSTableCellView {
+final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
     private let add: ActionButton
     /// The button at the cell's trailing end, while no disclosure control is beside it.
@@ -1000,7 +1000,7 @@ private final class GroupCell: NSTableCellView {
 /// A row of a branch, a remote, a folder or a worktree: its symbol, in the accent color, or a
 /// checkmark in its place where it is checked out, as GitHub Desktop marks the current branch;
 /// its title; and the core's marks in secondary text at its trailing end.
-private final class BranchCell: NSTableCellView {
+final class BranchCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("branch")
     private let marks = NSStackView()
 
