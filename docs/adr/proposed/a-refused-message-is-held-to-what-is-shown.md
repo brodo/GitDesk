@@ -196,7 +196,5 @@ in `uim/test/host_test.zig` too.
 - Rests on [ADR 0243](../0243-the-simulation-runs-through-the-host-alone.md) and
   [ADR 0241](../0241-a-session-through-the-host-runs-on-a-scheduler-the-simulator-controls.md);
   [ADR 0233](../0233-the-log-of-a-session-and-its-replay.md) for the recorder.
-- Impacts nothing of the proposals
-  [an action cancels the calls of an operation](an-action-cancels-the-calls-of-an-operation.md) and
-  [a dialog opens over the window when the model
-  says so](a-dialog-opens-over-the-window-when-the-model-says-so.md).
+- Impacts nothing of [ADR 0273](../0273-an-action-cancels-the-calls-of-an-operation.md) and
+  [ADR 0274](../0274-a-dialog-opens-over-the-window-when-the-model-says-so.md).

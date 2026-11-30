@@ -147,7 +147,5 @@ which the host reads after each message to tell the jobs of calls that stop.
   [ADR 0231](0231-the-hooks-an-app-core-is-written-against.md).
 - Impacted by [ADR 0266](0266-a-question-of-a-call-that-is-cancelling-is-cancelled.md): a cancel by
   this action meets a question as `cancel(id)` does.
-- Impacts the proposal [a dialog opens over the window when the model says so][dialog]: such a
-  dialog may stop the work it is about with this target.
-
-[dialog]: proposed/a-dialog-opens-over-the-window-when-the-model-says-so.md
+- Impacts [ADR 0274](0274-a-dialog-opens-over-the-window-when-the-model-says-so.md): a dialog the
+  model opens may stop the work it is about with this target.

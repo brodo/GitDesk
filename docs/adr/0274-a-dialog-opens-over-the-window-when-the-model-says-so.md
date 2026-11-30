@@ -1,6 +1,6 @@
 # A dialog opens over the window when the model says so
 
-## What a person sees now
+## What a person sees
 
 In an app built on the library, a dialog appears by itself only where a person did something, a
 command asks a question, or work that ran beside the views failed. A fact that arrives from
@@ -18,30 +18,30 @@ outside, or from work that ran in the background, can't bring one up over what t
 - **Going back from such a dialog while the fact still holds** shows it again at once, from the
   view under it that leaves for it; only an action that changes the fact leaves it.
 
-In GitDesk the person sees no difference today: what it asks while a command runs is a question of
-the command ([ADR 0252](../0252-git-asks-for-credentials-in-a-dialog.md)), and nothing it shows
-rests on a fact from outside that wants a dialog.
+In GitDesk the person sees no difference: what it asks while a command runs is a question of the
+command ([ADR 0252](0252-git-asks-for-credentials-in-a-dialog.md)), and nothing it shows rests on a
+fact from outside that wants a dialog.
 
 A person who writes a machine has one way: give every view that may be on top a condition that
 leaves for the dialog. A view has one such condition, and a menu or a dialog of a library or of
 another part of the app may have none.
 
-## What a reference app does
+**What a reference app does.** GitHub Desktop and Tower are no libraries. On macOS such an alert
+is a sheet over its window, as TextEdit and Xcode ask about a document changed on disk; a window
+that shows a sheet already shows the second when the first ends, or over it where it is critical.
+How a shell draws a dialog over a dialog is its own, as for a question of a command.
 
-GitHub Desktop and Tower are no libraries. On macOS such an alert is a sheet over its window, as
-TextEdit and Xcode ask about a document changed on disk; a window that shows a sheet already
-shows the second when the first ends, or over it where it is critical. How a shell draws a dialog
-over a dialog is its own, as for a question of a command.
+**What ADR 0251 answers, and what is left.**
+[ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) opens a dialog over whatever
+the window shows where a call asks a question, which answers what issue 423cac9 was raised for:
+the dialogs that ask for a password while a fetch, a pull or a push runs. Left is a dialog that
+rests on a fact of the model and on no call: one a notification, a source, a task or the result of
+work beside the views makes true.
 
-## What ADR 0251 answers, and what is left
+**What it costs to undo.** A machine that names the new field no longer compiles: its dialogs go
+back to a condition on every view that may be on top.
 
-[ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md) opens a dialog over
-whatever the window shows where a call asks a question, which answers what issue 423cac9 was
-raised for: the dialogs that ask for a password while a fetch, a pull or a push runs. Left is a
-dialog that rests on a fact of the model and on no call: one a notification, a source, a task or
-the result of work beside the views makes true.
-
-## What is recommended
+## Decision
 
 **A dialog may say the condition it opens on, and the kinds of window it opens in.** After every
 message, in each such window where the condition holds, the dialog opens over whatever is shown,
@@ -72,37 +72,41 @@ say nothing of it, so a menu or a dialog written without it is no place it waits
 know where it can open, the stacks a window can hold count it, and the simulator reaches it where
 the model makes its condition hold, as it reaches any condition.
 
-## Considered options
-
-- **The window's kind requires a condition, and leaves for the dialog otherwise.** The dialog is
-  then the one view on top that may fail the condition, an exception every check and the runtime
-  write once more, and the requirement of a window is "nothing is due", which says nothing of what
-  the dialog is about.
-- **A notification or a source names a target,** and the dialog opens when it posts. A fact
-  outlives the message that brought it: posted while a command blocks, the target has nowhere to
-  go; the dialog can't close when the fact goes; and a task's result or a notification the app core
-  folds into a fact it already has opens nothing. The exploration can't tell when a post leads to it.
-- **A hook of the app core returns the view to open.** Navigation written in the app core, which
-  [ADR 0230](../0230-the-ui-machine-and-its-format.md) refuses for a table the library checks.
-- **Every view that may be on top requires the condition,** as now. A view has one `requires`, a
-  menu has to be written for it, and going back from the dialog shows it again.
-- **It opens over another such dialog.** Two facts would stack two dialogs, and a window's stack
-  would grow with each kind; on macOS such sheets come one after the other.
-- **It opens over a question of a command.** [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)
-  keeps the question on top while it asks, so its answer is never given in a dialog the person
-  did not see.
-
 ## Consequences
 
 - To undo: the field leaves the format, and a machine that names it no longer compiles; its dialogs
   go back to a condition on every view that may be on top. No line of a log, no function of the C
   ABI and no world of the simulator changes; the digest of a machine that names it does.
 - A dialog may appear over another dialog without an action, as one of a failed command or of a
-  question does now: a shell draws it as any dialog over a dialog.
+  question does: a shell draws it as any dialog over a dialog.
 - A dialog that a condition opens has no `requires` of its own: its condition is that.
 - A fact of the app's that wants a dialog in no window of its own, such as an update ready for the
   whole app, has none: it names the kinds it opens in, and opens in each window of them where it
   holds.
+- A dialog a condition opens about work that runs, such as "The server is not answering. Keep
+  Waiting / Stop", stops it with the target `.cancelOf` of
+  [ADR 0273](0273-an-action-cancels-the-calls-of-an-operation.md).
+
+## Considered options
+
+- **The window's kind requires a condition, and leaves for the dialog otherwise.** Refused: the
+  dialog is then the one view on top that may fail the condition, an exception every check and the
+  runtime write once more, and the requirement of a window is "nothing is due", which says nothing
+  of what the dialog is about.
+- **A notification or a source names a target,** and the dialog opens when it posts. Refused: a
+  fact outlives the message that brought it. Posted while a command blocks, the target has nowhere
+  to go; the dialog can't close when the fact goes; and a task's result or a notification the app
+  core folds into a fact it already has opens nothing. The exploration can't tell when a post leads
+  to it.
+- **A hook of the app core returns the view to open.** Refused: navigation written in the app core,
+  which [ADR 0230](0230-the-ui-machine-and-its-format.md) refuses for a table the library checks.
+- **Every view that may be on top requires the condition,** as now. Refused: a view has one
+  `requires`, a menu has to be written for it, and going back from the dialog shows it again.
+- **It opens over another such dialog.** Refused: two facts would stack two dialogs, and a window's
+  stack would grow with each kind; on macOS such sheets come one after the other.
+- **It opens over a question of a command.** Refused:
+  [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) keeps the question on top
+  while it asks, so its answer is never given in a dialog the person did not see.
 
 ## In the code
 
@@ -134,8 +138,8 @@ the model makes its condition hold, as it reaches any condition.
 
 ## Tried
 
-[uim/test/model_opens_spike_test.zig](../../../uim/test/model_opens_spike_test.zig), with
-the `requires` there are, on a machine whose notification says that something is due:
+[uim/test/model_opens_spike_test.zig](../../uim/test/model_opens_spike_test.zig), with the
+`requires` there were before the field, on a machine whose notification says that something is due:
 
 - over the main view the dialog opens in the message that brought the notification;
 - over a menu without the condition it waits until the menu closes, and over a dialog whose one
@@ -146,15 +150,14 @@ the `requires` there are, on a machine whose notification says that something is
 
 The rest relies on what is built: the runtime opens a dialog over whatever is shown inside any
 message, the transient views closing, as a question does
-([uim/test/asks_test.zig](../../../uim/test/asks_test.zig)), and it checks a `requires` after every
+([uim/test/asks_test.zig](../../uim/test/asks_test.zig)), and it checks a `requires` after every
 message.
 
 ## Relations
 
-- Answers issue 423cac9; rests on [ADR 0230](../0230-the-ui-machine-and-its-format.md) and
-  [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md).
-- Impacted by [ADR 0273](../0273-an-action-cancels-the-calls-of-an-operation.md): a dialog a
-  condition opens about work that runs, such as "The server is not answering. Keep Waiting / Stop",
-  stops it with the target `.cancelOf`.
+- Answers issue 423cac9; rests on [ADR 0230](0230-the-ui-machine-and-its-format.md) and
+  [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md).
+- Impacted by [ADR 0273](0273-an-action-cancels-the-calls-of-an-operation.md): a dialog a
+  condition opens about work that runs stops it with the target `.cancelOf`.
 - Impacts issue 3a0633e, "The view model of a view an error route opens can't read the error":
   both are about a view opened by something other than an action.
