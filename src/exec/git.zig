@@ -40,6 +40,10 @@ pub const Git = struct {
         // No pager and no editor: a command that wants one fails instead of waiting.
         .{ "GIT_PAGER", "cat" },
         .{ "GIT_EDITOR", "true" },
+        // An interactive rebase, as a pull under `pull.rebase=interactive` runs, takes its steps
+        // as git wrote them: `sequence.editor` of the person's config is read before
+        // `GIT_EDITOR`. A reorder and a squash set their own (`rewrite.zig`).
+        .{ "GIT_SEQUENCE_EDITOR", "true" },
         .{ "GIT_MERGE_AUTOEDIT", "no" },
         // No lock a command can do without: a read runs beside a command that changes the
         // repository (ADR 0081), and must not take the lock of the index from it.

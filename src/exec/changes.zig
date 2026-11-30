@@ -429,12 +429,14 @@ fn quoted(w: *std.Io.Writer, prefix: []const u8, path: []const u8) !void {
     try w.writeByte('"');
 }
 
-/// Commits the index with the message, or replaces the last commit with it.
+/// Commits the index with the message, or replaces the last commit with it. The message is kept as
+/// it is but for the white space around its lines, its lines that start with `#` too, whatever
+/// `commit.cleanup` says, as a squash keeps it (`rewrite.zig`).
 pub fn commit(work: *Work, request: t.CommitMessage) !void {
     try work.inSubject();
     const a = work.arena;
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "commit", "--quiet", "-m", request.summary });
+    try args.appendSlice(a, &.{ "commit", "--quiet", "--cleanup=whitespace", "-m", request.summary });
     if (request.description.len != 0) try args.appendSlice(a, &.{ "-m", request.description });
     if (request.amend) try args.append(a, "--amend");
     if (request.allowEmpty) try args.append(a, "--allow-empty");

@@ -88,6 +88,24 @@ const Reads = struct {
     }
 };
 
+/// Has the repository `name` sign its commits with a key of ssh's, made in the sandbox; none where
+/// the system has no `ssh-keygen`.
+fn signCommits(s: *Sandbox, name: []const u8) !void {
+    const search_path = s.git_environment.searchPath orelse return;
+    const keygen = try sandbox.findProgram(s.arena(), s.io, search_path, "ssh-keygen") orelse return;
+    const key = try s.path("signing-key");
+    var child = try std.process.spawn(s.io, .{
+        .argv = &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key },
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .ignore,
+    });
+    _ = try child.wait(s.io);
+    _ = try s.git(name, &.{ "config", "gpg.format", "ssh" });
+    _ = try s.git(name, &.{ "config", "user.signingKey", try s.arena().print("{s}.pub", .{key}) });
+    _ = try s.git(name, &.{ "config", "commit.gpgSign", "true" });
+}
+
 fn plain(of: t.DiffOf) t.DiffRequest {
     return .{ .extent = .{ .plain = of } };
 }
@@ -100,6 +118,9 @@ test "a person's git config changes nothing of a diff, the history, the status o
     });
     const first = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "v1" });
+    // The commits after it are signed, with a key of ssh's made here, whose check
+    // `log.showSignature` would print before each.
+    try signCommits(s, "work");
     try s.commitFile("work", "notes.txt", "one\n\n3\nfour\nfive\nsix\n", "Three as a number");
     const second = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "branch", "topic", first });
@@ -122,6 +143,43 @@ test "a person's git config changes nothing of a diff, the history, the status o
 
     try s.write(sandbox.global_config, hostile);
     try defaults.expectSame(try Reads.of(s, repo, first, second));
+}
+
+test "a commit keeps the lines of its message that start with #, whatever commit.cleanup says" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "a\n");
+    try s.write(sandbox.global_config, "[init]\ndefaultBranch = main\n[commit]\ncleanup = strip\n");
+    _ = try s.commit(repo, .{
+        .summary = "#1 First",
+        .description = "# kept\n\nmore  ",
+        .amend = false,
+        .allowEmpty = false,
+        .options = &.{},
+    }, &.{"a.txt"});
+    // `%B` and the line end of the format after it.
+    try expectEqualStrings("#1 First\n\n# kept\n\nmore\n\n", try s.git("work", &.{ "log", "-1", "--format=%B" }));
+}
+
+test "a pull that rebases interactively runs no sequence editor of the person's, and no editor of the message" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    try s.commitFile("other", "b.txt", "b\n", "Add b");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    // Editors that would wait for a person, as a terminal's editor does, and say that they ran.
+    try s.writeScript("editor", try s.arena().print("echo ran >> '{s}'; exit 1", .{try s.path("ran")}));
+    const editor = try s.path("editor");
+    try s.write(sandbox.global_config, try s.arena().print(
+        "[init]\ndefaultBranch = main\n[pull]\nrebase = interactive\n[sequence]\neditor = {s}\n[core]\neditor = {s}\n",
+        .{ editor, editor },
+    ));
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    try std.testing.expect(!try s.exists("ran"));
+    try expectEqualStrings("Add c\nAdd b\nFirst\n", try s.git("work", &.{ "log", "--format=%s" }));
 }
 
 test "the first commit's file has its patch by the arguments of its command, whatever config git is handed" {

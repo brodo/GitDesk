@@ -250,12 +250,17 @@ How an executor works:
     none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,
     `diff.dstPrefix`, `core.quotePath`), which the parser doesn't read, where every list of paths
     is `-z`; `diff.external`, by `--no-ext-diff` on every patch; `diff.renames`, by
-    `--no-renames` on every list of files and a patch of one path; `diff.context`, by `-U`;
+    `--no-renames` on every list of files, where a patch of one path has no other path to pair
+    it with as a rename; `diff.context`, by `-U`;
     `diff.relative`, as every command runs at the top of its working tree; `status.*`, by
     `--porcelain=v2 -z --branch --show-stash --no-renames --untracked-files=all`; `log.date`, by
     `--date=raw`; `log.decorate` and `log.excludeDecoration`, by `--decorate=full` and
     `--decorate-refs=refs/tags/`, the tags being all `%D` is read for; `log.abbrevCommit` and
-    `format.pretty`, by a `--format` of full shas.
+    `format.pretty`, by a `--format` of full shas; `commit.cleanup`, by `--cleanup=whitespace`
+    on a commit, so a line of its message that starts with `#` is kept, as a squash keeps it
+    ([decisions](decisions.md)); `sequence.editor`, by `GIT_SEQUENCE_EDITOR=true` among the
+    variables every command runs with, which a reorder and a squash set to their own, so a pull
+    under `pull.rebase=interactive` runs no editor.
   - the person's: what changes how a diff looks and not how it reads, `diff.algorithm`,
     `diff.indentHeuristic`, `diff.interHunkContext` and `diff.orderFile`, and how a commit is
     written, `i18n.commitEncoding`.
