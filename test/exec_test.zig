@@ -387,6 +387,108 @@ test "on a branch without a commit, a file's diff is the working tree's against 
     try expectEqualStrings(ten_lines, try s.git("fresh", &.{ "show", "HEAD:a.txt" }));
 }
 
+/// Expects `diff` to be of a file deleted whole, whose one line was `line`.
+fn expectDeleted(diff: t.LoadedDiff, line: []const u8) !void {
+    try expectEqual(.text, diff.content);
+    try expectEqual(1, diff.hunks.len);
+    try expectEqualStrings("@@ -1 +0,0 @@", diff.hunks[0].header);
+    try expectEqual(1, diff.hunks[0].lines.len);
+    try expectEqual(.removed, diff.hunks[0].lines[0].kind);
+    try expectEqualStrings(line, diff.hunks[0].lines[0].text);
+}
+
+test "a file the last commit has and the index doesn't is diffed against the last commit" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/removed.txt", "removed\n");
+    try s.write("work/moved.txt", "moved\n");
+    try s.write("work/kept.txt", "kept\n");
+    _ = try s.git("work", &.{ "add", "--", "." });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "First" });
+    _ = try s.git("work", &.{ "rm", "--quiet", "--", "removed.txt" });
+    _ = try s.git("work", &.{ "mv", "--", "moved.txt", "there.txt" });
+    _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "--", "kept.txt" });
+    const index = try s.read("work/.git/index");
+    // Each is a deletion the status names, and the old half of the move too.
+    try expectDeleted(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "removed.txt" } })), "removed");
+    try expectDeleted(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "moved.txt" } })), "moved");
+    try expectDeleted(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "kept.txt" } })), "kept");
+    try expectDeleted(try s.call(.@"Git.Diff", repo, wholeDiff(.{ .working = .{ .path = "moved.txt" } })), "moved");
+    const there = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "there.txt" } }));
+    try expectEqual(.added, there.hunks[0].lines[0].kind);
+    try expectEqualSlices(u8, index, try s.read("work/.git/index"));
+}
+
+test "an untracked link shows its target as git does, a folder's too, and a repository in a folder fails" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.write("work/folder/inside.txt", "inside\n");
+    const cwd = std.Io.Dir.cwd();
+    try cwd.symLink(s.io, "a.txt", try s.path("work/to-file"), .{});
+    try cwd.symLink(s.io, "folder", try s.path("work/to-folder"), .{ .is_directory = true });
+    for ([_][2][]const u8{ .{ "to-file", "a.txt" }, .{ "to-folder", "folder" } }) |link| {
+        const linked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = link[0] } }));
+        try expectEqual(.text, linked.content);
+        try expectEqual(1, linked.hunks.len);
+        try expectEqual(1, linked.hunks[0].lines.len);
+        try expectEqual(.added, linked.hunks[0].lines[0].kind);
+        try expectEqualStrings(link[1], linked.hunks[0].lines[0].text);
+        try expect(linked.hunks[0].lines[0].noNewline);
+    }
+    // A repository of its own, which the status names as a folder.
+    _ = try s.init("work/nested");
+    try s.commitFile("work/nested", "n.txt", "n\n", "Nested");
+    const status = try s.status(repo);
+    var named = false;
+    for (status.changes) |change| named = named or std.mem.eql(u8, change.path, "nested/");
+    try expect(named);
+    const nested = try s.expectFailure(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "nested/" } }));
+    try expectSays(nested, "nested/");
+}
+
+test "a file whose type changed is one diff, in the working tree and in a commit" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.remove("work/a.txt");
+    try std.Io.Dir.cwd().symLink(s.io, "b.txt", try s.path("work/a.txt"), .{});
+    for ([_]t.DiffRequest{
+        plainDiff(.{ .working = .{ .path = "a.txt" } }),
+        wholeDiff(.{ .working = .{ .path = "a.txt" } }),
+    }) |request| {
+        const changed = try s.call(.@"Git.Diff", repo, request);
+        try expectTypeChanged(changed);
+    }
+    _ = try s.git("work", &.{ "add", "--", "a.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Link a" });
+    const sha = try s.revParse("work", "HEAD");
+    const of_commit = plainDiff(.{ .commit = .{ .shas = &.{sha}, .path = "a.txt" } });
+    try expectTypeChanged(try s.call(.@"Git.Diff", repo, of_commit));
+    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.call(
+        .@"Git.Diff",
+        repo,
+        plainDiff(.{ .commits = .{ .shas = &.{sha} } }),
+    )).files);
+}
+
+/// Expects `diff` to be of `a.txt`, a file of the line `a` that became a link to `b.txt`.
+fn expectTypeChanged(diff: t.LoadedDiff) !void {
+    try expectEqual(.text, diff.content);
+    try expectEqual(2, diff.hunks.len);
+    try expectEqual(.removed, diff.hunks[0].lines[0].kind);
+    try expectEqualStrings("a", diff.hunks[0].lines[0].text);
+    try expectEqual(.added, diff.hunks[1].lines[0].kind);
+    try expectEqualStrings("b.txt", diff.hunks[1].lines[0].text);
+    try expect(!diff.canExpand());
+}
+
 test "a diff that is longer than the cap is cut off" {
     const s = try Sandbox.create();
     defer s.destroy();

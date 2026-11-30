@@ -83,15 +83,22 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     const lines_at = switch (of) {
         .working => |working| at: {
             const path = working.path;
-            const tracked = try r.succeeds(&.{ literal, "ls-files", "--error-unmatch", "--", path });
+            const head = try hasHead(r);
+            // A file the index has, or the last commit: one `git rm`, `git rm --cached` or the old
+            // path of a `git mv` took from the index is a deletion the status names.
+            const tracked = try r.succeeds(if (head)
+                &.{ literal, "ls-files", "--error-unmatch", "--with-tree=HEAD", "--", path }
+            else
+                &.{ literal, "ls-files", "--error-unmatch", "--", path });
             if (!tracked) {
+                if (try untrackedOther(work, path)) |other| return other;
                 differs_from_nothing = true;
                 break :at try patch(a, &args, &.{ "diff", "--no-index" }, lines, &.{ "--", "/dev/null", path });
             }
             // The file as the working tree has it, against the last commit, or against nothing
             // on a branch without one. The plumbing command: `git diff` refreshes the index,
             // and writes it under its lock.
-            const base = if (try hasHead(r)) "HEAD" else try emptyTree(r);
+            const base = if (head) "HEAD" else try emptyTree(r);
             break :at try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
         },
         .commits => |commits| return filesOf(r, commits.shas),
@@ -129,7 +136,10 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         error.OutputTooLong => return .{ .path = file, .content = .tooLong },
         else => |other| return other,
     };
-    if (output.code != 0 and !(differs_from_nothing and output.code == 1)) return r.failed(args.items, output);
+    // `git diff --no-index` says that the file differs with exit code 1, and that it couldn't
+    // read it with exit code 1 too, and words on stderr.
+    const differs = differs_from_nothing and output.code == 1 and output.stderr.len == 0;
+    if (output.code != 0 and !differs) return r.failed(args.items, output);
     const read = try patch_of.parse(a, output.stdout);
     var loaded: t.LoadedDiff = .{
         .path = file,
@@ -163,6 +173,35 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         },
     }
     return loaded;
+}
+
+/// The diff of `path`, which git doesn't track, where it is no file `git diff --no-index` reads:
+/// a link, which shows its target as git shows a link's, as a line without a line end, whether it
+/// names a file or a folder, which `git diff --no-index` would read through; and a folder, which
+/// the status names where it holds a repository of its own, and has no diff. Null for any other.
+fn untrackedOther(work: *Work, path: []const u8) !?t.LoadedDiff {
+    const r = &work.run;
+    const on_disk = try std.fs.path.join(work.arena, &.{ work.repository.?, path });
+    const cwd = Io.Dir.cwd();
+    const stat = cwd.statFile(work.io, on_disk, .{ .follow_symlinks = false }) catch return null;
+    switch (stat.kind) {
+        .directory => return r.fail("{s} is a repository of its own, which has no diff", .{path}),
+        .sym_link => {
+            var buffer: [std.fs.max_path_bytes]u8 = undefined;
+            const len = cwd.readLink(work.io, on_disk, &buffer) catch |e| {
+                const why = disk.why(e, .read) orelse return e;
+                return r.fail("the link {s} can't be read, as {s}", .{ path, why });
+            };
+            const text = try work.arena.print(
+                "diff --git a/{0s} b/{0s}\nnew file mode 120000\n--- /dev/null\n+++ b/{0s}\n" ++
+                    "@@ -0,0 +1 @@\n+{1s}\n\\ No newline at end of file\n",
+                .{ path, buffer[0..len] },
+            );
+            const read = try patch_of.parse(work.arena, text);
+            return .{ .path = path, .content = .text, .notUtf8 = read.not_utf8, .hunks = read.hunks };
+        },
+        else => return null,
+    }
 }
 
 /// Whether the file of the patch `args` asks for, with `hunks`, has a line after the last of

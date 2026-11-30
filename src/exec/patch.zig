@@ -36,6 +36,9 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
     // The lines of each side the open hunk's header counts that are still to come.
     var old_left: u32 = 0;
     var new_left: u32 = 0;
+    // The header of the last file: git writes a file whose type changed, one that became a link,
+    // as two of the same header, a deletion and an addition, which are one file.
+    var last_file: []const u8 = "";
     var rest = std.mem.splitScalar(u8, text, '\n');
     while (rest.next()) |line| {
         // The text ends with a line end, after which nothing is a line.
@@ -89,7 +92,8 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
                 new_left = numbers.newLines;
             }
         } else if (starts(line, "diff --git ")) {
-            read.files += 1;
+            if (!std.mem.eql(u8, line, last_file)) read.files += 1;
+            last_file = line;
         } else if (starts(line, "Binary files ") or starts(line, "GIT binary patch")) {
             read.binary = true;
         } else if (starts(line, "new file mode ") or starts(line, "deleted file mode ")) {
@@ -337,6 +341,11 @@ test "the headers of a patch say whether it holds a whole file, a binary one or 
     const two = try parse(a, "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n");
     try expectEqual(.{ 2, 2 }, .{ two.files, two.hunks.len });
     try expectEqual(0, (try parse(a, "")).hunks.len);
+    // A file that became a link is one file, deleted and added.
+    const retyped = try parse(a, "diff --git a/f b/f\ndeleted file mode 100644\n--- a/f\n+++ /dev/null\n" ++
+        "@@ -1 +0,0 @@\n-a\ndiff --git a/f b/f\nnew file mode 120000\n--- /dev/null\n+++ b/f\n" ++
+        "@@ -0,0 +1 @@\n+g\n\\ No newline at end of file\n");
+    try expectEqual(.{ 1, 2, true }, .{ retyped.files, retyped.hunks.len, retyped.whole });
     // A line that is not UTF-8 is still text a view can show.
     const latin = try parse(a, "@@ -1 +1 @@\n-caf\xe9\n+ok\n");
     try expectEqualStrings("caf\u{FFFD}", latin.hunks[0].lines[0].text);

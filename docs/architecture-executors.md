@@ -266,6 +266,14 @@ How an executor works:
   oldest to the newest. The diff of a file of one commit is against its first parent too, a
   merge commit's as well, so a file a merge brought has the lines it brought
   ([ADR 0146](adr/index.md#0146)).
+  A file of the working tree that the index or the last commit has is diffed against the last
+  commit, one removed from the index as well (`git rm`, the old path of a `git mv`,
+  `git rm --cached`), which shows as deleted; one git tracks in neither is diffed against
+  nothing with `git diff --no-index`, whose exit code 1 says it differs where git said nothing on
+  stderr. A link git doesn't track shows its target as git shows a link's, one to a folder too,
+  as a line without a line end; a folder the status names, a repository of its own, has no diff,
+  and fails with words that say so. A file whose type changed, a file that became a link or the
+  other way round, is one diff, of the lines the old one had removed and the new one's added.
   A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
   (`LoadedDiff.notUtf8`): no line of it can be picked
   ([ADR 0150](adr/index.md#0150)).
