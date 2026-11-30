@@ -150,27 +150,30 @@ pub const SshServer = struct {
             return error.SkipZigTest;
         }
 
-        const free = try freePort(s.io);
         var sshd_env: Env = .init(s.gpa);
         defer sshd_env.deinit();
         try sshd_env.put("PATH", s.git_environment.searchPath.?);
-        const log = try Io.Dir.cwd().createFile(s.io, try s.path("sshd.log"), .{});
-        defer log.close(s.io);
-        // `sshd -D` outlives the process that started it. A shell holds it, and kills it once its
-        // input ends: when `stop` closes it, and when the test's process ends however it ends,
-        // a test that panics or a run that is killed among them.
-        const port_text = try a.print("{d}", .{free});
-        var child = try std.process.spawn(s.io, .{
-            .exe = .{ .path = Io.Dir.cwd() },
-            .argv = &.{ "/bin/sh", "-c", watchdog, "sh", sshd, "-D", "-e", "-f", config, "-p", port_text },
-            .cwd = .{ .path = s.root },
-            .environ_map = &sshd_env,
-            .stdin = .pipe,
-            .stdout = .ignore,
-            .stderr = .{ .file = log },
-        });
+        // A port free a moment ago may be taken before `sshd` binds it, which it then says.
+        var tries: usize = 0;
+        const free, var child = while (true) : (tries += 1) {
+            const free = try freePort(s.io);
+            const port_text = try a.print("{d}", .{free});
+            var child = try spawnSshd(s, &sshd_env, &.{ sshd, "-D", "-e", "-f", config, "-p", port_text });
+            errdefer endShell(s.io, &child);
+            switch (try awaitListening(s)) {
+                .listening => break .{ free, child },
+                .ended => {
+                    const log = try s.read("sshd.log");
+                    if (tries < 4 and std.mem.find(u8, log, "Address already in use") != null) {
+                        endShell(s.io, &child);
+                        continue;
+                    }
+                    std.debug.print("sshd ended before it listened: {s}\n", .{log});
+                    return error.SshdEnded;
+                },
+            }
+        };
         errdefer endShell(s.io, &child);
-        try awaitListening(s);
         return .{
             .s = s,
             .child = child,
@@ -186,9 +189,43 @@ pub const SshServer = struct {
         endShell(server.s.io, &server.child);
     }
 
+    /// Starts `sshd` with its arguments in a shell of the sandbox, its output in `sshd.log`.
+    /// `sshd -D` outlives the process that started it. The shell holds it, and kills it once its
+    /// input ends: when `stop` closes it, and when the test's process ends however it ends, a
+    /// test that panics or a run that is killed among them.
+    fn spawnSshd(s: *Sandbox, environment: *const Env, argv: []const []const u8) !std.process.Child {
+        const a = s.arena();
+        const log = try Io.Dir.cwd().createFile(s.io, try s.path("sshd.log"), .{});
+        defer log.close(s.io);
+        const shell: []const []const u8 = &.{ "/bin/sh", "-c", watchdog, "sh" };
+        return std.process.spawn(s.io, .{
+            .exe = .{ .path = Io.Dir.cwd() },
+            .argv = try std.mem.concat(a, []const u8, &.{ shell, argv }),
+            .cwd = .{ .path = s.root },
+            .environ_map = environment,
+            .stdin = .pipe,
+            .stdout = .ignore,
+            .stderr = .{ .file = log },
+        });
+    }
+
     /// Runs its arguments, the command of `sshd`, until the input of the shell ends, and then
-    /// kills it and waits for it.
-    const watchdog = "\"$@\" & read -r _; kill $!; wait $!";
+    /// kills it and waits for it; where `sshd` ends first, it says so in its output, as
+    /// `ended_line` and the status, and stops reading its input. A command started in the
+    /// background reads no input, so the input is handed to its reader as the descriptor 3.
+    const watchdog =
+        \\exec 3<&0
+        \\"$@" &
+        \\sshd=$!
+        \\(read -r _ <&3; kill $sshd) &
+        \\reader=$!
+        \\wait $sshd
+        \\status=$?
+        \\kill $reader 2>/dev/null
+        \\echo "
+    ++ ended_line ++
+        \\ $status" >&2
+    ;
 
     /// Ends the input of the shell that holds `sshd`, and waits for both.
     fn endShell(io: Io, child: *std.process.Child) void {
@@ -314,12 +351,16 @@ fn freePort(io: Io) !u16 {
     return server.socket.address.getPort();
 }
 
-/// Waits until `sshd` says it listens, some ten seconds at most.
-fn awaitListening(s: *Sandbox) !void {
+/// What the shell that holds `sshd` writes once `sshd` ended, with its status.
+const ended_line = "sshd ended with";
+
+/// Waits until `sshd` says it listens, or the shell says it ended, some ten seconds at most.
+fn awaitListening(s: *Sandbox) !enum { listening, ended } {
     var tries: usize = 0;
     while (tries < 1000) : (tries += 1) {
         const log = try s.read("sshd.log");
-        if (std.mem.find(u8, log, "Server listening") != null) return;
+        if (std.mem.find(u8, log, "Server listening") != null) return .listening;
+        if (std.mem.find(u8, log, ended_line) != null) return .ended;
         try s.io.sleep(.fromMilliseconds(10), .awake);
     }
     std.debug.print("sshd didn't start: {s}\n", .{try s.read("sshd.log")});

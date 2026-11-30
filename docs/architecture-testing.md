@@ -220,7 +220,9 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/credentials_test.zig`, with `git credential` and a remote over HTTP of the
     test's that answers 401, and `test/ssh_askpass_test.zig`, with an `sshd` of the test's on the
     loopback, run as the person who runs the test with keys made in the sandbox, which touches
-    no `~/.ssh` and no agent. The two remotes are in `test/remotes_that_ask.zig`, each started
+    no `~/.ssh` and no agent. Its port is one free a moment before, and another where `sshd`
+    says the port was taken by then; an `sshd` that ends before it listens fails the test at
+    once with what it said. The two remotes are in `test/remotes_that_ask.zig`, each started
     and stopped by its test. Both are skipped on Windows, and the second where there is no
     `sshd`
 - The executors that ask
