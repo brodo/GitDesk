@@ -279,9 +279,10 @@ test "a change from outside starts the task once it settled, and a status read c
     // Covered: nothing is started again.
     try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
 
-    // A commit in a terminal, read after it.
+    // A commit in a terminal, read after it. It is made whether or not `watches` had to write the
+    // file to be heard: a start that came by itself leaves the working tree clean.
     const before = w.starts.load(.seq_cst);
-    _ = try s.git("watched", &.{ "commit", "--quiet", "-am", "Change notes" });
+    _ = try s.git("watched", &.{ "commit", "--quiet", "--allow-empty", "-am", "Change notes" });
     try expect(try w.startedBy(before + 1, at_most));
     _ = try s.status(repo);
     try expect(!try w.startedBy(before + 2, a_while));
