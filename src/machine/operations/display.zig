@@ -58,8 +58,9 @@ pub const operations: []const uim.def.Operation = &.{
     .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
     // Set the text of the filter of the changed files, toggle one of its options, or clear it.
     .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
-    // Persist hide-whitespace and unified/split; white space hidden or shown reads the diff
-    // shown again.
+    // Persist hide-whitespace and unified/split; white space hidden or shown reads the status and
+    // the diff shown again, and a layout reads nothing. It changes no repository: it writes the
+    // app's saved state, in that turn, and waits for no writer of the repository.
     .{
         .name = .@"Op.SaveDiffSettings",
         .effects = &.{ .@"State.ShowDiffs", .@"Git.Status", .@"Git.Diff" },
@@ -68,6 +69,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.DiffSettings,
         .keeps_of = kept.Of,
         .subject = true,
+        .reads = true,
     },
     // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
     .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },

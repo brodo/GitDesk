@@ -90,7 +90,9 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"State.PromptOff", .@"Folder.Trash", .@"State.Forget", .@"Git.Status" },
     },
-    // Store a display alias of the repository open.
+    // Store a display alias of the repository open. An alias changes no repository: it writes the
+    // app's saved state, in that turn, and waits for no writer of the repository; so does its
+    // removal.
     .{
         .name = .@"Op.SetRepositoryAlias",
         .effects = &.{ .@"State.Rename", .@"Git.Status" },
@@ -98,6 +100,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.RepositoryAlias,
         .keeps_of = kept.Of,
         .subject = true,
+        .reads = true,
     },
     // Forget the display alias of the repository open: it is named by the last part of its path
     // (ADR 0172).
@@ -108,6 +111,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.Repository,
         .keeps_of = kept.Of,
         .subject = true,
+        .reads = true,
     },
     // Select another repository, with the worktree it had open. One whose folder is gone, or
     // holds no repository, asks whether to remove it; the error is not shown, as the dialog says

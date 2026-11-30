@@ -1588,22 +1588,52 @@ test "a report of the save of the diff settings that comes once the call went on
     const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
+    j.send(.@"diffSettings.hideWhitespace.toggle", {});
     const id = try j.idOf(.@"Op.SaveDiffSettings");
     _ = try j.step(.@"Op.SaveDiffSettings", .@"State.ShowDiffs");
     const saving = j.stepOf(id);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
-    // The save reads the status after it; a second report of the save comes late, as an
-    // executor's may, and changes nothing.
+    // The save reads the status after it, white space hidden; a second report of the save comes
+    // late, as an executor's may, and changes nothing.
     _ = try j.step(.@"Op.SaveDiffSettings", .@"Git.Status");
     j.resolveAt(id, saving, .{ .result = .{ .@"State.ShowDiffs" = {} } });
     try j.expectRejected(.stale);
     j.resolveAt(id, saving, .{ .failure = .{ .name = .@"Git.Failed", .cause = "late" } });
     try j.expectRejected(.stale);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = loaded });
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(0, j.unresolved());
+    try expect(j.app.shared.hide_whitespace);
+}
+
+test "the diff settings and an alias are saved beside a fetch in the background, and a layout reads nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
+    // A fetch writes the repository's refs; the save writes the app's saved state alone.
+    try j.startTask(.AutoFetch);
+    _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
+    _ = try j.step(.@"Op.SaveDiffSettings", .@"State.ShowDiffs");
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
     try expectEqual(.split, j.app.shared.layout);
+    try j.expectRunning(&.{.@"Op.Fetch"});
+    try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
+    j.send(.dismiss, {});
+
+    // So is an alias.
+    j.send(.@"repository.alias.edit", {});
+    j.edit(.{ .CreateAliasDialog = .{ .alias = "Demo app" } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename");
+    try j.answer(.@"Op.SetRepositoryAlias", .{ .@"State.Rename" = {} });
+    try j.answer(.@"Op.SetRepositoryAlias", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectStack(&.{.ChangesView});
+    try j.expectRunning(&.{.@"Op.Fetch"});
 }
 
 test "a report of the removal of the remote that comes once the save went on is refused as stale" {

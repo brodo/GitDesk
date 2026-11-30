@@ -42,7 +42,9 @@ The cycle is the library's. What GitDesk adds:
   as it is then ([ADR 0079](adr/index.md#0079)).
   A call that only reads the repository waits for none, and starts when it is made: a file
   selected during a push is selected at once, and its diff loads while the push runs
-  ([ADR 0081](adr/index.md#0081)).
+  ([ADR 0081](adr/index.md#0081)). So does one that writes the app's saved state alone, the diff
+  settings and an alias, beside a fetch in the background; a change of the layout of a diff
+  reads no status.
 - **The status after every operation.** An operation that changes a repository ends with
   `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
   each operation.

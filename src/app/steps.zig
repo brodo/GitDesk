@@ -975,6 +975,8 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
     const kept = call.kept;
     if (kept.status_read) return null;
+    // A change of the layout of a diff reads nothing: its rows are made of the diff held.
+    if (comptime op == .@"Op.SaveDiffSettings") if (call.action != .@"diffSettings.hideWhitespace.toggle") return null;
     // The working tree read in, and the repository of the list it is of (ADR 0244).
     const read: ?t.OpenRepository = switch (op) {
         .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
