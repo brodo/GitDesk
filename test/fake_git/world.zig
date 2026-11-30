@@ -1285,8 +1285,9 @@ pub const World = struct {
             try problems.add("the model's time is {d} ms, and the world gave {d} ms last", .{ app.shared.now, last });
         }
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
-        // the top one: it is on screen, and its entry is what a shell draws it from.
-        for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
+        // the top one: it is on screen, and its entry is what a shell draws it from. An app that
+        // has finished shows what it showed before its last call ended, and the model went on.
+        if (!ending) for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
         try checkRepositoryName(app, &shown.stack[0], ending, problems);
         // The commit form says it amends while amend mode is on, and only then.
         if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending())
