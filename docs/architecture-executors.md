@@ -342,7 +342,7 @@ How an executor works:
   `Repository.Missing` and `Repository.Locked` name the working tree. Each is shown where `Git.Failed` is: in the error
   dialog, as a notice, on `StartErrorView` at the start. A full disk stays `Git.Failed`: nothing
   but git's words tells it from another failure. Whatever else failed is `Git.Failed`.
-- **A failure of the platform** is one of three errors without data, which a shell fails an
+- **A failure of the platform** is one of four errors without data, which a shell fails an
   effect with, and its cause is what the platform said, as the platform words it, or nothing
   ([ADR 0065](adr/index.md#0065)).
   `step` fails the operation with the same error, and words the cause from the error, the

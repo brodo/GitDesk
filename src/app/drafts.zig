@@ -1,6 +1,7 @@
 //! The commit form of the working tree a window has open: it shows the draft of that working tree,
 //! which the app core keeps in what every window shares (`Shared.drafts`, app/shared.zig), and none
-//! of which is saved (docs/adr/index.md#0235). The functions are the window's, which names each.
+//! of which is saved (docs/adr/0235-what-gitdesk-saves-on-disk.md). The functions are the
+//! window's, which names each.
 
 const std = @import("std");
 const assert = std.debug.assert;

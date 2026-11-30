@@ -82,7 +82,7 @@ pub const Shared = struct {
     tags_to_push: Held([]const t.RepositoryTags) = .{},
     /// The commit form of each working tree that has one that is not empty, by its path: what a
     /// window that shows the working tree shows of it. Not saved
-    /// (docs/adr/index.md#0235).
+    /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     drafts: Held([]const KeptDraft) = .{},
 
     /// The tags of the repository `repository` of the list that wait for its next push.
@@ -251,7 +251,7 @@ pub const Handoff = struct {
 
 /// The commit form of a working tree: its message, the options of its next commit, and amend mode.
 /// Each working tree has its own while the app runs, which a window that shows it shows, and none is
-/// saved (docs/adr/index.md#0235).
+/// saved (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 pub const Draft = struct {
     summary: []const u8 = "",
     description: []const u8 = "",
