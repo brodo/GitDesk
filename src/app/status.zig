@@ -102,10 +102,10 @@ pub fn tagsWaiting(app: *const Window) []const []const u8 {
     return app.shared.tagsWaiting(app.current.get() orelse return &.{});
 }
 
-/// Folds a status snapshot into the model. A snapshot of a repository
-/// that is not the current one is ignored (a file watcher that reports
-/// late), and so is one older than the snapshot held (a slow request
-/// that finished after a newer one).
+/// Folds a status snapshot into the model. A snapshot of another working tree than the one open is
+/// not the window's: a status from outside goes to every window, and the window that shows its
+/// working tree takes it (`App.onExternal`). One older than the snapshot held is not taken either:
+/// a read that ended after a newer one did.
 pub fn takeStatus(app: *Window, status: t.Status) void {
     defer app.consistent();
     // The status held is never older after it than before.
