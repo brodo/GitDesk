@@ -64,6 +64,9 @@
 //                        snapshot
 //   collapse <id>        closes it
 //   expect <id> <text>   until the view shows a text that contains this one
+//   is <id> <text>       until the view shows this text and no other: the title of a button, else
+//                        the text of a control or a text view; for a count, which `expect` takes
+//                        within a greater one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   label <id> <text>    until the accessibility label of the view, what VoiceOver says of it,
 //                        contains this text
@@ -144,7 +147,8 @@
 //                        the menu is a window of the app; each as the screen shows it, so a
 //                        sheet's picture has its window under it, and the window's its sheet. It
 //                        waits until two pictures of them in a row are the same, what moves in
-//                        them done, for 2 seconds at most
+//                        them done, for 2 seconds at most; it fails where it has no picture of the
+//                        window or a file is not written
 //   quit                 asks the core to quit, as the Quit item does; the app ends once it has
 
 import AppKit
@@ -636,6 +640,11 @@ final class UIScript {
             if !shown.contains(rest), !title.contains(rest) {
                 return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")
             }
+        case "is":
+            let view = find(argument)
+            let shown = (view as? NSButton)?.title ?? (view as? NSControl)?.stringValue
+                ?? (view as? NSTextView)?.string
+            if shown != rest { return retry("\(argument) shows \"\(shown ?? "nothing")\", not \"\(rest)\"") }
         case "help":
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
@@ -1162,7 +1171,11 @@ final class UIScript {
                 return .later
             }
             lastPictures = nil
-            for (file, png) in pictures { try? png.write(to: URL(fileURLWithPath: file)) }
+            // The window is taken, or the snapshot fails, as each write that fails does.
+            if pictures[argument + ".png"] == nil { fail("no picture of a window to write as \(argument).png") }
+            for (file, png) in pictures {
+                do { try png.write(to: URL(fileURLWithPath: file)) } catch { fail("\(file) not written: \(error)") }
+            }
         case "holds":
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")

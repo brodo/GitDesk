@@ -334,7 +334,7 @@ wait dialog.submit
 snapshot $out/2-add
 click dialog.submit
 rows changes.files 2
-expect changes.filesLabel 2 changed files
+is changes.filesLabel 2 changed files
 expect file:numbers.txt numbers.txt
 expect diff.placeholder Select a file to see its changes
 state changes.includeAll on
@@ -345,13 +345,13 @@ click changes.includeAll
 state changes.includeAll on
 type changes.filter NUMB
 rows changes.files 1
-expect changes.filesLabel 1 of 2 changed files
+is changes.filesLabel 1 of 2 changed files
 type changes.filter nothing holds this
 rows changes.files 0
 expect changes.filterHidesAll None of the 2 changed files matches the filter
 click changes.filter.clear
 rows changes.files 2
-expect changes.filesLabel 2 changed files
+is changes.filesLabel 2 changed files
 click changes.filterOptions
 wait filter:2
 expect filter:2 New files (1)
@@ -390,6 +390,7 @@ textdrag diff.lines 3 4:99
 textselected diff.lines 3
 textselected diff.lines 4
 textunselected diff.lines 5
+run printf nothing | pbcopy
 key cmd+c
 pasteboard 199\n200
 # The menu of the text: Copy, Select All, and Expand Whole File, which shows the file whole; View
@@ -562,16 +563,16 @@ item commitOption:0 Bypass Commit Hooks
 item commitOption:1 Add Signed-off-by
 item commitOption:2 Allow Empty Commit
 pick commitOption:2
-expect commit.options 1 option
+is commit.options 1 option
 wait commit.submit
 click commit.options
 checked commitOption:2
 snapshot $out/5d-commit-options
 closemenu
-expect commit.options 1 option
+is commit.options 1 option
 click commit.submit
 expect commit.last Committed: Nothing changed
-expect commit.options 1 option
+is commit.options 1 option
 quit
 SCRIPT
 session
@@ -627,6 +628,7 @@ textselected diff.lines 11r
 textselected diff.lines 14r
 textunselected diff.lines 11
 textunselected diff.lines 14
+run printf nothing | pbcopy
 key cmd+c
 pasteboard twelve to fourteen\n15
 snapshot $out/6c-split-text
@@ -638,6 +640,7 @@ snapshot $out/6d-split-text-menu
 pick menu.selectAll
 textselected diff.lines 1r
 textunselected diff.lines 4
+run printf nothing | pbcopy
 key cmd+c
 pasteboard 3\nfour\n6
 click file:new.txt
@@ -756,12 +759,14 @@ textdrag diff.lines 5:6 5:14
 textselection and then
 textselected diff.lines 5
 textunselected diff.lines 4
+run printf nothing | pbcopy
 key cmd+c
 pasteboard and then
 snapshot $out/16-text-part
 # A double click selects a word.
 textword diff.lines 3:1
 textselection 49
+run printf nothing | pbcopy
 key cmd+c
 pasteboard 49
 # A drag from the middle of one line to the middle of another selects the characters between,
@@ -773,6 +778,7 @@ textselected diff.lines 3
 textselected diff.lines 4
 textunselected diff.lines 1
 textunselected diff.lines 5
+run printf nothing | pbcopy
 menubar menubar.edit.copy
 pasteboard 8\n49\n5
 snapshot $out/16a-text-lines
@@ -797,6 +803,7 @@ textdrag diff.lines 11r:2 11r:9
 textselection elve to
 textselected diff.lines 11r
 textunselected diff.lines 11
+run printf nothing | pbcopy
 key cmd+c
 pasteboard elve to
 snapshot $out/16b-text-split-part
@@ -806,6 +813,7 @@ textselected diff.lines 4r
 textselected diff.lines 6r
 textunselected diff.lines 4
 textunselected diff.lines 6
+run printf nothing | pbcopy
 key cmd+c
 pasteboard our\n6
 quit
@@ -1514,8 +1522,10 @@ menubartitle menubar.repository.showInFinder Show in Finder
 menubartitle menubar.repository.openInEditor Open in Editor
 menubartitle menubar.repository.copyName Copy Repository Name
 menubartitle menubar.repository.copyPath Copy Repository Path
+run printf nothing | pbcopy
 menubar menubar.repository.copyPath
 holds test "\$(pbpaste)" = $tmp/repo
+run printf nothing | pbcopy
 menubar menubar.repository.copyName
 holds test "\$(pbpaste)" = repo
 menubartitle menubar.repository.create.open New Repository
@@ -1998,7 +2008,7 @@ rows changes.files 1
 select sidebar.stash
 expect stash.title Stashed Changes
 click stash.restore
-expect changes.banner 1 conflicted file left
+is changes.banner 1 conflicted file left
 gone dialog.title
 gone sidebar.stash
 snapshot $out/14n-stash-restored-with-conflicts
@@ -2364,7 +2374,7 @@ expect history.email ada@example.com
 expect history.initials AL
 expect initials:$main AL
 rows history.files 1
-expect history.filesLabel 1 changed file
+is history.filesLabel 1 changed file
 click commitFile:moved.txt
 rows diff.lines 2
 expect diff.name:moved.txt moved.txt
@@ -2376,6 +2386,7 @@ item menu.copyRelativePath
 item menu.openInEditor
 closemenu
 # The menu of the gutter of the commit's diff copies the commit's sha (onto the user's clipboard).
+run printf nothing | pbcopy
 rightgutter diff.lines 1
 menu 1
 item menu.copySha Copy SHA
@@ -2389,9 +2400,9 @@ type field:name v1
 click dialog.submit
 gone dialog.title
 wait tag:v1
-# The tag waits for the next push: the remote's badge counts it with the commits ahead
-# (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-expect toolbar.remote.badge 3↑
+# The tag waits for the next push: the remote's badge counts it with the commits ahead, beside
+# the one behind (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+is toolbar.remote.badge 3↑ 1↓
 snapshot $out/24a-tag-waits
 rightclick commit:$main
 item menu.deleteTag
@@ -2399,6 +2410,7 @@ closemenu
 # The menu of the gutter of the commit's diff copies its tag too.
 click commitFile:moved.txt
 rows diff.lines 2
+run printf nothing | pbcopy
 rightgutter diff.lines 1
 menu 2
 item menu.copyTag Copy Tag
@@ -2410,7 +2422,7 @@ run echo more >> $tmp/repo/moved.txt
 activate
 menubar menubar.area.select.changes
 rows changes.files 1
-expect sidebar.changes.badge 1
+is sidebar.changes.badge 1
 gone sidebar.stash
 menubar menubar.changes.stashAll
 rows changes.files 0
@@ -2538,6 +2550,7 @@ item menu.checkOut Check Out
 item menu.copyBranchName Copy Branch Name
 menu 3
 snapshot $out/26b-remote-branch-menu
+run printf nothing | pbcopy
 pick menu.copyBranchName
 holds test "\$(pbpaste)" = origin/topic/x
 # Its commit dropped on a local branch's row is picked onto that branch, which git checks out
@@ -2635,11 +2648,13 @@ item menubar.changes.file.discard Discard Changes
 snapshot $out/31b-menubar-branch-none
 closemenu
 # A changed file's menu copies its path and its path in the working tree.
+run printf nothing | pbcopy
 rightclick file:docs/notes.txt
 item menu.copyPath Copy File Path
 item menu.copyRelativePath Copy Relative File Path
 pick menu.copyPath
 holds test "\$(pbpaste)" = $tmp/repo/docs/notes.txt
+run printf nothing | pbcopy
 rightclick file:docs/notes.txt
 pick menu.copyRelativePath
 holds test "\$(pbpaste)" = docs/notes.txt
@@ -2647,6 +2662,7 @@ click file:docs/notes.txt
 help diff.settings Change how diffs are shown
 # File and Branch act on the file selected: File › Copy Relative File Path copies its path.
 menubartitle menubar.changes.file.ignoreExtension Ignore All *.txt Files
+run printf nothing | pbcopy
 menubar menubar.file.copyRelativePath
 holds test "\$(pbpaste)" = docs/notes.txt
 menubarmenu File
@@ -2658,6 +2674,7 @@ item menubar.changes.file.ignore Ignore File
 snapshot $out/31d-menubar-branch
 closemenu
 # A branch's menu, from its row, copies its name.
+run printf nothing | pbcopy
 rightclick sidebar.refs/heads/main
 item menu.copyBranchName Copy Branch Name
 pick menu.copyBranchName
@@ -2665,6 +2682,7 @@ holds test "\$(pbpaste)" = main
 # Branch › Copy Branch Name, the item of the row's menu in the menu bar, copies the current
 # branch's.
 menubartitle menubar.branch.copyName Copy Branch Name
+run printf nothing | pbcopy
 menubar menubar.branch.copyName
 holds test "\$(pbpaste)" = feature
 # The shortcuts of the list of repositories and of the clone dialog.
@@ -2714,11 +2732,13 @@ snapshot $out/30a-commit-menu
 closemenu
 # A commit's menu copies its sha and its tag; a committed file's menu copies its paths. Its item
 # that opens the dialog of a new branch ends with an ellipsis.
+run printf nothing | pbcopy
 rightclick commit:$main
 item menu.createBranch Create Branch from Commit…
 item menu.copySha Copy SHA
 pick menu.copySha
 holds test "\$(pbpaste)" = $main
+run printf nothing | pbcopy
 rightclick commit:$main
 item menu.copyTag Copy Tag
 pick menu.copyTag
@@ -2728,6 +2748,7 @@ rows history.files 1
 # The menu Commit acts on the commit selected, and names its tag; File on its file selected.
 menubartitle menubar.tag.delete Delete Tag v1
 menubarhelp menubar.commit.amend Only the latest commit of the branch can be amended
+run printf nothing | pbcopy
 menubar menubar.commit.copySha
 holds test "\$(pbpaste)" = $main
 menubarmenu Commit
@@ -2735,11 +2756,14 @@ item menubar.commit.copyTag Copy Tag
 snapshot $out/31f-menubar-commit
 closemenu
 click commitFile:moved.txt
+run printf nothing | pbcopy
 menubar menubar.file.copyRelativePath
 holds test "\$(pbpaste)" = moved.txt
+run printf nothing | pbcopy
 rightclick commitFile:moved.txt
 pick menu.copyPath
 holds test "\$(pbpaste)" = $tmp/repo/moved.txt
+run printf nothing | pbcopy
 rightclick commitFile:moved.txt
 pick menu.copyRelativePath
 holds test "\$(pbpaste)" = moved.txt
@@ -3191,7 +3215,7 @@ head="$(git rev-parse HEAD)"
 rm numbers.txt
 git branch doomed "$(git commit-tree -p main -m Doomed 'main^{tree}')"
 cat > "$tmp/script" <<SCRIPT
-expect changes.filesLabel 3 changed files
+is changes.filesLabel 3 changed files
 # The kind of each file says itself beside its colour and symbol, as its help too.
 label file.kind:docs/notes.txt New
 label file.kind:moved.txt Modified
@@ -3449,7 +3473,7 @@ wait changes.filterHidesAll
 click changes.filter.clear
 rows changes.files 1
 gone changes.filterHidesAll
-expect changes.filesLabel 1 changed file
+is changes.filesLabel 1 changed file
 # The Repository menu gives the repository open an alias, which the toolbar names it by, starts
 # its dialog with it, then worded to edit it, and removes it: the toolbar names the folder again.
 menubartitle menubar.repository.alias.edit Edit Alias
