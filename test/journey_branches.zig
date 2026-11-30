@@ -719,6 +719,16 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
     try expectEqual(.terminal, std.meta.activeTag(open));
     try expectEqualStrings(journey.demo, open.terminal.path);
     try j.finishEmpty(.@"Op.OpenConflictExternally");
+    j.send(.@"conflict.openDefault", .{ .path = "app.js" });
+    open = (try j.request(.@"Op.OpenConflictExternally")).request.@"Op.OpenConflictExternally";
+    try expectEqual(.defaultProgram, std.meta.activeTag(open));
+    try expectEqualStrings("/r/demo/app.js", open.defaultProgram);
+    try j.finishEmpty(.@"Op.OpenConflictExternally");
+    j.send(.@"conflict.reveal", .{ .path = "app.js" });
+    open = (try j.request(.@"Op.OpenConflictExternally")).request.@"Op.OpenConflictExternally";
+    try expectEqual(.fileManager, std.meta.activeTag(open));
+    try expectEqualStrings("/r/demo/app.js", open.fileManager);
+    try j.finishEmpty(.@"Op.OpenConflictExternally");
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     j.send(.@"operation.abort", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });

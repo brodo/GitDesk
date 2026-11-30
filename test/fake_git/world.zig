@@ -1465,10 +1465,14 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
 
-    var local: usize = 0;
+    // The rows of the local branches are git's branches, each once.
+    for (fresh.branches) |name| {
+        var rows: usize = 0;
+        for (sidebar.branches) |row| rows += @intFromBool(eql(row.branch orelse continue, name));
+        if (rows != 1) try problems.add("the sidebar lists the branch {s} {d} times", .{ name, rows });
+    }
     for (sidebar.branches) |row| {
         const name = row.branch orelse continue;
-        local += 1;
         if (!has(fresh.branches, name)) try problems.add("the sidebar lists the branch {s}, which git hasn't", .{name});
         if (row.current != eql(name, fresh.branch))
             try problems.add("the branch {s} is marked current: {}, and {s} is checked out", .{
@@ -1479,13 +1483,18 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         if (row.published != has(fresh.published, name))
             try problems.add("the branch {s} is marked published: {}", .{ name, row.published });
     }
-    if (local != fresh.branches.len)
-        try problems.add("the sidebar lists {d} branches, and git has {d}", .{ local, fresh.branches.len });
 
-    var of_remotes: usize = 0;
+    // The rows of the remotes' branches are those the last fetch saw, each once.
+    for (fresh.remoteBranches) |ref| {
+        var rows: usize = 0;
+        for (sidebar.remoteBranches) |row| {
+            const name = row.branch orelse continue;
+            rows += @intFromBool(eql(ref.remote, row.remote orelse "") and eql(ref.branch, name));
+        }
+        if (rows != 1) try problems.add("the sidebar lists {s}/{s} {d} times", .{ ref.remote, ref.branch, rows });
+    }
     for (sidebar.remoteBranches) |row| {
         const name = row.branch orelse continue;
-        of_remotes += 1;
         const known = for (fresh.remoteBranches) |ref| {
             if (eql(ref.remote, row.remote orelse "") and eql(ref.branch, name)) break ref;
         } else {
@@ -1495,10 +1504,6 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         if (row.isDefault != known.head)
             try problems.add("{?s}/{s} is marked default: {}", .{ row.remote, name, row.isDefault });
     }
-    if (of_remotes != fresh.remoteBranches.len)
-        try problems.add("the sidebar lists {d} branches of remotes, and git {d}", .{
-            of_remotes, fresh.remoteBranches.len,
-        });
 
     const worktrees: []const t.WorktreeInfo = if (fresh.worktrees.len > 1) fresh.worktrees else &.{};
     if (sidebar.worktrees.len != worktrees.len)
@@ -1854,7 +1859,6 @@ fn agesAgree(words: []const u8, at: i64, now: i64) bool {
     return false;
 }
 
-/// Whether `words` are a date as a row says it: "2026-11-17 14:03".
 /// Whether `path` holds `text` anywhere, the letters of either in any case.
 fn holdsIgnoringCase(path: []const u8, held: []const u8) bool {
     if (held.len > path.len) return false;
@@ -1867,13 +1871,13 @@ fn holdsIgnoringCase(path: []const u8, held: []const u8) bool {
     return false;
 }
 
+/// Whether `words` are a date as a row says it: "2026-11-17 14:03".
 fn isDate(words: []const u8) bool {
     if (words.len < 16) return false;
     const shape = words[words.len - 16 ..];
     return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
 }
 
-/// Whether `action` names a remote's branch, by its remote and the name the remote gives it.
 /// An action on a file of the commits selected in the history, or on the gutter of its diff.
 fn isCommitFileAction(action: M.Action) bool {
     return switch (action) {
@@ -1882,6 +1886,7 @@ fn isCommitFileAction(action: M.Action) bool {
     };
 }
 
+/// Whether `action` names a remote's branch, by its remote and the name the remote gives it.
 fn isRemoteBranchAction(action: M.Action) bool {
     return switch (action) {
         .@"remoteBranch.show", .@"remoteBranch.checkout", .@"remoteBranch.contextMenu" => true,
