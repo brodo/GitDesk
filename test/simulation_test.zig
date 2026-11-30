@@ -16,7 +16,6 @@ const uim = @import("uim");
 const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
-const Point = S.Point;
 const fixed = @import("simulation_seeds.zig");
 
 /// The brief exploration of `zig build test-fast`: two of the fixed seeds, a small part of their
@@ -282,16 +281,6 @@ test "every script takes its steps against the fake git" {
     if (failed) return error.TestUnexpectedViolation;
 }
 
-const Kind = std.meta.Tag(Point);
-const kinds = std.enums.values(Kind);
-
-/// How many points of each kind `reached` holds.
-fn countKinds(reached: *const S.PointSet) [kinds.len]usize {
-    var out: [kinds.len]usize = @splat(0);
-    for (S.points, reached.at) |p, yes| out[@backingInt(std.meta.activeTag(p))] += @intFromBool(yes);
-    return out;
-}
-
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // The testing allocator records a stack trace with every allocation, which costs more than the
@@ -357,10 +346,9 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
             "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
             .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
         );
-        var all: S.PointSet = .{};
-        for (S.points) |p| all.put(p);
         try w.print("points by kind: of the machine / reached\n", .{});
-        for (kinds, countKinds(&all), countKinds(&ran.reached)) |kind, has, reached| {
+        const machine_kinds = world.countKinds(&world.all_points);
+        for (world.kinds, machine_kinds, world.countKinds(&ran.reached)) |kind, has, reached| {
             if (has != 0) try w.print("  {t}: {d} / {d}\n", .{ kind, has, reached });
         }
         try w.print("  all: {d} / {d}\n", .{ S.points.len, ran.reached.count() });

@@ -48,6 +48,24 @@ pub const Histories = world_file.Histories;
 pub const Repo = repo_file.Repo;
 pub const Patch = repo_file.Patch;
 
+/// The kinds of point, in their order.
+pub const kinds = std.enums.values(std.meta.Tag(S.Point));
+
+/// Every point of the machine.
+pub const all_points: S.PointSet = all: {
+    @setEvalBranchQuota(S.points.len * 100);
+    var set: S.PointSet = .{};
+    for (S.points) |p| set.put(p);
+    break :all set;
+};
+
+/// How many points of each kind `reached` holds.
+pub fn countKinds(reached: *const S.PointSet) [kinds.len]usize {
+    var out: [kinds.len]usize = @splat(0);
+    for (S.points, reached.at) |p, yes| out[@backingInt(std.meta.activeTag(p))] += @intFromBool(yes);
+    return out;
+}
+
 /// A fresh GitDesk for the simulator: the app core, its runtime and the world.
 pub const Core = struct {
     gpa: Allocator,

@@ -21,9 +21,9 @@ pub const Host = exec.Host;
 /// Where git keeps the global config in the sandbox: in its home.
 pub const global_config = "home/.gitconfig";
 
-/// When a shell started the core of a sandbox, in milliseconds since 1970-01-01 00:00 UTC: as it
-/// passes it in its settings (2026-12-01 00:00 UTC), and in UTC.
-pub const started: i64 = 1796083200 * std.time.ms_per_s;
+/// When a shell started the core of a sandbox, in milliseconds since 1970-01-01 00:00 UTC, as it
+/// passes it in its settings: when the shell of a journey started it.
+pub const started = @import("journey.zig").started;
 
 /// The first file named `git` (`git.exe` on Windows) in a folder of
 /// `search_path` that can be run, the way a shell looks for it.

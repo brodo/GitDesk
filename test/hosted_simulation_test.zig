@@ -17,7 +17,8 @@ const world = @import("gitdesk_world.zig");
 const S = world.S;
 const Scheduled = uim.sim.Scheduled;
 const Kind = std.meta.Tag(S.Point);
-const kinds = std.enums.values(Kind);
+const kinds = world.kinds;
+const countKinds = world.countKinds;
 
 /// The seeds of the sessions, 1 to `fixed.sessions`, and the budget of each.
 const fixed = @import("simulation_seeds.zig");
@@ -46,23 +47,14 @@ fn report(gpa: std.mem.Allocator, maker: *const world.Maker, found: S.HostedViol
     std.debug.print("replayed: {s}\n", .{if (again) |v| v.problem else "no violation"});
 }
 
-/// How many points of each kind `reached` holds.
-fn countKinds(reached: *const S.PointSet) [kinds.len]usize {
-    var out: [kinds.len]usize = @splat(0);
-    for (S.points, reached.at) |p, yes| out[@backingInt(std.meta.activeTag(p))] += @intFromBool(yes);
-    return out;
-}
-
 /// Prints the points `reached` holds, by kind beside those of the machine, and those it lacks.
 fn printPoints(what: []const u8, reached: *const S.PointSet) void {
-    var all: S.PointSet = .{};
-    for (S.points) |p| all.put(p);
     std.debug.print("{s}: {d} points, {d} reached; by kind, of the machine and reached:\n", .{
         what,
         S.points.len,
         reached.count(),
     });
-    for (kinds, countKinds(&all), countKinds(reached)) |kind, has, got| {
+    for (kinds, countKinds(&world.all_points), countKinds(reached)) |kind, has, got| {
         if (has != 0) std.debug.print("  {t}: {d} {d}\n", .{ kind, has, got });
     }
     for (S.points, reached.at) |p, yes| if (!yes) std.debug.print("  not reached through the host: {f}\n", .{p});
