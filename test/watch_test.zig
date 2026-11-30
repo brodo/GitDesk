@@ -8,9 +8,12 @@
 //! The test holds the run: it reads what the run starts, and turns it off. A start is waited
 //! for until it comes, with a limit that only a failing test reaches; that nothing is started is
 //! seen by a wait that ends at its limit. A run is known to watch once a change started the task,
-//! which a status read then covers. Where an event may reach the run late under load, as one of
-//! the writes that found it watching, a start is held to what the run had seen as it made it: the
-//! events of changes its watcher counted.
+//! which a status read then covers. As an event may reach the run late under load, as one of the
+//! writes that found it watching, a start is held to what the run had seen as it made it: the
+//! events of changes its watcher counted. A start for a change is one after the events seen before
+//! it, and a wait for nothing holds against a start for the events a read covered or a start was
+//! made for. A wait for nothing after what is no change, git's noise or a change of another
+//! working tree, takes any start: one for an event after would be the noise's.
 
 const std = @import("std");
 const Io = std.Io;
@@ -126,21 +129,29 @@ const Watching = struct {
         return 0;
     }
 
-    /// Whether the run started the task within `limit` once it had seen more than `before`
-    /// events: for a change that reached it after it had seen `before`. A start for an event
-    /// before, which may reach it late under load, is not this one.
-    fn startedFor(w: *Watching, before: u64, limit: Io.Duration) !bool {
+    /// The events the run had seen as it started the task within `limit` once it had seen more
+    /// than `before`: for a change that reached it after it had seen `before`; null where no
+    /// such start came. A start for an event before, which may reach it late under load, is not
+    /// this one.
+    fn startedFor(w: *Watching, before: u64, limit: Io.Duration) !?u64 {
         defer expect(!w.wrong.load(.seq_cst)) catch @panic("the run posted what its source doesn't");
         var checked: u32 = 0;
         var waited: i96 = 0;
         while (true) : (waited += look.nanoseconds) {
             const n = @min(w.starts.load(.seq_cst), w.seen_at.len);
             while (checked < n) : (checked += 1) {
-                if (w.seen_at[checked].load(.seq_cst) > before) return true;
+                const seen_then = w.seen_at[checked].load(.seq_cst);
+                if (seen_then > before) return seen_then;
             }
-            if (waited >= limit.nanoseconds) return false;
+            if (waited >= limit.nanoseconds) return null;
             try w.s.io.sleep(look, .awake);
         }
+    }
+
+    /// The events the run had seen as it started the task for a change that reached it after it
+    /// had seen `before`, which a test that passes waits for.
+    fn startFor(w: *Watching, before: u64) !u64 {
+        return try w.startedFor(before, at_most) orelse error.TestNothingStarted;
     }
 
     /// Whether the run started nothing within `limit` for what it had seen when it had seen
@@ -162,15 +173,24 @@ const Watching = struct {
     }
 
     /// The run watches: the file `file` of the sandbox is written until the run starts the task,
-    /// and a status read covers the change.
-    fn watches(w: *Watching, tree: []const u8, file: []const u8) !void {
+    /// and a status read covers the change. Returns the events the run had seen as that read
+    /// began, which it covers: a write that reaches the run late is one after them.
+    fn watches(w: *Watching, tree: []const u8, file: []const u8) !u64 {
         const before = w.starts.load(.seq_cst);
         var waited: i96 = 0;
         while (!try w.startedBy(before + 1, delivered)) : (waited += delivered.nanoseconds) {
             if (waited >= at_most.nanoseconds) return error.TestRunNotWatching;
             try w.s.write(file, "written\n");
         }
+        return w.read(tree);
+    }
+
+    /// Reads the status of the working tree `tree`, and returns the events the run had seen as
+    /// the read began, which it covers.
+    fn read(w: *Watching, tree: []const u8) !u64 {
+        const covered = w.seen();
         _ = try w.s.status(tree);
+        return covered;
     }
 };
 
@@ -228,14 +248,14 @@ test "a fetch from outside that brings nothing new starts the task, and the stat
     const repo = try s.path("work");
     const w = try Watching.start(s, repo);
     defer w.destroy();
-    try w.watches(repo, "work/a.txt");
+    _ = try w.watches(repo, "work/a.txt");
     try expectEqual(long_ago, try lastFetched(s, "work"));
 
     // The fetch's start is the run's after it saw the fetch's change, and the read after it covers
     // what the run had seen by then.
     const before = w.seen();
     _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
-    try expect(try w.startedFor(before, at_most));
+    _ = try w.startFor(before);
     const covered = w.seen();
     try expect(try lastFetched(s, "work") > long_ago);
     try expect(try w.startsNothingFor(covered, a_while));
@@ -250,7 +270,7 @@ test "a fetch in another worktree starts nothing, and one in a linked worktree s
         const repo = try s.path("work");
         const w = try Watching.start(s, repo);
         defer w.destroy();
-        try w.watches(repo, "work/a.txt");
+        _ = try w.watches(repo, "work/a.txt");
         _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
         try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
     }
@@ -259,12 +279,12 @@ test "a fetch in another worktree starts nothing, and one in a linked worktree s
         const side = try s.path("side");
         const w = try Watching.start(s, side);
         defer w.destroy();
-        try w.watches(side, "side/a.txt");
-        const before = w.starts.load(.seq_cst);
+        _ = try w.watches(side, "side/a.txt");
         _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
-        try expect(!try w.startedBy(before + 1, a_while));
+        try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+        const before = w.seen();
         _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
-        try expect(try w.startedBy(before + 1, at_most));
+        _ = try w.startFor(before);
     }
 }
 
@@ -275,17 +295,15 @@ test "a change from outside starts the task once it settled, and a status read c
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
     const w = try Watching.start(s, repo);
     defer w.destroy();
-    try w.watches(repo, "watched/notes.txt");
     // Covered: nothing is started again.
-    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+    try expect(try w.startsNothingFor(try w.watches(repo, "watched/notes.txt"), a_while));
 
     // A commit in a terminal, read after it. It is made whether or not `watches` had to write the
     // file to be heard: a start that came by itself leaves the working tree clean.
-    const before = w.starts.load(.seq_cst);
+    const before = w.seen();
     _ = try s.git("watched", &.{ "commit", "--quiet", "--allow-empty", "-am", "Change notes" });
-    try expect(try w.startedBy(before + 1, at_most));
-    _ = try s.status(repo);
-    try expect(!try w.startedBy(before + 2, a_while));
+    _ = try w.startFor(before);
+    try expect(try w.startsNothingFor(try w.read(repo), a_while));
 }
 
 test "a change starts the task once, uncovered as it stays, and the next change starts it again" {
@@ -295,20 +313,19 @@ test "a change starts the task once, uncovered as it stays, and the next change 
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
     const w = try Watching.start(s, repo);
     defer w.destroy();
-    try w.watches(repo, "watched/notes.txt");
+    _ = try w.watches(repo, "watched/notes.txt");
 
-    // No status read covers it: the start is the core's, which reads it.
-    const before = w.starts.load(.seq_cst);
+    // No status read covers it: the start is the core's, which reads it. The run starts nothing
+    // more for what it had seen then.
+    const first = w.seen();
     try s.write("watched/notes.txt", "two\n");
-    try expect(try w.startedBy(before + 1, at_most));
-    try expect(!try w.startedBy(before + 2, a_while));
+    try expect(try w.startsNothingFor(try w.startFor(first), a_while));
     // An event after that start is a change of its own.
+    const next = w.seen();
     try s.write("watched/notes.txt", "three\n");
-    try expect(try w.startedBy(before + 2, at_most));
-    try expect(!try w.startedBy(before + 3, a_while));
+    try expect(try w.startsNothingFor(try w.startFor(next), a_while));
     // A read that began after it covers it.
-    _ = try s.status(repo);
-    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+    try expect(try w.startsNothingFor(try w.read(repo), a_while));
 }
 
 test "a file written while ReadChanges reads is read by the call that runs once more" {
@@ -318,25 +335,24 @@ test "a file written while ReadChanges reads is read by the call that runs once 
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
     const w = try Watching.start(s, repo);
     defer w.destroy();
-    try w.watches(repo, "watched/notes.txt");
-    _ = try s.status(repo);
+    _ = try w.watches(repo, "watched/notes.txt");
     try s.io.sleep(delivered, .awake);
     _ = try s.status(repo);
 
     // A read of `ReadChanges` begins, and the file is written while it reads: that read may
     // have read the file before.
-    const before = w.starts.load(.seq_cst);
+    const before = w.seen();
     s.executors.watcher.reading(s.io, repo);
     try s.write("watched/notes.txt", "two\n");
     // The run starts the task once, which the core takes while the read runs: it marks the call.
-    try expect(try w.startedBy(before + 1, at_most));
-    try expect(!try w.startedBy(before + 2, a_while));
+    try expect(try w.startsNothingFor(try w.startFor(before), a_while));
     // The read ends, and the call that runs once more reads the status: the file is changed.
+    const covered = w.seen();
     const after = try s.status(repo);
     try expectEqual(1, after.changes.len);
     try std.testing.expectEqualStrings("notes.txt", after.changes[0].path);
     // That read covers the change: nothing is started again.
-    try expect(!try w.startedBy(before + 2, a_while));
+    try expect(try w.startsNothingFor(covered, a_while));
 }
 
 test "what git writes beside a change starts nothing, and GitDesk's commands read after them are covered" {
@@ -346,7 +362,7 @@ test "what git writes beside a change starts nothing, and GitDesk's commands rea
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
     const w = try Watching.start(s, repo);
     defer w.destroy();
-    try w.watches(repo, "watched/notes.txt");
+    _ = try w.watches(repo, "watched/notes.txt");
 
     // A lock git takes and gives back, and an object it writes.
     const before = w.starts.load(.seq_cst);
@@ -363,8 +379,7 @@ test "what git writes beside a change starts nothing, and GitDesk's commands rea
     _ = try s.call(.@"Git.Commit", repo, message("Change notes"));
     _ = try s.status(repo);
     try s.io.sleep(delivered, .awake);
-    _ = try s.status(repo);
-    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+    try expect(try w.startsNothingFor(try w.read(repo), a_while));
 }
 
 test "a run turned off for another working tree starts nothing, and the run of that one watches it" {
@@ -377,14 +392,14 @@ test "a run turned off for another working tree starts nothing, and the run of t
 
     const left = try Watching.start(s, first);
     defer left.destroy();
-    try left.watches(first, "first/a.txt");
+    _ = try left.watches(first, "first/a.txt");
     // The second opens: the run of the first is turned off, and one of the second turned on.
     const opened = try Watching.start(s, second);
     defer opened.destroy();
     left.off();
     try expectEqual(null, left.ended);
     const told = left.starts.load(.seq_cst);
-    try opened.watches(second, "second/b.txt");
+    _ = try opened.watches(second, "second/b.txt");
 
     // A change of the first is the run's that is off: it reports nothing late.
     try s.write("first/a.txt", "changed\n");
@@ -405,11 +420,11 @@ test "a linked worktree is told of a branch its repository makes" {
     _ = try s.git("main", &.{ "worktree", "add", "--quiet", "--detach", linked });
     const w = try Watching.start(s, linked);
     defer w.destroy();
-    try w.watches(linked, "linked/a.txt");
+    _ = try w.watches(linked, "linked/a.txt");
     // The branches are in the git folder the worktrees share, outside the linked one.
-    const before = w.starts.load(.seq_cst);
+    const before = w.seen();
     _ = try s.git("main", &.{ "branch", "side" });
-    try expect(try w.startedBy(before + 1, at_most));
+    _ = try w.startFor(before);
 }
 
 test "a run on a folder that is no working tree ends with why" {
