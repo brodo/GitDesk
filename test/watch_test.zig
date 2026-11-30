@@ -13,7 +13,10 @@
 //! events of changes its watcher counted. A start for a change is one after the events seen before
 //! it, and a wait for nothing holds against a start for the events a read covered or a start was
 //! made for. A wait for nothing after what is no change, git's noise or a change of another
-//! working tree, takes any start: one for an event after would be the noise's.
+//! working tree, takes any start: one for an event after would be the noise's. It comes once the
+//! run caught up with what the test wrote (`caughtUp`): a write seen after the others, as events
+//! reach the run in their order, so no late event of the test's own is taken for the noise's. No
+//! test waits for a time where it can wait for what the run saw.
 
 const std = @import("std");
 const Io = std.Io;
@@ -185,6 +188,27 @@ const Watching = struct {
         return w.read(tree);
     }
 
+    /// Every event of what the test wrote before has reached the run, and a read covers it: the
+    /// file `file` of the sandbox is written once more, and the run starts the task for it. The
+    /// events of a folder reach the run in the order they came, so the run saw the earlier ones
+    /// before that write: a wait for nothing after it takes no start for them. Returns the events
+    /// the read covers.
+    fn caughtUp(w: *Watching, tree: []const u8, file: []const u8) !u64 {
+        const before = w.seen();
+        try w.s.write(file, "caught up\n");
+        _ = try w.startFor(before);
+        return w.read(tree);
+    }
+
+    /// Waits until the run has seen `count` events in all, which a test that passes reaches.
+    fn sees(w: *Watching, count: u64) !void {
+        var waited: i96 = 0;
+        while (w.seen() < count) : (waited += look.nanoseconds) {
+            if (waited >= at_most.nanoseconds) return error.TestEventNotSeen;
+            try w.s.io.sleep(look, .awake);
+        }
+    }
+
     /// Reads the status of the working tree `tree`, and returns the events the run had seen as
     /// the read began, which it covers.
     fn read(w: *Watching, tree: []const u8) !u64 {
@@ -271,6 +295,7 @@ test "a fetch in another worktree starts nothing, and one in a linked worktree s
         const w = try Watching.start(s, repo);
         defer w.destroy();
         _ = try w.watches(repo, "work/a.txt");
+        _ = try w.caughtUp(repo, "work/a.txt");
         _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
         try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
     }
@@ -280,6 +305,7 @@ test "a fetch in another worktree starts nothing, and one in a linked worktree s
         const w = try Watching.start(s, side);
         defer w.destroy();
         _ = try w.watches(side, "side/a.txt");
+        _ = try w.caughtUp(side, "side/a.txt");
         _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
         try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
         const before = w.seen();
@@ -336,8 +362,7 @@ test "a file written while ReadChanges reads is read by the call that runs once 
     const w = try Watching.start(s, repo);
     defer w.destroy();
     _ = try w.watches(repo, "watched/notes.txt");
-    try s.io.sleep(delivered, .awake);
-    _ = try s.status(repo);
+    _ = try w.caughtUp(repo, "watched/notes.txt");
 
     // A read of `ReadChanges` begins, and the file is written while it reads: that read may
     // have read the file before.
@@ -363,6 +388,7 @@ test "what git writes beside a change starts nothing, and GitDesk's commands rea
     const w = try Watching.start(s, repo);
     defer w.destroy();
     _ = try w.watches(repo, "watched/notes.txt");
+    _ = try w.caughtUp(repo, "watched/notes.txt");
 
     // A lock git takes and gives back, and an object it writes.
     const before = w.starts.load(.seq_cst);
@@ -372,13 +398,15 @@ test "what git writes beside a change starts nothing, and GitDesk's commands rea
     try expect(!try w.startedBy(before + 1, a_while));
 
     // A commit as GitDesk makes it: its commands, then the status read after them. What reached
-    // the run after that read began costs a read more, which covers it: nothing is started then.
+    // the run after that read began costs a read more, which covers it once the run saw the
+    // change: nothing is started then.
+    const unseen = w.seen();
     try s.write("watched/notes.txt", "two\n");
     _ = try s.call(.@"Git.ResetIndex", repo, .{});
     _ = try s.call(.@"Git.Add", repo, .{ .paths = &.{"notes.txt"} });
     _ = try s.call(.@"Git.Commit", repo, message("Change notes"));
     _ = try s.status(repo);
-    try s.io.sleep(delivered, .awake);
+    try w.sees(unseen + 1);
     try expect(try w.startsNothingFor(try w.read(repo), a_while));
 }
 
@@ -400,6 +428,7 @@ test "a run turned off for another working tree starts nothing, and the run of t
     try expectEqual(null, left.ended);
     const told = left.starts.load(.seq_cst);
     _ = try opened.watches(second, "second/b.txt");
+    _ = try opened.caughtUp(second, "second/b.txt");
 
     // A change of the first is the run's that is off: it reports nothing late.
     try s.write("first/a.txt", "changed\n");
