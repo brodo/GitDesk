@@ -375,7 +375,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     const failure = unknown.failure.?;
     try expectEqual(.@"Op.LoadDiff", failure.op);
     try expectEqual(.@"Git.Failed", failure.err.name);
-    try expect(failure.err.cause.len != 0);
+    try sandbox.expectSays(failure.err.cause, "bad object 0000000000000000000000000000000000000000");
     try expectEqualStrings(failure.text, unknown.view_model.HistoryView.notice.?.text);
 }
 

@@ -12,6 +12,7 @@ const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
+const expectSays = sandbox.expectSays;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -79,7 +80,7 @@ test "a folder that is no repository has no top and no status" {
     const cause = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("plain") });
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
     const gone = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
-    try expect(gone.len != 0);
+    try expectSays(gone, "nowhere: it doesn't exist");
     // A status is of a repository GitDesk knows: one whose folder holds none is missing (ADR 0165).
     const plain = try s.path("plain");
     _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = plain, .repository = plain });
@@ -127,7 +128,7 @@ test "a commit holds the files it names, and only those" {
     // A commit of nothing fails with what git says, unless it may be empty.
     try s.call(.@"Git.ResetIndex", repo, .{});
     const cause = try s.expectFailure(.@"Git.Commit", repo, message("Nothing"));
-    try expect(cause.len != 0);
+    try expectSays(cause, "no changes added to commit");
     var empty = message("Nothing");
     empty.allowEmpty = true;
     const after = try s.commit(repo, empty, &.{});
@@ -179,7 +180,7 @@ test "amending replaces the last commit, and undoing a commit brings its changes
 
     // The first commit has nothing before it to go back to.
     const cause = try s.expectFailure(.@"Git.ResetSoft", repo, {});
-    try expect(cause.len != 0);
+    try expectSays(cause, "ambiguous argument 'HEAD~1': unknown revision");
 }
 
 test "the diff of a file has its hunks and lines, and says whether it can be expanded" {
@@ -255,7 +256,7 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqual(20, file.hunks[0].lines.len);
 
     const cause = try s.expectFailure(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{"0000000"} } }));
-    try expect(cause.len != 0);
+    try expectSays(cause, "bad revision '0000000'");
     const nowhere: t.DiffRequest = plainDiff(.{ .working = .{ .path = "a.txt" } });
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, nowhere));
 }
@@ -4012,7 +4013,7 @@ test "a pull that stops at a conflict fails, and the status it left has the conf
     try s.commitFile("work", "a.txt", "ours\n", "Ours");
 
     const cause = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "main" });
-    try expect(cause.len != 0);
+    try expectSays(cause, "Automatic merge failed; fix conflicts");
     const left = try s.status(repo);
     try expectEqual(.merge, left.operation.?);
     try expectEqualStrings("a.txt", left.conflicts[0].path);
@@ -4029,7 +4030,7 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
 
     // Undoing "Two" conflicts with "Three", which changed the same line after it.
     const cause = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = two });
-    try expect(cause.len != 0);
+    try expectSays(cause, "could not revert");
     try expect(try s.exists("work/.git/REVERT_HEAD"));
     const stopped = try s.status(repo);
     try expectEqual(.revert, stopped.operation.?);
@@ -5445,7 +5446,7 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
 
     _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "--", "f.txt" });
     const refused = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{before}, base, "Base and two"));
-    try expect(refused.len != 0);
+    try expectSays(refused, "cannot rebase: Your index contains uncommitted changes");
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet" });
 
@@ -5844,7 +5845,7 @@ test "a command that talks to a remote whose folder is gone is Remote.Failed" {
     // The remote's folder is gone: each command that talks to it fails.
     try s.remove("origin.git");
     const said = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, main);
-    try expect(said.len != 0);
+    try expectSays(said, "origin.git' does not appear to be a git repository");
     _ = try s.expectError(.@"Git.Pull", .@"Remote.Failed", repo, main);
     _ = try s.expectError(.@"Git.Push", .@"Remote.Failed", repo, .{ .branch = "main", .kind = .plain });
     _ = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);

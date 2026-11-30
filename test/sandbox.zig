@@ -518,6 +518,14 @@ pub fn readIn(path: []const u8) t.StatusRead {
     return .{ .worktree = path, .repository = path };
 }
 
+/// What git or an executor said, `said`, holds `words`: the words of the case a test is about,
+/// and not of any failure.
+pub fn expectSays(said: []const u8, words: []const u8) !void {
+    if (std.mem.find(u8, said, words) != null) return;
+    std.debug.print("expected the words \"{s}\" in: {s}\n", .{ words, said });
+    return error.TestExpectedWords;
+}
+
 /// The changes of a status are `expected`.
 pub fn expectChanges(expected: []const t.Change, changes: []const t.Change) !void {
     return expectPaths(t.Change, expected, changes);
