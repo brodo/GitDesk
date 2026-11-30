@@ -21,7 +21,7 @@ const ProgramChoice = settings.ProgramChoice;
 const RemoteAction = state.RemoteAction;
 
 /// A concurrent request failed, and no dialog says so. Which call failed, and
-/// with which error, the app core keeps (`Failure`, src/app.zig).
+/// with which error, the app core keeps (`Failure`, src/app/notices.zig).
 pub const Notice = struct {
     /// What failed and why, in the app's words: "Couldn't load the diff: …".
     text: []const u8,
