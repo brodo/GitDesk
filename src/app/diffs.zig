@@ -163,20 +163,26 @@ pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usiz
                 i += 1;
                 continue;
             }
-            const run: Run = .at(a, hunk.lines, i);
-            for (0..@max(run.removed.len, run.added.len)) |k| {
-                if (out.items.len == limit) break;
-                const left: ?t.DiffRow = if (k < run.removed.len)
-                    of.line(run.removed[k], run.changedOf(hunk.lines, run.removed[k]))
-                else
-                    null;
-                const right: ?t.DiffRow = if (k < run.added.len)
-                    of.line(run.added[k], run.changedOf(hunk.lines, run.added[k]))
-                else
-                    null;
-                kept.add(a, .{ .left = left, .right = right });
-            }
+            const run: RunCount = .at(hunk.lines, i);
             i = run.end;
+            // The pairs of a run before `offset` are counted, and none is made.
+            const skip = @min(offset -| kept.next, run.pairs());
+            kept.next += skip;
+            const take = @min(run.pairs() - skip, limit - out.items.len);
+            const sides = run.sides(a, hunk.lines, skip, skip + take);
+            for (0..take) |n| {
+                const old = if (n < sides.removed.len) sides.removed[n] else null;
+                const new = if (n < sides.added.len) sides.added[n] else null;
+                // A run that removes as many lines as it adds marks what changed in each pair.
+                const changed: [2]?t.TextSpan = if (old != null and new != null and run.even())
+                    changedPair(hunk.lines[old.?].text, hunk.lines[new.?].text)
+                else
+                    .{ null, null };
+                kept.add(a, .{
+                    .left = if (old) |line| of.line(line, changed[0]) else null,
+                    .right = if (new) |line| of.line(line, changed[1]) else null,
+                });
+            }
         }
     }
     return out.items;
@@ -438,13 +444,70 @@ const Run = struct {
         if (run.removed.len != run.added.len) return null;
         const removed = hunk_lines[i].kind == .removed;
         const k = run.place[i - run.start];
-        const old = hunk_lines[run.removed[k]].text;
-        const new = hunk_lines[run.added[k]].text;
-        if (old.len >= intraline_limit or new.len >= intraline_limit) return null;
-        const parts = changedParts(old, new);
+        const parts = changedPair(hunk_lines[run.removed[k]].text, hunk_lines[run.added[k]].text);
         return if (removed) parts[0] else parts[1];
     }
 };
+
+/// A run of changed lines as the split layout pairs them, counted without a list of its lines:
+/// where it starts and ends in its hunk, and how many lines it removes and adds. The `k`th line it
+/// removes is paired with the `k`th it adds.
+const RunCount = struct {
+    start: usize,
+    end: usize,
+    removed: usize = 0,
+    added: usize = 0,
+
+    /// The run the changed line `i` of `hunk_lines` is in.
+    fn at(hunk_lines: []const t.DiffLine, i: usize) RunCount {
+        assert(lines.isChange(hunk_lines[i]));
+        var start = i;
+        while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
+        var run: RunCount = .{ .start = start, .end = start };
+        while (run.end < hunk_lines.len and lines.isChange(hunk_lines[run.end])) : (run.end += 1) {
+            if (hunk_lines[run.end].kind == .removed) run.removed += 1 else run.added += 1;
+        }
+        return run;
+    }
+
+    /// How many rows of the split layout the run is.
+    fn pairs(run: RunCount) usize {
+        return @max(run.removed, run.added);
+    }
+
+    /// Whether the run removes as many lines as it adds: then each of its pairs marks what changed.
+    fn even(run: RunCount) bool {
+        return run.removed == run.added;
+    }
+
+    /// The lines of the pairs `from` to `to` of the run, as indexes into `hunk_lines`: those it
+    /// removes and those it adds, each from the pair `from` on, while it has them.
+    fn sides(run: RunCount, a: Allocator, hunk_lines: []const t.DiffLine, from: usize, to: usize) struct {
+        removed: []const usize,
+        added: []const usize,
+    } {
+        var removed: std.ArrayList(usize) = .empty;
+        var added: std.ArrayList(usize) = .empty;
+        var removed_seen: usize = 0;
+        var added_seen: usize = 0;
+        for (run.start..run.end) |i| {
+            const list, const seen = if (hunk_lines[i].kind == .removed)
+                .{ &removed, &removed_seen }
+            else
+                .{ &added, &added_seen };
+            if (seen.* >= from and seen.* < to) must(list.append(a, i));
+            seen.* += 1;
+        }
+        return .{ .removed = removed.items, .added = added.items };
+    }
+};
+
+/// The parts of `old` and `new`, a line removed and the line added that it is paired with, that
+/// differ; none where either is as long as `intraline_limit`.
+fn changedPair(old: []const u8, new: []const u8) [2]?t.TextSpan {
+    if (old.len >= intraline_limit or new.len >= intraline_limit) return .{ null, null };
+    return changedParts(old, new);
+}
 
 /// The longest line whose changed part is marked, in bytes, as GitHub Desktop's
 /// `MaxIntraLineDiffStringLength` is in characters.
@@ -683,6 +746,45 @@ test "the split layout pairs the removed lines of a run with its added ones, the
     try expectEqual(.{ null, false }, .{ marked[1].left.?.inclusion, marked[1].left.?.toggles });
     try expectEqual(.none, marked[6].right.?.inclusion.?);
     try expectEqual(.some, marked[0].header.?.inclusion.?);
+}
+
+test "a page of the split layout deep in one large hunk makes only its own pairs" {
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A rewritten file: a thousand runs of a line removed and one added, each after a line of
+    // context, then one run that removes three thousand lines and adds as many.
+    var hunk_lines: std.ArrayList(t.DiffLine) = .empty;
+    for (0..1000) |_| try hunk_lines.appendSlice(a, &.{
+        .{ .kind = .context, .text = "same" },
+        .{ .kind = .removed, .text = "old" },
+        .{ .kind = .added, .text = "new" },
+    });
+    for (0..3000) |_| try hunk_lines.append(a, .{ .kind = .removed, .text = "gone" });
+    for (0..3000) |_| try hunk_lines.append(a, .{ .kind = .added, .text = "come" });
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "",
+        .oldStart = 1,
+        .oldLines = 5000,
+        .newStart = 1,
+        .newLines = 5000,
+        .lines = hunk_lines.items,
+    }};
+    try expectEqual(1 + 2000 + 3000, pairCount(hunks));
+    const all = pairs(a, hunks, 0, std.math.maxInt(usize), .{});
+    for ([_]usize{ 1990, 2500, 4995 }) |offset| {
+        var counting: std.testing.FailingAllocator = .init(a, .{});
+        const page = pairs(counting.allocator(), hunks, offset, 10, .{});
+        // The page is the rows of the whole layout from `offset`, each side its own line's.
+        try expectEqual(@min(10, all.len - offset), page.len);
+        for (page, all[offset..][0..page.len]) |made, whole| {
+            try expectEqual(if (whole.left) |left| left.row else null, if (made.left) |left| left.row else null);
+            try expectEqual(if (whole.right) |right| right.row else null, if (made.right) |right| right.row else null);
+        }
+        // What it allocated is for its pairs: none of the runs before it is made.
+        try std.testing.expect(counting.allocations < 20);
+    }
 }
 
 test "a line paired in a run as long on both sides marks the part that changed, in both layouts" {
