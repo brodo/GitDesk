@@ -1451,7 +1451,7 @@ test "changes go to the stash and come back" {
         .stash = true,
     }));
     // A file of the stash stays selected though the working tree has no such change.
-    try expectEqualStrings("app.js", j.state().selection.file.?);
+    try expectEqualStrings("app.js", j.app.selection.file.get().?);
 
     j.send(.@"stash.restore", {});
     try j.finishWith(.@"Op.RestoreStash", j.status(.{}));
@@ -1519,7 +1519,7 @@ test "area.select goes to each area, stays on the one shown, and shows the chang
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     j.send(.@"area.select", .{ .area = .changes });
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("app.js", j.state().selection.file.?);
+    try expectEqualStrings("app.js", j.app.selection.file.get().?);
 
     j.send(.@"area.select", .{ .area = .history });
     try j.expectStack(&.{.HistoryView});

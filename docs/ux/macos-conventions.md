@@ -502,7 +502,7 @@ Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete�
 Check Out acts on the branch shown and the others on the current branch. The items of the menus
 of a changed file and a file of a commit are in File and Branch, and a commit's in Commit, where
 they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
-and a branch's Checkout in New Worktree…, are in no menu of the menu bar, as their rows and lines
+and a branch's Check Out in New Worktree…, are in no menu of the menu bar, as their rows and lines
 have no selection
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
@@ -563,7 +563,7 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
 ⌘3; Show Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
-Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Checkout Commit,
+Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
 Reorder Commit, Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show

@@ -25,7 +25,7 @@ pub fn Of(comptime M: type) type {
         /// window of the call takes once it is done, what it made or added, as its status names it
         /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         opens: ?[]const u8 = null,
-        /// Op.LoadAppState, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
+        /// Op.OpenWindow, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
         /// still open, each with the worktree to open, the first of them being read.
         candidates: []const t.OpenRepository = &.{},
         /// The prompt the call turns off first: it was made from a confirmation whose box "Do not

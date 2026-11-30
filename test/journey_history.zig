@@ -771,7 +771,7 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqualStrings("a1", request.extent.plain.commits.shas[1]);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
     // The diff of commits without a file shows their files, and no diff of a file.
-    try expect(j.state().selection.diffOf == null and j.state().selection.file == null);
+    try expect(j.state().selection.diffOf == null and j.app.selection.file.get() == null);
     try expect(!try j.can(.@"diff.text.contextMenu"));
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
@@ -780,7 +780,7 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqualStrings("app.js", file.path);
     try expectEqual(2, file.shas.len); // a file of the commits that are selected
     try expectEqualStrings("b2", file.shas[0]);
-    try expectEqualStrings("app.js", j.state().selection.file.?);
+    try expectEqualStrings("app.js", j.app.selection.file.get().?);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
         .hunks = &.{.{

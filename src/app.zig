@@ -600,7 +600,6 @@ pub const Window = struct {
                 .statusUnread = app.status_unread,
             },
             .selection = .{
-                .file = app.selection.file.get(),
                 .commits = app.selectedCount(),
                 .commitsRewritable = app.selectedRewritable(),
                 .diffOf = app.diffShownOf(),

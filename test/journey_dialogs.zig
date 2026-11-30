@@ -975,10 +975,10 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Overwrite",
         }, true) },
         .{ .ConfirmCheckoutCommitDialog, asks(.ConfirmCheckoutCommitDialog, .{ .sha = "a1" }, .{
-            "Checkout Commit",
+            "Check Out Commit",
             "Checking out a1 \u{201c}Initial commit\u{201d} leaves you on no branch. Commits you make there " ++
                 "belong to no branch until you create one.",
-            "Checkout Commit",
+            "Check Out Commit",
         }, false) },
         .{ .ConfirmForcePushDialog, asks(.ConfirmForcePushDialog, {}, .{
             "Are you sure you want to force push?",

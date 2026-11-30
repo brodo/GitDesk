@@ -14,12 +14,9 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.LoadAppState",
         .then = .openEach(.Repository),
-        // A git too old, and any other failure, end on the view of a start that failed, in the
+        // Any failure, a git too old among them, ends on the view of a start that failed, in the
         // window of no repository.
-        .errors = &.{
-            .{ .name = .@"Git.TooOld", .do = .open(.Repository) },
-            .{ .name = .any, .do = .open(.Repository) },
-        },
+        .errors = &.{.{ .name = .any, .do = .open(.Repository) }},
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,

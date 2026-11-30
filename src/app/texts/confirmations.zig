@@ -156,13 +156,13 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .destructive = true,
         },
         .checkoutCommit => |commit| .{
-            .title = "Checkout Commit",
+            .title = "Check Out Commit",
             .message = must(a.print(
                 "Checking out {s} leaves you on no branch. Commits you make there belong to no branch " ++
                     "until you create one.",
                 .{commit},
             )),
-            .primary = "Checkout Commit",
+            .primary = "Check Out Commit",
             .destructive = false,
         },
         // GitHub Desktop's title, a whole question (`confirm-force-push.tsx`); the button says what

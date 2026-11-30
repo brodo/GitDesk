@@ -309,7 +309,7 @@ Current Branch… ⇧⌘M (`branch.merge.open`), with no button in the window.
 
 `BranchContextMenu`, of a row of the sidebar's Branches, in three groups:
 *Check Out* (`branch.checkoutSelected`, `GD_TEXT_check_out`; absent for the branch checked out)
-and *Checkout in New Worktree…* (`branch.checkoutInWorktree`); *Rename…* (`branch.rename.open`)
+and *Check Out in New Worktree…* (`branch.checkoutInWorktree`); *Rename…* (`branch.rename.open`)
 and *Copy Branch Name* (`branch.copyName`); *Delete…* (`branch.delete.open`, absent for the
 default branch)
 ([ADR 0215](../adr/index.md#0215)).
@@ -651,7 +651,7 @@ from Commit… to the items that delete tags, what makes a branch or a tag of it
 | ------------------------- | --------------------- | -------------------------- |
 | Amend Commit…             | `commit.amend`        | HEAD commit only           |
 | Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
-| Checkout Commit           | `commit.checkout`     | not HEAD                   |
+| Check Out Commit          | `commit.checkout`     | not HEAD                   |
 | Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
@@ -1039,7 +1039,7 @@ kept with its saved state
   - Primary: Discard
 - `ConfirmCheckoutCommitDialog`†
   - Setting key: `checkingOutCommit`
-  - Primary: Checkout Commit
+  - Primary: Check Out Commit
 - `ConfirmForcePushDialog`
   - Setting key: `forcePushing`
   - Primary: Force Push
@@ -1246,7 +1246,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   .gitignore) (`changes.file.ignoreExtension`, worded by `ChangesModel.ignoreExtension`,
   `GD_TEXT_ignore_extension_of_selected` while no file with an extension is selected)
 - Commit (`GD_TEXT_commit_menu`), GitDesk's own, for the commit the history has selected: Amend
-  Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Checkout Commit
+  Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Check Out Commit
   (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by
   `HistoryModel.reorder`), Revert Changes in Commit (`commit.revert`), Cherry-pick Commit…
   (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranch`), Create
@@ -1350,7 +1350,8 @@ conventions on top of it:
   * `Cancelled` → `.stay`, quiet: the view a cancelled call was made from comes back as it was,
     and its event carries no error, so a dialog shows what it held and no error box
     ([ADR 0208](../adr/index.md#0208))
-  * `Git.TooOld` → `StartErrorView`, of `Op.LoadAppState`, beside its `.any` → `StartErrorView`
+  * Any error of `Op.LoadAppState`, `Git.TooOld` among them, opens the window of no repository
+    (`.open(.Repository)`), which shows `StartErrorView` while the start failed
 * **Error data.** `Git.TooOld` carries the git the start found, a `GitVersion`: its program and
   its version, declared in `error_data`
   ([ADR 0162](../adr/index.md#0162)).

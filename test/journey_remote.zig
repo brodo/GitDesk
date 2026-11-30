@@ -1332,7 +1332,7 @@ test "a file clicked while a push takes its tags shows its diff, by the changes 
     // held names changed.
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
-    try expectEqualStrings("app.js", j.state().selection.file.?);
+    try expectEqualStrings("app.js", j.app.selection.file.get().?);
     try expectEqual(.onlyWhitespace, (try j.shown()).top().view_model.ChangesView.diff);
     try j.finishWith(.@"Op.Push", j.status(.{ .commits = tagged(&.{"v2"}) }));
 }

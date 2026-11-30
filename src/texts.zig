@@ -152,7 +152,9 @@ pub const check_out = "Check Out";
 // Branch › Update from {default} while no main view's model words it (`Chrome.updateFromDefault`), as
 // GitHub Desktop words it with no repository.
 pub const update_from_default_branch = "Update from Default Branch";
-pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
+// "Check Out" is a verb, as Apple's style writes it, where GitHub Desktop's menus write
+// "Checkout" (docs/decisions.md).
+pub const checkout_in_new_worktree_ellipsis = "Check Out in New Worktree\u{2026}";
 
 // The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the
 // repository open, which is the main views' model's (`Chrome.repository`)
@@ -208,7 +210,7 @@ pub const diff_settings_ellipsis = "Diff Settings\u{2026}";
 // for one.
 pub const amend_commit_ellipsis = "Amend Commit\u{2026}";
 pub const reset_to_commit_ellipsis = "Reset to Commit\u{2026}";
-pub const checkout_commit = "Checkout Commit";
+pub const checkout_commit = "Check Out Commit";
 pub const reorder_commit = "Reorder Commit";
 pub const revert_changes_in_commit = "Revert Changes in Commit";
 pub const create_branch_from_commit_ellipsis = "Create Branch from Commit\u{2026}";

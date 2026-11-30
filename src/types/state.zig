@@ -244,7 +244,6 @@ pub const Repo = struct {
 };
 
 pub const Selection = struct {
-    file: ?[]const u8 = null,
     /// How many commits the history has selected, which Commit › Reorder acts on where no menu
     /// names a commit (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
     commits: u32 = 0,
