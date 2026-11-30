@@ -107,15 +107,26 @@ test "the state and git are named by absolute paths" {
     const windows = builtin.os.tag == .windows;
     const state = if (windows) "D:\\state" else "/tmp/state";
     const git = if (windows) "C:\\Git\\cmd\\git.exe" else "/usr/bin/git";
-    try check(.{ .stateDir = state, .git = git, .gitEnvironment = .{} });
+    const complete: M.Settings = .{
+        .stateDir = state,
+        .git = git,
+        .gitEnvironment = .{},
+        .started = 0,
+        .utcOffset = 0,
+    };
+    try check(complete);
     // A relative path is not a place to keep a state in, nor a program to start.
-    const relative_state: M.Settings = .{ .stateDir = "state", .git = git, .gitEnvironment = .{} };
+    var relative_state = complete;
+    relative_state.stateDir = "state";
     try std.testing.expectError(error.StateDirNotAbsolute, check(relative_state));
-    const git_by_name: M.Settings = .{ .stateDir = state, .git = "git", .gitEnvironment = .{} };
+    var git_by_name = complete;
+    git_by_name.git = "git";
     try std.testing.expectError(error.GitNotAbsolute, check(git_by_name));
     // The askpass helper is a program to start too, or none.
-    const helper = if (windows) "C:\\GitDesk\\gitdesk-askpass.exe" else "/Applications/GitDesk.app/askpass";
-    try check(.{ .stateDir = state, .git = git, .gitEnvironment = .{}, .askpass = helper });
-    const helper_by_name: M.Settings = .{ .stateDir = state, .git = git, .gitEnvironment = .{}, .askpass = "askpass" };
+    var with_helper = complete;
+    with_helper.askpass = if (windows) "C:\\GitDesk\\gitdesk-askpass.exe" else "/Applications/GitDesk.app/askpass";
+    try check(with_helper);
+    var helper_by_name = complete;
+    helper_by_name.askpass = "askpass";
     try std.testing.expectError(error.AskpassNotAbsolute, check(helper_by_name));
 }

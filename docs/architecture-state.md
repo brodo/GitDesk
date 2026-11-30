@@ -164,7 +164,9 @@ The library's rule, applied to GitDesk:
     name (`openFor`,
     [ADR 0066](adr/index.md#0066)); the app core presets it
     from the model after, the Local Path of a clone, a new repository and a new worktree with the
-    default folder of the person's home (`t.default_folder`, [decisions](decisions.md)), and sets it
+    default folder of the person's home (`t.default_folder`, [decisions](decisions.md)), the year
+    of a new repository's license with this year, of the model's time in the shell's time zone
+    ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)), and sets it
     when a call is done: the summary after an undone commit or when amending starts. A path typed
     as `~` or from `~/` is read from that home where the form is checked and where its request is
     made (`forms.wholePath`, `forms.inFolder`); the field keeps what was typed.

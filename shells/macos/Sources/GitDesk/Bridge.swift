@@ -169,6 +169,9 @@ final class Session {
     /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
     /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`,
     ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none.
+    /// - The core starts at the time of the clock, in whole milliseconds, and the system's time
+    ///   zone, by how many seconds it is ahead of UTC now
+    ///   (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
     /// - Of `gd_ShellCan`, the shell names the chooser of a program (`chooseProgram`), its one
     ///   case.
     /// - The askpass helper is `Contents/Helpers/gitdesk-askpass` of the app's bundle, by its
@@ -195,8 +198,9 @@ final class Session {
             return can.withUnsafeBufferPointer { can in
                 var settings = gd_settings(
                     stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])),
-                    gitEnvironment: git, can: can.baseAddress, can_len: can.count, has_askpass: hasAskpass,
-                    askpass: askpass)
+                    gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
+                    utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
+                    has_askpass: hasAskpass, askpass: askpass)
                 return gd_create(&settings)
             }
         }

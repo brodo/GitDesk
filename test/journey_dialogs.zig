@@ -8,6 +8,7 @@ const uim = @import("uim");
 const app_texts = @import("gitdesk_app").texts;
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
+const App = journey.App;
 const M = journey.M;
 const t = journey.t;
 const expect = std.testing.expect;
@@ -582,7 +583,7 @@ test "a worktree for the branch of a menu starts with that branch" {
 
 /// A journey whose shell names the person's home as `/Users/ada`.
 fn atHome() !*Journey {
-    return Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    return Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
 }
 
 test "a clone, a new repository and a new worktree go in the default folder of the person's home" {
@@ -620,6 +621,70 @@ test "a clone, a new repository and a new worktree go in the default folder of t
         const worktree = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
         try expectEqualStrings(default ++ "/review", worktree.path);
     }
+}
+
+/// The year the dialog that creates a repository opens with, in `j`.
+fn yearOpened(j: *Journey) ![]const u8 {
+    j.send(.@"repository.create.open", {});
+    const form = try j.form(.CreateRepositoryDialog);
+    try expectEqual(null, form.errors.year);
+    try expectEqual(null, form.errors.license);
+    return form.fields.year.?;
+}
+
+/// A journey with no repository open, whose shell started the core at `started` in a time zone
+/// `utc_offset` seconds ahead of UTC.
+fn startedAt(started: i64, utc_offset: i32) !*Journey {
+    var given: App.Given = .every(started);
+    given.utc_offset = utc_offset;
+    return Journey.start(.{ .blank = true, .given = given });
+}
+
+test "a new repository's license names this year, as the shell's clock and time zone have it" {
+    // GitHub Desktop's license names `new Date().getFullYear()`, the year of the person's zone
+    // (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
+    // 2026-12-31 23:30 UTC, and an hour later 2027-01-01 00:30 UTC.
+    const new_year_eve: i64 = 1798759800 * std.time.ms_per_s;
+    const new_year = new_year_eve + std.time.ms_per_hour;
+    {
+        // Before a repository is open, the year of the time the shell started the core at.
+        const j = try Journey.start(.{ .blank = true });
+        defer j.destroy();
+        try expectEqualStrings("2026", try yearOpened(j));
+    }
+    {
+        // A minute that passes into another year moves it on.
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        try expectEqualStrings("2026", try yearOpened(j));
+        j.send(.@"dialog.cancel", {});
+        try j.post(.{ .minute = .{ .milliseconds = new_year } });
+        try expectEqualStrings("2027", try yearOpened(j));
+    }
+    // The shell's time zone moves it across New Year, ahead of UTC and behind it.
+    const zones = [_]struct { i64, i32, []const u8 }{
+        .{ new_year_eve, 0, "2026" },
+        .{ new_year_eve, 3600, "2027" },
+        .{ new_year, 0, "2027" },
+        .{ new_year, -3600, "2026" },
+    };
+    for (zones) |zone| {
+        const started, const utc_offset, const year = zone;
+        const j = try startedAt(started, utc_offset);
+        defer j.destroy();
+        try expectEqualStrings(year, try yearOpened(j));
+    }
+}
+
+test "the year a new repository's license names can be typed over" {
+    const j = try atHome();
+    defer j.destroy();
+    try expectEqualStrings("2026", try yearOpened(j));
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .license = .mit, .year = "2019" } });
+    try expect(try j.can(.@"dialog.submit"));
+    j.send(.@"dialog.submit", {});
+    const create = (try j.request(.@"Op.CreateRepository")).request.@"Op.CreateRepository";
+    try expect(std.mem.find(u8, create.license.?, "Copyright (c) 2019 ") != null);
 }
 
 test "a folder typed from ~ is read from the person's home, and git is handed the whole path" {
@@ -1051,7 +1116,7 @@ test "a confirmation reached from a menu names the file it discards, and its sub
 
 test "every dialog with a form has a title and a primary button, and a label per field" {
     // The person's folder, from which a dialog names a path in it.
-    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();
     // git's questions, worded with what git asked (ADR 0252).
     const questions = .{
@@ -1212,7 +1277,7 @@ test "the about dialog says the core's version, and the controls that open dialo
 
 /// A session whose shell can do `can` and nothing else of what a shell may lack.
 fn startCan(can: []const t.ShellCan) !*Journey {
-    return Journey.start(.{ .given = .{ .can = .initMany(can) } });
+    return Journey.start(.{ .given = .{ .can = .initMany(can), .started = journey.started } });
 }
 
 test "the settings have the same panes whatever the shell can do, and none asks to notify" {
@@ -1255,7 +1320,10 @@ test "git's global config is opened from the files git keeps it in, in git's ord
     const homes = [_]?[]const u8{ null, "/Users/ada/cfg" };
     const xdg = [_][]const u8{ "/Users/ada/.config/git/config", "/Users/ada/cfg/git/config" };
     for (homes, xdg) |config_home, second| {
-        const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .config_home = config_home } });
+        var given: App.Given = .every(journey.started);
+        given.home = "/Users/ada";
+        given.config_home = config_home;
+        const j = try Journey.start(.{ .given = given });
         defer j.destroy();
         try j.openSettings(.{});
         j.send(.@"git.config.edit", {});

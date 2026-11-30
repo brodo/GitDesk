@@ -161,7 +161,7 @@ const Core = struct {
         const c = try gpa.create(Core);
         errdefer gpa.destroy(c);
         c.* = .{
-            .app = App.create(gpa, .every),
+            .app = App.create(gpa, .every(sandbox.started)),
             .rt = undefined,
             .host = null,
             .events = .{ .io = s.io, .seen = .{} },
@@ -174,6 +174,8 @@ const Core = struct {
             .stateDir = s.state_dir,
             .git = s.git_program,
             .gitEnvironment = s.git_environment,
+            .started = sandbox.started,
+            .utcOffset = 0,
         });
         c.rt = Rt.create(gpa, .of(c.app));
         errdefer c.rt.destroy();

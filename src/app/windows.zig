@@ -49,22 +49,36 @@ pub const App = struct {
         /// The other place of git's global config, `XDG_CONFIG_HOME`; null for none. The app core
         /// copies it.
         config_home: ?[]const u8 = null,
+        /// When the shell started the core, in milliseconds since 1970-01-01 00:00 UTC, and how
+        /// many seconds its time zone was ahead of UTC then
+        /// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
+        started: i64,
+        utc_offset: i32 = 0,
 
         /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
         pub fn of(settings: t.CoreSettings) Given {
             const git = settings.gitEnvironment;
-            return .{ .can = .initMany(settings.can), .home = git.home, .config_home = git.xdgConfigHome };
+            return .{
+                .can = .initMany(settings.can),
+                .home = git.home,
+                .config_home = git.xdgConfigHome,
+                .started = settings.started,
+                .utc_offset = settings.utcOffset,
+            };
         }
 
-        /// A shell that can do every case: the one the simulation explores, so it reaches every
-        /// action, and the one of the tests that don't look at what a shell can do.
-        pub const every: Given = .{ .can = .full };
+        /// A shell that can do every case, started at `started` in UTC: the one the simulation
+        /// explores, so it reaches every action, and the one of the tests that don't look at what
+        /// a shell can do.
+        pub fn every(started: i64) Given {
+            return .{ .can = .full, .started = started };
+        }
     };
 
     pub fn create(gpa: Allocator, settings: Given) *App {
         const app = must(gpa.create(App));
         const shared = must(gpa.create(Shared));
-        shared.* = .{ .gpa = gpa, .can = settings.can };
+        shared.* = .{ .gpa = gpa, .can = settings.can, .now = settings.started, .utc_offset = settings.utc_offset };
         if (settings.home) |home| if (home.len != 0) shared.home.set(gpa, home);
         if (settings.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
         app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
@@ -463,10 +477,17 @@ fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {
 
 test "a shell that names a case can, and one that names none can't" {
     const twice: []const t.ShellCan = &.{ .chooseProgram, .chooseProgram };
-    const named = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .can = twice });
+    const named = App.Given.of(.{
+        .stateDir = "/s",
+        .git = "/g",
+        .gitEnvironment = .{},
+        .started = 0,
+        .utcOffset = 0,
+        .can = twice,
+    });
     try std.testing.expect(shellCans(named.can).chooseProgram);
     try std.testing.expectEqual(1, named.can.count());
-    const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{} });
+    const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .started = 0, .utcOffset = 0 });
     try std.testing.expectEqual(0, none.can.count());
     try std.testing.expect(!shellCans(none.can).chooseProgram);
 }

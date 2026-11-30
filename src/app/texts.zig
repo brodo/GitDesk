@@ -119,6 +119,7 @@ pub const moving = history.moving;
 pub const date = times.date;
 pub const byline = times.byline;
 pub const lastFetched = times.lastFetched;
+pub const yearOf = times.yearOf;
 pub const initials = times.initials;
 
 pub const remoteButton = remote.remoteButton;

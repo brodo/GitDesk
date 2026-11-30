@@ -212,7 +212,8 @@ pub const CreateRepositoryFields = struct {
     gitIgnore: ?GitIgnore = null,
     /// The license the first commit has, as `LICENSE`.
     license: ?License = null,
-    /// The year the license names: the core reads no clock.
+    /// The year the license names: the dialog opens with this year, of the shell's time zone
+    /// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
     year: ?[]const u8 = null,
 
     pub const initial: CreateRepositoryFields = .{

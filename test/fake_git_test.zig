@@ -32,7 +32,7 @@ const Fake = struct {
         const gpa = std.testing.allocator;
         const f = try gpa.create(Fake);
         errdefer gpa.destroy(f);
-        f.app = gitdesk_app.App.create(gpa, .every);
+        f.app = gitdesk_app.App.create(gpa, .every(fake.started));
         errdefer f.app.destroy();
         f.world = try .init(gpa, f.app, null);
         errdefer f.world.deinit();
@@ -1289,18 +1289,20 @@ test "the model's time is the one it held or one the world gave since" {
     const f = try Fake.create();
     defer f.destroy();
     var prng: std.Random.DefaultPrng = .init(1);
-    try expect(f.world.holdTime(null));
+    // The time the core was started at is the model's first.
+    const started = f.app.shared.now;
+    try expect(f.world.holdTime(started));
     try f.world.tick(prng.random());
     const first = f.world.now;
-    // Given and not delivered, and none after it: the model holds no time still.
-    try expect(f.world.holdTime(null));
+    // Given and not delivered, and none after it: the model holds the time it started at still.
+    try expect(f.world.holdTime(started));
     try f.world.tick(prng.random());
     const second = f.world.now;
     try expect(first != second);
-    // The second reaches the core, and the first can't any more.
+    // The second reaches the core, and the first can't any more, nor the time it started at.
     try expect(f.world.holdTime(second));
     try expect(!f.world.holdTime(first));
-    try expect(!f.world.holdTime(null));
+    try expect(started == second or !f.world.holdTime(started));
     // A time the world never gave is not the model's.
     try expect(!f.world.holdTime(second + 1));
     // Once the world gave a later time, the one held is accepted still, and so is the later one.

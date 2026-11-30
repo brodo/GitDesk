@@ -130,7 +130,8 @@ test "the minute comes from its source while a working tree is open, and words t
     const minute = j.runOf(.@"Clock.Minute").?;
     try expectEqual(60_000, minute.request.@"Clock.Minute".milliseconds);
     try expect(minute.request.@"Clock.Minute".at_once);
-    // Before the model has a time, a date says when.
+    // Before a minute passes, the times are worded as of when the shell started the core, two
+    // weeks after: a date says when.
     const dated = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", dated.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.chrome.remote.fetched.?);

@@ -44,6 +44,11 @@ pub const demo = "/r/demo";
 /// The conflict of a status where both sides modified `app.js`.
 pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
 
+/// When the shell of a journey started the core, in UTC, in milliseconds since 1970-01-01 00:00
+/// UTC: 2026-12-01 00:00, two weeks after the commits of the journeys, whose times it words by
+/// their dates until a minute passes.
+pub const started: i64 = 1796083200 * std.time.ms_per_s;
+
 /// The git the journeys run, and a version of it new enough.
 pub const git_program = "/usr/bin/git";
 pub const new_git: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
@@ -77,7 +82,7 @@ pub const Options = struct {
     new_repository_branch: ?[]const u8 = null,
     /// What the app core is created with: a shell that can do every case, unless a journey of what
     /// a shell can do says otherwise (ADR 0175).
-    given: App.Given = .every,
+    given: App.Given = .every(started),
 };
 
 /// A status snapshot without its version: `demo` with two changed files and two pushed commits.
@@ -177,7 +182,7 @@ pub const Journey = struct {
 
     /// A session whose first call, which loads the app's state, asks for its first step.
     pub fn begin() !*Journey {
-        return beginWith(.every);
+        return beginWith(.every(started));
     }
 
     fn beginWith(given: App.Given) !*Journey {

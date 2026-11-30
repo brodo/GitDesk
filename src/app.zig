@@ -170,10 +170,14 @@ pub const Shared = struct {
     /// How diffs are shown, as the saved state keeps it.
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
-    /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
-    /// the times of the view models are worded against; null before the first, when a time is
-    /// worded by its date (docs/adr/index.md#0158).
-    now: ?i64 = null,
+    /// The time, in milliseconds since 1970-01-01 00:00 UTC, the newest the core was told: when
+    /// the shell started it, and from the first `minute` the time it carried. The times of the
+    /// view models are worded against it (docs/adr/index.md#0158,
+    /// docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
+    now: i64,
+    /// How many seconds the shell's time zone was ahead of UTC when it started the core: the year
+    /// a new repository's license names is that of `now` there.
+    utc_offset: i32 = 0,
     /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},
     /// The working tree a call read for a window to open, with its status, which the next window
@@ -497,10 +501,11 @@ pub const Window = struct {
         assert(app.forms.get(.CommitMessageForm) != null);
     }
 
-    /// A model of a window alone, with what every window shares of its own: for a test.
+    /// A model of a window alone, with what every window shares of its own, at the start of 1970:
+    /// for a test.
     pub fn alone(gpa: Allocator) *Window {
         const shared = must(gpa.create(Shared));
-        shared.* = .{ .gpa = gpa, .can = .full };
+        shared.* = .{ .gpa = gpa, .can = .full, .now = 0 };
         const app = create(gpa, shared, 1);
         app.owns_shared = true;
         return app;

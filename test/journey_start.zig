@@ -439,7 +439,9 @@ test "a new repository starts with the .gitignore and the license picked, in its
     defer j.destroy();
     j.send(.@"repository.create.open", {});
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .gitIgnore = .zig, .license = .mit } });
-    // A license names its year, which the form holds: the core reads no clock.
+    // A license names its year, which the form holds: it opens with this year
+    // (test/journey_dialogs.zig), and a year cleared is asked for.
+    j.edit(.{ .CreateRepositoryDialog = .{ .year = "" } });
     var form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("Enter the year the license names", form.errors.license.?);
     try expect(!try j.can(.@"dialog.submit"));
@@ -501,7 +503,7 @@ test "a license without a line of copyright asks for no year, and is written as 
 }
 
 test "New Repository in the dialog that adds one takes that dialog's place" {
-    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
     try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog });

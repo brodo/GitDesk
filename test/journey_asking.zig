@@ -189,7 +189,7 @@ test "a clone that blocks asks over its dialog, lets the dialog's actions throug
 }
 
 test "a passphrase that is wrong is asked for again, its field empty, and the key is named from ~" {
-    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
     j.send(.@"remote.pull", {});
@@ -476,7 +476,7 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
     );
 
     // The key is named as the passphrase's dialog names it, from ~.
-    const p = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada" } });
+    const p = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer p.destroy();
     try p.startTask(.AutoFetch);
     try asks(p, .@"Op.Fetch", .@"Git.Fetch", passphrase);

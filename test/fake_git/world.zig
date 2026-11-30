@@ -17,6 +17,9 @@ const Rt = gitdesk_app.Rt;
 const eql = gitdesk_app.eql;
 pub const S = uim.sim.Simulation(M);
 const repo_file = @import("repository.zig");
+/// The time a world starts at, in milliseconds since 1970-01-01 00:00 UTC: when Ada wrote her
+/// commits. A core the world is made for is started at it.
+pub const started = repo_file.author.time * std.time.ms_per_s;
 const Blob = repo_file.Blob;
 const Entry = repo_file.Entry;
 const Commit = repo_file.Commit;
@@ -248,8 +251,9 @@ pub const World = struct {
     /// `Clock.Minute` since, oldest first, in `arena`. Once the core got every message, the
     /// model's time is the one it held or one of those given (`holdTime`): a time given may never
     /// reach the core, as where a message queued before the post turned the run off, and the
-    /// runtime refuses a post for a run that is off.
-    held_time: ?i64 = null,
+    /// runtime refuses a post for a run that is off. It starts as the time the core was started
+    /// with.
+    held_time: i64,
     given_times: std.ArrayList(i64) = .empty,
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
@@ -410,7 +414,8 @@ pub const World = struct {
             .seen_arena = .init(gpa),
             .core = app,
             .app = app.none,
-            .now = author.time * std.time.ms_per_s,
+            .now = started,
+            .held_time = app.shared.now,
             .histories = histories,
         };
         errdefer world.deinit();
@@ -437,7 +442,8 @@ pub const World = struct {
             .core = core,
             .app = core.none,
             .seed = seed,
-            .now = author.time * std.time.ms_per_s,
+            .now = started,
+            .held_time = core.shared.now,
             .histories = histories,
         };
         // One session in three starts in the ordinary state.
@@ -1275,8 +1281,8 @@ pub const World = struct {
         // The model's time is set by `minute` and by nothing else: once the core got every message,
         // it is the one it held or one the world gave since.
         if (settled and !world.holdTime(app.shared.now)) {
-            const last: ?i64 = if (world.given_times.getLastOrNull()) |time| time else world.held_time;
-            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.shared.now, last });
+            const last = world.given_times.getLastOrNull() orelse world.held_time;
+            try problems.add("the model's time is {d} ms, and the world gave {d} ms last", .{ app.shared.now, last });
         }
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from.
@@ -1774,9 +1780,8 @@ fn checkRepositoryName(
 /// (docs/adr/index.md#0152,
 /// docs/adr/index.md#0158): each row of the history
 /// shown says how long ago its commit was written, and the remote's button when `status` was last
-/// fetched, as of `now`, in milliseconds, and by a date while the model has no time. `view_model`
-/// is that of an open view.
-fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *uim.sim.Problems) !void {
+/// fetched, as of `now`, in milliseconds. `view_model` is that of an open view.
+fn checkTimes(view_model: M.ViewModel, status: t.Status, now: i64, problems: *uim.sim.Problems) !void {
     switch (view_model) {
         inline else => |model| {
             const Model = @TypeOf(model);
@@ -1788,7 +1793,7 @@ fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *u
                 if (said != null and !status.remote)
                     try problems.add("the remote's button says {s}, without a remote", .{said.?});
                 if (said) |words| if (!fetchedAgrees(words, status.lastFetched, now))
-                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {?d} ms", .{
+                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {d} ms", .{
                         words, status.lastFetched, now,
                     });
             }
@@ -1800,7 +1805,7 @@ fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *u
                         return problems.add("{s} has an author and no byline", .{commit.sha});
                     const prefix = try problems.arena.print("{s} \u{00b7} ", .{who.name});
                     if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
-                        try problems.add("{s} says {s}, written at {d} s, at {?d} ms", .{
+                        try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
                             commit.sha, byline, who.time, now,
                         });
                 }
@@ -1810,7 +1815,7 @@ fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *u
 }
 
 /// Whether the words of the remote's button say what `fetched` is as of `now`.
-fn fetchedAgrees(words: []const u8, fetched: ?i64, now: ?i64) bool {
+fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
     const at = fetched orelse return eql(words, "Never fetched");
     const lead = "Last fetched ";
     if (!std.mem.startsWith(u8, words, lead)) return false;
@@ -1825,9 +1830,8 @@ fn fetchedAgrees(words: []const u8, fetched: ?i64, now: ?i64) bool {
 
 /// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
 /// under a minute and for a time after `now`, whole minutes, hours or days counted down below
-/// seven days, and a date from then on, or for `now` null.
-fn agesAgree(words: []const u8, at: i64, now_or_none: ?i64) bool {
-    const now = now_or_none orelse return isDate(words);
+/// seven days, and a date from then on.
+fn agesAgree(words: []const u8, at: i64, now: i64) bool {
     const past = now -| at *| std.time.ms_per_s;
     if (eql(words, "just now")) return past < std.time.ms_per_min;
     if (isDate(words)) return past >= std.time.ms_per_week;

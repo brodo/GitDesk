@@ -278,8 +278,8 @@ fn check(
         .CreateRepositoryDialog => {
             errors.name = required(v.name);
             errors.path = folderError(facts.home, v.path);
-            // A license with a line of copyright names its year, which the core can't read off a
-            // clock (ADR 0120).
+            // A license with a line of copyright names its year, which the form opens with as
+            // this year and the person may type over (ADR 0120, ADR 0272).
             const license: t.License = v.license orelse .none;
             if (license.namesHolder()) {
                 if (blank(v.year)) {

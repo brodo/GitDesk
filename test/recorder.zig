@@ -6,7 +6,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const h = @import("gitdesk_h");
-const Sandbox = @import("sandbox.zig").Sandbox;
+const sandbox = @import("sandbox.zig");
+const Sandbox = sandbox.Sandbox;
 
 /// How long a wait waits at most, in seconds, from when it begins, however often it is woken.
 const timeout_seconds = 60;
@@ -134,7 +135,8 @@ pub fn windowsOf(shown: *const h.gd_shown) []const h.gd_window {
 
 /// The settings of the sandbox as a shell passes them to `gd_create`, in the sandbox's arena:
 /// its folder of the state, the git the harness found, and what git runs with, a home and a
-/// config home in the sandbox among it; with what the shell `can` do.
+/// config home in the sandbox among it; the time it started at, in UTC; with what the shell `can`
+/// do.
 pub fn settingsOf(s: *Sandbox, can: []const h.gd_ShellCan) !h.gd_settings {
     const a = s.arena();
     const given = s.git_environment;
@@ -149,6 +151,8 @@ pub fn settingsOf(s: *Sandbox, can: []const h.gd_ShellCan) !h.gd_settings {
         .stateDir = try a.dupeSentinel(u8, s.state_dir, 0),
         .git = try a.dupeSentinel(u8, s.git_program, 0),
         .gitEnvironment = environment,
+        .started = sandbox.started,
+        .utcOffset = 0,
         .can = can.ptr,
         .can_len = can.len,
     };

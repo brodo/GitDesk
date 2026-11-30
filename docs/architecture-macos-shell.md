@@ -44,7 +44,10 @@ Why: [ADR 0045](adr/index.md#0045).
   not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names the
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
-  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). Of `can` it names
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It passes the time it makes
+  the core at, `started`, from `Date().timeIntervalSince1970` in whole milliseconds, and the
+  system's time zone, `utcOffset`, from `TimeZone.current.secondsFromGMT()`
+  ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). Of `can` it names
   `chooseProgram`, the chooser of the program a folder opens with, its one case. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of

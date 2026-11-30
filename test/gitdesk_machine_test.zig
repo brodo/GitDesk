@@ -650,7 +650,13 @@ test "the C ABI runs the machine: the shell is asked for git's version" {
     var first: FirstEffect = .{ .io = std.testing.io };
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const nowhere: g.Settings = .{ .stateDir = "/nowhere", .git = "/nowhere/git", .gitEnvironment = .{} };
+    const nowhere: g.Settings = .{
+        .stateDir = "/nowhere",
+        .git = "/nowhere/git",
+        .gitEnvironment = .{},
+        .started = 0,
+        .utcOffset = 0,
+    };
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
     const core = C.create(&settings).?;
     defer C.destroy(core);

@@ -469,11 +469,10 @@ pub fn tick(world: *World, random: std.Random) Allocator.Error!void {
 /// saw it, or any the world gave since? A time given may never reach the core: the post waits in
 /// the host's mailbox, and a message queued before it may turn the run off. Then the model holds
 /// it, and the times given before it are let go of: they can't reach the core after it.
-pub fn holdTime(world: *World, now: ?i64) bool {
+pub fn holdTime(world: *World, now: i64) bool {
     if (now == world.held_time) return true;
-    const time = now orelse return false;
-    const at = std.mem.findScalar(i64, world.given_times.items, time) orelse return false;
-    world.held_time = time;
+    const at = std.mem.findScalar(i64, world.given_times.items, now) orelse return false;
+    world.held_time = now;
     world.given_times.replaceRangeAssumeCapacity(0, at + 1, &.{});
     return true;
 }

@@ -155,9 +155,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   on one working tree show one. Amend mode ends once a status names another HEAD than the commit
   it amends, or a conflict waits, and the message stays. It
   words a commit's time, and when the repository was last fetched, by how long before the time
-  the model keeps it was, which `minute` posts each minute
+  the model keeps it was: the time the shell started the core at, which `minute` posts anew
+  each minute; and a new repository's license names this year, of that time in the shell's
+  time zone, which the person may type over
   ([ADR 0152](docs/adr/index.md#0152),
-  [ADR 0158](docs/adr/index.md#0158)). The model
+  [ADR 0158](docs/adr/index.md#0158),
+  [ADR 0272](docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). The model
   of each main view of a repository carries the rows of the sidebar, its areas, the one shown
   selected and the changes with their count, and the stash while there is one; `area.select`
   goes to the area its payload names, and stays on the one shown, History only while no branch

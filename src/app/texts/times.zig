@@ -68,11 +68,10 @@ const Age = union(enum) {
 };
 
 /// How long before `now` the time `at` was, in words: "just now", "1 minute ago", "3 hours ago",
-/// "6 days ago"; null from seven days on, where a date says it, and before the model has a time
-/// (`now` null), where a date says it too
+/// "6 days ago"; null from seven days on, where a date says it
 /// (docs/adr/index.md#0158).
-fn ago(a: Allocator, at: i64, now: ?i64) ?[]const u8 {
-    return switch (Age.of(at, now orelse return null)) {
+fn ago(a: Allocator, at: i64, now: i64) ?[]const u8 {
+    return switch (Age.of(at, now)) {
         .justNow => "just now",
         .minutes => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "minute", "minutes") })),
         .hours => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "hour", "hours") })),
@@ -81,23 +80,32 @@ fn ago(a: Allocator, at: i64, now: ?i64) ?[]const u8 {
     };
 }
 
-/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on, or without a
-/// time, the date in their time zone: "3 hours ago", "2026-11-17 14:03".
-fn when(a: Allocator, author: t.Author, now: ?i64) []const u8 {
+/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on the date in
+/// their time zone: "3 hours ago", "2026-11-17 14:03".
+fn when(a: Allocator, author: t.Author, now: i64) []const u8 {
     return ago(a, author.time, now) orelse date(a, author, false);
 }
 
 /// Who wrote a commit and when, as a row of the history says it as of `now`:
 /// "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03".
-pub fn byline(a: Allocator, author: t.Author, now: ?i64) []const u8 {
+pub fn byline(a: Allocator, author: t.Author, now: i64) []const u8 {
     return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, author, now) }));
 }
 
+/// The year of the time `at`, in milliseconds since 1970-01-01 00:00 UTC, in a time zone
+/// `utc_offset` seconds ahead of UTC: the year a new repository's license names
+/// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
+pub fn yearOf(at: i64, utc_offset: i32) i64 {
+    const there = @divFloor(at, std.time.ms_per_s) +| utc_offset;
+    const shown, _, _ = civil(@divFloor(there, std.time.s_per_day));
+    return shown;
+}
+
 /// When the repository was last fetched, as the remote's button says it as of `now`: "Last
-/// fetched 5 minutes ago", from seven days on, or without a time, the date in UTC, which is the
-/// zone a fetch has: "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null.
+/// fetched 5 minutes ago", from seven days on the date in UTC, which is the zone a fetch has:
+/// "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null.
 /// `fetched` is in seconds since 1970-01-01 00:00 UTC.
-pub fn lastFetched(a: Allocator, fetched: ?i64, now: ?i64) []const u8 {
+pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64) []const u8 {
     const at = fetched orelse return "Never fetched";
     if (ago(a, at, now)) |words| return must(a.print("Last fetched {s}", .{words}));
     return must(a.print("Last fetched {s} UTC", .{date(a, .{ .name = "", .email = "", .time = at }, false)}));
@@ -190,10 +198,24 @@ test "a time is worded by how long ago it was, counted down, and from seven days
     try expectEqualStrings("Last fetched just now", lastFetched(a, at, now(30)));
     try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, at, now(3600)));
     try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, now(7 * 24 * 3600)));
+}
 
-    // Before the model has a time, a date says when.
-    try expectEqualStrings("2026-11-17 14:03", when(a, ada, null));
-    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, null));
+test "the year of a time is the year of its time zone" {
+    const expectEqual = std.testing.expectEqual;
+    // 2026-12-31 23:30 UTC.
+    const new_year_eve: i64 = 1798759800 * std.time.ms_per_s;
+    try expectEqual(2026, yearOf(new_year_eve, 0));
+    // An hour ahead it is New Year already, and an hour behind still the old one.
+    try expectEqual(2027, yearOf(new_year_eve, 3600));
+    try expectEqual(2026, yearOf(new_year_eve, -3600));
+    // 2027-01-01 00:30 UTC, and an hour behind it is New Year's Eve still.
+    const new_year: i64 = new_year_eve + std.time.ms_per_hour;
+    try expectEqual(2027, yearOf(new_year, 0));
+    try expectEqual(2026, yearOf(new_year, -3600));
+    // A millisecond before 1970 is in 1969, and the far ends don't overflow.
+    try expectEqual(1969, yearOf(-1, 0));
+    _ = yearOf(std.math.maxInt(i64), std.math.maxInt(i32));
+    _ = yearOf(std.math.minInt(i64), std.math.minInt(i32));
 }
 
 test "the initials of an author are those of the first and the last word of the name" {

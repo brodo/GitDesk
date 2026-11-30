@@ -238,7 +238,8 @@ none crosses as JSON text.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
     `.gitignore` and the license picked, from templates compiled into the core, the license
-    with the year of the form and the author of git's identity where its text has a line of
+    with the year of the form, which opens with this year (§7.5), and the author of git's
+    identity where its text has a line of
     copyright
     ([ADR 0120](adr/index.md#0120)),
     and Apache-2.0, GPL-3.0 and MPL-2.0 as their official texts, the files of `src/app/licenses/`
@@ -496,16 +497,23 @@ none crosses as JSON text.
 ## 7.5 Times worded by how long ago
 
 Why: [ADR 0152](adr/index.md#0152),
-[ADR 0158](adr/index.md#0158).
+[ADR 0158](adr/index.md#0158),
+[ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
 
-- **The model keeps the time.** The app core reads no clock: `minute`, which `Clock.Minute`
-  posts, carries the time, a `uim.Instant` in milliseconds since 1970 UTC, which the host's
-  interval reads from the clock of its `Io` (§6), and the model keeps it as `now`, set by
-  `minute` and by nothing else. The view models and `slice` word their times against it. A time
-  git keeps is in seconds.
-- **Before the first minute** the model has no time, and a time is worded by its date, as from
-  seven days on. The run of `Clock.Minute` posts at once as a working tree opens, so the first
-  views of a working tree are worded by the time.
+- **The model keeps the time.** The app core reads no clock. The shell passes the time it
+  started the core at, `started` of the settings, in milliseconds since 1970 UTC, and the model
+  starts with it as `now`. `minute`, which `Clock.Minute` posts while a working tree is open,
+  carries the time, a `uim.Instant` in the same milliseconds, which the host's interval reads
+  from the clock of its `Io` (§6), and `now` is set to it; nothing else sets it. The view models
+  and `slice` word their times against it, in every window. A time git keeps is in seconds.
+- **The run of `Clock.Minute` posts at once** as a working tree opens, so the first views of a
+  working tree are worded by the time of the clock. With no working tree open, no minute
+  passes, and the time stays the one the shell started the core at.
+- **The year of a new repository's license** is the year of `now` in the shell's time zone:
+  `utcOffset` of the settings, the seconds it was ahead of UTC when the shell started the core
+  (`texts.yearOf`). The dialog that creates a repository opens with it in its field "Year of
+  the License", which the person may type over, as GitHub Desktop's license names the current
+  year of the person's zone ([decisions](decisions.md)).
 - **A commit's time** is worded against `now` in a row of the history (`byline`, of
   `texts.byline`): under a minute, and for a time after `now`, as a clock set back has it, "just
   now"; then the whole minutes, hours and days, counted down ("1 minute ago", "3 hours ago", "6
@@ -520,4 +528,5 @@ Why: [ADR 0152](adr/index.md#0152),
   button's title.
 - **The tick.** `minute` changes the model's time and nothing else; the view shown again after
   it is worded at that time. A text worded by the time is as old as the last time posted, at
-  most a minute while a working tree is open.
+  most a minute while a working tree is open. The time zone is the one at the start: a change
+  of it while GitDesk runs moves the year of a license by at most the hours of the change.

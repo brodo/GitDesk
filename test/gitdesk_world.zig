@@ -43,6 +43,7 @@ const repo_file = @import("fake_git/repository.zig");
 const commands_file = @import("fake_git/commands.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
+pub const started = world_file.started;
 pub const Histories = world_file.Histories;
 pub const Repo = repo_file.Repo;
 pub const Patch = repo_file.Patch;
@@ -64,7 +65,7 @@ pub const Core = struct {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
         // A shell that can do every case, so every action is explored (ADR 0175).
-        const app = App.create(gpa, .every);
+        const app = App.create(gpa, .every(world_file.started));
         errdefer app.destroy();
         const git: World = try .init(gpa, app, histories);
         core.* = .{ .gpa = gpa, .app = app, .git = git, .runtime = undefined, .world = .of(core) };

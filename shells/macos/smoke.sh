@@ -1519,6 +1519,8 @@ test -d "$volume"
 # A run that fails leaves the image detached.
 trap 'failed $? "$BASH_COMMAND"; hdiutil detach -quiet -force "$volume"' ERR
 trash=gitdesk-smoke-trash
+# This year, as the shell passes the core its clock and time zone.
+year="$(date +%Y)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 # File › Clone Repository… opens its dialog. The Repository menu has the items of the repository
@@ -1574,19 +1576,19 @@ type field:path $volume
 options field:gitIgnore 6
 choose field:gitIgnore Zig
 expect field:gitIgnore Zig
-# The year's field is there while the license picked names a year, and keeps what was typed while
-# it is hidden.
+# The year's field is there while the license picked names a year, opens with this year, and
+# keeps what was typed over it while it is hidden.
 gone field:year
 choose field:license MIT License
 expect field:license MIT License
-expect field:license.error Enter the year the license names
 wait field:year
-type field:year 2026
+expect field:year $year
 gone field:license.error
+type field:year 2019
 choose field:license Apache License 2.0
 gone field:year
 choose field:license MIT License
-expect field:year 2026
+expect field:year 2019
 gone field:license.error
 wait dialog.submit
 snapshot $out/14c-create
@@ -1597,7 +1599,7 @@ wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
 run grep -qx zig-out/ $volume/$trash/.gitignore
 run grep -q 'MIT License' $volume/$trash/LICENSE
-run grep -q '2026 Ada Lovelace' $volume/$trash/LICENSE
+run grep -q '2019 Ada Lovelace' $volume/$trash/LICENSE
 run git -C $volume/$trash ls-files --error-unmatch .gitignore LICENSE > /dev/null
 run test "\$(git -C $volume/$trash rev-list --count HEAD)" = 1
 run test -z "\$(git -C $volume/$trash status --porcelain)"

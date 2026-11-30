@@ -11,6 +11,7 @@ const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
+const texts = @import("texts.zig");
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -138,7 +139,16 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         // What a dialog that makes or adds a repository made is not made yet. The dialog that
         // creates one, opened by the one that adds one, starts where its params say, which
         // fill its fields of their names (`given`).
-        .CreateRepositoryDialog, .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+        .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+        // The license names this year, of the shell's time zone, as GitHub Desktop's names the
+        // current year; the person may type another (ADR 0272).
+        .CreateRepositoryDialog => {
+            app.made = false;
+            var buffer: [24]u8 = undefined; // the digits of any i64, with its sign
+            const year = texts.yearOf(shared.now, shared.utc_offset);
+            const digits = std.fmt.bufPrint(&buffer, "{d}", .{year}) catch unreachable;
+            app.forms.edit(.CreateRepositoryDialog, .{ .year = digits });
+        },
         // The alias the repository open has; else the field stays empty
         // (docs/adr/index.md#0172).
         .CreateAliasDialog => if (app.current.get()) |repository| {
