@@ -162,6 +162,8 @@ final class UIScript {
     }
     /// When the command first tried again, while it does.
     private var retrying: Double?
+    /// When the script last sent a click.
+    private var lastClick = 0.0
     /// How many events and effects the core handed the shell.
     private var heard = 0
     /// The calls in flight the newest view lists that ask nobody, each with the effect it waits
@@ -751,7 +753,17 @@ final class UIScript {
             }
             // The second click of a double click comes once what the first caused settled, as a
             // hand's comes a moment after it: what the first sent is drawn by then.
-            if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
+            // The first comes once the time in which the system counts clicks together has passed
+            // since the click before it, and half of it again: a table counts a click within about
+            // that time as one more of the same clicks, whatever the event says, and takes the
+            // third for no double click.
+            if command[0] == "doubleclick" {
+                if Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval {
+                    return retry("\(argument) is clicked a moment after another click")
+                }
+                commands.insert(["secondclick", argument], at: 1)
+            }
+            lastClick = Self.now
             for (type, count) in clicks {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
