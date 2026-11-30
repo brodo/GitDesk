@@ -1,0 +1,184 @@
+//! The status a window holds of the working tree it has open: the snapshots it takes, from a call
+//! or from outside, what it keeps of the model once one is taken, the tags that wait for the next
+//! push it counts in it, and what it says where one couldn't be read
+//! (docs/adr/index.md#0137). The functions are the window's (`core.Window`), which names each.
+
+const std = @import("std");
+const assert = std.debug.assert;
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../app.zig");
+const check = @import("check.zig");
+const forms = @import("forms.zig");
+const lines = @import("lines.zig");
+const texts = @import("texts.zig");
+const t = core.t;
+const OpError = core.OpError;
+const must = uim.must;
+const eql = core.eql;
+const startsWith = core.startsWith;
+/// The model of the window that holds the status.
+const Window = core.Window;
+
+/// The status after a command couldn't be read, as `cause` says: the status shown is from
+/// before it, which a notice says until a status is taken
+/// (docs/adr/index.md#0137). Where `said`, the cause of the call's error, the call fails with
+/// that as its only failure and an error dialog says it next, which then shows no notice that
+/// repeats it.
+pub fn statusNotRead(app: *Window, cause: []const u8, said: ?[]const u8) void {
+    // The status that is not read is of the working tree open.
+    assert(app.workTree() != null);
+    app.status_unread = true;
+    const err: OpError = .{ .name = .@"Git.Failed", .cause = cause };
+    const text = texts.notice(app.gpa, .@"Op.RefreshStatus", cause);
+    defer app.gpa.free(text);
+    // A copy of `said`, which points into the call.
+    app.notice.set(app.gpa, .{
+        .op = .@"Op.RefreshStatus",
+        .err = err,
+        .text = text,
+        .unread = true,
+        .said = said,
+    });
+}
+
+/// A status from outside: the window takes it if it is of its working tree.
+pub fn statusFromOutside(app: *Window, data: t.Status) void {
+    if (check.problem(data) != null) return;
+    app.takeStatus(data);
+    app.dropHiddenSelection();
+    app.consistent();
+}
+
+/// `status` with the count of the tags of the repository open that wait for its next push, once
+/// those it says are gone left them, as GitHub Desktop's `refreshTags` drops a tag deleted
+/// outside it (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
+    var counted = status;
+    const repository = app.current.get() orelse return counted;
+    const waiting = app.shared.tagsWaiting(repository);
+    var kept: std.ArrayList([]const u8) = .empty;
+    defer kept.deinit(app.gpa);
+    for (waiting) |tag| if (!forms.contains(status.goneTags, tag)) must(kept.append(app.gpa, tag));
+    if (kept.items.len != waiting.len) app.shared.setTagsWaiting(repository, kept.items);
+    counted.unpushedTags = @intCast(kept.items.len);
+    return counted;
+}
+
+/// The counts against its HEAD of the status held, by the tips of its branches, for a read of
+/// the working tree `worktree`, in `a`, which answers them as they are, as GitHub Desktop's
+/// `AheadBehindStore` keeps a count by the shas of both ends: none where the status held is of
+/// another working tree, or has none. The read carries them, so its status is whole whichever
+/// window takes it, and whatever that window holds by then.
+pub fn countedBranches(app: *const Window, a: Allocator, worktree: []const u8) t.Counted {
+    const held = app.status.get() orelse return .{};
+    if (!eql(held.repository orelse return .{}, worktree) or held.commits.len == 0) return .{};
+    var tips: std.ArrayList(t.TipCount) = .empty;
+    for (held.branchCounts) |branch| if (branch.counts) |counts| {
+        must(tips.append(a, .{ .tip = branch.tip, .counts = counts }));
+    };
+    return .{ .head = held.commits[0].sha, .tips = tips.items };
+}
+
+/// The tags of `repository` that wait for its next push changed: the status held counts them
+/// anew where it is that repository's, whether or not a read of the status follows.
+pub fn recountTagsWaiting(app: *Window, repository: []const u8) void {
+    const current = app.current.get() orelse return;
+    if (!eql(current, repository)) return;
+    var held = app.status.get() orelse return;
+    held.unpushedTags = @intCast(app.shared.tagsWaiting(repository).len);
+    holdStatus(app, held);
+}
+
+/// The status held is a copy of `status` from now on, and its index points into it: the one
+/// place that sets the status.
+fn holdStatus(app: *Window, status: t.Status) void {
+    app.status.set(app.gpa, status);
+    app.status_index.reset(app.gpa, app.status.get().?, app.workTree().?);
+}
+
+/// The tags of the repository open that wait for its next push.
+pub fn tagsWaiting(app: *const Window) []const []const u8 {
+    return app.shared.tagsWaiting(app.current.get() orelse return &.{});
+}
+
+/// Folds a status snapshot into the model. A snapshot of a repository
+/// that is not the current one is ignored (a file watcher that reports
+/// late), and so is one older than the snapshot held (a slow request
+/// that finished after a newer one).
+pub fn takeStatus(app: *Window, status: t.Status) void {
+    defer app.consistent();
+    // The status held is never older after it than before.
+    const held_version = if (app.status.get()) |held| held.version else 0;
+    defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
+    const current = app.workTree() orelse return;
+    if (!eql(status.repository orelse return, current)) return;
+    if (app.status.get()) |held| {
+        if (status.version < held.version) return;
+        // A comparison is of the branch that was current: another one has nothing of it, nor
+        // has a move of its commits (ADR 0184).
+        if (!eql(held.branch, status.branch)) {
+            app.clearComparison();
+            app.endMove();
+        }
+    }
+    holdStatus(app, withTagsWaiting(app, status));
+    // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
+    // working tree's draft waited too, once it is open again.
+    app.endAmendOffHead();
+    if (app.status_unread) {
+        app.status_unread = false;
+        if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+    }
+    const s = app.status.get().?;
+
+    // The pages loaded so far are kept while the first page is unchanged. A page still
+    // loading continues a history that is gone once it starts over (`historyLoaded`).
+    const loaded = app.loadedCommits();
+    const same_history = startsWith(loaded, s.commits);
+    // A move of commits by the keyboard ends once the commits listed change: those loaded are
+    // kept, or more come after them (ADR 0184).
+    if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
+    if (same_history) {
+        const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ s.commits, loaded[s.commits.len..] }));
+        defer app.gpa.free(merged);
+        app.history.commits.set(app.gpa, merged);
+    } else app.history.commits.set(app.gpa, s.commits);
+    app.history.total = s.totalCommits;
+
+    // The branch the history shows: deleted, pruned or gone otherwise, History is selected;
+    // checked out, a local one's history is HEAD's (ADR 0215).
+    if (app.shownBranch()) |shown| {
+        const gone = if (shown.remote) |remote|
+            app.remoteBranchOf(remote, shown.branch) == null
+        else
+            !forms.contains(s.branches, shown.branch);
+        if (gone) {
+            app.showHistory();
+        } else if (shown.remote == null and eql(shown.branch, s.branch)) {
+            app.history.branch_commits.clear();
+            app.history.branch_total = 0;
+        }
+    }
+
+    // A file that is no longer changed is neither excluded nor selected.
+    var still: std.ArrayList([]const u8) = .empty;
+    defer still.deinit(app.gpa);
+    for (app.excluded.get() orelse &.{}) |path| {
+        if (app.isChanged(path)) must(still.append(app.gpa, path));
+    }
+    app.setExcluded(still.items);
+    // Nor does it include some lines of it: a file no longer changed, or whose lines can't be
+    // picked now, such as one that is conflicted, is included whole.
+    var partly: std.ArrayList(lines.PartialFile) = .empty;
+    defer partly.deinit(app.gpa);
+    for (app.partial.get() orelse &.{}) |file| {
+        if (app.linesOfFileCanBePicked(file.path)) must(partly.append(app.gpa, file));
+    }
+    app.partial.set(app.gpa, partly.items);
+    if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
+        if (!app.isChanged(path)) app.clearFileSelection();
+    };
+    // Nor is a file of a stash that is gone.
+    if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+}
