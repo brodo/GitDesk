@@ -72,6 +72,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   only while one is there to cancel, as a Stop item of a menu or the Stop of "Stop syncing?"
   does; GitDesk's own machine names none
   ([ADR 0273](docs/adr/0273-an-action-cancels-the-calls-of-an-operation.md)).
+  A dialog may open by a condition of the model alone, over whatever its window shows, as a
+  document changed on disk asks what to do, and closes once the condition stops holding;
+  GitDesk's own machine names none
+  ([ADR 0274](docs/adr/0274-a-dialog-opens-over-the-window-when-the-model-says-so.md)).
   `uim-gen` writes a C header with a struct for
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
