@@ -208,13 +208,7 @@ pub const Shared = struct {
 
     /// The draft of the working tree `work_tree`; null where it has none, an empty form.
     pub fn draftOf(shared: *const Shared, work_tree: []const u8) ?Draft {
-        return (shared.keptOf(work_tree) orelse return null).draft;
-    }
-
-    /// The draft of the working tree `work_tree`, with the repository it is of; null where it has
-    /// none.
-    pub fn keptOf(shared: *const Shared, work_tree: []const u8) ?KeptDraft {
-        for (shared.drafts.get() orelse &.{}) |kept| if (eql(kept.work_tree, work_tree)) return kept;
+        for (shared.drafts.get() orelse &.{}) |kept| if (eql(kept.work_tree, work_tree)) return kept.draft;
         return null;
     }
 

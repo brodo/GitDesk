@@ -731,6 +731,7 @@ test "a commit whose window closed while it ran empties the form of its working 
     j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
     j.send(.@"commit.submit", {});
     _ = try j.idOf(.@"Op.Commit");
+    // The close waits for the commit: the window's model takes its end, as it would without one.
     j.send(.@"window.close", {});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{} }));
     const left = j.core.shared.draftOf(demo).?;

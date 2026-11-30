@@ -417,18 +417,8 @@ pub const App = struct {
         const before = app.settingsShown(a);
         const asked = w.step(a, op, call, last);
         app.shareSettings(before);
-        // A commit made in a working tree its window shows no more, as the window closed while it
-        // ran, empties the form of that working tree as it would have emptied the window's.
-        if (asked == .done) switch (op) {
-            .@"Op.Commit", .@"Op.AmendCommit" => if (w.dropped(op, call.subject)) {
-                if (call.subject.?.repository) |tree| if (app.shared.keptOf(tree)) |kept| {
-                    app.shared.setDraft(tree, kept.repository, .{ .options = kept.draft.options });
-                };
-            },
-            // A worktree removed has no form left, whether its window stayed or closed.
-            .@"Op.RemoveWorktree" => app.shared.dropDraft(call.request.worktree),
-            else => {},
-        };
+        // A worktree removed has no form left, whether its window stayed or closed.
+        if (comptime op == .@"Op.RemoveWorktree") if (asked == .done) app.shared.dropDraft(call.request.worktree);
         app.shareDraft(w);
         return asked;
     }
