@@ -56,6 +56,8 @@ const commit_drafts = @import("app/drafts.zig");
 const commit_history = @import("app/history.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
+const selections = @import("app/selection.zig");
+pub const Selection = selections.Selection;
 pub const texts = @import("app/texts.zig");
 const must = uim.must;
 
@@ -110,59 +112,6 @@ comptime {
             @compileError("the form " ++ name ++ " has more fields than `Touched` holds");
     }
 }
-
-pub const Selection = struct {
-    file: Held([]const u8) = .{},
-    file_of: FileOf = .working,
-    diff_shown: bool = false,
-    diff_can_expand: bool = false,
-    /// The diff that is shown, with its hunks.
-    diff: Held(t.LoadedDiff) = .{},
-    /// The diff that is shown was read hiding white space: its lines are no patch of the file.
-    diff_hid_whitespace: bool = false,
-    /// The number of the read of the diff that is shown (`Window.diff_reads`): a
-    /// diff asked for before it is older than what is shown.
-    diff_read: u64 = 0,
-    /// The diff of the selection as it was asked for last: the file, and how
-    /// far it is expanded, hunk by hunk or to the whole file. A call that reads
-    /// the diff that is shown again asks for this, so a diff that was expanded
-    /// stays so until another is selected.
-    asked: Held(t.DiffRequest) = .{},
-    /// The text of the diff shown that is selected, which `diff.copy` copies.
-    diff_text: ?t.DiffTextSelection = null,
-    /// The commits selected in the history: the diff of a file of theirs is asked for with them.
-    commits: Held([]const []const u8) = .{},
-    /// The files the selected commits change, once their diff without a file arrived.
-    commit_files: Held([]const t.ChangedFile) = .{},
-
-    /// What holds of a selection between two messages: a diff is shown with its hunks and the
-    /// number of its read, one that is not shown can't be expanded and is not read, and a file is
-    /// selected, or a diff shown, by the request the selection keeps as asked for last. No file
-    /// selected is of the working tree: the kind of a file selected before says nothing of the
-    /// commits selected after it, whose diff a stash that goes would clear. The files of commits
-    /// are those of the commits selected. Text selected is of the diff shown.
-    pub fn consistent(selection: *const Selection) void {
-        const diff = selection.diff.get();
-        assert(selection.diff_shown == (diff != null));
-        if (diff) |shown| {
-            assert(selection.diff_read != 0);
-            assert(selection.diff_can_expand == shown.canExpand());
-            if (selection.diff_text) |text| assert(diffs.selectionProblem(shown.hunks, text) == null);
-        } else {
-            assert(selection.diff_read == 0);
-            assert(!selection.diff_can_expand);
-            assert(!selection.diff_hid_whitespace);
-            assert(selection.diff_text == null);
-        }
-        if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
-        if (selection.file.get() == null) assert(selection.file_of == .working);
-        if (selection.commit_files.get() != null) assert(selection.commits.get() != null);
-        // A file selected has a path, and commits selected are some: an empty one is refused
-        // where it comes in (check.zig).
-        if (selection.file.get()) |path| assert(path.len != 0);
-        if (selection.commits.get()) |shas| assert(shas.len != 0);
-    }
-};
 
 /// A call that failed with no dialog to say so: what a notice shows.
 pub const Failure = struct {
@@ -703,15 +652,18 @@ pub const Window = struct {
     pub const placeBefore = keyboard_move.placeBefore;
     pub const placeByMoved = keyboard_move.placeByMoved;
 
-    /// The read of the diff `extent` names, hiding white space as the diff settings say now.
-    pub fn diffRequest(app: *const Window, extent: t.DiffExtent) t.DiffRequest {
-        return .{ .extent = extent, .hideWhitespace = app.shared.hide_whitespace };
-    }
+    // ---- the selection (app/selection.zig) ----
 
-    /// The hunks of the diff that is shown.
-    pub fn shownHunks(app: *const Window) []const t.DiffHunk {
-        return if (app.selection.diff.get()) |diff| diff.hunks else &.{};
-    }
+    pub const diffRequest = selections.diffRequest;
+    pub const shownHunks = selections.shownHunks;
+    pub const clearFileSelection = selections.clearFileSelection;
+    pub const shownDiffOf = selections.shownDiffOf;
+    pub const selectedChangedFile = selections.selectedChangedFile;
+    pub const selectedCommit = selections.selectedCommit;
+    const selectedCount = selections.selectedCount;
+    const selectedRewritable = selections.selectedRewritable;
+    pub const selectedCommitFile = selections.selectedCommitFile;
+    pub const diffShownOf = selections.diffShownOf;
 
     pub fn isExcluded(app: *const Window, path: []const u8) bool {
         return app.excluded_index.contains(path);
@@ -1670,19 +1622,6 @@ pub const Window = struct {
         if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
     }
 
-    pub fn clearFileSelection(app: *Window) void {
-        app.selection.file.clear();
-        app.selection.file_of = .working;
-        app.selection.diff_shown = false;
-        app.selection.diff_can_expand = false;
-        app.selection.diff_text = null;
-        app.selection.diff.clear();
-        app.selection.diff_hid_whitespace = false;
-        app.selection.diff_read = 0;
-        app.selection.asked.clear();
-        app.selection.consistent();
-    }
-
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own
     /// folder for null. What the model holds of the working tree open before is forgotten.
     pub fn setCurrent(app: *Window, path: ?[]const u8, worktree: ?[]const u8) void {
@@ -1829,60 +1768,6 @@ pub const Window = struct {
             .grows = true,
             .selection = selection,
         };
-    }
-
-    /// The diff that is shown, if it is of a file of `of`: the view of that
-    /// kind shows it with its rows. The diff of commits without a file shows
-    /// their files, and no rows.
-    pub fn shownDiffOf(app: *const Window, of: FileOf) ?t.LoadedDiff {
-        if (app.diffShownOf() != of) return null;
-        return app.selection.diff.get();
-    }
-
-    /// The changed file selected, which the menu bar's items of a file are given in the changes;
-    /// null while none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-    pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
-        if (app.selection.file_of != .working) return null;
-        return app.selection.file.get();
-    }
-
-    /// The one commit the history has selected, which the menu bar's items of a commit are given;
-    /// null while none or several are selected, or one the history doesn't list any more, as
-    /// after a reorder that wrote it again.
-    pub fn selectedCommit(app: *const Window) ?[]const u8 {
-        const shas = app.selection.commits.get() orelse return null;
-        if (shas.len != 1 or app.commitOf(shas[0]) == null) return null;
-        return shas[0];
-    }
-
-    /// How many of the commits selected the history lists.
-    fn selectedCount(app: *const Window) u32 {
-        var count: u32 = 0;
-        for (app.selection.commits.get() orelse &.{}) |sha| count += @intFromBool(app.commitOf(sha) != null);
-        return count;
-    }
-
-    /// Every commit the history has selected can be written again by a reorder, and some are.
-    fn selectedRewritable(app: *const Window) bool {
-        const shas = app.selection.commits.get() orelse return false;
-        for (shas) |sha| if (!app.rewritable(sha)) return false;
-        return shas.len != 0;
-    }
-
-    /// The file of a commit the history has selected, which the menu bar's items of a file are
-    /// given there; null while none is
-    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-    pub fn selectedCommitFile(app: *const Window) ?[]const u8 {
-        if (app.selection.file_of != .commit) return null;
-        return app.selection.file.get();
-    }
-
-    /// The kind of the file whose diff is shown, which says the view that shows it; null while
-    /// the diff of no file is: the diff of commits without a file shows their files.
-    pub fn diffShownOf(app: *const Window) ?FileOf {
-        const selection = &app.selection;
-        if (!selection.diff_shown or selection.file.get() == null) return null;
-        return selection.file_of;
     }
 
     /// A range of a long list: the commits the history lists, those loaded
