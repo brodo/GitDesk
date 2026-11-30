@@ -114,7 +114,8 @@ where the scheduler does, so not under the thread sanitizer, and its test skips 
 allocator that checks for leaks without recording a stack trace with every allocation, which
 would cost more than the messages.
 
-Beside them, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
+Beside them, in the same test binary, `test/hosted_simulation_test.zig` runs random sessions
+through `uim.Host`, with the
 fake git as the executor of an effect, or run by the session as the shell where a coin of the
 seed leaves the effect without an executor, whichever effect it is: the session then reports
 its outcome and its progress as a shell does, and now and then for a step its call has left

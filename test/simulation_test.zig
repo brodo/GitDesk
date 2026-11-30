@@ -4,7 +4,8 @@
 //! (docs/architecture-simulation.md). The test fails on a violation, a point the maker names as
 //! one no round can reach and a round reached among them, and on a point that neither a round
 //! nor a journey reached: it runs the journeys (test/journeys_test.zig) with a counter on each
-//! (`S.Counter`), and holds what they reached beside what the exploration did. Built by `zig build
+//! (`S.Counter`), and holds what they reached beside what the exploration did. Its binary runs the
+//! sessions through a host of test/hosted_simulation_test.zig as well. Built by `zig build
 //! test-sim-daily`, it explores seeds of the day in place of the fixed ones, says them first, and
 //! fails on a violation alone (docs/architecture-testing.md). Built by `zig build test-fast`, it
 //! explores two of the fixed seeds in brief, and fails on a violation alone. Every exploration goes
@@ -144,9 +145,14 @@ const Since = struct {
 
 // The journeys (test/journeys_test.zig), which the coverage test runs for the points they reach
 // (`journeyPoints`), and which run as tests of their own here too. The exploration in brief and
-// that of the day hold no coverage, and build none.
+// that of the day hold no coverage, and build none. The sessions through a host
+// (test/hosted_simulation_test.zig) are built into this binary too, on the same modules and
+// options: a binary of their own would compile the world and the app core a second time.
 test {
-    if (!options.brief and !options.daily) _ = @import("journeys_test.zig");
+    if (!options.brief and !options.daily) {
+        _ = @import("journeys_test.zig");
+        _ = @import("hosted_simulation_test.zig");
+    }
 }
 
 // A filter of the exploration in brief that matches no test fails the run.

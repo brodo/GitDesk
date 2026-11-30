@@ -113,7 +113,10 @@ pub fn build(b: *std.Build) void {
     fast_step.dependOn(&b.addRunArtifact(journeys_tests).step);
 
     // The simulation of the app core: the exploration of its seeds, sessions through a host on the
-    // simulator's scheduler, with the fake git as the executor of an effect.
+    // simulator's scheduler, with the fake git as the executor of an effect. Its binary holds the
+    // journeys and the random sessions through a host of test/hosted_simulation_test.zig too, on
+    // the host's threads or on a scheduler (docs/adr/index.md#0201), so the world and the app core
+    // are compiled once for them all. `-Dthin=N` prints the points each reaches.
     // Its seeds are fixed, so that a run repeats.
     const simulation_options = b.addOptions();
     simulation_options.addOption(?usize, "thin", thin);
@@ -177,19 +180,6 @@ pub fn build(b: *std.Build) void {
     b.step("probe", "Explore, and run sessions through a host, for a planted fault").dependOn(
         &b.addRunArtifact(probe_tests).step,
     );
-
-    // Random sessions of the app core through a host, with the fake git as the executor of an
-    // effect on the host's threads, or run by the session as the shell, beside the exploration
-    // (docs/adr/index.md#0201). `-Dthin=N` prints the points they reach.
-    const hosted_tests = addSimulationTest(
-        b,
-        "test/hosted_simulation_test.zig",
-        optimize,
-        sanitize_thread,
-        modules,
-        simulation,
-    );
-    sim_step.dependOn(&b.addRunArtifact(hosted_tests).step);
 
     // The exploration with seeds of the day, built `ReleaseSafe` whatever `-Doptimize` says, as
     // the app ships (ADR 0242), where it runs five to ten times as fast as in Debug. The test
