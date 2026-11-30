@@ -36,6 +36,7 @@ them back is a change to each shell and to the header they build against.
 
 - To undo: `started` and `utcOffset` leave `Settings`, `gitdesk.h` and each shell, and the year
   field opens empty.
+- A log's first line holds the settings, so a log recorded without the two is not replayed.
 - A GitDesk that is left open over New Year with no repository open fills in the year it was
   started in until a repository is opened, as no minute passes for it. The year is the person's
   to correct in the field.
