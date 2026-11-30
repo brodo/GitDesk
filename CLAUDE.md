@@ -11,9 +11,12 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `src/app.zig`, `src/app/`: the pure app core
 - `src/exec/`: executors, which run the `git` command line
 - `src/core.zig`: the core as a library, exporting `gd_*`
+- `askpass/`: the askpass helper, the program git and ssh start to ask the person
 - `third_party/`: copies of what the executors depend on, each change to one in an ADR
 - `shells/macos/`: the Swift and AppKit shell
 - `test/`: journeys, the simulation, and tests against real git
+- `tools/`: the slots, the layers' rules, the replay, the planted faults, the rented server
+- `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
 
 ## Issues
@@ -78,7 +81,8 @@ no git. It runs no full
 suite and no smoke test. Beside it:
 
 - a step that changes an executor runs the tests against real git of what it changed
-  (`test/exec_test.zig`);
+  (`test/exec_test.zig`), those whose names hold the words of the filter, in a slot:
+  `tools/slot.sh test zig build test-git -Dtest-filter=<words>`;
 - a step that changes what the shell draws or reports runs an end-to-end test of that feature
   alone: `tools/slot.sh smoke zig build smoke -- <part> …`, the parts of
   `shells/macos/smoke.sh` that drive it, not the whole script. `shells/macos/smoke.sh --list`
