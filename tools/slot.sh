@@ -82,7 +82,9 @@ smoke)
     # screen saver. Behind a locked screen, or a screen saver, no app comes to the front and the
     # smoke test fails at its first item of the menu bar that the window answers. So the screen
     # is woken again, ten times a second apart, while the login window is in front, and the
-    # command is not run where it stays there: 69. The display is kept awake for as long as the
+    # command is not run where it stays there: 69. A screen saver that runs does not end when
+    # the screen is woken, and does when the display wakes from being off: so the display is
+    # turned off first where one runs. The display is kept awake for as long as the
     # command runs, by a caffeinate that holds none of its output: one that kept a pipe open
     # would keep whatever reads the command's output waiting after the command has ended.
     status=0
@@ -99,6 +101,10 @@ smoke)
             esac
             tries=$((tries + 1))
             [ "$tries" -lt 10 ] || break
+            if pgrep -qx ScreenSaverEngine; then
+                pmset displaysleepnow
+                sleep 2
+            fi
             caffeinate -u -t 1
         done
         kill "$awake"
