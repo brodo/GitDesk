@@ -91,16 +91,25 @@ fi
 
 if [ -n "$keep" ]; then
     name=gitdesk-sim-$keep
-    # One folder for each local folder, named by its last part and a sum of its path.
+    # One folder for each local folder, named by its last part, with what a shell would split
+    # it at as `_`, and a sum of its path.
     whole=$(cd "$dir" && pwd)
-    work=/root/work-$(basename "$whole")-$(printf '%s' "$whole" | cksum | cut -d' ' -f1)
+    part=$(basename "$whole" | tr -c 'A-Za-z0-9._\n-' '_')
+    work=/root/work-$part-$(printf '%s' "$whole" | cksum | cut -d' ' -f1)
 else
     name=gitdesk-sim-$(date +%s)
     work=/root/work
 fi
 known=$state/known_hosts-$name
-ssh_options=(-i "$key" -o UserKnownHostsFile="$known" -o StrictHostKeyChecking=accept-new
+# The file of known hosts in double quotes, which ssh's options take a path with a space in.
+ssh_options=(-i "$key" -o "UserKnownHostsFile=\"$known\"" -o StrictHostKeyChecking=accept-new
     -o ServerAliveInterval=30 -o LogLevel=ERROR)
+# The same ssh as rsync's -e takes it, one string with each word in single quotes, which keep a
+# space and take no backslash: a path with a single quote in it is not passed.
+rsh=ssh
+for option in "${ssh_options[@]}"; do
+    rsh="$rsh '$option'"
+done
 
 # Labels the server with the time of its use and the time until which its command may run, by
 # which `tools/cloud-watch.sh` deletes one that nothing has used for two hours.
@@ -183,7 +192,7 @@ fi
 echo "cloud-run: copying $dir to $work" >&2
 ssh "${ssh_options[@]}" "root@$ip" mkdir -p "$work" || exit 1
 rsync -rlptz --delete --exclude .git --exclude .zig-cache --exclude zig-out --exclude "$out" \
-    -e "ssh ${ssh_options[*]}" "$dir/" "root@$ip:$work/" || exit 1
+    -e "$rsh" "$dir/" "root@$ip:$work/" || exit 1
 ssh "${ssh_options[@]}" "root@$ip" "cd $work && chown -R root:root . && git init -q && git add -A &&
     git -c user.name=cloud -c user.email=cloud@localhost commit -q --allow-empty -m copied" || exit 1
 
@@ -193,5 +202,5 @@ remote="cd $work && mkdir -p out && timeout ${minutes}m bash -lc $(printf '%q' "
 ssh "${ssh_options[@]}" "root@$ip" "$remote" 2>&1 | tee "$out/run.log"
 status=${PIPESTATUS[0]}
 
-rsync -az -e "ssh ${ssh_options[*]}" "root@$ip:$work/out/" "$out/" || echo "cloud-run: nothing fetched" >&2
+rsync -az -e "$rsh" "root@$ip:$work/out/" "$out/" || echo "cloud-run: nothing fetched" >&2
 exit "$status"
