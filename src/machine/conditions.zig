@@ -332,8 +332,10 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        pub fn branchPublished(value: bool) bool {
-            return value;
+        /// The current branch is published, and Settings › Prompts says to confirm a force push: a
+        /// rebase warns of the one it will require.
+        pub fn rebaseWarnsOfForcePush(published: bool, promptIsOn: bool) bool {
+            return published and promptIsOn;
         }
 
         /// A remote holds the commit of the view.

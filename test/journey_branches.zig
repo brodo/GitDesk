@@ -1686,3 +1686,15 @@ test "the sidebar lists the local branches as a tree, folders before what they h
     j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
     for ((try j.shown()).top().view_model.ChangesView.chrome.sidebar.branches) |row| try expect(!row.current);
 }
+
+test "a rebase of a published branch warns of the force push only while Settings › Prompts asks for it" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .forcePushing = false } } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    // As GitHub Desktop's `startRebase` reads `askForConfirmationOnForcePush`.
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+}

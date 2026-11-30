@@ -271,7 +271,10 @@ pub const machine: uim.Machine = .{
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
         }, .why = t.ReorderWithheld },
-        .{ .name = .branchPublished, .reads = &.{.window(.@"repo.branchPublished")} },
+        .{ .name = .rebaseWarnsOfForcePush, .reads = &.{
+            .window(.@"repo.branchPublished"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
         .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
         .{ .name = .hasSha, .reads = &.{ .param(.sha), .window(.repositoryOpen) } },
@@ -837,12 +840,13 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Amend.Route", .cases = &.{
             .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
         }, .otherwise = .to(.@"Op.BeginAmend") },
-        // † Rebasing a published branch warns about force push first. A rebase over changes of the
-        // working tree asks to stash them first, after that warning, so the rebase is confirmed once
-        // for each: confirmed, the warning gives its place to the question
-        // (docs/adr/index.md#0210).
+        // † Rebasing a published branch warns about force push first, where Settings › Prompts ›
+        // forcePushing is on, as GitHub Desktop's `startRebase` reads `askForConfirmationOnForcePush`.
+        // A rebase over changes of the working tree asks to stash them first, after that warning, so
+        // the rebase is confirmed once for each: confirmed, the warning gives its place to the
+        // question (docs/adr/index.md#0210).
         .{ .name = .@"Rebase.Route", .cases = &.{
-            .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
+            .{ .when = .rebaseWarnsOfForcePush, .do = .to(.ConfirmRebaseForcePushDialog) },
             .{
                 .when = .changesOnBranch,
                 .do = .to(.StashBeforeRebaseDialog),
