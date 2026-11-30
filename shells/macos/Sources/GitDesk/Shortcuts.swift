@@ -40,9 +40,7 @@ final class KeyboardShortcutsSheet: NSObject, Sheet, NSTableViewDataSource, NSTa
         scroll.height(KeyboardShortcutsSheet.height)
         let stack = column([scroll], spacing: 0)
         stack.alignment = .width
-        let content = NSView()
-        stack.pin(to: content)
-        window.contentView = content
+        window.hold(stack)
         window.cancelled = { core.send(gd_send_dialog_cancel) }
     }
 

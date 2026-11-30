@@ -48,6 +48,14 @@ final class SheetWindow: NSWindow {
     override func cancelOperation(_: Any?) {
         cancelled()
     }
+
+    /// Holds `stack`, which fills it, `width` wide where given.
+    func hold(_ stack: NSView, width: CGFloat? = nil) {
+        let content = NSView()
+        stack.pin(to: content)
+        if let width { content.width(width) }
+        contentView = content
+    }
 }
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
@@ -104,10 +112,7 @@ class DialogFrame: NSObject, Sheet {
                            insets: DialogFrame.inset)
         stack.setCustomSpacing(6, after: title)
         for part in stack.arrangedSubviews { part.widthAnchor.constraint(equalToConstant: inner).isActive = true }
-        let content = NSView()
-        stack.pin(to: content)
-        content.width(width)
-        window.contentView = content
+        window.hold(stack, width: width)
         window.cancelled = { [unowned self] in if cancel.isEnabled { cancel.performClick(nil) } }
     }
 
@@ -728,10 +733,7 @@ final class AboutSheet: NSObject, Sheet {
         stack.alignment = .centerX
         stack.setCustomSpacing(12, after: icon)
         stack.setCustomSpacing(16, after: version)
-        let content = NSView()
-        stack.pin(to: content)
-        content.width(AboutSheet.width)
-        window.contentView = content
+        window.hold(stack, width: AboutSheet.width)
         window.cancelled = { core.send(gd_send_dialog_cancel) }
     }
 
