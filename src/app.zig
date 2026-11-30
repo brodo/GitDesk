@@ -31,6 +31,12 @@
 //! The model owns its values: a hook copies what it keeps (`Held`), and a
 //! view model points into the model, which stays as it is until the next
 //! message.
+//!
+//! This file holds the model of a window (`Window`) and what every window
+//! shares (`Shared`). `App`, which the runtime calls, is app/windows.zig; the
+//! window's history, selection, lines picked, status, notice and form hooks
+//! are a file each in `app/` (`history`, `selection`, `picks`, `status`,
+//! `notices`, `form_hooks`), whose functions the window names.
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -60,9 +66,9 @@ pub const Selection = selections.Selection;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
 const notices = @import("app/notices.zig");
-const form_hooks = @import("app/form_hooks.zig");
 pub const Failure = notices.Failure;
 const FetchedRemote = notices.FetchedRemote;
+const form_hooks = @import("app/form_hooks.zig");
 const windows = @import("app/windows.zig");
 pub const App = windows.App;
 pub const texts = @import("app/texts.zig");

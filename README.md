@@ -136,8 +136,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   platform's words, builds no text, and does IO only in the files it names
   ([ADR 0229](docs/adr/0229-what-is-the-cores-and-what-is-a-shells.md)).
 
-- **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
-  builder and the steps of every operation (`src/app/steps.zig` orders them, from the command
+- **The app core** in Zig is written (`src/app.zig`, a file per area in `src/app/`): the model
+  of repositories, a request builder and the steps of every operation (`src/app/steps.zig` orders them, from the command
   table of `src/app/steps/commands.zig`, and `src/app/steps/folds.zig` says what the model
   takes from each), a view model for every view
   and a validator for every form. It filters the changed files by a text and five options, and

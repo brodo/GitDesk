@@ -10,7 +10,8 @@ The library's rule, applied to GitDesk:
 
 - Which windows are open, and what each shows
   - Owner: the runtime, which holds each window's kind, params and stack of views; the app core
-    keeps the model of each open window by its id (`Window`, `src/app.zig`), made at
+    keeps the model of each open window by its id (`App`, `src/app/windows.zig`; `Window`,
+    `src/app.zig`), made at
     `onOpenWindow` and freed at `onCloseWindow`, and one model for what runs in no window, the
     start and a quit sent to the app. What is no window's is one `Shared`: the list of repositories, their
     aliases and the worktree each keeps open, the identity, the settings, how a diff is shown,

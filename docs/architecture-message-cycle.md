@@ -144,13 +144,15 @@ The cycle is the library's. What GitDesk adds:
     branch that is not checked out, the one branch whose commits the model holds apart; commits
     moved have a place among the commits loaded; the status held is of the working tree open,
     the commits loaded start with its first page, and its index holds each of its changed and
-    conflicted paths, set with it in one place (`Window.holdStatus`, `src/app/status_index.zig`);
-    without a status the model holds no commit and its index nothing; the commit message is open;
+    conflicted paths, set with it in one place (`holdStatus` of `src/app/status.zig`, the index
+    `src/app/status_index.zig`); without a status the model holds no commit and its index
+    nothing; the commit message is open;
   - a window's model as it goes (`Window.step`): what a call read for the window is let go of by
     the window's start, and by any call that took a step after its first;
-  - the lines picked (`src/app/lines.zig`, `Window.pickLines`): a pick has a flag for each line
-    of its hunks, a file is included as its picks say, a checkbox leaves no file included in
-    part, and a patch of picked lines has on its kept side the lines the diff has there;
+  - the lines picked (`src/app/lines.zig`, `Window.pickLines` of `src/app/picks.zig`): a pick
+    has a flag for each line of its hunks, a file is included as its picks say, a checkbox
+    leaves no file included in part, and a patch of picked lines has on its kept side the lines
+    the diff has there;
   - the lists (`src/app/commit_list.zig`, `src/app/path_index.zig`, `src/app/held.zig`, the
     lists of `Shared`): the place of a sha is the first the list holds it at, a repository
     forgotten is in the list no more, and a repository has one alias and one worktree open at
