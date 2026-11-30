@@ -22,7 +22,7 @@ fn why(j: *Journey, action: M.Action) ![]const u8 {
 /// remote; a branch not published; ahead, behind and diverged; up to date with no changes; HEAD
 /// detached with changes. Each has a stash, which the stashed changes' view requires.
 const states = [_]Over{
-    .{ .remote = false, .stash = true },
+    .{ .remote = false, .published = &.{}, .stash = true },
     .{ .published = &.{"feature-x"}, .stash = true },
     .{ .ahead = 1, .stash = true },
     .{ .behind = 1, .stash = true },
@@ -101,7 +101,7 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.notify(.{ .status = j.status(.{ .stash = true }) });
 
     // The words of each reason, in the changes.
-    j.notify(.{ .status = j.status(.{ .remote = false }) });
+    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
     try expectEqualStrings("The repository has no remote to fetch from", try why(j, .@"remote.fetch"));
     try expectEqualStrings("The repository has no remote to pull from", try why(j, .@"remote.pull"));
     try expect(try j.can(.@"remote.push")); // which adds a remote first

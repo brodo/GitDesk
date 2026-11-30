@@ -96,7 +96,12 @@ The levels are the library's. GitDesk's tests at each level:
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
   - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host and answers each effect
     under the step it was handed; the journeys are in `test/journey_*.zig`, one file per part of
-    the app
+    the app. An answer is refused where its result is of another effect than the one the step
+    waits for, and a failure where no effect ends with its error (`M.reportable`). After every
+    event each window that shows a view is held to GitDesk's invariants
+    (`test/gitdesk_invariants.zig`), as the simulation holds it, and to showing no `Internal` and
+    no `Result.Invalid`, as its error or in its notice, but in a journey that says it expects one
+    (`expects_internal`)
 - Executors
   - What: The executor of each effect against real git in temporary repositories: what it
     reads, what it leaves in the repository and in the app's state, and how it fails. The reads

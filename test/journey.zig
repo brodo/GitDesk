@@ -19,6 +19,7 @@ pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
 pub const S = uim.sim.Simulation(M);
 const must = uim.must;
+const invariants = @import("gitdesk_invariants.zig");
 
 /// The points the journeys that ended reached, where a test gathers them: null for none.
 pub var gathered: ?*S.PointSet = null;
@@ -165,6 +166,9 @@ pub const Journey = struct {
     commits_shown: std.AutoHashMapUnmanaged(u64, CommitsShown) = .empty,
     /// The sidebar each window showed last, by the window's id (`checkLists`).
     sidebars_shown: std.AutoHashMapUnmanaged(u64, SidebarShown) = .empty,
+    /// Set by a journey that shows `Internal` or `Result.Invalid` on purpose: else an event that
+    /// shows one, as the error of a window or in its notice, ends the journey (`checkShown`).
+    expects_internal: bool = false,
 
     /// The rows of both lists of the diff a window showed, in a view, and their `rowsKey`.
     const RowsShown = struct {
@@ -230,6 +234,7 @@ pub const Journey = struct {
             .failed => |f| .{ .failed = f },
             .shown => |s| {
                 j.last = s;
+                j.checkShown(s);
                 j.checkRows(s);
                 j.checkLists(s);
                 var front: ?*const Rt.OpenWindow = null;
@@ -259,6 +264,39 @@ pub const Journey = struct {
                 return .{ .shown = out };
             },
         };
+    }
+
+    /// Holds every window that shows a view to GitDesk's invariants (test/gitdesk_invariants.zig),
+    /// after every event of a journey, as the simulation does; and, unless the journey expects one
+    /// (`expects_internal`), to showing no `Internal` and no `Result.Invalid`, as the error of the
+    /// window or in its notice: each is a fault of the app core, or of the journey's answers.
+    fn checkShown(j: *Journey, s: *const Rt.Shown) void {
+        var arena: std.heap.ArenaAllocator = .init(j.gpa);
+        defer arena.deinit();
+        var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
+        for (s.windows) |*w| {
+            const top_view = w.top() orelse continue;
+            const window_state: t.WindowState = switch (j.rt.stateOfWindow(w.id).*) {
+                inline else => |of_kind| of_kind,
+            };
+            must(invariants.check(window_state, top_view.view, w.closing or s.quit != .none, &problems));
+            if (j.expects_internal) continue;
+            if (w.@"error") |err| if (isFault(err.name))
+                must(problems.add("{t} is shown: {s}", .{ err.name, err.cause }));
+            const model = j.core.windows.get(w.id) orelse continue;
+            const failure = model.notice.get() orelse continue;
+            if (isFault(failure.err.name)) must(problems.add("a notice reports {t} of {t}: {s}", .{
+                failure.err.name, failure.op, failure.err.cause,
+            }));
+        }
+        if (problems.list.items.len == 0) return;
+        for (problems.list.items) |problem| std.debug.print("  {s}\n", .{problem});
+        std.debug.panic("the event broke what must hold after every event", .{});
+    }
+
+    /// Is `name` an error that shows a fault, of the app core or of what it was handed?
+    fn isFault(name: M.Error) bool {
+        return name == .Internal or name == .@"Result.Invalid";
     }
 
     /// Holds `DiffView.rowsKey` to what it says, after every event of a journey: where a window
@@ -657,9 +695,15 @@ pub const Journey = struct {
     }
 
     /// The step the newest call of `op` waits for ends with `result`.
+    /// `result` is of the effect the step waits for: a result of another is refused.
     pub fn answer(j: *Journey, op: M.Operation, result: M.Result) !void {
         const id = try j.idOf(op);
         if (!j.rt.awaits(id)) return error.TestCallWaitsForItsSubject;
+        const waits = (j.rt.request(id) orelse return error.TestCallNotInFlight).waitsFor().?;
+        if (!std.mem.eql(u8, @tagName(waits), @tagName(std.meta.activeTag(result)))) {
+            std.debug.print("{t} waits for {t}, and is answered with a result of {t}\n", .{ op, waits, result });
+            return error.TestResultOfAnotherEffect;
+        }
         j.resolve(id, .{ .result = result });
     }
 
@@ -670,9 +714,16 @@ pub const Journey = struct {
         try j.answer(op, .{ .@"Git.Status" = after });
     }
 
-    /// The step the newest call of `op` waits for fails.
+    /// The step the newest call of `op` waits for fails, with an error an effect can end with: one
+    /// only the runtime or the app core raises is refused (`M.reportable`).
     pub fn fail(j: *Journey, op: M.Operation, err: Rt.OpError) !void {
-        j.resolve(try j.idOf(op), .{ .failure = err });
+        const id = try j.idOf(op);
+        if (!j.rt.awaits(id)) return error.TestCallWaitsForItsSubject;
+        if (!M.reportable(err.name)) {
+            std.debug.print("{t} fails with {t}, which no effect ends with\n", .{ op, err.name });
+            return error.TestErrorNoEffectEndsWith;
+        }
+        j.resolve(id, .{ .failure = err });
     }
 
     /// The step the newest call of `op` waits for fails, and the status it left is `left`.

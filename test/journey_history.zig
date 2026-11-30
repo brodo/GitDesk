@@ -72,7 +72,13 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
     try expect(items[0].unpushed and !items[1].unpushed);
     // Without a remote, there is nowhere to push it
     // (docs/adr/index.md#0147).
-    j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2, .remote = false, .remoteName = null }) });
+    j.notify(.{ .status = j.status(.{
+        .commits = mixed,
+        .totalCommits = 2,
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+    }) });
     items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[0].unpushed and !items[1].unpushed);
     try expect(!items[0].pushed);
@@ -201,6 +207,7 @@ test "the rowsKey of the history's commits stays while its rows do, and changes 
                     .totalCommits = 70,
                     .remote = false,
                     .remoteName = null,
+                    .published = &.{},
                 }) });
             }
         }.f,

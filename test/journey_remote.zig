@@ -846,7 +846,12 @@ test "the remote's button says what a click does, as the route takes it, and cou
         .{ .over = .{ .behind = 1 }, .action = .pull, .title = "Pull origin", .op = .@"Op.Pull" },
         .{ .over = .{ .ahead = 2, .behind = 1 }, .action = .pull, .title = "Pull origin", .op = .@"Op.Pull" },
         .{ .over = .{ .published = &.{} }, .action = .publish, .title = "Publish branch", .op = .@"Op.PublishBranch" },
-        .{ .over = .{ .remote = false, .remoteName = null }, .action = .addRemote, .title = "Add remote", .op = null },
+        .{
+            .over = .{ .remote = false, .remoteName = null, .published = &.{} },
+            .action = .addRemote,
+            .title = "Add remote",
+            .op = null,
+        },
         // A status that names no remote: the button says the verb alone.
         .{ .over = .{ .remoteName = null }, .action = .fetch, .title = "Fetch", .op = .@"Op.Fetch" },
     };
@@ -883,7 +888,7 @@ test "the remote's button words its help and its counts" {
     try expectEqualStrings("Publish this branch to origin", button.help);
     try expectEqual(null, button.badge);
     try expect(button.hasMenu); // fetching is offered for a branch not published
-    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null }) });
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
     button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
     try expectEqualStrings("Add remote", button.title);
     try expectEqualStrings("Add the URL of a remote, to publish this repository", button.help);
@@ -915,7 +920,7 @@ test "the remote's button says when the repository was last fetched, by the stat
     j.notify(.{ .status = j.status(.{ .lastFetched = at - 30 * std.time.s_per_day }) });
     try expectEqualStrings("Last fetched 2026-10-18 13:03 UTC", (try fetched(j)).?);
     // Without a remote nothing is fetched, and the button says nothing of it.
-    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .lastFetched = at }) });
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{}, .lastFetched = at }) });
     try expectEqual(null, try fetched(j));
 }
 

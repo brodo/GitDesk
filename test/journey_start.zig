@@ -313,6 +313,7 @@ test "git missing as a window reads its repository leaves the window with none, 
 test "a result that holds what its type can't rule out is refused, and goes the way of a failure" {
     const j = try Journey.begin();
     defer j.destroy();
+    j.expects_internal = true;
     var saved = j.saved(.{});
     saved.repositories = &.{""};
     try j.gitFound(journey.new_git);
@@ -327,6 +328,7 @@ test "a result that holds what its type can't rule out is refused, and goes the 
 test "a refused result of a concurrent call is a notice" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.expects_internal = true;
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .branch = "" }) });
     try j.expectView(.ChangesView);
