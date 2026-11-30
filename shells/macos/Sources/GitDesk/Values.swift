@@ -116,9 +116,11 @@ final class Shown {
         }
     }
 
-    /// The blocking call the window waits for, if it can be cancelled and is not being cancelled.
+    /// The blocking call the window waits for, if it can be cancelled, whether or not it is being
+    /// cancelled; none while quitting, whose overlay has no Cancel.
     var cancellableBlocking: gd_running? {
-        gd_blocking(event.c, c.id).map(\.pointee).flatMap { $0.cancellable != 0 && $0.cancelling == 0 ? $0 : nil }
+        if quitting { return nil }
+        return gd_blocking(event.c, c.id).map(\.pointee).flatMap { $0.cancellable != 0 ? $0 : nil }
     }
 
     func can(_ action: gd_action_id) -> Bool {

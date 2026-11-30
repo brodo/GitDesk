@@ -104,7 +104,9 @@ Why: [ADR 0045](adr/index.md#0045).
   entry's `progress`, which `gd_progress_as_Progress` reads for every effect that reports a
   `gd_Progress`, naming none
   ([ADR 0064](adr/index.md#0064),
-  [ADR 0068](adr/index.md#0068)). A call that asks the person, whose entry has `asking`, is no
+  [ADR 0068](adr/index.md#0068)). The overlay, and a call's row of the pill of the calls beside
+  the user, has Cancel where the entry is `cancellable`, disabled while it is `cancelling`
+  ([conventions](ux/macos-conventions.md#progress)). A call that asks the person, whose entry has `asking`, is no
   blocking call to `gd_blocking`: while a clone asks git's question, the question's dialog is
   the sheet and no overlay covers it or takes its keys, and once it is answered the overlay of
   the clone shows again

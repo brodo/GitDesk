@@ -980,6 +980,19 @@ includes or leaves out the changed file selected while the list has the focus, a
 checkbox does, and as GitHub Desktop's Space does; Return is left to the list, as a list of macOS
 opens or edits its row with it, as the Finder renames one ([decisions](../decisions.md)).
 
+## Progress
+
+[Progress indicators](https://developer.apple.com/design/human-interface-guidelines/progress-indicators)
+
+- **People can halt a process where that is feasible,** with a Cancel button where halting it has
+  no bad effect, and are told where halting has one, with a chance to go on.
+- The page doesn't say what Cancel shows while a process stops.
+
+GitDesk: a call that can be cancelled has Cancel, on the overlay of a call that blocks and on its
+row of the pill of the calls beside the user; the overlay of a quit has none. Once Cancel is
+clicked, the call is being cancelled until it ends, and Cancel shows disabled meanwhile, so it
+says that the click was taken.
+
 ## Keyboard shortcuts
 
 [Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)

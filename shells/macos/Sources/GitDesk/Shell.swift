@@ -306,7 +306,7 @@ final class Cascade {
 
 /// Covers a view while the core waits for a blocking call: glass in the middle that says what
 /// it is doing and, once its effect reports progress, the phase and the percent, with Cancel
-/// where the call can be cancelled.
+/// where the call can be cancelled, disabled while it is being cancelled.
 final class BusyView: NSView {
     private let spinner = NSProgressIndicator()
     private let text = label()
@@ -365,8 +365,11 @@ final class BusyView: NSView {
         bar.doubleValue = progress?.percent ?? 0
         phase.isHidden = progress?.phase == nil
         phase.stringValue = progress?.phase ?? ""
-        call = shown.cancellableBlocking?.id
-        cancel.isHidden = call == nil
+        // Cancel shows disabled while the call is being cancelled: the click was taken.
+        let blocking = shown.cancellableBlocking
+        call = blocking?.id
+        cancel.isHidden = blocking == nil
+        cancel.isEnabled = blocking?.cancelling == 0
         if superview !== parent {
             removeFromSuperview()
             pin(to: parent)
@@ -456,7 +459,7 @@ final class ActivityView {
     }
 
     /// The row of a call: what it is doing, its progress where its effect reported a percent, and
-    /// Cancel while it can be cancelled and is not being cancelled.
+    /// Cancel while it can be cancelled, disabled while it is being cancelled.
     private final class CallRow {
         let view: NSStackView
         private let doing = NSTextField(labelWithString: "")
@@ -483,7 +486,8 @@ final class ActivityView {
             let percent = progress(of: call)?.percent
             bar.isHidden = percent == nil
             if let percent, bar.doubleValue != percent { bar.doubleValue = percent }
-            cancel.isHidden = call.cancellable == 0 || call.cancelling != 0
+            cancel.isHidden = call.cancellable == 0
+            cancel.isEnabled = call.cancelling == 0
         }
     }
 }
