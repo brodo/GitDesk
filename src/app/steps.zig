@@ -9,15 +9,26 @@
 //! the status they leave behind. A command that fails does not end the call
 //! at once: the status it left is read, and then the operation fails with the
 //! command's error, as `Git.MergeConflict` where the status has conflicts, or a
-//! patch that is not applied, and the operation can stop at them. What a step asks for is read from
+//! patch that is not applied, and the operation can stop at them. What a command does is read from
 //! `call.request`, which `prepare` made once, and from what the call found on
 //! the way, which it keeps in `call.kept` (`Kept`), never from a model that
-//! changed while it ran. The one step that reads the model is the diff that
-//! is shown, which a refresh and an operation that can change it read again
-//! after their status, as the selection asks for it then: a call that only
-//! reads the repository runs beside one that changes it, and what it read may
-//! be a state between two commands of that one
-//! (docs/adr/index.md#0082).
+//! changed while it ran. The steps that read the model read what it holds when they run, because
+//! that is what they are for:
+//! - the first step checks the call against the model as it is once its turn comes, which may
+//!   be after other calls changed it (`refusal`, ADR 0079), and keeps in `call.kept` what the
+//!   call needs of it (`started`): the repository a removal leaves open, the working trees a
+//!   window opens, the tags that wait for a push;
+//! - every step asks whether the window still shows the working tree the call was made for
+//!   (`Window.dropped`): a call made for another reads nothing more for the window;
+//! - the status names the tags that wait and the branches the window has counted, so it says
+//!   which tags are gone and counts no branch again (`status`);
+//! - the reads after the status read again what the window shows then: the diff, as the selection
+//!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
+//!   (`comparedAgain`, ADR 0149) and the first page of the branch the history shows
+//!   (`branchAgain`, ADR 0215). A call that only reads the repository runs beside one that
+//!   changes it, and what it read may be a state between two commands of that one;
+//! - a failure is worded with the names the model holds: the remote of the branch shown and the
+//!   editor or terminal the settings name (`shownRemote`, `programName`).
 
 const std = @import("std");
 const assert = std.debug.assert;

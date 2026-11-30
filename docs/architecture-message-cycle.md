@@ -26,10 +26,16 @@ The cycle is the library's. What GitDesk adds:
   why on its field
   ([ADR 0093](adr/index.md#0093)). A
   form submitted without a confirmation is checked in the message that submits it, and stays
-  open with the error should the check fail. Every step reads
-  the request to make the request of its effect, so no step reads a model that changed while the
-  call ran, but the one that reads the diff that is shown again after the status (§7.3). No
-  executor gets it.
+  open with the error should the check fail. Every step reads the request to make the request
+  of its command, so no command does what a model that changed while the call ran says. No
+  executor gets the request. The steps that read the model read what it holds when they run,
+  because that is what they are for: the first step checks the call against the model once its
+  turn comes, and keeps what the call needs of it, such as the repository a removal leaves open;
+  each step asks whether the window still shows the working tree the call was made for; the
+  status names the tags that wait for a push and the branches already counted; the reads after
+  the status read again the diff that is shown (§7.3), the comparison asked for and the first
+  page of the branch the history shows; and a failure is worded with the names the model holds,
+  such as the remote of the branch shown. The header of `src/app/steps.zig` lists them.
   `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model
