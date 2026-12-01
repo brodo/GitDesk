@@ -269,8 +269,9 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
     if (app.dropped(op, call.subject)) return null;
     const r = call.request;
     return switch (op) {
-        // docs/adr/index.md#0107
-        .@"Op.Commit", .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) texts.commit_conflicted else null,
+        // docs/adr/index.md#0107; a commit adds a file resolved by hand, as a continue does.
+        .@"Op.Commit" => if (app.st().unresolved() != 0) texts.commit_conflicted else null,
+        .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) texts.commit_conflicted else null,
         // docs/adr/index.md#0108
         // Those that stash first are checked before the stash and before the rewrite; the pop after
         // the rewrite is not one (docs/adr/index.md#0210).

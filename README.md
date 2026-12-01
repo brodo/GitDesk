@@ -296,7 +296,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   rebase rebases and the one local branch at the commit a merge brings
   ([ADR 0246](docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)),
   how many conflicts the markers of each file both sides have mark, which the dialog's row says
-  as GitHub Desktop does, "2 conflicts" down to "No conflicts remaining"
+  as GitHub Desktop does, "2 conflicts"; a file whose markers were all edited out is resolved,
+  "No conflicts remaining", and Continue, or the commit of a merge, adds it as it is
   ([decisions](docs/decisions.md)), and
   while something waits the files resolved, whose conflict git still holds, which the dialog
   lists under the conflicted ones and makes conflicted again on undo, a file resolved outside

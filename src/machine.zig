@@ -316,7 +316,7 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.amending"),
             .window(.@"repo.hasIncludedChanges"),
             .window(.@"repo.allowEmptyCommit"),
-            .window(.@"repo.conflicted"),
+            .window(.@"repo.unresolved"),
         }, .why = t.CommitWithheld },
         .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
@@ -370,7 +370,7 @@ pub const machine: uim.Machine = .{
         }, .why = t.CheckoutCommitWithheld },
         .{ .name = .canContinue, .reads = &.{
             .window(.@"repo.operation"),
-            .window(.@"repo.conflicted"),
+            .window(.@"repo.unresolved"),
             .window(.@"repo.editing"),
             .window(.@"repo.hasTrackedChanges"),
             .window(.@"repo.patchNotApplied"),

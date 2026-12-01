@@ -421,7 +421,11 @@ How an executor works:
   ([ADR 0173](adr/index.md#0173)).
   `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with
-  `--continue` or `--abort`. A cherry-pick or a revert whose commit brings nothing once resolved
+  `--continue` or `--abort`. `Git.Continue` first adds each conflicted file whose markers were all
+  edited out, as GitHub Desktop's continue stages it ([decisions](decisions.md)): it lists the
+  files both sides have with `git ls-files --unmerged -z`, counts their markers as the status does,
+  and adds those with none with `git add`; one with a marker left, or none to count, stays
+  conflicted, and git refuses to go on. A cherry-pick or a revert whose commit brings nothing once resolved
   is continued with `--skip`: that commit is left out
   ([ADR 0092](adr/index.md#0092)). A squash merge
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an

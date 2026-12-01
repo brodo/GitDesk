@@ -1150,6 +1150,56 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     try expectEqualStrings("Abort Applying Patches", confirmation.title);
 }
 
+test "a file with no marker left is resolved: continuing and committing are offered, until one comes back" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const by_hand: []const t.Conflict = &.{
+        .{ .path = "app.js", .head = .modified, .incoming = .modified, .marked = 0 },
+    };
+    const marked: []const t.Conflict = &.{.{ .path = "app.js", .head = .added, .incoming = .added, .marked = 2 }};
+    const binary: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
+    const gone: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .deleted }};
+    const changed: []const t.Change = &.{.{ .path = "app.js", .kind = .modified }};
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = by_hand, .changes = changed }) });
+    try expectEqualStrings(
+        "All conflicts are resolved: continue the merge",
+        (try j.top()).view_model.ChangesView.banner.?.text,
+    );
+    j.send(.@"conflicts.view", {});
+    var model = (try j.top()).view_model.ConflictsDialog;
+    try expectEqual(0, model.conflicts.len);
+    try expectEqualStrings("No conflicts remaining", model.resolved[0].resolution);
+    try expect(!model.resolved[0].undo);
+    try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
+    try expect(try j.can(.@"operation.continue"));
+
+    // Its markers back, it is conflicted again; one with none to count never is resolved.
+    for ([_][]const t.Conflict{ marked, binary, gone }) |conflicts| {
+        j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts, .changes = changed }) });
+        model = (try j.top()).view_model.ConflictsDialog;
+        try expectEqual(1, model.conflicts.len);
+        try expectEqual(0, model.resolved.len);
+        try expect(!try j.can(.@"operation.continue"));
+        const held = (try j.withheld(.@"operation.continue")).?;
+        try expectEqualStrings("Resolve 1 conflicted file first", held.why);
+    }
+
+    // Resolved by hand again, the commit of the merge is offered too, and takes the file.
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = by_hand, .changes = changed }) });
+    j.send(.@"operation.continue", {});
+    try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .changes = &.{} }));
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = by_hand, .changes = changed }) });
+    try j.expectStack(&.{.ChangesView});
+    // A stash takes no file git holds conflicted.
+    try expect(!try j.can(.@"changes.stashAll"));
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Merge" } });
+    try expect(try j.can(.@"commit.submit"));
+    j.send(.@"commit.submit", {});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try expectEqual(1, request.paths.len);
+    try expectEqualStrings("app.js", request.paths[0]);
+}
+
 test "a git am stopped at a patch that is not applied says so, withholds continuing, and skips the patch" {
     const j = try Journey.start(.{});
     defer j.destroy();

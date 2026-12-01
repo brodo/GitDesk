@@ -2,6 +2,7 @@
 //! conflicts dialog with its rows.
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../../app.zig");
@@ -75,9 +76,9 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         .skipButton = "Skip Patch",
     };
     const operation = s.operation;
-    const conflicted = s.conflicts;
     const resolved = s.resolved;
-    const left = conflicted.len;
+    const left = s.unresolved();
+    const by_hand = s.conflicts.len - left;
     const current: SideName = .{ .where = "on", .name = branch };
     // A side is named by a branch where GitHub Desktop names one, and by GitDesk's words where
     // git keeps none
@@ -95,7 +96,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     // (docs/adr/index.md#0188).
     const summary: ?[]const u8 = if (left > 0)
         must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }))
-    else if (resolved.len > 0)
+    else if (by_hand + resolved.len > 0)
         "All conflicted files have been resolved"
     else
         null;
@@ -122,11 +123,29 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
             "Continue " ++ named.title,
         } else .{ "Resolve conflicts", null, null },
     };
-    const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
-    for (rows, conflicted) |*row, c| {
+    const rows = must(a.alloc(t.ConflictedFile, left));
+    // The files resolved, under the conflicted ones: first those resolved by hand, which git
+    // holds conflicted still and the continue adds, with no undo, as GitHub Desktop draws them;
+    // then those git holds resolved, whose undo makes the conflict again
+    // (docs/adr/index.md#0173, docs/decisions.md).
+    const done = must(a.alloc(t.ResolvedFile, by_hand + resolved.len));
+    var at_row: usize = 0;
+    var at_done: usize = 0;
+    for (s.conflicts) |c| {
         const file: t.Path = .{ .path = c.path };
+        if (c.resolvedByHand()) {
+            done[at_done] = .{
+                .path = c.path,
+                .folder = file.folder(),
+                .name = file.name(),
+                .resolution = no_conflicts_remaining,
+                .undo = false,
+            };
+            at_done += 1;
+            continue;
+        }
         const both_deleted = c.head == .deleted and c.incoming == .deleted;
-        row.* = .{
+        rows[at_row] = .{
             .path = c.path,
             .folder = file.folder(),
             .name = file.name(),
@@ -135,11 +154,10 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
             .useHead = if (both_deleted) "Delete the file" else useSide(a, c.head, head),
             .useIncoming = if (both_deleted) null else useSide(a, c.incoming, incoming),
         };
+        at_row += 1;
     }
-    // The files resolved, under the conflicted ones
-    // (docs/adr/index.md#0173).
-    const done = must(a.alloc(t.ResolvedFile, resolved.len));
-    for (done, resolved) |*row, path| {
+    assert(at_row == rows.len and at_done == by_hand);
+    for (done[at_done..], resolved) |*row, path| {
         const file: t.Path = .{ .path = path };
         row.* = .{ .path = path, .folder = file.folder(), .name = file.name(), .resolution = "Resolved" };
     }
@@ -197,9 +215,12 @@ fn conflictOf(a: Allocator, c: t.Conflict, head: SideName, incoming: SideName) [
 /// How many conflicts, `n`, the markers of a conflicted file mark, in GitHub Desktop's words
 /// (docs/decisions.md).
 fn markedOf(a: Allocator, n: u32) []const u8 {
-    if (n == 0) return "No conflicts remaining";
+    assert(n != 0);
     return must(a.print("{d} {s}", .{ n, plural(n, "conflict", "conflicts") }));
 }
+
+/// What a file resolved by hand is, its markers all gone, in GitHub Desktop's words.
+const no_conflicts_remaining = "No conflicts remaining";
 
 /// The choice that takes the side named `side`, which did `change` to the file.
 fn useSide(a: Allocator, change: t.SideChange, side: SideName) []const u8 {
@@ -339,12 +360,13 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try expectEqualStrings("Use the modified file from the detached HEAD", detached.useHead);
 }
 
-test "a conflicted row counts the conflicts its markers mark, as GitHub Desktop does" {
+test "a conflicted row counts the conflicts its markers mark, and one with none left is resolved" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    const model = conflictsDialog(a, .{
+    const expectEqual = std.testing.expectEqual;
+    var s: t.Status = .{
         .version = 1,
         .branch = "main",
         .defaultBranch = "main",
@@ -364,15 +386,38 @@ test "a conflicted row counts the conflicts its markers mark, as GitHub Desktop 
             .{ .path = "picture.png", .head = .modified, .incoming = .modified },
             .{ .path = "gone.txt", .head = .modified, .incoming = .deleted },
         },
+        .resolved = &.{"taken.txt"},
         .commits = &.{},
         .totalCommits = 0,
-    });
+    };
+    var model = conflictsDialog(a, s);
+    try expectEqual(4, model.conflicts.len);
     try expectEqualStrings("1 conflict", model.conflicts[0].marked.?);
     try expectEqualStrings("3 conflicts", model.conflicts[1].marked.?);
-    try expectEqualStrings("No conflicts remaining", model.conflicts[2].marked.?);
-    // A binary file and one a side deleted have no markers to count.
-    try std.testing.expectEqual(null, model.conflicts[3].marked);
-    try std.testing.expectEqual(null, model.conflicts[4].marked);
+    // A binary file and one a side deleted have no markers to count: they are conflicted still.
+    try expectEqualStrings("picture.png", model.conflicts[2].path);
+    try expectEqual(null, model.conflicts[2].marked);
+    try expectEqual(null, model.conflicts[3].marked);
+    try expectEqualStrings("4 conflicted files", model.summary.?);
+    // The file with no marker left is resolved, as GitHub Desktop draws it: first of the resolved
+    // rows, with no undo; the one git holds resolved has one.
+    try expectEqual(2, model.resolved.len);
+    try expectEqualStrings("done.txt", model.resolved[0].path);
+    try expectEqualStrings("No conflicts remaining", model.resolved[0].resolution);
+    try expectEqual(false, model.resolved[0].undo);
+    try expectEqualStrings("taken.txt", model.resolved[1].path);
+    try expectEqual(true, model.resolved[1].undo);
+    try expectEqual(4, s.unresolved());
+    // Each resolved by hand or by git: the dialog says all are, and continues.
+    s.conflicts = &.{.{ .path = "done.txt", .head = .modified, .incoming = .modified, .marked = 0 }};
+    model = conflictsDialog(a, s);
+    try expectEqual(0, model.conflicts.len);
+    try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
+    try expectEqual(null, model.elsewhere);
+    try expectEqualStrings("Continue Merge", model.continueButton.?);
+    try expectEqual(0, s.unresolved());
+    s.resolved = &.{};
+    try expectEqualStrings("All conflicted files have been resolved", conflictsDialog(a, s).summary.?);
 }
 
 test "the conflicts dialog speaks of resolving only where a file was conflicted" {

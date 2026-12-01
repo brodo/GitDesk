@@ -2910,6 +2910,75 @@ test "the status counts the conflicts git's markers mark in each file both sides
     try s.call(.@"Git.Abort", repo, {});
 }
 
+test "a continue adds a file with no marker left, of a merge, a rebase and a cherry-pick" {
+    // docs/decisions.md: GitHub Desktop's continue stages a file whose markers are gone
+    const Stop = enum { merge, rebase_merge, rebase_apply, cherry_pick };
+    for (std.enums.values(Stop)) |stop| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try s.init("work");
+        try s.write("work/f.txt", "1\n2\n3\n");
+        try s.write("work/g.txt", "1\n2\n3\n");
+        try s.write("work/picture.bin", "\x00\x01base");
+        _ = try s.git("work", &.{ "add", "--all" });
+        _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Base" });
+        _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+        try s.write("work/f.txt", "topic\n2\n3\n");
+        try s.write("work/g.txt", "topic\n2\n3\n");
+        try s.write("work/picture.bin", "\x00\x02topic");
+        _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Topic" });
+        const picked = try revParse(s, "work", "topic");
+        _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+        try s.write("work/f.txt", "main\n2\n3\n");
+        try s.write("work/g.txt", "main\n2\n3\n");
+        try s.write("work/picture.bin", "\x00\x03main");
+        _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Main" });
+        switch (stop) {
+            .merge => _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge }),
+            .rebase_merge, .rebase_apply => {
+                const backend = if (stop == .rebase_merge) "merge" else "apply";
+                _ = try s.git("work", &.{ "config", "rebase.backend", backend });
+                _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+                _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+            },
+            .cherry_pick => _ = try s.expectFailure(.@"Git.CherryPick", repo, .{
+                .shas = &.{picked},
+                .branch = "main",
+            }),
+        }
+        try expectEqual(3, (try s.status(repo)).conflicts.len);
+
+        // The markers of f.txt edited out: it is resolved, and the others are not. A continue
+        // adds f.txt, and git refuses to go on over the others.
+        try s.write("work/f.txt", "both\n2\n3\n");
+        const stopped = try s.status(repo);
+        try expect((try conflictOf(stopped, "f.txt")).resolvedByHand());
+        try expectEqual(2, stopped.unresolved());
+        _ = try s.expectFailure(.@"Git.Continue", repo, {});
+        const refused = try s.status(repo);
+        try expectEqual(2, refused.conflicts.len);
+        try expect(!refused.conflicted("f.txt"));
+        try expect(refused.conflicted("g.txt") and refused.conflicted("picture.bin"));
+
+        // The markers of g.txt edited out and written back: it is conflicted again, and stays so.
+        try s.write("work/g.txt", "both\n2\n3\n");
+        try expect((try conflictOf(try s.status(repo), "g.txt")).resolvedByHand());
+        _ = try s.git("work", &.{ "checkout", "--quiet", "-m", "--", "g.txt" });
+        try expectEqual(1, (try conflictOf(try s.status(repo), "g.txt")).marked.?);
+
+        // A binary file has no markers to count: a side is taken. g.txt edited out again, the
+        // continue adds it, and the operation ends with each file as it was written.
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "picture.bin", .choice = .head });
+        try s.write("work/g.txt", "both\n2\n3\n");
+        try s.call(.@"Git.Continue", repo, {});
+        const done = try s.status(repo);
+        try expectEqual(null, done.operation);
+        try expectEqual(0, done.conflicts.len);
+        try expectEqualStrings("both\n2\n3\n", try s.git("work", &.{ "show", "HEAD:f.txt" }));
+        try expectEqualStrings("both\n2\n3\n", try s.git("work", &.{ "show", "HEAD:g.txt" }));
+    }
+}
+
 test "the sides of a conflict are named by the branches git keeps" {
     // docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md
     const s = try Sandbox.create();

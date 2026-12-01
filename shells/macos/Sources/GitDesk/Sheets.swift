@@ -682,7 +682,7 @@ final class ConflictsSheet: DialogFrame {
     }
 
     /// A resolved file: its folder and its name, what it is, and the button that undoes its
-    /// resolution.
+    /// resolution where the model offers it.
     private func resolvedRow(_ file: gd_ResolvedFile) -> NSView {
         let path = text(file.path)
         let name = FileName(weight: .medium)
@@ -690,12 +690,13 @@ final class ConflictsSheet: DialogFrame {
         let resolution = label(text(file.resolution), size: NSFont.smallSystemFontSize)
         resolution.textColor = .secondaryLabelColor
         resolution.setAccessibilityIdentifier("resolved.state:\(path)")
+        let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
+        guard file.undo != 0 else { return column([title, resolution], spacing: 8, insets: 12) }
         let core = self.core
         let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)", stands: GD_ACTION_conflict_undo) {
             core.send(path, gd_send_conflict_undo)
         }
         undo.controlSize = .small
-        let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
         return column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12)
     }
 }

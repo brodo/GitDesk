@@ -364,6 +364,51 @@ pub fn hasMarkers(c: t.Conflict) bool {
     return c.head != .deleted and c.incoming != .deleted;
 }
 
+/// The conflicted files and their stages, `<mode> <object> <stage>\t<path>` each ended by a NUL,
+/// sorted by path.
+pub const unmerged_args = [_][]const u8{ git.literal, "ls-files", "--unmerged", "-z" };
+
+/// Reads the output of `git ls-files --unmerged -z`: the conflicted files both sides have, stage 2
+/// and stage 3, once each, as conflicts both sides modified, which is all `markedIn` asks of them.
+pub fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conflict {
+    var both: std.ArrayList(t.Conflict) = .empty;
+    // The path whose stages were read last, and whether it has stage 2 and stage 3: each path's
+    // stages are listed together.
+    var path: []const u8 = "";
+    var head = false;
+    var incoming = false;
+    var entries = std.mem.splitScalar(u8, text, 0);
+    while (entries.next()) |entry| {
+        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+        if (tab == 0 or tab + 1 == entry.len) continue;
+        const of = entry[tab + 1 ..];
+        if (!std.mem.eql(u8, of, path)) {
+            path = of;
+            head = false;
+            incoming = false;
+        }
+        const was = head and incoming;
+        switch (entry[tab - 1]) {
+            '2' => head = true,
+            '3' => incoming = true,
+            else => {},
+        }
+        if (!was and head and incoming) try both.append(a, .{ .path = path, .head = .modified, .incoming = .modified });
+    }
+    return both.items;
+}
+
+/// The conflicted files whose markers were all edited out (`Conflict.resolvedByHand`), by their
+/// paths: those both sides have, of which `git grep` lists no line that begins a conflict and
+/// takes as text.
+pub fn resolvedByHand(r: *Run) git.Error![]const []const u8 {
+    const both = try parseBothSides(r.arena, try r.out(&unmerged_args));
+    if (both.len == 0) return &.{};
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (try markedIn(r, both)) |c| if (c.resolvedByHand()) try paths.append(r.arena, c.path);
+    return paths.items;
+}
+
 /// `conflicts`, each that both sides have with how many conflicts git's markers mark in the file
 /// of the working tree, as `git grep` counts the lines that begin one in each text file: 0 for one
 /// git lists without such a line, none for one it takes as binary or that is not there. A second
@@ -482,6 +527,22 @@ test "the conflicts of a file are its lines that begin one; a text file without 
     try expectEqual(null, conflicts[3].marked);
     try expect(!hasMarkers(.{ .path = "gone.txt", .head = .deleted, .incoming = .modified }));
     try expect(!hasMarkers(.{ .path = "added.txt", .head = .added, .incoming = .deleted }));
+}
+
+test "the conflicted files both sides have are listed once each, and those a side deleted not" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const object = "0123456789012345678901234567890123456789";
+    const text = "100644 " ++ object ++ " 1\ta b.txt\x00100644 " ++ object ++ " 2\ta b.txt\x00" ++
+        "100644 " ++ object ++ " 3\ta b.txt\x00100644 " ++ object ++ " 2\tadded.txt\x00" ++
+        "100644 " ++ object ++ " 3\tadded.txt\x00100644 " ++ object ++ " 1\tgone.txt\x00" ++
+        "100644 " ++ object ++ " 2\tgone.txt\x00";
+    const both = try parseBothSides(arena.allocator(), text);
+    try expectEqual(2, both.len);
+    try expectEqualStrings("a b.txt", both[0].path);
+    try expectEqualStrings("added.txt", both[1].path);
+    try expect(hasMarkers(both[0]));
+    try expectEqual(0, (try parseBothSides(arena.allocator(), "")).len);
 }
 
 test "the list of git's sequencer picks or reverts, and an empty one has nothing left" {

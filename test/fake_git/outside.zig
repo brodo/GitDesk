@@ -227,12 +227,19 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             try world.writeFile(repo, path);
         },
         // While a file is conflicted, one is resolved as `git add` of it does, which takes the lock
-        // of the index in a folder that is there.
+        // of the index in a folder that is there; or the markers of one that has them are edited
+        // out in an editor, or written back, as `git checkout -m` does.
         2 => if (resting and repo.changes.items.len != 0) {
             const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
             unchange(repo, taken_back.path);
-        } else if (repo.conflicts.items.len != 0 and !repo.locked and repo.away == null) {
-            try resolveAsIs(world, repo, random.uintLessThan(usize, repo.conflicts.items.len), true);
+        } else if (repo.conflicts.items.len != 0) {
+            const at_ = random.uintLessThan(usize, repo.conflicts.items.len);
+            const c = &repo.conflicts.items[at_];
+            if (c.marked != null and random.boolean()) {
+                c.marked = if (c.resolvedByHand()) 1 + random.uintLessThan(u32, 3) else 0;
+            } else if (!repo.locked and repo.away == null) {
+                try resolveAsIs(world, repo, at_, true);
+            }
         },
         // Someone pushes to the remote's branch of the current one, and a fetch in a terminal
         // sees it.

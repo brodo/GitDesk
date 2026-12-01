@@ -236,6 +236,14 @@ pub const Status = struct {
         for (s.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return true;
         return false;
     }
+
+    /// How many conflicted files are not resolved by hand (`Conflict.resolvedByHand`): what is
+    /// left to resolve before a continue or a commit.
+    pub fn unresolved(s: Status) u32 {
+        var left: u32 = 0;
+        for (s.conflicts) |c| left += @intFromBool(!c.resolvedByHand());
+        return left;
+    }
 };
 
 /// What one side of a conflict did to the file, as the two letters of an unmerged entry of
@@ -256,6 +264,13 @@ pub const Conflict = struct {
     /// start with `<<<<<<<`, which begins each, 0 once they are all gone. Null where the file has
     /// none to count: a side deleted it, git takes it as binary, or the working tree lacks it.
     marked: ?u32 = null,
+
+    /// Its markers were all edited out: git holds it conflicted still, and it counts as resolved,
+    /// as GitHub Desktop's `hasUnresolvedConflicts` takes it. A continue or a commit adds it as it
+    /// is. A file with none to count is not, and one whose markers come back is conflicted again.
+    pub fn resolvedByHand(c: Conflict) bool {
+        return c.marked == 0;
+    }
 };
 
 /// A working tree of a repository, as git keeps it: the main one, whose folder holds the

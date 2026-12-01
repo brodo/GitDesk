@@ -1823,12 +1823,18 @@ pub fn run(
                 },
                 // The status names a conflicted file as modified, whichever side deleted it, also
                 // one the resolution removed.
+                // Where both sides have the file, git writes it again with its markers, also over a
+                // file whose markers were edited out and is conflicted still.
                 .undo => if (conflictAt(repo.resolved.items, request.path)) |i| {
-                    const again = repo.resolved.orderedRemove(i);
+                    var again = repo.resolved.orderedRemove(i);
+                    if (again.resolvedByHand()) again.marked = 1;
                     const path = again.path;
                     try repo.conflicts.append(world.w(), again);
                     unchange(repo, path);
                     try repo.changes.append(world.w(), .{ .path = path, .kind = .modified });
+                } else if (held) |i| {
+                    const c = &repo.conflicts.items[i];
+                    if (c.resolvedByHand()) c.marked = 1;
                 },
             }
         },
@@ -1850,6 +1856,15 @@ pub fn run(
             );
             try amIdentified(world, repo);
             try world.indexFree(a, repo);
+            // The executor adds each file whose markers were all edited out, as it is, as GitHub
+            // Desktop's continue stages it.
+            var i_conflict: usize = 0;
+            while (i_conflict < repo.conflicts.items.len) {
+                if (repo.conflicts.items[i_conflict].resolvedByHand())
+                    try resolveAsIs(world, repo, i_conflict, true)
+                else
+                    i_conflict += 1;
+            }
             try world.merged(repo);
             // At an `edit` step, git refuses a change it tracks that is not added, in words of a
             // conflict though none is there.

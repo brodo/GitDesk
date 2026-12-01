@@ -760,7 +760,9 @@ GitHub Desktop's Switch Branch dialog does over a stash. A row of the conflicts 
 file's name after an orange warning symbol, and at the trailing end of that line, in secondary
 text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail has a
 mailbox's count, where GitHub Desktop has it under the path; under them, in secondary text, what
-each side did, then the choices. The diff settings and the options of
+each side did, then the choices. A resolved row, under the conflicted ones, has the file's name
+after a green checkmark, what it is under it in secondary text, and Undo where the core offers
+it: a file whose markers were edited out has none, as GitHub Desktop's. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them and does what was clicked, in one click, as the platform lets the click
 through, and a click on their own control closes them; each change in them is sent as it is

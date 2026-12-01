@@ -2140,6 +2140,53 @@ git checkout -q main
 git branch -q -D executable
 git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
+# A rebase stopped at a conflict whose markers are edited out in an editor: the file is resolved
+# with no side taken, the banner says all are, and Continue adds it as it is and ends the rebase,
+# as GitHub Desktop's continue stages it.
+git checkout -q -b spelled
+sed -i '' 's/^3$/three/' numbers.txt
+git commit -qam "Spell three"
+git checkout -q main
+sed -i '' 's/^3$/tres/' numbers.txt
+git commit -qam "Tres"
+git checkout -q spelled
+git rebase -q main > /dev/null 2>&1 || true
+test -d .git/rebase-merge
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+expect changes.banner Resolve 1 conflicted file to continue the rebase
+click banner.conflicts
+expect dialog.title Resolve conflicts before Rebase
+wait conflict.head:numbers.txt
+disabled dialog.submit
+click dialog.cancel
+gone dialog.title
+run sed -i '' -e '/^<<<<<<< /,/^=======$/d' -e '/^>>>>>>> /d' $tmp/repo/numbers.txt
+activate
+expect changes.banner All conflicts are resolved: continue the rebase
+click banner.conflicts
+wait resolved:numbers.txt
+expect resolved.state:numbers.txt No conflicts remaining
+gone resolved.undo:numbers.txt
+gone conflict.head:numbers.txt
+wait dialog.submit
+snapshot $out/14o-resolved-by-hand
+click dialog.submit
+gone dialog.title
+gone changes.banner
+run test ! -e $tmp/repo/.git/rebase-merge
+quit
+SCRIPT
+session
+test "$(git branch --show-current)" = "spelled"
+test "$(git log -1 --format=%s)" = "Spell three"
+test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
+test "$(git show HEAD:numbers.txt | sed -n 3p)" = "three"
+test "$(git status --porcelain)" = "?? new.txt"
+git checkout -q main
+git branch -q -D spelled
+git reset -q --hard "$before"
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- dialogs, menus, the toolbar and activity ----
@@ -2214,19 +2261,31 @@ wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
 snapshot $out/11-conflicts
 # The markers of the first conflict edited out, then all of them: the row counts what is left, as
-# GitHub Desktop does, and the file is conflicted still. The first conflict is lines 1 to 5: its
-# markers, main's line and other's.
+# GitHub Desktop does. The first conflict is lines 1 to 5: its markers, main's line and other's.
 run sed -i '' -e '1d;3,5d' $tmp/repo/numbers.txt
 activate
 is conflict.marked:numbers.txt 1 conflict
 trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
 snapshot $out/11c-conflicts-one-left
+# With none left the file is resolved, as GitHub Desktop has it: a resolved row with no undo, and
+# continuing is offered.
 run sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/,/^>>>>>>> /d' $tmp/repo/numbers.txt
 activate
-is conflict.marked:numbers.txt No conflicts remaining
-trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
-wait conflict.head:numbers.txt
+wait resolved:numbers.txt
+expect resolved.state:numbers.txt No conflicts remaining
+gone resolved.undo:numbers.txt
+gone conflict.head:numbers.txt
+expect dialog.message All conflicted files have been resolved
+gone conflicts.elsewhere
+wait dialog.submit
 snapshot $out/11d-conflicts-none-left
+# The markers written back, as git checks the file out with them: it is conflicted again.
+run git -C $tmp/repo checkout -q -m -- numbers.txt
+activate
+wait conflict.head:numbers.txt
+is conflict.marked:numbers.txt 2 conflicts
+gone resolved:numbers.txt
+disabled dialog.submit
 # A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
 # conflicted again.
 click conflict.head:numbers.txt

@@ -554,7 +554,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             .text = if (s.patchNotApplied)
                 texts.patchNotApplied(a, operation, s.patch)
             else
-                texts.banner(a, operation, @intCast(s.conflicts.len), s.editing),
+                texts.banner(a, operation, s.unresolved(), s.editing),
         } else null,
     };
 }

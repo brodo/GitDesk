@@ -409,15 +409,15 @@ pub fn Of(comptime M: type) type {
             return selectable and view == .ChangesView;
         }
 
-        /// There is something to commit, and no file is conflicted: git commits no index that holds
-        /// one (docs/adr/index.md#0107).
+        /// There is something to commit, and no file is conflicted but those resolved by hand, which
+        /// the commit adds: git commits no index that holds a conflict (docs/adr/index.md#0107).
         pub fn canCommit(
             isAmending: bool,
             hasIncludedChanges: bool,
             allowEmptyCommit: bool,
-            conflicted: bool,
+            unresolved: bool,
         ) uim.Holds(t.CommitWithheld) {
-            if (conflicted) return .{ .no = .conflicted };
+            if (unresolved) return .{ .no = .conflicted };
             if (!(isAmending or hasIncludedChanges or allowEmptyCommit)) return .{ .no = .nothingIncluded };
             return .yes;
         }
@@ -546,7 +546,8 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
+        /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted but those
+        /// resolved by hand, which the continue adds, as GitHub Desktop's does; a rebase
         /// stopped at an `edit` step, once no file git tracks is changed: an untracked file stays
         /// untracked past the continue
         /// (docs/adr/index.md#0168,
@@ -558,14 +559,14 @@ pub fn Of(comptime M: type) type {
         /// (docs/adr/index.md#0178).
         pub fn canContinue(
             operation: ?t.Operation,
-            conflicted: bool,
+            unresolved: bool,
             editing: bool,
             trackedChanges: bool,
             notApplied: bool,
         ) uim.Holds(t.ContinueWithheld) {
             const waiting = operation orelse return .{ .no = .nothingWaits };
             if (waiting == .conflictsLeft) return .{ .no = .conflictsLeft };
-            if (conflicted) return .{ .no = .conflicted };
+            if (unresolved) return .{ .no = .conflicted };
             if (editing and trackedChanges) return .{ .no = .changesAtEditStop };
             if (notApplied) return .{ .no = .patchNotApplied };
             return .yes;

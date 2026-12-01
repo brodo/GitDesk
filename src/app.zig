@@ -589,6 +589,7 @@ pub const Window = struct {
                 .editing = s.editing,
                 .patchNotApplied = s.patchNotApplied,
                 .conflicted = s.conflicts.len != 0,
+                .unresolved = s.unresolved() != 0,
                 .statusUnread = app.status_unread,
             },
             .selection = .{
@@ -924,8 +925,10 @@ pub const Window = struct {
         action: M.Action,
     ) []const u8 {
         const conflicted: u32 = @intCast(app.st().conflicts.len);
+        // A file resolved by hand is left to resolve for no continue and no commit.
+        const unresolved = app.st().unresolved();
         return switch (condition) {
-            .canContinue => texts.continueWithheld(a, reason, app.st().operation, conflicted),
+            .canContinue => texts.continueWithheld(a, reason, app.st().operation, unresolved),
             .canUseRemote => texts.remoteActionWithheld(reason),
             .canFetch => texts.fetchWithheld(reason),
             .canPull => texts.pullWithheld(reason),
@@ -935,7 +938,7 @@ pub const Window = struct {
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
             .onBranchWithCommit => texts.mergeWithheld(reason, action),
-            .canCommit => texts.commitWithheld(a, reason, conflicted),
+            .canCommit => texts.commitWithheld(a, reason, unresolved),
             .canMergeCompared => texts.mergeComparedWithheld(reason),
             .canCompareBranch => texts.compareWithheld(reason),
             .oneCommitSelected,

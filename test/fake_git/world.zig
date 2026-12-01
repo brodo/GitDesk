@@ -1731,14 +1731,16 @@ fn checkCommitOptions(
     }
 }
 /// The rows of the conflicts dialog `dialog` are the repository's, whose status is `status`: a
-/// conflicted row for each conflicted file, which counts the conflicts its markers mark, and a
-/// resolved row for each file git holds the conflict of while something waits, in the order git
-/// lists them, each called resolved.
+/// conflicted row for each conflicted file with a conflict left, which counts the conflicts its
+/// markers mark; then a resolved row for each file whose markers were all edited out, with no undo,
+/// and one for each file git holds the conflict of while something waits, with one, in the order
+/// git lists them
+/// (docs/decisions.md).
 fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.sim.Problems) !void {
     const conflicts = dialog.conflicts;
-    if (conflicts.len != status.conflicts.len)
-        try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are", .{
-            conflicts.len, status.conflicts.len,
+    if (conflicts.len != status.unresolved())
+        try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are left to resolve", .{
+            conflicts.len, status.unresolved(),
         });
     // Each conflicted row counts the conflicts git's markers mark in its file, where the file
     // has markers to count, as GitHub Desktop does (docs/decisions.md).
@@ -1746,8 +1748,9 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
         const c = for (status.conflicts) |c| {
             if (eql(c.path, row.path)) break c;
         } else continue;
+        if (c.resolvedByHand()) try problems.add("{s} has no marker left, and is a conflicted row", .{row.path});
         const words: ?[]const u8 = if (c.marked) |n| switch (n) {
-            0 => "No conflicts remaining",
+            0 => null,
             1 => "1 conflict",
             else => try problems.arena.print("{d} conflicts", .{n}),
         } else null;
@@ -1758,15 +1761,20 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
     }
     // At a patch that is not applied the dialog has no rows: it says what the patch is
     // (docs/adr/index.md#0177).
+    var by_hand: std.ArrayList([]const u8) = .empty;
+    for (status.conflicts) |c| if (c.resolvedByHand()) try by_hand.append(problems.arena, c.path);
     const resolved: []const []const u8 = if (status.patchNotApplied) &.{} else status.resolved;
-    if (dialog.resolved.len != resolved.len)
-        return problems.add("the conflicts dialog has {d} resolved rows, and git holds {d} files resolved", .{
-            dialog.resolved.len, resolved.len,
-        });
-    for (dialog.resolved, resolved) |row, path| {
+    if (dialog.resolved.len != by_hand.items.len + resolved.len)
+        return problems.add("the conflicts dialog has {d} resolved rows, {d} files have no marker left, " ++
+            "and git holds {d} files resolved", .{ dialog.resolved.len, by_hand.items.len, resolved.len });
+    for (dialog.resolved, 0..) |row, i| {
+        const hand = i < by_hand.items.len;
+        const path = if (hand) by_hand.items[i] else resolved[i - by_hand.items.len];
+        const says = if (hand) "No conflicts remaining" else "Resolved";
         if (!eql(row.path, path)) try problems.add("a resolved row is {s}, and git holds {s}", .{ row.path, path });
-        if (!eql(row.resolution, "Resolved"))
+        if (!eql(row.resolution, says))
             try problems.add("the resolved row {s} says {s}", .{ row.path, row.resolution });
+        if (row.undo == hand) try problems.add("the resolved row {s} offers undo: {}", .{ row.path, row.undo });
         for (conflicts) |c| if (eql(c.path, row.path))
             try problems.add("{s} is a conflicted row and a resolved one", .{row.path});
     }

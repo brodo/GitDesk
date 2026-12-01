@@ -720,8 +720,8 @@ pub const ConflictedFile = struct {
     /// What each side did to it: "Modified on main, deleted on the merged branch".
     conflict: []const u8,
     /// How many conflicts git's markers mark in it, as GitHub Desktop says it: "1 conflict",
-    /// "3 conflicts", and "No conflicts remaining" once the markers are gone. Null where it has
-    /// none to count: a side deleted it, or it is binary (`Conflict.marked`).
+    /// "3 conflicts". Null where it has none to count: a side deleted it, or it is binary
+    /// (`Conflict.marked`). Once its markers are all gone, it is a resolved row.
     marked: ?[]const u8 = null,
     /// The choice that takes the head side (`conflict.useHead`): "Use the modified file from
     /// main", "Use the added file from main", "Delete the file, as main did". Where both sides
@@ -734,7 +734,7 @@ pub const ConflictedFile = struct {
 };
 
 /// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the
-/// conflicted ones: it offers `conflict.undo` with its path, and nothing else
+/// conflicted ones: it offers `conflict.undo` with its path where `undo` says so, and nothing else
 /// (docs/adr/index.md#0173).
 pub const ResolvedFile = struct {
     path: []const u8,
@@ -742,23 +742,28 @@ pub const ResolvedFile = struct {
     folder: ?[]const u8 = null,
     /// Its name without the folder.
     name: []const u8,
-    /// What it is: "Resolved".
+    /// What it is: "Resolved", or "No conflicts remaining" for a file whose markers were all
+    /// edited out (`Conflict.resolvedByHand`), as GitHub Desktop says it.
     resolution: []const u8,
+    /// It offers `conflict.undo`: git holds it resolved. False for a file resolved by hand, which
+    /// git holds conflicted still and a continue adds, as GitHub Desktop offers no undo of it.
+    undo: bool = true,
 };
 
 /// The view model of the conflicts dialog: the conflicted files, the files resolved, and the
 /// words that name the operation.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
-    /// The files that are still conflicted, a row each.
+    /// The files that are still conflicted, a row each: all but those resolved by hand.
     conflicts: []const ConflictedFile = &.{},
     /// The files whose conflict was resolved while the operation waits, a row each under the
-    /// conflicted ones.
+    /// conflicted ones: those resolved by hand first, then those git holds resolved.
     resolved: []const ResolvedFile = &.{},
     /// "Resolve conflicts before Merge".
     title: []const u8,
     /// How many files are left: "2 conflicted files", "All conflicted files have been resolved"
-    /// where files were and all are, as `resolved` lists them; what a patch not applied is. Null
+    /// where files were and all are, as `resolved` lists them, by hand or by git; what a patch not
+    /// applied is. Null
     /// where no file was conflicted and no patch is not applied: at an `edit` step, and at a pick
     /// that brings nothing
     /// (docs/adr/index.md#0188).

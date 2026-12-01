@@ -227,8 +227,11 @@ pub const Repo = struct {
     /// A `git am` or a rebase that applies patches waits at a patch that is not applied
     /// (`Status.patchNotApplied`).
     patchNotApplied: bool = false,
-    /// A file is conflicted.
+    /// A file is conflicted, resolved by hand or not: git holds its conflict, and stashes nothing.
     conflicted: bool,
+    /// A conflicted file is not resolved by hand (`Conflict.resolvedByHand`): neither a continue
+    /// nor a commit is offered.
+    unresolved: bool = false,
     /// The status after a command couldn't be read: what is shown is from before it
     /// (docs/adr/index.md#0137).
     statusUnread: bool = false,

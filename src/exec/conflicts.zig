@@ -145,11 +145,17 @@ fn command(waiting: what_waits.Waiting) ?[]const u8 {
 /// (docs/adr/index.md#0177,
 /// docs/adr/index.md#0181).
 /// One that goes past the step it waited at and stops at the next one has done what it was asked
-/// (`goOn`).
+/// (`goOn`). First it adds each conflicted file whose markers were all edited out, as it is, as
+/// GitHub Desktop's continue stages it; one with a marker left, or none to count, stays conflicted,
+/// and git refuses to go on (`test/exec_test.zig`, "a continue adds a file with no marker left").
 pub fn continueWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
     const found = try what_waits.found(r) orelse return r.fail("nothing waits to be continued", .{});
+    const by_hand = try what_waits.resolvedByHand(r);
+    if (by_hand.len != 0) _ = try r.out(try std.mem.concat(work.arena, []const u8, &.{
+        &.{ literal, "add", "--" }, by_hand,
+    }));
     const waiting = found.waiting;
     switch (waiting) {
         // A rebase by the sequencer drops a commit that a resolution left empty itself; a merge
