@@ -596,7 +596,7 @@ pub const Window = struct {
                 .operation = s.operation,
                 .editing = s.editing,
                 .patchNotApplied = s.patchNotApplied,
-                .conflictedFiles = @intCast(s.conflicts.len),
+                .conflicted = s.conflicts.len != 0,
                 .statusUnread = app.status_unread,
             },
             .selection = .{

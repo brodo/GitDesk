@@ -1354,7 +1354,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try j.expectSteps(&.{ .@"Git.Abort", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, j.state().repo.operation);
-    try expectEqual(0, j.state().repo.conflictedFiles);
+    try expect(!j.state().repo.conflicted);
 }
 
 test "a restored stash that conflicts shows the changes and their banner, and ends with the last file resolved" {

@@ -4435,6 +4435,7 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "LANGUAGE", "C" },
         .{ "GIT_PAGER", "cat" },
         .{ "GIT_EDITOR", "true" },
+        .{ "GIT_SEQUENCE_EDITOR", "true" },
         .{ "GIT_MERGE_AUTOEDIT", "no" },
         .{ "GIT_OPTIONAL_LOCKS", "0" },
         // The config every command runs with, over the person's.

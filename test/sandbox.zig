@@ -160,6 +160,8 @@ pub const Sandbox = struct {
         s.harness_env = try s.executors.shared.git.env.clone(gpa);
         errdefer s.harness_env.deinit();
         try s.harness_env.put("GIT_CEILING_DIRECTORIES", s.root);
+        // The harness is a person at a terminal, whose rebase reads `sequence.editor`.
+        _ = s.harness_env.swapRemove("GIT_SEQUENCE_EDITOR");
         var version: exec.git.Run = .{ .git = &s.executors.shared.git, .io = io, .arena = a, .cwd = s.root };
         _ = try version.out(&.{"--version"});
         return s;

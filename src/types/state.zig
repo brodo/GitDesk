@@ -237,7 +237,8 @@ pub const Repo = struct {
     /// A `git am` or a rebase that applies patches waits at a patch that is not applied
     /// (`Status.patchNotApplied`).
     patchNotApplied: bool = false,
-    conflictedFiles: u32,
+    /// A file is conflicted.
+    conflicted: bool,
     /// The status after a command couldn't be read: what is shown is from before it
     /// (docs/adr/index.md#0137).
     statusUnread: bool = false,

@@ -415,9 +415,9 @@ pub fn Of(comptime M: type) type {
             isAmending: bool,
             hasIncludedChanges: bool,
             allowEmptyCommit: bool,
-            conflictedFiles: u32,
+            conflicted: bool,
         ) uim.Holds(t.CommitWithheld) {
-            if (conflictedFiles != 0) return .{ .no = .conflicted };
+            if (conflicted) return .{ .no = .conflicted };
             if (!(isAmending or hasIncludedChanges or allowEmptyCommit)) return .{ .no = .nothingIncluded };
             return .yes;
         }
@@ -470,14 +470,14 @@ pub fn Of(comptime M: type) type {
         pub fn changesOnBranch(
             view: ?View,
             changes: bool,
-            conflictedFiles: u32,
+            conflicted: bool,
             operation: ?t.Operation,
             tip: t.Tip,
             open: bool,
         ) uim.Holds(t.StashWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (!changes) return .{ .no = .noChanges };
-            if (conflictedFiles != 0) return .{ .no = .conflicted };
+            if (conflicted) return .{ .no = .conflicted };
             if (operation != null) return .{ .no = .waiting };
             if (tip != .branch) return .{ .no = .notOnBranch };
             return .yes;
@@ -490,8 +490,8 @@ pub fn Of(comptime M: type) type {
 
         /// The working tree has changes a stash can take before a rewrite: on a branch with a commit,
         /// with no file conflicted and nothing waiting, as `changesOnBranch` holds.
-        fn stashable(changes: bool, conflictedFiles: u32, operation: ?t.Operation, tip: t.Tip) bool {
-            return changes and conflictedFiles == 0 and operation == null and tip == .branch;
+        fn stashable(changes: bool, conflicted: bool, operation: ?t.Operation, tip: t.Tip) bool {
+            return changes and !conflicted and operation == null and tip == .branch;
         }
 
         /// The switch dialog's choice leaves the changes, and the branch has a stash, which the new one
@@ -558,14 +558,14 @@ pub fn Of(comptime M: type) type {
         /// (docs/adr/index.md#0178).
         pub fn canContinue(
             operation: ?t.Operation,
-            conflictedFiles: u32,
+            conflicted: bool,
             editing: bool,
             trackedChanges: bool,
             notApplied: bool,
         ) uim.Holds(t.ContinueWithheld) {
             const waiting = operation orelse return .{ .no = .nothingWaits };
             if (waiting == .conflictsLeft) return .{ .no = .conflictsLeft };
-            if (conflictedFiles != 0) return .{ .no = .conflicted };
+            if (conflicted) return .{ .no = .conflicted };
             if (editing and trackedChanges) return .{ .no = .changesAtEditStop };
             if (notApplied) return .{ .no = .patchNotApplied };
             return .yes;
@@ -580,8 +580,8 @@ pub fn Of(comptime M: type) type {
         /// What waits stopped where something is left to resolve or skip: a file is conflicted, or a
         /// patch is not applied
         /// (docs/adr/index.md#0187).
-        pub fn stoppedAtConflict(conflictedFiles: u32, notApplied: bool) bool {
-            return conflictedFiles != 0 or notApplied;
+        pub fn stoppedAtConflict(conflicted: bool, notApplied: bool) bool {
+            return conflicted or notApplied;
         }
 
         pub fn welcomePending(welcomeCompleted: bool) bool {
@@ -712,11 +712,11 @@ pub fn Of(comptime M: type) type {
         pub fn rebasesOverChanges(
             strategy: t.MergeStrategy,
             changes: bool,
-            conflictedFiles: u32,
+            conflicted: bool,
             operation: ?t.Operation,
             tip: t.Tip,
         ) bool {
-            return strategy == .rebase and stashable(changes, conflictedFiles, operation, tip);
+            return strategy == .rebase and stashable(changes, conflicted, operation, tip);
         }
 
         /// The dialog that creates a branch was opened from the cherry-pick dialog, whose commit is
@@ -752,11 +752,11 @@ pub fn Of(comptime M: type) type {
         pub fn pullRebasesOverChanges(
             rebases: bool,
             changes: bool,
-            conflictedFiles: u32,
+            conflicted: bool,
             operation: ?t.Operation,
             tip: t.Tip,
         ) bool {
-            return rebases and stashable(changes, conflictedFiles, operation, tip);
+            return rebases and stashable(changes, conflicted, operation, tip);
         }
 
         /// The dialog that stashes the changes was opened for a switch that leaves them (ADR 0247).

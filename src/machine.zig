@@ -316,7 +316,7 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.amending"),
             .window(.@"repo.hasIncludedChanges"),
             .window(.@"repo.allowEmptyCommit"),
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
         }, .why = t.CommitWithheld },
         .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
@@ -337,7 +337,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .changesOnBranch, .reads = &.{
             .view,
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),
             .window(.@"repo.tip"),
             .window(.repositoryOpen),
@@ -370,14 +370,14 @@ pub const machine: uim.Machine = .{
         }, .why = t.CheckoutCommitWithheld },
         .{ .name = .canContinue, .reads = &.{
             .window(.@"repo.operation"),
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
             .window(.@"repo.editing"),
             .window(.@"repo.hasTrackedChanges"),
             .window(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
         .{ .name = .patchNotApplied, .reads = &.{.window(.@"repo.patchNotApplied")} },
         .{ .name = .stoppedAtConflict, .reads = &.{
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
             .window(.@"repo.patchNotApplied"),
         } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
@@ -420,7 +420,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .rebasesOverChanges, .reads = &.{
             .window(.@"history.mergeStrategy"),
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),
             .window(.@"repo.tip"),
         } },
@@ -435,7 +435,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .pullRebasesOverChanges, .reads = &.{
             .window(.@"repo.pullRebases"),
             .window(.@"repo.hasChanges"),
-            .window(.@"repo.conflictedFiles"),
+            .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),
             .window(.@"repo.tip"),
         } },

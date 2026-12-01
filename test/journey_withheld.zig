@@ -20,7 +20,8 @@ fn why(j: *Journey, action: M.Action) ![]const u8 {
 
 /// The states of the repository each reason of the global actions' conditions is given in: no
 /// remote; a branch not published; ahead, behind and diverged; up to date with no changes; HEAD
-/// detached with changes. Each has a stash, which the stashed changes' view requires.
+/// detached with changes; a rebase that waits; a branch without a commit that is not the default
+/// one. Each has a stash, which the stashed changes' view requires.
 const states = [_]Over{
     .{ .remote = false, .published = &.{}, .stash = true },
     .{ .published = &.{"feature-x"}, .stash = true },
@@ -29,6 +30,8 @@ const states = [_]Over{
     .{ .ahead = 1, .behind = 1, .stash = true },
     .{ .changes = &.{}, .stash = true },
     .{ .branch = t.detached_head, .stash = true },
+    .{ .branch = t.detached_head, .operation = .rebase, .stash = true },
+    .{ .branch = "topic", .commits = &.{}, .totalCommits = 0, .stash = true },
 };
 
 /// The status of `demo` as `over` says, which every view the journeys open here stays open over.
@@ -46,10 +49,12 @@ fn visit(j: *Journey, view: M.View) !void {
 
 /// `view`, which `open` opens over the diff of the changed `app.js`, in each state that has
 /// changes: a status closes a view over a diff, as it reloads the diff. The history opens it over
-/// no changes (`visitOverCommit`).
-fn visitOpening(j: *Journey, view: M.View, open: *const fn (*Journey) void) !void {
+/// no changes. The gutter's menu picks lines of a change, which nothing does while an operation
+/// waits (`while_waiting`).
+fn visitOpening(j: *Journey, view: M.View, while_waiting: bool, open: *const fn (*Journey) void) !void {
     for (states) |over| {
         if (over.changes.len == 0) continue;
+        if (over.operation != null and !while_waiting) continue;
         j.notify(.{ .status = j.status(over) });
         try showDiff(j, over);
         // A status without changes left none selected.
@@ -145,12 +150,12 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try visit(j, .DiffTextContextMenu);
     j.send(.dismiss, {});
     try showDiff(j, .{ .stash = true });
-    try visitOpening(j, .DiffSettingsPopover, struct {
+    try visitOpening(j, .DiffSettingsPopover, true, struct {
         fn open(o: *Journey) void {
             o.send(.@"diffSettings.open", {});
         }
     }.open);
-    try visitOpening(j, .DiffGutterContextMenu, struct {
+    try visitOpening(j, .DiffGutterContextMenu, false, struct {
         fn open(o: *Journey) void {
             o.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
         }
@@ -194,6 +199,14 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try j.expectStack(&.{ .HistoryView, .DiffSettingsPopover });
     j.send(.dismiss, {});
     j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2", .path = "app.js", .from = 3, .to = 4 });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
+    // A rebase that starts under the menu of a commit's lines leaves it open.
+    j.notify(.{ .status = j.status(.{
+        .changes = &.{},
+        .stash = true,
+        .branch = t.detached_head,
+        .operation = .rebase,
+    }) });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     j.send(.dismiss, {});
     j.notify(.{ .status = j.status(.{ .stash = true }) });

@@ -1131,7 +1131,12 @@ pub fn run(
             // alone: hidden white space reads the same lines (issue a83a011).
             const hunks: []const t.DiffHunk = switch (request.of()) {
                 .working => |file| hunks: {
-                    const change = changeOf(repo, file.path) orelse break :hunks &.{};
+                    // A file with no change that neither the last commit nor the index has is
+                    // read from the folder, where it is not.
+                    const change = changeOf(repo, file.path) orelse {
+                        if (world.inHead(repo, file.path) or world.inIndex(repo, file.path)) break :hunks &.{};
+                        return world.fail("error: Could not access '{s}'", .{file.path});
+                    };
                     if (conflictAt(repo.conflicts.items, file.path) != null) break :hunks &.{};
                     const read = try hunksOf(a, change.kind, linesOf(repo, file.path));
                     if (change.kind != .modified or request.extent != .plain) break :hunks read;

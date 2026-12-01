@@ -111,7 +111,7 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try expectEqual(.merge, j.state().repo.operation.?);
-    try expectEqual(1, j.state().repo.conflictedFiles);
+    try expect(j.state().repo.conflicted);
 }
 
 // ---- a pull that rebases over changes stashes them first, as a rebase does ----

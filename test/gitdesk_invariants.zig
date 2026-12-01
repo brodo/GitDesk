@@ -19,7 +19,7 @@ pub fn check(state: gitdesk.types.WindowState, view: g.View, held: bool, problem
         try problems.add("ExpandNeedsDiff: a diff can only be expanded while the diff of a file is shown", .{});
     if (state.selection.diffSelectable and (state.selection.diffOf != .working or repo.operation != null))
         try problems.add("PickedLinesAreChanges: lines are picked in the diff of a change while nothing waits", .{});
-    if (repo.conflictedFiles > 0 and repo.operation == null) try problems.add(
+    if (repo.conflicted and repo.operation == null) try problems.add(
         "ConflictsNeedOperation: conflicted files exist only while the status names an operation",
         .{},
     );

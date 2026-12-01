@@ -1373,7 +1373,7 @@ conventions on top of it:
 * **Live state** is the type `State` of `types.zig`:
   * `app.{welcomeCompleted, hasRepositories, repositoryOpen}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
-    canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault,
+    canUndoCommit, hasStash, operation, editing, patchNotApplied, conflicted, branchIsDefault,
     actsOnDefaultBranch, branchPublished, hasRemote}`
   * `selection.{file, diffOf, diffCanExpand, diffSelectable}`
   * `history.{comparing, hasMore, compareBehind}`

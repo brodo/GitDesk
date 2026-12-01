@@ -387,7 +387,7 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     try invariants.check(state, .ChangesView, true, &problems);
     try std.testing.expectEqual(1, problems.list.items.len);
     state.repositoryOpen = true;
-    state.repo.conflictedFiles = 2;
+    state.repo.conflicted = true;
     state.repo.branchPublished = true;
     try invariants.check(state, .ChangesView, false, &problems);
     try std.testing.expectEqual(3, problems.list.items.len);
