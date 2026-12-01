@@ -1,7 +1,8 @@
 #!/bin/sh
 # PostToolUse hook for Edit and Write: names the lines over 120 characters of the file that was
 # written, where it is a file of the project's own. A line that can't be broken is left alone:
-# one word after its indent and its mark of a comment or a list, such as a link by itself.
+# one word after its indent and its mark of a comment or a list, such as a link by itself, a row
+# of a table, and a line of a diagram drawn with box characters.
 set -eu
 
 file=$(jq -r '.tool_input.file_path // empty')
@@ -16,6 +17,7 @@ esac
 long=$(awk 'length > 120 {
     rest = $0
     sub(/^[[:space:]]*(\/\/[\/!]?|#|[-*>]|[0-9]+\.)?[[:space:]]*/, "", rest)
+    if (rest ~ /^\|/ || $0 ~ /│|┌|└|├|─/) next
     if (rest ~ /[[:space:]]/) printf "%s%d", (n++ ? ", " : ""), FNR
 }' "$file")
 [ -n "$long" ] || exit 0

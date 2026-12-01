@@ -2,7 +2,8 @@
 # PreToolUse hook for Bash: refuses the commands CLAUDE.md rules out, with the rule as the reason.
 #
 #   a suite or the smoke test outside tools/slot.sh
-#   an edit of a file by sed, perl, awk or python
+#   a suite in a smoke slot, the smoke test in a test slot
+#   an edit of a file by sed, perl, ruby, awk or python
 #   a shell loop that waits for a command
 #
 # .claude/hooks/guard-bash.test.sh holds what it refuses and what it lets through.
@@ -58,9 +59,13 @@ sets='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
 start="(^|[;&|({])[[:space:]]*((${runs}|${sets}) +)*"
 ends='([[:space:];&|)]|$)'
 # A step that takes a slot, wherever it stands among the arguments of `zig build`: an option may
-# come before it. `test-fast` is none.
-suite="${start}zig +build( +[^;&|]*)? +(test|test-sim|test-git|test-sim-daily|smoke)${ends}"
-smoke="${start}((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]]*/)?smoke\\.sh"
+# come before it, and zig may be named by its path. `test-fast` is none.
+tests='(test|test-sim|test-git|test-sim-daily|probe)'
+zig='([^[:space:]]*/)?zig +build( +[^;&|]*)? +'
+# A script by its path, or handed to a shell. `S=tools/x.sh` sets a variable and runs nothing.
+script='((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]=]*/)?'
+suite="${start}${zig}(${tests}|smoke)${ends}"
+smoke="${start}${script}(smoke|mutants-run)\\.sh"
 # `smoke.sh --list` prints the names of the parts and runs none, and `sh -n` reads the script.
 asked=$(printf '%s' "$bare" | sed -E \
     -e 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g' \
@@ -72,22 +77,36 @@ tools/slot.sh smoke zig build smoke. In the background, and wait for the notific
 zig build test-fast needs no slot."
 fi
 
+# A slot of the kind of its step: what drives the app on the display takes a smoke slot, a suite a
+# test slot. What follows `--` are the step's own arguments, the smoke test's parts among them.
+slotted=$(printf '%s' "$asked" | sed -E -e 's/ -- [^;&|]*//g')
+in_test="slot\\.sh +test +[^;&|]*(${zig}smoke${ends}|smoke\\.sh)"
+in_smoke="slot\\.sh +smoke +[^;&|]*(${zig}${tests}${ends}|mutants-run\\.sh)"
+if printf '%s' "$slotted" | grep -Eq -e "$in_test|$in_smoke"; then
+    deny "A suite takes a test slot and the smoke test a smoke slot: tools/slot.sh test zig build \
+test, tools/slot.sh smoke zig build smoke."
+fi
+
 # An option that edits in place, wherever it stands among the arguments: `-i`, `-Ei`, `-i.bak`,
 # `--in-place`. Perl's -I and -M take a value, which may hold an `i`.
 in_place='( +[^;&|]*)? +(-[[:alnum:]]*i[^[:space:]]*|--in-place[^[:space:]]*)([[:space:];&|)]|$)'
 perl_in_place='( +[^;&|]*)? +-[0-9a-zA-HJ-LN-Z]*i[^[:space:]]*([[:space:];&|)]|$)'
-if in_bare "(^|[^[:alnum:]_.-])g?sed${in_place}|(^|[^[:alnum:]_.-])perl${perl_in_place}"; then
-    deny "Edit files with the Edit and Write tools, not with sed or perl in the shell."
+# Ruby's -I and -r take a value too.
+ruby_in_place='( +[^;&|]*)? +-[0-9a-qs-zA-HJ-Z]*i[^[:space:]]*([[:space:];&|)]|$)'
+word='(^|[^[:alnum:]_.-])'
+if in_bare "${word}g?sed${in_place}|${word}perl${perl_in_place}|${word}ruby${ruby_in_place}"; then
+    deny "Edit files with the Edit and Write tools, not with sed, perl or ruby in the shell."
 fi
 if in_bare '(^|[^[:alnum:]_.-])g?awk( +[^;&|]*)? +-i +inplace'; then
     deny "Edit files with the Edit and Write tools, not with awk in the shell."
 fi
 
-if matches 'python3? .*(open\(.*["'"'"'][wa]|write_text|\.write\()'; then
+if matches 'python3? .*(open\(.*["'"'"'][wa]|write_text|write_bytes|\.write\()'; then
     deny "Edit files with the Edit and Write tools, not with python in the shell."
 fi
 
-if in_bare '(^|[;&|({[:space:]])(until|while) .*(sleep|pgrep)'; then
+# A loop is one where a command starts: `echo while sleep` prints three words.
+if in_bare "${start}(until|while|for) .*(sleep|pgrep)"; then
     deny "Never wait for a command in a shell loop. Run it in the background and wait for its \
 notification, or in the foreground with a timeout."
 fi

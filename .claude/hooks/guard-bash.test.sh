@@ -42,6 +42,29 @@ expect refused 'printf "%s\n" "it doesn'"'"'t"; zig build test; echo '"'"'done'"
 expect refused 'echo one
 zig build test'
 
+expect refused '/opt/zig/zig build test'
+expect refused './zig build smoke'
+expect refused 'zig build probe -Dprobe-messages=40'
+expect refused 'tools/mutants-run.sh a 40 1 2'
+expect refused 'sh tools/mutants-run.sh a 40 1'
+
+# A slot of the other kind.
+expect refused 'tools/slot.sh test zig build smoke'
+expect refused 'tools/slot.sh test zig build smoke -- split'
+expect refused 'tools/slot.sh test shells/macos/smoke.sh'
+expect refused 'tools/slot.sh smoke zig build test'
+expect refused 'cd uim; ../tools/slot.sh smoke zig build --summary all test'
+expect refused 'tools/slot.sh smoke zig build test-git -Dtest-filter=stash'
+expect refused 'tools/slot.sh smoke zig build probe'
+expect refused 'tools/slot.sh smoke tools/mutants-run.sh a 40 1'
+
+expect passed 'tools/slot.sh test zig build probe -Dprobe-messages=40'
+expect passed 'tools/slot.sh test tools/mutants-run.sh a 40 1 2'
+expect passed 'tools/slot.sh smoke zig build smoke -- test'
+expect refused 'FOO=1 shells/macos/smoke.sh'
+expect refused 'S=shells/macos/smoke.sh; "$S"; shells/macos/smoke.sh split'
+expect passed 'S=shells/macos/smoke.sh; grep -c part "$S"'
+expect passed 'wc -l tools/mutants-run.sh'
 expect passed 'tools/slot.sh test zig build test'
 expect passed 'cd uim; ../tools/slot.sh test zig build test --summary all'
 expect passed 'tools/slot.sh test zig build test-sim'
@@ -72,6 +95,9 @@ expect refused "perl -pi -e 's/a/b/' file"
 expect refused "perl -e 's/a/b/' -p -i file"
 expect refused "awk -i inplace '{ print }' file"
 expect refused 'python3 -c "open('"'"'f'"'"', '"'"'w'"'"').write('"'"'x'"'"')"'
+expect refused 'python3 -c "import pathlib; pathlib.Path('"'"'f'"'"').write_bytes(b'"'"'x'"'"')"'
+expect refused "ruby -pi -e 'gsub(/a/, \"b\")' file"
+expect refused "ruby -i.bak -pe 'gsub(/a/, \"b\")' file"
 
 expect passed "sed -n '1,5p' file"
 expect passed "sed -E 's/a/b/' file | grep -i b"
@@ -81,6 +107,8 @@ expect passed "perl -ne 'print if /i/' file"
 expect passed "awk '{ print \$1 }' file"
 expect passed 'grep -n "sed -i" CLAUDE.md'
 expect passed 'python3 -c "print(1)"'
+expect passed "ruby -ropen-uri -e 'puts 1'"
+expect passed "ruby -ne 'print if /i/' file"
 
 # A shell loop that waits.
 expect refused 'until grep -q done log; do sleep 5; done'
@@ -91,6 +119,14 @@ do
 done'
 expect refused 'bash -c "until test -f out; do sleep 1; done"'
 
+expect refused 'for i in 1 2 3 4 5; do test -f out && break; sleep 2; done'
+expect refused 'for i in $(seq 60); do pgrep -f zig || break; done'
+expect refused 'if true; then while pgrep zig; do :; done; fi'
+expect refused 'ls && until test -f out; do sleep 1; done'
+
+expect passed 'echo while sleep'
+expect passed 'git log --grep until -- sleep.zig'
+expect passed 'for f in a b; do echo "$f"; done'
 expect passed 'grep -n "until .* sleep" .claude/hooks/guard-bash.sh'
 expect passed 'git commit -m "No loop waits: until a line comes, no sleep"'
 expect passed 'while read -r line; do echo "$line"; done < file'
