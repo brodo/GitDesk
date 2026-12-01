@@ -557,7 +557,8 @@ zig build run
 `zig build shell -Doptimize=ReleaseSafe` builds it as it ships: optimized, with Zig's safety
 checks, so that a failed assertion of the core ends the app
 ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). A core without
-them (`ReleaseFast`, `ReleaseSmall`) is not built. To try it
+them (`ReleaseFast`, `ReleaseSmall`) is not built. `zig build install-app` builds it as it
+ships and installs it as `~/Applications/GitDesk.app`, in place of the one there. To try it
 without touching the state of an installed GitDesk or your global git config, give it a folder
 for its state and a home of its own, where git keeps the global config:
 

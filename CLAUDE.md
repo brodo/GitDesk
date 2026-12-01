@@ -107,7 +107,8 @@ zig build smoke
 What they find is fixed before the milestone is marked complete.
 
 `zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
-runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
+runs the app; `zig build install-app` builds it as it ships and installs it as
+`~/Applications/GitDesk.app`; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
 changed. There is no lint step. Keep lines within 120 characters, and put `comptime` and
 `Allocator` parameters first.
 

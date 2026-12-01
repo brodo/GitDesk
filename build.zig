@@ -323,6 +323,16 @@ pub fn build(b: *std.Build) void {
         run_shell.setCwd(b.path("."));
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
+        // The app as it ships, put in the user's ~/Applications in place of the one there. On a
+        // build of another optimization the step runs itself again with `-Doptimize=ReleaseSafe`.
+        const install_app = if (optimize == .safe) install: {
+            const install = b.addSystemCommand(&.{"shells/macos/install.sh"});
+            install.step.dependOn(&build_shell.step);
+            break :install install;
+        } else b.addSystemCommand(&.{ b.graph.zig_exe, "build", "install-app", "-Doptimize=ReleaseSafe" });
+        install_app.has_side_effects = true;
+        b.step("install-app", "Build GitDesk as it ships, and install it as ~/Applications/GitDesk.app")
+            .dependOn(&install_app.step);
         // Not a part of `test`: the app draws on the screen, so the display must be awake.
         // The script serves the remote that asks for a password with the program it is handed,
         // and runs the parts named after `--`, or all of them: `zig build smoke -- history`.

@@ -36,7 +36,12 @@ Why: [ADR 0045](adr/index.md#0045).
   for macOS 26, whatever newer system it is built on: `Package.swift` names it as the
   deployment target, `build.zig` as the least system of the core's and the helper's target, and
   `build.sh` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
-  it is built on, and what ships is built on Apple silicon.
+  it is built on, and what ships is built on Apple silicon. `zig build install-app` builds the
+  app as it ships, running itself again with `-Doptimize=ReleaseSafe` where it was given
+  another, and `shells/macos/install.sh` puts it in the user's `~/Applications`, which the
+  script reads from `HOME` and makes where it is missing: it removes a `GitDesk.app` there
+  whole and copies the bundle, whose executable and helper keep the signatures the linker gave
+  them.
 - **Files.** The Swift files of `shells/macos/Sources/GitDesk`, by area:
   - the app and the core: `main.swift` (the app's delegate), `Bridge.swift` (the session, its
     inbox and the messages it sends), `Values.swift` (what the core hands the shell and how a
