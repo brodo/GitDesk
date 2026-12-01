@@ -64,9 +64,11 @@
 #                        that stashes first
 #   squash               commits dropped on a commit, the message the squash dialog starts with,
 #                        edited, and the squash with it over a stash
-#   patches             a `git am` stopped at patches that are not applied, skipped; a rebase's
+#   patches             a `git am` stopped at patches that are not applied, skipped, and given
+#                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
-#                        patches stopped at commits not applied, skipped
+#                        patches stopped at commits not applied, skipped and given up, at a white
+#                        space error, and at a file in the way that is not tracked
 #   dialogs              the menu bar's shortcuts, the settings and About, the sidebar following
 #                        git, a merge stopped on a conflict, the conflicts of its file counted
 #                        as its markers are edited out, a side taken and undone, giving it
@@ -2220,6 +2222,188 @@ test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
 test "$(git status --porcelain)" = "?? new.txt"
 git checkout -q main
 git branch -q -D executable
+git reset -q --hard "$before"
+test "$(git status --porcelain)" = "?? new.txt"
+# A `git am` given up at a patch that is not applied: the abort asks first, and leaves main where
+# the `git am` began.
+sed -i '' 's/^3$/tres/; s/^100$/cien/' numbers.txt
+git commit -qam "Tres"
+tres="$(git rev-parse HEAD)"
+git am -q "$tmp/patches"/*.patch > /dev/null 2>&1 || true
+test -f .git/rebase-apply/applying
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click banner.conflicts
+expect dialog.title Patch Not Applied
+click conflicts.abort
+expect dialog.title Abort Applying Patches
+click dialog.submit
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+session
+test "$(git rev-parse HEAD)" = "$tres"
+test "$(git status --porcelain)" = "?? new.txt"
+git reset -q --hard "$before"
+# A `git am --3way` of two patches, each of a file main changed too, stops at the conflict of the
+# first: the patch's side taken, which is its whole file, and the series continued, it stops at
+# the conflict of the second, in the other file, which the banner and the dialog then hold
+# (ADR 0187); that one resolved and continued, the series ends.
+printf 'a\nb\nc\n' > words.txt
+git add words.txt
+git commit -qm "Add words"
+git checkout -q -b series
+sed -i '' 's/^3$/three/' numbers.txt
+git commit -qam "Spell three"
+sed -i '' 's/^b$/bee/' words.txt
+git commit -qam "Spell b"
+git format-patch -q -2 -o "$tmp/series"
+git checkout -q main
+git branch -q -D series
+sed -i '' 's/^3$/tres/' numbers.txt
+sed -i '' 's/^b$/be/' words.txt
+git commit -qam "Tres y be"
+git am -q --3way "$tmp/series"/*.patch > /dev/null 2>&1 || true
+test -f .git/rebase-apply/applying
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+expect changes.banner Resolve 1 conflicted file to continue applying patches
+click banner.conflicts
+expect dialog.title Resolve conflicts before Applying Patches
+wait conflict.incoming:numbers.txt
+click conflict.incoming:numbers.txt
+gone conflict.incoming:numbers.txt
+expect dialog.submit Continue Applying Patches
+click dialog.submit
+wait conflict.incoming:words.txt
+expect changes.banner Resolve 1 conflicted file to continue applying patches
+gone dialog.error
+run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
+snapshot $out/14k-next-patch-conflicted
+click conflict.incoming:words.txt
+gone conflict.incoming:words.txt
+click dialog.submit
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+session
+test "$(git log -3 --format=%s)" = "$(printf 'Spell b\nSpell three\nTres y be')"
+test "$(sed -n 3p numbers.txt)$(sed -n 2p words.txt)" = "threebee"
+test "$(git status --porcelain)" = "?? new.txt"
+git reset -q --hard "$before"
+# A rebase that applies patches given up at a commit that is not applied: the abort asks first,
+# and leaves the branch where the rebase began.
+git checkout -q -b executable
+git update-index --chmod=+x -- numbers.txt
+git commit -qm "Make numbers executable"
+git checkout -q -- numbers.txt
+began="$(git rev-parse HEAD)"
+git checkout -q main
+git rm -q numbers.txt
+git commit -qm "Delete numbers"
+git checkout -q executable
+git rebase -q --apply main > /dev/null 2>&1 || true
+test -d .git/rebase-apply
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click banner.conflicts
+expect dialog.title Commit Not Applied
+click conflicts.abort
+expect dialog.title Abort Rebase
+click dialog.submit
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+session
+test "$(git branch --show-current)" = "executable"
+test "$(git rev-parse HEAD)" = "$began"
+test "$(git status --porcelain)" = "?? new.txt"
+git checkout -q main
+git branch -q -D executable
+git reset -q --hard "$before"
+# A rebase that applies patches and takes a white space error for a failure
+# (`--whitespace=error`) stops at a commit that adds a line with a trailing space, with nothing
+# conflicted: skipping it ends the rebase, the branch then main's.
+git checkout -q -b spaced
+sed -i '' 's/^3$/three /' numbers.txt
+git commit -qam "Spell three with a space"
+git checkout -q main
+echo z > z.txt
+git add z.txt
+git commit -qm "Add z"
+git checkout -q spaced
+git rebase -q --apply --whitespace=error main > /dev/null 2>&1 || true
+test -d .git/rebase-apply
+test -z "$(git diff --name-only --diff-filter=U)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+expect changes.banner The commit “Spell three with a space” is not applied: skip it, or abort the rebase
+click banner.conflicts
+expect dialog.title Commit Not Applied
+expect dialog.message None of the changes of “Spell three with a space” are in the base
+gone dialog.submit
+click conflicts.skip
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+session
+test "$(git branch --show-current)" = "spaced"
+test "$(git rev-parse HEAD)" = "$(git rev-parse main)"
+test "$(git status --porcelain)" = "?? new.txt"
+git checkout -q main
+git branch -q -D spaced
+git reset -q --hard "$before"
+# A rebase that applies patches whose next commit adds a file that is in the way, not tracked:
+# the first commit's conflict is resolved to its side and continued in a terminal, and the rebase
+# stops at the commit that adds x.txt, not applied. Skipping it drops the commit and keeps the
+# file.
+git checkout -q -b adds
+sed -i '' 's/^3$/three/' numbers.txt
+git commit -qam "Spell three"
+echo x > x.txt
+git add x.txt
+git commit -qm "Add x"
+git checkout -q main
+sed -i '' 's/^3$/tres/' numbers.txt
+git commit -qam "Tres"
+git checkout -q adds
+git rebase -q --apply main > /dev/null 2>&1 || true
+echo mine > x.txt
+git checkout -q --theirs -- numbers.txt
+git add numbers.txt
+git rebase --continue > /dev/null 2>&1 || true
+test -d .git/rebase-apply
+test "$(cat .git/rebase-apply/next)" = 2
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+expect changes.banner The commit “Add x” is not applied: skip it, or abort the rebase
+click banner.conflicts
+expect dialog.title Commit Not Applied
+expect dialog.message None of the changes of “Add x” are in the base
+gone dialog.submit
+snapshot $out/14m-file-in-the-way
+click conflicts.skip
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+session
+test "$(git branch --show-current)" = "adds"
+test "$(git log --format=%s main..HEAD)" = "Spell three"
+test "$(cat x.txt)" = "mine"
+test "$(git status --porcelain)" = "$(printf '?? new.txt\n?? x.txt')"
+rm x.txt
+git checkout -q main
+git branch -q -D adds
 git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
 # A rebase stopped at a conflict whose markers are edited out in an editor: the file is resolved
