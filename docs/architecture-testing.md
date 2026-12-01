@@ -148,8 +148,12 @@ The levels are the library's. GitDesk's tests at each level:
     state and a home of its own, and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the
     person's or the machine's
     ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of
-    `zig build test`: it needs an awake display, and leaves a folder in the user's Trash
-    ([ADR 0140](adr/index.md#0140)). Another app made active while it runs closes a popover
+    `zig build test`: it needs an awake display and an unlocked screen, where a sheet that
+    follows another shows, and leaves a folder in the user's Trash
+    ([ADR 0140](adr/index.md#0140)). Its PNGs are captured from the screen with `screencapture`,
+    glass and sidebar as the window server draws them; where the system gives no picture, such
+    as to a process that may not record the screen, the views draw themselves and the glass is
+    blank. Another app made active while it runs closes a popover
     or a menu the app shows, as a person's choice of another app does, and a command after it
     fails: the UI script then names the app and the command it was made active at
   - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
