@@ -35,7 +35,10 @@ as the remote's status or a prompt turned off
 with a new seed for the fake git. Beside those places it goes on from the end of each script of
 `test/scripts.zig`, the maker's `scripts` (`S.Script`): steps named by what they are, an action
 sent with its payload, a form edited, an effect ended as aimed at a question or with an error,
-an effect held in flight past the script, a wait until the calls have ended, a check of what
+an effect held in flight past the script, a change from outside the fake git names
+(`outside.Change`: a folder of a repository no window shows goes missing, the folders that were
+gone come back, someone pushes to the upstream of the branch checked out and a fetch sees it, a
+branch not checked out is deleted), a wait until the calls have ended, a check of what
 must hold there, which the fake git answers as it answers any session, with
 the invariants held after every event. Each brings a session to a place the rounds come to by a
 rare conjunction of choices, and the rounds that go on from there reach its points: the
@@ -48,7 +51,10 @@ rebase onto, over changes; the menu of a commit open, the prompt to check one ou
 a line of a changed file picked to commit, which the commit applies first; and that commit sent,
 the apply ended as the shell and the commit itself held, so the call waits at it where a report
 late for the apply comes and is refused as stale
-([ADR 0264](adr/0264-a-script-holds-an-effect-past-its-end.md)). Each script runs
+([ADR 0264](adr/0264-a-script-holds-an-effect-past-its-end.md)); the other repository's folder
+gone as the first window picks it, which asks to remove it, and opened in a new window once it
+is back, so Remove brings that window to the front; and the base of a rebase that warns of the
+force push deleted in a terminal under the warning, which its confirmation finds not valid. Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
 budget they take the points fewer than two seeds reach from 24 to 7, and those the journeys

@@ -208,7 +208,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   four seeds at once, each round a session on a scheduler of the simulator's that goes on from
   the place where an earlier session reached something new, or from the end of a script that
   brings a session to a rare place by steps named by what they are, an effect held in flight
-  past its end among them (`test/scripts.zig`,
+  past its end and a change from outside the fake git names among them (`test/scripts.zig`,
   [ADR 0264](docs/adr/0264-a-script-holds-an-effect-past-its-end.md)), and
   prefers what no round had reached; a script that can't take a step fails, naming it; it fails
   on a point of the machine that no round of any seed reached and no journey

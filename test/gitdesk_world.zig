@@ -43,6 +43,7 @@ const Rt = gitdesk_app.Rt;
 const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 const commands_file = @import("fake_git/commands.zig");
+const outside_file = @import("fake_git/outside.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
 pub const started = world_file.started;
@@ -140,6 +141,13 @@ pub const Core = struct {
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !S.Disturbed {
         return core.git.disturb(a, random);
+    }
+
+    /// The changes from outside a script names (`outside.Change`).
+    pub const Change = outside_file.Change;
+
+    pub fn disturbAs(core: *Core, a: Allocator, change: Change) !S.Disturbed {
+        return outside_file.disturbAs(&core.git, a, change);
     }
 
     pub fn post(

@@ -180,6 +180,126 @@ const commit_menu: []const S.Step = &.{
     .settle,
 };
 
+/// The changes from outside a script names (`outside.Change`).
+const Change = gitdesk_world.Core.Change;
+
+/// The repository GitDesk knows beside the first, which no window shows at the start.
+const other_repo = "/work/other";
+
+/// A window of a repository other than the first shows `other_repo`.
+fn otherWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
+    const first = firstWindow(world, shown);
+    for (shown.windows) |*w| if (w.kind == .Repository and w != first) {
+        const path = w.params.Repository.repository orelse continue;
+        if (std.mem.eql(u8, path, other_repo)) return w;
+    };
+    return null;
+}
+
+/// The first repository's window asks whether to remove `other_repo`, whose folder is gone.
+fn asksToRemove(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    const params = top.paramsOf(.RemoveMissingRepositoryDialog) orelse
+        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    if (!std.mem.eql(u8, params.repository, other_repo))
+        return try std.fmt.allocPrint(a, "it asks to remove {s}", .{params.repository});
+    return null;
+}
+
+/// The first repository's window asks whether to remove `other_repo`, which another window shows.
+fn asksWhileShown(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    if (try asksToRemove(a, world, rt, shown)) |problem| return problem;
+    if (otherWindow(world, shown) == null) return "no other window shows " ++ other_repo;
+    return null;
+}
+
+/// Remove brought the window of `other_repo` to the front and kept it: the first repository's
+/// window asks no more, and GitDesk knows the repository still.
+fn broughtForward(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const first = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    if (first.find(.RemoveMissingRepositoryDialog) != null) return "the first repository's window still asks";
+    const other = otherWindow(world, shown) orelse return "no other window shows " ++ other_repo;
+    for (shown.windows) |*w| if (w.front > other.front)
+        return try std.fmt.allocPrint(a, "a window of {t} is in front of it", .{w.kind});
+    for (core.app.none.repositoryList()) |known| if (std.mem.eql(u8, known, other_repo)) return null;
+    return "GitDesk no longer knows " ++ other_repo;
+}
+
+/// The folder of the other repository is gone, and the first repository's window picks it from
+/// the list: it asks whether to remove it. The folder is there again, and a new window opens it:
+/// Remove brings that window to the front, and forgets nothing (`RemoveMissing.Route`).
+const repository_gone: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .change = .as(Change.repository_gone) },
+    .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
+    .{ .send = .{ .action = .@"repository.select", .payload = .{ .Repository = .{ .repository = other_repo } } } },
+    .settle,
+    .{ .check = .{ .what = "the first repository's window asks to remove " ++ other_repo, .problem = asksToRemove } },
+    .{ .change = .as(Change.folders_back) },
+    .{ .send = .{ .action = .@"window.new" } },
+    .settle,
+    .{ .send = .{ .action = .@"repositoryList.open", .window = .Repository } },
+    .{ .send = .{ .action = .@"repository.select", .payload = .{ .Repository = .{ .repository = other_repo } } } },
+    .settle,
+    .{ .check = .{
+        .what = "the first repository's window asks to remove " ++ other_repo ++ ", which another window shows",
+        .problem = asksWhileShown,
+    } },
+    .{ .send = .{ .action = .@"dialog.submit" } },
+    .settle,
+    .{ .check = .{ .what = "the window of " ++ other_repo ++ " came to the front", .problem = broughtForward } },
+};
+
+/// The first repository's window shows the rebase dialog under the warning of a force push, and
+/// the dialog's base is not valid: the rebase failed before any step with `Form.Invalid`.
+fn baseInvalid(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    if (top.view != .RebaseDialog) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const failure = w.@"error" orelse return "the rebase dialog shows no error";
+    if (failure.name != .@"Form.Invalid") return try std.fmt.allocPrint(a, "it shows {t}", .{failure.name});
+    return null;
+}
+
+/// The first repository's window shows the warning of a force push over the rebase dialog.
+fn warns(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    if (top.view != .ConfirmRebaseForcePushDialog)
+        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    if (w.find(.RebaseDialog) == null) return "the warning is over no rebase dialog";
+    return null;
+}
+
+/// The changes are stashed, and someone pushed to `main`'s upstream, which a fetch saw: a rebase
+/// of `main` onto `feature-x` writes again what its upstream holds, so the rebase dialog warns of
+/// the force push. `feature-x` is deleted in a terminal while the warning is open, and the warning
+/// confirmed: the rebase finds its base gone (`Form.Invalid` of `Op.Rebase`).
+const base_deleted: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"changes.stashAll", .window = .Repository } },
+    .settle,
+    .{ .change = .as(Change.upstream_moved) },
+    .settle,
+    .{ .send = .{ .action = .@"branch.rebase.open", .window = .Repository } },
+    .settle,
+    .{ .edit = .{ .fields = .{ .RebaseDialog = .{ .branch = "feature-x" } } } },
+    .settle,
+    .{ .send = .{ .action = .@"dialog.submit" } },
+    .settle,
+    .{ .check = .{ .what = "the warning of a force push is open over the rebase dialog", .problem = warns } },
+    // The first branch that is not checked out is the base, `feature-x`.
+    .{ .change = .as(Change.other_branch_deleted) },
+    .settle,
+    .{ .send = .{ .action = .@"dialog.submit" } },
+    .settle,
+    .{ .check = .{ .what = "the rebase dialog shows that its base is not valid", .problem = baseInvalid } },
+};
+
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
@@ -192,4 +312,6 @@ pub const all = [_]S.Script{
     .{ .name = "the menu of a commit of the history is open", .steps = commit_menu },
     .{ .name = "lines of a changed file are picked to commit", .steps = lines_to_commit },
     .{ .name = "the commit of picked lines applied them and waits for its commit", .steps = lines_committing },
+    .{ .name = "the repository goes missing", .steps = repository_gone },
+    .{ .name = "the base branch is deleted", .steps = base_deleted },
 };

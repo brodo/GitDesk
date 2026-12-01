@@ -168,6 +168,84 @@ pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
     world.changes += 1;
     const repo = world.shownRepo() orelse return world.gitUpdated();
     try world.changeOutside(a, repo, random);
+    return watched(world, a, repo);
+}
+
+/// The changes from outside a script names by what they are (`S.Step.change`), each made from
+/// the state and nothing at random (`disturbAs`).
+pub const Change = enum {
+    /// The folder of the first repository GitDesk knows that no window shows or opens is gone,
+    /// as one deleted in the Finder: every command in it fails as `Repository.Missing`.
+    repository_gone,
+    /// Every folder that was gone, or held no repository, is there again with its repository.
+    folders_back,
+    /// Someone pushes a commit to the upstream of the branch checked out in the working tree
+    /// shown, and a fetch in a terminal sees it: the branch is behind its upstream.
+    upstream_moved,
+    /// The first branch of the working tree shown that is not checked out, in the order the
+    /// repository holds them, is deleted with its upstream, as `git branch -D` in a terminal does.
+    other_branch_deleted,
+};
+
+/// Makes the change `change`, and returns what the file watcher reports: nothing where it can't
+/// be made now.
+pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
+    const shown = world.shownRepo();
+    switch (change) {
+        .repository_gone => {
+            const gone_repo = for (world.known.items) |path| {
+                if (world.opening(path) or shownInWindow(world, path)) continue;
+                const repo = world.find(path) orelse continue;
+                if (repo.away == null) break repo;
+            } else return .unchanged;
+            gone_repo.away = .gone;
+            world.changes += 1;
+            return .changed;
+        },
+        .folders_back => {
+            var back = false;
+            for (world.repos.items) |repo| if (repo.away != null) {
+                repo.away = null;
+                back = true;
+            };
+            if (!back) return .unchanged;
+            world.changes += 1;
+            return if (shown) |repo| watched(world, a, repo) else .changed;
+        },
+        .upstream_moved => {
+            const repo = shown orelse return .unchanged;
+            const link = world.remoteOf(repo.git, repo.branch) orelse return .unchanged;
+            const remote = world.upstreamRemote(repo) orelse return .unchanged;
+            // The file the commit changes is the one a generator of seed 0 draws, each time.
+            var prng: std.Random.DefaultPrng = .init(0);
+            try world.pushedElsewhere(remote, "Commit from elsewhere", prng.random());
+            try world.fetchNow(repo, link);
+            world.changes += 1;
+            return watched(world, a, repo);
+        },
+        .other_branch_deleted => {
+            const repo = shown orelse return .unchanged;
+            const branch = for (repo.git.branches.items) |ref| {
+                if (!eql(ref.name, repo.branch)) break ref.name;
+            } else return .unchanged;
+            dropRef(&repo.git.branches, branch);
+            dropUpstream(repo.git, branch);
+            world.changes += 1;
+            return watched(world, a, repo);
+        },
+    }
+}
+
+/// Whether a window of the app shows the repository at `path`.
+fn shownInWindow(world: *World, path: []const u8) bool {
+    for (world.core.windows.values()) |open| if (open.current.get()) |current| {
+        if (eql(current, path)) return true;
+    };
+    return false;
+}
+
+/// `repo` changed from outside: the world settles it, and the file watcher reports its status.
+fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     repo.changed_outside = true;
     try world.settle(repo);
     world.sharersChanged(repo, true);
