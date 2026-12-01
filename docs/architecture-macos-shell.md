@@ -38,10 +38,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `build.sh` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
   it is built on, and what ships is built on Apple silicon. `zig build install-app` builds the
   app as it ships, running itself again with `-Doptimize=ReleaseSafe` where it was given
-  another, and `shells/macos/install.sh` puts it in the user's `~/Applications`, which the
-  script reads from `HOME` and makes where it is missing: it removes a `GitDesk.app` there
-  whole and copies the bundle, whose executable and helper keep the signatures the linker gave
-  them.
+  another, and puts it in the user's `~/Applications`, which `build.zig` reads from `HOME` and
+  which is made where it is missing: a `GitDesk.app` there is removed whole and the bundle
+  copied by `ditto`, its executable and helper keeping the signatures the linker gave them.
 - **Files.** The Swift files of `shells/macos/Sources/GitDesk`, by area:
   - the app and the core: `main.swift` (the app's delegate), `Bridge.swift` (the session, its
     inbox and the messages it sends), `Values.swift` (what the core hands the shell and how a

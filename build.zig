@@ -325,14 +325,26 @@ pub fn build(b: *std.Build) void {
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
         // The app as it ships, put in the user's ~/Applications in place of the one there. On a
         // build of another optimization the step runs itself again with `-Doptimize=ReleaseSafe`.
-        const install_app = if (optimize == .safe) install: {
-            const install = b.addSystemCommand(&.{"shells/macos/install.sh"});
-            install.step.dependOn(&build_shell.step);
-            break :install install;
-        } else b.addSystemCommand(&.{ b.graph.zig_exe, "build", "install-app", "-Doptimize=ReleaseSafe" });
-        install_app.has_side_effects = true;
-        b.step("install-app", "Build GitDesk as it ships, and install it as ~/Applications/GitDesk.app")
-            .dependOn(&install_app.step);
+        // The one there is removed whole first, so that no file of an older bundle stays; `ditto`
+        // makes ~/Applications where it is missing.
+        const install_app = b.step(
+            "install-app",
+            "Build GitDesk as it ships, and install it as ~/Applications/GitDesk.app",
+        );
+        if (optimize != .safe) {
+            const again = b.addSystemCommand(&.{ b.graph.zig_exe, "build", "install-app", "-Doptimize=ReleaseSafe" });
+            again.has_side_effects = true;
+            install_app.dependOn(&again.step);
+        } else if (b.graph.environ_map.get("HOME")) |home| {
+            const installed = b.pathJoin(&.{ home, "Applications", "GitDesk.app" });
+            const remove = b.addSystemCommand(&.{ "rm", "-rf", installed });
+            remove.has_side_effects = true;
+            remove.step.dependOn(&build_shell.step);
+            const copy = b.addSystemCommand(&.{ "ditto", "shells/macos/.build/GitDesk.app", installed });
+            copy.has_side_effects = true;
+            copy.step.dependOn(&remove.step);
+            install_app.dependOn(&copy.step);
+        } else install_app.dependOn(&b.addFail("install-app needs HOME, where ~/Applications is").step);
         // Not a part of `test`: the app draws on the screen, so the display must be awake.
         // The script serves the remote that asks for a password with the program it is handed,
         // and runs the parts named after `--`, or all of them: `zig build smoke -- history`.
