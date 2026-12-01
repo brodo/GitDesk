@@ -209,10 +209,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0186](adr/index.md#0186)). A conflicted file holds what each
   side did to it, as git names the conflict: modified by both, added by both, deleted by one
   side, or by both, as after a rename on each; a stash pop's is what the index or the commits
-  since and the stash did, a change or a deletion. A side that deleted the file, taken, removes
-  it. A file resolved keeps its conflict, which undoing makes again whatever its kind, past a
-  commit, until the index is set back or a command stops at a conflict again; the status names
-  it while something waits
+  since and the stash did, a change or a deletion. A file both sides have holds git's markers
+  of one to three conflicts, by the seed, a stash pop's of one; one a side deleted holds none
+  to count. A side that deleted the file, taken, removes it. A file resolved keeps its
+  conflict, which undoing makes again whatever its kind, past a commit, until the index is set
+  back or a command stops at a conflict again; the status names it while something waits
   ([ADR 0173](adr/index.md#0173)).
   A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
@@ -462,7 +463,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   commits, which the fake holds by number and not by content; what is included in the next
   commit, which is the core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
-  each file resolved that the repository holds, in its order, none of them both (ADR 0173), and
+  each file resolved that the repository holds, in its order, none of them both (ADR 0173), each
+  conflicted row counting the conflicts the file's markers mark where it has any, and
   continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly
   while the repository is a rebase stopped at an `edit` step with a change of a tracked file
   and no conflicted file (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;

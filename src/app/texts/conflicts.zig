@@ -131,6 +131,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
             .folder = file.folder(),
             .name = file.name(),
             .conflict = conflictOf(a, c, head, incoming),
+            .marked = if (c.marked) |n| markedOf(a, n) else null,
             .useHead = if (both_deleted) "Delete the file" else useSide(a, c.head, head),
             .useIncoming = if (both_deleted) null else useSide(a, c.incoming, incoming),
         };
@@ -191,6 +192,13 @@ fn conflictOf(a: Allocator, c: t.Conflict, head: SideName, incoming: SideName) [
     return must(a.print("{s} {s} {s}, {s} {s} {s}", .{
         did, head.where, head.name, it_did, incoming.where, incoming.name,
     }));
+}
+
+/// How many conflicts, `n`, the markers of a conflicted file mark, in GitHub Desktop's words
+/// (docs/decisions.md).
+fn markedOf(a: Allocator, n: u32) []const u8 {
+    if (n == 0) return "No conflicts remaining";
+    return must(a.print("{d} {s}", .{ n, plural(n, "conflict", "conflicts") }));
 }
 
 /// The choice that takes the side named `side`, which did `change` to the file.
@@ -329,6 +337,42 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     s.branch = "";
     const detached = conflictsDialog(a, s).conflicts[0];
     try expectEqualStrings("Use the modified file from the detached HEAD", detached.useHead);
+}
+
+test "a conflicted row counts the conflicts its markers mark, as GitHub Desktop does" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const model = conflictsDialog(a, .{
+        .version = 1,
+        .branch = "main",
+        .defaultBranch = "main",
+        .branches = &.{"main"},
+        .published = &.{},
+        .remote = false,
+        .ahead = 0,
+        .behind = 0,
+        .unpushedTags = 0,
+        .changes = &.{},
+        .stash = false,
+        .operation = .merge,
+        .conflicts = &.{
+            .{ .path = "one.txt", .head = .modified, .incoming = .modified, .marked = 1 },
+            .{ .path = "three.txt", .head = .added, .incoming = .added, .marked = 3 },
+            .{ .path = "done.txt", .head = .modified, .incoming = .modified, .marked = 0 },
+            .{ .path = "picture.png", .head = .modified, .incoming = .modified },
+            .{ .path = "gone.txt", .head = .modified, .incoming = .deleted },
+        },
+        .commits = &.{},
+        .totalCommits = 0,
+    });
+    try expectEqualStrings("1 conflict", model.conflicts[0].marked.?);
+    try expectEqualStrings("3 conflicts", model.conflicts[1].marked.?);
+    try expectEqualStrings("No conflicts remaining", model.conflicts[2].marked.?);
+    // A binary file and one a side deleted have no markers to count.
+    try std.testing.expectEqual(null, model.conflicts[3].marked);
+    try std.testing.expectEqual(null, model.conflicts[4].marked);
 }
 
 test "the conflicts dialog speaks of resolving only where a file was conflicted" {

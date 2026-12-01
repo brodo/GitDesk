@@ -1730,14 +1730,31 @@ fn checkCommitOptions(
     }
 }
 /// The rows of the conflicts dialog `dialog` are the repository's, whose status is `status`: a
-/// conflicted row for each conflicted file, and a resolved row for each file git holds the conflict
-/// of while something waits, in the order git lists them, each called resolved.
+/// conflicted row for each conflicted file, which counts the conflicts its markers mark, and a
+/// resolved row for each file git holds the conflict of while something waits, in the order git
+/// lists them, each called resolved.
 fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.sim.Problems) !void {
     const conflicts = dialog.conflicts;
     if (conflicts.len != status.conflicts.len)
         try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are", .{
             conflicts.len, status.conflicts.len,
         });
+    // Each conflicted row counts the conflicts git's markers mark in its file, where the file
+    // has markers to count, as GitHub Desktop does (docs/decisions.md).
+    for (conflicts) |row| {
+        const c = for (status.conflicts) |c| {
+            if (eql(c.path, row.path)) break c;
+        } else continue;
+        const words: ?[]const u8 = if (c.marked) |n| switch (n) {
+            0 => "No conflicts remaining",
+            1 => "1 conflict",
+            else => try problems.arena.print("{d} conflicts", .{n}),
+        } else null;
+        if (!uim.typed.eql(words, row.marked))
+            try problems.add("the conflicted row {s} says {?s} of its markers, and git counts {?d}", .{
+                row.path, row.marked, c.marked,
+            });
+    }
     // At a patch that is not applied the dialog has no rows: it says what the patch is
     // (docs/adr/index.md#0177).
     const resolved: []const []const u8 = if (status.patchNotApplied) &.{} else status.resolved;

@@ -426,10 +426,14 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
         if (s.patchNotApplied) " at a patch not applied" else "",
         s.patch,
     });
-    // Each with what the head side and the incoming side did to it.
+    // Each with what the head side and the incoming side did to it, and the conflicts its markers
+    // mark. The fake counts them by the seed as it stops by it, and git by what the file holds:
+    // where they differ, so does this line, and the first named difference ends the sequence.
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
     std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
-    for (conflicts) |c| try w.print(" {s} ({t} by head, {t} incoming)", .{ c.path, c.head, c.incoming });
+    for (conflicts) |c| try w.print(" {s} ({t} by head, {t} incoming, {?d} marked)", .{
+        c.path, c.head, c.incoming, c.marked,
+    });
     // The files resolved that git holds the conflict of, in git's order.
     try w.writeAll("\nresolved:");
     for (s.resolved) |path| try w.print(" {s},", .{path});

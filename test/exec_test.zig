@@ -2839,6 +2839,77 @@ fn expectSides(head: t.SideChange, incoming: t.SideChange, c: t.Conflict) !void 
     try expectEqual(.{ head, incoming }, .{ c.head, c.incoming });
 }
 
+/// The conflict of the file at `path` in `status`.
+fn conflictOf(status: t.Status, path: []const u8) !t.Conflict {
+    for (status.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return c;
+    return error.TestNotConflicted;
+}
+
+test "the status counts the conflicts git's markers mark in each file both sides have, as text" {
+    // docs/decisions.md: GitHub Desktop's count of a file's conflicts
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n";
+    try s.write("work/one.txt", lines);
+    try s.write("work/several words.txt", lines);
+    try s.write("work/gone.txt", lines);
+    try s.write("work/picture.bin", "\x00\x01base");
+    _ = try s.git("work", &.{ "add", "--all" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Base" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.write("work/one.txt", "one\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n");
+    try s.write("work/several words.txt", "one\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
+    try s.write("work/gone.txt", "1\n2\nthree\n4\n5\n6\n7\n8\n9\n10\n11\n12\n");
+    try s.write("work/picture.bin", "\x00\x02topic");
+    try s.write("work/added.txt", "topic\n");
+    _ = try s.git("work", &.{ "add", "--all" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Topic" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/one.txt", "uno\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n");
+    try s.write("work/several words.txt", "uno\n2\n3\n4\n5\nseis\n7\n8\n9\n10\n11\ndoce\n");
+    _ = try s.git("work", &.{ "rm", "--quiet", "gone.txt" });
+    try s.write("work/picture.bin", "\x00\x03main");
+    try s.write("work/added.txt", "main\n");
+    _ = try s.git("work", &.{ "add", "--all" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Main" });
+    // A style of markers with the base between the sides, and a config of `git grep` that would
+    // change what it prints: neither changes the count.
+    _ = try s.git("work", &.{ "config", "merge.conflictStyle", "diff3" });
+    _ = try s.git("work", &.{ "config", "grep.patternType", "fixed" });
+    _ = try s.git("work", &.{ "config", "grep.lineNumber", "true" });
+    _ = try s.git("work", &.{ "config", "grep.column", "true" });
+    _ = try s.git("work", &.{ "config", "color.grep", "always" });
+
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    const stopped = try s.status(repo);
+    try expectEqual(5, stopped.conflicts.len);
+    // A file with one conflict, one with several, and one both added.
+    try expectEqual(1, (try conflictOf(stopped, "one.txt")).marked.?);
+    try expectEqual(3, (try conflictOf(stopped, "several words.txt")).marked.?);
+    try expectEqual(1, (try conflictOf(stopped, "added.txt")).marked.?);
+    // A file a side deleted, and a binary one, have no markers to count.
+    const gone = try conflictOf(stopped, "gone.txt");
+    try expectSides(.deleted, .modified, gone);
+    try expectEqual(null, gone.marked);
+    try expectEqual(null, (try conflictOf(stopped, "picture.bin")).marked);
+
+    // Markers edited out of a file, all of one conflict and then all: the count goes down to 0,
+    // and the file is conflicted still.
+    const several = try s.read("work/several words.txt");
+    const first_end = std.mem.find(u8, several, ">>>>>>> topic\n").? + ">>>>>>> topic\n".len;
+    try s.write("work/several words.txt", try std.mem.concat(s.arena(), u8, &.{ "uno\n", several[first_end..] }));
+    try expectEqual(2, (try conflictOf(try s.status(repo), "several words.txt")).marked.?);
+    try s.write("work/several words.txt", lines);
+    try expectEqual(0, (try conflictOf(try s.status(repo), "several words.txt")).marked.?);
+
+    // A side taken and undone: git writes the markers again.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "one.txt", .choice = .head });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "one.txt", .choice = .undo });
+    try expectEqual(1, (try conflictOf(try s.status(repo), "one.txt")).marked.?);
+    try s.call(.@"Git.Abort", repo, {});
+}
+
 test "the sides of a conflict are named by the branches git keeps" {
     // docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md
     const s = try Sandbox.create();

@@ -544,8 +544,9 @@ final class ConflictsSheet: DialogFrame {
     private let skip: ActionButton
     /// The line under the rows, which says the files can be resolved elsewhere, while the model has it.
     private let elsewhere: NSTextField
-    /// The rows of the event drawn: each conflicted file's path, what its conflict is and the words
-    /// of its choices, then each resolved file's path and what it is.
+    /// The rows of the event drawn: each conflicted file's path, what its conflict is, how many
+    /// conflicts its markers mark and the words of its choices, then each resolved file's path and
+    /// what it is.
     private var rows: [[String?]] = []
 
     init(core: Core) {
@@ -586,12 +587,17 @@ final class ConflictsSheet: DialogFrame {
         let conflicts = list(model.conflicts, model.conflicts_len)
         let resolved = list(model.resolved, model.resolved_len)
         let drawn = conflicts.map { file -> [String?] in
-            [text(file.path), text(file.conflict), text(file.useHead), optional(file.has_useIncoming, file.useIncoming)]
+            [text(file.path), text(file.conflict), optional(file.has_marked, file.marked), text(file.useHead),
+             optional(file.has_useIncoming, file.useIncoming)]
         } + resolved.map { file -> [String?] in [text(file.path), text(file.resolution)] }
         if drawn != rows {
             rows = drawn
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for file in conflicts { files.addArrangedSubview(fileRow(file)) }
+            for file in conflicts {
+                let drawn = fileRow(file)
+                files.addArrangedSubview(drawn)
+                drawn.widthAnchor.constraint(equalTo: files.widthAnchor).isActive = true
+            }
             for file in resolved { files.addArrangedSubview(resolvedRow(file)) }
         }
         for case let file as NSStackView in files.arrangedSubviews {
@@ -617,12 +623,23 @@ final class ConflictsSheet: DialogFrame {
              canSubmit: shown.can(GD_ACTION_operation_continue))
     }
 
-    /// A conflicted file: its folder and its name, what each side did to it, and under them the
-    /// sides to take, one where the row offers one, and the editor.
+    /// A conflicted file: its folder and its name, at the trailing end of their line how many
+    /// conflicts its markers mark where the model counts them, what each side did to it, and under
+    /// them the sides to take, one where the row offers one, and the editor.
     private func fileRow(_ file: gd_ConflictedFile) -> NSView {
         let path = text(file.path)
         let name = FileName(weight: .medium)
         name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "conflict")
+        var heading: [NSView] = [symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name]
+        // In secondary text at the trailing end of the name's line, as Mail has a mailbox's count,
+        // where GitHub Desktop says it under the path (docs/ux/macos-conventions.md, "Sheets,
+        // popovers and alerts").
+        if let words = optional(file.has_marked, file.marked) {
+            let marked = label(words, size: NSFont.smallSystemFontSize)
+            marked.textColor = .secondaryLabelColor
+            marked.setAccessibilityIdentifier("conflict.marked:\(path)")
+            heading.append(marked)
+        }
         let conflict = label(text(file.conflict), size: NSFont.smallSystemFontSize)
         conflict.textColor = .secondaryLabelColor
         conflict.setAccessibilityIdentifier("conflict.sides:\(path)")
@@ -655,9 +672,11 @@ final class ConflictsSheet: DialogFrame {
             core.send(path, gd_send_conflict_reveal)
         }
         for button in sides + [editor, program, reveal] { button.controlSize = .small }
-        let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
+        let title = row(heading, spacing: 6)
         let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
                           spacing: 8, insets: 12)
+        // The first line is as wide as the row, so the count is at its trailing end.
+        title.widthAnchor.constraint(equalTo: file.widthAnchor, constant: -24).isActive = true
         return file
     }
 

@@ -113,7 +113,10 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
         3 => .{ .deleted, .deleted },
         else => .{ .modified, .modified },
     };
-    try repo.conflicts.append(a, .{ .path = conflicted, .head = head, .incoming = incoming });
+    // A file both sides have holds git's markers: one to three conflicts, by the seed.
+    const conflicts_in_file: u32 = @intCast(1 + world.chance(repo, .@"Git.Status", conflicted) % 3);
+    const marked: ?u32 = if (head != .deleted and incoming != .deleted) conflicts_in_file else null;
+    try repo.conflicts.append(a, .{ .path = conflicted, .head = head, .incoming = incoming, .marked = marked });
     // The status names a conflicted file as modified, whichever side deleted it.
     if (!changed(repo, conflicted)) {
         try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
@@ -211,16 +214,19 @@ pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Cha
 
 /// The conflict a pop of the stash leaves in its `file`, which the index of `repo` or the
 /// commits since the stash, which changed `since`, changed too: the head side is what they did,
-/// the incoming side what the stash did, each a deletion or a change.
+/// the incoming side what the stash did, each a deletion or a change. Where both changed it, git's
+/// markers mark one conflict.
 fn popConflict(repo: *const Repo, since: []const t.ChangedFile, file: t.ChangedFile) t.Conflict {
     const index_change = if (has(repo.staged.items, file.path)) changeOf(repo, file.path) else null;
     const head = index_change orelse for (since) |c| {
         if (eql(c.path, file.path)) break c;
     } else t.ChangedFile{ .path = file.path, .kind = .modified };
+    const both = head.kind != .deleted and file.kind != .deleted;
     return .{
         .path = file.path,
         .head = if (head.kind == .deleted) .deleted else .modified,
         .incoming = if (file.kind == .deleted) .deleted else .modified,
+        .marked = if (both) 1 else null,
     };
 }
 

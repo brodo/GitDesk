@@ -252,6 +252,10 @@ pub const Conflict = struct {
     head: SideChange,
     /// What the operation brings in, git's theirs, stage 3: in a rebase, the commit applied.
     incoming: SideChange,
+    /// How many conflicts git's markers mark in the file of the working tree: its lines that
+    /// start with `<<<<<<<`, which begins each, 0 once they are all gone. Null where the file has
+    /// none to count: a side deleted it, git takes it as binary, or the working tree lacks it.
+    marked: ?u32 = null,
 };
 
 /// A working tree of a repository, as git keeps it: the main one, whose folder holds the

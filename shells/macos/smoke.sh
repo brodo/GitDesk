@@ -62,7 +62,8 @@
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped
 #   dialogs              the menu bar's shortcuts, the settings and About, the sidebar following
-#                        git, a merge stopped on a conflict, a side taken and undone, giving it
+#                        git, a merge stopped on a conflict, the conflicts of its file counted
+#                        as its markers are edited out, a side taken and undone, giving it
 #                        up, the merge and the rebase of a branch that brings nothing, undoing a
 #                        commit, a file's menu, a new branch by ⇧⌘N, deleting a branch, and
 #                        publishing to a slow remote, cancelled while it runs
@@ -2099,12 +2100,12 @@ part_dialogs() {
 begin dialogs
 numbers_repo
 open_repo
-# A branch whose change of a line conflicts with one on main, for a merge that stops.
+# A branch whose changes of two lines conflict with main's, for a merge that stops.
 git checkout -q -b other
-sed -i '' 's/^1$/one/' numbers.txt
+sed -i '' 's/^1$/one/; s/^300$/three hundred/' numbers.txt
 git commit -qam "One"
 git checkout -q main
-sed -i '' 's/^1$/uno/' numbers.txt
+sed -i '' 's/^1$/uno/; s/^300$/trescientos/' numbers.txt
 git commit -qam "Uno"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -2154,6 +2155,7 @@ click dialog.submit
 expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on other
+is conflict.marked:numbers.txt 2 conflicts
 expect conflict.head:numbers.txt Use the modified file from main
 expect conflict.incoming:numbers.txt Use the modified file from other
 expect conflicts.elsewhere Resolve the files with your tool of choice
@@ -2162,6 +2164,18 @@ help dialog.submit Resolve 1 conflicted file first
 wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
 snapshot $out/11-conflicts
+# The markers of the first conflict edited out, then all of them: the row counts what is left, as
+# GitHub Desktop does, and the file is conflicted still. The first conflict is lines 1 to 5: its
+# markers, main's line and other's.
+run sed -i '' -e '1d;3,5d' $tmp/repo/numbers.txt
+activate
+is conflict.marked:numbers.txt 1 conflict
+snapshot $out/11c-conflicts-one-left
+run sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/,/^>>>>>>> /d' $tmp/repo/numbers.txt
+activate
+is conflict.marked:numbers.txt No conflicts remaining
+wait conflict.head:numbers.txt
+snapshot $out/11d-conflicts-none-left
 # A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
 # conflicted again.
 click conflict.head:numbers.txt
@@ -2175,6 +2189,7 @@ snapshot $out/11b-resolved
 click resolved.undo:numbers.txt
 wait conflict.head:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on other
+is conflict.marked:numbers.txt 2 conflicts
 gone resolved:numbers.txt
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
@@ -2199,6 +2214,8 @@ expect dialog.title Resolve conflicts before Merge
 expect conflict.sides:numbers.txt Modified on main, deleted on gone
 expect conflict.head:numbers.txt Use the modified file from main
 expect conflict.incoming:numbers.txt Delete the file, as gone did
+# A side deleted the file: it has no markers to count.
+gone conflict.marked:numbers.txt
 snapshot $out/11a-conflict-deleted
 # The side that deleted the file taken, and undone: the conflict is made again.
 click conflict.incoming:numbers.txt

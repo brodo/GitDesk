@@ -756,7 +756,11 @@ with a form shows its message, where it has one,
 between its title and its fields, as an alert its informative text over its text field, and its
 explanation under the fields. A choice of a confirmation that would overwrite something says so
 under the choices while it is chosen, in secondary text after a yellow warning symbol, as
-GitHub Desktop's Switch Branch dialog does over a stash. The diff settings and the options of
+GitHub Desktop's Switch Branch dialog does over a stash. A row of the conflicts dialog has the
+file's name after an orange warning symbol, and at the trailing end of that line, in secondary
+text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail has a
+mailbox's count, where GitHub Desktop has it under the path; under them, in secondary text, what
+each side did, then the choices. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them, and each change in them is sent as it is made.
 

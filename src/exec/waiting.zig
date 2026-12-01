@@ -1,8 +1,9 @@
 //! What waits in a repository, as git keeps it: the operation that waits to be continued and
 //! where it stands, read from the files and folders of the git folder that one
 //! `git rev-parse --git-path` names; the patch a `git am` or a rebase that applies patches stopped
-//! at, the branch a rebase rebases and the one a merge brings; and the files resolved while
-//! something waits (docs/architecture-executors.md).
+//! at, the branch a rebase rebases and the one a merge brings; the files resolved while
+//! something waits; and the conflicts the markers of each conflicted file mark
+//! (docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -347,6 +348,78 @@ pub fn parseResolved(
     return paths.items;
 }
 
+// ---- the conflicts git's markers mark: git grep ----
+
+/// The line that begins a conflict, as git writes it: seven `<`, then a space and the name of the
+/// head side. The lines `|||||||` and `=======` within it and `>>>>>>>` after it are not counted,
+/// so a conflict is one whatever `merge.conflictStyle` writes.
+const begins_conflict = "^<{7}( |$)";
+
+/// The text files of the paths after it, the binary ones left out as git tells them, and the
+/// lines that begin a conflict, as extended regular expressions whatever `grep.patternType` says.
+const grep_args = [_][]const u8{ git.literal, "grep", "--no-color", "-I", "-z", "-E", "-e", begins_conflict };
+
+/// Whether git writes markers into the conflicted file `c`: both sides have a version of it.
+pub fn hasMarkers(c: t.Conflict) bool {
+    return c.head != .deleted and c.incoming != .deleted;
+}
+
+/// `conflicts`, each that both sides have with how many conflicts git's markers mark in the file
+/// of the working tree, as `git grep` counts the lines that begin one in each text file: 0 for one
+/// git lists without such a line, none for one it takes as binary or that is not there. A second
+/// `git grep` asks only of the files with no line counted which are text. Each reads the
+/// conflicted files alone, whose paths are its arguments.
+pub fn markedIn(r: *Run, conflicts: []const t.Conflict) git.Error![]const t.Conflict {
+    const a = r.arena;
+    const marked = try a.dupe(t.Conflict, conflicts);
+    var by_path: ByPath = .empty;
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (marked) |*c| if (hasMarkers(c.*)) {
+        try by_path.put(a, c.path, c);
+        try paths.append(a, c.path);
+    };
+    if (paths.items.len == 0) return marked;
+    readCounts(by_path, try grep(r, &.{"-c"}, paths.items));
+    paths.clearRetainingCapacity();
+    for (marked) |c| if (hasMarkers(c) and c.marked == null) try paths.append(a, c.path);
+    if (paths.items.len == 0) return marked;
+    readUnmarked(by_path, try grep(r, &.{"-L"}, paths.items));
+    return marked;
+}
+
+/// The conflicted files a count is set on, by their paths.
+const ByPath = std.StringHashMapUnmanaged(*t.Conflict);
+
+/// Reads the output of `git grep -c -z`: for each file with a line that matches, its path, a NUL,
+/// the count and a line end, where the path may hold a line end itself. Sets the count of each
+/// file of `by_path` it names.
+fn readCounts(by_path: ByPath, text: []const u8) void {
+    var start: usize = 0;
+    while (std.mem.findScalarPos(u8, text, start, 0)) |nul| {
+        const end = std.mem.findScalarPos(u8, text, nul, '\n') orelse text.len;
+        defer start = end + 1;
+        const c = by_path.get(text[start..nul]) orelse continue;
+        c.marked = std.fmt.parseInt(u32, text[nul + 1 .. end], 10) catch continue;
+    }
+}
+
+/// Reads the output of `git grep -L -z`: the path of each file with no line that matches, ended
+/// by a NUL. Each of `by_path` it names has a count of 0.
+fn readUnmarked(by_path: ByPath, text: []const u8) void {
+    var paths = std.mem.splitScalar(u8, text, 0);
+    while (paths.next()) |path| if (by_path.get(path)) |c| {
+        c.marked = 0;
+    };
+}
+
+/// What `git grep` with `how` prints of the files at `paths`: it exits with 1 where it lists none.
+fn grep(r: *Run, how: []const []const u8, paths: []const []const u8) git.Error![]const u8 {
+    const args = try std.mem.concat(r.arena, []const u8, &.{ &grep_args, how, &.{"--"}, paths });
+    const output = try r.exec(args);
+    if (output.code > 1) return r.failed(args, output);
+    return output.stdout;
+}
+
 // ---- tests ----
 
 const expect = std.testing.expect;
@@ -387,6 +460,28 @@ test "the files resolved are listed once each, but those conflicted again" {
     try expectEqualStrings("a b.txt", paths[0]);
     try expectEqualStrings("src/gone.txt", paths[1]);
     try expectEqual(0, (try parseResolved(arena.allocator(), "", &.{})).len);
+}
+
+test "the conflicts of a file are its lines that begin one; a text file without any has none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var conflicts = [_]t.Conflict{
+        .{ .path = "one.txt", .head = .modified, .incoming = .modified },
+        .{ .path = "two\nlines.txt", .head = .added, .incoming = .added },
+        .{ .path = "clean.txt", .head = .modified, .incoming = .modified },
+        .{ .path = "picture.png", .head = .modified, .incoming = .modified },
+    };
+    var by_path: ByPath = .empty;
+    for (&conflicts) |*c| try by_path.put(a, c.path, c);
+    readCounts(by_path, "one.txt\x001\ntwo\nlines.txt\x0012\nelse.txt\x003\n");
+    readUnmarked(by_path, "clean.txt\x00else.txt\x00");
+    try expectEqual(1, conflicts[0].marked.?);
+    try expectEqual(12, conflicts[1].marked.?);
+    try expectEqual(0, conflicts[2].marked.?);
+    try expectEqual(null, conflicts[3].marked);
+    try expect(!hasMarkers(.{ .path = "gone.txt", .head = .deleted, .incoming = .modified }));
+    try expect(!hasMarkers(.{ .path = "added.txt", .head = .added, .incoming = .deleted }));
 }
 
 test "the list of git's sequencer picks or reverts, and an empty one has nothing left" {

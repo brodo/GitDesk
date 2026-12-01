@@ -5,7 +5,8 @@
 //! output run at the same time: six, then the count and the first page of
 //! the history, the stashes and the files of the current branch's if git has
 //! any, the files resolved
-//! while an operation waits or conflicts are left, and while a `git am` or a
+//! while an operation waits or conflicts are left, the conflicts the markers of
+//! each conflicted file mark, and while a `git am` or a
 //! rebase that applies patches waits with no file conflicted whether its patch
 //! is applied, then the one that says
 //! which commits of the page are pushed. The working tree, its worktrees and the stash are read
@@ -149,6 +150,13 @@ pub fn snapshot(
     // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
     const merged_branches = .{ r.*, .{&what_waits.merged_branches_args} };
     var merged_read = if (kept == .merge) io.async(out_beside, merged_branches) else null;
+    // How many conflicts the markers of each file both sides have mark, as the conflicts dialog
+    // counts them for each row.
+    const marks = for (tree.conflicts) |c| {
+        if (what_waits.hasMarkers(c)) break true;
+    } else false;
+    const marked_in = .{ r.*, .{tree.conflicts} };
+    var marked_read = if (marks) io.async(git.besideOf(what_waits.markedIn), marked_in) else null;
     // The counts of the other branches against HEAD, of those the app core doesn't hold.
     const current: ?[]const u8 = if (is_detached) null else branch;
     const counts_args = .{ r.*, .{ refs, tree.oid, current, counted } };
@@ -162,6 +170,7 @@ pub fn snapshot(
     const resolved_out: ?git.Beside([]const u8) = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?git.Beside(bool) = if (index_read) |*f| f.await(io) else null;
     const merged_out: ?git.Beside([]const u8) = if (merged_read) |*f| f.await(io) else null;
+    const marked_out: ?git.Beside([]const t.Conflict) = if (marked_read) |*f| f.await(io) else null;
     const counts_out: ?git.Beside([]const t.BranchCount) = if (counts_read) |*f| f.await(io) else null;
     const history = try history_read;
     if (head) |sha| if (known == null) try totals.put(io, repository, sha, cut_at, history.total);
@@ -169,6 +178,7 @@ pub fn snapshot(
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
     const patch = if (patches_wait) try what_waits.patchSubject(r, paths) else null;
     const merged = if (merged_out) |out| what_waits.onlyBranch(try out.take(r)) else null;
+    const conflicts = if (marked_out) |out| try out.take(r) else tree.conflicts;
     const rebased = if (kept) |w| try what_waits.rebasedBranch(r, paths, w) else null;
     const stash_text = if (stash_out) |out| try out.take(r) else null;
     const stash_files = if (stash_text) |text| try parseStashFiles(a, text) else &.{};
@@ -203,7 +213,7 @@ pub fn snapshot(
         .patch = patch,
         .rebasedBranch = rebased,
         .mergedBranch = merged,
-        .conflicts = tree.conflicts,
+        .conflicts = conflicts,
         .resolved = resolved,
         .commits = history.commits,
         .totalCommits = history.total,

@@ -135,7 +135,8 @@ How an executor works:
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
-  with a format of GitDesk's own and, where git has a stash and HEAD is on a branch with a commit,
+  with a format of GitDesk's own, `git grep` of the conflicted files while there are any,
+  and, where git has a stash and HEAD is on a branch with a commit,
   `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. It holds
   the worktrees of the repository, the main one first, each with its branch or commit and
   whether git keeps it locked or finds its folder gone, the one it is read in named by the path
@@ -216,6 +217,16 @@ How an executor works:
   git keeps them past the end of the operation, so the status names none while nothing waits,
   and none that is conflicted again
   ([ADR 0173](adr/index.md#0173)).
+  Each conflicted file both sides have says how many conflicts git's markers mark in it
+  (`Conflict.marked`), which the conflicts dialog's row says as GitHub Desktop does
+  ([decisions](decisions.md)): `git grep -I -c -z` of those files alone, run beside the history,
+  counts their lines that begin a conflict, seven `<` and a space or the line's end, whatever
+  `merge.conflictStyle` writes between them; a second asks, of the files with no such line, which
+  are text (`-L`), and those have 0. A file a side deleted, one git takes as binary, by its
+  content or its attributes, and one the working tree lacks have none. The paths are the
+  commands' arguments, so a read with many conflicted files reads each once, and runs two git
+  commands at most; one with none runs neither. A marker longer than seven, which the attribute
+  `conflict-marker-size` asks for, is not counted.
   `tip` says what HEAD is on, as `git status` says it: `detached` where it names the branch
   `(detached)`, a commit, a tag or a rebase that waits checked out, with `branch` empty;
   `unborn` where it names the commit `(initial)`, a branch without one; else `branch`
@@ -257,7 +268,8 @@ How an executor works:
     it with as a rename; `diff.context`, by `-U`;
     `diff.relative`, as every command runs at the top of its working tree; `status.*`, by
     `--porcelain=v2 -z --branch --show-stash --no-renames --untracked-files=all`; `log.date`, by
-    `--date=raw`; `log.decorate` and `log.excludeDecoration`, by `--decorate=full` and
+    `--date=raw`; `grep.patternType`, `grep.lineNumber`, `grep.column` and `color.grep`, by
+    `--no-color -E -c -z` and `-L`; `log.decorate` and `log.excludeDecoration`, by `--decorate=full` and
     `--decorate-refs=refs/tags/`, the tags being all `%D` is read for; `log.abbrevCommit` and
     `format.pretty`, by a `--format` of full shas; `commit.cleanup`, by `--cleanup=whitespace`
     on a commit, so a line of its message that starts with `#` is kept, as a squash keeps it

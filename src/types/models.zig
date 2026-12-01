@@ -719,6 +719,10 @@ pub const ConflictedFile = struct {
     name: []const u8,
     /// What each side did to it: "Modified on main, deleted on the merged branch".
     conflict: []const u8,
+    /// How many conflicts git's markers mark in it, as GitHub Desktop says it: "1 conflict",
+    /// "3 conflicts", and "No conflicts remaining" once the markers are gone. Null where it has
+    /// none to count: a side deleted it, or it is binary (`Conflict.marked`).
+    marked: ?[]const u8 = null,
     /// The choice that takes the head side (`conflict.useHead`): "Use the modified file from
     /// main", "Use the added file from main", "Delete the file, as main did". Where both sides
     /// deleted the file, the one choice the row offers: "Delete the file"
