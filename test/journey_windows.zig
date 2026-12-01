@@ -763,3 +763,47 @@ test "two windows on one working tree show one commit form" {
     j.send(.@"commitOptions.toggle", .{ .option = .allowEmpty });
     try expect(j.core.ofId(first).commit_options.contains(.allowEmpty));
 }
+
+// The form under the confirmation about hidden changes is not valid through a field that says
+// nothing yet: a commit of the other window on its working tree emptied the message, and touched
+// none of it. The commit confirmed fails with `Form.Invalid`, and the message shows its error.
+test "a message another window's commit emptied under the confirmation shows its error once confirmed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    const review = "/r/demo-review";
+    const worktrees = [_]t.WorktreeInfo{
+        .{ .path = demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = review, .branch = "feature-x", .head = "f1" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Reviewed" } });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"commit.submit", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
+    // The worktree, opened as a repository of its own in another window, which commits.
+    j.sendIn(null, .@"window.new", {});
+    const second = j.window.?;
+    try expect(second != first);
+    j.send(.@"repositoryList.open", {});
+    try j.switchToFromList(review, j.status(.{ .repository = review, .worktrees = &worktrees }));
+    try expectEqualStrings("Reviewed", (try j.form(.CommitMessageForm)).fields.summary.?);
+    j.send(.@"commit.submit", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    // Closed, it leaves the first window in front, whose message is empty and says nothing yet:
+    // its form is not valid.
+    j.send(.@"window.close", {});
+    try expectEqual(first, j.window.?);
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
+    const quiet = try j.form(.CommitMessageForm);
+    try expectEqualStrings("", quiet.fields.summary.?);
+    try expectEqual(null, quiet.errors.summary);
+    try expect(!quiet.valid());
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
+}
