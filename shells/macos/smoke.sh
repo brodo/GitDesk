@@ -3601,11 +3601,11 @@ type field:password $password
 wait dialog.submit
 snapshot $out/33-sign-in-typed
 key return
-expect toolbar.repository r.git
+expect toolbar.repository r
 gone dialog.title
-run test -f $tmp/asked/r.git/asked.txt
+run test -f $tmp/asked/r/asked.txt
 # A URL that names the username: the dialog asks for the password alone, and Escape cancels.
-run git -C $tmp/asked/r.git remote set-url origin http://ada@127.0.0.1:$port/r.git
+run git -C $tmp/asked/r remote set-url origin http://ada@127.0.0.1:$port/r.git
 menubar menubar.remote.fetch
 expect dialog.title Sign in to 127.0.0.1:$port
 wait field:password
@@ -3617,8 +3617,8 @@ gone dialog.title
 idle
 gone dialog.title
 # The questions of ssh.
-run git -C $tmp/asked/r.git config core.sshCommand $tmp/fakessh/ssh
-run git -C $tmp/asked/r.git remote set-url origin ssh://git@trust.example$tmp/http/r.git
+run git -C $tmp/asked/r config core.sshCommand $tmp/fakessh/ssh
+run git -C $tmp/asked/r remote set-url origin ssh://git@trust.example$tmp/http/r.git
 menubar menubar.remote.fetch
 expect dialog.title Trust trust.example?
 expect dialog.message SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
@@ -3626,7 +3626,7 @@ expect dialog.submit Trust
 snapshot $out/35-trust-host
 click dialog.submit
 gone dialog.title
-run git -C $tmp/asked/r.git remote set-url origin ssh://git@key.example$tmp/http/r.git
+run git -C $tmp/asked/r remote set-url origin ssh://git@key.example$tmp/http/r.git
 menubar menubar.remote.fetch
 expect dialog.title SSH Key Passphrase
 expect dialog.message Enter the passphrase for the key $cut_key…
@@ -3640,7 +3640,7 @@ click dialog.submit
 gone dialog.title
 idle
 gone dialog.title
-run git -C $tmp/asked/r.git remote set-url origin ssh://git@other.example$tmp/http/r.git
+run git -C $tmp/asked/r remote set-url origin ssh://git@other.example$tmp/http/r.git
 menubar menubar.remote.fetch
 expect dialog.title Git Asks
 expect dialog.message git@other.example's password:
@@ -3657,7 +3657,7 @@ quit
 SCRIPT
 GITDESK_STATE_DIR="$tmp/asking-state" GITDESK_RECORD="$out/asking.log" session
 exec 3>&-
-test "$(git -C "$tmp/asked/r.git" rev-parse origin/main)" = "$(git -C "$tmp/asked-source" rev-parse main)"
+test "$(git -C "$tmp/asked/r" rev-parse origin/main)" = "$(git -C "$tmp/asked-source" rev-parse main)"
 # The secure fields' text reached the core, which answered git with it, and is in no line of the log.
 grep -q '"SignInDialog"' "$out/asking.log"
 grep -q '"PassphraseDialog"' "$out/asking.log"

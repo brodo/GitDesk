@@ -1171,8 +1171,9 @@ final class UIScript {
                 return .later
             }
             lastPictures = nil
-            // The window is taken, or the snapshot fails, as each write that fails does.
-            if pictures[argument + ".png"] == nil { fail("no picture of a window to write as \(argument).png") }
+            // Something is taken, a window or what is over none, as a menu of the menu bar is with
+            // no window open, or the snapshot fails, as each write that fails does.
+            if pictures.isEmpty { fail("no picture to write as \(argument).png") }
             for (file, png) in pictures {
                 do { try png.write(to: URL(fileURLWithPath: file)) } catch { fail("\(file) not written: \(error)") }
             }

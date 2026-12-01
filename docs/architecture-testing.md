@@ -161,9 +161,10 @@ The levels are the library's. GitDesk's tests at each level:
     any order, and a whole run is each part alone. The snapshots of every part land in the run's
     folder, by the same names whichever parts run, and the script prints the time each part took.
     `snapshot <name>` writes the window as `<name>.png` and what is over it as
-    `<name>.sheet.png`, `<name>.menu.png` and the like, and fails where it has no picture of the
-    window or a file is not written. `is <id> <text>` holds a view to its whole text, for a count
-    or a badge, which `expect` would find within a greater one. Each copy onto the clipboard a
+    `<name>.sheet.png`, `<name>.menu.png` and the like, and fails where it has no picture at
+    all or a file is not written: with no window open, a menu of the menu bar is one.
+    `is <id> <text>` holds a view to its whole text, for a count or a badge, which `expect` would
+    find within a greater one. Each copy onto the clipboard a
     part checks is made onto a clipboard the script set to `nothing` first, so the check can't pass
     on what was there
   - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
