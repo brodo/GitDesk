@@ -145,6 +145,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitTagged, .of = .param(.sha), .type = bool },
         .{ .name = .commitIsHead, .of = .param(.sha), .type = bool },
         .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
+        // A reorder or a squash of the commits a drag dropped writes again a commit the upstream
+        // holds, by the oldest of them or the commit the drop names, or it can't be told
+        // (docs/decisions.md).
+        .{ .name = .commitsRewriteUpstream, .of = .param(.shas), .type = bool },
+        .{ .name = .dropRewritesUpstream, .of = .param(.dropTarget), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
@@ -280,6 +285,18 @@ pub const machine: uim.Machine = .{
         // upstream holds, as GitHub Desktop's `warnAboutRemoteCommits` asks (docs/decisions.md).
         .{ .name = .rebaseWarnsOfForcePush, .reads = &.{
             .window(.@"repo.rebaseRewritesUpstream"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
+        .{ .name = .compareRebaseWarnsOfForcePush, .reads = &.{
+            .window(.@"history.mergeStrategy"),
+            .window(.@"history.compareRebaseRewritesUpstream"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
+        // A reorder or a squash: of the commits a drag dropped, else of those moved by the keyboard.
+        .{ .name = .rewriteWarnsOfForcePush, .reads = &.{
+            .projection(.commitsRewriteUpstream),
+            .projection(.dropRewritesUpstream),
+            .window(.@"history.moveRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
@@ -724,9 +741,16 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Drop.Route", .cases = &.{
             .{ .when = .placeByMoved, .do = .to(.@"Op.StopReorder") },
         }, .otherwise = .to(.@"Reorder.Route") },
-        // A reorder or a squash over changes of the working tree asks to stash them first
-        // (docs/adr/index.md#0210), on a branch, which alone has a stash (ADR 0247).
+        // A reorder or a squash that writes again a commit the upstream holds warns of the force
+        // push first, as `Rebase.Route` does; one over changes of the working tree asks to stash
+        // them first, after that warning (docs/adr/index.md#0210), on a branch, which alone has a
+        // stash (ADR 0247).
         .{ .name = .@"Reorder.Route", .cases = &.{
+            .{
+                .when = .rewriteWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .reorder }),
+            },
             .{
                 .when = .changesOnBranch,
                 .do = .to(.StashBeforeRebaseDialog),
@@ -735,13 +759,24 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.ReorderCommits") },
         .{ .name = .@"Squash.Route", .cases = &.{
             .{
+                .when = .rewriteWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .squash }),
+            },
+            .{
                 .when = .changesOnBranch,
                 .do = .to(.StashBeforeRebaseDialog),
                 .params = .of(.{ .stashFor = .squash }),
             },
         }, .otherwise = .to(.@"Op.SquashCommits") },
-        // The comparison's button: a rebase over changes asks to stash them first (ADR 0210).
+        // The comparison's button: a rebase warns of the force push first, as `Rebase.Route`
+        // does, and one over changes asks to stash them after it (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
+            .{
+                .when = .compareRebaseWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .rebaseOntoCompared }),
+            },
             .{
                 .when = .rebasesOverChanges,
                 .do = .to(.StashBeforeRebaseDialog),
@@ -856,19 +891,23 @@ pub const machine: uim.Machine = .{
         // the rebase is confirmed once for each: confirmed, the warning gives its place to the
         // question (docs/adr/index.md#0210).
         .{ .name = .@"Rebase.Route", .cases = &.{
-            .{ .when = .rebaseWarnsOfForcePush, .do = .to(.ConfirmRebaseForcePushDialog) },
+            .{
+                .when = .rebaseWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .rebase }),
+            },
             .{
                 .when = .changesOnBranch,
                 .do = .to(.StashBeforeRebaseDialog),
                 .params = .of(.{ .stashFor = .rebase }),
             },
         }, .otherwise = .to(.@"Op.Rebase") },
-        .{ .name = .@"RebaseConfirmed.Route", .cases = &.{
-            .{
-                .when = .changesOnBranch,
-                .do = .replace(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .rebase }),
-            },
+        // The warning of a force push confirmed: the question to stash takes its place, with what
+        // it was opened for, else the rewrite it warned of runs.
+        .{ .name = .@"RewriteConfirmed.Route", .cases = &.{
+            .{ .when = .changesOnBranch, .do = .replace(.StashBeforeRebaseDialog) },
+            .{ .when = .stashesForReorder, .do = .to(.@"Op.ReorderCommits") },
+            .{ .when = .stashesForSquash, .do = .to(.@"Op.SquashCommits") },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or

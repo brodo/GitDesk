@@ -558,12 +558,15 @@ How an executor works:
   working tree has a change on a branch with a commit (`changesOnBranch`), a rebase, a reorder
   and a squash ask before they run, in `StashBeforeRebaseDialog`, a `ConfirmModel` worded by
   what was asked ("Stash Changes and Rebase", "… and Reorder", "… and Squash", "… and Pull").
-  `Rebase.Route` leads to it, after the warning of a force push where the upstream holds a
-  commit the rebase writes again (`repo.rebaseRewritesUpstream`, `src/app/upstream.zig`), whose
-  submit (`RebaseConfirmed.Route`) puts it in the warning's place; so does the
-  comparison's button where its strategy is `rebase` (`CompareMerge.Route`, reading
-  `history.mergeStrategy`), a drop into the list or onto a commit, by a drag or by the keyboard
-  (`Reorder.Route`, `Squash.Route`), and a pull, from the menu or the remote's button, where the
+  `Rebase.Route` leads to it, and so does the comparison's button where its strategy is `rebase`
+  (`CompareMerge.Route`, reading `history.mergeStrategy`), a drop into the list or onto a
+  commit, by a drag or by the keyboard (`Reorder.Route`, `Squash.Route`), each after the warning
+  of a force push where the upstream holds a commit the rewrite writes again
+  (`ConfirmRebaseForcePushDialog`, `src/app/upstream.zig`: `repo.rebaseRewritesUpstream`,
+  `history.compareRebaseRewritesUpstream`, `history.moveRewritesUpstream`, and the projections
+  `commitsRewriteUpstream` and `dropRewritesUpstream` of a drag's commits and drop), whose
+  submit (`RewriteConfirmed.Route`) puts the question in the warning's place, with what the
+  warning was opened for; and a pull, from the menu or the remote's button, where the
   status says it rebases (`Pull.Route`, `pullRebasesOverChanges`): `Status.pullRebases` is read
   with the remotes of the branches from git's config, `branch.<name>.rebase`, else
   `pull.rebase`, and is false where `rebase.autoStash` has git stash the changes itself. The

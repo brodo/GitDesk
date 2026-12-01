@@ -270,7 +270,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   squashing commits, a rebase, a reorder, a squash or a pull that rebases over changes, or a pull
   whose merge they are in the way of once it fetched, that stashes them first and restores them
   after
-  ([ADR 0210](docs/adr/index.md#0210)), listing, adding and removing worktrees, stashing, restoring and dropping
+  ([ADR 0210](docs/adr/index.md#0210)), a rebase, a reorder and a squash that warn of the force
+  push they will require where the upstream holds a commit they write again, as GitHub Desktop
+  does, listing, adding and removing worktrees, stashing, restoring and dropping
   the stash of the current branch, which GitHub Desktop's marker names in its message and a new
   one overwrites once asked, which a renamed branch takes along and a restore that conflicts
   drops, and whose view gives way to the changes as soon as it goes, under a sheet too, where a

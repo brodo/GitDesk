@@ -340,6 +340,25 @@ pub fn Of(comptime M: type) type {
             return rewritesUpstream and promptIsOn;
         }
 
+        /// The comparison's button rebases onto the compared branch, and the rebase warns of the
+        /// force push it will require, as `rebaseWarnsOfForcePush`.
+        pub fn compareRebaseWarnsOfForcePush(
+            strategy: t.MergeStrategy,
+            rewritesUpstream: bool,
+            promptIsOn: bool,
+        ) bool {
+            return strategy == .rebase and rewritesUpstream and promptIsOn;
+        }
+
+        /// A reorder or a squash writes again a commit the upstream holds, and Settings › Prompts
+        /// says to confirm a force push: of the commits a drag dropped, the oldest of them or the
+        /// commit it dropped them on or right before; without them, of those moved by the keyboard.
+        pub fn rewriteWarnsOfForcePush(dropped: ?bool, dropTarget: ?bool, moved: bool, promptIsOn: bool) bool {
+            if (!promptIsOn) return false;
+            const of_dropped = dropped orelse return moved;
+            return of_dropped or dropTarget == true;
+        }
+
         /// A remote holds the commit of the view.
         pub fn commitPushed(pushed: bool) bool {
             return pushed;

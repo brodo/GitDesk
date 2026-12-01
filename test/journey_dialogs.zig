@@ -1012,10 +1012,22 @@ test "every confirmation says what it asks, names what it acts on and whether it
         .{ .ConfirmDeleteTagDialog, asks(.ConfirmDeleteTagDialog, .{ .sha = "b2c3d4e5f6" }, .{
             "Delete Tags", "Are you sure you want to delete the tags v1.0 and v1.1?", "Delete",
         }, true) },
-        .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, {}, .{
+        .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, .{ .stashFor = .rebase }, .{
             "Rebase Will Require Force Push",
             "main is on the remote. Rebasing it rewrites its commits, so you will need to force push it afterwards.",
             "Begin Rebase",
+        }, false) },
+        .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, .{ .stashFor = .reorder }, .{
+            "Reorder Will Require Force Push",
+            "main is on the remote. Reordering its commits rewrites them, so you will need to force push it " ++
+                "afterwards.",
+            "Begin Reorder",
+        }, false) },
+        .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, .{ .stashFor = .squash }, .{
+            "Squash Will Require Force Push",
+            "main is on the remote. Squashing its commits rewrites them, so you will need to force push it " ++
+                "afterwards.",
+            "Begin Squash",
         }, false) },
         .{ .StashBeforeRebaseDialog, asks(.StashBeforeRebaseDialog, .{ .stashFor = .rebase }, .{
             "Stash Changes and Rebase",

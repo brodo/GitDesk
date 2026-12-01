@@ -431,6 +431,10 @@ pub const Window = struct {
     // ---- what a rewrite writes again of the upstream's (app/upstream.zig) ----
 
     pub const rebaseRewritesUpstream = upstream.rebaseRewritesUpstream;
+    pub const compareRebaseRewritesUpstream = upstream.compareRebaseRewritesUpstream;
+    pub const commitsRewriteUpstream = upstream.commitsRewriteUpstream;
+    pub const dropRewritesUpstream = upstream.dropRewritesUpstream;
+    pub const moveRewritesUpstream = upstream.moveRewritesUpstream;
 
     // ---- the selection (app/selection.zig) ----
 
@@ -642,6 +646,8 @@ pub const Window = struct {
                 .placeUp = app.placeUp(),
                 .placeDown = app.placeDown(),
                 .placeByMoved = app.placeByMoved(),
+                .compareRebaseRewritesUpstream = app.compareRebaseRewritesUpstream(),
+                .moveRewritesUpstream = app.moveRewritesUpstream(),
             },
         };
     }
@@ -660,6 +666,8 @@ pub const Window = struct {
             .commitTagged => if (app.commitOf(argument)) |commit| commit.tags.len != 0 else false,
             .commitIsHead => app.commitIsHead(argument),
             .commitRewritable => app.rewritable(argument),
+            .commitsRewriteUpstream => app.commitsRewriteUpstream(argument),
+            .dropRewritesUpstream => app.dropRewritesUpstream(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
             // The app core answers it of every window (`App.project`).

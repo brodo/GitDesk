@@ -95,7 +95,8 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Rebase the current branch onto the chosen base.
+    // Rebase the current branch onto the chosen base, or onto the compared branch once the
+    // warning of a force push is confirmed.
     .{
         .name = .@"Op.Rebase",
         .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
@@ -106,6 +107,7 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Form.Invalid", .do = .back },
             .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
         },
+        .params = t.RebaseParams,
         .request = t.Branch,
         .keeps_of = kept.Of,
         .subject = true,

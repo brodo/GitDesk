@@ -148,16 +148,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             },
         },
         .@"Op.Merge" => return merge(a, app, call),
-        // The dialog is still open under the one that warns about the force push.
-        .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)) },
+        // The base of the rebase dialog, still open under the warning about the force push, or the
+        // compared branch, whose rebase that warning confirmed.
+        .@"Op.Rebase" => return rebaseOnto(a, op, app, p.stashFor orelse .rebase),
         // The base of the rebase dialog under the question, or the compared branch
         // (docs/adr/index.md#0210).
-        .@"Op.StashAndRebase" => .{ .branch = switch (p.stashFor) {
-            .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
-            .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
-                return invalid(op, "no branch is compared")),
-            .reorder, .squash, .pull, .pullMerge, .stash, .checkout => return invalid(op, "no rebase was asked for"),
-        } },
+        .@"Op.StashAndRebase" => return rebaseOnto(a, op, app, p.stashFor),
         .@"Op.CherryPick" => return cherryPick(a, app, call),
         // The branch the dialog names, from HEAD, and the cherry-pick dialog's commit picked onto it.
         .@"Op.CreateBranchAndCherryPick" => made: {
@@ -254,6 +250,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
                 .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
             },
+            // What the drag that the warning of a force push confirmed dropped, else the commits
+            // moved by the keyboard.
+            .@"dialog.submit" => return reorder(a, op, app, p),
         },
         // The commits the drag dropped, on the commit it dropped them on, with the message of the
         // squash dialog.
@@ -267,16 +266,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             },
         ) orelse return invalid(op, "the squash has no message"),
         // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
-        .@"Op.StashAndReorder" => if (p.dropTarget) |target| .{
-            .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
-            .before = switch (target) {
-                .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
-                .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
-            },
-        } else .{
-            .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-            .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
-        },
+        .@"Op.StashAndReorder" => return reorder(a, op, app, p),
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
             .sha = dupe(a, p.sha),
@@ -614,6 +604,33 @@ fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []co
         .summary = dupe(a, message.summary orelse ""),
         .description = dupe(a, message.description orelse ""),
     };
+}
+
+/// The reorder of `op` a question asked about: the commits the drag of `dropped` dropped where it
+/// dropped them, else those moved by the keyboard, to the place the app core holds.
+fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: t.StashedDrop) Rt.Prepared(op) {
+    const target = dropped.dropTarget orelse return .{ .request = .{
+        .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
+        .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
+    } };
+    return .{ .request = .{
+        .shas = uim.typed.clone(a, dropped.shas orelse return invalid(op, "no commits were dropped")),
+        .before = switch (target) {
+            .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
+            .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
+        },
+    } };
+}
+
+/// What `op` rebases the current branch onto, as what it is for says: the base of the rebase
+/// dialog, or the compared branch.
+fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_for: t.StashFor) Rt.Prepared(op) {
+    return .{ .request = .{ .branch = switch (stash_for) {
+        .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
+        .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
+            return invalid(op, "no branch is compared")),
+        .reorder, .squash, .pull, .pullMerge, .stash, .checkout => return invalid(op, "no rebase was asked for"),
+    } } };
 }
 
 /// What to merge into the current branch: the compared branch, the default

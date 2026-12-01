@@ -306,6 +306,13 @@ pub const History = struct {
     placeDown: bool = false,
     /// The place of the move is just after one of the commits moved: a drop there moves nothing.
     placeByMoved: bool = false,
+    /// The rebase onto the compared branch writes again a commit the upstream of the current
+    /// branch holds, or it can't be told: it warns of the force push it requires
+    /// (docs/decisions.md).
+    compareRebaseRewritesUpstream: bool = false,
+    /// A drop of the commits moved, at their place, writes again a commit the upstream holds, or
+    /// it can't be told; false while none are moved.
+    moveRewritesUpstream: bool = false,
 };
 
 /// What the filter of the changed files hides, which the app core keeps

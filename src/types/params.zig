@@ -237,7 +237,8 @@ pub const OverwriteStashParams = struct {
 
 /// The params of `StashBeforeRebaseDialog`: what it was opened for, and the commits a drag dropped
 /// and where, for a reorder or a squash a drag asked for. A move by the keyboard is the app core's,
-/// and names neither.
+/// and names neither. `ConfirmRebaseForcePushDialog` holds them too, of the rewrite it warns of,
+/// one of the rebases, a reorder or a squash, which hands them to the question that follows it.
 pub const StashBeforeRebaseParams = struct {
     stashFor: StashFor,
     shas: ?[]const []const u8 = null,
@@ -249,8 +250,14 @@ pub const StashForParams = struct {
     stashFor: StashFor,
 };
 
-/// The params of `Op.StashAndReorder` and `Op.StashAndSquash`: the commits a drag dropped and where;
-/// neither for commits moved by the keyboard.
+/// The params of `Op.Rebase`: its base is the compared branch for `rebaseOntoCompared`, which the
+/// warning of a force push confirmed; else the rebase dialog's.
+pub const RebaseParams = struct {
+    stashFor: ?StashFor = null,
+};
+
+/// The params of `Op.ReorderCommits`, `Op.StashAndReorder` and `Op.StashAndSquash`: the commits a
+/// drag dropped and where; neither for commits moved by the keyboard.
 pub const StashedDrop = struct {
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
@@ -427,11 +434,4 @@ pub const SetCommitOptionParams = struct {
 
 pub const SetMergeStrategyParams = struct {
     strategy: MergeStrategy,
-};
-
-/// The params of a reorder: the commits a drag moves. Commits moved by the keyboard are those the
-/// app core holds
-/// (docs/adr/index.md#0184).
-pub const ReorderParams = struct {
-    shas: ?[]const []const u8 = null,
 };

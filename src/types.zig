@@ -110,6 +110,7 @@ pub const StashFor = params.StashFor;
 pub const OverwriteStashParams = params.OverwriteStashParams;
 pub const StashBeforeRebaseParams = params.StashBeforeRebaseParams;
 pub const StashForParams = params.StashForParams;
+pub const RebaseParams = params.RebaseParams;
 pub const StashedDrop = params.StashedDrop;
 pub const SquashDrop = params.SquashDrop;
 pub const Repository = params.Repository;
@@ -138,7 +139,6 @@ pub const MaybePath = params.MaybePath;
 pub const NewRepositoryAt = params.NewRepositoryAt;
 pub const SetCommitOptionParams = params.SetCommitOptionParams;
 pub const SetMergeStrategyParams = params.SetMergeStrategyParams;
-pub const ReorderParams = params.ReorderParams;
 
 pub const LineRange = diff.LineRange;
 pub const CommitLines = diff.CommitLines;

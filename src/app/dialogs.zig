@@ -73,9 +73,15 @@ pub fn confirmation(
             must(a.dupe([]const u8, &.{tag}))
         else
             app.tagsOf(params.sha) },
+        // The base the rebase dialog under it holds, or the compared branch.
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
             .branch = s.branch,
-            .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
+            .base = switch (params.stashFor) {
+                .rebase => if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
+                .rebaseOntoCompared => app.history.compare_branch.get(),
+                .reorder, .squash, .pull, .pullMerge, .stash, .checkout => null,
+            },
+            .rewrite = params.stashFor,
         } },
         .AmendRequiresForcePushDialog => .{ .amendForcePush = s.branch },
         .PushRejectedDialog => .{ .pushRejected = .{

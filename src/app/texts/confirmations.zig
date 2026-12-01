@@ -42,8 +42,9 @@ pub const Asked = union(enum) {
     resetToCommit: struct { branch: []const u8, commit: []const u8 },
     /// The tags of a commit that are deleted.
     deleteTag: []const []const u8,
-    /// The published branch that is rebased, and the base it is rebased onto if one is picked.
-    rebaseForcePush: struct { branch: []const u8, base: ?[]const u8 },
+    /// The published branch that is rewritten, and what rewrites it: a rebase, onto the base if
+    /// one is picked, a reorder or a squash.
+    rebaseForcePush: struct { branch: []const u8, base: ?[]const u8, rewrite: t.StashFor },
     /// The branch whose pushed last commit is amended.
     amendForcePush: []const u8,
     /// The branch whose push or publish the remote rejected, and whether it has an upstream: one
@@ -225,20 +226,44 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Delete",
             .destructive = true,
         },
-        // GitHub Desktop's words on macOS (`warn-force-push-dialog.tsx`).
-        .rebaseForcePush => |rebase| .{
-            .title = "Rebase Will Require Force Push",
-            .message = if (rebase.base) |base| must(a.print(
-                "{s} is on the remote. Rebasing it onto {s} rewrites its commits, so you will need to force " ++
-                    "push it afterwards.",
-                .{ rebase.branch, base },
-            )) else must(a.print(
-                "{s} is on the remote. Rebasing it rewrites its commits, so you will need to force push it " ++
-                    "afterwards.",
-                .{rebase.branch},
-            )),
-            .primary = "Begin Rebase",
-            .destructive = false,
+        // GitHub Desktop's title and button on macOS, by the operation (`warn-force-push-dialog.tsx`).
+        .rebaseForcePush => |rebase| switch (rebase.rewrite) {
+            .rebase, .rebaseOntoCompared => .{
+                .title = "Rebase Will Require Force Push",
+                .message = if (rebase.base) |base| must(a.print(
+                    "{s} is on the remote. Rebasing it onto {s} rewrites its commits, so you will need to " ++
+                        "force push it afterwards.",
+                    .{ rebase.branch, base },
+                )) else must(a.print(
+                    "{s} is on the remote. Rebasing it rewrites its commits, so you will need to force push " ++
+                        "it afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Rebase",
+                .destructive = false,
+            },
+            .reorder => .{
+                .title = "Reorder Will Require Force Push",
+                .message = must(a.print(
+                    "{s} is on the remote. Reordering its commits rewrites them, so you will need to force " ++
+                        "push it afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Reorder",
+                .destructive = false,
+            },
+            .squash => .{
+                .title = "Squash Will Require Force Push",
+                .message = must(a.print(
+                    "{s} is on the remote. Squashing its commits rewrites them, so you will need to force " ++
+                        "push it afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Squash",
+                .destructive = false,
+            },
+            // The warning is of a rewrite of the branch alone.
+            .pull, .pullMerge, .stash, .checkout => unreachable,
         },
         .amendForcePush => |branch| .{
             .title = "Amend Will Require Force Push",
@@ -411,7 +436,9 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .resetToCommit = .{ .branch = "main", .commit = "a1" } },
         .{ .deleteTag = &.{"v1"} },
         .{ .deleteTag = &.{ "v1", "v2" } },
-        .{ .rebaseForcePush = .{ .branch = "main", .base = null } },
+        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .rebase } },
+        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .reorder } },
+        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .squash } },
         .{ .amendForcePush = "main" },
         .{ .pushRejected = .{ .branch = "main", .published = true } },
         .{ .abort = null },

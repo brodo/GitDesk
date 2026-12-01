@@ -466,8 +466,14 @@ test "comparing a branch, picking a strategy and merging it" {
     compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("Rebase", compare.mergeButton);
     try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", compare.mergeStatus.?);
-    // Without changes, nothing is asked first (docs/adr/index.md#0210).
-    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    // Without changes, nothing is asked first (docs/adr/index.md#0210); the upstream lacks b2, the
+    // one commit the rebase writes again, so it warns of no force push.
+    j.notify(.{ .status = j.status(.{
+        .changes = no_changes,
+        .ahead = 1,
+        .branchCounts = &.{.{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } }},
+    }) });
+    try expect(!j.state().history.compareRebaseRewritesUpstream);
     j.send(.@"compare.merge", {});
     const merge = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
     try expectEqualStrings("feature-x", merge.branch);
@@ -601,12 +607,42 @@ test "a rebase from the comparison over changes asks to stash them first, and re
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
     j.send(.@"mergeStrategyMenu.open", {});
     j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
-    // The changes of the journeys' status are in the way: the button asks first.
+    // main is published and nothing counts what the rebase writes again: the button warns of the
+    // force push first, naming the compared branch.
+    try expect(j.state().history.compareRebaseRewritesUpstream);
     j.send(.@"compare.merge", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    const warning = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Rebase Will Require Force Push", warning.title);
+    try expect(std.mem.indexOf(u8, warning.message, "onto feature-x") != null);
+    // The changes of the journeys' status are in the way: confirmed, the question takes its place.
+    j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqual(.rebaseOntoCompared, (try j.shown()).top().params.StashBeforeRebaseDialog.stashFor);
     try expectEqual(0, j.unresolved());
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
+}
+
+test "a rebase from the comparison warned of and confirmed rebases onto the compared branch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.compare", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{ .changes = no_changes }));
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+    j.send(.@"compare.merge", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    // Cancelled, nothing runs; confirmed, the rebase is onto the compared branch.
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(0, j.unresolved());
+    j.send(.@"compare.merge", {});
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
 }
 
 test "a merge that fails reads the comparison again, one that fails to read keeps it, and a switch ends it" {
@@ -1111,10 +1147,17 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
     j.send(.dismiss, {});
 }
 
+/// The journeys' status while main has no upstream: no rewrite warns of a force push.
+const main_unpublished: []const []const u8 = &.{"feature-x"};
+
+/// Settings › Prompts › Force pushing is off: no rewrite warns of a force push, for the journeys
+/// of what follows it.
+const no_force_push_prompt: journey.Options = .{ .settings = .{ .prompts = .{ .forcePushing = false } } };
+
 test "a dragged commit is squashed, cherry-picked or reordered by where it lands" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = main_unpublished }) });
     j.send(.@"area.select", .{ .area = .history });
     // On a commit, the squash asks for its message first.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
@@ -1125,14 +1168,19 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas.?[0]);
     try expectEqualStrings("b2", squash.request.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.request.@"Op.SquashCommits".onto);
-    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2, .changes = no_changes }));
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{
+        .ahead = 1,
+        .behind = 2,
+        .changes = no_changes,
+        .published = main_unpublished,
+    }));
     try j.expectStack(&.{.HistoryView});
 
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
     const pick = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("b2", pick.request.@"Op.CherryPick".shas[0]);
     try expectEqualStrings("feature-x", pick.request.@"Op.CherryPick".branch); // where it was dropped
-    try j.finishWith(.@"Op.CherryPick", j.status(.{ .changes = no_changes }));
+    try j.finishWith(.@"Op.CherryPick", j.status(.{ .changes = no_changes, .published = main_unpublished }));
 
     // Dropped into the list under the row of a1, it goes right before a1.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
@@ -1140,7 +1188,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try expectEqualStrings("b2", reorder.call.params.@"Op.ReorderCommits".shas.?[0]);
     try expectEqualStrings("b2", reorder.request.@"Op.ReorderCommits".shas[0]);
     try expectEqualStrings("a1", reorder.request.@"Op.ReorderCommits".before.?);
-    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .changes = no_changes }));
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .changes = no_changes, .published = main_unpublished }));
     try j.expectStack(&.{.HistoryView});
 
     // Dropped over the first row, which names no commit above it, they go to the newest end.
@@ -1154,7 +1202,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
 
 /// `four` as the first page of a longer history: a1 is the last row loaded, and has a parent.
 fn inFourOfMore() !*Journey {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 60, .commits = four, .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1207,7 +1255,7 @@ test "a commit dropped under the last row loaded or under the first commit lands
 }
 
 test "a reorder that stops at a conflict shows the conflicts it left" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1220,7 +1268,7 @@ test "a reorder that stops at a conflict shows the conflicts it left" {
 }
 
 test "commits dropped next to or onto themselves stay where they are" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1298,13 +1346,102 @@ const four: []const t.CommitInfo = &.{
     .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
 };
 
-/// A session in the history of `four`, without changes of the working tree.
+/// A session in the history of `four`, without changes of the working tree, where a rewrite warns
+/// of no force push.
 fn inFour() !*Journey {
-    const j = try Journey.start(.{});
+    return inFourWith(no_force_push_prompt);
+}
+
+/// A session in the history of `four`, without changes of the working tree, started with `options`.
+fn inFourWith(options: journey.Options) !*Journey {
+    const j = try Journey.start(options);
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
     return j;
+}
+
+test "a reorder or a squash warns of the force push only where it writes again a commit the upstream holds" {
+    // `four`: the upstream lacks d4 and c3, and holds b2 and a1.
+    const j = try inFourWith(.{});
+    defer j.destroy();
+    // Dropped right before c3, d4 writes again c3 and d4: nothing the upstream holds.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
+    _ = try j.request(.@"Op.ReorderCommits");
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    // Dropped right before b2, it writes b2 again: the warning first, which names the reorder.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "b2" } } });
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    const reorder = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Reorder Will Require Force Push", reorder.title);
+    try expectEqualStrings("Begin Reorder", reorder.primary);
+    try expectEqual(0, j.unresolved());
+    // Confirmed, the drop the warning holds is reordered.
+    j.send(.@"dialog.submit", {});
+    const moved = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
+    try expectEqualStrings("d4", moved.shas[0]);
+    try expectEqualStrings("b2", moved.before.?);
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    try j.expectStack(&.{.HistoryView});
+    // c3 dragged, the oldest of the commits written again, is held by none: the drop at the
+    // newest end warns of nothing; b2 dragged there warns.
+    try expect(!j.app.commitsRewriteUpstream(&.{"c3"}));
+    try expect(j.app.commitsRewriteUpstream(&.{ "d4", "b2" }));
+    try expect(!j.app.dropRewritesUpstream(.{ .commitList = .{} }));
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{} } });
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(0, j.unresolved());
+
+    // A squash: of d4 into c3, nothing held; into b2, the warning comes after the message, and
+    // confirmed it squashes with the message of the dialog under it.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "c3" } } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.request(.@"Op.SquashCommits");
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog, .ConfirmRebaseForcePushDialog });
+    const squash = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Squash Will Require Force Push", squash.title);
+    try expectEqualStrings("Begin Squash", squash.primary);
+    j.send(.@"dialog.submit", {});
+    const squashed = (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits";
+    try expectEqualStrings("b2", squashed.onto);
+    try expectEqualStrings("Add app.js", squashed.summary);
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    try j.expectStack(&.{.HistoryView});
+
+    // By the keyboard: a place over b2 warns of nothing, one under it warns; cancelled, the move
+    // goes on, and dropped back over b2 it moves with no warning.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.down", {});
+    try expectMoving(j, &.{"d4"}, "c3");
+    try expect(!j.state().history.moveRewritesUpstream);
+    j.send(.@"reorder.down", {});
+    try expectMoving(j, &.{"d4"}, "b2");
+    try expect(j.state().history.moveRewritesUpstream);
+    j.send(.@"reorder.drop", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    j.send(.@"dialog.cancel", {});
+    try expect(j.state().history.moving);
+    j.send(.@"reorder.up", {});
+    j.send(.@"reorder.drop", {});
+    try expectEqualStrings("c3", (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits".before.?);
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+
+    // Diverged from its upstream, any rewrite warns; without an upstream, none does.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .behind = 1, .totalCommits = 4, .commits = four }) });
+    try expect(j.app.commitsRewriteUpstream(&.{"d4"}));
+    j.notify(.{ .status = j.status(.{ .totalCommits = 4, .commits = four, .published = main_unpublished }) });
+    try expect(!j.app.commitsRewriteUpstream(&.{"a1"}));
 }
 
 /// The commits moved by the keyboard and the commit their place is right before, the one of the
@@ -1486,7 +1623,7 @@ test "a move by the keyboard ends once the commits listed change, another branch
 }
 
 test "a reorder or a squash that would write a merge again is not offered, or fails before git is asked" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     const merged: []const t.CommitInfo = &.{
         .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
@@ -1563,7 +1700,7 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
 }
 
 test "a commit dropped on a commit without a sha can't be squashed" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1589,7 +1726,7 @@ fn stashAsked(j: *Journey) !t.Confirmation {
 }
 
 test "a reorder and a squash dragged over changes ask to stash them first, and restore them after" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .history });
     // A reorder: asked, the commits move, and the changes come back.
@@ -1661,7 +1798,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
 }
 
 test "a reorder over changes whose restore conflicts shows the changes and their banner, and no dialog" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
@@ -1683,7 +1820,7 @@ test "a reorder over changes whose restore conflicts shows the changes and their
 }
 
 test "commits moved by the keyboard over changes ask to stash them first, and cancelling ends the move" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1722,7 +1859,7 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
 }
 
 test "a move by the keyboard over changes where the branch has a stash asks to overwrite it" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .stash = true }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1750,7 +1887,7 @@ test "a move by the keyboard over changes where the branch has a stash asks to o
 }
 
 test "a squash over changes where the branch has a stash asks to overwrite it, then stashes and squashes" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stash = true }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -1773,7 +1910,7 @@ test "a squash over changes where the branch has a stash asks to overwrite it, t
 }
 
 test "the comparison's rebase over changes asks to stash them first, and its merge asks nothing" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
     j.send(.@"branch.compare", {});
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });

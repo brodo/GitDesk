@@ -890,14 +890,19 @@ the model section 7.4 names.
     none of its own, "{current} is already up to date with {base}" where the base has none
   - Primary: Start Rebase; off where the base has no commit of its own
 - `ConfirmRebaseForcePushDialog`†
-  - Title: Rebase Will Require Force Push
-  - Primary: Begin Rebase
-  - Opened by the rebase dialog's submit where the upstream of the current branch holds a commit
-    the rebase writes again, or it can't be told, and Settings › Prompts › Force pushing is on
+  - Title: Rebase Will Require Force Push / Reorder Will Require Force Push / Squash Will Require
+    Force Push
+  - Primary: Begin Rebase / Begin Reorder / Begin Squash
+  - Opened where the upstream of the current branch holds a commit the rewrite writes again, or
+    it can't be told, and Settings › Prompts › Force pushing is on: by the rebase dialog's
+    submit, the comparison's button with the strategy *Rebase*, a drop into the list, by a drag
+    or by the keyboard, and the squash dialog's submit, each before the question to stash.
+    Cancelling goes back to what opened it; a move by the keyboard goes on
 - `StashBeforeRebaseDialog`
-  - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
-    `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
-    strategy *Rebase*, by a reorder or a squash over changes, by a drag or by the keyboard
+  - Opened by a rebase over changes of the working tree, from `RebaseDialog` or from the
+    comparison's button with the strategy *Rebase*, by a reorder or a squash over changes, by a
+    drag or by the keyboard, each after `ConfirmRebaseForcePushDialog` where it opens, whose place
+    it takes
     ([ADR 0210](../adr/index.md#0210)), by a pull that rebases over changes, from the menu or
     the remote's button, and by a pull that merges, once it fetched, where changes are in the way
     of its merge, over whatever the window shows

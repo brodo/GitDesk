@@ -47,13 +47,14 @@ pub const operations: []const uim.def.Operation = &.{
     // The move ends, and nothing moves.
     .{ .name = .@"Op.StopReorder", .then = .stay, .mode = .concurrent },
     // Interactive rebase to move commits: those a drag dropped into the list, or those moved by
-    // the keyboard, which the app core holds.
+    // the keyboard, which the app core holds; by the drop, or once the warning of a force push
+    // is confirmed.
     .{
         .name = .@"Op.ReorderCommits",
         .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-        .params = t.ReorderParams,
+        .params = t.StashedDrop,
         .request = t.CommitsBefore,
         .keeps_of = kept.Of,
         .subject = true,

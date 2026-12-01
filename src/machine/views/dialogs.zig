@@ -123,13 +123,16 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Rebase will require force push.
+    // † A rebase, a reorder or a squash will require force push (params: which, and a drag's
+    // drop). Cancelling goes back to what asked for it: a move by the keyboard goes on, to a place
+    // that may write nothing the upstream holds.
     .{
         .name = .ConfirmRebaseForcePushDialog,
         .kind = .dialog,
+        .params = t.StashBeforeRebaseParams,
         .view_model = t.ConfirmModel,
         .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"RebaseConfirmed.Route") },
+            .{ .name = .@"dialog.submit", .do = .to(.@"RewriteConfirmed.Route") },
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
