@@ -382,7 +382,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
   changed files, History and Stashed Changes while the branch has a stash, which collapses in a narrow
-  window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and
+  window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, and whose
+  areas, branches, remotes and worktrees have icons of GitDesk's own, the list and
   the detail
   ([ADR 0213](docs/adr/index.md#0213));
   under the areas, in groups that open and close by their headers, the local branches as a tree

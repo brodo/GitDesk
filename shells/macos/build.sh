@@ -27,6 +27,8 @@ cp Info.plist "$app/Contents/Info.plist"
 # The icon icon.sh compiled: its layers, and flat images of them.
 cp Assets.car "$app/Contents/Resources/Assets.car"
 cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
+# The icons of the sidebar's rows, which the shell draws as template images.
+cp Icons/sidebar-*.svg "$app/Contents/Resources/"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"

@@ -241,11 +241,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    private static func symbol(_ area: gd_Area) -> String {
+    private static func symbol(_ area: gd_Area) -> SidebarIcon {
         switch area {
-        case GD_Area_history: "clock"
-        case GD_Area_stash: "archivebox"
-        default: "pencil.and.list.clipboard"
+        case GD_Area_history: .history
+        case GD_Area_stash: .stash
+        default: .changes
         }
     }
 
@@ -464,7 +464,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
             // The branch it has checked out, or the commit, then whether git keeps it locked and
             // whether its folder is gone; its folder is its help.
-            cell.show("tree", title: entry.name, help: entry.path, current: entry.current,
+            cell.show(.worktree, title: entry.name, help: entry.path, current: entry.current,
                       currentWords: GD_TEXT_current_worktree,
                       marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
                               entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
@@ -473,10 +473,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         if let entry = entry(of: item) {
             let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
-            let symbol = switch entry.kind {
-            case GD_BranchRowKind_remote: "network"
-            case GD_BranchRowKind_folder: "folder"
-            default: "arrow.triangle.branch"
+            let symbol: SidebarIcon = switch entry.kind {
+            case GD_BranchRowKind_remote: .remote
+            case GD_BranchRowKind_folder: .folder
+            default: .branch
             }
             cell.show(symbol, title: entry.name, help: entry.branch, current: entry.current,
                       currentWords: GD_TEXT_current_branch,

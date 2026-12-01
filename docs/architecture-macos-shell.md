@@ -22,7 +22,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `shells/macos/GitDesk.icon`; `shells/macos/icon.sh` compiles it with Xcode's `actool` into
   `Assets.car`, the layers macOS draws as glass, dark and tinted, which `CFBundleIconName` names,
   and `GitDesk.icns`, flat images of them, and both are kept in the repository, so a build needs
-  no Xcode for them. It has the askpass
+  no Xcode for them. The icons of the sidebar that are GitDesk's own are the SVGs of
+  `shells/macos/Icons`, copied to `Contents/Resources`, where `NSImage(named:)` finds them
+  ([the conventions](ux/macos-conventions.md#icons)). It has the askpass
   helper `zig build` builds as `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a
   helper tool, beside the app's
   executable in `Contents/MacOS` and signed as it is, ad hoc by the linker

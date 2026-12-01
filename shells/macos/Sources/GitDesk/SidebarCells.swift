@@ -4,6 +4,20 @@
 import AppKit
 import CGitDesk
 
+/// The icon of a row of the sidebar: GitDesk's own, a template image drawn from
+/// `sidebar-<name>.svg` of the bundle's resources, 16 points square, or for a folder the system's.
+enum SidebarIcon: String {
+    case branch, remote, worktree, changes, history, stash, folder
+
+    var image: NSImage? {
+        if self == .folder { return NSImage(systemSymbolName: "folder", accessibilityDescription: nil) }
+        guard let image = NSImage(named: "sidebar-\(rawValue)") else { return nil }
+        image.isTemplate = true
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }
+}
+
 /// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge.
 final class AreaCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("area")
@@ -43,8 +57,8 @@ final class AreaCell: NSTableCellView {
         fatalError("not used")
     }
 
-    func show(title: String, badge said: String?, symbol: String, help: String, identifier: String) {
-        imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    func show(title: String, badge said: String?, symbol: SidebarIcon, help: String, identifier: String) {
+        imageView?.image = symbol.image
         textField?.stringValue = title
         badge.stringValue = said ?? ""
         badge.isHidden = said == nil
@@ -230,9 +244,10 @@ final class BranchCell: NSTableCellView {
     /// Shows the row: `marks` are the core's words, each with the name of its identifier,
     /// `<identifier>.<name>`; the checkmark, in the symbol's place, is `<identifier>.current`, and
     /// VoiceOver says `currentWords` of it, where the symbol is no more than decoration.
-    func show(_ symbol: String, title: String, help: String?, current checkedOut: Bool, currentWords: String,
+    func show(_ symbol: SidebarIcon, title: String, help: String?, current checkedOut: Bool, currentWords: String,
               marks given: [(String, String)], identifier: String) {
-        imageView?.image = NSImage(systemSymbolName: checkedOut ? "checkmark" : symbol, accessibilityDescription: nil)
+        imageView?.image = checkedOut ? NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
+            : symbol.image
         imageView?.setAccessibilityIdentifier(checkedOut ? "\(identifier).current" : "\(identifier).symbol")
         imageView?.setAccessibilityElement(checkedOut)
         imageView?.setAccessibilityLabel(checkedOut ? currentWords : nil)

@@ -141,7 +141,7 @@ the commits of and its folders are the user's own hierarchy, which disclosure tr
 The group is shown while the repository has a branch. Selecting a
 branch's row shows its history in the list; the row of the area shown or of the branch shown is
 selected, never both. Under it, the group "Remote Branches" lists a row for each remote with a
-branch known, titled by the remote's name with the symbol `network`, which holds that remote's
+branch known, titled by the remote's name with GitDesk's icon of a remote, which holds that remote's
 branches as the same tree; the group is shown while a remote has a branch, and a
 remote's row opens and closes as a folder does. Under the branches, the group "Worktrees" lists
 the worktrees of the repository while it has more than the one it was opened in; a worktree's
@@ -155,7 +155,7 @@ just before that control, a borderless button with the symbol alone, in secondar
 tooltip is the core's "New Worktree…": the square button, within the view it adds to, shown
 with the control while the pointer is over the header, as Mail's Add Mailbox is, and there for
 VoiceOver all the while; Repository › New Worktree… does the same. A branch's row and a
-folder's have the symbols `arrow.triangle.branch` and `folder`, in the accent color as the
+folder's have GitDesk's icon of a branch and the symbol `folder`, in the accent color as the
 areas' are. The list is content: the changed files, the commits or the stash's files, with the
 detail beside it, the diff, or the commit's details over its files and diff, a split view of
 its own (`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260
@@ -232,8 +232,8 @@ local branch, in secondary text at its trailing end, as Mail has a mailbox's cou
 comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
 one by one, the last first. Only once no mark is left is the title cut, in
-the middle, as the page advises over clipping. A worktree's row is drawn so too: a tree's
-symbol, or the checkmark on the one open, the folder's name, its path as its help, and the
+the middle, as the page advises over clipping. A worktree's row is drawn so too: its
+icon, or the checkmark on the one open, the folder's name, its path as its help, and the
 marks of the core, what it has checked out, "Locked" and "Folder missing"; a click on it does
 nothing, a double click switches to it, and a right click asks the core for its menu. The list of
 repositories of the toolbar is a menu (see [Context menus](#context-menus)). The changed files'
@@ -279,11 +279,15 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
   folder, the remote's with a cloud on it, History as a clock with an arrow around it, Stashes
   as a clipboard, and a worktree as a folder's outline with a row of marks in it.
 
-GitDesk: every icon is a symbol of SF Symbols, loaded by its name (`symbol` of `Controls.swift`,
-`Sidebar.swift`, `Toolbar.swift`). The sidebar's areas have `pencil.and.list.clipboard`, `clock`
-and `archivebox`; a branch `arrow.triangle.branch`, a folder of branches `folder`, a remote
-`network`, a worktree `tree`, and the one checked out or open `checkmark`. They are in the
-accent color, at the size of the sidebar the user chose.
+GitDesk: six icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
+each an SVG of `shells/macos/Icons`, on a grid of 16 with one stroke of 1.2 and round ends,
+which the bundle holds among its resources and the shell draws by its name as a template image,
+16 points square, in the accent color. A branch is three nodes joined by a line and a curve, as
+GitHub Desktop's and Tower's is; a remote a cloud with a node under it; a worktree a folder
+with a small branch on it; Changes a sheet with a plus and a minus; History three commits on a
+line beside a clock; Stashed Changes a sheet in a tray. A folder of branches has the symbol
+`folder` and the row checked out or open `checkmark`, and every other icon of the app is a
+symbol of SF Symbols, loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
 
 ## A diff side by side
 
