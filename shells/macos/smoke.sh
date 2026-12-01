@@ -2154,6 +2154,8 @@ git rebase -q main > /dev/null 2>&1 || true
 test -d .git/rebase-merge
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
+# HEAD is detached while the rebase waits: the label names the branch it rebases.
+expect changes.branchLabel Rebasing spelled
 expect changes.banner Resolve 1 conflicted file to continue the rebase
 click banner.conflicts
 expect dialog.title Resolve conflicts before Rebase

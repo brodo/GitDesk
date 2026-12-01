@@ -293,7 +293,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0071](docs/adr/index.md#0071)) and what each side
   did to each, modified, added or deleted, by which the conflicts dialog words its choices
   ([ADR 0167](docs/adr/index.md#0167)), with the branches the sides are named by, the one a
-  rebase rebases and the one local branch at the commit a merge brings
+  rebase rebases, which the label over the changes names while it waits, "Rebasing topic", and
+  the one local branch at the commit a merge brings
   ([ADR 0246](docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)),
   how many conflicts the markers of each file both sides have mark, which the dialog's row says
   as GitHub Desktop does, "2 conflicts"; a file whose markers were all edited out is resolved,

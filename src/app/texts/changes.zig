@@ -20,9 +20,12 @@ pub fn commitButton(a: Allocator, amending: bool, included: usize, branch: ?[]co
     return must(a.print("Commit {d} {s} to {s}", .{ included, if (included == 1) "file" else "files", to }));
 }
 
-/// Which branch the changes are on: "Branch: main". On no branch, null, the commit `head` HEAD is
-/// at, by the first characters of its sha, as GitHub Desktop's toolbar names it: "On 4e99f16".
-pub fn branchLabel(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
+/// Which branch the changes are on: "Branch: main". While a rebase waits, the branch it rebases,
+/// `rebased`, as GitHub Desktop's toolbar names it there: "Rebasing topic". On no branch, null, the
+/// commit `head` HEAD is at, by the first characters of its sha, as GitHub Desktop's toolbar names
+/// it: "On 4e99f16".
+pub fn branchLabel(a: Allocator, branch: ?[]const u8, rebased: ?[]const u8, head: ?[]const u8) []const u8 {
+    if (rebased) |name| return must(a.print("Rebasing {s}", .{name}));
     if (branch) |name| return must(a.print("Branch: {s}", .{name}));
     return must(a.print("On {s}", .{shortSha(head orelse return "Detached HEAD")}));
 }
@@ -106,8 +109,9 @@ test "the labels of the changes view" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main", null));
-    try std.testing.expectEqualStrings("On 4e99f16", branchLabel(a, null, "4e99f16c0a1b"));
+    try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main", null, null));
+    try std.testing.expectEqualStrings("On 4e99f16", branchLabel(a, null, null, "4e99f16c0a1b"));
+    try std.testing.expectEqualStrings("Rebasing topic", branchLabel(a, null, "topic", "4e99f16c0a1b"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending: Fix it", amendingCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending the last commit", amendingCommit(a, null));

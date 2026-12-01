@@ -240,7 +240,8 @@ pub const ChangesModel = struct {
     /// `ignore_extension_of_selected`
     /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
     ignoreExtension: ?[]const u8 = null,
-    /// Which branch the changes are on, in words: "Branch: main".
+    /// Which branch the changes are on, in words: "Branch: main", "Rebasing topic" while a rebase of
+    /// it waits, "On 4e99f16" on no branch.
     branchLabel: ?[]const u8 = null,
     /// The changed files the filter shows.
     files: ?[]const FileChange = null,

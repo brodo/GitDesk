@@ -531,7 +531,13 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
         else
             null,
-        .branchLabel = texts.branchLabel(a, on_branch, if (s.commits.len != 0) s.commits[0].sha else null),
+        // A rebase that waits names the branch it rebases, which git keeps (`Status.rebasedBranch`).
+        .branchLabel = texts.branchLabel(
+            a,
+            on_branch,
+            if (s.operation == .rebase) s.rebasedBranch else null,
+            if (s.commits.len != 0) s.commits[0].sha else null,
+        ),
         .files = files,
         .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
         .filter = app.filterText(),

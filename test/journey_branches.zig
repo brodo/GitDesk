@@ -687,7 +687,17 @@ test "a row of the conflicts dialog says what each side did, and words its choic
             .rebasedBranch = if (operation == .rebase) branch else null,
             .mergedBranch = if (operation == .merge) branch else null,
             .conflicts = conflicts,
+            .commits = &.{.{ .sha = "4e99f16c0a1b", .summary = "Base", .pushed = false, .tags = &.{} }},
         }) });
+        // The label over the changes names the branch a rebase rebases, as GitHub Desktop's toolbar
+        // does, and the commit HEAD is at where git keeps none.
+        const label = (try j.modelOf(.ChangesView)).branchLabel.?;
+        try expectEqualStrings(if (operation != .rebase)
+            "Branch: main"
+        else if (branch) |name|
+            try std.fmt.allocPrint(j.arena.allocator(), "Rebasing {s}", .{name})
+        else
+            "On 4e99f16", label);
         j.send(.@"conflicts.view", {});
         const row = (try j.shown()).top().view_model.ConflictsDialog.conflicts[0];
         try expectEqualStrings("src/", row.folder.?);
