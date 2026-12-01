@@ -240,6 +240,51 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## Icons
+
+[Icons](https://developer.apple.com/design/human-interface-guidelines/icons),
+[SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols)
+
+- **An interface icon says one thing, in a shape people know at once:** streamlined, with few
+  details, a familiar metaphor that belongs to what it stands for. It has none of an app icon's
+  shading, texture and highlights.
+- **An icon is black and clear,** and the system gives the black its color: the accent color in
+  a sidebar, the label colors elsewhere, the appearance's and the accessibility settings' own.
+  In AppKit that is a template image
+  ([NSImage.isTemplate](https://developer.apple.com/documentation/appkit/nsimage/istemplate)).
+- **An app's icons are one set,** its own alone or its own beside the system's: the same size,
+  level of detail, stroke weight and perspective in each, and a size adjusted where one looks
+  heavier or lighter than the rest.
+- **An icon's weight matches the text beside it,** and the outline variant suits a list, a
+  toolbar and any place where an icon stands beside text.
+- **An icon that looks off center is moved within its image,** by padding, so that centering
+  the image centers it to the eye.
+- **A standard component draws the selected state itself;** an icon has no selected version of
+  its own.
+- **An icon holds text only where the text is what it means,** and an icon that suggests a
+  direction of reading has a flipped version.
+- **An icon of an app's own is a vector,** PDF or SVG, which the system scales, or a custom
+  symbol: the template of a similar symbol of SF Symbols, exported and redrawn, which takes
+  the weights and scales of the text beside it as the system's do
+  ([custom symbols](https://developer.apple.com/documentation/uikit/creating-custom-symbol-images-for-your-app)).
+  A custom symbol is as simple, as heavy and as aligned as the system's, and has no enclosure
+  or badge drawn into it.
+- **An icon of an app's own has an accessibility description,** which VoiceOver reads.
+- **No icon is a copy of Apple's hardware,** and a symbol of SF Symbols that shows a product or
+  a feature of Apple's is not redrawn.
+- The pages don't say when an app draws an icon of its own in place of a symbol that fits, nor
+  what a branch, a tag, a remote or a worktree looks like. GitHub Desktop draws a branch as
+  three nodes joined by a fork (`gitBranch` of its octicons), and a checkmark for the one
+  checked out; Tower draws a branch as the same fork, a folder of branches and a remote as a
+  folder, the remote's with a cloud on it, History as a clock with an arrow around it, Stashes
+  as a clipboard, and a worktree as a folder's outline with a row of marks in it.
+
+GitDesk: every icon is a symbol of SF Symbols, loaded by its name (`symbol` of `Controls.swift`,
+`Sidebar.swift`, `Toolbar.swift`). The sidebar's areas have `pencil.and.list.clipboard`, `clock`
+and `archivebox`; a branch `arrow.triangle.branch`, a folder of branches `folder`, a remote
+`network`, a worktree `tree`, and the one checked out or open `checkmark`. They are in the
+accent color, at the size of the sidebar the user chose.
+
 ## A diff side by side
 
 [Color](https://developer.apple.com/design/human-interface-guidelines/color)
