@@ -1167,11 +1167,13 @@ pub const World = struct {
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
     /// the case of its letters. A file of the working tree that is selected shows. The filter hides
     /// every file while there is a change and none shows, one as much as many, which the live state
-    /// `state` and the changes view of `shown` say.
+    /// `state` says, and the changes view of `shown` but in a window that closes or quits with the
+    /// app (`ending`), which shows what it showed before its last call ended.
     fn checkFilter(
         app: *const Window,
         state: t.WindowState,
         shown: *const Rt.OpenWindow,
+        ending: bool,
         problems: *uim.sim.Problems,
     ) !void {
         const s = app.st();
@@ -1201,7 +1203,7 @@ pub const World = struct {
             "the filter hides every one of {d} changed files: {}, and the live state says {}",
             .{ s.changes.len, hides_every, state.filter.hidesEveryFile },
         );
-        if (shown.modelOf(.ChangesView)) |changes| if ((changes.filterHidesAll != null) != hides_every)
+        if (!ending) if (shown.modelOf(.ChangesView)) |changes| if ((changes.filterHidesAll != null) != hides_every)
             try problems.add("the filter hides every one of {d} changed files: {}, and the changes view says {?s}", .{
                 s.changes.len, hides_every, changes.filterHidesAll,
             });
@@ -1271,7 +1273,7 @@ pub const World = struct {
             if (all != .some)
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
-        try checkFilter(app, state, shown, problems);
+        try checkFilter(app, state, shown, ending, problems);
         try checkCommitOptions(app, shown, calls, problems);
         // The commits loaded and those of each side of the comparison are found where they are.
         if (!app.commitListsAgree()) try problems.add("a commit of the history is not found where it is", .{});
@@ -1289,8 +1291,9 @@ pub const World = struct {
         // has finished shows what it showed before its last call ended, and the model went on.
         if (!ending) for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
         try checkRepositoryName(app, &shown.stack[0], ending, problems);
-        // The commit form says it amends while amend mode is on, and only then.
-        if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending())
+        // The commit form says it amends while amend mode is on, and only then, but in a window that
+        // is going, which shows what it showed before its last call ended.
+        if (!ending) if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending())
             try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending(), changes.amending });
         // Amend mode amends HEAD as the status held names it, and lasts while no conflict waits.
         if (app.amends.get()) |sha| if (app.status.get()) |s| {
