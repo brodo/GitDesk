@@ -40,6 +40,7 @@
 #                        menu, ⇧⌘K and the Branch menu
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
+#   sidebar-size         the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
 #                        the merge
@@ -142,7 +143,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find history
-branches worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs
+branches worktrees sidebar-size compare settings new-repository repository-settings tags reorder squash patches dialogs
 conflict-marks remote remote-branches copying open-with help shortcuts about notices clone-cancel accessibility
 repositories git-asks quit-at-start"
 usage() {
@@ -1357,6 +1358,30 @@ test ! -e "$spare"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
 git branch -q -D review spare
+}
+
+# ---- the sidebar's size ----
+part_sidebar_size() {
+begin sidebar-size
+numbers_repo
+open_repo
+# The sidebar at the sizes people choose in the system's settings, small and large, which the app
+# is told as the system tells it, by the default NSTableViewDefaultSizeMode: the rows, their text
+# and their icons, GitDesk's own among them, are drawn at that size.
+git branch -q review
+git worktree add -q "$tmp/review" review
+for size in 1:9d-sidebar-small 3:9e-sidebar-large; do
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+wait sidebar.refs/heads/review.symbol
+wait sidebar.worktree:$tmp/review
+snapshot $out/${size#*:}
+quit
+SCRIPT
+session -NSTableViewDefaultSizeMode "${size%%:*}"
+done
+git worktree remove --force "$tmp/review"
+git branch -q -D review
 }
 
 # ---- comparing branches ----

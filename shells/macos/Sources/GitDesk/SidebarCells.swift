@@ -9,17 +9,38 @@ import CGitDesk
 enum SidebarIcon: String {
     case branch, remote, worktree, changes, history, stash, folder
 
-    var image: NSImage? {
+    /// The image for a row of the sidebar's size `style`, which people choose in the system's
+    /// settings: one of GitDesk's own is 14, 16 or 18 points square, as tall beside the row's text
+    /// as the system draws a symbol there.
+    func image(_ style: NSTableView.RowSizeStyle) -> NSImage? {
         if self == .folder { return NSImage(systemSymbolName: "folder", accessibilityDescription: nil) }
-        guard let image = NSImage(named: "sidebar-\(rawValue)") else { return nil }
+        guard let image = NSImage(named: "sidebar-\(rawValue)")?.copy() as? NSImage else { return nil }
+        let side: CGFloat = switch style {
+        case .small: 14
+        case .large: 18
+        default: 16
+        }
         image.isTemplate = true
-        image.size = NSSize(width: 16, height: 16)
+        image.size = NSSize(width: side, height: side)
         return image
     }
 }
 
+/// A row of the sidebar with an icon, drawn again at the row's size where that changes.
+class IconCell: NSTableCellView {
+    var icon: SidebarIcon? {
+        didSet { imageView?.image = icon?.image(rowSizeStyle) }
+    }
+
+    override var rowSizeStyle: NSTableView.RowSizeStyle {
+        didSet {
+            if rowSizeStyle != oldValue, let icon { imageView?.image = icon.image(rowSizeStyle) }
+        }
+    }
+}
+
 /// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge.
-final class AreaCell: NSTableCellView {
+final class AreaCell: IconCell {
     static let id = NSUserInterfaceItemIdentifier("area")
     private let badge = NSTextField(labelWithString: "")
 
@@ -58,7 +79,7 @@ final class AreaCell: NSTableCellView {
     }
 
     func show(title: String, badge said: String?, symbol: SidebarIcon, help: String, identifier: String) {
-        imageView?.image = symbol.image
+        icon = symbol
         textField?.stringValue = title
         badge.stringValue = said ?? ""
         badge.isHidden = said == nil
@@ -171,7 +192,7 @@ final class GroupCell: NSTableCellView {
 /// A row of a branch, a remote, a folder or a worktree: its symbol, in the accent color, or a
 /// checkmark in its place where it is checked out, as GitHub Desktop marks the current branch;
 /// its title; and the core's marks in secondary text at its trailing end.
-final class BranchCell: NSTableCellView {
+final class BranchCell: IconCell {
     static let id = NSUserInterfaceItemIdentifier("branch")
     private let marks = NSStackView()
 
@@ -246,8 +267,8 @@ final class BranchCell: NSTableCellView {
     /// VoiceOver says `currentWords` of it, where the symbol is no more than decoration.
     func show(_ symbol: SidebarIcon, title: String, help: String?, current checkedOut: Bool, currentWords: String,
               marks given: [(String, String)], identifier: String) {
-        imageView?.image = checkedOut ? NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
-            : symbol.image
+        icon = checkedOut ? nil : symbol
+        if checkedOut { imageView?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil) }
         imageView?.setAccessibilityIdentifier(checkedOut ? "\(identifier).current" : "\(identifier).symbol")
         imageView?.setAccessibilityElement(checkedOut)
         imageView?.setAccessibilityLabel(checkedOut ? currentWords : nil)

@@ -282,12 +282,14 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
 GitDesk: six icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
 each an SVG of `shells/macos/Icons`, on a grid of 16 with one stroke of 1.2 and round ends,
 which the bundle holds among its resources and the shell draws by its name as a template image,
-16 points square, in the accent color. A branch is three nodes joined by a line and a curve, as
-GitHub Desktop's and Tower's is; a remote a cloud with a node under it; a worktree a folder
-with a small branch on it; Changes a sheet with a plus and a minus; History three commits on a
-line beside a clock; Stashed Changes a sheet in a tray. A folder of branches has the symbol
-`folder` and the row checked out or open `checkmark`, and every other icon of the app is a
-symbol of SF Symbols, loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
+in the accent color, 14, 16 or 18 points square by the sidebar's size people chose in the
+system's settings, small, medium or large, and drawn again where that changes (`IconCell`). A
+branch is three nodes joined by a line and a curve, as GitHub Desktop's and Tower's is;
+a remote a cloud with a node under it; a worktree a folder with a small branch on it; Changes
+a sheet with a plus and a minus; History three commits on a line beside a clock;
+Stashed Changes a sheet in a tray. A folder of branches has the symbol `folder` and the row
+checked out or open `checkmark`, and every other icon of the app is a symbol of SF Symbols,
+loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
 
 ## A diff side by side
 
