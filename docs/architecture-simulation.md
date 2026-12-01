@@ -231,14 +231,16 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md)). Its status says a new file is
   added where its index holds it, whole or some of its lines, and untracked where not
   ([ADR 0186](adr/index.md#0186)). A conflicted file holds what each
-  side did to it, as git names the conflict: modified by both, added by both, deleted by one
-  side, or by both, as after a rename on each; a stash pop's is what the index or the commits
-  since and the stash did, a change or a deletion. A file both sides have holds git's markers
-  of one to three conflicts, by the seed, a stash pop's of one; one a side deleted holds none
-  to count. A side that deleted the file, taken, removes it. A file resolved keeps its
-  conflict, which undoing makes again whatever its kind, past a commit, until the index is set
-  back or a command stops at a conflict again; the status names it while something waits
-  ([ADR 0173](adr/index.md#0173)).
+  side did to it, as git names the conflict: modified by both, added by both, or deleted by one
+  side; a stash pop's is what the index and the stash did. The fake keeps the texts of its
+  stages, base, ours and theirs. A file both sides have holds what the merge wrote, git's
+  markers around each conflict, which the status counts from the file as the executor does, so
+  markers edited out leave none to count; one a side deleted holds the other side, and none to
+  count. A side taken holds its stage's text; one that deleted the file, taken, removes it. A
+  file resolved keeps its conflict, which undoing makes again whatever its kind, past a commit,
+  until the index is set back or a command stops at a conflict again, writing the file again as
+  `git checkout -m` merges the stages, its markers naming them "ours" and "theirs"; the status
+  names it while something waits ([ADR 0173](adr/index.md#0173)).
   A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
@@ -335,27 +337,39 @@ from the calls the simulator hands it. GitDesk's part of it:
   that merges ends having fetched, with the changes in the way of its merge, as the executor
   tells them (`inTheWayOfMerge` of `test/fake_git/commands.zig`): each file its merge would
   refuse to overwrite is among them, so the merge that runs refuses none in git's words.
-- **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
-  revert, a reorder and a squash stop at a conflict one time in three, by the
-  seed, what the command names and the commit HEAD names, so the same command
-  stops again until the history changes. The repository is then in the middle of a merge,
-  rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
-  once more when it is continued: the continue is done, as a skip or a continue that stops at the
-  next patch of a series is
-  ([ADR 0187](adr/index.md#0187)).
+- **Conflicts.** A merge, a pull's merge, a rebase, a cherry-pick, a revert, a reorder, a
+  squash, a stash pop and a `git am` with `--3way` merge the files of three trees as git does
+  (`mergeTrees` of `test/fake_git/repository.zig`): a file one side changed is as that side has
+  it, one both changed alike is so, and one both changed otherwise is merged line by line as git's
+  xdiff merges it (`merge` of `test/fake_git/text.zig`, held to git's by a test), or is conflicted
+  where its lines conflict, a side deleted it, or it is a binary, a link or a submodule. The
+  markers name the sides as git names them: `HEAD` and the branch merged, the commit picked by
+  its sha and summary, `parent of` it for a revert, "Updated upstream" and "Stashed changes" for
+  a stash. A command stops where its files conflict: the files it merged are in the index, and
+  the repository in the middle of a merge, rebase, cherry-pick or revert. A rebase, a reorder and
+  a squash pick their commits one by one, as git's sequencer does, from a HEAD that names no
+  branch, which the branch names once the last is picked; a cherry-pick of several commits picks
+  them so too. A continue commits the resolution with the message of the commit stopped at, or
+  git's message of a merge or a revert, and goes on with the commits left, which may stop again:
+  the continue is done, as a skip or a continue that stops at the next patch of a series is
+  ([ADR 0187](adr/index.md#0187)). An abort goes back to the commit HEAD named as the operation
+  began, the branch of a rebase checked out again; that of a `git am` sets the index back only
+  while HEAD names the commit the am last stopped at, and else forgets the am.
   A rebase stopped at an `edit` step, which only a session's
   start and a change from outside make, refuses to go on while a change git tracks is not
   added. A stash pop is refused, and keeps the stash, when it would
   overwrite a change of the working tree to a file the stash holds, or an untracked file in
-  the way. It stops at a conflict one time in three in a file of the stash that the index or
-  a commit since the stash changed too: it brings the rest of the stash back, leaves the
-  conflicted file with no operation and, with no untracked file in the way, drops the stash, as
-  the executor does after git's pop. The fake's status names the operation
+  the way. It merges the stash with the index, from the commit the stash was made on: where it
+  conflicts, it leaves what it merged in the index and the conflicted file with no operation and,
+  with no untracked file in the way, the executor drops the stash after git's pop; where it
+  doesn't, the index is as it was. The fake's status names the operation
   as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
   continuing and aborting go as in git; an abort without an operation that waits fails, as the
   executor's does, and a terminal gives such conflicts up as `git reset --merge` does. A command
   that needs a repository at rest, or an index without conflicted files, fails while one waits
-  or a file is conflicted.
+  or a file is conflicted, but a merge, a cherry-pick and a revert, which git runs while a rebase
+  or a `git am` waits. A session's start and a change from outside make commits whose texts
+  conflict in `app.js`, and run the command that stops at them.
 - **The branches of the remote.** The remote has branches of its own, which a fetch sees.
   Deleting a branch leaves the remote's unless the request asks for it; asked, a remote with a
   hook that declines, as the ordinary state's has, refuses one time in three, which keeps the

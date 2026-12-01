@@ -38,7 +38,6 @@ const dropUpstream = repo_file.dropUpstream;
 const trackingOf = repo_file.trackingOf;
 const edited = repo_file.edited;
 const commands_file = @import("commands.zig");
-const over = commands_file.over;
 const giveUp = commands_file.giveUp;
 const stopToEdit = commands_file.stopToEdit;
 const resolveAsIs = commands_file.resolveAsIs;
@@ -124,7 +123,7 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
     // that doesn't apply, and the third a rebase that applies patches at a commit it didn't apply,
     // each before one that is applied, one that doesn't apply either, or none.
     const drawn = r.uintLessThan(usize, operations.len + 3);
-    if (drawn == operations.len) return stopToEdit(repo, r.uintLessThan(u32, 2));
+    if (drawn == operations.len) return stopToEdit(world, repo, r.uintLessThan(u32, 2));
     if (drawn == operations.len + 1) {
         // git applies no patch to an index that holds a change.
         if (!repo_file.indexIsHead(repo)) return;
@@ -150,15 +149,137 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
         .rebase, .cherryPick, .am => r.uintLessThan(u32, 2),
         else => 0,
     };
-    try world.stopAt(repo, operation, pending);
-    if (operation == .am) {
-        repo.patch = mailbox_patch;
-        repo.patches.clearRetainingCapacity();
+    stopIn(world, world.w(), repo, operation, pending) catch |e| switch (e) {
+        // git refused, as over a change in its way, or stopped at the conflict.
+        error.Failed, error.Rejected => {},
+        else => |other| return other,
+    };
+}
+
+/// `text` with each conflict between git's markers edited out, its own side kept, as someone does
+/// in an editor.
+fn oursOf(a: Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var in: enum { outside, ours, theirs } = .outside;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var first = true;
+    while (lines.next()) |line| {
+        const begins = std.mem.startsWith(u8, line, "<<<<<<<");
+        const between = std.mem.eql(u8, line, "=======");
+        const ends = std.mem.startsWith(u8, line, ">>>>>>>");
+        switch (in) {
+            .outside => if (begins) {
+                in = .ours;
+                continue;
+            },
+            .ours => if (between) {
+                in = .theirs;
+                continue;
+            },
+            .theirs => {
+                if (ends) in = .outside;
+                continue;
+            },
+        }
+        if (!first) try out.append(a, '\n');
+        first = false;
+        try out.appendSlice(a, line);
     }
-    // The stash a pop that conflicted keeps, of the current branch (ADR 0247).
-    if (operation == .conflictsLeft and repo_file.branchStash(repo) == null) {
-        const branch: ?[]const u8 = if (eql(repo.branch, detached)) null else repo.branch;
-        try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, branch);
+    return out.items;
+}
+
+/// An edit of `conflicted` to `base` with its lines changed as `tag` says (`conflictingText`).
+fn editOf(world: *World, base: []const u8, tag: []const u8) !repo_file.Edit {
+    return .{ .path = conflicted, .blob = try world.text(try world.conflictingText(base, tag)) };
+}
+
+/// A file of `patched` at `path`.
+fn addOf(world: *World, path: []const u8) !repo_file.Edit {
+    return .{ .path = path, .blob = try world.text(repo_file.patched) };
+}
+
+/// `repo` stops at a conflict of `operation` run in a terminal, with `pending` more commits or
+/// patches to apply after it: the terminal makes commits whose texts conflict in `conflicted`,
+/// which the last commit has, and runs the command, which stops as git does. Its change is given
+/// up first, as a command in its way would refuse. A merge merges a branch made for it, a rebase
+/// rebases onto one, a cherry-pick picks a commit and a revert takes back one the branch changed
+/// since; a `git am` applies a patch with `--3way`; a stash pop, which keeps the stash, pops a
+/// stash over a change of the index.
+fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pending: u32) !void {
+    const tip = tipOf(repo) orelse return;
+    const was = try world.headText(a, repo, conflicted) orelse return;
+    if (repo.operation != null or repo.conflicts.items.len != 0) return;
+    try world.materialize(repo);
+    unchange(repo, conflicted);
+    const who = world.at(other_author);
+    const in: M.Subject = .{ .repository = repo.path };
+    world.made_outside += 1;
+    const name = try world.w().print("elsewhere-{d}", .{world.made_outside});
+    const added = try world.w().print("elsewhere-{d}.txt", .{world.made_outside});
+    switch (operation) {
+        .merge, .rebase, .cherryPick => {
+            const theirs = try world.makeCommit(.{
+                .parents = &.{tip},
+                .tree = try edited(a, world.headTree(repo), &.{try editOf(world, was, "theirs")}),
+                .summary = "Change app.js elsewhere",
+                .author = who,
+            });
+            if (operation != .cherryPick) try setRef(world.w(), &repo.git.branches, name, theirs.sha);
+            _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);
+            switch (operation) {
+                .merge => try world.run(a, .@"Git.Merge", .{ .branch = name, .strategy = .merge }, in),
+                .rebase => {
+                    if (pending != 0)
+                        _ = try world.commitEdits(repo, "Add a file here", &.{try addOf(world, added)}, who);
+                    try world.rebaseOntoCommit(a, repo, .@"Git.Rebase", theirs.sha, name);
+                },
+                else => {
+                    var shas: std.ArrayList([]const u8) = .empty;
+                    try shas.append(a, theirs.sha);
+                    if (pending != 0) try shas.append(a, (try world.makeCommit(.{
+                        .parents = &.{theirs.sha},
+                        .tree = try edited(a, theirs.tree, &.{try addOf(world, added)}),
+                        .summary = "Add a file elsewhere",
+                        .author = who,
+                    })).sha);
+                    if (eql(repo.branch, detached)) return;
+                    try world.run(a, .@"Git.CherryPick", .{ .shas = shas.items, .branch = repo.branch }, in);
+                },
+            }
+        },
+        .revert => {
+            const first = try world.commitEdits(repo, "Change app.js", &.{try editOf(world, was, "first")}, who);
+            const first_text = (try world.headText(a, repo, conflicted)).?;
+            _ = try world.commitEdits(repo, "Change app.js again", &.{try editOf(world, first_text, "again")}, who);
+            try world.run(a, .@"Git.Revert", .{ .sha = first.sha }, in);
+        },
+        .am => {
+            _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);
+            // The patch it stops at changes the lines the commit changed, and one more after it
+            // the same lines again, as the commit has them.
+            const next: []const Patch = &.{.{ .subject = mailbox_patch, .does = .conflicts }};
+            const left: []const Patch = if (pending != 0) next else &.{};
+            try world.stopNotApplied(repo, .am, "Change absent.txt by mail", left);
+            repo.pending += 1;
+            try repo.patches.insert(world.w(), 0, .{
+                .subject = "Change app.js by mail",
+                .does = .conflicts,
+                .path = conflicted,
+                .before = was,
+                .after = try world.conflictingText(was, "mail"),
+            });
+            try world.run(a, .@"Git.Skip", {}, in);
+        },
+        .conflictsLeft => {
+            // A stash of a change of the file, and the index holding another one.
+            const branch: ?[]const u8 = if (eql(repo.branch, detached)) null else repo.branch;
+            try world.writeText(repo, conflicted, try world.conflictingText(was, "stashed"));
+            try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, branch);
+            unchange(repo, conflicted);
+            try world.writeText(repo, conflicted, try world.conflictingText(was, "staged"));
+            try repo.staged.append(world.w(), conflicted);
+            try commands_file.popStash(world, a, repo, repo.git.stashes.items.len - 1, false);
+        },
     }
 }
 
@@ -331,9 +452,15 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             unchange(repo, taken_back.path);
         } else if (repo.conflicts.items.len != 0) {
             const at_ = random.uintLessThan(usize, repo.conflicts.items.len);
-            const c = &repo.conflicts.items[at_];
-            if (c.marked != null and random.boolean()) {
-                c.marked = if (c.resolvedByHand()) 1 + random.uintLessThan(u32, 3) else 0;
+            const c = repo.conflicts.items[at_];
+            const marked = try world.markedOf(a, repo, c);
+            if (marked != null and random.boolean()) {
+                const now = (try world.workingText(a, repo, c.path)).?;
+                const text = if (marked == 0)
+                    try commands_file.remerged(world, a, repo, c.path) orelse now
+                else
+                    try oursOf(a, now);
+                try world.setWorking(repo, c.path, text);
             } else if (!repo.locked and repo.away == null) {
                 try resolveAsIs(world, repo, at_, true);
             }
@@ -393,7 +520,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         // A merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop
         // leaves one, or a rebase stops to edit; or what waits is given up.
         10 => if (repo.operation != null) {
-            over(repo);
+            try world.abandon(repo);
         } else if (repo.conflicts.items.len != 0) {
             giveUp(repo);
         } else try world.stopSomewhere(repo, random),

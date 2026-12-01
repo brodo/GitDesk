@@ -178,12 +178,32 @@ pub const Repo = struct {
     /// command stops at a conflict again. The status names them while something waits
     /// (docs/adr/index.md#0173).
     resolved: std.ArrayList(t.Conflict) = .empty,
+    /// What git keeps of each conflicted file, and of each resolved one whose conflict it holds:
+    /// the texts of its stages, which taking a side and making the conflict again read.
+    stages: std.ArrayList(Stages) = .empty,
     /// The files that a command which stopped at a conflict changed, and were unchanged before it:
     /// giving it up sets them back.
     applied: std.ArrayList([]const u8) = .empty,
-    /// How many commits the rebase, cherry-pick or `git am` in progress still has to apply:
-    /// continuing it stops at each.
+    /// How many patches the `git am` or the rebase that applies patches in progress still has to
+    /// apply: continuing it stops at each.
     pending: u32 = 0,
+    /// The commits the rebase, cherry-pick or revert in progress has left to apply, oldest first,
+    /// as git's sequencer keeps them (`todo`).
+    todo: std.ArrayList(Pick) = .empty,
+    /// The commit the rebase, cherry-pick or revert in progress stopped at, whose message a
+    /// continue commits the resolution with; null once it is committed or left out.
+    stopped_at: ?Pick = null,
+    /// The commit HEAD named as the operation in progress began: giving it up goes back there.
+    orig_head: ?[]const u8 = null,
+    /// The branch the rebase in progress rebases, as git keeps it in `head-name`: HEAD names no
+    /// branch while it runs, and the branch names the last commit once it is done. Null for a
+    /// rebase started on a detached HEAD.
+    head_name: ?[]const u8 = null,
+    /// The commit HEAD named as the `git am` in progress last stopped (`abort-safety`): giving it
+    /// up sets the index back only while HEAD names it still.
+    abort_safety: ?[]const u8 = null,
+    /// The summary of the commit the merge in progress makes: git's message of it.
+    merge_msg: []const u8 = "",
     /// The rebase in progress stopped at an `edit` step, with no conflicted file: it waits for
     /// the commit to be changed, and refuses to go on while a change git tracks is not added.
     editing: bool = false,
@@ -273,11 +293,153 @@ pub const Patch = struct {
         adds,
         /// It doesn't apply: the `git am` stops, and changes nothing.
         notApplied,
-        /// It conflicts, as one applied with `--3way`.
+        /// It changes the file `path` from `before` to `after` where the file holds neither, and is
+        /// applied with `--3way`: a merge of the file's lines, which conflicts where they do. One
+        /// without texts changes the lines of `conflicted` that HEAD has another way.
         conflicts,
     },
     path: []const u8 = "",
+    before: ?[]const u8 = null,
+    after: ?[]const u8 = null,
 };
+
+/// What git keeps of a file a merge of three trees left conflicted: the text of its base, ours
+/// and theirs, each null where that side has no such file (the stages 1 to 3 of its index), and
+/// what the working tree held as the merge left it.
+pub const Stages = struct {
+    path: []const u8,
+    base: ?[]const u8,
+    ours: ?[]const u8,
+    theirs: ?[]const u8,
+    /// The file as the merge wrote it: both sides between git's markers, or the side that has
+    /// it where the other deleted it, or ours where git merges no lines of it.
+    merged: []const u8,
+
+    /// The conflict git names of it: what each side did to the file.
+    pub fn conflict(s: Stages) t.Conflict {
+        return .{ .path = s.path, .head = sideOf(s.base, s.ours), .incoming = sideOf(s.base, s.theirs) };
+    }
+
+    fn sideOf(base: ?[]const u8, side: ?[]const u8) t.SideChange {
+        return if (side == null) .deleted else if (base == null) .added else .modified;
+    }
+};
+
+/// A commit a rebase, a cherry-pick or a revert applies, as a step of git's sequencer: picked,
+/// its changes taken back, or picked and squashed into the commit before it, which then has
+/// `message`.
+pub const Pick = struct {
+    commit: *const Commit,
+    how: enum { pick, revert, squash } = .pick,
+    message: ?Rewrite.Message = null,
+};
+
+/// What a merge of three trees made (`mergeTrees`): the files of each path it merged, ours where
+/// one is conflicted, and the conflicted ones.
+pub const TreeMerge = struct {
+    tree: []const Entry,
+    conflicts: []const Stages,
+};
+
+/// The merge of the trees `ours` and `theirs`, made from `base`, as git's merge makes it: a file
+/// one side changed is as that side has it, one both changed alike is so, and one both changed
+/// otherwise is merged line by line (`text.merge`), or conflicted where its lines conflict, one
+/// side deleted it, or it is no text git merges.
+pub fn mergeTrees(
+    world: *World,
+    a: Allocator,
+    base: []const Entry,
+    ours: []const Entry,
+    theirs: []const Entry,
+    labels: text_file.Labels,
+) !TreeMerge {
+    var paths: std.ArrayList([]const u8) = .empty;
+    for ([_][]const Entry{ base, ours, theirs }) |tree| for (tree) |entry| {
+        if (!has(paths.items, entry.path)) try paths.append(a, entry.path);
+    };
+    std.mem.sortUnstable([]const u8, paths.items, {}, lessThan);
+    var edits: std.ArrayList(Edit) = .empty;
+    var conflicting: std.ArrayList(Stages) = .empty;
+    for (paths.items) |path| {
+        const b = blobIn(base, path);
+        const o = blobIn(ours, path);
+        const th = blobIn(theirs, path);
+        if (o == th or b == th) continue;
+        if (b == o) {
+            try edits.append(a, .{ .path = path, .blob = th });
+            continue;
+        }
+        const stages: Stages = .{
+            .path = path,
+            .base = if (b) |blob| try world.blobText(a, path, blob) else null,
+            .ours = if (o) |blob| try world.blobText(a, path, blob) else null,
+            .theirs = if (th) |blob| try world.blobText(a, path, blob) else null,
+            .merged = "",
+        };
+        var held = stages;
+        if (stages.ours == null or stages.theirs == null) {
+            held.merged = (stages.ours orelse stages.theirs).?;
+        } else if (mergesLines(path)) {
+            const merged = try text_file.merge(a, stages.base orelse "", stages.ours.?, stages.theirs.?, labels);
+            if (merged.conflicts == 0) {
+                try edits.append(a, .{ .path = path, .blob = try world.text(merged.text) });
+                continue;
+            }
+            held.merged = merged.text;
+        } else held.merged = stages.ours.?;
+        try conflicting.append(a, held);
+    }
+    return .{ .tree = try edited(a, ours, edits.items), .conflicts = conflicting.items };
+}
+
+/// Whether git merges the lines of the file at `path`: not of a binary, a link or a submodule.
+fn mergesLines(path: []const u8) bool {
+    const special = specialOf(path) orelse return true;
+    return switch (special) {
+        .binary, .link, .submodule => false,
+        .empty, .mode, .tooLong, .notUtf8 => true,
+    };
+}
+
+/// How many conflicts git's markers mark in the conflicted file `c` of `repo`, as the status counts
+/// them (`markedIn` of src/exec/waiting.zig): its lines that begin one, where both sides have the
+/// file and it is text; null where a side deleted it, git takes it as binary, or it is not there.
+pub fn markedOf(world: *const World, a: Allocator, repo: *const Repo, c: t.Conflict) !?u32 {
+    if (c.head == .deleted or c.incoming == .deleted) return null;
+    if (specialOf(c.path) == .binary) return null;
+    const now = try world.workingText(a, repo, c.path) orelse return null;
+    if (std.mem.findScalar(u8, now[0..@min(now.len, 8000)], 0) != null) return null;
+    return text_file.markers(now);
+}
+
+/// The conflicted files of `repo`, each with the conflicts its markers mark.
+pub fn conflictsOf(world: *const World, a: Allocator, repo: *const Repo) ![]t.Conflict {
+    const out = try a.dupe(t.Conflict, repo.conflicts.items);
+    for (out) |*c| c.marked = try world.markedOf(a, repo, c.*);
+    return out;
+}
+
+/// What git keeps of the conflict of the file at `path` of `repo`, if it keeps one.
+pub fn stagesOf(repo: *const Repo, path: []const u8) ?Stages {
+    for (repo.stages.items) |s| if (eql(s.path, path)) return s;
+    return null;
+}
+
+/// `repo` keeps `stages` of their file, in place of what it kept of it.
+pub fn keepStages(world: *World, repo: *Repo, stages: Stages) !void {
+    const kept: Stages = .{
+        .path = try world.keep(stages.path),
+        .base = if (stages.base) |s| try world.keep(s) else null,
+        .ours = if (stages.ours) |s| try world.keep(s) else null,
+        .theirs = if (stages.theirs) |s| try world.keep(s) else null,
+        .merged = try world.keep(stages.merged),
+    };
+    for (repo.stages.items) |*held| if (eql(held.path, stages.path)) {
+        held.* = kept;
+        return;
+    };
+    try repo.stages.append(world.w(), kept);
+}
 
 /// What a file a patch adds holds.
 pub const patched = "patched\n";
@@ -612,7 +774,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .patch = if (patchesWait(repo)) repo.patch else null,
         .rebasedBranch = rebasedBranchOf(repo),
         .mergedBranch = mergedBranchOf(repo),
-        .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
+        .conflicts = try world.conflictsOf(a, repo),
         .resolved = try resolvedOf(a, repo),
         .commits = commits,
         .totalCommits = mine.count(),
@@ -700,13 +862,12 @@ fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const 
     return changes;
 }
 
-/// The branch the rebase of `repo` that waits rebases, as git keeps it in `head-name`: the fake
-/// keeps HEAD on the branch while it rebases. Null while none waits, and for one started on a
-/// detached HEAD
+/// The branch the rebase of `repo` that waits rebases, as git keeps it in `head-name`, while HEAD
+/// names no branch. Null while none waits, and for one started on a detached HEAD
 /// (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
 fn rebasedBranchOf(repo: *const Repo) ?[]const u8 {
-    if (repo.operation != .rebase or eql(repo.branch, detached)) return null;
-    return repo.branch;
+    if (repo.operation != .rebase) return null;
+    return repo.head_name;
 }
 
 /// The one local branch of `repo` whose tip is the commit the merge that waits brings, as
@@ -1191,16 +1352,17 @@ pub fn keepWorkingTree(world: *World, repo: *Repo, from: []const Entry, to: []co
 }
 
 /// Takes the commit `merging` into HEAD of `repo` as `git merge` does: nothing where HEAD has
-/// it, a fast-forward where HEAD has no commit of its own, else a merge, which may stop at a
-/// conflict. A merge commit has `summary`; a squash commits the changes alone, as
+/// it, a fast-forward where HEAD has no commit of its own, else a merge of the two trees from the
+/// commit both descend from (`mergeTrees`), whose markers name the commit `label`. It stops at a
+/// conflict where the files of the two conflict, as a merge that waits, a squash too, for a commit
+/// of one parent. A merge commit has `summary`; a squash commits the changes alone, as
 /// "Squashed commit of the following:".
 pub fn mergeIn(
     world: *World,
     a: Allocator,
     repo: *Repo,
-    effect: M.Effect,
     merging: []const u8,
-    named: []const u8,
+    label: []const u8,
     squash: bool,
     summary: []const u8,
 ) Error!void {
@@ -1210,19 +1372,27 @@ pub fn mergeIn(
     try world.indexFree(a, repo);
     const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
     if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
-    // A squash that conflicts waits as a merge, for a commit of one parent. Neither
-    // overwrites a change of the working tree: git refuses first.
-    if (world.conflicts(repo, effect, named)) {
-        try world.untouched(repo, &.{conflicted}, "merge");
-        const stopped = world.stop(repo, .merge, 0);
-        repo.squashing = squash;
-        if (!squash) repo.merge_head = world.commitOf(merging).?.sha;
-        return stopped;
-    }
     const base = try world.mergeBase(a, ours, merging);
     const head = world.commitOf(ours).?;
-    const tree = try mergedTree(a, if (base) |b| b.tree else &.{}, head.tree, world.commitOf(merging).?.tree);
-    try world.untouched(repo, try pathsOf(a, try diffTrees(a, head.tree, tree)), "merge");
+    const theirs = world.commitOf(merging).?;
+    const merged = try world.mergeTrees(a, if (base) |b| b.tree else &.{}, head.tree, theirs.tree, .{
+        .ours = "HEAD",
+        .theirs = label,
+    });
+    const tree = merged.tree;
+    var touched: std.ArrayList([]const u8) = .empty;
+    try touched.appendSlice(a, try pathsOf(a, try diffTrees(a, head.tree, tree)));
+    for (merged.conflicts) |s| try touched.append(a, s.path);
+    // Neither overwrites a change of the working tree: git refuses first.
+    try world.untouched(repo, touched.items, "merge");
+    if (merged.conflicts.len != 0) {
+        const stopped = world.stop(repo, .merge, head.tree, merged);
+        repo.orig_head = ours;
+        repo.squashing = squash;
+        repo.merge_head = if (squash) null else theirs.sha;
+        repo.merge_msg = if (squash) "Squashed commit of the following:" else try world.keep(summary);
+        return stopped;
+    }
     try world.identified(repo);
     var parents: std.ArrayList([]const u8) = .empty;
     try parents.append(a, head.sha);
@@ -1661,31 +1831,6 @@ pub fn edited(a: Allocator, tree: []const Entry, edits: []const Edit) ![]const E
     }
     std.mem.sortUnstable(Entry, out.items, {}, entryByPath);
     return out.items;
-}
-
-/// `base` with the changes of `commits`, oldest first, each file as the commit has it.
-pub fn replayed(a: Allocator, base: []const Entry, commits: []const *const Commit) ![]const Entry {
-    var tree = base;
-    for (commits) |c| {
-        const edits = try a.alloc(Edit, c.files.len);
-        for (edits, c.files) |*e, file| e.* = .{ .path = file.path, .blob = blobIn(c.tree, file.path) };
-        tree = try edited(a, tree, edits);
-    }
-    return tree;
-}
-
-/// What a merge of `theirs` into `ours` holds, from `base`, where neither stops at a conflict: a
-/// file as the side that changed it has it, and as `theirs` has it where both did.
-pub fn mergedTree(a: Allocator, base: []const Entry, ours: []const Entry, theirs: []const Entry) ![]const Entry {
-    var edits: std.ArrayList(Edit) = .empty;
-    for (theirs) |entry| if (blobIn(base, entry.path) != entry.blob) try edits.append(a, .{
-        .path = entry.path,
-        .blob = entry.blob,
-    });
-    for (base) |entry| {
-        if (blobIn(theirs, entry.path) == null) try edits.append(a, .{ .path = entry.path, .blob = null });
-    }
-    return edited(a, ours, edits.items);
 }
 
 pub fn sameTree(x: []const Entry, y: []const Entry) bool {

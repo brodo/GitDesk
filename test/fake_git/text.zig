@@ -255,6 +255,282 @@ fn same(x: Line, y: Line, ignore_whitespace: bool) bool {
     return if (ignore_whitespace) x.eqlIgnoringSpace(y) else x.eql(y);
 }
 
+/// A change of one text to another: the `old_len` lines of the old text from `old_at` on became
+/// the `new_len` lines of the new one from `new_at` on.
+const Change = struct { old_at: usize, old_len: usize, new_at: usize, new_len: usize };
+
+/// The changes of `old` to `new`, in order, each a run of lines removed and added together.
+fn changesOf(a: Allocator, old: []const Line, new: []const Line) Allocator.Error![]const Change {
+    const ops = try script(a, old, new, false);
+    var out: std.ArrayList(Change) = .empty;
+    var i: usize = 0;
+    var j: usize = 0;
+    var k: usize = 0;
+    while (k < ops.len) {
+        if (ops[k] == .same) {
+            i += 1;
+            j += 1;
+            k += 1;
+            continue;
+        }
+        var change: Change = .{ .old_at = i, .old_len = 0, .new_at = j, .new_len = 0 };
+        while (k < ops.len and ops[k] != .same) : (k += 1) switch (ops[k]) {
+            .removed => change.old_len += 1,
+            .added => change.new_len += 1,
+            .same => unreachable,
+        };
+        i += change.old_len;
+        j += change.new_len;
+        try out.append(a, change);
+    }
+    return out.items;
+}
+
+/// What a side of a merge is called on the lines of git's markers: `<<<<<<< ours`, and
+/// `>>>>>>> theirs`.
+pub const Labels = struct { ours: []const u8, theirs: []const u8 };
+
+/// What a merge of three texts made: the text, with git's markers around each conflict, and how
+/// many conflicts it has.
+pub const Merged = struct { text: []const u8, conflicts: u32 };
+
+/// A part of a merge, as git's xdiff keeps it (`xdmerge_t` of xdiff/xmerge.c): the lines of the
+/// base, ours and theirs it spans, and what it takes.
+const Part = struct {
+    how: enum { conflict, ours, theirs, alike },
+    i0: usize,
+    chg0: usize,
+    i1: usize,
+    chg1: usize,
+    i2: usize,
+    chg2: usize,
+};
+
+/// The merge of `ours` and `theirs`, two texts made from `base`, as git's merge of a file makes it
+/// (`xdl_merge` of xdiff/xmerge.c, at the level `XDL_MERGE_ZEALOUS` a merge of git uses): a change
+/// of one side alone is taken; changes of both sides that touch or overlap are a conflict, but
+/// where both made the same; a conflict is narrowed to the lines its two sides differ in, and
+/// conflicts no more than three lines apart are one. A conflict is written between git's markers,
+/// ours first.
+pub fn merge(a: Allocator, base: []const u8, ours: []const u8, theirs: []const u8, labels: Labels) !Merged {
+    const b = try split(a, base);
+    const o = try split(a, ours);
+    const th = try split(a, theirs);
+    const c1 = try changesOf(a, b, o);
+    const c2 = try changesOf(a, b, th);
+    if (c1.len == 0) return .{ .text = theirs, .conflicts = 0 };
+    if (c2.len == 0) return .{ .text = ours, .conflicts = 0 };
+    var parts: std.ArrayList(Part) = .empty;
+    var x: usize = 0;
+    var y: usize = 0;
+    while (x < c1.len and y < c2.len) {
+        const s1 = c1[x];
+        const s2 = c2[y];
+        if (s1.old_at + s1.old_len < s2.old_at) {
+            try appendPart(a, &parts, .{
+                .how = .ours,
+                .i0 = s1.old_at,
+                .chg0 = s1.old_len,
+                .i1 = s1.new_at,
+                .chg1 = s1.new_len,
+                .i2 = s2.new_at + s1.old_at - s2.old_at,
+                .chg2 = s1.old_len,
+            });
+            x += 1;
+            continue;
+        }
+        if (s2.old_at + s2.old_len < s1.old_at) {
+            try appendPart(a, &parts, .{
+                .how = .theirs,
+                .i0 = s2.old_at,
+                .chg0 = s2.old_len,
+                .i1 = s1.new_at + s2.old_at - s1.old_at,
+                .chg1 = s2.old_len,
+                .i2 = s2.new_at,
+                .chg2 = s2.new_len,
+            });
+            y += 1;
+            continue;
+        }
+        const alike = s1.old_at == s2.old_at and s1.old_len == s2.old_len and s1.new_len == s2.new_len and
+            sameLines(o[s1.new_at..][0..s1.new_len], th[s2.new_at..][0..s2.new_len]);
+        if (!alike) {
+            const off: isize = @as(isize, @intCast(s1.old_at)) - @as(isize, @intCast(s2.old_at));
+            const ffo: isize = off + @as(isize, @intCast(s1.old_len)) - @as(isize, @intCast(s2.old_len));
+            var at0: isize = @intCast(s1.old_at);
+            var at1: isize = @intCast(s1.new_at);
+            var at2: isize = @intCast(s2.new_at);
+            if (off > 0) {
+                at0 -= off;
+                at1 -= off;
+            } else at2 += off;
+            var chg0: isize = @as(isize, @intCast(s1.old_at + s1.old_len)) - at0;
+            var chg1: isize = @as(isize, @intCast(s1.new_at + s1.new_len)) - at1;
+            var chg2: isize = @as(isize, @intCast(s2.new_at + s2.new_len)) - at2;
+            if (ffo < 0) {
+                chg0 -= ffo;
+                chg1 -= ffo;
+            } else chg2 += ffo;
+            try appendPart(a, &parts, .{
+                .how = .conflict,
+                .i0 = @intCast(at0),
+                .chg0 = @intCast(chg0),
+                .i1 = @intCast(at1),
+                .chg1 = @intCast(chg1),
+                .i2 = @intCast(at2),
+                .chg2 = @intCast(chg2),
+            });
+        }
+        const end1 = s1.old_at + s1.old_len;
+        const end2 = s2.old_at + s2.old_len;
+        if (end1 >= end2) y += 1;
+        if (end2 >= end1) x += 1;
+    }
+    for (c1[x..]) |s1| try appendPart(a, &parts, .{
+        .how = .ours,
+        .i0 = s1.old_at,
+        .chg0 = s1.old_len,
+        .i1 = s1.new_at,
+        .chg1 = s1.new_len,
+        .i2 = s1.old_at + th.len - b.len,
+        .chg2 = s1.old_len,
+    });
+    for (c2[y..]) |s2| try appendPart(a, &parts, .{
+        .how = .theirs,
+        .i0 = s2.old_at,
+        .chg0 = s2.old_len,
+        .i1 = s2.old_at + o.len - b.len,
+        .chg1 = s2.old_len,
+        .i2 = s2.new_at,
+        .chg2 = s2.new_len,
+    });
+    const refined = try refine(a, parts.items, o, th);
+    const simple = simplify(refined);
+    return write(a, simple, o, th, labels);
+}
+
+fn sameLines(x: []const Line, y: []const Line) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |p, q| if (!p.eql(q)) return false;
+    return true;
+}
+
+/// `part` joins the last of `parts` where it touches it, which is a conflict unless both take
+/// the same side (`xdl_append_merge`); else it follows it.
+fn appendPart(a: Allocator, parts: *std.ArrayList(Part), part: Part) !void {
+    if (parts.items.len != 0) {
+        const m = &parts.items[parts.items.len - 1];
+        if (part.i1 <= m.i1 + m.chg1 or part.i2 <= m.i2 + m.chg2) {
+            if (part.how != m.how) m.how = .conflict;
+            m.chg0 = part.i0 + part.chg0 - m.i0;
+            m.chg1 = part.i1 + part.chg1 - m.i1;
+            m.chg2 = part.i2 + part.chg2 - m.i2;
+            return;
+        }
+    }
+    try parts.append(a, part);
+}
+
+/// Each conflict of `parts` narrowed to the lines its two sides differ in, one conflict for each
+/// change between them, or none where they are alike (`xdl_refine_conflicts`).
+fn refine(a: Allocator, parts: []const Part, o: []const Line, th: []const Line) ![]Part {
+    var out: std.ArrayList(Part) = .empty;
+    for (parts) |m| {
+        if (m.how != .conflict or m.chg1 == 0 or m.chg2 == 0) {
+            try out.append(a, m);
+            continue;
+        }
+        const between = try changesOf(a, o[m.i1..][0..m.chg1], th[m.i2..][0..m.chg2]);
+        if (between.len == 0) {
+            var alike = m;
+            alike.how = .alike;
+            try out.append(a, alike);
+            continue;
+        }
+        for (between) |c| try out.append(a, .{
+            .how = .conflict,
+            .i0 = m.i0,
+            .chg0 = m.chg0,
+            .i1 = m.i1 + c.old_at,
+            .chg1 = c.old_len,
+            .i2 = m.i2 + c.new_at,
+            .chg2 = c.new_len,
+        });
+    }
+    return out.items;
+}
+
+/// `parts` with two conflicts no more than three lines of ours apart made one
+/// (`xdl_simplify_non_conflicts`).
+fn simplify(parts: []Part) []Part {
+    if (parts.len == 0) return parts;
+    var n: usize = 1;
+    for (parts[1..]) |next| {
+        const m = &parts[n - 1];
+        const begin = m.i1 + m.chg1;
+        if (m.how == .conflict and next.how == .conflict and next.i1 - begin <= 3) {
+            m.chg0 = next.i0 + next.chg0 - m.i0;
+            m.chg1 = next.i1 + next.chg1 - m.i1;
+            m.chg2 = next.i2 + next.chg2 - m.i2;
+        } else {
+            parts[n] = next;
+            n += 1;
+        }
+    }
+    return parts[0..n];
+}
+
+/// The text of a merge of `parts`, ours between them (`xdl_fill_merge_buffer`), and how many
+/// conflicts it has.
+fn write(a: Allocator, parts: []const Part, o: []const Line, th: []const Line, labels: Labels) !Merged {
+    var out: std.ArrayList(Line) = .empty;
+    var conflicts: u32 = 0;
+    var i: usize = 0;
+    for (parts) |m| {
+        switch (m.how) {
+            .alike => continue,
+            .conflict => {
+                conflicts += 1;
+                try out.appendSlice(a, o[i..m.i1]);
+                try out.append(a, .{ .text = try a.print("<<<<<<< {s}", .{labels.ours}) });
+                try appendEnded(a, &out, o[m.i1..][0..m.chg1]);
+                try out.append(a, .{ .text = "=======" });
+                try appendEnded(a, &out, th[m.i2..][0..m.chg2]);
+                try out.append(a, .{ .text = try a.print(">>>>>>> {s}", .{labels.theirs}) });
+            },
+            .ours => {
+                try out.appendSlice(a, o[i..m.i1]);
+                try out.appendSlice(a, o[m.i1..][0..m.chg1]);
+            },
+            .theirs => {
+                try out.appendSlice(a, o[i..m.i1]);
+                try out.appendSlice(a, th[m.i2..][0..m.chg2]);
+            },
+        }
+        i = m.i1 + m.chg1;
+    }
+    try out.appendSlice(a, o[i..]);
+    return .{ .text = try join(a, out.items), .conflicts = conflicts };
+}
+
+/// `lines` go after `out`, the last of them ended by a line end where it has none.
+fn appendEnded(a: Allocator, out: *std.ArrayList(Line), lines: []const Line) !void {
+    try out.appendSlice(a, lines);
+    if (lines.len != 0) out.items[out.items.len - 1].end = true;
+}
+
+/// How many lines of `text` begin a conflict, as git's markers write one: `<<<<<<<`, alone or
+/// before a space.
+pub fn markers(text: []const u8) u32 {
+    var count: u32 = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "<<<<<<<")) continue;
+        if (line.len == 7 or line[7] == ' ') count += 1;
+    }
+    return count;
+}
+
 /// Says of each of `hunks` whether it grows up and down: whether a line of the new text, of
 /// `count` lines, is between it and the hunk before it, or the first line, and between it and the
 /// hunk after it, or the end of the text, as the executor finds it (`grow` of src/exec/patch.zig).

@@ -427,8 +427,7 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
         s.patch,
     });
     // Each with what the head side and the incoming side did to it, and the conflicts its markers
-    // mark. The fake counts them by the seed as it stops by it, and git by what the file holds:
-    // where they differ, so does this line, and the first named difference ends the sequence.
+    // mark.
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
     std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
     for (conflicts) |c| try w.print(" {s} ({t} by head, {t} incoming, {?d} marked)", .{
@@ -497,7 +496,7 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
                         .added => '+',
                         .removed => '-',
                     }),
-                    line.text,
+                    try markerWithoutSha(a, line.text),
                     line.oldLine,
                     line.newLine,
                     if (line.noNewline) " (no line end)" else "",
@@ -519,6 +518,24 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
         },
     }
     return out.written();
+}
+
+/// `line`, where it is git's marker after the side of a commit picked, with the commit's sha said
+/// as `<sha>`: each side's commits have shas of their own.
+fn markerWithoutSha(a: Allocator, line: []const u8) ![]const u8 {
+    if (!std.mem.startsWith(u8, line, ">>>>>>> ")) return line;
+    var out: std.ArrayList(u8) = .empty;
+    var words = std.mem.splitScalar(u8, line, ' ');
+    var first = true;
+    while (words.next()) |word| {
+        if (!first) try out.append(a, ' ');
+        first = false;
+        const hex = word.len >= 7 and for (word) |c| {
+            if (!std.ascii.isHex(c)) break false;
+        } else true;
+        try out.appendSlice(a, if (hex) "<sha>" else word);
+    }
+    return out.items;
 }
 
 fn sorted(a: Allocator, list: []const []const u8) ![]const []const u8 {
@@ -563,73 +580,20 @@ const Named = struct {
 };
 
 /// The differences the fake keeps from git, each with why. One ends its sequence.
-const named = [_]Named{
-    .{
-        .why = "a command stops at a conflict by the seed in the fake, and by what the files hold in git",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                const stops = switch (p.step.effect) {
-                    .@"Git.Merge", .@"Git.Rebase", .@"Git.CherryPick", .@"Git.Revert", .@"Git.Pull" => true,
-                    .@"Git.Reorder", .@"Git.Squash", .@"Git.Continue", .@"Git.StashPop" => true,
-                    else => false,
-                };
-                const fake_waits = lineOf(p.fake.status, "operation");
-                return stops and !std.mem.eql(u8, fake_waits, lineOf(p.real.status, "operation"));
-            }
-        }.holds,
-    },
-    .{
-        .why = "a command run while a rebase or a `git am` waits: git refuses some, and runs others, " ++
-            "where the fake refuses each that needs a repository at rest",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                const waits = lineOf(p.fake_before, "operation rebase").len != 0 or
-                    lineOf(p.fake_before, "operation am").len != 0;
-                const refused = switch (p.fake.ended) {
-                    .failed => |failed| std.mem.endsWith(u8, failed.cause, " is in progress"),
-                    .result => false,
-                };
-                return waits and refused and p.real.ended == .result;
-            }
-        }.holds,
-    },
-    .{
-        .why = "an abort of a `git am` while another git holds the lock of the index: git leaves the " ++
-            "index where HEAD moved since the am stopped, and the fake keeps no HEAD it started at",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                const locked = switch (p.fake.ended) {
-                    .failed => |failed| failed.name == .@"Repository.Locked",
-                    .result => false,
-                };
-                return p.step.effect == .@"Git.Abort" and lineOf(p.fake_before, "operation am").len != 0 and
-                    locked and p.real.ended == .result;
-            }
-        }.holds,
-    },
-};
+const named: []const Named = &.{};
 
-test "a named difference holds only where the two part as it names" {
+test "no difference is named of a command that stops at a conflict on one side alone" {
     const status = "on main, default main\noperation null, patch null, conflicts:\n1 commits:\n  Add a\n";
     const merging = "on main, default main\noperation merge, patch null, conflicts: a.txt\n1 commits:\n  Add a\n";
-    const T = struct {
-        fn parted(step: Step, statuses: [2][]const u8) Parted {
-            return .{
-                .step = step,
-                .at = 1,
-                .fake = .{ .ended = .{ .result = "" }, .status = statuses[0] },
-                .real = .{ .ended = .{ .result = "" }, .status = statuses[1] },
-                .fake_before = status,
-                .real_before = status,
-            };
-        }
+    const parted: Parted = .{
+        .step = .{ .effect = .@"Git.Merge", .a = 0, .b = 0, .c = 1 },
+        .at = 1,
+        .fake = .{ .ended = .{ .result = "" }, .status = status },
+        .real = .{ .ended = .{ .result = "" }, .status = merging },
+        .fake_before = status,
+        .real_before = status,
     };
-    const merge: Step = .{ .effect = .@"Git.Merge", .a = 0, .b = 0, .c = 1 };
-    const diff: Step = .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 };
-    // A command stopped at a conflict on one side alone.
-    try std.testing.expectEqual(0, nameOf(&T.parted(merge, .{ status, merging })));
-    // The diff of a change is git's, line by line: no difference of it is named.
-    try std.testing.expectEqual(null, nameOf(&T.parted(diff, .{ status, merging })));
+    try std.testing.expectEqual(null, nameOf(&parted));
 }
 
 /// Did the effect end the same on both sides: with the same result, or with an error of the same
@@ -645,6 +609,12 @@ fn sameEnd(p: *const Parted) bool {
 fn lineOf(said: []const u8, start: []const u8) []const u8 {
     var lines = std.mem.splitScalar(u8, said, '\n');
     while (lines.next()) |line| if (std.mem.startsWith(u8, line, start)) return line;
+    return "";
+}
+
+/// Why the fake keeps the difference at `n` of `named`.
+fn whyOf(n: usize) []const u8 {
+    for (named, 0..) |each, i| if (i == n) return each.why;
     return "";
 }
 
@@ -989,7 +959,11 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             .fake_before = fake_before,
             .real_before = real_before,
         };
-        if (agree(&parted)) continue;
+        if (agree(&parted)) {
+            // Both stopped at the same conflict: the sequence ends there.
+            if (fake_read == .status and fake_read.status.conflicts.len != 0) return .agreed;
+            continue;
+        }
         if (nameOf(&parted)) |n| return .{ .named = n };
         return .{ .parted = parted };
     }
@@ -1029,7 +1003,7 @@ test "the fake and git agree on random sequences of effects, but where a differe
             // that parts where a difference is named ends before its end, and holds nothing more.
             .named => |n| {
                 std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
-                    i, n + 1, named[n].why,
+                    i, n + 1, whyOf(n),
                 });
                 return error.TestCaseEndedOnANamedDifference;
             },
