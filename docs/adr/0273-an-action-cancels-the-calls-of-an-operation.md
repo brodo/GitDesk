@@ -125,7 +125,7 @@ need no code in a shell.
 
 ## Tried
 
-[uim/test/cancel_by_action_spike_test.zig](../../uim/test/cancel_by_action_spike_test.zig), with
+The spike `uim/test/cancel_by_action_spike_test.zig` of commit c985dec4, with
 the messages there were before the target, what one action does:
 
 - a "Stop syncing?" dialog over a detached call stops it in two messages, the driver's cancel with

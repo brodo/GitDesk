@@ -162,7 +162,7 @@ read there costs one per refusal, a small share of a session's messages.
 
 ## Tried
 
-[uim/test/refusals_spike_test.zig](../../uim/test/refusals_spike_test.zig):
+The spike `uim/test/refusals_spike_test.zig` of commit 99108b70:
 
 - on the runtime alone, a picture made right after an action that is not offered, a stale
   revision, a payload of another type, and a report late for the step its call left, is the last
