@@ -140,7 +140,7 @@ const Events = struct {
             seen.failed = std.mem.span(h.gd_error_name(err.*.error_id));
             seen.cause = try a.dupe(u8, std.mem.span(err.*.cause));
         }
-        if (@as(?*const h.gd_form, shown.form)) |form| {
+        if (@as(?*const h.gd_form, top.form)) |form| {
             seen.form_valid = form.valid != 0;
             seen.form_edits = form.edits;
         }

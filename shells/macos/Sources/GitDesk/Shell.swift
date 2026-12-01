@@ -69,9 +69,6 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     private var popover: (view: gd_view_id, popover: NSPopover, content: PopoverContent)?
     /// The event that was rendered last: what the user sees and acts on.
     private(set) var shown: Shown?
-    /// The last event whose top view was a main view: the controls of the main view and of the
-    /// toolbar are enabled as it says while a view is over them, which takes the input.
-    private var mainOnTop: Shown?
     /// The menu view that is open, and the menu that draws it, for the script that drives the app.
     private var menuView: gd_view_id?
     private(set) var openedMenu: NSMenu?
@@ -147,9 +144,9 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
 
     private func draw(_ shown: Shown) {
         // The main view and the toolbar over it are drawn from the main view's entry in every
-        // event, under a dialog, a menu or a popover too: they show what its model says now.
-        if shown.kind == GD_KIND_MAIN { mainOnTop = shown }
-        let main = shown.kind == GD_KIND_MAIN ? shown : shown.under(enabledAs: mainOnTop ?? shown)
+        // event, under a dialog, a menu or a popover too: they show what its model says now, and
+        // their controls what it offers now.
+        let main = shown.drawing(shown.main)
         toolbar.render(shown, main: main)
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
@@ -159,28 +156,33 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         case GD_KIND_MAIN:
             closeSheet()
         case GD_KIND_MENU where Menus.draws(shown.view), GD_KIND_FOLDOUT where Menus.draws(shown.view):
-            closeSheet()
+            // A sheet under the menu stays open, drawn from its entry.
+            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { closeSheet() }
             openMenu(shown)
         case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover,
              GD_KIND_POPOVER where shown.view == GD_VIEW_ChangesFilterPopover:
-            closeSheet()
+            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { closeSheet() }
             openPopover(shown)
         default:
-            if sheet?.view != shown.view {
-                closeSheet()
-                let next = Dialogs.make(shown, core: core)
-                sheet = (shown.view, next)
-                // The sheet is drawn and laid out before it shows, so that it opens at its size: one
-                // that changes its size after it showed is seen changing, and moves the window it is
-                // on.
-                next.render(shown)
-                next.window.layoutIfNeeded()
-                window.beginSheet(next.window)
-            } else {
-                sheet?.sheet.render(shown)
-            }
+            showSheet(shown)
         }
         busy.show(shown, over: sheet?.sheet.window.contentView ?? content.view)
+    }
+
+    /// Shows the sheet of the dialog `dialog` draws, opening it where another or none is open.
+    private func showSheet(_ dialog: Shown) {
+        if sheet?.view != dialog.view {
+            closeSheet()
+            let next = Dialogs.make(dialog, core: core)
+            sheet = (dialog.view, next)
+            // The sheet is drawn and laid out before it shows, so that it opens at its size: one
+            // that changes its size after it showed is seen changing, and moves the window it is on.
+            next.render(dialog)
+            next.window.layoutIfNeeded()
+            window.beginSheet(next.window)
+        } else {
+            sheet?.sheet.render(dialog)
+        }
     }
 
     /// Draws the main view at the bottom of the stack from its entry, making its screen if another

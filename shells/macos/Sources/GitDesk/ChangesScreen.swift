@@ -303,9 +303,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             details.show(optional(fields.has_description, fields.description) ?? "", current: current)
             for (field, error, hint) in [(GD_CommitMessageForm_summary, summaryError, summaryHint),
                                          (GD_CommitMessageForm_description, descriptionError, descriptionHint)] {
-                error.stringValue = text(gd_CommitMessageForm_error(shown.c.form, field))
+                error.stringValue = text(gd_CommitMessageForm_error(shown.formEntry, field))
                 error.isHidden = error.stringValue.isEmpty
-                hint.stringValue = text(gd_CommitMessageForm_hint(shown.c.form, field))
+                hint.stringValue = text(gd_CommitMessageForm_hint(shown.formEntry, field))
                 hint.isHidden = hint.stringValue.isEmpty
             }
         }

@@ -322,7 +322,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         // The last loaded commit scrolled into view: the next page, where the event offers it, and
         // not while a view over the history takes the input.
-        if row == loaded - 1, askedMore != loaded, let shown, shown.kind == GD_KIND_MAIN,
+        if row == loaded - 1, askedMore != loaded, let shown, shown.onTop,
            shown.can(GD_ACTION_history_loadMore) {
             askedMore = loaded
             core.send(gd_send_history_loadMore)

@@ -466,13 +466,13 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         switch picks {
         case .merge:
             return (gd_form_MergeDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_MergeDialog_error(shown.c.form, GD_MergeDialog_branch)))
+                    text(gd_MergeDialog_error(shown.formEntry, GD_MergeDialog_branch)))
         case .rebase:
             return (gd_form_RebaseDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_RebaseDialog_error(shown.c.form, GD_RebaseDialog_branch)))
+                    text(gd_RebaseDialog_error(shown.formEntry, GD_RebaseDialog_branch)))
         case .cherryPick:
             return (gd_form_CherryPickDialog(window).flatMap { optional($0.pointee.has_branch, $0.pointee.branch) },
-                    text(gd_CherryPickDialog_error(shown.c.form, GD_CherryPickDialog_branch)))
+                    text(gd_CherryPickDialog_error(shown.formEntry, GD_CherryPickDialog_branch)))
         }
     }
 

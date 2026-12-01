@@ -82,9 +82,9 @@ enum FormFields {
             view.setCustomSpacing(6, after: title)
             return Row(view: view, input: input, render: { shown, current in
                 show(shown, current)
-                error.stringValue = GitDesk.text(self.error(shown.c.form, field))
+                error.stringValue = GitDesk.text(self.error(shown.formEntry, field))
                 error.isHidden = error.stringValue.isEmpty
-                hint.stringValue = GitDesk.text(self.hint(shown.c.form, field))
+                hint.stringValue = GitDesk.text(self.hint(shown.formEntry, field))
                 hint.isHidden = hint.stringValue.isEmpty
             }, attach: attach)
         }
@@ -178,7 +178,7 @@ enum FormFields {
                 let fields = self.fields(shown.window)?.pointee
                 let on = fields.map { $0[keyPath: has] != 0 && $0[keyPath: value] != 0 } == true
                 if current { box.state = on ? .on : .off }
-                error.stringValue = GitDesk.text(self.error(shown.c.form, field))
+                error.stringValue = GitDesk.text(self.error(shown.formEntry, field))
                 error.isHidden = error.stringValue.isEmpty
             })
         }

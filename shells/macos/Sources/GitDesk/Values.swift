@@ -25,10 +25,11 @@ final class Event: @unchecked Sendable {
 }
 
 /// The `shown` event a view draws, as one window of the shell shows it: the struct of the window,
-/// with an entry for each open view, and the form it carries. A view on top reads
-/// its entry with the header's `gd_model_<View>` and `gd_model_as_<Type>` on `top`; a main view,
-/// which is at the bottom under whatever is open over it, reads its entry with `gd_shown_<View>`
-/// on `window`, which finds it wherever it is in the stack.
+/// with an entry for each open view, and the entry of the view it draws, the top one or one under
+/// it (`drawing`). A view reads its entry with the header's `gd_model_<View>` and
+/// `gd_model_as_<Type>` on `top`, and its controls and its form from the same entry, whatever
+/// covers it; a main view, which is at the bottom under whatever is open over it, is drawn from
+/// `drawing(main)`, and `gd_shown_<View>` on `window` finds an entry wherever it is in the stack.
 final class Shown {
     let event: Event
     /// The window, and its struct.
@@ -36,12 +37,10 @@ final class Shown {
     let c: gd_window
     /// What the event holds beside its windows: the calls in flight and whether a quit waits.
     private let all: gd_shown
-    /// The entry of the top view, which takes the input, and that of the main view at the bottom.
+    /// The entry of the view drawn: the top view, which takes the input, or the view under it that
+    /// `drawing` names. And that of the main view at the bottom.
     let top: UnsafePointer<gd_open_view>
     let main: UnsafePointer<gd_open_view>
-    /// The event whose actions `can` reads in place of this one's: for a main view drawn under a
-    /// view over it, the last event in which it was on top. It keeps that event.
-    private let enabling: Shown?
 
     /// The window `window` of `event`; nil for an event that is not `shown`, one that doesn't list
     /// the window, and while the window shows no view yet.
@@ -56,34 +55,45 @@ final class Shown {
         all = shown.pointee
         self.top = top
         main = window.pointee.stack
-        enabling = nil
     }
 
-    private init(_ shown: Shown, enabledAs other: Shown) {
+    private init(_ shown: Shown, drawing entry: UnsafePointer<gd_open_view>) {
         event = shown.event
         window = shown.window
         c = shown.c
         all = shown.all
-        top = shown.top
+        top = entry
         main = shown.main
-        enabling = other.enabling ?? other
     }
 
-    /// This event as the main view draws it under the view over it: what it shows from its entry
-    /// here, its controls enabled as in `onTop`, the last event in which it was on top. A view
-    /// under another takes no input until what is over it closes.
-    func under(enabledAs onTop: Shown) -> Shown {
-        Shown(self, enabledAs: onTop)
+    /// This event as the view of `entry`, an entry of its stack, draws it: what it shows and its
+    /// controls, from its entry, whatever is over it (uim/docs/shells.md, section 6).
+    func drawing(_ entry: UnsafePointer<gd_open_view>) -> Shown {
+        Shown(self, drawing: entry)
+    }
+
+    /// The dialog nearest the top under the top view, which a menu or a popover over it leaves on
+    /// screen; nil where none is.
+    var dialogUnder: UnsafePointer<gd_open_view>? {
+        var i = c.stack_len - 1
+        while i > 0 {
+            i -= 1
+            if c.stack[i].kind == GD_KIND_DIALOG { return c.stack + i }
+        }
+        return nil
     }
 
     var revision: UInt64 { c.revision }
-    /// The top view and its kind.
+    /// The view drawn and its kind.
     var view: gd_view_id { top.pointee.view_id }
     var kind: gd_kind { top.pointee.kind }
+    /// The view drawn is the top one, which takes the input: nothing covers it.
+    var onTop: Bool { top.pointee.covered == GD_COVERED_NONE }
     /// The main view at the bottom of the stack.
     var mainView: gd_view_id { main.pointee.view_id }
-    /// The form of the top view.
-    var form: gd_form? { c.form?.pointee }
+    /// The form of the view drawn, as its entry has it.
+    var form: gd_form? { top.pointee.form?.pointee }
+    var formEntry: UnsafePointer<gd_form>? { top.pointee.form }
     /// The error that led to this view: its name and its cause.
     var error: (name: String, cause: String)? {
         c.error.map { (text(gd_error_name($0.pointee.error_id)), text($0.pointee.cause)) }
@@ -127,16 +137,17 @@ final class Shown {
         return gd_blocking(event.c, c.id).map(\.pointee).flatMap { $0.cancellable != 0 ? $0 : nil }
     }
 
+    /// Does the view drawn offer `action` now, as its entry says? Under a menu or a popover a click
+    /// on its control is sent, and the core closes them first; under a sheet the window takes no
+    /// click.
     func can(_ action: gd_action_id) -> Bool {
-        if let enabling { return enabling.can(action) }
-        return list(c.actions, c.actions_len).contains(action)
+        list(top.pointee.actions, top.pointee.actions_len).contains(action)
     }
 
     /// Why `action` is withheld, in the app's words, or nil while it is not withheld for a reason:
-    /// the `why` of its entry in the event's `withheld`, the help of its disabled control.
+    /// the `why` of its entry in the `withheld` of the view drawn, the help of its disabled control.
     func why(_ action: gd_action_id) -> String? {
-        if let enabling { return enabling.why(action) }
-        return list(c.withheld, c.withheld_len).first { $0.action_id == action }.map { text($0.why) }
+        list(top.pointee.withheld, top.pointee.withheld_len).first { $0.action_id == action }.map { text($0.why) }
     }
 }
 

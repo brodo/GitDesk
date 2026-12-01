@@ -113,11 +113,13 @@ does, never sends it.
 
 ## In the code
 
-- **The runtime** (`uim/src/runtime.zig`): `offer` takes a frame of the window, not its top;
+- **The runtime** (`uim/src/runtime.zig`): `offerAt` takes a place in the window's stack, not
+  its top, and `takenIn` makes the window's actions of what the entries offer;
   `givenContext` asks for the frame it is handed and keeps an answer per place in the stack;
-  `topForm` becomes the form of a frame; `picture` fills each entry; `sendAny` looks under the top
-  for a view covered by transient views that offers the action, pops the views over it and takes
-  it there. `Runtime(M)` gains reading functions per entry for the tests.
+  `formAt` is the form of a frame; `picture` fills each entry; `sendInner` looks under the top
+  for a view covered by transient views that offers the action (`takerUnder`), pops the views
+  over it and takes it there. `Runtime(M)` gains `offeredAt`, `withheldAt` and `givenAt`, per
+  entry, for the tests and the simulator.
 - **The C ABI and the header** (`uim/src/abi.zig`, `uim/src/cabi.zig`, `uim/src/header.zig`):
   `app_open_view` gains `actions`, `actions_len`, `withheld`, `withheld_len`, `form` and
   `covered` (`app_covered`: `APP_COVERED_NONE`, `_TRANSIENT`, `_DIALOG`); `app_window` loses
@@ -131,16 +133,27 @@ does, never sends it.
 
 ## Tried
 
-[uim/test/under_spike_test.zig](../../uim/test/under_spike_test.zig), on a machine with a main
-view, a popover that makes changes, and a dialog of an item that opens the popover over itself:
+A spike, `uim/test/under_spike_test.zig`, read the `when` of an action of a main view under a
+popover with the compiled conditions from the main view's own entry, the runtime's answers of
+its projections and the app core's `given` hook asked with its params: it followed a change made
+in the popover, and a dialog under the popover offered what its own params said; an action of
+the main view sent with the popover on top was refused, and taken once the popover was
+dismissed first. What is built is held by
+[uim/test/offers_test.zig](../../uim/test/offers_test.zig), on a machine with a main view, a
+popover that makes changes and has an action of a name the main view has too, a dialog of an
+item and a dialog with a form, each of which opens the popover over itself:
 
-- the `when` of an action of the main view under the popover, read with the compiled conditions
-  from the main view's own entry, the runtime's answers of its projections and the app core's
-  `given` hook asked with its params, follows a change made in the popover, and is what the
-  window offers once the popover closes, where the last event that had it on top is stale;
-- a dialog under the popover offers what its own params say;
-- an action of the main view sent while the popover is on top is refused as `no_such_action`;
-  with the popover dismissed first, it is taken: the sequence the decision makes one message.
+- each entry offers what its view offers by its own rules, follows a change made in the popover,
+  and says what covers it;
+- what the app core gives an action of a view under the popover is asked with its params;
+- an action of the main view under the popover is taken in one message, the popover closed;
+  the popover's own wins where both take a name, and a view under a dialog takes nothing;
+- a submit under the popover whose form is not valid closes the popover and is refused by the
+  form, and one typed valid under it is taken;
+- an exploration sends what views under transient views offer, and keeps every invariant.
+
+The C ABI's entries are held by `uim/test/typed_test.zig` and `uim/test/host_test.zig`, the
+macOS shell's by the smoke test's part `under-popovers`.
 
 ## Relations
 

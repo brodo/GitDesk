@@ -251,12 +251,13 @@ pub const Journey = struct {
                 j.app = j.core.ofId(w.id);
                 if (w.stack.len == 0) return .waiting;
                 const out = must(j.arena.allocator().create(Rt.One.Shown));
+                const on_top = w.top().?;
                 out.* = .{
                     .stack = w.stack,
                     .@"error" = w.@"error",
-                    .form = w.form,
+                    .form = on_top.form,
                     .actions = w.actions,
-                    .withheld = w.withheld,
+                    .withheld = on_top.withheld,
                     .running = s.running,
                     .revision = w.revision,
                     .quit = s.quit,
@@ -810,18 +811,19 @@ pub const Journey = struct {
         try std.testing.expectEqual(reason, j.ev.rejected.reason);
     }
 
-    /// The form of the view shown, as the app core's `validate` said it
-    /// last: its values, and an error and a hint per field.
+    /// The form `f` of the view shown nearest the top that has it, as the app core's `validate`
+    /// said it last: its values, and an error and a hint per field. The form of a view under a
+    /// popover is read from its entry, as a shell reads it.
     pub fn form(j: *const Journey, comptime f: M.Form) !Rt.Checked(f) {
-        const shown_form = (try j.shown()).form orelse {
-            std.debug.print("expected the form {t}, but the view shown has none\n", .{f});
-            return error.TestExpectedForm;
-        };
-        if (shown_form.form() != f) {
-            std.debug.print("expected the form {t}, got {t}\n", .{ f, shown_form.form() });
-            return error.TestExpectedForm;
+        const stack = (try j.shown()).stack;
+        var i = stack.len;
+        while (i > 0) {
+            i -= 1;
+            const shown_form = stack[i].form orelse continue;
+            if (shown_form.form() == f) return @field(shown_form.checked, @tagName(f));
         }
-        return @field(shown_form.checked, @tagName(f));
+        std.debug.print("expected the form {t}, but no view shown has it\n", .{f});
+        return error.TestExpectedForm;
     }
 
     /// What a shell's busy overlay says while the machine waits for a

@@ -1627,7 +1627,7 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
     const skips = std.mem.findScalar(M.Action, shown.actions, .@"operation.skip") != null;
     if (skips != not_applied)
         try problems.add("the patch is {s}applied, and skipping it is offered: {}", .{ not, skips });
-    const held: ?Rt.Withheld = for (shown.withheld) |entry| {
+    const held: ?Rt.Withheld = for (shown.top().?.withheld) |entry| {
         if (entry.action == .@"operation.continue") break entry;
     } else null;
     const patch_reason = M.reasonOf(.canContinue, .patchNotApplied);
@@ -1650,7 +1650,8 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
     } else false;
     const at_edit = status.editing and tracked and status.conflicts.len == 0;
     const changes_at_edit = M.reasonOf(.canContinue, .changesAtEditStop);
-    const entry: ?Rt.Withheld = for (shown.withheld) |held| {
+    const top = shown.top() orelse return;
+    const entry: ?Rt.Withheld = for (top.withheld) |held| {
         if (held.action == .@"operation.continue") break held;
     } else null;
     const held = entry orelse {
