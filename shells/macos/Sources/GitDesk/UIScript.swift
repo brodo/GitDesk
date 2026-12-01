@@ -71,6 +71,8 @@
 //   label <id> <text>    until the accessibility label of the view, what VoiceOver says of it,
 //                        contains this text
 //   height <id> <other>  until the view is as tall as the other, such as two buttons of the toolbar
+//   trailing <id> <other>  until the view ends where the other does, in the window: a mark at the
+//                        trailing end of its line
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways;
 //                        of the diff's text, a side of it
@@ -655,6 +657,15 @@ final class UIScript {
             guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
             let (tall, its) = (view.frame.height, other.frame.height)
             if tall != its { return retry("\(argument) is \(tall) points tall, \(rest) \(its)") }
+        case "trailing":
+            guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
+            // By the rectangles the layout aligns: a text field's frame is wider than its text.
+            func end(_ of: NSView) -> CGFloat {
+                let aligned = of.alignmentRect(forFrame: of.frame)
+                return (of.superview?.convert(aligned, to: nil) ?? aligned).maxX
+            }
+            let (ends, its) = (end(view), end(other))
+            if abs(ends - its) > 0.5 { return retry("\(argument) ends at \(ends), \(rest) at \(its)") }
         case "rows":
             let view = find(argument)
             let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1

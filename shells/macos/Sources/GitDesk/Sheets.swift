@@ -630,15 +630,17 @@ final class ConflictsSheet: DialogFrame {
         let path = text(file.path)
         let name = FileName(weight: .medium)
         name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "conflict")
-        var heading: [NSView] = [symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name]
+        let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
+        title.setAccessibilityIdentifier("conflict.heading:\(path)")
         // In secondary text at the trailing end of the name's line, as Mail has a mailbox's count,
         // where GitHub Desktop says it under the path (docs/ux/macos-conventions.md, "Sheets,
-        // popovers and alerts").
+        // popovers and alerts"). The stack's trailing gravity holds it there whichever of the line's
+        // views takes the room left.
         if let words = optional(file.has_marked, file.marked) {
             let marked = label(words, size: NSFont.smallSystemFontSize)
             marked.textColor = .secondaryLabelColor
             marked.setAccessibilityIdentifier("conflict.marked:\(path)")
-            heading.append(marked)
+            title.addView(marked, in: .trailing)
         }
         let conflict = label(text(file.conflict), size: NSFont.smallSystemFontSize)
         conflict.textColor = .secondaryLabelColor
@@ -672,7 +674,6 @@ final class ConflictsSheet: DialogFrame {
             core.send(path, gd_send_conflict_reveal)
         }
         for button in sides + [editor, program, reveal] { button.controlSize = .small }
-        let title = row(heading, spacing: 6)
         let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
                           spacing: 8, insets: 12)
         // The first line is as wide as the row, so the count is at its trailing end.

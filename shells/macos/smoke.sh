@@ -2156,6 +2156,8 @@ expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on other
 is conflict.marked:numbers.txt 2 conflicts
+# The count is at the trailing end of the name's line, however the row's buttons lay it out.
+trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
 expect conflict.head:numbers.txt Use the modified file from main
 expect conflict.incoming:numbers.txt Use the modified file from other
 expect conflicts.elsewhere Resolve the files with your tool of choice
@@ -2170,10 +2172,12 @@ snapshot $out/11-conflicts
 run sed -i '' -e '1d;3,5d' $tmp/repo/numbers.txt
 activate
 is conflict.marked:numbers.txt 1 conflict
+trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
 snapshot $out/11c-conflicts-one-left
 run sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/,/^>>>>>>> /d' $tmp/repo/numbers.txt
 activate
 is conflict.marked:numbers.txt No conflicts remaining
+trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
 wait conflict.head:numbers.txt
 snapshot $out/11d-conflicts-none-left
 # A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
@@ -2190,6 +2194,7 @@ click resolved.undo:numbers.txt
 wait conflict.head:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on other
 is conflict.marked:numbers.txt 2 conflicts
+trailing conflict.marked:numbers.txt conflict.heading:numbers.txt
 gone resolved:numbers.txt
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
