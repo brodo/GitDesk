@@ -2,7 +2,8 @@
 //! docs/architecture.md): the machine and the app core do no IO, the
 //! executors do all of it and know no app core, and only the core as a
 //! library puts them together with the host and the C ABI. No part reads the
-//! process it runs in (ADR 0056). The module `gitdesk_layers`: the source
+//! process it runs in (ADR 0056) but the askpass helper, a program of its
+//! own. The module `gitdesk_layers`: the source
 //! check in `layers_test.zig` and the app core's check by type, in
 //! `src/app_types_test.zig`, read the same rules (ADR 0197).
 
@@ -20,6 +21,9 @@ pub const Layer = enum {
     executors,
     /// The core as the shells link it.
     core,
+    /// The askpass helper, a program of its own that git and ssh start: it reads its process,
+    /// and imports nothing of GitDesk.
+    askpass,
     /// The UI machine library, listed so that a path through `uim` is
     /// followed into it. Its own layers are its own test's. Its folder holds
     /// `uim-gen` too, which imports the library and a machine as modules.
@@ -80,6 +84,9 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
         .io = .any,
         .refused = &.{ "uim.sim", "uim.layers" },
     },
+    // Its variables and its argument are how git hands it the question
+    // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    .askpass = .{ .imports = &.{}, .io = .any, .reads_process = true },
     .library = .{ .imports = &.{.library}, .modules = &.{ "uim", "machine" }, .io = .any, .reads_process = true },
 };
 

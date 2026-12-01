@@ -360,12 +360,13 @@ pub fn build(b: *std.Build) void {
         ).dependOn(&smoke.step);
     }
 
-    // GitDesk's layers, read from its source and the library's, whose `.zig` files are copied
-    // beside the test and read as source, and checked by type on the module of the machine. The
+    // GitDesk's layers, read from its source, the askpass helper's and the library's, whose `.zig`
+    // files are copied beside the test and read as source, and checked by type on the module of the machine. The
     // test reads the copy's folders too, by the path `sources` gives it.
     const layers_dir = b.addWriteFiles();
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
+    _ = layers_dir.addCopyDirectory(b.path("askpass"), "askpass", .{ .include_extensions = &.{".zig"} });
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{

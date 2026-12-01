@@ -8,11 +8,13 @@ The levels are the library's. GitDesk's tests at each level:
 - Layers
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
-    reads the process ([ADR 0059](adr/index.md#0059))
+    reads the process ([ADR 0059](adr/index.md#0059)) but the askpass helper, which imports no
+    file and no module of GitDesk
   - Uses: the rules of each layer, in the module `gitdesk_layers` (`tools/layers.zig`), which
     `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
     at the top of `src/` with their layer, reads the folders `src/machine/` and `src/types/` (the
-    machine), `src/app/` (the app core), `src/exec/` (the executors) and the library's `src/` (so
+    machine), `src/app/` (the app core), `src/exec/` (the executors), `askpass/` (the askpass
+    helper) and the library's `src/` (so
     that a path through `uim` is followed into it) from a copy of their `.zig` files when it
     runs, fails on a file of `src/` with no layer, follows a path through `uim`,
     `gitdesk_machine` or `gitdesk_app` into their root files, and checks by type what the public
