@@ -494,9 +494,9 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog }); // in place of the merge dialog
     const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.merge, j.app.st().operation.?);
-    try expectEqualStrings("app.js", model.conflicts.?[0].path);
-    try expectEqualStrings("app.js", model.conflicts.?[0].name);
-    try expectEqual(null, model.conflicts.?[0].folder);
+    try expectEqualStrings("app.js", model.conflicts[0].path);
+    try expectEqualStrings("app.js", model.conflicts[0].name);
+    try expectEqual(null, model.conflicts[0].folder);
     try expect(!try j.can(.@"operation.continue"));
     // Its words name the operation, and a row the sides by what each did.
     try expectEqualStrings("Resolve conflicts before Merge", model.title);
@@ -507,7 +507,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
         "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
         model.elsewhere.?,
     );
-    const row = model.conflicts.?[0];
+    const row = model.conflicts[0];
     try expectEqualStrings("Modified on main and on the merged branch", row.conflict);
     try expectEqualStrings("Use the modified file from main", row.useHead);
     try expectEqualStrings("Use the modified file from the merged branch", row.useIncoming.?);
@@ -564,7 +564,7 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
     try expectEqual(null, (try j.shown()).@"error");
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqualStrings("README.md", model.conflicts.?[0].path);
+    try expectEqualStrings("README.md", model.conflicts[0].path);
     try expectEqual(0, model.resolved.len);
     try expect(!try j.can(.@"operation.continue"));
 
@@ -605,7 +605,7 @@ test "a continue git refuses at its own step, over a file conflicted again, show
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.rebase, j.app.st().operation.?);
-    try expectEqualStrings("app.js", model.conflicts.?[0].path);
+    try expectEqualStrings("app.js", model.conflicts[0].path);
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
 }
@@ -689,7 +689,7 @@ test "a row of the conflicts dialog says what each side did, and words its choic
             .conflicts = conflicts,
         }) });
         j.send(.@"conflicts.view", {});
-        const row = (try j.shown()).top().view_model.ConflictsDialog.conflicts.?[0];
+        const row = (try j.shown()).top().view_model.ConflictsDialog.conflicts[0];
         try expectEqualStrings("src/", row.folder.?);
         try expectEqualStrings("app.js", row.name);
         try expectEqualStrings(words[0].?, row.conflict);
@@ -750,7 +750,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     }) });
     j.send(.@"conflicts.view", {});
     var model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqual(1, model.conflicts.?.len);
+    try expectEqual(1, model.conflicts.len);
     try expectEqual(1, model.resolved.len);
     const row = model.resolved[0];
     try expectEqualStrings("src/notes.txt", row.path);
@@ -770,8 +770,8 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(0, model.resolved.len);
-    try expectEqual(2, model.conflicts.?.len);
-    try expectEqualStrings("Deleted on main, modified on the merged branch", model.conflicts.?[1].conflict);
+    try expectEqual(2, model.conflicts.len);
+    try expectEqualStrings("Deleted on main, modified on the merged branch", model.conflicts[1].conflict);
     try expectEqualStrings("2 conflicted files", model.summary.?);
 
     // Both resolved: the dialog lists them under no conflicted file, and offers to continue.
@@ -781,7 +781,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
         .resolved = &.{ "app.js", "src/notes.txt" },
     }));
     model = (try j.shown()).top().view_model.ConflictsDialog;
-    try expectEqual(0, model.conflicts.?.len);
+    try expectEqual(0, model.conflicts.len);
     try expectEqual(2, model.resolved.len);
     try expectEqual(null, model.resolved[0].folder);
     try expectEqualStrings("All conflicted files have been resolved", model.summary.?);

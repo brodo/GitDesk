@@ -1730,7 +1730,7 @@ fn checkCommitOptions(
 /// conflicted row for each conflicted file, and a resolved row for each file git holds the conflict
 /// of while something waits, in the order git lists them, each called resolved.
 fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.sim.Problems) !void {
-    const conflicts = dialog.conflicts orelse &.{};
+    const conflicts = dialog.conflicts;
     if (conflicts.len != status.conflicts.len)
         try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are", .{
             conflicts.len, status.conflicts.len,

@@ -307,7 +307,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
             "or each conflict was resolved to main's side.",
         model.summary.?,
     );
-    try std.testing.expectEqual(0, model.conflicts.?.len);
+    try std.testing.expectEqual(0, model.conflicts.len);
     try std.testing.expectEqual(0, model.resolved.len);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
@@ -327,7 +327,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     // On no branch, HEAD's side is named as no branch.
     s.tip = .detached;
     s.branch = "";
-    const detached = conflictsDialog(a, s).conflicts.?[0];
+    const detached = conflictsDialog(a, s).conflicts[0];
     try expectEqualStrings("Use the modified file from the detached HEAD", detached.useHead);
 }
 
@@ -412,7 +412,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
             "files, or each conflict was resolved to the base's side.",
         model.summary.?,
     );
-    try std.testing.expectEqual(0, model.conflicts.?.len);
+    try std.testing.expectEqual(0, model.conflicts.len);
     try expectEqualStrings("Skip Commit", model.skipButton.?);
     try expectEqualStrings("Abort Rebase", model.abortButton.?);
     try std.testing.expectEqual(null, model.continueButton);

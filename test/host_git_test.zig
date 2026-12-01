@@ -588,7 +588,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try expectEqualStrings("Git.MergeConflict", pulled.failed.?);
     try expectEqual(.merge, pulled.status.operation.?);
     try expectEqual(1, pulled.status.conflicts.len);
-    try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts[0].path);
 }
 
 test "a restored stash that conflicts shows the changes and their banner, has no abort, and is dropped" {
@@ -617,7 +617,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     try expect(!restored.status.stash);
     try expect(restored.view_model.ChangesView.banner != null);
     const opened = try c.send(.@"conflicts.view", {});
-    try expectEqualStrings("a.txt", opened.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expectEqualStrings("a.txt", opened.view_model.ConflictsDialog.conflicts[0].path);
     try expect(!opened.can(.@"operation.continue"));
     // Nothing to abort (ADR 0248): the dialog has no such button.
     try expect(!opened.can(.@"operation.abort"));
@@ -749,7 +749,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqual(.ConflictsDialog, stopped.view);
     try expectEqualStrings("Git.MergeConflict", stopped.failed.?);
     try expectEqual(.merge, stopped.status.operation.?);
-    try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts[0].path);
     try expect(!stopped.can(.@"operation.continue"));
 
     var resolved = try c.send(.@"conflict.useIncoming", .{ .path = "a.txt" });
@@ -763,7 +763,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     const undone = try c.send(.@"conflict.undo", .{ .path = "a.txt" });
     try expectEqual(null, undone.failed);
     try expectEqual(0, undone.view_model.ConflictsDialog.resolved.len);
-    const again = undone.view_model.ConflictsDialog.conflicts.?[0];
+    const again = undone.view_model.ConflictsDialog.conflicts[0];
     // The one local branch at MERGE_HEAD names the merged side (ADR 0246).
     try expectEqualStrings("Modified on main and on topic", again.conflict);
     try expect(std.mem.find(u8, try s.read("work/a.txt"), "<<<<<<<") != null);
@@ -832,9 +832,9 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     const dialog = try c.send(.@"conflicts.view", {});
     const model = dialog.view_model.ConflictsDialog;
     try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
-    try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
-    try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useHead);
-    try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useIncoming.?);
+    try expectEqualStrings("Modified on main and in the patch", model.conflicts[0].conflict);
+    try expectEqualStrings("Use the modified file from main", model.conflicts[0].useHead);
+    try expectEqualStrings("Use the modified file from the patch", model.conflicts[0].useIncoming.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton.?);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!dialog.can(.@"operation.continue"));
@@ -888,7 +888,7 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
             "or each conflict was resolved to main's side.",
         model.summary.?,
     );
-    try expectEqual(0, model.conflicts.?.len);
+    try expectEqual(0, model.conflicts.len);
     try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
     try expectEqual(null, model.continueButton);
@@ -991,7 +991,7 @@ test "a skip or a continue that stops at the next patch is done, and the dialog 
     try expectEqual(.ConflictsDialog, continued.view);
     try expectEqual(.am, continued.status.operation.?);
     try expectEqualStrings("Change a on topic", continued.status.commits[0].summary);
-    try expectEqualStrings("b.txt", continued.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expectEqualStrings("b.txt", continued.view_model.ConflictsDialog.conflicts[0].path);
     try expect(!continued.can(.@"operation.continue"));
     _ = try c.send(.@"conflict.useIncoming", .{ .path = "b.txt" });
     const done = try c.send(.@"operation.continue", {});

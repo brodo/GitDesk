@@ -747,7 +747,7 @@ pub const ResolvedFile = struct {
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
     /// The files that are still conflicted, a row each.
-    conflicts: ?[]const ConflictedFile = null,
+    conflicts: []const ConflictedFile = &.{},
     /// The files whose conflict was resolved while the operation waits, a row each under the
     /// conflicted ones.
     resolved: []const ResolvedFile = &.{},

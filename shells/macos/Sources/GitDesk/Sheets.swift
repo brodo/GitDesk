@@ -583,7 +583,7 @@ final class ConflictsSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         guard let model = gd_model_ConflictsDialog(shown.top)?.pointee else { return }
-        let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
+        let conflicts = list(model.conflicts, model.conflicts_len)
         let resolved = list(model.resolved, model.resolved_len)
         let drawn = conflicts.map { file -> [String?] in
             [text(file.path), text(file.conflict), text(file.useHead), optional(file.has_useIncoming, file.useIncoming)]
