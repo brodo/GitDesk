@@ -322,13 +322,12 @@ pub const UndoCommitRequest = struct {
     first: ?[]const u8 = null,
 };
 
-/// How a push goes beside pushing the branch and the tags of its commits.
+/// How a push goes beside pushing the branch and the tags of its commits. A branch with no
+/// upstream on its remote is published, and tracks it from then on, of either kind.
 pub const PushKind = enum {
     plain,
     /// Over what the remote has, if it is what was fetched last.
     force,
-    /// The branch is new on the remote, and tracks it from now on.
-    publish,
 };
 
 pub const PushRequest = struct {

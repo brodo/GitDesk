@@ -117,7 +117,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
             if (r.publish) |branch| .{ .@"Git.Push" = .{
                 .branch = branch,
-                .kind = .publish,
+                .kind = .plain,
                 .tags = kept.tags_waiting,
                 .mayAsk = may_ask,
             } } else null,
@@ -141,7 +141,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
         .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
         .@"Op.ForcePush" => &.{ off, pushOf(op, call, .force, may_ask), tagsSaved(op, kept) },
-        .@"Op.PublishBranch" => &.{ pushOf(op, call, .publish, may_ask), tagsSaved(op, kept) },
+        .@"Op.PublishBranch" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
 
         // ---- branches and conflicts ----
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},

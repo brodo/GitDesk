@@ -309,7 +309,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             else => .{ .key = .initDefaultBranch, .value = "trunk" },
         },
         .@"Git.Fetch", .@"Git.Pull" => .{ .branch = if (view.status.tip == .detached) null else view.status.branch },
-        .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 3))) },
+        .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 2))) },
         .@"Git.ResetHard",
         .@"Git.ResetSoft",
         .@"Git.Continue",

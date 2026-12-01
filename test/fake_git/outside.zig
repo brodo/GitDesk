@@ -313,7 +313,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             trackingOf(repo.git, repo.branch) == null)
         {
             const link = world.remoteOf(repo.git, repo.branch).?;
-            world.push(a, repo, link, repo.branch, .publish, &.{}) catch |e| switch (e) {
+            world.push(a, repo, link, repo.branch, .plain, &.{}) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
             };

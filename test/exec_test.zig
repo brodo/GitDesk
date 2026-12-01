@@ -5048,7 +5048,7 @@ test "a branch named like a refspec that forces is pushed as itself, and publish
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     _ = try s.git("work", &.{ "switch", "--quiet", "--create", "+x" });
     try s.commitFile("work", "b.txt", "b\n", "Add b");
-    try s.call(.@"Git.Push", repo, .{ .branch = "+x", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "+x", .kind = .plain });
     try expectEqualStrings(try s.revParse("work", "+x"), try s.revParse("origin.git", "refs/heads/+x"));
     try expectEqualStrings("origin\n", try s.git("work", &.{ "config", "branch.+x.remote" }));
     try s.commitFile("work", "c.txt", "c\n", "Add c");

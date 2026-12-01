@@ -79,7 +79,7 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     j.notify(.{ .status = j.status(.{ .branch = "feature-y", .branches = branches, .published = &.{"main"} }) });
     j.send(.@"remote.push", {});
     const publish = try j.step(.@"Op.PublishBranch", .@"Git.Push");
-    try expectEqual(.publish, publish.kind);
+    try expectEqual(.plain, publish.kind);
     try j.failWith(
         .@"Op.PublishBranch",
         .{ .name = .@"Git.PushRejected", .cause = "the remote has newer commits" },
@@ -470,7 +470,7 @@ test "the primary remote button does what the remote needs" {
     // The branch is published in the same call, which says so while it pushes.
     const publish = try j.step(.@"Op.SaveRepositorySettings", .@"Git.Push");
     try expectEqualStrings("main", publish.branch);
-    try expectEqual(.publish, publish.kind);
+    try expectEqual(.plain, publish.kind);
     try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
     // The remote's button is busy as it is for a publish, and no fetch is due meanwhile.
     try expectEqual(.busy, j.state().repo.remoteStatus);

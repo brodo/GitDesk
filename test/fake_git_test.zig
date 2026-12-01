@@ -1104,13 +1104,13 @@ test "a remote's branch is made a local branch that tracks it, which a taken nam
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
     // `topic` is published, and its local branch deleted: the remote's alone is left.
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
-    try s.call(.@"Git.Push", repo, .{ .branch = "topic", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "topic", .kind = .plain });
     try s.call(.@"Git.BranchDelete", repo, .{ .branch = "topic", .deleteRemote = false });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Branch", .{ .name = "topic" });
-    try f.call(.@"Git.Push", .{ .branch = "topic", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "topic", .kind = .plain });
     try f.call(.@"Git.BranchDelete", .{ .branch = "topic", .deleteRemote = false });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
         try expectRemoteBranches(st, &.{ "main", "topic" }, &.{ "main", null });
@@ -1141,12 +1141,12 @@ test "a branch that tracks a remote's branch of another name pushes to that bran
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     const made: t.SwitchRequest = .{ .branch = "feature", .track = .{ .remote = "origin", .branch = "main" } };
     try s.call(.@"Git.Switch", repo, made);
@@ -1171,12 +1171,12 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     const origin = try s.path("origin.git");
     try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = origin });
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     // Someone else writes the commit again and pushes it by force.
     _ = try s.git("", &.{ "clone", "--quiet", origin, "elsewhere" });
@@ -1235,8 +1235,8 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
         try expectEqual(1, compared.ahead.len);
         try std.testing.expectEqualStrings("Add b", compared.behind[0].summary);
     }
-    try s.call(.@"Git.Push", repo, .{ .branch = "side", .kind = .publish });
-    try f.call(.@"Git.Push", .{ .branch = "side", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "side", .kind = .plain });
+    try f.call(.@"Git.Push", .{ .branch = "side", .kind = .plain });
     try s.call(.@"Git.Merge", repo, .{ .branch = "side", .strategy = .merge });
     try f.call(.@"Git.Merge", .{ .branch = "side", .strategy = .merge });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
@@ -1261,8 +1261,8 @@ test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes n
 
     try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
     try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
     try expectEqual(null, (try s.status(repo)).lastFetched);
     try expectEqual(null, (try f.status()).lastFetched);
 
