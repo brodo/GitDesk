@@ -558,8 +558,9 @@ How an executor works:
   working tree has a change on a branch with a commit (`changesOnBranch`), a rebase, a reorder
   and a squash ask before they run, in `StashBeforeRebaseDialog`, a `ConfirmModel` worded by
   what was asked ("Stash Changes and Rebase", "… and Reorder", "… and Squash", "… and Pull").
-  `Rebase.Route` leads to it, after the warning of a force push where the branch is published,
-  whose submit (`RebaseConfirmed.Route`) puts it in the warning's place; so does the
+  `Rebase.Route` leads to it, after the warning of a force push where the upstream holds a
+  commit the rebase writes again (`repo.rebaseRewritesUpstream`, `src/app/upstream.zig`), whose
+  submit (`RebaseConfirmed.Route`) puts it in the warning's place; so does the
   comparison's button where its strategy is `rebase` (`CompareMerge.Route`, reading
   `history.mergeStrategy`), a drop into the list or onto a commit, by a drag or by the keyboard
   (`Reorder.Route`, `Squash.Route`), and a pull, from the menu or the remote's button, where the

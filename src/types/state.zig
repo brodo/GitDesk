@@ -220,6 +220,10 @@ pub const Repo = struct {
     /// (docs/adr/index.md#0215).
     selectedIsCurrent: ?bool = null,
     branchPublished: bool,
+    /// The rebase onto the base the rebase dialog holds writes again a commit the upstream of the
+    /// current branch holds, or it can't be told: it warns of the force push it requires
+    /// (docs/decisions.md).
+    rebaseRewritesUpstream: bool = false,
     hasRemote: bool,
     operation: ?Operation = null,
     /// A rebase waits at an `edit` step (`Status.editing`).

@@ -58,6 +58,7 @@ const folds = @import("app/steps/folds.zig");
 const view_models = @import("app/view_models.zig");
 const changes_filter = @import("app/filter.zig");
 const keyboard_move = @import("app/move.zig");
+const upstream = @import("app/upstream.zig");
 const commit_drafts = @import("app/drafts.zig");
 const shared_state = @import("app/shared.zig");
 pub const Shared = shared_state.Shared;
@@ -427,6 +428,10 @@ pub const Window = struct {
     pub const placeBefore = keyboard_move.placeBefore;
     pub const placeByMoved = keyboard_move.placeByMoved;
 
+    // ---- what a rewrite writes again of the upstream's (app/upstream.zig) ----
+
+    pub const rebaseRewritesUpstream = upstream.rebaseRewritesUpstream;
+
     // ---- the selection (app/selection.zig) ----
 
     pub const diffRequest = selections.diffRequest;
@@ -586,6 +591,10 @@ pub const Window = struct {
                 else
                     null,
                 .branchPublished = forms.contains(s.published, s.branch),
+                .rebaseRewritesUpstream = app.rebaseRewritesUpstream(if (app.forms.get(.RebaseDialog)) |picked|
+                    picked.branch
+                else
+                    null),
                 .hasRemote = s.remote,
                 .operation = s.operation,
                 .editing = s.editing,

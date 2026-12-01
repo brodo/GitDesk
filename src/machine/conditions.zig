@@ -334,10 +334,10 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// The current branch is published, and Settings › Prompts says to confirm a force push: a
-        /// rebase warns of the one it will require.
-        pub fn rebaseWarnsOfForcePush(published: bool, promptIsOn: bool) bool {
-            return published and promptIsOn;
+        /// The rebase writes again a commit the upstream holds, and Settings › Prompts says to
+        /// confirm a force push: it warns of the one it will require.
+        pub fn rebaseWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
+            return rewritesUpstream and promptIsOn;
         }
 
         /// A remote holds the commit of the view.

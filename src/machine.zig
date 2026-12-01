@@ -276,8 +276,10 @@ pub const machine: uim.Machine = .{
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
         }, .why = t.ReorderWithheld },
+        // A rewrite warns of the force push it requires where it writes again a commit the
+        // upstream holds, as GitHub Desktop's `warnAboutRemoteCommits` asks (docs/decisions.md).
         .{ .name = .rebaseWarnsOfForcePush, .reads = &.{
-            .window(.@"repo.branchPublished"),
+            .window(.@"repo.rebaseRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
@@ -848,8 +850,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Amend.Route", .cases = &.{
             .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
         }, .otherwise = .to(.@"Op.BeginAmend") },
-        // † Rebasing a published branch warns about force push first, where Settings › Prompts ›
-        // forcePushing is on, as GitHub Desktop's `startRebase` reads `askForConfirmationOnForcePush`.
+        // † A rebase that writes again a commit the upstream holds warns about force push first,
+        // where Settings › Prompts › forcePushing is on, as GitHub Desktop's `startRebase` does.
         // A rebase over changes of the working tree asks to stash them first, after that warning, so
         // the rebase is confirmed once for each: confirmed, the warning gives its place to the
         // question (docs/adr/index.md#0210).

@@ -892,8 +892,8 @@ the model section 7.4 names.
 - `ConfirmRebaseForcePushDialog`†
   - Title: Rebase Will Require Force Push
   - Primary: Begin Rebase
-  - Opened by the rebase dialog's submit while the current branch is published and Settings ›
-    Prompts › Force pushing is on
+  - Opened by the rebase dialog's submit where the upstream of the current branch holds a commit
+    the rebase writes again, or it can't be told, and Settings › Prompts › Force pushing is on
 - `StashBeforeRebaseDialog`
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
     `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the

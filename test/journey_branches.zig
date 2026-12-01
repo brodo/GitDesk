@@ -904,6 +904,55 @@ test "rebasing a published branch warns about the force push first" {
     try expectEqual(.diverged, j.state().repo.remoteStatus);
 }
 
+test "a rebase warns of the force push only where the upstream holds a commit it writes again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // main has one commit its upstream lacks, b2, and one that feature-x lacks; `ahead` and
+    // `behind` the cases give, as the status counts them against the upstream, then the counts
+    // of feature-x against HEAD, and whether the rebase onto it warns.
+    const Case = struct { ahead: u32, behind: u32, counts: ?t.AheadBehind, warns: bool };
+    const cases = [_]Case{
+        // b2 alone is rewritten, which the upstream lacks.
+        .{ .ahead = 1, .behind = 0, .counts = .{ .ahead = 1, .behind = 1 }, .warns = false },
+        // b2 and a1 are rewritten, and the upstream holds a1.
+        .{ .ahead = 1, .behind = 0, .counts = .{ .ahead = 2, .behind = 1 }, .warns = true },
+        // The upstream has a commit of its own: it can't be told.
+        .{ .ahead = 1, .behind = 1, .counts = .{ .ahead = 1, .behind = 1 }, .warns = true },
+        // feature-x is not counted: it can't be told.
+        .{ .ahead = 1, .behind = 0, .counts = null, .warns = true },
+        // The upstream lacks more commits than are loaded before a merge: it can't be told.
+        .{ .ahead = 3, .behind = 0, .counts = .{ .ahead = 1, .behind = 1 }, .warns = true },
+    };
+    for (cases) |case| {
+        j.notify(.{ .status = j.status(.{
+            .changes = no_changes,
+            .ahead = case.ahead,
+            .behind = case.behind,
+            .branchCounts = &.{.{ .branch = "feature-x", .tip = "f1", .counts = case.counts }},
+        }) });
+        j.send(.@"branch.rebase.open", {});
+        j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+        try expectEqual(case.warns, j.state().repo.rebaseRewritesUpstream);
+        j.send(.@"dialog.submit", {});
+        if (case.warns) {
+            try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+            j.send(.@"dialog.cancel", {});
+            j.send(.@"dialog.cancel", {});
+        } else {
+            try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
+            try j.finishWith(.@"Op.Rebase", j.status(.{ .changes = no_changes, .ahead = 1 }));
+        }
+        try j.expectStack(&.{.ChangesView});
+    }
+    // A branch without an upstream warns of nothing, whatever the counts.
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = main_unpublished }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try expect(!j.state().repo.rebaseRewritesUpstream);
+    j.send(.@"dialog.submit", {});
+    _ = try j.request(.@"Op.Rebase");
+}
+
 test "a rebase that stops at a conflict fails as one, and shows the conflicts in place of its dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();
