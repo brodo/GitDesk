@@ -27,7 +27,9 @@ hold for you; what follows is what a brief would otherwise repeat.
   `shells/macos/smoke.sh`, in a slot, in the background:
   `tools/slot.sh smoke zig build smoke -- <part> …`. `shells/macos/smoke.sh --list` names the
   parts, and a new feature gets a part of its own, set up from the script's shared functions.
-  A locked screen is the user's to unlock: say so and stop.
+  Never judge whether the screen is locked yourself: `loginwindow` in front and
+  `CGSSessionScreenIsLocked` are true under a screen saver too, which the slot ends. Only the
+  slot's exit code 69 means the screen is locked, which is the user's to unlock: say so and stop.
 - Where the step changes `uim/`, run the library's suite in a slot, in the background:
   in `uim/`, `../tools/slot.sh test zig build test`.
 - Never wait for a command in a shell loop.

@@ -252,6 +252,8 @@ after a change to it.
   `tools/slot.sh smoke …` for what drives the app on the display, such as
   `tools/slot.sh smoke zig build smoke -- split`. The script waits where no
   slot is free, so run it in the background and wait for its notification. For a run on the
-  display it wakes the display and keeps it awake; a locked screen is the user's to unlock:
-  say so and wait.
+  display it wakes the display, ends a screen saver and keeps the display awake. Never judge
+  whether the screen is locked yourself: `loginwindow` in front and `CGSSessionScreenIsLocked`
+  are true under a screen saver too. Run the command through the slot: only its exit code 69
+  means the screen is locked, which is the user's to unlock: say so and wait.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
