@@ -59,13 +59,13 @@ stay.**
      replaces the whole stack, as it does on top.
    The top view is left as today, as nothing is over it. The app core hears `onClose` of each
    view taken out and `onOpen` of each that takes a place, and the revision of the window changes.
-4. **A view a call asks with stays on top,** as [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)
+4. **A view a call asks with stays on top,** as [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md)
    keeps it: it rests on its call, and a view under it that is left leaves it where it is.
 5. **The checks:** a main view's `otherwise` names a main view, so that one takes the place of the
    other at the bottom.
 
 Why: a view under a dialog, a popover or a menu is on screen and drawn from its entry with every
-event ([ADR 0169](../index.md#0169)), so "the view is shown only while the condition holds" is
+event ([ADR 0169](index.md#0169)), so "the view is shown only while the condition holds" is
 true of it only if it is checked. Leaving it in place keeps what the person is doing over it, as
 GitHub Desktop keeps its dialog; a view over it that rests on the same ground says so and goes
 first.
@@ -100,7 +100,7 @@ first.
 - **Every view is checked, and the views over one that is left close with it.** Refused: a sheet
   the person types in, such as Repository Settings over Stashed Changes, closes because something
   under it changed, which GitHub Desktop doesn't do; and a question of a call over it would
-  close, which [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md) refuses.
+  close, which [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md) refuses.
 - **From the bottom up.** Refused: a menu over a main view that rests on the repository would be
   put over the blank slate before its own `requires` closes it, and then close; from the top
   down, it closes first and the main view gives way after, as now.
@@ -127,7 +127,7 @@ first.
 
 ## Tried
 
-[uim/test/under_spike_test.zig](../../../uim/test/under_spike_test.zig), "a requires of a view
+[uim/test/under_spike_test.zig](../uim/test/under_spike_test.zig), "a requires of a view
 under a dialog stops holding, and is left only once the view is on top": the main view's
 `requires`, read with the compiled conditions from its own entry while a dialog is on top, holds
 and then stops holding when the item it rests on goes; the runtime keeps it under the dialog and
@@ -138,10 +138,10 @@ is a change of the runtime's array, which the decision would build.
 ## Relations
 
 - Answers gap f7ea08c, "Stashed Changes under a dialog outlives its stash".
-- Conflict: [ADR 0014](../index.md#0014), "The runtime checks the top view before showing it";
+- Conflict: [ADR 0014](index.md#0014), "The runtime checks the top view before showing it";
   `uim/docs/ui-machine-format.md`, section 3.3, "Only the top view is checked".
-- Rests on [ADR 0169](../index.md#0169), [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)
-  and [ADR 0274](../0274-a-dialog-opens-over-the-window-when-the-model-says-so.md).
-- Impacts [ADR 0279](../0279-each-open-view-says-what-it-offers.md), each open view says what it offers:
+- Rests on [ADR 0169](index.md#0169), [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md)
+  and [ADR 0274](0274-a-dialog-opens-over-the-window-when-the-model-says-so.md).
+- Impacts [ADR 0279](0279-each-open-view-says-what-it-offers.md), each open view says what it offers:
   a view left in place changes what covers the views over it.
 - Needs a decision.

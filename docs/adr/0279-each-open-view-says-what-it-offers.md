@@ -148,8 +148,8 @@ view, a popover that makes changes, and a dialog of an item that opens the popov
 - Conflict: [ADR 0232](0232-the-c-abi-and-the-header.md), "The form and the actions are the
   top view's"; the format's "the top view" of a `when` (section 3.1).
 - Rests on [ADR 0169](index.md#0169) and [ADR 0230](0230-the-ui-machine-and-its-format.md).
-- Impacts the proposal
-  [A view under another is left when its ground goes](proposed/a-view-under-another-is-left-when-its-ground-goes.md):
+- Impacts [ADR 0280](0280-a-view-under-another-is-left-when-its-ground-goes.md), a view under
+  another is left when its ground goes:
   both are of a view that is not on top, and a view left in place changes what the entries over
   it are covered by.
 - Impacts todo 90ffce9, "A notice is shown by every view": a notice under a menu or a popover is
