@@ -16,8 +16,7 @@ const fixed = @import("simulation_seeds.zig");
 /// a replay finds a core that decides by more of a value than its log keeps, and the app core reads
 /// a secret only by whether it is empty, which the log keeps, so no fault `tools/mutate.zig` plants
 /// is one a replay alone finds. At 100000 messages a seed the exploration takes 60 s with none,
-/// 76 s with one round in four and 115 s with every round, and the planted fault that makes a
-/// secret of one letter required (`== 0` to `<= 1` in `requiredSecret`) is missed by all three.
+/// 76 s with one round in four and 115 s with every round.
 const budget: S.Budget = budget: {
     var b = fixed.budget;
     b.total_messages = options.messages;
