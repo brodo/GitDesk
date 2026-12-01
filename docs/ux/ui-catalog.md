@@ -378,7 +378,11 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     lines, `none`); a click includes the file whole unless it is, and then leaves it out
     ([ADR 0112](../adr/index.md#0112)). Path as its `folder`
     and `name` ([ADR 0103](../adr/index.md#0103)),
-    `FileStatusIcon` (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
+    `FileStatusIcon` as the row's `kind` says, with its words as its help and its label (new =
+    green ⊞, modified = yellow ⊡, deleted†, renamed†; conflicted = orange ⚠ "Conflicted" while the
+    file has a conflict left, resolved = green ✓ "Resolved" once a side was taken or its markers
+    edited out, while the operation waits, as GitHub Desktop's `mapStatus` and `iconForStatus`
+    say). A conflicted or resolved file is of no kind of the filter's options, and always shows
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`;
     and, from the menu bar, the items of its menu for the changed file selected: `file.copyPath`,
     `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,

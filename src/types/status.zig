@@ -52,11 +52,17 @@ pub const Author = struct {
 
 /// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
 /// of the stash
-/// (docs/adr/index.md#0186).
+/// (docs/adr/index.md#0186). Only a row of the changes view is conflicted or resolved, as
+/// GitHub Desktop's `mapStatus` says of a file its status holds conflicted (docs/decisions.md).
 pub const ChangeKind = enum {
     new,
     modified,
     deleted,
+    /// A file git holds conflicted, with a conflict left to resolve.
+    conflicted,
+    /// A file whose conflict was resolved while an operation waits or conflicts are left: a side
+    /// was taken, or its markers were all edited out.
+    resolved,
 
     /// The words of the mark of the kind, its help and what VoiceOver says of it, in GitHub
     /// Desktop's words.
@@ -65,6 +71,8 @@ pub const ChangeKind = enum {
             .new => "New",
             .modified => "Modified",
             .deleted => "Deleted",
+            .conflicted => "Conflicted",
+            .resolved => "Resolved",
         };
     }
 };

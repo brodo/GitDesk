@@ -807,6 +807,67 @@ test "the kind of a changed file has its words, as GitHub Desktop words it" {
     for (files, words) |file, said| try expectEqualStrings(said, t.ChangeKind.text(file.kind));
 }
 
+/// A merge that waits with a file conflicted, one whose conflict a side resolved, which git holds
+/// resolved, and one whose markers were all edited out, which git holds conflicted still.
+fn conflictedAndResolved(j: *Journey) t.Status {
+    return j.status(.{
+        .operation = .merge,
+        .changes = &.{
+            .{ .path = "app.js", .kind = .modified },
+            .{ .path = "hand.txt", .kind = .modified },
+            .{ .path = "notes.txt", .kind = .untracked },
+            .{ .path = "taken.txt", .kind = .modified },
+        },
+        .conflicts = &.{
+            .{ .path = "app.js", .head = .modified, .incoming = .modified, .marked = 2 },
+            .{ .path = "hand.txt", .head = .modified, .incoming = .modified, .marked = 0 },
+        },
+        .resolved = &.{"taken.txt"},
+    });
+}
+
+test "a conflicted file is marked Conflicted, and one resolved by a side or by hand Resolved" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = conflictedAndResolved(j) });
+    const files = (try j.modelOf(.ChangesView)).files.?;
+    const kinds = [_]t.ChangeKind{ .conflicted, .resolved, .new, .resolved };
+    const words = [_][]const u8{ "Conflicted", "Resolved", "New", "Resolved" };
+    try expectEqual(kinds.len, files.len);
+    for (files, kinds, words) |file, kind, said| {
+        try expectEqual(kind, file.kind);
+        try expectEqualStrings(said, t.ChangeKind.text(file.kind));
+    }
+
+    // Markers that come back make the file conflicted again.
+    j.notify(.{ .status = j.status(.{
+        .operation = .merge,
+        .changes = &.{.{ .path = "hand.txt", .kind = .modified }},
+        .conflicts = &.{.{ .path = "hand.txt", .head = .modified, .incoming = .modified, .marked = 1 }},
+    }) });
+    try expectEqual(.conflicted, (try j.modelOf(.ChangesView)).files.?[0].kind);
+
+    // Once the merge is over, a file is of the kind git says.
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "taken.txt", .kind = .modified }} }) });
+    try expectEqual(.modified, (try j.modelOf(.ChangesView)).files.?[0].kind);
+}
+
+test "a file conflicted or resolved is of no kind of the filter, and always shows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = conflictedAndResolved(j) });
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .modified });
+    // None of them is counted a modified file, as GitHub Desktop's filter takes them.
+    const popover = (try j.shown()).top().view_model.ChangesFilterPopover;
+    try expectEqualStrings("New files (1)", popover.options[2].title);
+    try expectEqualStrings("Modified files (0)", popover.options[3].title);
+    j.send(.dismiss, {});
+    try expectEqualStrings("app.js hand.txt taken.txt", try listed(j));
+    j.send(.@"changes.filter", .{ .filter = "nothing has this" });
+    try expectEqualStrings("app.js hand.txt taken.txt", try listed(j));
+}
+
 test "the selected file is left out and included again, as the space bar toggles it" {
     const j = try Journey.start(.{});
     defer j.destroy();

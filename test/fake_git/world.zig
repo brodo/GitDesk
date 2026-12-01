@@ -1184,14 +1184,16 @@ pub const World = struct {
             const included = app.inclusionOf(change.path) != .none;
             const by_inclusion = !(on.contains(.included) or on.contains(.excluded)) or
                 on.contains(if (included) .included else .excluded);
-            const of_kind: t.FilterOption = switch (change.kind) {
-                .untracked, .added => .new,
+            // A file conflicted or resolved is of no kind of the options, and always shows.
+            const of_kind: ?t.FilterOption = switch (rowKind(s, change)) {
+                .new => .new,
                 .modified => .modified,
                 .deleted => .deleted,
+                .conflicted, .resolved => null,
             };
             const by_kind = !(on.contains(.new) or on.contains(.modified) or on.contains(.deleted)) or
-                on.contains(of_kind);
-            const expected = s.conflicted(change.path) or
+                (if (of_kind) |kind| on.contains(kind) else false);
+            const expected = of_kind == null or
                 (by_inclusion and by_kind and holdsIgnoringCase(change.path, filter));
             if (app.shows(change) != expected) try problems.add("{s} shows: {}, and the filter {s} with {} says {}", .{
                 change.path, !expected, filter, on.count(), expected,
@@ -1524,8 +1526,17 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     }
 }
 
+/// The kind a row of the changes view says of git's change `change` of the status `s`: resolved
+/// where git holds it resolved, or conflicted with no marker left; conflicted where git holds it
+/// so; and else the kind git says.
+fn rowKind(s: t.Status, change: t.Change) t.ChangeKind {
+    for (s.resolved) |path| if (eql(path, change.path)) return .resolved;
+    for (s.conflicts) |c| if (eql(c.path, change.path)) return if (c.marked == 0) .resolved else .conflicted;
+    return change.kind.seen();
+}
+
 /// The changes view lists the changes git sees that the filter shows, in git's order, each of the
-/// kind git says, and a banner while an operation waits or conflicts are left. Held to the status
+/// kind `rowKind` says, and a banner while an operation waits or conflicts are left. Held to the status
 /// `fresh`, which equals the core's, and filtered by the model's `shows`, which `checkFilter` holds
 /// to a rule of its own.
 fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, problems: *uim.sim.Problems) !void {
@@ -1533,7 +1544,7 @@ fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, 
     var i: usize = 0;
     for (fresh.changes) |change| {
         if (!app.shows(change)) continue;
-        if (i == files.len or !eql(files[i].path, change.path) or files[i].kind != change.kind.seen())
+        if (i == files.len or !eql(files[i].path, change.path) or files[i].kind != rowKind(fresh, change))
             return problems.add("the changes view lists {d} files, and git's change {s} {t} isn't the next", .{
                 files.len, change.path, change.kind,
             });

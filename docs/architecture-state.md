@@ -231,7 +231,9 @@ The library's rule, applied to GitDesk:
     holds the text, whatever the case of its letters, and it passes both kinds of options,
     `included` and `excluded` one, `new`, `modified` and `deleted` the other: a kind none of whose
     options is on, or one of whose options that are on holds for it. A file included in part is
-    included; a conflicted file always shows. `ChangesModel.files` are the files that show, and
+    included; a file conflicted or resolved, the kind its row says (`Window.kindSeen`), always
+    shows, and is of none of `new`, `modified` and `deleted`, as GitHub Desktop's filter takes
+    it. `ChangesModel.files` are the files that show, and
     `filesLabel` counts them against all; `includeAll` says how those are included, and
     `changes.includeAll.toggle` includes or leaves out those. A commit takes every file included,
     hidden or not, and asks first in `ConfirmCommitFilteredChangesDialog` while one is hidden

@@ -26,23 +26,27 @@ pub fn filterText(app: *const Window) []const u8 {
 }
 
 /// Whether `option` holds for the changed file `change`, whatever the filter. The options of
-/// a kind read the kind a person sees.
+/// a kind read the kind a person sees: a file conflicted or resolved is none of new, modified
+/// and deleted, as GitHub Desktop's `applyFilterOptions` takes it (docs/decisions.md).
 pub fn optionHolds(app: *const Window, option: t.FilterOption, change: t.Change) bool {
     return switch (option) {
         .included => app.inclusionOf(change.path) != .none,
         .excluded => app.inclusionOf(change.path) == .none,
-        .new => change.kind.seen() == .new,
-        .modified => change.kind.seen() == .modified,
-        .deleted => change.kind.seen() == .deleted,
+        .new => app.kindSeen(change) == .new,
+        .modified => app.kindSeen(change) == .modified,
+        .deleted => app.kindSeen(change) == .deleted,
     };
 }
 
-/// Whether the changed file `change` shows. A conflicted file always does. Else it passes each
-/// kind of options, `included` and `excluded` one and `new`, `modified` and `deleted` the
-/// other, when none of the kind's options is on or one that is holds for it, and holds the
-/// text anywhere in its path, whatever the case of its letters.
+/// Whether the changed file `change` shows. A file conflicted or resolved always does. Else it
+/// passes each kind of options, `included` and `excluded` one and `new`, `modified` and
+/// `deleted` the other, when none of the kind's options is on or one that is holds for it, and
+/// holds the text anywhere in its path, whatever the case of its letters.
 pub fn shows(app: *const Window, change: t.Change) bool {
-    if (app.isConflicted(change.path)) return true;
+    switch (app.kindSeen(change)) {
+        .conflicted, .resolved => return true,
+        .new, .modified, .deleted => {},
+    }
     const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
     for (kinds) |kind| {
         var on = false;

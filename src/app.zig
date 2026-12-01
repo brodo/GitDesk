@@ -461,6 +461,15 @@ pub const Window = struct {
         return app.status_index.conflicted.contains(path);
     }
 
+    /// The kind a person sees of the changed file `change`: resolved where its conflict is, while
+    /// an operation waits or conflicts are left, conflicted where git holds it so, and else what
+    /// its status says, as GitHub Desktop's `mapStatus` words it (docs/decisions.md).
+    pub fn kindSeen(app: *const Window, change: t.Change) t.ChangeKind {
+        if (app.status_index.resolved.contains(change.path)) return .resolved;
+        if (app.isConflicted(change.path)) return .conflicted;
+        return change.kind.seen();
+    }
+
     /// Whether the remote has the local branch `branch`.
     pub fn isPublished(app: *const Window, branch: []const u8) bool {
         return app.status_index.published.contains(branch);

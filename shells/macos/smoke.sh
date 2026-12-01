@@ -72,7 +72,10 @@
 #                        up, the merge and the rebase of a branch that brings nothing, undoing a
 #                        commit, a file's menu, a new branch by ⇧⌘N, deleting a branch, and
 #                        publishing to a slow remote, cancelled while it runs
-#   remote               the remote's button, menu and last fetch, a published branch rebased
+#   conflict-marks       the marks of the list of changes while a merge waits: two files
+#                        conflicted, one resolved by a side taken and the other by its markers
+#                        edited out
+#   remote              the remote's button, menu and last fetch, a published branch rebased
 #                        after the warning of a force push, its box ticked, a commit's details,
 #                        files and diff, a tag made that waits for the next push, the sha and
 #                        tag copied from the diff's gutter, the stash made, overwritten and
@@ -139,9 +142,9 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find history
-branches worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
-remote-branches copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks
-quit-at-start"
+branches worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs
+conflict-marks remote remote-branches copying open-with help shortcuts about notices clone-cancel accessibility
+repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2489,6 +2492,55 @@ SCRIPT
 session
 test "$(git branch --show-current)" = "feature"
 test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
+}
+
+# ---- the marks of conflicted and resolved files in the list of changes ----
+part_conflict_marks() {
+begin conflict-marks
+numbers_repo
+open_repo
+# A merge stopped on two conflicted files, letters.txt and numbers.txt, waits as the app starts.
+seq 1 20 > letters.txt
+git add letters.txt
+git commit -qm "Add letters"
+git checkout -q -b other
+sed -i '' 's/^1$/one/' numbers.txt letters.txt
+git commit -qam "One"
+git checkout -q main
+sed -i '' 's/^1$/uno/' numbers.txt letters.txt
+git commit -qam "Uno"
+git merge -q other > /dev/null 2>&1 || true
+test -f .git/MERGE_HEAD
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+expect changes.banner Resolve 2 conflicted files to continue the merge
+# A conflicted file is marked so, as GitHub Desktop marks it, in words beside its symbol.
+label file.kind:letters.txt Conflicted
+help file.kind:letters.txt Conflicted
+label file.kind:numbers.txt Conflicted
+label file.kind:new.txt New
+# The side of other taken for letters.txt: it is resolved, and numbers.txt conflicted still.
+click banner.conflicts
+expect dialog.title Resolve conflicts before Merge
+click conflict.incoming:letters.txt
+wait resolved:letters.txt
+click dialog.cancel
+gone dialog.title
+label file.kind:letters.txt Resolved
+help file.kind:letters.txt Resolved
+label file.kind:numbers.txt Conflicted
+snapshot $out/11e-conflicted-and-resolved
+# The markers of numbers.txt edited out: it is resolved by hand, and marked so too.
+run sed -i '' -e '/^<<<<<<< /d' -e '/^=======$/,/^>>>>>>> /d' $tmp/repo/numbers.txt
+activate
+label file.kind:numbers.txt Resolved
+label file.kind:letters.txt Resolved
+expect changes.banner All conflicts are resolved: continue the merge
+quit
+SCRIPT
+session
+git merge --abort
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- the remote, the menus Repository and Branch, a commit and the stash ----

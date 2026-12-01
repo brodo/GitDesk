@@ -1,7 +1,8 @@
 //! `StatusIndex`: what the view models and the filter look up in the status a window holds, for
-//! lookups in constant time: its changed paths, its conflicted paths, its published branches and
-//! the worktrees other than the one open by the branch each has checked out. Its keys point into
-//! the status held, and the window makes it again whenever it holds another (`holdStatus`).
+//! lookups in constant time: its changed paths, its conflicted and its resolved paths, its
+//! published branches and the worktrees other than the one open by the branch each has checked
+//! out. Its keys point into the status held, and the window makes it again whenever it holds
+//! another (`holdStatus`).
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -13,6 +14,10 @@ const PathIndex = @import("path_index.zig").PathIndex;
 pub const StatusIndex = struct {
     changed: PathIndex = .{},
     conflicted: PathIndex = .{},
+    /// The files whose conflict is resolved while an operation waits or conflicts are left: those
+    /// git holds resolved (`Status.resolved`), and those it holds conflicted whose markers were
+    /// all edited out (`Conflict.resolvedByHand`).
+    resolved: PathIndex = .{},
     published: PathIndex = .{},
     /// The folder of the worktree other than the one open that has each branch checked out, the
     /// first the status lists.
@@ -21,6 +26,7 @@ pub const StatusIndex = struct {
     pub fn deinit(index: *StatusIndex, gpa: Allocator) void {
         index.changed.deinit(gpa);
         index.conflicted.deinit(gpa);
+        index.resolved.deinit(gpa);
         index.published.deinit(gpa);
         index.elsewhere.deinit(gpa);
         index.* = undefined;
@@ -30,6 +36,7 @@ pub const StatusIndex = struct {
     pub fn clear(index: *StatusIndex) void {
         index.changed.clear();
         index.conflicted.clear();
+        index.resolved.clear();
         index.published.clear();
         index.elsewhere.clearRetainingCapacity();
     }
@@ -39,7 +46,11 @@ pub const StatusIndex = struct {
     pub fn reset(index: *StatusIndex, gpa: Allocator, status: t.Status, open: []const u8) void {
         index.clear();
         for (status.changes) |change| index.changed.add(gpa, change.path);
-        for (status.conflicts) |conflict| index.conflicted.add(gpa, conflict.path);
+        for (status.conflicts) |conflict| {
+            index.conflicted.add(gpa, conflict.path);
+            if (conflict.resolvedByHand()) index.resolved.add(gpa, conflict.path);
+        }
+        for (status.resolved) |path| index.resolved.add(gpa, path);
         index.published.reset(gpa, status.published);
         for (status.worktrees) |worktree| if (worktree.branch) |branch| {
             if (std.mem.eql(u8, worktree.path, open)) continue;
@@ -55,18 +66,20 @@ pub const StatusIndex = struct {
         for (status.changes) |change| assert(index.changed.contains(change.path));
         assert(index.conflicted.count() <= status.conflicts.len);
         for (status.conflicts) |conflict| assert(index.conflicted.contains(conflict.path));
+        assert(index.resolved.count() <= status.conflicts.len + status.resolved.len);
+        for (status.resolved) |path| assert(index.resolved.contains(path));
         assert(index.published.count() <= status.published.len);
         assert(index.elsewhere.count() <= status.worktrees.len);
     }
 
     /// Whether it holds nothing.
     pub fn empty(index: *const StatusIndex) bool {
-        return index.changed.count() == 0 and index.conflicted.count() == 0 and
+        return index.changed.count() == 0 and index.conflicted.count() == 0 and index.resolved.count() == 0 and
             index.published.count() == 0 and index.elsewhere.count() == 0;
     }
 };
 
-test "an index of a status finds its paths, its branches and the worktrees elsewhere" {
+test "an index of a status finds its paths, those resolved, its branches and the worktrees elsewhere" {
     const gpa = std.testing.allocator;
     var index: StatusIndex = .{};
     defer index.deinit(gpa);
@@ -82,7 +95,11 @@ test "an index of a status finds its paths, its branches and the worktrees elsew
         .unpushedTags = 0,
         .changes = &.{.{ .path = "a.txt", .kind = .modified }},
         .stash = false,
-        .conflicts = &.{.{ .path = "b.txt", .head = .modified, .incoming = .modified }},
+        .conflicts = &.{
+            .{ .path = "b.txt", .head = .modified, .incoming = .modified },
+            .{ .path = "c.txt", .head = .modified, .incoming = .modified, .marked = 0 },
+        },
+        .resolved = &.{"d.txt"},
         .commits = &.{},
         .totalCommits = 0,
         .worktrees = &.{
@@ -94,6 +111,9 @@ test "an index of a status finds its paths, its branches and the worktrees elsew
     index.reset(gpa, status, "/r");
     try std.testing.expect(index.changed.contains("a.txt") and !index.changed.contains("b.txt"));
     try std.testing.expect(index.conflicted.contains("b.txt") and !index.conflicted.contains("a.txt"));
+    // A file is resolved where git holds it so, or holds it conflicted with no marker left.
+    try std.testing.expect(index.resolved.contains("c.txt") and index.resolved.contains("d.txt"));
+    try std.testing.expect(!index.resolved.contains("b.txt") and !index.conflicted.contains("d.txt"));
     try std.testing.expect(index.published.contains("main") and !index.published.contains("topic"));
     try std.testing.expectEqualStrings("/w1", index.elsewhere.get("topic").?);
     try std.testing.expect(index.elsewhere.get("main") == null);

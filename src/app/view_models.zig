@@ -515,7 +515,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             .path = change.path,
             .folder = named.folder(),
             .name = named.name(),
-            .kind = change.kind.seen(),
+            .kind = app.kindSeen(change),
             .inclusion = app.inclusionOf(change.path),
             .selected = if (selected) |path| core.eql(path, change.path) else false,
         };

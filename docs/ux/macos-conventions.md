@@ -1007,8 +1007,10 @@ options"), and the button of a comparison's strategies ("Merge options"), in Git
 words ([decisions](../decisions.md)); one whose label is a title, as the repository button's
 "Current Repository", is in title case, and one in GitHub Desktop's words is in its case. A mark
 that means something has the core's words as its label and its help: the kind of a changed file,
-"New", "Modified" or "Deleted", beside its color and its symbol; the arrow of a commit not
-pushed; the mark of a merge commit; the checkmark of the branch checked out ("Current branch")
+"New", "Modified", "Deleted", "Conflicted" or "Resolved", beside its color and its symbol, a
+square with a plus, a dot, a minus or a checkmark, or for a conflicted file a triangle with an
+exclamation mark, as SF Symbols mark a warning; the arrow of a commit not pushed; the mark of a
+merge commit; the checkmark of the branch checked out ("Current branch")
 and of the worktree open ("Current worktree"). A row's symbol that only decorates it is left out
 of what VoiceOver says. A field of a form is named by its label over it, and a field that shows its
 name as a placeholder alone, the commit's summary and description and the filter of the changed

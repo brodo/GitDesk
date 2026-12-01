@@ -306,7 +306,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   while something waits the files resolved, whose conflict git still holds, which the dialog
   lists under the conflicted ones and makes conflicted again on undo, a file resolved outside
   GitDesk too
-  ([ADR 0173](docs/adr/index.md#0173));
+  ([ADR 0173](docs/adr/index.md#0173)); the list of changes marks a conflicted file
+  "Conflicted" and one resolved "Resolved", which the filter shows whatever its options
+  ([decisions](docs/decisions.md));
   it names a `git am` that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once no file git tracks is changed, over an untracked file
   ([ADR 0168](docs/adr/index.md#0168),

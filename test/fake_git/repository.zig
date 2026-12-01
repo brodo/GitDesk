@@ -683,11 +683,16 @@ fn trackerOf(repo: *const Repo, remote: []const u8, merge: []const u8) ?[]const 
 /// (docs/adr/index.md#0186).
 fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const t.Change {
     const changes = try a.alloc(t.Change, repo.changes.items.len);
-    for (changes, repo.changes.items) |*change, file| change.* = .{ .path = file.path, .kind = switch (file.kind) {
-        .new => if (world.inIndex(repo, file.path)) .added else .untracked,
-        .modified => .modified,
-        .deleted => .deleted,
-    } };
+    for (changes, repo.changes.items) |*change, file| change.* = .{
+        .path = file.path,
+        .kind = switch (file.kind) {
+            .new => if (world.inIndex(repo, file.path)) .added else .untracked,
+            .modified => .modified,
+            .deleted => .deleted,
+            // Only a row of the changes view is conflicted or resolved.
+            .conflicted, .resolved => unreachable,
+        },
+    };
     return changes;
 }
 
@@ -915,6 +920,7 @@ pub fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []cons
     for (edits, committed) |*e, change| e.* = .{ .path = change.path, .blob = switch (change.kind) {
         .deleted => null,
         .new, .modified => if (eql(change.path, ".gitignore")) try world.text(repo.ignored) else world.blob(),
+        .conflicted, .resolved => unreachable,
     } };
     return edited(a, world.headTree(repo), edits);
 }
@@ -1378,6 +1384,7 @@ pub fn hunksOf(a: Allocator, kind: t.ChangeKind, numbers: []const u32) ![]const 
             .new => true,
             .deleted => false,
             .modified => number % 2 == 0,
+            .conflicted, .resolved => unreachable,
         };
         line.* = if (edge)
             .{ .kind = .context, .oldLine = old, .newLine = new, .text = if (i == 0) "first" else "last" }

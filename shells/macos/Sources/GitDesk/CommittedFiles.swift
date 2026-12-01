@@ -110,13 +110,17 @@ final class CommittedFileCell: NSTableCellView {
 }
 
 /// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind,
-/// with the kind's words as its help and its accessibility label, so that neither colour nor
-/// symbol says it alone. Each symbol is made once.
+/// a triangle with an exclamation mark for a conflicted file and a square with a checkmark for a
+/// resolved one, as GitHub Desktop's `iconForStatus` marks them with an alert and a check, with
+/// the kind's words as its help and its accessibility label, so that neither colour nor symbol
+/// says it alone. Each symbol is made once.
 @MainActor
 enum KindMark {
     private static let new = symbol("plus.square.fill")
     private static let deleted = symbol("minus.square.fill")
     private static let changed = symbol("dot.square.fill")
+    private static let conflicted = symbol("exclamationmark.triangle.fill")
+    private static let resolved = symbol("checkmark.square.fill")
 
     private static func symbol(_ name: String) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
@@ -127,6 +131,8 @@ enum KindMark {
         let (image, color): (NSImage?, NSColor) = switch kind {
         case GD_ChangeKind_new: (new, .systemGreen)
         case GD_ChangeKind_deleted: (deleted, .systemRed)
+        case GD_ChangeKind_conflicted: (conflicted, .systemOrange)
+        case GD_ChangeKind_resolved: (resolved, .systemGreen)
         default: (changed, .systemOrange)
         }
         if view.image !== image { view.image = image }
