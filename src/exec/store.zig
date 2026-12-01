@@ -361,6 +361,11 @@ test "a file without settings has the defaults, and one with some has the rest b
     , read_options);
     try expect(notified.welcomeCompleted);
     try expectEqual(.bring, notified.settings.branchSwitchBehavior);
+    // So is a prompt GitDesk has no confirmation of, such as discarding changes permanently.
+    const permanently = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"settings":{"prompts":{"discardingChangesPermanently":false,"undoCommit":false}}}
+    , read_options);
+    try expect(!permanently.settings.prompts.undoCommit and permanently.settings.prompts.discardingChanges);
     // Without the editor and the terminal, each is the default
     // (docs/adr/index.md#0207).
     try expectEqual(null, some.settings.editor);

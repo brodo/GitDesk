@@ -1031,9 +1031,6 @@ kept with its saved state
 - `ConfirmDiscardChangesDialog`
   - Setting key: `discardingChanges`
   - Primary: Discard Changes
-- `ConfirmDiscardChangesPermanentlyDialog`†
-  - Setting key: `discardingChangesPermanently`
-  - Primary: Permanently discard
 - `ConfirmDiscardStashDialog`†
   - Setting key: `discardingStash`
   - Primary: Discard

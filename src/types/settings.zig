@@ -84,7 +84,6 @@ pub const GitEnvironment = struct {
 pub const Prompt = enum {
     removingRepositories,
     discardingChanges,
-    discardingChangesPermanently,
     discardingStash,
     checkingOutCommit,
     forcePushing,
@@ -97,7 +96,6 @@ pub const Prompt = enum {
         return switch (prompt) {
             .removingRepositories => "Removing repositories",
             .discardingChanges => "Discarding changes",
-            .discardingChangesPermanently => "Discarding changes permanently",
             .discardingStash => "Discarding the stash",
             .checkingOutCommit => "Checking out a commit",
             .forcePushing => "Force pushing",
@@ -137,7 +135,6 @@ pub const AppSettingsFields = struct {
     defaultBranch: ?[]const u8 = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
-    discardingChangesPermanently: ?bool = null,
     discardingStash: ?bool = null,
     checkingOutCommit: ?bool = null,
     forcePushing: ?bool = null,
@@ -167,7 +164,6 @@ pub const AppSettingsFields = struct {
 pub const StatePrompts = struct {
     removingRepositories: bool = true,
     discardingChanges: bool = true,
-    discardingChangesPermanently: bool = true,
     discardingStash: bool = true,
     checkingOutCommit: bool = true,
     forcePushing: bool = true,
@@ -285,7 +281,6 @@ pub const SettingsField = enum {
     defaultBranch,
     removingRepositories,
     discardingChanges,
-    discardingChangesPermanently,
     discardingStash,
     checkingOutCommit,
     forcePushing,
