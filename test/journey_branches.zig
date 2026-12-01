@@ -953,6 +953,54 @@ test "a rebase warns of the force push only where the upstream holds a commit it
     _ = try j.request(.@"Op.Rebase");
 }
 
+test "the warning of a force push ticked not to show again turns its prompt off as it is confirmed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Over changes: confirmed, the warning turns the prompt off, then the question to stash
+    // takes its place; cancelled there, the prompt stays off, as GitHub Desktop saves it on Begin.
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    const box = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.dontShowAgain.?;
+    try expectEqualStrings("Do not show this message again", box.text);
+    try expect(!box.checked);
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    try expect((try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.dontShowAgain.?.checked);
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.forcePushing, (try j.step(.@"Op.BeginRewrite", .@"State.PromptOff")).prompt);
+    try expectEqualStrings("Saving the settings\u{2026}", (try j.busy()).?);
+    try j.finishEmpty(.@"Op.BeginRewrite");
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog });
+    try expect(!j.state().settings.prompts.forcePushing);
+    j.send(.@"dialog.cancel", {});
+    try expect(!j.state().settings.prompts.forcePushing);
+    // The prompt off, the rebase warns of nothing, and the reorder neither.
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try expect(j.state().repo.rebaseRewritesUpstream);
+    j.send(.@"dialog.submit", {});
+    _ = try j.request(.@"Op.Rebase");
+    try j.finishWith(.@"Op.Rebase", j.status(.{ .changes = no_changes }));
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{} } });
+    _ = try j.request(.@"Op.ReorderCommits");
+}
+
+test "the warning of a force push confirmed with its box clear turns nothing off" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    // The confirmation's call asks for nothing, and the rebase goes on in the same message.
+    _ = try j.request(.@"Op.Rebase");
+    try j.finishWith(.@"Op.Rebase", j.status(.{ .changes = no_changes }));
+    for (j.asked.items) |asked| try expect(asked.effect != .@"State.PromptOff");
+    try expect(j.state().settings.prompts.forcePushing);
+}
+
 test "a rebase that stops at a conflict fails as one, and shows the conflicts in place of its dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();

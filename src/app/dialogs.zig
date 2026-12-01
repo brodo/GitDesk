@@ -133,7 +133,7 @@ pub fn promptOf(view: M.View) ?t.Prompt {
         .ConfirmDiscardChangesDialog => .discardingChanges,
         .ConfirmDiscardStashDialog => .discardingStash,
         .ConfirmCheckoutCommitDialog => .checkingOutCommit,
-        .ConfirmForcePushDialog => .forcePushing,
+        .ConfirmForcePushDialog, .ConfirmRebaseForcePushDialog => .forcePushing,
         .ConfirmUndoCommitDialog => .undoCommit,
         .ConfirmRemoveWorktreeDialog => .removingWorktrees,
         .ConfirmCommitFilteredChangesDialog => .committingHiddenChanges,

@@ -95,6 +95,16 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // The warning of a force push confirmed: its box ticked turns Settings › Prompts › Force
+    // pushing off first, as GitHub Desktop's `WarnForcePushDialog` saves it as Begin is clicked,
+    // and the rewrite goes on with what the warning holds.
+    .{
+        .name = .@"Op.BeginRewrite",
+        .effects = &.{.@"State.PromptOff"},
+        .then = .to(.@"RewriteConfirmed.Route"),
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Rebase the current branch onto the chosen base, or onto the compared branch once the
     // warning of a force push is confirmed.
     .{

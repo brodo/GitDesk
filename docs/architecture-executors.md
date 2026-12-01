@@ -565,16 +565,18 @@ How an executor works:
   (`ConfirmRebaseForcePushDialog`, `src/app/upstream.zig`: `repo.rebaseRewritesUpstream`,
   `history.compareRebaseRewritesUpstream`, `history.moveRewritesUpstream`, and the projections
   `commitsRewriteUpstream` and `dropRewritesUpstream` of a drag's commits and drop), whose
-  submit (`RewriteConfirmed.Route`) puts the question in the warning's place, with what the
-  warning was opened for; and a pull, from the menu or the remote's button, where the
-  status says it rebases (`Pull.Route`, `pullRebasesOverChanges`): `Status.pullRebases` is read
-  with the remotes of the branches from git's config, `branch.<name>.rebase`, else
-  `pull.rebase`, and is false where `rebase.autoStash` has git stash the changes itself. The
-  question comes before the pull, as before a rewrite, where GitHub Desktop offers the stash
-  once git refused the pull ([decisions](decisions.md)). A pull that merges asks once it
-  fetched, before it merges: the executor of `Git.Pull` reads what the merge of `FETCH_HEAD`
-  would write (`branches.inTheWayOfMerge`: the files `git diff --name-only HEAD...FETCH_HEAD`
-  names, or each file of it on a branch with no commit) against `git status --porcelain`, and
+  submit turns Settings › Prompts › Force pushing off where its box is ticked
+  (`Op.BeginRewrite`, whose one step is `State.PromptOff`), then puts the question in the
+  warning's place, with what the warning was opened for (`RewriteConfirmed.Route`); and a pull,
+  from the menu or the remote's button, where the status says it rebases (`Pull.Route`,
+  `pullRebasesOverChanges`): `Status.pullRebases` is read with the remotes of the branches from
+  git's config, `branch.<name>.rebase`, else `pull.rebase`, and is false where
+  `rebase.autoStash` has git stash the changes itself. The question comes before the pull, as
+  before a rewrite, where GitHub Desktop offers the stash once git refused the pull
+  ([decisions](decisions.md)). A pull that merges asks once it fetched, before it merges: the
+  executor of `Git.Pull` reads what the merge of `FETCH_HEAD` would write
+  (`branches.inTheWayOfMerge`: the files `git diff --name-only HEAD...FETCH_HEAD` names, or each
+  file of it on a branch with no commit) against `git status --porcelain`, and
   where a changed or untracked file is at such a path, where it writes a folder or in a folder
   where it writes a file, or, for a merge that writes a commit, a change is in the index, it runs
   no merge and ends with them (`RemoteEnd.inTheWay`). `Op.Pull` then reads the status and fails

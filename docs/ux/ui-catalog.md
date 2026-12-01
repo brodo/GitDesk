@@ -893,6 +893,8 @@ the model section 7.4 names.
   - Title: Rebase Will Require Force Push / Reorder Will Require Force Push / Squash Will Require
     Force Push
   - Primary: Begin Rebase / Begin Reorder / Begin Squash
+  - Fields / widgets: the box "Do not show this message again", which, ticked, turns Settings ›
+    Prompts › Force pushing off as the warning is confirmed, before the question to stash
   - Opened where the upstream of the current branch holds a commit the rewrite writes again, or
     it can't be told, and Settings › Prompts › Force pushing is on: by the rebase dialog's
     submit, the comparison's button with the strategy *Rebase*, a drop into the list, by a drag

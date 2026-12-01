@@ -71,10 +71,11 @@
 #                        up, the merge and the rebase of a branch that brings nothing, undoing a
 #                        commit, a file's menu, a new branch by ⇧⌘N, deleting a branch, and
 #                        publishing to a slow remote, cancelled while it runs
-#   remote               the remote's button, menu and last fetch, a published branch rebased, a
-#                        commit's details, files and diff, a tag made that waits for the next
-#                        push, the sha and tag copied from the diff's gutter, the stash made,
-#                        overwritten and restored, and a file in a folder
+#   remote               the remote's button, menu and last fetch, a published branch rebased
+#                        after the warning of a force push, its box ticked, a commit's details,
+#                        files and diff, a tag made that waits for the next push, the sha and
+#                        tag copied from the diff's gutter, the stash made, overwritten and
+#                        restored, and a file in a folder
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
@@ -2516,7 +2517,8 @@ menu 5
 item menu.checkOut Check Out
 item menu.renameBranch Rename
 closemenu
-# Branch › Rebase Current Branch, by its shortcut: the branch is published, so it asks first.
+# Branch › Rebase Current Branch, by its shortcut: the upstream holds "Add new", which the rebase
+# writes again, so it asks first, with the box that turns Settings › Prompts › Force pushing off.
 key cmd+shift+e
 expect dialog.title Rebase feature
 click branch:main
@@ -2524,9 +2526,15 @@ wait dialog.submit
 snapshot $out/21-rebase
 click dialog.submit
 expect dialog.title Rebase Will Require Force Push
+expect dialog.submit Begin Rebase
+expect dialog.dontShowAgain Do not show this message again
+state dialog.dontShowAgain off
+click dialog.dontShowAgain
+state dialog.dontShowAgain on
 snapshot $out/22-force-push
 click dialog.submit
 gone dialog.title
+run grep -Eq '"forcePushing": ?false' $tmp/state/state.json
 # The branch and its remote diverged: the badge counts both, and the menu offers a force push.
 wait toolbar.remote.badge
 snapshot $out/23-diverged

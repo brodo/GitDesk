@@ -209,6 +209,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAll" => &.{.@"Git.StashPush"},
         .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
         .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },
+        // The box of the warning of a force push, and nothing else (ADR 0119).
+        .@"Op.BeginRewrite" => &.{off},
         .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
         .@"Op.CheckoutCommit" => &.{ off, .{ .@"Git.CheckoutDetached" = r } },
         .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
