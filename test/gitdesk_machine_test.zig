@@ -707,14 +707,16 @@ test "the simulator makes values of every type of the machine" {
 }
 
 test "the stacks a window of GitDesk can hold are within its max_depth, and one is that deep" {
+    // A view left under others makes stacks of its own: more than a listing holds by default.
+    const sizes: uim.stacks.Sizes = .{ .states = 1 << 15 };
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
-    try uim.stacks.expectBounded(g);
+    try uim.stacks.expectBoundedWith(g, sizes);
     // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
     // repository; the settings hold their view with the error over it, and the about window its
     // view with the release notes or the third-party notices over it; the keyboard shortcuts their
     // view alone.
-    const listed = uim.stacks.listing(g, .{});
+    const listed = uim.stacks.listing(g, sizes);
     const depths = [_]usize{
         listed.deepest(@backingInt(g.WindowKind.Repository)).len,
         listed.deepest(@backingInt(g.WindowKind.Settings)).len,

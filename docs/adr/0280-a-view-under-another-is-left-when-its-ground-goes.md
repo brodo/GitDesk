@@ -57,7 +57,10 @@ stay.**
      `otherwise` names, takes the place of the main view at the bottom, under the views over it;
      a dialog takes the place of the dialog left. A main view a dialog's `otherwise` names
      replaces the whole stack, as it does on top.
-   The top view is left as today, as nothing is over it. The app core hears `onClose` of each
+   The top view is left by the same rule, as nothing is over it: as before, but that a view it
+   names that would open over it, a dialog it names of its kind or a transient view of a higher
+   rank, takes its place or opens once it is out, since the view left would otherwise stay under
+   the one it named and be left again. The app core hears `onClose` of each
    view taken out and `onOpen` of each that takes a place, and the revision of the window changes.
 4. **A view a call asks with stays on top,** as [ADR 0251](0251-a-call-asks-the-person-and-waits-for-the-answer.md)
    keeps it: it rests on its call, and a view under it that is left leaves it where it is.
@@ -79,8 +82,12 @@ first.
 - A message costs the `requires` of every open view: a stack is a main view and the few views
   over it, and each already costs a view model with every event.
 - `uim.stacks` lists the stacks the rule makes: each stack with a view taken out, and with a main
-  view in the place of one whose `otherwise` names it. None is deeper than one it comes from, so
-  `max_depth` holds.
+  view in the place of one whose `otherwise` names it. None is deeper than the one it comes from,
+  but a dialog the model opens that is taken out from under a dialog it opened over itself may
+  open again over it, deeper each time: a machine whose stacks were within `max_depth` may no
+  longer be, and the listing says so (`uim/test/model_opens_test.zig` gives its dialog a popover
+  to open over itself for that reason). GitDesk's listing holds more states than a listing holds
+  by default, and its test names a larger one.
 - The simulator's session holds that the `requires` of every open view holds wherever nothing
   keeps the check out, not of the top one alone.
 - GitDesk: under "Discard Stash", Stashed Changes gives way to the changes when the stash goes,
@@ -113,9 +120,9 @@ first.
 ## In the code
 
 - **The runtime** (`uim/src/runtime.zig`): `leaveViewsThatLostTheirGround` goes through the stack
-  from the top down; a view under others is taken out or replaced at its place (a `pop` and a
-  `push` at an index, each calling `onClose` and `onOpen` and changing the revision), and the
-  check starts again from the top after each change.
+  from the top down (`groundLost`), and `leave` takes a view under others out or replaces it at
+  its place (`takeOut` and `putIn`, a `pop` and a `push` at an index, each calling `onClose` and
+  `onOpen` and changing the revision); the check starts again from the top after each change.
 - **`uim.stacks`** (`uim/src/stacks.zig`): it follows a `requires` of every view of a stack, not
   of the top one alone, with the stacks the rule makes.
 - **The checks** (`uim/src/check.zig`): a main view's `otherwise` names a main view.
@@ -127,13 +134,18 @@ first.
 
 ## Tried
 
-[uim/test/under_spike_test.zig](../uim/test/under_spike_test.zig), "a requires of a view
-under a dialog stops holding, and is left only once the view is on top": the main view's
-`requires`, read with the compiled conditions from its own entry while a dialog is on top, holds
-and then stops holding when the item it rests on goes; the runtime keeps it under the dialog and
-leaves it for the view its `otherwise` names once the dialog closes. Reading the condition of a
-view under another needs nothing the library lacks; taking a view out of the middle of the stack
-is a change of the runtime's array, which the decision would build.
+The spike `uim/test/under_spike_test.zig` read the main view's `requires` with the compiled
+conditions from its own entry while a dialog was on top: it held, and then stopped holding when
+the item it rests on went. What is built is held by
+[uim/test/under_test.zig](../../uim/test/under_test.zig): each kind of `otherwise` under other
+views, a question of a call that stays on top, and a view over another that leaves first; the
+stacks the listing names; and the simulator's invariant
+([uim/test/invariant_faults_test.zig](../../uim/test/invariant_faults_test.zig), "the ground's").
+
+The check of a main view's `otherwise` refuses what two spikes tried, a main view whose
+`requires` leads to a dialog: `uim/test/question_spike_test.zig` and
+`uim/test/model_opens_spike_test.zig` leave the library with this decision, the features they led
+to being built (`asks` and `opens`).
 
 ## Relations
 

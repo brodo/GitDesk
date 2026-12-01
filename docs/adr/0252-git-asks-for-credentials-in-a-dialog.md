@@ -192,7 +192,9 @@ A store of GitDesk's own, added later, is a new decision and not an undo.
   dialogs, which question is which, and that a task's fetch asks nothing would be written once
   per shell ([ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md)).
 - **The question as progress of the effect in flight, and the answer by a second call,**
-  [uim/test/question_spike_test.zig](../../uim/test/question_spike_test.zig). Nothing opens
+  the spike `uim/test/question_spike_test.zig`, which left the library with
+  [ADR 0280](0280-a-view-under-another-is-left-when-its-ground-goes.md), whose check refuses its
+  main view's `requires` that leads to a dialog. Nothing opens
   and no action is taken while a clone blocks, a question waits unseen under another dialog,
   and Cancel fails the command with git's "terminal prompts disabled".
 - **Set `DISPLAY` too, for an ssh before 8.4,** which knows no `SSH_ASKPASS_REQUIRE`. No macOS

@@ -138,8 +138,11 @@ the model makes its condition hold, as it reaches any condition.
 
 ## Tried
 
-[uim/test/model_opens_spike_test.zig](../../uim/test/model_opens_spike_test.zig), with the
-`requires` there were before the field, on a machine whose notification says that something is due:
+The spike `uim/test/model_opens_spike_test.zig`, with the `requires` there were before the field,
+on a machine whose notification says that something is due (it left the library with
+[ADR 0280](0280-a-view-under-another-is-left-when-its-ground-goes.md), whose check refuses its
+main view's `requires` that leads to a dialog; what is built is held by
+[uim/test/model_opens_test.zig](../../uim/test/model_opens_test.zig)):
 
 - over the main view the dialog opens in the message that brought the notification;
 - over a menu without the condition it waits until the menu closes, and over a dialog whose one
