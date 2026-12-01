@@ -7,15 +7,71 @@
 //!
 //! Each script's seed is that of the fake git's state to start in: 0 opens the window of the
 //! first repository on its changes, the welcome done, with `main` checked out, `feature-x` a
-//! commit ahead of it, and two files changed.
+//! commit ahead of it, and two files changed. Each script checks that after its first settle
+//! (`opened`), and a step that relies on more of the state checks that too (`S.Check`).
 
+const std = @import("std");
+const Allocator = std.mem.Allocator;
 const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
+const gitdesk_world = @import("gitdesk_world.zig");
 const S = world_file.S;
+const Rt = S.Rt;
+
+/// The window of the fake git's first repository, where `shown` shows it.
+fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const first = core.git.repos.items[0].path;
+    for (shown.windows) |*w| if (w.kind == .Repository) {
+        const path = w.params.Repository.repository orelse continue;
+        if (std.mem.eql(u8, path, first)) return w;
+    };
+    return null;
+}
+
+/// The first repository's window shows its changes: the welcome is done, as no view of it is on
+/// top.
+fn onChanges(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    if (top.view != .ChangesView) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    return null;
+}
+
+/// The check each script takes after its first settle.
+const opened: S.Step = .{ .check = .{
+    .what = "the first repository's window is open on its changes, the welcome done",
+    .problem = onChanges,
+} };
+
+/// The row of the diff of `app.js` the script of picked lines picks.
+const picked_row = 4;
+
+/// The diff of `app.js` shows a changed line at `picked_row`, which the pick left out of the next
+/// commit.
+fn rowPicked(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const model = (w.top() orelse return "the first repository's window shows no view").modelOf(.ChangesView) orelse
+        return "the first repository's window doesn't show its changes";
+    const diff = switch (model.diff) {
+        .lines => |lines| lines,
+        else => |area| return try std.fmt.allocPrint(a, "the diff area shows {t}", .{area}),
+    };
+    if (!std.mem.eql(u8, diff.name, "app.js")) return try std.fmt.allocPrint(a, "the diff is of {s}", .{diff.name});
+    const items = rt.slice(a, w.id, .diffLines, picked_row - 1, 1, null) orelse return "the diff has no rows";
+    if (items.len == 0) return try std.fmt.allocPrint(a, "the diff of app.js has no row {d}", .{picked_row});
+    const row = items[0].diffLines;
+    if (row.kind != .added and row.kind != .removed)
+        return try std.fmt.allocPrint(a, "row {d} of the diff of app.js is a row of {t}", .{ picked_row, row.kind });
+    if (row.inclusion != .none)
+        return try std.fmt.allocPrint(a, "the pick left row {d} {?t}", .{ picked_row, row.inclusion });
+    return null;
+}
 
 /// The repository settings opened, the URL of the remote blank: their submit removes the remote.
 const settings_without_url: []const S.Step = &.{
     .settle,
+    opened,
     .{ .send = .{ .action = .@"repository.settings.open", .window = .Repository } },
     .settle,
     .{ .edit = .{ .fields = .{ .RepositorySettingsDialog = .{ .remoteUrl = "" } } } },
@@ -51,6 +107,7 @@ const first_remote_and_config: []const S.Step = first_remote ++ &[_]S.Step{
 /// the alias, and its gutter to discard lines.
 const alias_and_diff: []const S.Step = &.{
     .settle,
+    opened,
     .{ .send = .{ .action = .@"repository.alias.edit", .window = .Repository } },
     .{ .edit = .{ .fields = .{ .CreateAliasDialog = .{ .alias = "demo" } } } },
     .{ .send = .{ .action = .@"dialog.submit" } },
@@ -63,13 +120,15 @@ const alias_and_diff: []const S.Step = &.{
 /// commit applies them to the index first, and the gutter's menu discards lines.
 const lines_to_commit: []const S.Step = &.{
     .settle,
+    opened,
     .{ .send = .{ .action = .@"changes.file.select", .payload = .{ .Path = .{ .path = "app.js" } } } },
     .settle,
     .{ .send = .{
         .action = .@"diff.line.toggleInclude",
-        .payload = .{ .LineRange = .{ .path = "app.js", .from = 4, .to = 4 } },
+        .payload = .{ .LineRange = .{ .path = "app.js", .from = picked_row, .to = picked_row } },
     } },
     .settle,
+    .{ .check = .{ .what = "the pick left a changed line of app.js out of the commit", .problem = rowPicked } },
     .{ .edit = .{ .fields = .{ .CommitMessageForm = .{ .summary = "Pick a line" } } } },
 };
 
@@ -86,6 +145,7 @@ const lines_committing: []const S.Step = lines_to_commit ++ &[_]S.Step{
 /// with the files changed: the comparison's button asks to stash them first.
 const compare_rebase: []const S.Step = &.{
     .settle,
+    opened,
     .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
     .settle,
     .{ .send = .{ .action = .@"compare.branch.select", .payload = .{ .Branch = .{ .branch = "feature-x" } } } },
@@ -102,6 +162,7 @@ const compare_rebase: []const S.Step = &.{
 /// checks out another, with no prompt first: the settings turned it off.
 const commit_menu: []const S.Step = &.{
     .settle,
+    opened,
     .{ .send = .{ .action = .@"app.settings.open" } },
     .settle,
     .{ .edit = .{ .fields = .{ .AppSettingsDialog = .{ .checkingOutCommit = false } }, .window = .Settings } },

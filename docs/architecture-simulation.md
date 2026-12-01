@@ -35,8 +35,8 @@ as the remote's status or a prompt turned off
 with a new seed for the fake git. Beside those places it goes on from the end of each script of
 `test/scripts.zig`, the maker's `scripts` (`S.Script`): steps named by what they are, an action
 sent with its payload, a form edited, an effect ended as aimed at a question or with an error,
-an effect held in flight past the script, a wait until the calls have ended, which the fake git
-answers as it answers any session, with
+an effect held in flight past the script, a wait until the calls have ended, a check of what
+must hold there, which the fake git answers as it answers any session, with
 the invariants held after every event. Each brings a session to a place the rounds come to by a
 rare conjunction of choices, and the rounds that go on from there reach its points: the
 repository settings about to remove the remote, and opened again to give the repository its
@@ -53,7 +53,9 @@ first, as a round of its own, and its end weighs as the rarest point it reached;
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
 budget they take the points fewer than two seeds reach from 24 to 7, and those the journeys
 alone hold from 7 to 4. A script a change left behind fails the test that runs each,
-named by its step and what was shown instead, in `test-fast` too. From its place a round
+named by its step and what was shown instead, in `test-fast` too: each checks after its first
+wait that the first repository's window shows its changes with the welcome done, and the pick
+checks that it left a changed line of `app.js` out of the commit. From its place a round
 leaves out features of its own, as swarm testing does: each kind of message but an action,
 holding effects in flight, and each action of the machine, each by a fair coin, and one round
 in three keeps them all. A round that never sends `app.quit`, or never cancels a dialog, goes
