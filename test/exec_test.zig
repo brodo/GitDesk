@@ -919,7 +919,7 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     const mine = try s.status(repo);
     try expect(!mine.stash);
     try expectEqual(0, mine.stashFiles.len);
-    _ = try s.expectFailure(.@"Git.StashDrop", repo, {});
+    try s.call(.@"Git.StashDrop", repo, {});
     try expectEqual(1, try stashCount(s, "work"));
 }
 
@@ -4732,14 +4732,21 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expect(!(try s.call(.@"Git.StashPush", repo, {})).stashed);
     try expectEqual(1, try stashCount(s, "work"));
 
-    // Dropped, the changes are gone; once there is no stash, there is nothing to drop.
+    // Dropped, the changes are gone; once there is no stash, a drop drops nothing, as GitHub
+    // Desktop's does where no stash matches the one shown.
     try s.call(.@"Git.StashDrop", repo, {});
     const dropped = try s.status(repo);
     try expect(!dropped.stash);
     try expectEqual(0, dropped.changes.len);
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
-    const none = try s.expectFailure(.@"Git.StashDrop", repo, {});
-    try expectEqualStrings("main has no stash", none);
+    try s.call(.@"Git.StashDrop", repo, {});
+    try expectEqual(0, try stashCount(s, "work"));
+    // Nor does one on a detached HEAD, which has no stash, whatever stash a branch has.
+    try s.write("work/a.txt", "a, kept\n");
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    try s.call(.@"Git.StashDrop", repo, {});
+    try expectEqual(1, try stashCount(s, "work"));
 }
 
 test "the diff of a file of the stash shows it changed, added to the index, or untracked" {
@@ -4959,7 +4966,8 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     try expectEqualStrings("second\n", try s.read("work/a.txt"));
     try expect(!(try s.status(repo)).stash);
     try expectEqual(2, try stashCount(s, "work"));
-    _ = try s.expectFailure(.@"Git.StashDrop", repo, {});
+    try s.call(.@"Git.StashDrop", repo, {});
+    try expectEqual(2, try stashCount(s, "work"));
 
     // topic's is dropped by its place below the user's own, which stays.
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });

@@ -1602,6 +1602,27 @@ test "the stash view closes when the stash is gone" {
     try j.expectStack(&.{.ChangesView});
 }
 
+test "under a sheet the stash view gives way to the changes when the stash goes, and the sheet stays" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.send(.@"stash.discard", {});
+    j.notify(.{ .status = j.status(.{}) }); // dropped in a terminal
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardStashDialog });
+    // Discard drops nothing where the branch has no stash, as GitHub Desktop's does, and closes.
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.DiscardStash", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+    // A sheet the menu bar opens over the stash view, which the person types in, stays too.
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .stash = true }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.send(.@"branch.rename.open", {});
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
+    try j.expectStack(&.{ .ChangesView, .RenameBranchDialog });
+}
+
 test "a branch of a menu is renamed by its name" {
     const j = try Journey.start(.{});
     defer j.destroy();

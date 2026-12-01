@@ -2063,10 +2063,12 @@ pub fn run(
             try world.merged(repo);
             return popStash(world, a, repo, try foundBranchStash(world, repo));
         },
-        // The current branch's stash, by its place on git's stack (ADR 0247).
+        // The current branch's stash, by its place on git's stack (ADR 0247); none where the
+        // branch has none, or HEAD is detached.
         .@"Git.StashDrop" => {
             const repo = try world.subjectRepo(subject);
-            _ = repo.git.stashes.orderedRemove(try foundBranchStash(world, repo));
+            if (eql(repo.branch, detached)) return;
+            _ = repo.git.stashes.orderedRemove(stashOfBranch(repo, repo.branch) orelse return);
         },
         .@"Git.Tag" => {
             const repo = try world.subjectRepo(subject);

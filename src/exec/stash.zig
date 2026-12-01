@@ -89,11 +89,15 @@ fn newest(r: *git.Run) !?[]const u8 {
     return std.mem.trim(u8, read.stdout, " \r\n");
 }
 
-/// Drops the stash of the current branch; without one it fails.
+/// Drops the stash of the current branch. A branch without one, and a detached HEAD, which has
+/// none, drop nothing: the stash shown went meanwhile, and GitHub Desktop's
+/// `dropDesktopStashEntry` drops nothing where no stash matches either (docs/decisions.md).
 pub fn drop(work: *Work) !void {
     try work.inSubject();
-    const entry = try ofCurrentBranch(&work.run);
-    _ = try work.run.out(&.{ "stash", "drop", "--quiet", entry.place });
+    const r = &work.run;
+    const branch = try currentBranch(r) orelse return;
+    const entry = ofBranch(try entries(r), branch) orelse return;
+    _ = try r.out(&.{ "stash", "drop", "--quiet", entry.place });
 }
 
 /// Gives the stash of the branch `from`, renamed `to`, the new name: its commit is made again with

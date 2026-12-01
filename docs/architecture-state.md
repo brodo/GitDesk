@@ -277,12 +277,12 @@ The library's rule, applied to GitDesk:
     changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes. Under the branches, `chrome.sidebar.worktrees` lists the worktrees of
-    the repository open, as `WorktreeItem`s in the status's order, while it has more than the one
-    it was opened in; `worktree.select`, a double click, switches to one through
-    `Worktree.Route`, which stays on the one open, and `worktree.contextMenu` opens
-    `WorktreeContextMenu`, whose first item, `worktree.switch`, does too, withheld on the
-    worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
+    without one shows the changes, under a sheet too, which stays. Under the branches,
+    `chrome.sidebar.worktrees` lists the worktrees of the repository open, as `WorktreeItem`s in
+    the status's order, while it has more than the one it was opened in; `worktree.select`, a
+    double click, switches to one through `Worktree.Route`, which stays on the one open, and
+    `worktree.contextMenu` opens `WorktreeContextMenu`, whose first item, `worktree.switch`, does
+    too, withheld on the worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
     offered while a repository is open
     ([ADR 0225](adr/index.md#0225))
 - Expanded or collapsed sections

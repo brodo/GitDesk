@@ -273,7 +273,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0210](docs/adr/index.md#0210)), listing, adding and removing worktrees, stashing, restoring and dropping
   the stash of the current branch, which GitHub Desktop's marker names in its message and a new
   one overwrites once asked, which a renamed branch takes along and a restore that conflicts
-  drops, as GitHub Desktop's does
+  drops, and whose view gives way to the changes as soon as it goes, under a sheet too, where a
+  Discard drops nothing, as GitHub Desktop's does
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub

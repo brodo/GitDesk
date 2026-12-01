@@ -287,7 +287,7 @@ test "an undo of a first commit beside another git's lock deletes the ref, unles
     }
 }
 
-test "a branch's stash gives its place to a new one, lists its tracked files first, and a drop without one fails" {
+test "a branch's stash gives its place to a new one, lists its tracked files first, and a drop without one drops none" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -321,8 +321,11 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     try f.call(.@"Git.StashPop", {});
     try expect(!(try s.status(repo)).stash);
     try expect(!(try f.status()).stash);
-    _ = try s.expectFailure(.@"Git.StashDrop", repo, {});
-    try f.fails(.@"Git.StashDrop", {});
+    // A drop without one drops nothing, as GitHub Desktop's does where no stash matches.
+    try s.call(.@"Git.StashDrop", repo, {});
+    try f.call(.@"Git.StashDrop", {});
+    try expect(!(try s.status(repo)).stash);
+    try expect(!(try f.status()).stash);
     _ = try s.expectFailure(.@"Git.StashPop", repo, {});
     try f.fails(.@"Git.StashPop", {});
     // Without a stash, the diff of a file of it fails too.
@@ -358,8 +361,11 @@ test "a stash is of its branch: a rename takes it along, another branch has none
     try f.call(.@"Git.Switch", .{ .branch = "topic" });
     try expect(!(try s.status(repo)).stash);
     try expect(!(try f.status()).stash);
-    _ = try s.expectFailure(.@"Git.StashDrop", repo, {});
-    try f.fails(.@"Git.StashDrop", {});
+    // trunk's stash is no stash of topic's: a drop on topic leaves it.
+    try s.call(.@"Git.StashDrop", repo, {});
+    try f.call(.@"Git.StashDrop", {});
+    try expectEqual(1, f.repo.git.stashes.items.len);
+    try expectEqual(1, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
 
     const tip = (try s.status(repo)).commits[0].sha;
     try s.call(.@"Git.CheckoutDetached", repo, .{ .sha = tip });
