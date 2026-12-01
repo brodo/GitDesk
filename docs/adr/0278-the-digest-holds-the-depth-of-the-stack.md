@@ -23,8 +23,8 @@ recorded again.
 
 - **`digest.of(M)` hashes `M.max_depth`** where the machine sets one other than the library's
   default of 8. A machine that leaves the default has the digest it has now.
-- **GitDesk sets 7,** so its digest changes once, and the sessions recorded of it are recorded
-  again.
+- **GitDesk has the default depth,** so its digest and the sessions recorded of it stay as they
+  are.
 
 ## Consequences
 

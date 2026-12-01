@@ -509,7 +509,7 @@ pub const Window = struct {
 
     /// What HEAD is on, as the status says it: no branch where it names `t.detached_head`, else a
     /// branch, with a commit where the status lists one
-    /// (docs/adr/proposed/the-status-says-what-head-is-on.md).
+    /// (docs/adr/0277-the-status-says-what-head-is-on.md).
     pub fn tip(app: *const Window) t.Tip {
         const s = app.st();
         if (eql(s.branch, t.detached_head)) return .detached;
