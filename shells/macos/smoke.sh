@@ -177,6 +177,8 @@ out="$(cd "$(mktemp -d)" && pwd -P)"
 # names the branch a repository this script makes starts on, as the tests' does.
 begin() {
     tmp="$out/$1"
+    # What a run of the part that was disturbed left stays beside it, under the number of that run.
+    [ "$attempt" -eq 1 ] || [ ! -d "$tmp" ] || mv "$tmp" "$tmp.disturbed-$((attempt - 1))"
     mkdir "$tmp" "$tmp/state" "$tmp/repo" "$tmp/home"
     export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
     export GIT_CONFIG_NOSYSTEM=1
@@ -297,7 +299,7 @@ light_and_dark() {
 # substitution, whose status the part tests itself, says nothing. A session that fails ends the
 # app with exit code 1, after the UI script printed the command and why, and left the window as
 # script.failed.png beside the script it ran, in the part's folder; an app the system killed ends
-# with 137.
+# with 137, and a session that failed after another app was made active with $disturbed.
 failed() {
     [ "$BASH_SUBSHELL" -gt 1 ] ||
         echo "smoke: $part: \`$2\` failed with exit code $1; the part is in $tmp" >&2
@@ -3960,17 +3962,43 @@ test "$(grep -c -e '"State.Windows"' -e '"Op.OpenWindow"' "$out/quit-at-start.lo
 cmp "$tmp/state/state.json" "$tmp/saved.json"
 }
 
+# Another GitDesk on the display, such as the app of another worktree, takes the activation and
+# the clipboard from the one a part drives: no part starts beside one.
+alone() {
+    others="$(pgrep -x GitDesk || true)"
+    [ -z "$others" ] && return
+    echo "smoke: $part: another GitDesk runs, which a part does not start beside:" >&2
+    ps -o pid=,command= -p $others >&2
+    return 1
+}
+
 # Each part chosen, in a subshell of its own, which a failure ends, and the run with it. The ERR
 # trap reaches the part's functions (-E) and says the command that failed; the run's end says the
-# part.
+# part. A part whose session failed after another app was made active (the UI script's exit code
+# $disturbed) runs again from nothing, three times at most: the app that took the activation
+# closed a popover or a menu, and the part failed by that and not by the app.
+disturbed=86
 set -E
 trap '[ $? -eq 0 ] || echo "smoke: the part $part failed; the run is in $out" >&2' EXIT
 for part in $chosen; do
     started=$(date +%s)
-    (
-        trap 'failed $? "$BASH_COMMAND"' ERR
-        "part_$(echo "$part" | tr - _)"
-    )
+    attempt=1
+    while :; do
+        alone
+        # The subshell is not the left side of a `||`, where bash would not end it at a failure.
+        set +e
+        (
+            set -e
+            trap 'failed $? "$BASH_COMMAND"' ERR
+            "part_$(echo "$part" | tr - _)"
+        )
+        status=$?
+        set -e
+        [ "$status" -ne 0 ] || break
+        [ "$status" -eq "$disturbed" ] && [ "$attempt" -lt 3 ] || exit "$status"
+        echo "smoke: $part was disturbed by another app; it runs again" >&2
+        attempt=$((attempt + 1))
+    done
     echo "smoke: $part passed in $(($(date +%s) - started)) s"
 done
 echo "ok: $out"

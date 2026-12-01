@@ -4,7 +4,7 @@
 // command per line; a command that fails ends the app with exit code 1. The clicks reach the app
 // while another app is active too, but a popover or a menu closes as another app takes the
 // activation, as a person's choice of another app closes it: a command that fails after that says
-// which app took it, and at which command.
+// which app took it, and at which command, and ends the app with exit code 86.
 //
 // A check, such as `wait` or `expect`, tries again until what it checks holds, for 15 seconds at
 // most, and a command that acts on a view until the view is there, enabled and not covered. Each
@@ -359,7 +359,10 @@ final class UIScript {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
-    /// Ends the app with exit code 1, and leaves a snapshot beside the script.
+    /// The exit code of a script that failed after another app was made active while it ran.
+    private static let disturbed: Int32 = 86
+
+    /// Ends the app with exit code 1, or with `disturbed`, and leaves a snapshot beside the script.
     private func fail(_ why: String) -> Never {
         let command = commands.first?.joined(separator: " ") ?? ""
         FileHandle.standardError.write("ui script: \(command): \(why)\n".data(using: .utf8)!)
@@ -368,7 +371,7 @@ final class UIScript {
             FileHandle.standardError.write(line.data(using: .utf8)!)
         }
         if let path = Self.path { snapshot(path + ".failed") }
-        exit(1)
+        exit(activated.isEmpty ? 1 : Self.disturbed)
     }
 
     /// The window of the app a snapshot is of: the key one, which the commands act on, else the

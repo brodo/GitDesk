@@ -155,7 +155,10 @@ The levels are the library's. GitDesk's tests at each level:
     as to a process that may not record the screen, the views draw themselves and the glass is
     blank. Another app made active while it runs closes a popover
     or a menu the app shows, as a person's choice of another app does, and a command after it
-    fails: the UI script then names the app and the command it was made active at
+    fails: the UI script then names the app and the command it was made active at, and ends the
+    app with exit code 86, at which the script runs the part again from nothing, three times at
+    most, keeping what the disturbed run left as `<part>.disturbed-<n>`. No part starts while
+    another GitDesk runs, such as the app of another worktree: the script names it and fails
   - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
     `history`; the comment at its top says what each drives, and `shells/macos/smoke.sh --list`
     names them. `zig build smoke` runs them all, one after the other, and
