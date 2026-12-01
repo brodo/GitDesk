@@ -354,7 +354,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let image = on ? ChangesScreen.optionsOn : ChangesScreen.optionsOff
         if filterOptions.image !== image { filterOptions.image = image }
         filterOptions.contentTintColor = on ? .controlAccentColor : nil
-        filterOptions.setAccessibilityValue(on ? "on" : "off")
+        filterOptions.setAccessibilityValue(on ? GD_TEXT_filter_options_on : GD_TEXT_filter_options_off)
     }
 
     /// A keystroke in the field.

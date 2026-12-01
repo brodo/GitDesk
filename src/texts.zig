@@ -64,10 +64,13 @@ pub const expand_all = "Expand all";
 
 // The filter of the changed files: the placeholder of its field (`changes.filter`), the help of
 // the button that opens its options (`changesFilter.open`), and the button that empties it
-// (`changes.filter.clear`). An option's words are its case's (`FilterOption.text`), and its
-// item in the popover counts its files (docs/adr/index.md#0153).
+// (`changes.filter.clear`), with what VoiceOver says of that button while an option is on
+// (`filterOptionOn`) and while none is. An option's words are its case's (`FilterOption.text`),
+// and its item in the popover counts its files (docs/adr/index.md#0153).
 pub const filter = "Filter";
 pub const filter_options_help = "Show only some kinds of changed files";
+pub const filter_options_on = "on";
+pub const filter_options_off = "off";
 pub const clear_filter = "Clear Filter";
 
 // The areas of the repository open, which `area.select` goes to: the titles of the rows of the

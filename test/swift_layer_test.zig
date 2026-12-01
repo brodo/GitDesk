@@ -202,7 +202,9 @@ const wording_labels = [_][]const u8{
     "checkboxWithTitle",
     "radioButtonWithTitle",
 };
-const wording_calls = [_][]const u8{ "setAccessibilityLabel", "setAccessibilityTitle", "setAccessibilityHelp" };
+const wording_calls = [_][]const u8{
+    "setAccessibilityLabel", "setAccessibilityTitle", "setAccessibilityHelp", "setAccessibilityValue",
+};
 const wording_properties = [_][]const u8{
     "title",           "stringValue", "placeholderString", "toolTip", "prompt", "messageText",
     "informativeText", "help",
@@ -545,6 +547,8 @@ test "a sentence of the shell's own is reported with its file and line" {
     , .wording, 2, "\"Also forget its branches\"");
     // A word a person reads where it stands, though it is written as a name.
     try expectReported("\n\nfield.placeholderString = \"name\"", .wording, 3, "\"name\"");
+    // What VoiceOver says of a control's value.
+    try expectReported("button.setAccessibilityValue(\"on\")", .wording, 1, "\"on\"");
     // In an interpolation, a word of the shell's own, beside the text it builds.
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
