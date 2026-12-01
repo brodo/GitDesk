@@ -42,6 +42,13 @@ pub const Branch = struct {
     branch: []const u8,
 };
 
+/// The branch HEAD is on when a fetch is made, whose remote it fetches; null while HEAD is on no
+/// branch, where it fetches the remote a repository has without one
+/// (docs/adr/0277-the-status-says-what-head-is-on.md).
+pub const HeadBranch = struct {
+    branch: ?[]const u8,
+};
+
 /// A branch of a remote, as a row of the sidebar's Remote Branches names it: the remote, and the
 /// name the remote gives it, `feature/login` of `refs/remotes/origin/feature/login`
 /// (docs/adr/index.md#0215).

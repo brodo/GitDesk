@@ -1096,7 +1096,8 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
 
     _ = try s.git("work", &.{ "checkout", "--quiet", "--detach", "HEAD~1" });
     const detached = try s.status(repo);
-    try expectEqualStrings("HEAD", detached.branch);
+    try expectEqual(.detached, detached.tip);
+    try expectEqualStrings("", detached.branch);
     try expectEqual(2, detached.branches.len);
     try expectEqual(2, detached.totalCommits);
     // A detached HEAD has no stash, and makes none (ADR 0247).
@@ -1105,6 +1106,52 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     const refused = try s.expectFailure(.@"Git.StashPush", repo, {});
     try expectEqualStrings("HEAD is detached: only a branch has a stash", refused);
     try expectEqual(1, try stashCount(s, "work"));
+}
+
+test "the status tip is a branch, unborn, or detached at a commit, at a tag and in a rebase" {
+    // docs/adr/0277-the-status-says-what-head-is-on.md
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const named = std.mem.trimEnd(u8, try s.git("work", &.{ "symbolic-ref", "--short", "HEAD" }), "\n");
+    const unborn = try s.status(repo);
+    try expectEqual(.unborn, unborn.tip);
+    try expectEqualStrings(named, unborn.branch);
+    try s.commitFile("work", "f.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    const on_branch = try s.status(repo);
+    try expectEqual(.branch, on_branch.tip);
+    try expectEqualStrings(named, on_branch.branch);
+
+    // At a commit: no branch, and the history is of that commit.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach", first });
+    const at_commit = try s.status(repo);
+    try expectEqual(.detached, at_commit.tip);
+    try expectEqualStrings("", at_commit.branch);
+    try expectEqualStrings(first, at_commit.commits[0].sha);
+
+    // At a tag, as git checks a tag out.
+    _ = try s.git("work", &.{ "switch", "--quiet", named });
+    _ = try s.git("work", &.{ "tag", "v1", first });
+    try s.commitFile("work", "f.txt", "2\n", "Second");
+    _ = try s.git("work", &.{ "checkout", "--quiet", "v1" });
+    const at_tag = try s.status(repo);
+    try expectEqual(.detached, at_tag.tip);
+    try expectEqualStrings("", at_tag.branch);
+    try expectEqualStrings(first, at_tag.commits[0].sha);
+
+    // In a rebase that stopped at a conflict.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic", first });
+    try s.commitFile("work", "f.txt", "topic\n", "On topic");
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = named });
+    const rebasing = try s.status(repo);
+    try expectEqual(.rebase, rebasing.operation.?);
+    try expectEqual(.detached, rebasing.tip);
+    try expectEqualStrings("", rebasing.branch);
+    try s.call(.@"Git.Abort", repo, {});
+    const back = try s.status(repo);
+    try expectEqual(.branch, back.tip);
+    try expectEqualStrings("topic", back.branch);
 }
 
 test "the status counts each other branch against HEAD, but those the read says are counted" {
@@ -1379,7 +1426,8 @@ test "a commit is checked out without a branch, with the changes along" {
 
     try s.call(.@"Git.CheckoutDetached", repo, .{ .sha = first });
     const detached = try s.status(repo);
-    try expectEqualStrings("HEAD", detached.branch);
+    try expectEqual(.detached, detached.tip);
+    try expectEqualStrings("", detached.branch);
     try expectEqual(1, detached.totalCommits);
     try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
     try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, detached.changes);
@@ -1768,6 +1816,14 @@ test "the status lists the remotes' branches, by their remotes, with the one HEA
     _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "topic" });
     try s.call(.@"Git.Fetch", repo, .{ .branch = "zed" });
     for ((try s.status(repo)).remoteBranches) |left| try expect(!std.mem.eql(u8, left.branch, "topic"));
+    // On no branch, a fetch names none, and fetches `origin` (ADR 0277).
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    _ = try s.git("origin.git", &.{ "branch", "late", "main" });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null });
+    const late = for ((try s.status(repo)).remoteBranches) |got| {
+        if (std.mem.eql(u8, got.branch, "late")) break got;
+    } else return error.TestUnexpectedResult;
+    try expectEqualStrings("origin", late.remote);
 }
 
 test "a remote's name may hold a slash, and its branches' refs are cut by the remotes `git remote` lists" {
@@ -2821,7 +2877,8 @@ test "the sides of a conflict are named by the branches git keeps" {
         _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
         const rebasing = try s.status(repo);
         try expectEqual(.rebase, rebasing.operation.?);
-        try expectEqualStrings(t.detached_head, rebasing.branch);
+        try expectEqual(.detached, rebasing.tip);
+        try expectEqualStrings("", rebasing.branch);
         try expectEqualStrings("topic", rebasing.rebasedBranch.?);
         try expectEqual(null, rebasing.mergedBranch);
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .head });

@@ -216,8 +216,11 @@ How an executor works:
   git keeps them past the end of the operation, so the status names none while nothing waits,
   and none that is conflicted again
   ([ADR 0173](adr/index.md#0173)).
-  A detached HEAD is the
-  branch `HEAD`. A renamed file is
+  `tip` says what HEAD is on, as `git status` says it: `detached` where it names the branch
+  `(detached)`, a commit, a tag or a rebase that waits checked out, with `branch` empty;
+  `unborn` where it names the commit `(initial)`, a branch without one; else `branch`
+  ([ADR 0277](adr/0277-the-status-says-what-head-is-on.md)). A fetch on no branch names none,
+  and fetches the remote a repository has without one. A renamed file is
   a deleted and a new one. `unpushedTags` is 0, which the app core counts: the read is handed the
   tags made in GitDesk that wait for a push (`StatusRead.tags`), which the same `git for-each-ref`
   lists by their full refs, and names those the repository lacks (`goneTags`); it asks no remote

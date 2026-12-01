@@ -1,6 +1,7 @@
 //! What a type can't say about a value: a path, a branch or a sha that must
-//! not be empty, a line number or a page size that must be at least 1, a
-//! list of shas that must not be empty. The app core checks a value where it
+//! not be empty, but for a branch beside a tip that is detached, which must
+//! be; a line number or a page size that must be at least 1; a list of shas
+//! that must not be empty. The app core checks a value where it
 //! comes in: a payload, the params of a call, a result, a notification
 //! (docs/adr/index.md#0038).
 //!
@@ -53,8 +54,16 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
             return null;
         },
         .@"struct" => |s| {
+            // A status whose tip is detached names no branch
+            // (docs/adr/0277-the-status-says-what-head-is-on.md).
+            const off_branch = comptime @hasField(T, "tip") and @hasField(T, "branch") and
+                @typeInfo(@FieldType(T, "tip")) == .@"enum";
+            const detached = if (off_branch) std.mem.eql(u8, @tagName(value.tip), "detached") else false;
             inline for (s.field_names) |field| {
-                if (walk(field, @field(value, field))) |why| return why;
+                if (comptime off_branch and std.mem.eql(u8, field, "branch")) {
+                    if (detached and value.branch.len != 0) return "branch must be empty on no branch";
+                    if (!detached) if (walk(field, value.branch)) |why| return why;
+                } else if (walk(field, @field(value, field))) |why| return why;
             }
             if (comptime @hasField(T, "from") and @hasField(T, "to")) {
                 if (present(value.from)) |from| if (present(value.to)) |to| {
@@ -112,4 +121,10 @@ test "a value is checked by the names of its fields" {
     try expectEqualStrings("path must not be empty", problem(@as(Holder, .{ .note = .{ .path = "" } })).?);
     try expectEqual(null, problem(@as(Holder, .{ .note = .{ .note = "" } })));
     try expectEqual(null, problem(@as(Holder, .{ .note = .{ .path = "a" } })));
+    // A branch is empty where the tip beside it is detached, and only there.
+    const Head = struct { tip: enum { branch, detached }, branch: []const u8 };
+    try expectEqual(null, problem(@as(Head, .{ .tip = .detached, .branch = "" })));
+    const named: Head = .{ .tip = .detached, .branch = "x" };
+    try expectEqualStrings("branch must be empty on no branch", problem(named).?);
+    try expectEqualStrings("branch must not be empty", problem(@as(Head, .{ .tip = .branch, .branch = "" })).?);
 }

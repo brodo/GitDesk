@@ -303,7 +303,7 @@ test "off a branch nothing is stashed: a switch brings the changes, and Stash Al
     const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
     defer j.destroy();
     // A detached HEAD (ADR 0247).
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     try expectEqual(.detached, j.state().repo.tip);
     try expect(!try j.can(.@"changes.stashAll"));
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
@@ -313,7 +313,7 @@ test "off a branch nothing is stashed: a switch brings the changes, and Stash Al
     try expectEqual(.branch, j.state().repo.tip);
     try expect(try j.can(.@"changes.stashAll"));
     // A branch without a commit.
-    j.notify(.{ .status = j.status(.{ .commits = &.{}, .totalCommits = 0 }) });
+    j.notify(.{ .status = j.status(.{ .tip = .unborn, .commits = &.{}, .totalCommits = 0 }) });
     try expectEqual(.unborn, j.state().repo.tip);
     try expect(!try j.can(.@"changes.stashAll"));
 }
@@ -681,7 +681,8 @@ test "a row of the conflicts dialog says what each side did, and words its choic
         defer j.destroy();
         const conflicts: []const t.Conflict = &.{.{ .path = "src/app.js", .head = head, .incoming = incoming }};
         j.notify(.{ .status = j.status(.{
-            .branch = if (operation == .rebase) t.detached_head else "main",
+            .tip = if (operation == .rebase) .detached else .branch,
+            .branch = if (operation == .rebase) "" else "main",
             .operation = operation,
             .rebasedBranch = if (operation == .rebase) branch else null,
             .mergedBranch = if (operation == .merge) branch else null,
@@ -1693,7 +1694,7 @@ test "the sidebar lists the local branches as a tree, folders before what they h
     try expectEqualStrings("In wt-1", rows[2].worktree.?);
     try expectEqual(null, rows[5].worktree); // the worktree open has it, which is no other
     // A detached HEAD marks no row.
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     for ((try j.shown()).top().view_model.ChangesView.chrome.sidebar.branches) |row| try expect(!row.current);
 }
 

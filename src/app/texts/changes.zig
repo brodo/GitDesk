@@ -9,18 +9,22 @@ const core = @import("../../app.zig");
 const t = core.t;
 const must = uim.must;
 const plural = @import("words.zig").plural;
+const shortSha = @import("words.zig").shortSha;
 
 /// The title of the commit button: amending the last commit, or committing
-/// the `included` files to `branch`.
-pub fn commitButton(a: Allocator, amending: bool, included: usize, branch: []const u8) []const u8 {
+/// the `included` files to `branch`; on no branch, null, "Commit" alone, as GitHub Desktop's says.
+pub fn commitButton(a: Allocator, amending: bool, included: usize, branch: ?[]const u8) []const u8 {
     if (amending) return "Amend last commit";
-    if (included == 0) return must(a.print("Commit to {s}", .{branch}));
-    return must(a.print("Commit {d} {s} to {s}", .{ included, if (included == 1) "file" else "files", branch }));
+    const to = branch orelse return "Commit";
+    if (included == 0) return must(a.print("Commit to {s}", .{to}));
+    return must(a.print("Commit {d} {s} to {s}", .{ included, if (included == 1) "file" else "files", to }));
 }
 
-/// Which branch the changes are on.
-pub fn branchLabel(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print("Branch: {s}", .{branch}));
+/// Which branch the changes are on: "Branch: main". On no branch, null, the commit `head` HEAD is
+/// at, by the first characters of its sha, as GitHub Desktop's toolbar names it: "On 4e99f16".
+pub fn branchLabel(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
+    if (branch) |name| return must(a.print("Branch: {s}", .{name}));
+    return must(a.print("On {s}", .{shortSha(head orelse return "Detached HEAD")}));
 }
 
 /// The commit just made, by its summary.
@@ -95,13 +99,15 @@ test "the commit button says what a click commits" {
     try std.testing.expectEqualStrings("Commit to main", commitButton(a, false, 0, "main"));
     try std.testing.expectEqualStrings("Commit 1 file to main", commitButton(a, false, 1, "main"));
     try std.testing.expectEqualStrings("Commit 3 files to main", commitButton(a, false, 3, "main"));
+    try std.testing.expectEqualStrings("Commit", commitButton(a, false, 3, null));
 }
 
 test "the labels of the changes view" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main"));
+    try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main", null));
+    try std.testing.expectEqualStrings("On 4e99f16", branchLabel(a, null, "4e99f16c0a1b"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending: Fix it", amendingCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending the last commit", amendingCommit(a, null));

@@ -870,11 +870,11 @@ fn shownRemote(
     app: *const Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
-    branch: []const u8,
+    branch: ?[]const u8,
 ) ?texts.Lasting.Remote {
     if (app.dropped(op, call.subject)) return null;
     const s = app.st();
-    if (!s.remote or !eql(s.branch, branch)) return null;
+    if (!s.remote or !eql(s.branch, branch orelse "")) return null;
     return .{ .name = s.remoteName orelse return null };
 }
 

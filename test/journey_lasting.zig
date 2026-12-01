@@ -183,7 +183,7 @@ test "a fetch of a branch that is no longer the current one names no remote the 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"remote.fetch", {});
-    try expectEqualStrings("main", (try j.step(.@"Op.Fetch", .@"Git.Fetch")).branch);
+    try expectEqualStrings("main", (try j.step(.@"Op.Fetch", .@"Git.Fetch")).branch.?);
     // While it fetches, a terminal switches to a branch of another remote: the remote of main is
     // not one the model knows any more.
     const switched = j.status(.{ .branch = "feature-x", .remoteName = "upstream" });

@@ -30,9 +30,6 @@ const pathOf = what_waits.pathOf;
 /// `Run.out` beside the other commands of the read.
 const out_beside = git.besideOf(Run.out);
 
-/// What a detached HEAD is called as a branch: a name git reads as the commit.
-pub const detached = t.detached_head;
-
 // A status takes no lock of the index from a command beside it: git runs with
 // `GIT_OPTIONAL_LOCKS=0` (git.zig), so it refreshes the index without writing it.
 const status_args = [_][]const u8{
@@ -124,8 +121,9 @@ pub fn snapshot(
         w.operation()
     else if (tree.conflicts.len != 0) .conflictsLeft else null;
 
-    const is_detached = std.mem.eql(u8, tree.head, "(detached)");
-    const branch = if (is_detached) detached else tree.head;
+    const tip = tree.tip();
+    const is_detached = tip == .detached;
+    const branch = if (is_detached) "" else tree.head;
     var branches = refs.branches;
     // A branch without a commit is no ref yet.
     if (!is_detached and !contains(branches, branch)) {
@@ -135,7 +133,7 @@ pub fn snapshot(
     // of the files resolved, are read beside the history, and awaited before a failure of it
     // returns. git keeps what it holds past the end of the operation, so it is read only while one
     // waits. Only a branch with a commit has a stash, where git has any (ADR 0247).
-    const lists_stashes = tree.stashes != 0 and !is_detached and !tree.unborn;
+    const lists_stashes = tree.stashes != 0 and tip == .branch;
     var stash_read = if (lists_stashes) io.async(git.besideOf(branchStashFiles), .{ r.*, .{branch} }) else null;
     const resolve_undo = .{ r.*, .{&what_waits.resolve_undo_args} };
     var resolved_read = if (in_progress != null) io.async(out_beside, resolve_undo) else null;
@@ -182,6 +180,7 @@ pub fn snapshot(
     return .{
         .version = version,
         .repository = repository,
+        .tip = tip,
         .branch = branch,
         .defaultBranch = refs.default orelse refs_of.localDefault(branches, current),
         .branches = branches,
@@ -286,6 +285,13 @@ pub const Tree = struct {
     stashes: u32 = 0,
     changes: []const t.Change = &.{},
     conflicts: []const t.Conflict = &.{},
+
+    /// What HEAD is on: no branch where git names it `(detached)`, else a branch, without a commit
+    /// where git names the commit `(initial)`.
+    pub fn tip(tree: Tree) t.Tip {
+        if (std.mem.eql(u8, tree.head, "(detached)")) return .detached;
+        return if (tree.unborn) .unborn else .branch;
+    }
 };
 
 /// Reads the output of `git status --porcelain=v2 -z --branch --show-stash`.
@@ -419,7 +425,6 @@ pub fn kindOfStatus(letter: u8) t.ChangeKind {
 
 // ---- tests ----
 
-const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
@@ -438,7 +443,7 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
         "? notes/to do.txt\x00! ignored.o\x00";
     const tree = try parseStatus(arena.allocator(), text);
     try expectEqualStrings("feature x", tree.head);
-    try expect(!tree.unborn);
+    try expectEqual(.branch, tree.tip());
     try expectEqual(.{ 3, 2, 1 }, .{ tree.ahead, tree.behind, tree.stashes });
     const expected = [_]t.Change{
         .{ .path = "src/main.zig", .kind = .modified },
@@ -490,9 +495,17 @@ test "a branch without a commit is unborn, and a clean tree has no changes" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const tree = try parseStatus(arena.allocator(), "# branch.oid (initial)\x00# branch.head main\x00");
-    try expect(tree.unborn);
+    try expectEqual(.unborn, tree.tip());
     try expectEqualStrings("main", tree.head);
     try expectEqual(.{ 0, 0, 0, 0 }, .{ tree.ahead, tree.stashes, tree.changes.len, tree.conflicts.len });
+}
+
+test "a HEAD git names detached is on no branch, at the commit git names" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const tree = try parseStatus(arena.allocator(), "# branch.oid 1234\x00# branch.head (detached)\x00");
+    try expectEqual(.detached, tree.tip());
+    try expectEqualStrings("1234", tree.oid);
 }
 
 test "the worktrees are the main one, then the linked ones, with what each has checked out" {

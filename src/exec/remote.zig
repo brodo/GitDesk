@@ -24,8 +24,8 @@ pub const Error = error{
 };
 
 /// The remote of `branch`, as the status names it (`branch_config.remoteNameOf`): the one its config
-/// names, else `origin`, else the first there is.
-fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
+/// names, else `origin`, else the first there is; for no branch, null, one of the last two.
+fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
     const r = &work.run;
     const remotes = try r.out(&.{"remote"});
     return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes) orelse
@@ -149,7 +149,7 @@ pub fn fetch(work: *Work, request: t.FetchRequest) !void {
 }
 
 /// Fetches the remote of `branch`, and prunes the branches it no longer has; the remote's name.
-fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
+fn fetchRemote(work: *Work, branch: ?[]const u8) ![]const u8 {
     const remote = try remoteOf(work, branch);
     try work.talksTo(remote);
     _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", remote });

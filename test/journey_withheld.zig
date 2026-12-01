@@ -29,9 +29,9 @@ const states = [_]Over{
     .{ .behind = 1, .stash = true },
     .{ .ahead = 1, .behind = 1, .stash = true },
     .{ .changes = &.{}, .stash = true },
-    .{ .branch = t.detached_head, .stash = true },
-    .{ .branch = t.detached_head, .operation = .rebase, .stash = true },
-    .{ .branch = "topic", .commits = &.{}, .totalCommits = 0, .stash = true },
+    .{ .tip = .detached, .branch = "", .stash = true },
+    .{ .tip = .detached, .branch = "", .operation = .rebase, .stash = true },
+    .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0, .stash = true },
 };
 
 /// The status of `demo` as `over` says, which every view the journeys open here stays open over.
@@ -123,7 +123,7 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
     try expectEqualStrings("The branch and its remote have diverged: pull first", try why(j, .@"remote.push"));
     try expect(try j.can(.@"remote.pull"));
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     try expectEqualStrings(
         "Changes are stashed on a branch with a commit: check one out first",
         try why(j, .@"changes.stashAll"),
@@ -204,7 +204,8 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.notify(.{ .status = j.status(.{
         .changes = &.{},
         .stash = true,
-        .branch = t.detached_head,
+        .tip = .detached,
+        .branch = "",
         .operation = .rebase,
     }) });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
@@ -299,7 +300,7 @@ test "the comparison's field says why it is not offered in a repository of one b
 test "on a detached HEAD the remote's button says Publish branch, dimmed, and Push and Pull say why" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     // GitHub Desktop's `detachedHeadButton`: "Publish branch", disabled, "Cannot publish detached HEAD".
     const button = (try j.modelOf(.ChangesView)).chrome.remote;
     try expectEqual(t.RemoteAction.publish, button.action);
@@ -308,13 +309,22 @@ test "on a detached HEAD the remote's button says Publish branch, dimmed, and Pu
     try expectEqualStrings("HEAD is detached: check out a branch to push it", try why(j, .@"remote.push"));
     try expectEqualStrings("HEAD is detached: check out a branch to pull into it", try why(j, .@"remote.pull"));
     try expect(try j.can(.@"remote.fetch"));
+    // No text names HEAD as a branch: the commit button commits to none, and the branch's label
+    // names the commit HEAD is at, as GitHub Desktop's do.
+    const changes = try j.modelOf(.ChangesView);
+    try expectEqualStrings("Commit", changes.commitButton);
+    try expectEqualStrings("On b2", changes.branchLabel.?);
     // Sent all the same, nothing is published.
     j.send(.@"remote.primary", {});
     try j.expectRejected(.not_available);
     try expectEqual(0, j.unresolved());
+    // A fetch names no branch, and fetches the remote the repository has without one.
+    j.send(.@"remote.fetch", {});
+    try expectEqual(null, (try j.step(.@"Op.Fetch", .@"Git.Fetch")).branch);
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .tip = .detached, .branch = "" }));
 
     // A rebase that waits leaves HEAD detached, and the button says so, as GitHub Desktop's does.
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head, .operation = .rebase }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "", .operation = .rebase }) });
     try expectEqualStrings("Rebase in progress", try why(j, .@"remote.primary"));
     try expectEqualStrings("Continue or abort the rebase first", try why(j, .@"remote.push"));
 }
@@ -322,7 +332,13 @@ test "on a detached HEAD the remote's button says Publish branch, dimmed, and Pu
 test "on a branch without a commit the remote's button fetches, and Push and Pull say why" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .branches = &.{}, .published = &.{}, .commits = &.{}, .totalCommits = 0 }) });
+    j.notify(.{ .status = j.status(.{
+        .tip = .unborn,
+        .branches = &.{},
+        .published = &.{},
+        .commits = &.{},
+        .totalCommits = 0,
+    }) });
     // GitHub Desktop's button fetches on an unborn branch (`TipState.Unborn`).
     const button = (try j.modelOf(.ChangesView)).chrome.remote;
     try expectEqual(t.RemoteAction.fetch, button.action);
@@ -338,7 +354,13 @@ test "on a branch without a commit the remote's button fetches, and Push and Pul
     // Without a remote, the button adds one, as GitHub Desktop's publishes the repository.
     const k = try Journey.start(.{});
     defer k.destroy();
-    k.notify(.{ .status = k.status(.{ .remote = false, .branches = &.{}, .published = &.{}, .commits = &.{} }) });
+    k.notify(.{ .status = k.status(.{
+        .tip = .unborn,
+        .remote = false,
+        .branches = &.{},
+        .published = &.{},
+        .commits = &.{},
+    }) });
     try expectEqual(t.RemoteAction.addRemote, (try k.modelOf(.ChangesView)).chrome.remote.action);
     try expect(try k.can(.@"remote.primary"));
     try expectEqualStrings("The branch has no commits yet: commit to it first", try why(k, .@"remote.push"));
@@ -368,7 +390,7 @@ test "the items of the current branch follow what HEAD is on, as GitHub Desktop'
     const j = try Journey.start(.{});
     defer j.destroy();
     // A detached HEAD: a branch is made from it, and nothing else acts on the current branch.
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     try expect(try j.can(.@"branch.new.open"));
     try expectEqualStrings("HEAD is detached: check out a branch to rename it", try why(j, .@"branch.rename.open"));
     try expectEqualStrings("HEAD is detached: check out a branch to delete it", try why(j, .@"branch.delete.open"));
@@ -384,14 +406,14 @@ test "the items of the current branch follow what HEAD is on, as GitHub Desktop'
     j.send(.dismiss, {});
 
     // A rebase that waits.
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head, .operation = .rebase }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "", .operation = .rebase }) });
     const rebase_waits = "Continue or abort the rebase first";
     try expectEqualStrings(rebase_waits, try why(j, .@"branch.new.open"));
     try expectEqualStrings(rebase_waits, try why(j, .@"branch.rename.open"));
     try expectEqualStrings(rebase_waits, try why(j, .@"branch.merge.open"));
 
     // A branch without a commit.
-    j.notify(.{ .status = j.status(.{ .branch = "topic", .commits = &.{}, .totalCommits = 0 }) });
+    j.notify(.{ .status = j.status(.{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 }) });
     const no_commits = "The branch has no commits yet: commit to it first";
     try expectEqualStrings(
         "The branch has no commits yet: a new branch starts at a commit",

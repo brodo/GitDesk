@@ -31,8 +31,11 @@ const must = uim.must;
 pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: Rt.Call(op)) Rt.Prepared(op) {
     const p = call.params;
     const request: M.OpRequestOf(op) = switch (op) {
-        // A remote operation acts on the branch that is current when it is made.
-        .@"Op.Fetch",
+        // A remote operation acts on the branch that is current when it is made: a fetch, on no
+        // branch too.
+        .@"Op.Fetch" => .{
+            .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
+        },
         .@"Op.Pull",
         .@"Op.StashAndPull",
         .@"Op.Push",

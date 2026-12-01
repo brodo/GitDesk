@@ -59,6 +59,8 @@ const SideName = struct { where: []const u8, name: []const u8 };
 /// (docs/adr/index.md#0177,
 /// docs/adr/index.md#0181).
 pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
+    // HEAD on no branch is named by what it is, as no branch.
+    const branch = if (s.tip == .detached) "the detached HEAD" else s.branch;
     if (s.patchNotApplied) return if (s.operation == .rebase) .{
         .conflicts = &.{},
         .title = "Commit Not Applied",
@@ -68,12 +70,11 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     } else .{
         .conflicts = &.{},
         .title = "Patch Not Applied",
-        .summary = notAppliedSummary(a, s.patch, "patch", s.branch),
+        .summary = notAppliedSummary(a, s.patch, "patch", branch),
         .abortButton = abortOf(.am),
         .skipButton = "Skip Patch",
     };
     const operation = s.operation;
-    const branch = s.branch;
     const conflicted = s.conflicts;
     const resolved = s.resolved;
     const left = conflicted.len;
@@ -323,6 +324,11 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     const conflicted = conflictsDialog(a, s);
     try expectEqualStrings("Continue Applying Patches", conflicted.continueButton.?);
     try std.testing.expectEqual(null, conflicted.skipButton);
+    // On no branch, HEAD's side is named as no branch.
+    s.tip = .detached;
+    s.branch = "";
+    const detached = conflictsDialog(a, s).conflicts.?[0];
+    try expectEqualStrings("Use the modified file from the detached HEAD", detached.useHead);
 }
 
 test "the conflicts dialog speaks of resolving only where a file was conflicted" {
@@ -381,7 +387,8 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     const expectEqualStrings = std.testing.expectEqualStrings;
     var s: t.Status = .{
         .version = 1,
-        .branch = "HEAD",
+        .tip = .detached,
+        .branch = "",
         .defaultBranch = "main",
         .branches = &.{ "main", "topic" },
         .published = &.{},

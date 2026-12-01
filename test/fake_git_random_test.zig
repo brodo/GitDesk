@@ -308,7 +308,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             1 => .{ .key = .userEmail, .value = "grace@example.com" },
             else => .{ .key = .initDefaultBranch, .value = "trunk" },
         },
-        .@"Git.Fetch", .@"Git.Pull" => .{ .branch = view.status.branch },
+        .@"Git.Fetch", .@"Git.Pull" => .{ .branch = if (view.status.tip == .detached) null else view.status.branch },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 3))) },
         .@"Git.ResetHard",
         .@"Git.ResetSoft",
@@ -399,7 +399,7 @@ const Read = union(enum) {
 fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     var out: std.Io.Writer.Allocating = .init(a);
     const w = &out.writer;
-    try w.print("on {s}, default {s}\n", .{ s.branch, s.defaultBranch });
+    try w.print("{t} {s}, default {s}\n", .{ s.tip, s.branch, s.defaultBranch });
     try w.writeAll("branches:");
     for (try sorted(a, s.branches)) |b| try w.print(" {s}", .{b});
     try w.writeAll("\npublished:");

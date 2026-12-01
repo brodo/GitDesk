@@ -524,13 +524,14 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     }
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
+    const on_branch: ?[]const u8 = if (s.tip == .detached) null else s.branch;
     return .{
         .chrome = chrome(a, app, .changes, running),
         .ignoreExtension = if (app.selectedChangedFile()) |path|
             if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
         else
             null,
-        .branchLabel = texts.branchLabel(a, s.branch),
+        .branchLabel = texts.branchLabel(a, on_branch, if (s.commits.len != 0) s.commits[0].sha else null),
         .files = files,
         .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
         .filter = app.filterText(),
@@ -538,7 +539,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         .filterHidesAll = if (hides_all) texts.filterHidesAll(a, s.changes.len) else null,
         .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
-        .commitButton = texts.commitButton(a, app.amending(), included, s.branch),
+        .commitButton = texts.commitButton(a, app.amending(), included, on_branch),
         .commitOptions = commitOptionsOn(a, app),
         // The commit amended by its summary, where the status held names it HEAD.
         .amending = if (app.amends.get()) |sha| texts.amendingCommit(
@@ -606,7 +607,7 @@ fn shownName(a: Allocator, app: *const Window) ?[]const u8 {
 fn historyTitle(a: Allocator, app: *const Window) []const u8 {
     if (shownName(a, app)) |shown| return shown;
     const s = app.st();
-    if (!core.eql(s.branch, t.detached_head)) return s.branch;
+    if (s.tip != .detached) return s.branch;
     return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
 }
 

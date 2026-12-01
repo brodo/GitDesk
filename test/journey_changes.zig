@@ -1464,6 +1464,7 @@ test "undoing the first commit of a branch leaves it without a commit, the files
         .{ .path = "README.md", .kind = .untracked },
         .{ .path = "app.js", .kind = .untracked },
     };
+    alone.tip = .unborn;
     alone.commits = &.{};
     alone.totalCommits = 0;
     try j.finishWith(.@"Op.UndoCommit", j.status(alone));

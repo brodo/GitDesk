@@ -18,7 +18,7 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .mode = .detached,
         .cancellable = true,
-        .request = t.Branch,
+        .request = t.HeadBranch,
         .keeps_of = kept.Of,
         .subject = true,
     },

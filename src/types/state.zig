@@ -8,6 +8,7 @@ const params = @import("params.zig");
 const settings = @import("settings.zig");
 const effects = @import("effects.zig");
 const Operation = status.Operation;
+const Tip = status.Tip;
 const FileOf = params.FileOf;
 const MergeStrategy = params.MergeStrategy;
 const ShellCans = settings.ShellCans;
@@ -181,17 +182,6 @@ pub const KnownAliases = struct {
 };
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
-
-/// What HEAD is on, the three states of the tip GitHub Desktop tells apart (`TipState`): a branch
-/// with a commit, a branch without one, and no branch. The window tells them apart from the status
-/// (`Window.tip`).
-pub const Tip = enum {
-    branch,
-    /// A branch without a commit: a repository made and not committed to, or an orphan branch.
-    unborn,
-    /// No branch: a commit or a tag is checked out, or a rebase waits.
-    detached,
-};
 
 /// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
 pub const RemoteAction = enum {

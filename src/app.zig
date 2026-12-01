@@ -101,6 +101,7 @@ pub const oldest_git: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
     .version = 0,
+    .tip = .unborn,
     .branch = "main",
     .defaultBranch = "main",
     .branches = &.{"main"},
@@ -507,21 +508,12 @@ pub const Window = struct {
         return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
     }
 
-    /// What HEAD is on, as the status says it: no branch where it names `t.detached_head`, else a
-    /// branch, with a commit where the status lists one
-    /// (docs/adr/0277-the-status-says-what-head-is-on.md).
-    pub fn tip(app: *const Window) t.Tip {
-        const s = app.st();
-        if (eql(s.branch, t.detached_head)) return .detached;
-        return if (s.commits.len == 0) .unborn else .branch;
-    }
-
     /// What the remote's button does once no call of the remote runs: the way
     /// `RemoteAction.Route` takes by the status of the remote then. With a remote, on a branch
     /// without a commit it fetches, and on a detached HEAD it says it publishes, dimmed
     /// (`canUseRemote`), as GitHub Desktop's button does.
     pub fn remoteAction(app: *const Window) t.RemoteAction {
-        if (app.st().remote) switch (app.tip()) {
+        if (app.st().remote) switch (app.st().tip) {
             .unborn => return .fetch,
             .detached => return .publish,
             .branch => {},
@@ -583,7 +575,7 @@ pub const Window = struct {
                 .amending = app.amending(),
                 .canUndoCommit = app.canUndoCommit(),
                 .hasStash = s.stash,
-                .tip = app.tip(),
+                .tip = s.tip,
                 .pullRebases = s.pullRebases,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
@@ -886,7 +878,7 @@ pub const Window = struct {
     /// (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
     pub fn canUndoCommit(app: *const Window) bool {
         const s = app.st();
-        if (app.tip() != .branch) return false;
+        if (s.tip != .branch) return false;
         if (app.amending() or s.operation == .rebase) return false;
         if (s.totalCommits == 1 and s.operation != null) return false;
         const head = s.commits[0];

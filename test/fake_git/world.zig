@@ -1411,10 +1411,14 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
     const fresh = seen.status;
     switch (shown.stack[0].view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model, view| {
-            // The branch HEAD names, and the remote's button.
-            if (!eql(fresh.branch, seen.repo.branch))
+            // What HEAD is on, the branch it names, and the remote's button.
+            const tip = repo_file.tipStateOf(seen.repo);
+            if (fresh.tip != tip)
+                try problems.add("the status says HEAD is on {t}, and it is on {t}", .{ fresh.tip, tip });
+            const named = if (tip == .detached) "" else seen.repo.branch;
+            if (!eql(fresh.branch, named))
                 try problems.add("the status names the branch {s}, and {s} is checked out", .{
-                    fresh.branch, seen.repo.branch,
+                    fresh.branch, named,
                 });
             const has_remote = seen.repo.git.remotes.items.len != 0;
             if (model.chrome.remote.hasMenu != has_remote)

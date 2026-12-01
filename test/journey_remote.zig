@@ -64,7 +64,7 @@ test "a push that is rejected late opens over the current view, and offers to fe
     );
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("main", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch);
+    try expectEqualStrings("main", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch.?);
     try j.expectStack(&.{.HistoryView}); // a fetch runs beside the user
     try j.finishWith(.@"Op.Fetch", j.status(.{ .ahead = 1, .behind = 1 }));
     try expectEqual(.diverged, j.state().repo.remoteStatus);
@@ -96,7 +96,7 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     try expectEqualStrings("Fetch", asked.primary);
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("feature-y", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch);
+    try expectEqualStrings("feature-y", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch.?);
     try j.expectStack(&.{.ChangesView});
 }
 
@@ -154,7 +154,7 @@ test "a pull that rebases over changes asks to stash them, then stashes, pulls a
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
     const pull = try j.step(.@"Op.StashAndPull", .@"Git.Pull");
-    try expectEqualStrings("main", pull.branch);
+    try expectEqualStrings("main", pull.branch.?);
     try expect(pull.mayAsk); // asked from a dialog of the window: git may ask
     try expectEqualStrings("Pulling\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
@@ -564,7 +564,7 @@ test "Undo is offered for the most recent local commit, however it was made" {
     j.notify(.{ .status = j.status(.{ .branch = "work", .published = unpublished }) });
     try expect(!try j.can(.@"commit.undo"));
     // A detached HEAD offers none.
-    j.notify(.{ .status = j.status(.{ .branch = t.detached_head, .commits = &.{ outside, pushed_head } }) });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "", .commits = &.{ outside, pushed_head } }) });
     try expect(!try j.can(.@"commit.undo"));
     // The first commit of a branch, which has no parent to go back to, is undone as its branch
     // goes (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md); a
@@ -641,7 +641,7 @@ test "AutoFetch fetches in the background and never navigates" {
     try j.startTask(.AutoFetch);
     const request = try j.request(.@"Op.Fetch");
     try expectEqual(.AutoFetch, request.call.task.?);
-    try expectEqualStrings("main", request.request.@"Op.Fetch".branch);
+    try expectEqualStrings("main", request.request.@"Op.Fetch".branch.?);
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try expectEqual(.AutoFetch, (try j.shown()).running[0].task.?);
     // Its source is off while the remote is busy, the fetch's own call among what keeps it busy.

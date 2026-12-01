@@ -89,6 +89,7 @@ pub const Options = struct {
 /// A status snapshot without its version: `demo` with two changed files and two pushed commits.
 pub const Over = struct {
     repository: ?[]const u8 = demo,
+    tip: t.Tip = .branch,
     branch: []const u8 = "main",
     defaultBranch: []const u8 = "main",
     branches: []const []const u8 = &.{ "main", "feature-x" },

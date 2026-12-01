@@ -123,9 +123,16 @@ pub const Operation = enum {
 /// page, and `Op.LoadHistory` asks for the next ones.
 pub const page_size = 50;
 
-/// What `Status.branch` holds while HEAD is detached: a name git reads as the commit, which git
-/// gives no branch.
-pub const detached_head = "HEAD";
+/// What HEAD is on, the three states of the tip GitHub Desktop tells apart (`TipState`): a branch
+/// with a commit, a branch without one, and no branch
+/// (docs/adr/0277-the-status-says-what-head-is-on.md).
+pub const Tip = enum {
+    branch,
+    /// A branch without a commit: a repository made and not committed to, or an orphan branch.
+    unborn,
+    /// No branch: a commit or a tag is checked out, or a rebase waits.
+    detached,
+};
 
 pub const Status = struct {
     /// A git status snapshot is versioned: the executor of `Git.Status` numbers the snapshots it
@@ -133,6 +140,9 @@ pub const Status = struct {
     version: u64,
     /// The path of the repository; this identifies it.
     repository: ?[]const u8 = null,
+    /// What HEAD is on, as git's status says it. A status recorded without it reads as a branch.
+    tip: Tip = .branch,
+    /// The branch HEAD is on, with a commit or without one; empty while the tip is detached.
     branch: []const u8,
     defaultBranch: []const u8,
     branches: []const []const u8,

@@ -342,9 +342,10 @@ pub const PushRequest = struct {
     mayAsk: bool = false,
 };
 
-/// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`.
+/// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`, or where HEAD is on no branch,
+/// null, the remote a repository has without one.
 pub const FetchRequest = struct {
-    branch: []const u8,
+    branch: ?[]const u8,
     /// git may ask the person, through the askpass helper, where its call can ask: one the person
     /// made in a window that shows a view, which is no task's and doesn't stop. Without it the
     /// command gets no helper, and fails as git does where nothing answers

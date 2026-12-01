@@ -348,7 +348,8 @@ pub const unknown_folder = "/work/plain";
 /// A branch someone makes outside the app.
 pub const outside_branch = "side";
 
-/// What a detached HEAD is called as a branch, as the status of the executors calls it.
+/// What `Repo.branch` holds while HEAD names no branch: a name git gives no branch. The status
+/// says so by its tip, with no branch.
 pub const detached = "HEAD";
 
 /// A repository GitDesk knows whose folder is gone.
@@ -585,7 +586,8 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
     return .{
         .version = version,
         .repository = repo.path,
-        .branch = repo.branch,
+        .tip = tipStateOf(repo),
+        .branch = if (on_branch) repo.branch else "",
         .defaultBranch = try world.defaultOf(a, repo),
         .branches = try branchNames(a, repo),
         .published = try publishedOf(a, repo.git),
@@ -1424,6 +1426,13 @@ pub fn ignores(pattern: []const u8, path: []const u8) bool {
 }
 
 // ---- refs, trees and the config of a repository ----
+
+/// What HEAD of `repo` is on, as git's status says it: no branch, a branch without a commit, or
+/// one with a commit.
+pub fn tipStateOf(repo: *const Repo) t.Tip {
+    if (eql(repo.branch, detached)) return .detached;
+    return if (tipOf(repo) == null) .unborn else .branch;
+}
 
 /// The commit HEAD of `repo` names: that of its branch, or the one it names without a branch. A
 /// branch without a commit names none.

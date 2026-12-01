@@ -454,7 +454,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   the operation that waits and its conflicts; the history its title, the branch shown, else the
   current one, or the commit of a detached HEAD, and of the current branch git's first page and
   count, each commit's summary, tags and whether a remote has it; the stash view the files of the
-  stash. The branch checked out, whether there is a remote, the history's title and which commits
+  stash. What HEAD is on and the branch checked out, whether there is a remote, the history's title and which commits
   a branch of a remote reaches are held to the repository itself; the rest is held to its status,
   which the core's equals by then, and so holds the view models to the status alone. What the
   view leaves out: the history of a branch not checked out and a comparison, which a read that
