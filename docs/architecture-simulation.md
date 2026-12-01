@@ -113,7 +113,10 @@ check differs is a violation that holds its line, as an app core that decides by
 letters would be. A replay costs about what its round does: the brief exploration takes 14 s
 with none, 17 s with one round in four and 27 s to 30 s with every round. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
-which replays to it; it is not made shorter. The test fails on a violation and on a point that
+which replays to it; it is not made shorter. Each round writes its history to
+`zig-out/histories/history-round-of-<seed>.jsonl` as it goes, with its turns and what each
+knew (`budget.keep`), which stays where the round ended at a violation or an assertion ended
+the test, and `S.readKept` reads back in a later process. The test fails on a violation and on a point that
 no seed and no journey reached, which it names as one a journey is written for. It prints how
 many points the journeys alone hold. `zig build test -Dthin=N` prints the points fewer than N
 seeds reached, how many each seed reached in how many rounds and messages, the points by kind,
@@ -148,7 +151,10 @@ seed in eight, 16 of them, runs on the host's threads as well (`S.simulateHosted
 the threads hand in the executors' outcomes: for the data races the thread sanitizer sees, and
 for the host's locks as a shell uses them. A build with `-Dsanitize-thread` has no scheduler,
 which the sanitizer does not follow, and runs all 128 on threads. A violation prints
-the session's history, which replays to it on one thread. Each session counts the points of the
+the session's history, which replays to it on one thread. A session on threads writes its
+history to `zig-out/histories/history-<seed>.jsonl` as it goes (`S.simulateHostedKeeping`), which
+stays where it ended at a violation or an assertion ended the test, and replays in a later
+process. Each session counts the points of the
 machine it reaches (`S.PointSet`), as the exploration does, and the histories of the seeds 1 to
 8 are replayed and count the same; `zig build test -Dthin=N` prints how many the 128 reach, by
 kind, and each point none of them reached, beside those the exploration missed. The test holds

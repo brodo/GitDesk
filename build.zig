@@ -119,7 +119,12 @@ pub fn build(b: *std.Build) void {
     // the host's threads or on a scheduler (docs/adr/index.md#0201), so the world and the app core
     // are compiled once for them all. `-Dthin=N` prints the points each reaches.
     // Its seeds are fixed, so that a run repeats.
+    // A session or a round that ends at a violation, or at an assertion that ends the process,
+    // leaves the file of its history here, which uim's `readKept` reads back and `replayHosted`
+    // replays (uim/docs/architecture.md, section 5.1).
+    const histories = b.graph.path(.install_prefix, "histories");
     const simulation_options = b.addOptions();
+    simulation_options.addOptionPathUntracked("histories", histories);
     simulation_options.addOption(?usize, "thin", thin);
     simulation_options.addOption(bool, "daily", false);
     simulation_options.addOption(?[]const u8, "date", null);
@@ -139,6 +144,7 @@ pub fn build(b: *std.Build) void {
     brief_options.addOption(?[]const u8, "date", null);
     brief_options.addOption(?[]const u8, "seeds", null);
     brief_options.addOption(bool, "brief", true);
+    brief_options.addOptionPathUntracked("histories", histories);
     // Each script of the simulation runs there too, and fails where it can't take a step, with the
     // tests of the file that explore nothing.
     const brief_filters: []const []const u8 = &.{
@@ -199,6 +205,7 @@ pub fn build(b: *std.Build) void {
     daily_options.addOption(?usize, "thin", thin);
     daily_options.addOption(bool, "daily", true);
     daily_options.addOption(bool, "brief", false);
+    daily_options.addOptionPathUntracked("histories", histories);
     daily_options.addOption([]const []const u8, "filters", &.{});
     daily_options.addOption(?[]const u8, "date", b.option(
         []const u8,

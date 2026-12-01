@@ -122,10 +122,16 @@ test "sessions through the host on its threads keep GitDesk's invariants" {
     defer histories.deinit();
     const maker: world.Maker = .{ .histories = &histories };
     var reached: S.PointSet = .{};
+    const io = std.testing.io;
+    // A session that ends at a violation, or at an assertion, leaves the file of its history in
+    // zig-out/histories, `history-<seed>.jsonl`.
+    var dir = try std.Io.Dir.cwd().createDirPathOpen(io, options.histories, .{});
+    defer dir.close(io);
+    const keep: S.Keep = .{ .io = io, .dir = dir };
     for (1..fixed.sessions + 1) |seed| {
         if (seed % on_threads_one_in != 0) continue;
-        const io = std.testing.io;
-        const found = try S.simulateHostedCounting(gpa, io, &maker, seed, fixed.session_budget, &reached) orelse
+        const budget = fixed.session_budget;
+        const found = try S.simulateHostedKeeping(gpa, io, &maker, seed, budget, .{}, keep, &reached) orelse
             continue;
         defer found.deinit();
         try report(gpa, &maker, found);

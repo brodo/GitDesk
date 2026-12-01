@@ -294,11 +294,15 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const of_day = try seedsOfDay(gpa, std.testing.io);
     defer if (of_day) |list| gpa.free(list);
     const explored = of_day orelse if (options.brief) brief_seeds else &fixed.seeds;
+    // A round that ends at a violation, or at an assertion, leaves the file of its history in
+    // zig-out/histories, `history-round-of-<seed>.jsonl`, with its turns and what each knew.
+    const io = std.testing.io;
+    var dir = try std.Io.Dir.cwd().createDirPathOpen(io, options.histories, .{});
+    defer dir.close(io);
+    var budget = if (options.brief) brief_budget else fixed.budget;
+    budget.keep = .{ .io = io, .dir = dir };
     const since: Since = .now();
-    const found = try S.exploreScheduled(gpa, std.testing.io, &maker, explored, if (options.brief)
-        brief_budget
-    else
-        fixed.budget);
+    const found = try S.exploreScheduled(gpa, io, &maker, explored, budget);
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
     if (found.violation) |v| {
