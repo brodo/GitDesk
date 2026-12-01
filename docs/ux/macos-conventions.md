@@ -762,7 +762,10 @@ text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail
 mailbox's count, where GitHub Desktop has it under the path; under them, in secondary text, what
 each side did, then the choices. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
-outside closes them, and each change in them is sent as it is made.
+outside closes them and does what was clicked, in one click, as the platform lets the click
+through, and a click on their own control closes them; each change in them is sent as it is
+made, and the window under them shows what it offers now. A sheet stays open under a menu or a
+popover the core opens over it.
 
 ## Notices
 

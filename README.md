@@ -457,7 +457,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   session to a file on request. It draws the main view and the toolbar from the main view's
   entry of every event, so under a dialog, a menu or a popover they show what the model says
   now: the list of changed files follows an option of the filter while its popover is open
-  ([ADR 0169](docs/adr/index.md#0169)).
+  ([ADR 0169](docs/adr/index.md#0169)). Their controls are enabled by what the main view's
+  entry offers now, so Clear Filter can be pressed under the filter's options, and a click on
+  one under a popover closes the popover and does what was clicked, in one click; a sheet stays
+  open under a menu or a popover
+  ([ADR 0279](docs/adr/0279-each-open-view-says-what-it-offers.md)).
 
 Not there yet:
 

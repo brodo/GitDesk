@@ -146,10 +146,18 @@ Why: [ADR 0045](adr/index.md#0045).
   core lists a group's rows whether it is open or not. The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
-  ([ADR 0169](adr/index.md#0169)), its controls
-  enabled as the last event that had it on top says while a view over it takes the input; a
-  sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from the top
-  entry (`gd_top`, `gd_model_<View>`), and an overlay while a call in the event's
+  ([ADR 0169](adr/index.md#0169)), its controls enabled and their help by what its own entry
+  offers and withholds now, and the commit form from its entry, whatever covers it
+  (`Shown.drawing`, [ADR 0279](adr/0279-each-open-view-says-what-it-offers.md)); a
+  sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from its entry
+  (`gd_top`, `gd_model_<View>`), and a sheet under a menu or a popover stays open, drawn from its
+  entry, with the menu or the popover over it. A click on a control of the view under a popover
+  goes through, as the platform lets it: the popover closes and the action is sent, which the
+  core takes there, closing the popover first; the dismiss the popover's close sends waits until
+  the click's mouse goes up, and the core refuses it as stale where the click's action closed
+  the popover. A popover the user closed is not opened again while the core still shows it: a
+  click on its own button, which the core takes as opening it again, dismisses it, as the button
+  closes its popover. And an overlay while a call in the event's
   `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
   view. Once the call's effect reports progress, it shows the phase and the percent of that
@@ -310,7 +318,7 @@ Why: [ADR 0045](adr/index.md#0045).
   and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries, and why an action is withheld,
-  which its entry in the event's `withheld` carries, worded by the `whyNot` hook
+  which its entry in the `withheld` of the view's entry carries, worded by the `whyNot` hook
   ([ADR 0178](adr/index.md#0178)): every control and item of the menu bar an event enables
   shows it as its help while it is dimmed, and its own help otherwise, through one place
   (`NSView.explain`, `NSControl.enable` and `NSMenuItem.explain` in `Controls.swift`). A dialog of a kind that many

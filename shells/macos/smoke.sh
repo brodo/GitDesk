@@ -19,6 +19,10 @@
 #                        side and unified, light and dark, a short gap shown whole and a hunk
 #                        grown down
 #   diff-settings        the diff settings: side by side, and hiding white space
+#   under-popovers       the changes under a popover: Clear Filter pressed under the filter's
+#                        options once they hide every file, a click on the options' button that
+#                        closes them, and one click on the commit button under the diff
+#                        settings, which closes them and commits
 #   text-selection       part of a line of the diff's text selected and copied, a word, the
 #                        characters from the middle of one line to the middle of another, a click
 #                        that selects nothing; side by side, part of a line of the new side, and a
@@ -132,8 +136,8 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options split hunk-controls diff-settings text-selection find history branches
-worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
+parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find history
+branches worktrees compare settings new-repository repository-settings tags reorder squash patches dialogs remote
 remote-branches copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks
 quit-at-start"
 usage() {
@@ -745,6 +749,49 @@ quit
 SCRIPT
 session
 grep -q '"split"' "$tmp/state/state.json"
+}
+
+# ---- what is under a popover ----
+part_under_popovers() {
+begin under-popovers
+numbers_repo
+open_repo
+# The changes under a popover draw what they offer now, and a click on them under it closes the
+# popover and does what was clicked (ADR 0279): Clear Filter under the filter's options once they
+# hide every file, and one click on the commit button under the diff settings.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click changes.filterOptions
+wait filter:1
+click filter:1
+state filter:1 on
+rows changes.files 0
+expect changes.filterHidesAll The changed file doesn't match the filter
+wait changes.filter.clear
+snapshot $out/16-clear-under-options
+click changes.filter.clear
+rows changes.files 1
+gone changesFilter.clear
+# A click on the button of the options, which they are open under, closes them.
+click changes.filterOptions
+wait filter:1
+click changes.filterOptions
+gone filter:1
+rows changes.files 1
+type commit.summary Add new
+click file:new.txt
+rows diff.lines 401
+click diff.settings
+wait diffSettings.hideWhitespace
+snapshot $out/16a-commit-under-settings
+click commit.submit
+expect commit.last Committed: Add new
+gone diffSettings.hideWhitespace
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s)" = "Add new"
+test -z "$(git status --porcelain)"
 }
 
 # ---- selecting part of the diff's text ----

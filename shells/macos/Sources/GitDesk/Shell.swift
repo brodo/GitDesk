@@ -151,6 +151,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
         if shown.view != popover?.view { closePopover() }
+        if shown.view != closedByUser?.view { closedByUser = nil }
         renderMain(main)
         switch shown.kind {
         case GD_KIND_MAIN:
@@ -162,7 +163,17 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover,
              GD_KIND_POPOVER where shown.view == GD_VIEW_ChangesFilterPopover:
             if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { closeSheet() }
-            openPopover(shown)
+            if let closed = closedByUser {
+                // One the user closed stays closed while its dismiss is on its way. The click on
+                // its own control that closed it opened it again in the core: the control closes
+                // its popover, so that one is dismissed too.
+                if closed.revision != shown.revision, shown.can(GD_ACTION_dismiss) {
+                    closedByUser = (shown.view, shown.revision)
+                    core.send(gd_send_dismiss)
+                }
+            } else {
+                openPopover(shown)
+            }
         default:
             showSheet(shown)
         }
@@ -285,12 +296,23 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         open.popover.close()
     }
 
-    /// The user closed the popover: the view is dismissed, if it is still the one shown.
+    /// The popover the user closed, with the revision of the event it showed in, while the core
+    /// may still show it: it is not opened again until an event shows another view on top.
+    private var closedByUser: (view: gd_view_id, revision: UInt64)?
+
+    /// The user closed the popover: the view is dismissed, if it is still the one shown. A click
+    /// that closed it may be on a control of the view under it, which the platform lets through:
+    /// its action goes as the mouse goes up, and the core takes it there, closing the popover first
+    /// (uim/docs/shells.md, section 7). So the dismiss waits until the run loop is back from
+    /// tracking the click; where the click's action closed the popover meanwhile, the core refuses
+    /// it as stale.
     func popoverDidClose(_: Notification) {
         guard let closed = popover else { return }
         popover = nil
-        if shown?.view == closed.view, shown?.can(GD_ACTION_dismiss) == true {
-            core.send(gd_send_dismiss)
+        if let shown { closedByUser = (closed.view, shown.revision) }
+        RunLoop.performOnMain(inModes: [.default]) {
+            guard self.shown?.view == closed.view, self.shown?.can(GD_ACTION_dismiss) == true else { return }
+            self.core.send(gd_send_dismiss)
         }
     }
 
