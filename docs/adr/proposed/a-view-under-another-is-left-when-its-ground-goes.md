@@ -142,6 +142,6 @@ is a change of the runtime's array, which the decision would build.
   `uim/docs/ui-machine-format.md`, section 3.3, "Only the top view is checked".
 - Rests on [ADR 0169](../index.md#0169), [ADR 0251](../0251-a-call-asks-the-person-and-waits-for-the-answer.md)
   and [ADR 0274](../0274-a-dialog-opens-over-the-window-when-the-model-says-so.md).
-- Impacts the proposal [Each open view says what it offers](each-open-view-says-what-it-offers.md):
+- Impacts [ADR 0279](../0279-each-open-view-says-what-it-offers.md), each open view says what it offers:
   a view left in place changes what covers the views over it.
 - Needs a decision.

@@ -63,7 +63,7 @@ and takes it, in one message.**
 5. **A condition reads the view it is of,** its params, error and given, wherever the view is in
    the stack: the format says "the view" where it says "the top view" of a `when`.
 
-Why: a shell draws each view from its entry, as [ADR 0169](../index.md#0169) has it for the
+Why: a shell draws each view from its entry, as [ADR 0169](index.md#0169) has it for the
 models, and the buttons are part of what it draws. The rule of what a click under a popover does
 is the core's, written once, and the event says it; a shell that lets the click through, as the
 macOS popover and GitHub Desktop do, sends it, and one whose platform stops it, as a modal menu
@@ -131,7 +131,7 @@ does, never sends it.
 
 ## Tried
 
-[uim/test/under_spike_test.zig](../../../uim/test/under_spike_test.zig), on a machine with a main
+[uim/test/under_spike_test.zig](../../uim/test/under_spike_test.zig), on a machine with a main
 view, a popover that makes changes, and a dialog of an item that opens the popover over itself:
 
 - the `when` of an action of the main view under the popover, read with the compiled conditions
@@ -145,11 +145,11 @@ view, a popover that makes changes, and a dialog of an item that opens the popov
 ## Relations
 
 - Answers gap 1f47d7f, "The main view under a view over it".
-- Conflict: [ADR 0232](../0232-the-c-abi-and-the-header.md), "The form and the actions are the
+- Conflict: [ADR 0232](0232-the-c-abi-and-the-header.md), "The form and the actions are the
   top view's"; the format's "the top view" of a `when` (section 3.1).
-- Rests on [ADR 0169](../index.md#0169) and [ADR 0230](../0230-the-ui-machine-and-its-format.md).
+- Rests on [ADR 0169](index.md#0169) and [ADR 0230](0230-the-ui-machine-and-its-format.md).
 - Impacts the proposal
-  [A view under another is left when its ground goes](a-view-under-another-is-left-when-its-ground-goes.md):
+  [A view under another is left when its ground goes](proposed/a-view-under-another-is-left-when-its-ground-goes.md):
   both are of a view that is not on top, and a view left in place changes what the entries over
   it are covered by.
 - Impacts todo 90ffce9, "A notice is shown by every view": a notice under a menu or a popover is
