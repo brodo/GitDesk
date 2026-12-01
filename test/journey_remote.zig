@@ -902,7 +902,10 @@ fn fetched(j: *Journey) !?[]const u8 {
 }
 
 test "the remote's button says when the repository was last fetched, by the status after a fetch" {
-    const j = try Journey.start(.{});
+    // The shell's time zone is an hour ahead of UTC.
+    var given: journey.App.Given = .every(journey.started);
+    given.utc_offset = 3600;
+    const j = try Journey.start(.{ .given = given });
     defer j.destroy();
     // A repository git never fetched: no `FETCH_HEAD`.
     try expectEqualStrings("Never fetched", (try fetched(j)).?);
@@ -916,9 +919,9 @@ test "the remote's button says when the repository was last fetched, by the stat
     // Hours on, the minute words it again.
     try j.post(.{ .minute = .{ .milliseconds = (at + 5 * std.time.s_per_hour) * std.time.ms_per_s } });
     try expectEqualStrings("Last fetched 5 hours ago", (try fetched(j)).?);
-    // A repository last fetched long before says the date, in UTC.
+    // A repository last fetched long before says the date, in the person's zone.
     j.notify(.{ .status = j.status(.{ .lastFetched = at - 30 * std.time.s_per_day }) });
-    try expectEqualStrings("Last fetched 2026-10-18 13:03 UTC", (try fetched(j)).?);
+    try expectEqualStrings("Last fetched 2026-10-18 14:03", (try fetched(j)).?);
     // Without a remote nothing is fetched, and the button says nothing of it.
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{}, .lastFetched = at }) });
     try expectEqual(null, try fetched(j));

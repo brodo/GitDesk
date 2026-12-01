@@ -62,7 +62,8 @@ pub const Shared = struct {
     /// docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
     now: i64,
     /// How many seconds the shell's time zone was ahead of UTC when it started the core: the year
-    /// a new repository's license names is that of `now` there.
+    /// a new repository's license names is that of `now` there, and the date of a fetch seven days
+    /// old or more is worded there.
     utc_offset: i32 = 0,
     /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},

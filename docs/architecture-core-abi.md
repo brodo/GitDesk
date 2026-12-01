@@ -130,7 +130,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   the milliseconds since 1970-01-01 00:00 UTC when the shell made the core, which is the core's
   time until a minute passes, and `utcOffset`, the seconds its time zone was ahead of UTC then,
   negative behind it. A new repository's license names the year of that time in that zone
-  ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)).
+  ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)), and
+  the remote's button words the date of a fetch seven days old or more in it.
 - **The askpass helper** is named in `gd_settings` too: `askpass`, the absolute path of the
   program `gitdesk-askpass` the shell ships, which `zig build` installs in the prefix's `bin`, or
   null for none. A relative path fails `gd_create`, as a relative `git` does. With a helper, a

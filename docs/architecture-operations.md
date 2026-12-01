@@ -526,7 +526,8 @@ Why: [ADR 0152](adr/index.md#0152),
   durations only: it needs no time zone of the user's.
 - **The remote's button says when the repository was last fetched** (`RemoteButton.fetched`),
   from the status's `lastFetched`, worded as a commit's time is: "Last fetched 5 minutes ago",
-  from seven days on the date in UTC, "Last fetched 2026-11-10 14:03 UTC", and "Never fetched"
+  from seven days on the date in the shell's time zone, `utcOffset` as for the license's year,
+  "Last fetched 2026-11-10 15:03" ([decisions](decisions.md)), and "Never fetched"
   without `FETCH_HEAD`. Without a remote it says nothing. The macOS shell shows it beside the
   button's title.
 - **The tick.** `minute` changes the model's time and nothing else; the view shown again after

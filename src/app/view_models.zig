@@ -125,7 +125,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
         .action = action,
         .busy = busy != null,
         .title = texts.remoteButton(a, action, busy, remoteName(app)),
-        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now) else null,
+        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now, app.shared.utc_offset) else null,
         .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
         .help = texts.remoteHelp(a, action, busy != null, .{
             .commits = s.ahead,

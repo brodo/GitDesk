@@ -21,7 +21,8 @@ pub const CoreSettings = struct {
     /// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
     started: i64,
     /// How many seconds the shell's time zone was ahead of UTC at `started`, behind it negative:
-    /// the zone the year of a new repository's license is the year of.
+    /// the zone the year of a new repository's license is the year of, and the date of an old fetch
+    /// is worded in.
     utcOffset: i32,
     /// What the shell can do of what a shell may lack. A case it doesn't name is one it can't, and
     /// the core offers no action that needs it; a case named twice is named once

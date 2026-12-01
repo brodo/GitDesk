@@ -13,17 +13,22 @@ const plural = @import("words.zig").plural;
 /// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
 /// if `zone`: "2026-11-17 14:03 +0100".
 pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
-    const day_seconds = std.time.s_per_day;
-    const there = author.time +| @as(i64, author.offset) * std.time.s_per_min;
-    const seconds: u32 = @intCast(@mod(there, day_seconds));
-    const year, const month, const day = civil(@divFloor(there, day_seconds));
-    const shown = must(a.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
-        year, @as(u32, @intCast(month)), @as(u32, @intCast(day)), seconds / 3600, seconds % 3600 / 60,
-    }));
+    const shown = clock(a, author.time +| @as(i64, author.offset) * std.time.s_per_min);
     if (!zone) return shown;
     const east = author.offset >= 0;
     const minutes: u16 = @abs(author.offset);
     return must(a.print("{s} {s}{d:0>2}{d:0>2}", .{ shown, if (east) "+" else "-", minutes / 60, minutes % 60 }));
+}
+
+/// The date and the time of day a clock shows `there` seconds after 1970-01-01 00:00 by it:
+/// "2026-11-17 14:03".
+fn clock(a: Allocator, there: i64) []const u8 {
+    const day_seconds = std.time.s_per_day;
+    const seconds: u32 = @intCast(@mod(there, day_seconds));
+    const year, const month, const day = civil(@divFloor(there, day_seconds));
+    return must(a.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
+        year, @as(u32, @intCast(month)), @as(u32, @intCast(day)), seconds / 3600, seconds % 3600 / 60,
+    }));
 }
 
 /// The year, month and day of the day `days` after 1970-01-01, in the proleptic Gregorian
@@ -102,13 +107,13 @@ pub fn yearOf(at: i64, utc_offset: i32) i64 {
 }
 
 /// When the repository was last fetched, as the remote's button says it as of `now`: "Last
-/// fetched 5 minutes ago", from seven days on the date in UTC, which is the zone a fetch has:
-/// "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null.
+/// fetched 5 minutes ago", from seven days on the date in the person's time zone, `utc_offset`
+/// seconds ahead of UTC: "Last fetched 2026-11-10 15:03"; "Never fetched" for `fetched` null.
 /// `fetched` is in seconds since 1970-01-01 00:00 UTC.
-pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64) []const u8 {
+pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64, utc_offset: i32) []const u8 {
     const at = fetched orelse return "Never fetched";
     if (ago(a, at, now)) |words| return must(a.print("Last fetched {s}", .{words}));
-    return must(a.print("Last fetched {s} UTC", .{date(a, .{ .name = "", .email = "", .time = at }, false)}));
+    return must(a.print("Last fetched {s}", .{clock(a, at +| utc_offset)}));
 }
 
 /// The initials of a name, for an avatar: the first letter of its first word and of its last,
@@ -194,10 +199,18 @@ test "a time is worded by how long ago it was, counted down, and from seven days
     try std.testing.expectEqual(Age.dated, Age.of(std.math.minInt(i64), std.math.maxInt(i64)));
     try std.testing.expectEqual(Age.justNow, Age.of(std.math.maxInt(i64), std.math.minInt(i64)));
 
-    try expectEqualStrings("Never fetched", lastFetched(a, null, now(0)));
-    try expectEqualStrings("Last fetched just now", lastFetched(a, at, now(30)));
-    try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, at, now(3600)));
-    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, now(7 * 24 * 3600)));
+    try expectEqualStrings("Never fetched", lastFetched(a, null, now(0), 0));
+    try expectEqualStrings("Last fetched just now", lastFetched(a, at, now(30), 3600));
+    try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, at, now(3600), 3600));
+    // From seven days on, the date in the person's zone, whatever the zone of the fetch.
+    try expectEqualStrings("Last fetched 2026-11-17 13:03", lastFetched(a, at, now(7 * 24 * 3600), 0));
+    try expectEqualStrings("Last fetched 2026-11-17 14:03", lastFetched(a, at, now(7 * 24 * 3600), 3600));
+    try expectEqualStrings("Last fetched 2026-11-17 07:33", lastFetched(a, at, now(7 * 24 * 3600), -330 * 60));
+    // An hour ahead of midnight UTC, it is the next day.
+    try expectEqualStrings("Last fetched 2026-11-18 00:30", lastFetched(a, at + 37620, now(8 * 24 * 3600), 3600));
+    // The far ends don't overflow.
+    _ = lastFetched(a, std.math.minInt(i64), std.math.maxInt(i64), std.math.minInt(i32));
+    _ = lastFetched(a, std.math.minInt(i64), std.math.maxInt(i64), std.math.maxInt(i32));
 }
 
 test "the year of a time is the year of its time zone" {

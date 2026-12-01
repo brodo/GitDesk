@@ -134,7 +134,7 @@ test "the minute comes from its source while a working tree is open, and words t
     // weeks after: a date says when.
     const dated = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", dated.commits.?.items[0].byline.?);
-    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.chrome.remote.fetched.?);
+    try expectEqualStrings("Last fetched 2026-11-17 13:03", dated.chrome.remote.fetched.?);
 
     // The time the run posts at once: the times are worded by it.
     try j.post(.{ .minute = .{ .milliseconds = (at + 30) * std.time.ms_per_s } });

@@ -1829,13 +1829,8 @@ fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
     const at = fetched orelse return eql(words, "Never fetched");
     const lead = "Last fetched ";
     if (!std.mem.startsWith(u8, words, lead)) return false;
-    const rest = words[lead.len..];
-    // From seven days on, the date in UTC.
-    if (std.mem.endsWith(u8, rest, " UTC")) {
-        const date = rest[0 .. rest.len - " UTC".len];
-        return isDate(date) and agesAgree(date, at, now);
-    }
-    return !isDate(rest) and agesAgree(rest, at, now);
+    // From seven days on, the date in the person's zone.
+    return agesAgree(words[lead.len..], at, now);
 }
 
 /// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
