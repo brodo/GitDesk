@@ -134,6 +134,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.SetMergeStrategy",
         .@"Op.ToggleDontShowAgain",
         .@"Op.BeginRewrite",
+        .@"Op.ConfirmAmend",
         => "Couldn't Save the Settings",
         .@"Op.SaveRepositorySettings" => "Couldn't Save the Repository Settings",
         .@"Op.ShowBranch" => "Couldn't Show the Branch",
@@ -423,7 +424,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Publishing the branch\u{2026}"
         else
             "Saving the repository settings\u{2026}",
-        .@"Op.SaveSettings", .@"Op.BeginRewrite" => "Saving the settings\u{2026}",
+        .@"Op.SaveSettings", .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => "Saving the settings\u{2026}",
         .@"Op.ListPrograms" => "Opening the settings\u{2026}",
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => "Opening\u{2026}",
         .@"Op.OpenHelp" => "Opening the help\u{2026}",

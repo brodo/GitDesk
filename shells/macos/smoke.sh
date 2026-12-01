@@ -56,7 +56,8 @@
 #   repository-settings  publishing without a remote, the remote's URL, the ignored files and a
 #                        local identity
 #   tags                 one of a commit's two tags deleted from its menu, the cherry-pick dialog's
-#                        new branch, and amend mode entered and left
+#                        new branch, and amend mode entered after the warning of a force push,
+#                        its box ticked, and left
 #   reorder              a drag of a commit held over the history's gaps and moves by the keys to
 #                        the same gaps, light and dark and in another accent color, and a move
 #                        that stashes first
@@ -1779,6 +1780,10 @@ git commit -q --allow-empty -m "Over the merge"
 git tag v0.1
 git tag v0.2
 head="$(git rev-parse HEAD)"
+# main is on a remote, which holds HEAD: amending it warns of the force push first.
+git init -q --bare "$tmp/remote.git"
+git remote add origin "$tmp/remote.git"
+git push -q -u origin main
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.branch.updateFromDefault Update from main
@@ -1804,9 +1809,21 @@ expect dialog.newBranch New Branch
 snapshot $out/14h-cherry-pick
 click dialog.cancel
 gone dialog.title
-# Amending the last commit: the form says what it amends, and amend mode is left.
+# Amending the last commit, which the upstream holds: the warning of the force push first, whose
+# box ticked turns Settings › Prompts › Force pushing off; then the form says what it amends, and
+# amend mode is left.
 rightclick commit:$head
 pick menu.amend
+expect dialog.title Amend Will Require Force Push
+expect dialog.submit Begin Amend
+expect dialog.dontShowAgain Do not show this message again
+state dialog.dontShowAgain off
+click dialog.dontShowAgain
+state dialog.dontShowAgain on
+snapshot $out/14j-amend-force-push
+click dialog.submit
+gone dialog.title
+run grep -Eq '"forcePushing": ?false' $tmp/state/state.json
 expect commit.amending Amending: Over the merge
 expect amend.stop Cancel Amend
 expect commit.submit Amend last commit

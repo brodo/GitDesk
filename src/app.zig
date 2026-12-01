@@ -432,6 +432,7 @@ pub const Window = struct {
 
     pub const rebaseRewritesUpstream = upstream.rebaseRewritesUpstream;
     pub const compareRebaseRewritesUpstream = upstream.compareRebaseRewritesUpstream;
+    pub const amendRewritesPushed = upstream.amendRewritesPushed;
     pub const commitsRewriteUpstream = upstream.commitsRewriteUpstream;
     pub const dropRewritesUpstream = upstream.dropRewritesUpstream;
     pub const moveRewritesUpstream = upstream.moveRewritesUpstream;
@@ -599,6 +600,7 @@ pub const Window = struct {
                     picked.branch
                 else
                     null),
+                .amendRewritesPushed = app.amendRewritesPushed(),
                 .hasRemote = s.remote,
                 .operation = s.operation,
                 .editing = s.editing,

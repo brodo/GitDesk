@@ -2405,8 +2405,8 @@ test "amending and undoing a commit bring back its description too" {
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2c3d4e5f6" });
     j.send(.@"commit.amend", {});
-    try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog }); // it is pushed
-    j.send(.@"dialog.submit", {});
+    // The upstream lacks HEAD: nothing warns of a force push.
+    try j.expectStack(&.{.ChangesView});
     var message = (try j.form(.CommitMessageForm)).fields;
     try expectEqualStrings("Add app.js", message.summary.?);
     try expectEqualStrings("Why.", message.description.?);

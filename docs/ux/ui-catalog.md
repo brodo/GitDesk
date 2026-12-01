@@ -1014,9 +1014,11 @@ the model section 7.4 names.
     working tree, over this dialog, whose Cancel goes back to it; Cancel squashes nothing
 - `AmendRequiresForcePushDialog`
   - Title: Amend Will Require Force Push
-  - Fields / widgets: Explanation; no setting turns it off, so it has no box "Do not show this
-    message again"
+  - Fields / widgets: Explanation; the box "Do not show this message again", which, ticked,
+    turns Settings › Prompts › Force pushing off as it is confirmed
   - Primary: Begin Amend
+  - Opened by Amend Commit… where a remote holds HEAD: its upstream, or a remote's branch where
+    it has none, and Settings › Prompts › Force pushing is on
 
 ### 7.4 Confirmation prompts
 

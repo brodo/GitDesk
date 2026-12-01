@@ -359,9 +359,10 @@ pub fn Of(comptime M: type) type {
             return of_dropped or dropTarget == true;
         }
 
-        /// A remote holds the commit of the view.
-        pub fn commitPushed(pushed: bool) bool {
-            return pushed;
+        /// The amend writes again HEAD, which a remote holds, and Settings › Prompts says to
+        /// confirm a force push: it warns of the one it will require.
+        pub fn amendWarnsOfForcePush(rewritesPushed: bool, promptIsOn: bool) bool {
+            return rewritesPushed and promptIsOn;
         }
 
         /// The top view holds a commit's sha, of the repository open: one that holds none doesn't call

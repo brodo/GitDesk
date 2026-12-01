@@ -24,6 +24,17 @@ pub fn rebaseRewritesUpstream(app: *const Window, base: ?[]const u8) bool {
     return counts.ahead > s.ahead;
 }
 
+/// Whether an amend of HEAD writes again a commit a remote holds, as GitHub Desktop tells a commit
+/// that is not local (`loadLocalCommits`): the upstream holds HEAD where the branch has one, as it
+/// lacks none of HEAD's commits (`Status.ahead` is 0), else a branch of a remote holds it. False
+/// off a branch, where GitHub Desktop warns of nothing.
+pub fn amendRewritesPushed(app: *const Window) bool {
+    const s = app.st();
+    if (s.tip != .branch or s.commits.len == 0) return false;
+    if (hasUpstream(app)) return s.ahead == 0;
+    return s.commits[0].pushed;
+}
+
 /// Whether the rebase onto the compared branch writes again a commit the upstream holds, as
 /// `rebaseRewritesUpstream` tells it; false while no comparison is shown.
 pub fn compareRebaseRewritesUpstream(app: *const Window) bool {

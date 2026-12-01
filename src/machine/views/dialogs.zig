@@ -197,13 +197,15 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // Amending a pushed commit will require force push.
+    // Amending a pushed commit will require force push. Its box turns Settings › Prompts › Force
+    // pushing off as it is confirmed.
     .{
         .name = .AmendRequiresForcePushDialog,
         .kind = .dialog,
         .view_model = t.ConfirmModel,
         .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginAmend") },
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ConfirmAmend") },
+            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },

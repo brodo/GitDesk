@@ -72,6 +72,16 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Enter amend mode: prefill the message from HEAD.
     .{ .name = .@"Op.BeginAmend", .then = .to(.ChangesView), .mode = .concurrent },
+    // The warning of the force push an amend requires confirmed: its box ticked turns Settings ›
+    // Prompts › Force pushing off first, as GitHub Desktop's `WarnForcePushDialog` saves it as
+    // Begin is clicked, and amend mode begins.
+    .{
+        .name = .@"Op.ConfirmAmend",
+        .effects = &.{.@"State.PromptOff"},
+        .then = .to(.@"Op.BeginAmend"),
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Leave amend mode.
     .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
     // Soft-reset HEAD~1, or delete the branch of a first commit, restoring the message into the

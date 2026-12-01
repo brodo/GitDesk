@@ -299,8 +299,13 @@ pub const machine: uim.Machine = .{
             .window(.@"history.moveRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
+        // An amend of HEAD, which a remote holds, as GitHub Desktop tells a commit that is not
+        // local: the upstream holds it, or without one a remote's branch does.
+        .{ .name = .amendWarnsOfForcePush, .reads = &.{
+            .window(.@"repo.amendRewritesPushed"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
-        .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
         .{ .name = .hasSha, .reads = &.{ .param(.sha), .window(.repositoryOpen) } },
         .{ .name = .linesOfWorkingTree, .reads = &.{.param(.sha)} },
         .{ .name = .commitHasTag, .reads = &.{
@@ -880,10 +885,11 @@ pub const machine: uim.Machine = .{
             },
             .{ .when = .choseToLeaveChanges, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.CheckoutBranch") },
-        // Amending a pushed commit warns about force push first.
-        // The commit is the menu's, or the one the menu bar's item is given (ADR 0267).
+        // † Amending HEAD where a remote holds it warns about force push first, where Settings ›
+        // Prompts › forcePushing is on, as GitHub Desktop's `startAmendingRepositoryCore` does.
+        // The commit is HEAD, the menu's or the one the menu bar's item is given (ADR 0267).
         .{ .name = .@"Amend.Route", .cases = &.{
-            .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
+            .{ .when = .amendWarnsOfForcePush, .do = .to(.AmendRequiresForcePushDialog) },
         }, .otherwise = .to(.@"Op.BeginAmend") },
         // † A rebase that writes again a commit the upstream holds warns about force push first,
         // where Settings › Prompts › forcePushing is on, as GitHub Desktop's `startRebase` does.

@@ -1706,6 +1706,80 @@ test "amending a pushed commit warns first, and can be left" {
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
+test "the warning of an amend's force push has its box, which turns the prompt off as it is confirmed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog });
+    const box = (try j.shown()).top().view_model.AmendRequiresForcePushDialog.dontShowAgain.?;
+    try expectEqualStrings("Do not show this message again", box.text);
+    try expect(!box.checked);
+    // Cancelled with the box ticked, the prompt stays on.
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    j.send(.@"dialog.cancel", {});
+    try expect(j.state().settings.prompts.forcePushing);
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    try expect(!(try j.shown()).top().view_model.AmendRequiresForcePushDialog.dontShowAgain.?.checked);
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.forcePushing, (try j.step(.@"Op.ConfirmAmend", .@"State.PromptOff")).prompt);
+    try j.finishEmpty(.@"Op.ConfirmAmend");
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.amending);
+    try expect(!j.state().settings.prompts.forcePushing);
+    // The prompt off, the next amend warns of nothing.
+    j.send(.@"amend.stop", {});
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.amending);
+}
+
+test "an amend confirmed with the box clear turns nothing off, and one of a commit not pushed warns of nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    j.send(.@"dialog.submit", {});
+    try expect(j.state().repo.amending);
+    for (j.asked.items) |asked| try expect(asked.effect != .@"State.PromptOff");
+    try expect(j.state().settings.prompts.forcePushing);
+    j.send(.@"amend.stop", {});
+    // The upstream lacks HEAD: no warning, whatever a remote's branch holds.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    try expect(!j.state().repo.amendRewritesPushed);
+    // Without an upstream, a remote's branch that holds HEAD warns, and none that does warns of
+    // nothing.
+    j.notify(.{ .status = j.status(.{ .published = &.{"feature-x"} }) });
+    try expect(j.state().repo.amendRewritesPushed);
+    j.notify(.{ .status = j.status(.{ .published = &.{"feature-x"}, .commits = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = false, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    } }) });
+    try expect(!j.state().repo.amendRewritesPushed);
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.amending);
+}
+
+test "an amend of a pushed commit warns of nothing while Settings › Prompts › Force pushing is off" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .forcePushing = false } } });
+    defer j.destroy();
+    try expect(j.state().repo.amendRewritesPushed);
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.amending);
+}
+
 test "the path of a context menu reaches the discard" {
     const j = try Journey.start(.{});
     defer j.destroy();

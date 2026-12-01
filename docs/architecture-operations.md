@@ -354,7 +354,8 @@ none crosses as JSON text.
   `commitIsNotHead`, `commitHasTag`, `oneCommitSelected` and `oneCommitOfCurrentSelected`, with
   their reasons, none of them while commits are moved by the keyboard: they prove the commit
   there, so the dialogs and operations they lead to require it, and `Amend.Route` warns of a
-  force push by the menu's `commitPushed`. Create Branch from Commit… is given the commit as its
+  force push where a remote holds HEAD, the commit `commitIsHead` proves
+  (`repo.amendRewritesPushed`, `src/app/upstream.zig`). Create Branch from Commit… is given the commit as its
   start (`SelectedStart` in the history, `StartPoint` of the menu's commit). Reorder acts on the
   commits selected: the state's `selection.commits` counts those the history lists, and
   `commitsRewritable` says whether a reorder can write each of them. `HistoryModel.reorder` and

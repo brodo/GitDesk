@@ -224,6 +224,9 @@ pub const Repo = struct {
     /// current branch holds, or it can't be told: it warns of the force push it requires
     /// (docs/decisions.md).
     rebaseRewritesUpstream: bool = false,
+    /// An amend of HEAD writes again a commit a remote holds: the upstream, or without one a
+    /// remote's branch. It warns of the force push it requires (docs/decisions.md).
+    amendRewritesPushed: bool = false,
     hasRemote: bool,
     operation: ?Operation = null,
     /// A rebase waits at an `edit` step (`Status.editing`).
