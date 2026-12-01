@@ -168,8 +168,10 @@ after a change to it.
   laid out is checked against [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md)
   before it is built: the section of its component, which is written first, from Apple's
   Human Interface Guidelines, where the doc has none. Where they leave a choice, it is a
-  proposal. The window's snapshots of the smoke test are
-  looked at, and shown to the user, before such a change is merged.
+  proposal. The window's snapshots of the smoke test are looked at before such a change is
+  merged. They are shown to the user first where the layout or the look changes: a new view, a
+  new component, a control that moves. A change of wording, or a control added to a dialog
+  that exists, is merged once its checks pass, and named to the user in a line.
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
