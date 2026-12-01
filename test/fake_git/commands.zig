@@ -30,10 +30,11 @@ const detached = repo_file.detached;
 const mainOf = repo_file.mainOf;
 const changed = repo_file.changed;
 const changeOf = repo_file.changeOf;
-const linesOf = repo_file.linesOf;
-const stagedLines = repo_file.stagedLines;
-const hunksOf = repo_file.hunksOf;
 const unchange = repo_file.unchange;
+const Committed = repo_file.Committed;
+const textIn = repo_file.textIn;
+const setText = repo_file.setText;
+const text_file = @import("text.zig");
 const branchStash = repo_file.branchStash;
 const stashOfBranch = repo_file.stashOfBranch;
 const foundBranchStash = repo_file.foundBranchStash;
@@ -65,11 +66,6 @@ const rebased_commit = repo_file.rebased_commit;
 const indexIsHead = repo_file.indexIsHead;
 const patchesWait = repo_file.patchesWait;
 const patchNotApplied = repo_file.patchNotApplied;
-const numbersOf = repo_file.numbersOf;
-const hasNumber = repo_file.hasNumber;
-const joined = repo_file.joined;
-const without = repo_file.without;
-const setLines = repo_file.setLines;
 const forget = repo_file.forget;
 
 /// A number for the command `effect` that names `named` in `repo`, by the
@@ -196,7 +192,8 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
             repo.applied.clearRetainingCapacity();
             return;
         }
-        _ = try world.commitOn(repo, next.subject, &.{next.path}, world.madeBy(repo));
+        const adds: Edit = .{ .path = next.path, .blob = try world.text(repo_file.patched) };
+        _ = try world.commitEdits(repo, next.subject, &.{adds}, world.madeBy(repo));
     }
     repo.operation = null;
     repo.applies_patches = false;
@@ -270,7 +267,7 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize) Error!vo
         // it among them, and keeps the untracked files.
         if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
             !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
-        if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+        if (!changed(repo, file.path)) try bringBack(world, repo, stash, file);
         if (has(stash.added.items, file.path) and !has(repo.staged.items, file.path))
             try repo.staged.append(world.w(), file.path);
         if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
@@ -291,6 +288,13 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize) Error!vo
             .{path},
         ) else "",
     });
+}
+
+/// The change `file` of `stash` is one of the working tree of `repo` again, holding what the stash
+/// holds of it.
+fn bringBack(world: *World, repo: *Repo, stash: *const repo_file.Stash, file: t.ChangedFile) !void {
+    try repo.changes.append(world.w(), file);
+    if (textIn(stash.texts.items, file.path)) |text| try world.setWorking(repo, file.path, text);
 }
 
 /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
@@ -863,7 +867,7 @@ pub fn leaveWork(
         .@"Git.StashPop" => if (repo) |r| if (branchStash(r)) |stash| {
             const brought_back = random.uintLessThan(usize, stash.files.items.len + 1);
             for (stash.files.items[0..brought_back]) |file| {
-                if (!changed(r, file.path)) try r.changes.append(world.w(), file);
+                if (!changed(r, file.path)) try bringBack(world, r, stash, file);
             }
         },
         // A stash made, with the changes still in the working tree, and the branch's older one
@@ -1122,55 +1126,9 @@ pub fn run(
             return .{ .path = repo.path };
         },
         .@"Git.Diff" => {
-            const repo = try world.subjectRepo(subject);
-            // A file of the stash is read from the current branch's, which the executor finds
-            // first, and fails without (ADR 0247).
-            if (request.of() == .stash) _ = try foundBranchStash(world, repo);
-            // The diff of commits without a file names the files they changed, by path.
-            const touched: []const t.ChangedFile = switch (request.of()) {
-                .commits => |picked| try world.filesBetween(a, picked.shas),
-                .working, .commit, .stash => &.{},
-            };
-            // A change of the working tree has its changed lines; a conflicted file has none. The
-            // hunk of a modified file starts at its first line, and lines are after it until an
-            // expansion shows them. A line of the world has no text, so none changes white space
-            // alone: hidden white space reads the same lines (issue a83a011).
-            const hunks: []const t.DiffHunk = switch (request.of()) {
-                .working => |file| hunks: {
-                    // A file with no change that neither the last commit nor the index has is
-                    // read from the folder, where it is not.
-                    const change = changeOf(repo, file.path) orelse {
-                        if (world.inHead(repo, file.path) or world.inIndex(repo, file.path)) break :hunks &.{};
-                        return world.fail("error: Could not access '{s}'", .{file.path});
-                    };
-                    if (conflictAt(repo.conflicts.items, file.path) != null) break :hunks &.{};
-                    const read = try hunksOf(a, change.kind, linesOf(repo, file.path));
-                    if (change.kind != .modified or request.extent != .plain) break :hunks read;
-                    const grown = try a.dupe(t.DiffHunk, read);
-                    for (grown) |*hunk| hunk.growsDown = true;
-                    break :hunks grown;
-                },
-                .commits, .commit, .stash => &.{},
-            };
-            // A binary says so, a change of the working tree. A patch of the file too long to read
-            // is none, of the working tree or of a commit or the stash, and has no lines (the
-            // executor reads no more than `diff_cap`). The file not in UTF-8 says so where its
-            // patch has lines, as each of a commit and of the stash has, which the fake leaves out.
-            const special = if (request.of().path()) |path| specialOf(path) else null;
-            const of_change = switch (request.of()) {
-                .working => |file| changed(repo, file.path),
-                .commits => false,
-                .commit, .stash => true,
-            };
-            if (special == .tooLong and of_change) return .{ .path = request.of().path(), .content = .tooLong };
-            const binary = special == .binary and request.of() == .working and of_change;
-            return .{
-                .path = request.of().path(),
-                .content = if (binary) .binary else .text,
-                .notUtf8 = special == .notUtf8 and (hunks.len != 0 or request.of() != .working),
-                .files = touched,
-                .hunks = hunks,
-            };
+            const read = try world.diffOf(a, try world.subjectRepo(subject), request);
+            try world.diffs_given.put(world.w(), diffKey(read), {});
+            return read;
         },
         // The history of a commit by its sha, or of a branch by its full ref, a remote's too.
         .@"Git.Log" => {
@@ -1276,18 +1234,14 @@ pub fn run(
         },
 
         // ---- the working tree and commits ----
-        .@"File.Write" => {
-            const repo = try world.subjectRepo(subject);
-            try world.writeFile(repo, request.path);
-            if (eql(request.path, ".gitignore")) try world.ignore(repo, try world.keep(request.text));
-            world.sameAsHead(repo, request.path);
-        },
+        .@"File.Write" => try world.writeText(try world.subjectRepo(subject), request.path, request.text),
+        // The line goes after what the file holds, or makes it.
         .@"File.AppendLine" => {
             const repo = try world.subjectRepo(subject);
-            try world.writeFile(repo, request.path);
-            if (eql(request.path, ".gitignore"))
-                try world.ignore(repo, try world.w().print("{s}{s}\n", .{ repo.ignored, request.line }));
-            world.sameAsHead(repo, request.path);
+            const now = try world.workingText(a, repo, request.path) orelse "";
+            const ends = now.len == 0 or now[now.len - 1] == '\n';
+            const text = try a.print("{s}{s}{s}\n", .{ now, if (ends) "" else "\n", request.line });
+            try world.writeText(repo, request.path, text);
         },
         // A conflicted file is resolved as the working tree has it, its entry the last commit's.
         .@"Git.ResetIndex" => {
@@ -1305,40 +1259,37 @@ pub fn run(
                 repo.partly.clearRetainingCapacity();
             }
         },
-        // The changed lines of a patch, by number: added to those the index holds of a file, or
-        // taken from those of the working tree. git applies all of it or nothing, and refuses
-        // lines a file doesn't have, and lines the index already holds.
+        // A patch of lines: added to what the index holds of a file, or taken back out of what the
+        // working tree holds, as `git apply --cached` and `git apply --reverse` apply it. git
+        // applies all of it or nothing, and refuses a patch whose lines are not where it looks for
+        // them, as lines the index already holds are not.
         .@"Git.Apply" => {
             const repo = try world.subjectRepo(subject);
             if (request.files.len == 0) return world.refuse("the patch names no file", .{});
-            const taken = try a.alloc([]const u32, request.files.len);
-            for (request.files, taken) |file, *numbers| {
+            const results = try a.alloc([]const u8, request.files.len);
+            for (request.files, results) |file, *result| {
                 const refused = world.fail("error: patch failed: {s}\nerror: {s}: patch does not apply", .{
                     file.path, file.path,
                 });
                 const change = changeOf(repo, file.path) orelse
                     return world.fail("error: {s}: does not match index", .{file.path});
                 if (change.kind == .deleted or conflictAt(repo.conflicts.items, file.path) != null) return refused;
-                numbers.* = try numbersOf(a, file.hunks) orelse return refused;
-                const in_index = if (request.action == .discard) &.{} else stagedLines(repo, file.path);
-                for (numbers.*) |n| if (!hasNumber(linesOf(repo, file.path), n) or hasNumber(in_index, n))
-                    return refused;
+                // A file git doesn't track is added to the index first, with nothing in it.
+                const before = switch (request.action) {
+                    .stage => try world.indexText(a, repo, file.path),
+                    .discard => try world.workingText(a, repo, file.path),
+                } orelse "";
+                result.* = try text_file.apply(a, before, file.hunks, request.action == .discard) orelse return refused;
             }
-            for (request.files, taken) |file, numbers| {
+            for (request.files, results) |file, result| {
                 // As the world holds it, which outlives the request.
                 const path = changeOf(repo, file.path).?.path;
                 switch (request.action) {
-                    .stage => try setLines(world.w(), &repo.partly, path, try joined(
-                        a,
-                        stagedLines(repo, path),
-                        numbers,
-                    )),
-                    .discard => {
-                        const left = try without(a, linesOf(repo, path), numbers);
-                        if (left.len == 0 and changeOf(repo, path).?.kind != .new) {
-                            unchange(repo, path);
-                        } else try setLines(world.w(), &repo.edited, path, left);
+                    .stage => {
+                        remove(&repo.staged, path);
+                        try setText(world.w(), &repo.partly, path, try world.keep(result));
                     },
+                    .discard => try world.writeText(repo, path, result),
                 }
             }
         },
@@ -1398,27 +1349,28 @@ pub fn run(
                 // after the one that stopped.
                 .rebase, .am, .conflictsLeft => {},
             };
-            var committed: std.ArrayList(t.ChangedFile) = .empty;
+            var committed: std.ArrayList(Committed) = .empty;
             var i: usize = 0;
             while (i < repo.changes.items.len) {
                 const change = repo.changes.items[i];
                 if (has(repo.staged.items, change.path)) {
-                    try committed.append(a, repo.changes.orderedRemove(i));
+                    try committed.append(a, try world.committedOf(a, repo, change.path));
+                    _ = repo.changes.orderedRemove(i);
+                    forget(&repo.worktree, change.path);
                     continue;
                 }
                 i += 1;
-                // Some of its lines: the others are a change of the file the commit has.
-                const taken = stagedLines(repo, change.path);
-                if (taken.len == 0) continue;
-                try committed.append(a, change);
-                const left = try without(a, linesOf(repo, change.path), taken);
-                if (left.len == 0) {
+                // Some of its lines: the rest is a change of the file the commit has.
+                const taken = textIn(repo.partly.items, change.path) orelse continue;
+                try committed.append(a, .{ .path = change.path, .text = taken });
+                const working = (try world.workingText(world.w(), repo, change.path)).?;
+                if (eql(working, taken)) {
                     i -= 1;
                     _ = repo.changes.orderedRemove(i);
-                    forget(&repo.edited, change.path);
+                    forget(&repo.worktree, change.path);
                 } else {
                     repo.changes.items[i - 1].kind = .modified;
-                    try setLines(world.w(), &repo.edited, change.path, left);
+                    try setText(world.w(), &repo.worktree, change.path, working);
                 }
             }
             repo.staged.clearRetainingCapacity();
@@ -1512,10 +1464,9 @@ pub fn run(
                 try repo.staged.append(world.w(), changeOf(repo, entry.path).?.path);
             dropRef(&repo.git.branches, repo.branch);
             try world.indexFree(a, repo);
-            // Every change is a new file now, with lines of its own, as a file written anew has.
+            // Every change is a new file now, which holds what the working tree held.
             repo.staged.clearRetainingCapacity();
             repo.partly.clearRetainingCapacity();
-            repo.edited.clearRetainingCapacity();
             // A file `.gitignore` leaves out, which the commit had, is one git ignores now.
             i = 0;
             while (i < repo.changes.items.len) {
@@ -1879,11 +1830,13 @@ pub fn run(
             const merging = operation == .merge and !repo.squashing;
             const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
             if (merging or staged_any) try world.identified(repo);
-            var committed: std.ArrayList(t.ChangedFile) = .empty;
+            var committed: std.ArrayList(Committed) = .empty;
             var i: usize = 0;
             while (i < repo.changes.items.len) {
-                if (has(repo.staged.items, repo.changes.items[i].path)) {
-                    try committed.append(a, repo.changes.orderedRemove(i));
+                const path = repo.changes.items[i].path;
+                if (has(repo.staged.items, path)) {
+                    try committed.append(a, try world.committedOf(a, repo, path));
+                    _ = repo.changes.orderedRemove(i);
                 } else i += 1;
             }
             repo.staged.clearRetainingCapacity();
@@ -2130,6 +2083,100 @@ pub fn run(
     }
     // A command that talks to a remote ended, and asked nothing.
     if (comptime M.ResultOf(effect) == t.RemoteEnd) return .{};
+}
+
+/// The diff `request` asks for of `repo`, as the executor reads git's patch of it
+/// (src/exec/changes.zig), made from what the files hold (`text.diff`): of a file of the working
+/// tree, as it is there against the last commit; of a file of the commits named, from before the
+/// oldest to the newest; of a file of the current branch's stash, as the stash holds it against
+/// the commit it was made on, one git didn't track against nothing. A file that is new or deleted
+/// is shown whole, and no hunk of it grows; a diff of the whole file is one hunk, and an expanded
+/// one is cut out of it. A conflicted file of the working tree has no lines. A binary says so, and
+/// a file too long to read is none, where the two sides differ; a file not in UTF-8 says so where
+/// its lines are; hiding white space, a file that changes nothing else says so. The diff of
+/// commits without a file names the files they changed, by path.
+pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) Error!t.LoadedDiff {
+    const of = request.of();
+    const path = of.path() orelse switch (of) {
+        .commits => |picked| return .{ .files = try world.filesBetween(a, picked.shas) },
+        else => unreachable,
+    };
+    const old: ?[]const u8, const new: ?[]const u8 = switch (of) {
+        .commits => unreachable,
+        .working => sides: {
+            // A file with no change that neither the last commit nor the index has is read from
+            // the folder, where it is not.
+            if (!changed(repo, path) and !world.inHead(repo, path) and !world.inIndex(repo, path))
+                return world.fail("error: Could not access '{s}'", .{path});
+            if (!changed(repo, path) or conflictAt(repo.conflicts.items, path) != null)
+                return .{ .path = path };
+            break :sides .{ try world.headText(a, repo, path), try world.workingText(a, repo, path) };
+        },
+        .commit => |file| sides: {
+            if (file.shas.len == 0) return world.fail("no commit is named", .{});
+            for (file.shas) |named| if (world.commitOf(named) == null)
+                return world.fail("fatal: bad revision '{s}'", .{named});
+            const oldest = world.commitOf(file.shas[file.shas.len - 1]).?;
+            const before: []const Entry = if (oldest.parents.len != 0)
+                world.commitOf(oldest.parents[0]).?.tree
+            else
+                &.{};
+            const newest = world.commitOf(file.shas[0]).?;
+            break :sides .{ try world.treeText(a, before, path), try world.treeText(a, newest.tree, path) };
+        },
+        // The current branch's stash, which the executor finds first, and fails without (ADR 0247).
+        .stash => sides: {
+            const stash = &repo.git.stashes.items[try foundBranchStash(world, repo)];
+            const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
+            const held = for (stash.files.items) |file| {
+                if (eql(file.path, path)) break file;
+            } else null;
+            const added = has(stash.added.items, path);
+            const untracked = if (held) |file| file.kind == .new and !added else false;
+            const before = if (untracked) null else try world.treeText(a, base, path);
+            const after = if (held) |file|
+                if (file.kind == .deleted) null else textIn(stash.texts.items, path)
+            else
+                before;
+            break :sides .{ before, after };
+        },
+    };
+    const differs = if (old) |o| if (new) |n| !eql(o, n) else true else new != null;
+    const special = specialOf(path);
+    // The executor reads no more than `diff_cap`.
+    if (special == .tooLong and differs) return .{ .path = path, .content = .tooLong };
+    if (special == .binary and differs) return .{ .path = path, .content = .binary };
+    const whole = old == null or new == null;
+    const options: text_file.Options = .{
+        .context = if (request.extent == .plain or whole) text_file.context else std.math.maxInt(u32),
+        .ignore_whitespace = request.hideWhitespace,
+    };
+    const read = try text_file.diff(a, old orelse "", new orelse "", options);
+    var loaded: t.LoadedDiff = .{ .path = path, .hunks = read.hunks, .notUtf8 = read.not_utf8 };
+    // git names no file whose white space alone changed while it is hidden: the same diff showing
+    // white space tells it from one that changed nothing.
+    if (request.hideWhitespace and !whole and read.hunks.len == 0) {
+        loaded.onlyWhitespace = (try text_file.diff(a, old.?, new.?, .{})).hunks.len != 0;
+    }
+    if (whole) return loaded;
+    switch (request.extent) {
+        .plain => text_file.grow(read.hunks, (try text_file.split(a, new.?)).len),
+        .wholeFile => {},
+        .expanded => |expanded| {
+            var all: std.ArrayList(t.DiffLine) = .empty;
+            for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
+            loaded.hunks = try text_file.expanded(a, all.items, expanded.shown);
+        },
+    }
+    return loaded;
+}
+
+/// A number for what `value`, a diff or a request of one, holds: two of one number hold the same,
+/// but by a collision of a 64-bit hash.
+pub fn diffKey(value: anytype) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, value);
+    return h.final();
 }
 
 /// Picks are ordered by how many commits lead to each: one a commit descends from first.

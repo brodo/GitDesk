@@ -12,10 +12,18 @@ const world_file = @import("world.zig");
 const World = world_file.World;
 const Failed = World.Failed;
 const Error = World.Error;
+const text_file = @import("text.zig");
 
-/// Which content a file has, by a number: two files of one number hold the same content. The fake
-/// holds the text of a `.gitignore` alone (`World.texts`).
+/// Which content a file has, by a number: two files of one number hold the same content. The text
+/// of a content someone wrote is the world's (`World.texts`); that of one the fake made up is made
+/// from its number when it is read (`madeText`).
 pub const Blob = u32;
+
+/// The text of a file at `path`.
+pub const Text = struct {
+    path: []const u8,
+    text: []const u8,
+};
 
 /// A file a commit holds.
 pub const Entry = struct {
@@ -108,12 +116,6 @@ pub const GitDir = struct {
     upstreams: std.ArrayList(Upstream) = .empty,
 };
 
-/// Which lines of a file changed, by number, in ascending order.
-pub const Lines = struct {
-    path: []const u8,
-    numbers: []const u32,
-};
-
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
     /// The branch its message names with GitHub Desktop's marker, as GitDesk and GitHub Desktop
@@ -121,6 +123,8 @@ pub const Stash = struct {
     branch: ?[]const u8,
     /// As git lists them: the tracked files by path, then the untracked ones by path.
     files: std.ArrayList(t.ChangedFile) = .empty,
+    /// The text of each of its files that is not deleted, as the working tree had it.
+    texts: std.ArrayList(Text) = .empty,
     /// The commit it was made on. A pop merges the stash's changes of the files the last commit
     /// changed since with those.
     base: []const u8,
@@ -153,15 +157,16 @@ pub const Repo = struct {
     /// The commit HEAD names while it names no branch.
     detached_at: []const u8 = "",
     changes: std.ArrayList(t.ChangedFile) = .empty,
-    /// The changed paths in the index.
+    /// The changed paths the index holds as the working tree has them.
     staged: std.ArrayList([]const u8) = .empty,
-    /// Which lines a change of a file has changed, where a partial commit or discard left other
-    /// than its own (`ownLines`)
+    /// The text of each file of the working tree that is a change or one `.gitignore` leaves out,
+    /// once something wrote it; one no one wrote yet has the text the fake makes up for it
+    /// (`workingText`). `.gitignore`'s is `ignored`
     /// (docs/adr/index.md#0114,
     /// docs/adr/index.md#0159).
-    edited: std.ArrayList(Lines) = .empty,
-    /// Which changed lines of a file patches added to the index, of a file not in `staged`.
-    partly: std.ArrayList(Lines) = .empty,
+    worktree: std.ArrayList(Text) = .empty,
+    /// The text the index holds of a file not in `staged` whose lines patches added to it.
+    partly: std.ArrayList(Text) = .empty,
     /// The merge, rebase, cherry-pick or revert that waits, as git keeps it. Conflicted files
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
@@ -263,7 +268,8 @@ pub const AfterCommand = enum {
 pub const Patch = struct {
     subject: []const u8,
     does: enum {
-        /// It applies, and adds the file `path`, which neither HEAD nor the working tree has.
+        /// It applies, and adds the file `path`, which neither HEAD nor the working tree has, holding
+        /// `patched`.
         adds,
         /// It doesn't apply: the `git am` stops, and changes nothing.
         notApplied,
@@ -272,6 +278,9 @@ pub const Patch = struct {
     },
     path: []const u8 = "",
 };
+
+/// What a file a patch adds holds.
+pub const patched = "patched\n";
 
 /// The subject of a patch whose subject the fake has no other for.
 pub const mailbox_patch = "Change from the mailbox";
@@ -283,8 +292,7 @@ pub const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.z
 
 /// Files of names git and a shell must take as they are: with a space, quotes or a line end, not
 /// in UTF-8, long, or differing from another by case only; and of kinds whose diff git answers
-/// apart from the lines of text the fake counts (`Special`). A change from outside edits one now
-/// and then.
+/// apart from lines of text (`Special`). A change from outside edits one now and then.
 pub const odd_files = [_][]const u8{
     "docs/read me.md",
     "say \"hi\".txt",
@@ -555,11 +563,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
     world.version += 1;
     if (repo.read_at == null) repo.read_at = world.version;
     repo.after_command = .read;
-    // A file that is no change has no changed lines: one changed again has its own number.
-    var i: usize = 0;
-    while (i < repo.edited.items.len) {
-        if (changed(repo, repo.edited.items[i].path)) i += 1 else _ = repo.edited.orderedRemove(i);
-    }
+    forgetStale(repo);
     return world.snapshot(a, repo, world.version);
 }
 
@@ -842,8 +846,10 @@ pub fn headTree(world: *const World, repo: *const Repo) []const Entry {
     return (world.headCommit(repo) orelse return &.{}).tree;
 }
 
-/// HEAD of `repo` names `tip`: its branch is set to it, or, without one, HEAD itself.
+/// HEAD of `repo` names `tip`: its branch is set to it, or, without one, HEAD itself. The working
+/// tree keeps what it holds.
 pub fn setTip(world: *World, repo: *Repo, tip: []const u8) !void {
+    try world.materialize(repo);
     if (eql(repo.branch, detached)) {
         repo.detached_at = tip;
     } else try setRef(world.w(), &repo.git.branches, repo.branch, tip);
@@ -902,6 +908,12 @@ pub fn commitOn(world: *World, repo: *Repo, summary: []const u8, paths: []const 
     const a = world.w();
     const edits = try a.alloc(Edit, paths.len);
     for (edits, paths) |*e, path| e.* = .{ .path = path, .blob = world.blob() };
+    return world.commitEdits(repo, summary, edits, who);
+}
+
+/// A commit of `repo` on HEAD, by `who`, that makes `edits`. HEAD names it.
+pub fn commitEdits(world: *World, repo: *Repo, summary: []const u8, edits: []const Edit, who: t.Author) !*Commit {
+    const a = world.w();
     const parents: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
     const made = try world.makeCommit(.{
         .parents = parents,
@@ -913,27 +925,39 @@ pub fn commitOn(world: *World, repo: *Repo, summary: []const u8, paths: []const 
     return made;
 }
 
+/// A file a commit about to be made changes: the text it holds, or none where the commit deletes
+/// it.
+pub const Committed = struct {
+    path: []const u8,
+    text: ?[]const u8,
+};
+
+/// What the index of `repo` holds of the file at `path`, which a commit takes: the working tree's
+/// text where it was added whole, else the text patches added.
+pub fn committedOf(world: *World, a: Allocator, repo: *const Repo, path: []const u8) !Committed {
+    return .{ .path = path, .text = try world.indexText(a, repo, path) };
+}
+
 /// What a commit of `repo` holds whose changes are `committed`: the last commit's files, with
-/// each changed one taken out or given a new content.
-pub fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []const t.ChangedFile) ![]const Entry {
+/// each changed one taken out or given what it holds.
+pub fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []const Committed) ![]const Entry {
     const edits = try a.alloc(Edit, committed.len);
-    for (edits, committed) |*e, change| e.* = .{ .path = change.path, .blob = switch (change.kind) {
-        .deleted => null,
-        .new, .modified => if (eql(change.path, ".gitignore")) try world.text(repo.ignored) else world.blob(),
-        .conflicted, .resolved => unreachable,
-    } };
+    for (edits, committed) |*e, file| e.* = .{
+        .path = file.path,
+        .blob = if (file.text) |text| try world.text(text) else null,
+    };
     return edited(a, world.headTree(repo), edits);
 }
 
-/// A commit of `repo` of the changes `committed`, on HEAD and on `merged` where it ends a merge,
-/// which HEAD names.
+/// A commit of `repo` of `committed`, on HEAD and on `merged` where it ends a merge, which HEAD
+/// names.
 pub fn record(
     world: *World,
     a: Allocator,
     repo: *Repo,
     summary: []const u8,
     description: []const u8,
-    committed: []const t.ChangedFile,
+    committed: []const Committed,
     merged_from: ?[]const u8,
 ) !*Commit {
     var parents: std.ArrayList([]const u8) = .empty;
@@ -1107,6 +1131,7 @@ pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, br
             .{file.path},
         );
     };
+    try world.materialize(repo);
     world.dropHidden(repo, to.tree);
     if (branch) |name| {
         repo.branch = name;
@@ -1127,16 +1152,27 @@ pub fn dropHidden(world: *World, repo: *Repo, tree: []const Entry) void {
 }
 
 /// HEAD of `repo` moved from a commit of `from` to one of `to` and the working tree stayed:
-/// each file that differs between them is a change against `to` as the working tree has it.
+/// each file that differs between them is a change against `to` as the working tree has it, and
+/// none where the working tree has it as `to` does.
 pub fn keepWorkingTree(world: *World, repo: *Repo, from: []const Entry, to: []const Entry) !void {
     const a = world.w();
+    try world.materialize(repo);
     var differing: std.ArrayList([]const u8) = .empty;
     for (from) |entry| if (blobIn(to, entry.path) != entry.blob) try differing.append(a, entry.path);
     for (to) |entry| if (blobIn(from, entry.path) == null) try differing.append(a, entry.path);
-    for (differing.items) |path| {
-        const present = if (changeOf(repo, path)) |change| change.kind != .deleted else blobIn(from, path) != null;
+    // What the working tree holds of each, before any of them is a change of another kind.
+    const held = try a.alloc(?[]const u8, differing.items.len);
+    for (held, differing.items) |*text, path| text.* = if (changed(repo, path))
+        try world.workingText(a, repo, path)
+    else
+        try world.treeText(a, from, path);
+    for (differing.items, held) |path, text| {
+        const present = text != null;
         const tracked = blobIn(to, path) != null;
-        const kind: ?t.ChangeKind = if (present and tracked)
+        const as_to = present and tracked and eql(text.?, (try world.treeText(a, to, path)).?);
+        const kind: ?t.ChangeKind = if (as_to)
+            null
+        else if (present and tracked)
             .modified
         else if (present)
             .new
@@ -1150,6 +1186,7 @@ pub fn keepWorkingTree(world: *World, repo: *Repo, from: []const Entry, to: []co
             break true;
         } else false;
         if (!kept_path) if (kind) |k| try repo.changes.append(a, .{ .path = path, .kind = k });
+        if (kind != null and present) try world.setWorking(repo, path, text.?);
     }
 }
 
@@ -1261,6 +1298,18 @@ pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile, branc
     for (stash.files.items[0..tracked]) |file| if (file.kind == .new) try stash.added.append(a, file.path);
     std.mem.sort(t.ChangedFile, stash.files.items[0..tracked], {}, byPath);
     std.mem.sort(t.ChangedFile, stash.files.items[tracked..], {}, byPath);
+    // What each file holds: as the working tree has it, or, for one the working tree has no such
+    // change of, as one of that kind no one wrote what it holds.
+    for (stash.files.items) |file| if (file.kind != .deleted) {
+        const text = if (changeOf(repo, file.path)) |change| if (change.kind == file.kind)
+            try world.workingText(a, repo, file.path)
+        else
+            null else null;
+        try stash.texts.append(a, .{
+            .path = file.path,
+            .text = text orelse try world.madeChange(a, repo, file.path, file.kind),
+        });
+    };
     try repo.git.stashes.append(a, stash);
 }
 
@@ -1287,34 +1336,148 @@ pub fn written(world: *const World, repo: *const Repo, path: []const u8) t.Chang
     return if (world.inHead(repo, path)) .modified else .new;
 }
 
-/// The file at `path` of the working tree of `repo` is written: a change, or a file `.gitignore`
-/// leaves out that git doesn't track.
-pub fn writeFile(world: *World, repo: *Repo, path: []const u8) !void {
-    if (changeOf(repo, path)) |change| {
-        // A file the index holds as it is differs from it again: by a line more, which the
-        // index doesn't hold.
-        const all = linesOf(repo, path);
-        if (all.len == 0 and ownLines(path).len == 0) return;
-        if (all.len == 0) return setLines(world.w(), &repo.edited, change.path, &.{1});
-        if (stagedLines(repo, path).len != all.len) return;
-        const more = all[all.len - 1] + 1;
-        try setLines(world.w(), &repo.partly, change.path, all);
-        remove(&repo.staged, path);
-        try setLines(world.w(), &repo.edited, change.path, try joined(world.w(), all, &.{more}));
-        return;
-    }
-    if (hasChange(repo.hidden.items, path)) return;
-    const change: t.ChangedFile = .{ .path = try world.keep(path), .kind = world.written(repo, path) };
-    try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes)
-        .append(world.w(), change);
+/// The text of the content `blob` of the file at `path`, in `a`: what someone wrote, or what the
+/// fake makes up for it.
+pub fn blobText(world: *const World, a: Allocator, path: []const u8, blob: Blob) Allocator.Error![]const u8 {
+    return world.texts.get(blob) orelse madeText(a, path, blob);
 }
 
-/// A `.gitignore` written with what the last commit holds, while the index holds nothing of it,
-/// is no change: the fake knows the text of that file alone.
-pub fn sameAsHead(world: *World, repo: *Repo, path: []const u8) void {
-    if (!eql(path, ".gitignore") or !world.inHead(repo, path)) return;
-    if (has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null) return;
-    if (eql(repo.ignored, world.headIgnored(repo))) unchange(repo, path);
+/// The text the commit with `tree` has of the file at `path`; null where it has none.
+pub fn treeText(world: *const World, a: Allocator, tree: []const Entry, path: []const u8) !?[]const u8 {
+    return try world.blobText(a, path, blobIn(tree, path) orelse return null);
+}
+
+/// The text the last commit of `repo` has of the file at `path`; null where it has none.
+pub fn headText(world: *const World, a: Allocator, repo: *const Repo, path: []const u8) !?[]const u8 {
+    return world.treeText(a, world.headTree(repo), path);
+}
+
+/// What the file at `path` of `repo` holds as a change of `kind` no one wrote what it holds: the
+/// last commit's text edited, or the text of a new file.
+pub fn madeChange(
+    world: *const World,
+    a: Allocator,
+    repo: *const Repo,
+    path: []const u8,
+    kind: t.ChangeKind,
+) ![]const u8 {
+    if (kind == .modified) if (try world.headText(a, repo, path)) |base| return editedText(a, path, base);
+    return newText(a, path);
+}
+
+/// The text of the file at `path` in the working tree of `repo`, in `a`; null where it has none.
+/// A change, or a file `.gitignore` leaves out, holds what was written, or what the fake makes up
+/// for it where nothing was (`madeChange`); any other file what the last commit has.
+pub fn workingText(world: *const World, a: Allocator, repo: *const Repo, path: []const u8) !?[]const u8 {
+    const change = changeOf(repo, path);
+    if (change) |c| if (c.kind == .deleted) return null;
+    if (eql(path, ".gitignore")) return if (change != null or world.inHead(repo, path)) repo.ignored else null;
+    if (change == null and !hasChange(repo.hidden.items, path)) return world.headText(a, repo, path);
+    if (textIn(repo.worktree.items, path)) |text| return text;
+    return try world.madeChange(a, repo, path, if (change) |c| c.kind else .new);
+}
+
+/// The text the index of `repo` holds of the file at `path`, in `a`; null where it holds none.
+pub fn indexText(world: *const World, a: Allocator, repo: *const Repo, path: []const u8) !?[]const u8 {
+    if (has(repo.staged.items, path)) return world.workingText(a, repo, path);
+    if (textIn(repo.partly.items, path)) |text| return text;
+    return world.headText(a, repo, path);
+}
+
+/// The working tree of `repo` holds `text` of the file at `path`, a change or one `.gitignore`
+/// leaves out: of `.gitignore`, what it leaves out.
+pub fn setWorking(world: *World, repo: *Repo, path: []const u8, text: []const u8) !void {
+    if (eql(path, ".gitignore")) return world.ignore(repo, try world.keep(text));
+    try setText(world.w(), &repo.worktree, try world.keep(path), try world.keep(text));
+}
+
+/// Each change of `repo` holds what the fake makes up for it as the last commit is now, which a
+/// command that moves HEAD would change: the working tree keeps what it holds.
+pub fn materialize(world: *World, repo: *Repo) !void {
+    forgetStale(repo);
+    for (repo.changes.items) |change| {
+        if (change.kind == .deleted or eql(change.path, ".gitignore")) continue;
+        if (textIn(repo.worktree.items, change.path) != null) continue;
+        const text = try world.madeChange(world.w(), repo, change.path, change.kind);
+        try repo.worktree.append(world.w(), .{ .path = change.path, .text = text });
+    }
+}
+
+/// The working tree and the index of `repo` hold no text of a file that is neither a change nor
+/// one `.gitignore` leaves out.
+pub fn forgetStale(repo: *Repo) void {
+    var i: usize = 0;
+    while (i < repo.worktree.items.len) {
+        const path = repo.worktree.items[i].path;
+        if (changed(repo, path) or hasChange(repo.hidden.items, path)) i += 1 else _ = repo.worktree.orderedRemove(i);
+    }
+    i = 0;
+    while (i < repo.partly.items.len) {
+        if (changed(repo, repo.partly.items[i].path)) i += 1 else _ = repo.partly.orderedRemove(i);
+    }
+}
+
+/// The file at `path` of the working tree of `repo` is written with `text`: a change where it
+/// differs from what the last commit or the index holds, or a file `.gitignore` leaves out that git
+/// doesn't track. Written as the last commit has it, while the index holds nothing else, it is no
+/// change. The index keeps what it held of a file it holds as the working tree had it; a deletion
+/// the index holds stays as it is.
+pub fn writeText(world: *World, repo: *Repo, path: []const u8, text: []const u8) !void {
+    const a = world.w();
+    if (changeOf(repo, path)) |change| {
+        const staged = has(repo.staged.items, path);
+        if (change.kind == .deleted) {
+            if (staged) return;
+            for (repo.changes.items) |*c| if (eql(c.path, path)) {
+                c.kind = world.written(repo, path);
+            };
+        } else if (staged) {
+            try setText(a, &repo.partly, change.path, (try world.workingText(a, repo, path)).?);
+            remove(&repo.staged, path);
+        }
+        try world.setWorking(repo, change.path, text);
+        const head = try world.headText(a, repo, path);
+        const as_head = if (head) |h| eql(h, text) else false;
+        if (as_head and textIn(repo.partly.items, path) == null) unchange(repo, path);
+        return;
+    }
+    if (hasChange(repo.hidden.items, path)) return world.setWorking(repo, path, text);
+    const kind = world.written(repo, path);
+    if (kind == .modified and eql((try world.headText(a, repo, path)).?, text)) return;
+    const change: t.ChangedFile = .{ .path = try world.keep(path), .kind = kind };
+    if (eql(path, ".gitignore")) {
+        try repo.changes.append(a, change);
+        return world.setWorking(repo, path, text);
+    }
+    try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes).append(a, change);
+    try world.setWorking(repo, path, text);
+}
+
+/// The file at `path` of the working tree of `repo` is changed from outside, where no one wrote
+/// what it holds: a file that is no change is edited (`editedText`), or made (`newText`), and one
+/// that is a change, or one `.gitignore` leaves out, changed once more (`editedAgain`). A file
+/// whose mode alone changes holds what the last commit has.
+pub fn writeFile(world: *World, repo: *Repo, path: []const u8) !void {
+    const a = world.w();
+    const is_change = changed(repo, path) or hasChange(repo.hidden.items, path);
+    if (!is_change and specialOf(path) == .mode and world.inHead(repo, path)) {
+        return repo.changes.append(a, .{ .path = try world.keep(path), .kind = .modified });
+    }
+    const text = if (!is_change)
+        try world.madeChange(a, repo, path, world.written(repo, path))
+    else if (try world.workingText(a, repo, path)) |now|
+        try editedAgain(a, path, now) orelse return
+    else
+        try world.madeChange(a, repo, path, world.written(repo, path));
+    try world.writeText(repo, path, text);
+}
+
+/// The file at `path` of the working tree of `repo` has the white space of a line changed from
+/// outside, and nothing else (`respaced`); a file that is not there is left as it is.
+pub fn writeSpaces(world: *World, repo: *Repo, path: []const u8) !void {
+    const a = world.w();
+    const now = try world.workingText(a, repo, path) orelse return;
+    try world.writeText(repo, path, try respaced(a, path, now) orelse return);
 }
 
 /// `.gitignore` of the working tree of `repo` holds `text`: the files git doesn't track that it
@@ -1348,7 +1511,7 @@ pub fn settle(world: *World, repo: *Repo) !void {
 /// Whether the index of `repo` holds the file at `path`: the last commit has it, or it was added,
 /// whole or some of its lines.
 pub fn inIndex(world: *const World, repo: *const Repo, path: []const u8) bool {
-    return world.inHead(repo, path) or has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null;
+    return world.inHead(repo, path) or has(repo.staged.items, path) or textIn(repo.partly.items, path) != null;
 }
 
 pub fn changeOf(repo: *const Repo, path: []const u8) ?t.ChangedFile {
@@ -1356,63 +1519,11 @@ pub fn changeOf(repo: *const Repo, path: []const u8) ?t.ChangedFile {
     return null;
 }
 
-/// How many changed lines the change of the file at `path` has.
-pub fn linesOf(repo: *const Repo, path: []const u8) []const u32 {
-    return linesIn(repo.edited.items, path) orelse ownLines(path);
-}
-
-/// Which changed lines of the file at `path` the index of `repo` holds: all of them where the
-/// file was added whole.
-pub fn stagedLines(repo: *const Repo, path: []const u8) []const u32 {
-    if (has(repo.staged.items, path)) return linesOf(repo, path);
-    return linesIn(repo.partly.items, path) orelse &.{};
-}
-
-/// The hunk of a change of `kind` with the changed lines `numbers`, as git reads it: the lines
-/// of a new file, or of a deleted one, or removed and added lines, an odd number removed and an
-/// even one added, between a first and a last line of context. A changed line says its number,
-/// which a patch of it names (`numbersOf`).
-pub fn hunksOf(a: Allocator, kind: t.ChangeKind, numbers: []const u32) ![]const t.DiffHunk {
-    if (numbers.len == 0) return &.{};
-    const lines = try a.alloc(t.DiffLine, if (kind == .modified) numbers.len + 2 else numbers.len);
-    var old: u32 = 1;
-    var new: u32 = 1;
-    for (lines, 0..) |*line, i| {
-        const edge = kind == .modified and (i == 0 or i == lines.len - 1);
-        const number = if (edge) 0 else numbers[if (kind == .modified) i - 1 else i];
-        const added = switch (kind) {
-            .new => true,
-            .deleted => false,
-            .modified => number % 2 == 0,
-            .conflicted, .resolved => unreachable,
-        };
-        line.* = if (edge)
-            .{ .kind = .context, .oldLine = old, .newLine = new, .text = if (i == 0) "first" else "last" }
-        else if (added)
-            .{ .kind = .added, .newLine = new, .text = try a.print("new {d}", .{number}) }
-        else
-            .{ .kind = .removed, .oldLine = old, .text = try a.print("old {d}", .{number}) };
-        if (line.oldLine != null) old += 1;
-        if (line.newLine != null) new += 1;
-    }
-    const old_lines = old - 1;
-    const new_lines = new - 1;
-    const old_start: u32 = if (old_lines == 0) 0 else 1;
-    const new_start: u32 = if (new_lines == 0) 0 else 1;
-    return a.dupe(t.DiffHunk, &.{.{
-        .header = try a.print("@@ -{d},{d} +{d},{d} @@", .{ old_start, old_lines, new_start, new_lines }),
-        .oldStart = old_start,
-        .oldLines = old_lines,
-        .newStart = new_start,
-        .newLines = new_lines,
-        .lines = lines,
-    }});
-}
-
+/// The file at `path` of `repo` is as the last commit has it, in the working tree and the index.
 pub fn unchange(repo: *Repo, path: []const u8) void {
     remove(&repo.staged, path);
     forget(&repo.partly, path);
-    forget(&repo.edited, path);
+    forget(&repo.worktree, path);
     for (repo.changes.items, 0..) |change, i| if (eql(change.path, path)) {
         _ = repo.changes.orderedRemove(i);
         return;
@@ -1626,74 +1737,134 @@ pub fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {
     if (indexOf(list.items, item)) |i| _ = list.orderedRemove(i);
 }
 
-/// Which lines of a file a change has when nothing left others: the first two to four, by its path,
-/// as of a file too long to diff and one not in UTF-8, which are text; none of a binary, an empty
-/// file or one whose mode changed, the one of a link, and two of a submodule.
-pub fn ownLines(path: []const u8) []const u32 {
-    const first = [_]u32{ 1, 2, 3, 4 };
+// ---- texts the fake makes up ----
+
+/// The text of the content `blob` of the file at `path` that no one wrote: the fake makes it up
+/// from the number, so that two contents of a file differ in a few lines and in how long they
+/// are. Twenty to thirty-two lines, every seventh one that starts with a letter, which git names a
+/// hunk by, and two of them that say the number. A binary, an empty file, a link without a line
+/// end and a submodule have what git sees of such a file; a file not in UTF-8 has a byte of
+/// Latin-1 on each line.
+pub fn madeText(a: Allocator, path: []const u8, blob: Blob) Allocator.Error![]const u8 {
+    const special = specialOf(path);
+    if (special) |kind| switch (kind) {
+        .empty => return "",
+        .binary => return a.print("\x89PNG {d}\n", .{blob}),
+        .link => return a.print("../target-{d}", .{blob}),
+        .submodule => return a.print("Subproject commit {x:0>40}\n", .{blob}),
+        .mode, .tooLong, .notUtf8 => {},
+    };
+    const h = std.hash.Wyhash.hash(blob, "lines");
+    const count = 20 + h % 13;
+    const variants = [_]u64{ 1 + (h >> 8) % count, 1 + (h >> 24) % count };
+    var out: std.ArrayList(u8) = .empty;
+    for (1..count + 1) |k| {
+        if (k % 7 == 1) try out.print(a, "section {d}", .{k}) else try out.print(a, "    line {d}", .{k});
+        if (special == .notUtf8) try out.appendSlice(a, " caf\xe9");
+        if (k == variants[0] or k == variants[1]) try out.print(a, ", as of {d}", .{blob});
+        try out.append(a, '\n');
+    }
+    return out.items;
+}
+
+/// The text of the file at `path` someone changed from `base`, where no one wrote what: two to four
+/// lines of it, by its path, edited, the first of them the second line, and the others eight lines
+/// apart, so that they are hunks of their own; a line added past the end for each edit the text is
+/// too short for. A binary is another binary, an empty file stays empty and so does one whose mode
+/// alone changed, a link names another target, and a submodule is at another commit.
+pub fn editedText(a: Allocator, path: []const u8, base: []const u8) Allocator.Error![]const u8 {
     if (specialOf(path)) |special| switch (special) {
-        .binary, .empty, .mode => return &.{},
-        .link => return first[0..1],
-        .submodule => return first[0..2],
+        .binary => return a.print("{s}edited\n", .{base}),
+        .empty, .mode => return base,
+        .link => return "../elsewhere",
+        .submodule => return "Subproject commit 0123456789abcdef0123456789abcdef01234567\n",
         .tooLong, .notUtf8 => {},
     };
-    return first[0 .. 2 + @as(usize, @intCast(std.hash.Wyhash.hash(0, path) % 3))];
+    var lines: std.ArrayList(text_file.Line) = .empty;
+    try lines.appendSlice(a, try text_file.split(a, base));
+    const edits = 2 + std.hash.Wyhash.hash(0, path) % 3;
+    for (0..edits) |n| {
+        const place = 1 + 8 * n;
+        if (place < lines.items.len) {
+            lines.items[place].text = try a.print("{s} // edited", .{lines.items[place].text});
+        } else {
+            if (lines.items.len != 0) lines.items[lines.items.len - 1].end = true;
+            try lines.append(a, .{ .text = try a.print("edited {d}", .{n + 1}) });
+        }
+    }
+    return text_file.join(a, lines.items);
 }
 
-/// The numbers of the changed lines `hunks` hold, as the fake's diff names them ("new 2", "old
-/// 3"), in ascending order; null where a changed line is not one of the fake's.
-pub fn numbersOf(a: Allocator, hunks: []const t.DiffHunk) !?[]const u32 {
-    var numbers: std.ArrayList(u32) = .empty;
-    for (hunks) |hunk| for (hunk.lines) |line| {
-        if (line.kind == .context) continue;
-        const prefix = if (line.kind == .added) "new " else "old ";
-        if (!std.mem.startsWith(u8, line.text, prefix)) return null;
-        const n = std.fmt.parseInt(u32, line.text[prefix.len..], 10) catch return null;
-        if (!hasNumber(numbers.items, n)) try numbers.append(a, n);
+/// The text of a new file at `path` that no one wrote what it holds: two to four lines, by its
+/// path, of what a binary, an empty file, a link or a submodule holds where it is one.
+pub fn newText(a: Allocator, path: []const u8) Allocator.Error![]const u8 {
+    const special = specialOf(path);
+    if (special) |kind| switch (kind) {
+        .binary => return "\x89PNG new\n",
+        .empty => return "",
+        .link => return "../target",
+        .submodule => return "Subproject commit 89abcdef0123456789abcdef0123456789abcdef\n",
+        .mode, .tooLong, .notUtf8 => {},
     };
-    std.mem.sort(u32, numbers.items, {}, std.sort.asc(u32));
-    return numbers.items;
+    var out: std.ArrayList(u8) = .empty;
+    const count = 2 + std.hash.Wyhash.hash(0, path) % 3;
+    const name = std.fs.path.basename(path);
+    for (1..count + 1) |k| {
+        try out.print(a, "{s}, line {d}", .{ name, k });
+        if (special == .notUtf8) try out.appendSlice(a, " caf\xe9");
+        try out.append(a, '\n');
+    }
+    return out.items;
 }
 
-pub fn hasNumber(numbers: []const u32, n: u32) bool {
-    return std.mem.findScalar(u32, numbers, n) != null;
+/// The text of the file at `path` changed once more from `now`, where no one wrote what: a line
+/// added at its end. Null for a file that can't change so: an empty file, one whose mode alone
+/// changed, a link and a submodule.
+pub fn editedAgain(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
+    if (specialOf(path)) |special| switch (special) {
+        .binary => return try a.print("{s}more\n", .{now}),
+        .empty, .mode, .link, .submodule => return null,
+        .tooLong, .notUtf8 => {},
+    };
+    const lines = try text_file.split(a, now);
+    const ends = now.len == 0 or now[now.len - 1] == '\n';
+    return try a.print("{s}{s}    added as line {d}\n", .{ now, if (ends) "" else "\n", lines.len + 1 });
 }
 
-/// The numbers of `x` and of `y`, in ascending order.
-pub fn joined(a: Allocator, x: []const u32, y: []const u32) ![]const u32 {
-    var all: std.ArrayList(u32) = .empty;
-    try all.appendSlice(a, x);
-    for (y) |n| if (!hasNumber(x, n)) try all.append(a, n);
-    std.mem.sort(u32, all.items, {}, std.sort.asc(u32));
-    return all.items;
+/// `now` with the white space of its second line alone changed, or of its first where it has one
+/// line: the line indented by two spaces more. Null for an empty text, and for a file whose text
+/// is no lines of text: a binary, a link and a submodule.
+pub fn respaced(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
+    if (specialOf(path)) |special| switch (special) {
+        .binary, .link, .submodule => return null,
+        .empty, .mode, .tooLong, .notUtf8 => {},
+    };
+    var lines: std.ArrayList(text_file.Line) = .empty;
+    try lines.appendSlice(a, try text_file.split(a, now));
+    if (lines.items.len == 0) return null;
+    const line = &lines.items[@min(1, lines.items.len - 1)];
+    line.text = try a.print("  {s}", .{line.text});
+    return try text_file.join(a, lines.items);
 }
 
-/// The numbers of `x` that `y` doesn't hold.
-pub fn without(a: Allocator, x: []const u32, y: []const u32) ![]const u32 {
-    var left: std.ArrayList(u32) = .empty;
-    for (x) |n| if (!hasNumber(y, n)) try left.append(a, n);
-    return left.items;
-}
-
-/// The lines `list` holds of the file at `path`, if it holds any.
-pub fn linesIn(list: []const Lines, path: []const u8) ?[]const u32 {
-    for (list) |lines| if (eql(lines.path, path)) return lines.numbers;
+/// The text `list` holds of the file at `path`, if it holds one.
+pub fn textIn(list: []const Text, path: []const u8) ?[]const u8 {
+    for (list) |held| if (eql(held.path, path)) return held.text;
     return null;
 }
 
-/// `list` holds `numbers` of the file at `path`; both live as long as the list, in `a`.
-pub fn setLines(a: Allocator, list: *std.ArrayList(Lines), path: []const u8, numbers: []const u32) !void {
-    const kept = try a.dupe(u32, numbers);
-    for (list.items) |*lines| if (eql(lines.path, path)) {
-        lines.numbers = kept;
+/// `list` holds `text` of the file at `path`; both live as long as the list.
+pub fn setText(a: Allocator, list: *std.ArrayList(Text), path: []const u8, text: []const u8) !void {
+    for (list.items) |*held| if (eql(held.path, path)) {
+        held.text = text;
         return;
     };
-    try list.append(a, .{ .path = path, .numbers = kept });
+    try list.append(a, .{ .path = path, .text = text });
 }
 
 /// `list` holds nothing of the file at `path`.
-pub fn forget(list: *std.ArrayList(Lines), path: []const u8) void {
-    for (list.items, 0..) |lines, i| if (eql(lines.path, path)) {
+pub fn forget(list: *std.ArrayList(Text), path: []const u8) void {
+    for (list.items, 0..) |held, i| if (eql(held.path, path)) {
         _ = list.orderedRemove(i);
         return;
     };

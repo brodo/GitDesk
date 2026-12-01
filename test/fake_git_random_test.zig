@@ -478,15 +478,31 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
             if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
             try w.print(", new repositories on {?s}", .{result.defaultBranch});
         },
+        // Each line, as the executor read it from git's patch.
         .@"Git.Diff" => {
-            var added: usize = 0;
-            var removed: usize = 0;
-            for (result.hunks) |hunk| for (hunk.lines) |line| switch (line.kind) {
-                .added => added += 1,
-                .removed => removed += 1,
-                .context => {},
-            };
-            try w.print("{d} hunks, {d} added, {d} removed", .{ result.hunks.len, added, removed });
+            try w.print("{t}{s}{s}\n", .{
+                result.content,
+                if (result.notUtf8) ", not UTF-8" else "",
+                if (result.onlyWhitespace) ", only white space" else "",
+            });
+            for (result.hunks) |hunk| {
+                try w.print("{s}{s}{s}\n", .{
+                    hunk.header,
+                    if (hunk.growsUp) " (grows up)" else "",
+                    if (hunk.growsDown) " (grows down)" else "",
+                });
+                for (hunk.lines) |line| try w.print("{c}{s} {?d} {?d}{s}\n", .{
+                    @as(u8, switch (line.kind) {
+                        .context => ' ',
+                        .added => '+',
+                        .removed => '-',
+                    }),
+                    line.text,
+                    line.oldLine,
+                    line.newLine,
+                    if (line.noNewline) " (no line end)" else "",
+                });
+            }
         },
         .@"Git.Log" => {
             try w.print("{d} commits:\n", .{result.total});
@@ -538,10 +554,6 @@ const Parted = struct {
     real: Said,
     fake_before: []const u8,
     real_before: []const u8,
-    /// A step before discarded lines of `.gitignore`.
-    ignore_lines_discarded: bool = false,
-    /// A step before applied a patch of lines picked from diffs whose changed lines differ.
-    own_lines_patched: bool = false,
 };
 
 /// A difference the fake keeps, and why.
@@ -563,21 +575,6 @@ const named = [_]Named{
                 };
                 const fake_waits = lineOf(p.fake.status, "operation");
                 return stops and !std.mem.eql(u8, fake_waits, lineOf(p.real.status, "operation"));
-            }
-        }.holds,
-    },
-    .{
-        .why = "lines of `.gitignore` discarded: the fake holds which lines of a file changed, and not " ++
-            "what they say, so `.gitignore` keeps the text it had and ignores what it did",
-        .holds = struct {
-            // What is ignored: the untracked changes and those of the stash, and what the
-            // repository's settings say `.gitignore` holds.
-            fn holds(p: *const Parted) bool {
-                if (!p.ignore_lines_discarded) return false;
-                const settings = p.step.effect == .@"Git.RepositorySettings" and
-                    p.fake.ended == .result and p.real.ended == .result and
-                    sameButIgnored(p.fake.ended.result, p.real.ended.result);
-                return (sameEnd(p) or settings) and sameBut(p.fake.status, p.real.status, &.{ "changes:", "stash " });
             }
         }.holds,
     },
@@ -610,65 +607,29 @@ const named = [_]Named{
             }
         }.holds,
     },
-    .{
-        .why = "a patch of lines picked from the diff of a change, which has lines of the fake's own: " ++
-            "the lines it leaves out are others than git's",
-        .holds = struct {
-            // Which changes are left, and how they are staged.
-            fn holds(p: *const Parted) bool {
-                return p.own_lines_patched and sameEnd(p) and sameBut(p.fake.status, p.real.status, &.{"changes:"});
-            }
-        }.holds,
-    },
-    .{
-        .why = "the diff of a change: the fake has a number of changed lines of its own for a file",
-        .holds = struct {
-            // The diff alone: a diff changes nothing of the status.
-            fn holds(p: *const Parted) bool {
-                return p.step.effect == .@"Git.Diff" and p.fake.ended == .result and p.real.ended == .result and
-                    std.mem.eql(u8, p.fake.status, p.real.status);
-            }
-        }.holds,
-    },
 };
 
 test "a named difference holds only where the two part as it names" {
-    const status = "on main, default main\nchanges: modified a.txt,\nstash false:\n1 commits:\n  Add a\n";
-    const other_changes = "on main, default main\nchanges: modified a.txt, untracked b.log,\nstash false:\n" ++
-        "1 commits:\n  Add a\n";
-    const other_branch = "on topic, default main\nchanges: modified a.txt,\nstash false:\n1 commits:\n  Add a\n";
-    const diff: Step = .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 };
-    const write: Step = .{ .effect = .@"File.Write", .a = 0, .b = 0, .c = 1 };
-    const settings: Step = .{ .effect = .@"Git.RepositorySettings", .a = 0, .b = 0, .c = 1 };
+    const status = "on main, default main\noperation null, patch null, conflicts:\n1 commits:\n  Add a\n";
+    const merging = "on main, default main\noperation merge, patch null, conflicts: a.txt\n1 commits:\n  Add a\n";
     const T = struct {
-        fn parted(step: Step, ends: [2][]const u8, statuses: [2][]const u8, ignored: bool, own: bool) Parted {
+        fn parted(step: Step, statuses: [2][]const u8) Parted {
             return .{
                 .step = step,
                 .at = 1,
-                .fake = .{ .ended = .{ .result = ends[0] }, .status = statuses[0] },
-                .real = .{ .ended = .{ .result = ends[1] }, .status = statuses[1] },
+                .fake = .{ .ended = .{ .result = "" }, .status = statuses[0] },
+                .real = .{ .ended = .{ .result = "" }, .status = statuses[1] },
                 .fake_before = status,
                 .real_before = status,
-                .ignore_lines_discarded = ignored,
-                .own_lines_patched = own,
             };
         }
     };
-    const parted = T.parted;
-    const hunks: [2][]const u8 = .{ "1 hunks, 2 added, 0 removed", "1 hunks, 1 added, 0 removed" };
-    // The diff of a change: its lines, and nothing of the status.
-    try std.testing.expectEqual(5, nameOf(&parted(diff, hunks, .{ status, status }, false, false)));
-    try std.testing.expectEqual(null, nameOf(&parted(diff, hunks, .{ status, other_branch }, false, false)));
-    // Lines of `.gitignore` discarded: what is ignored, and nothing else.
-    try std.testing.expectEqual(1, nameOf(&parted(write, .{ "", "" }, .{ status, other_changes }, true, false)));
-    try std.testing.expectEqual(null, nameOf(&parted(write, .{ "", "" }, .{ status, other_branch }, true, false)));
-    const said: [2][]const u8 = .{ "origin null, ignored \"\", no one", "origin null, ignored \"*.log\n\", no one" };
-    try std.testing.expectEqual(1, nameOf(&parted(settings, said, .{ status, status }, true, false)));
-    const someone: [2][]const u8 = .{ "origin null, ignored \"\", no one", "origin null, ignored \"\", Ada <a@b>" };
-    try std.testing.expectEqual(null, nameOf(&parted(settings, someone, .{ status, status }, true, false)));
-    // A patch of lines of the fake's own: which changes are left, and nothing else.
-    try std.testing.expectEqual(4, nameOf(&parted(write, .{ "", "" }, .{ status, other_changes }, false, true)));
-    try std.testing.expectEqual(null, nameOf(&parted(write, .{ "", "" }, .{ status, other_branch }, false, true)));
+    const merge: Step = .{ .effect = .@"Git.Merge", .a = 0, .b = 0, .c = 1 };
+    const diff: Step = .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 };
+    // A command stopped at a conflict on one side alone.
+    try std.testing.expectEqual(0, nameOf(&T.parted(merge, .{ status, merging })));
+    // The diff of a change is git's, line by line: no difference of it is named.
+    try std.testing.expectEqual(null, nameOf(&T.parted(diff, .{ status, merging })));
 }
 
 /// Did the effect end the same on both sides: with the same result, or with an error of the same
@@ -678,37 +639,6 @@ fn sameEnd(p: *const Parted) bool {
         .result => |text| p.real.ended == .result and std.mem.eql(u8, text, p.real.ended.result),
         .failed => |failed| p.real.ended == .failed and p.real.ended.failed.name == failed.name,
     };
-}
-
-/// Do `fake_said` and `real_said` say the same, line by line, but in the lines that start with
-/// one of `aside` on both sides?
-fn sameBut(fake_said: []const u8, real_said: []const u8, aside: []const []const u8) bool {
-    var fake_lines = std.mem.splitScalar(u8, fake_said, '\n');
-    var real_lines = std.mem.splitScalar(u8, real_said, '\n');
-    while (true) {
-        const f = fake_lines.next() orelse return real_lines.next() == null;
-        const r = real_lines.next() orelse return false;
-        if (startsWithOne(f, aside) and startsWithOne(r, aside)) continue;
-        if (!std.mem.eql(u8, f, r)) return false;
-    }
-}
-
-fn startsWithOne(line: []const u8, starts: []const []const u8) bool {
-    for (starts) |start| if (std.mem.startsWith(u8, line, start)) return true;
-    return false;
-}
-
-/// Do the repository settings `fake_said` and `real_said` say the same, but what `.gitignore`
-/// holds?
-fn sameButIgnored(fake_said: []const u8, real_said: []const u8) bool {
-    const from = "ignored \"";
-    const to = "\", ";
-    const fake_from = std.mem.find(u8, fake_said, from) orelse return false;
-    const real_from = std.mem.find(u8, real_said, from) orelse return false;
-    const fake_to = std.mem.findLast(u8, fake_said, to) orelse return false;
-    const real_to = std.mem.findLast(u8, real_said, to) orelse return false;
-    return std.mem.eql(u8, fake_said[0..fake_from], real_said[0..real_from]) and
-        std.mem.eql(u8, fake_said[fake_to..], real_said[real_to..]);
 }
 
 /// The line of `said` that starts with `start`, or nothing.
@@ -1033,17 +963,11 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
     // The requests are made from the last status each side read.
     var fake_view = try pair.fakeView(a, fake_read.status);
     var real_view = try pair.realView(a, real_read.status);
-    var ignore_lines_discarded = false;
-    var own_lines_patched = false;
     for (steps, 0..) |step, at| {
         if (step.cause) |cause| {
             try pair.toggle(cause);
             continue;
         }
-        // A patch of lines discards where `step.b` is odd (`requestOf`).
-        if (step.effect == .@"Git.Apply" and step.b % 2 == 1) if (fake_view.change(step, step.a)) |path| {
-            if (std.mem.eql(u8, path, ".gitignore")) ignore_lines_discarded = true;
-        };
         // A `git am` in a terminal ends as nothing the app asked for: what both sides say after it
         // is compared.
         const ended: [2]Ended = if (step.mail) |mail| ended: {
@@ -1051,9 +975,6 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             break :ended .{ .{ .result = "" }, .{ .result = "" } };
         } else try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
         taken.* += 1;
-        if (step.effect == .@"Git.Apply") if (fake_view.diff) |fake_diff| if (real_view.diff) |real_diff| {
-            if (!std.mem.eql(u8, try shapeOf(a, fake_diff), try shapeOf(a, real_diff))) own_lines_patched = true;
-        };
         const fake_before = try fake_read.describe(a);
         const real_before = try real_read.describe(a);
         fake_read = try pair.readFake(a);
@@ -1067,25 +988,12 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             .real = .{ .ended = ended[1], .status = try real_read.describe(a) },
             .fake_before = fake_before,
             .real_before = real_before,
-            .ignore_lines_discarded = ignore_lines_discarded,
-            .own_lines_patched = own_lines_patched,
         };
         if (agree(&parted)) continue;
         if (nameOf(&parted)) |n| return .{ .named = n };
         return .{ .parted = parted };
     }
     return .agreed;
-}
-
-/// The kinds of the lines of `diff`, one letter each, which a patch of lines is picked from.
-fn shapeOf(a: Allocator, diff: t.LoadedDiff) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    for (diff.hunks) |hunk| for (hunk.lines) |line| try out.append(a, switch (line.kind) {
-        .context => 'c',
-        .added => 'a',
-        .removed => 'r',
-    });
-    return out.items;
 }
 
 fn agree(p: *const Parted) bool {

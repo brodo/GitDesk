@@ -12,10 +12,10 @@ Why: [ADR 0012](adr/index.md#0012),
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
-its repositories (`repository.zig`), its commands (`commands.zig`), what changes outside
-(`outside.zig`), the causes that last (`causes.zig`) and the world that holds them
-(`world.zig`). Its app core is that of a shell that can do every case of `ShellCan`
-(`App.Given.every`), so every action is explored
+its repositories (`repository.zig`), the text of their files and the diff of two texts
+(`text.zig`), its commands (`commands.zig`), what changes outside (`outside.zig`), the causes that
+last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell
+that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
 and each in rounds of 100 messages until its rounds chose 900000, those a round replays up to
@@ -188,7 +188,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   nor git's global one names someone (one session in six starts without an identity). Giving
   up what waits keeps the changes that were never added and have nothing to do with it. It
   keeps git's graph: a commit names its parents and holds its files, each with a number for its
-  content; a branch, a tag and a branch of a remote as the last fetch saw it name a commit; a
+  content, whose text is what someone wrote, or what the fake makes up of the number, twenty to
+  thirty-two lines that two contents of a file share but for a few (`madeText`); a branch, a
+  tag and a branch of a remote as the last fetch saw it name a commit; a
   remote is a repository elsewhere, at its URL, with branches and tags of its own. The history,
   ahead and behind, and which commits are pushed are read from the graph, the log newest first
   and of one time in the order it reached them. A merge fast-forwards or makes a commit of two
@@ -224,11 +226,23 @@ from the calls the simulator hands it. GitDesk's part of it:
   diff is too long to read and has no lines, of the working tree, of a commit and of the stash,
   and one of text not in UTF-8, whose diff says so where it has lines. One session in four of the
   varied ones starts with one of these two new in the working tree.
-  A change holds which of its lines changed, by number, which its diff shows in one hunk, each
-  saying its number, and a patch names its lines: added to the index, committed, or discarded,
-  and refused where the file lacks one or the index already holds it
-  ([ADR 0114](adr/index.md#0114)). The diff of a file of the stash has no lines, and fails
-  where the current branch has no stash, as the executor's does.
+  The working tree and the index hold the text of each file (`test/fake_git/text.zig`): what was
+  written, a patch applied, or, for a change no one wrote what it holds, the last commit's text
+  with two to four lines edited, eight lines apart, the first of them the second line
+  (`editedText`), or two to four lines of a new file; a change from outside adds a line to one
+  that is a change. A file written as the last commit has it, with nothing else in the index, is
+  no change, and HEAD that moves leaves the working tree as it is. Its diff is made from the two
+  texts as git makes it, read as the executor reads git's patch: each change with three lines of
+  context, those close together in one hunk, its header named by the last line before it that
+  starts with a letter, each hunk saying whether it grows, a whole file as one hunk and an
+  expanded one cut out of it, and, hiding white space, a line whose white space alone changed as
+  context, or a file that changes nothing else said so; of a change of the working tree against
+  the last commit, of a file of commits from before the oldest to the newest, and of a file of the
+  stash against the commit it was made on, which fails where the current branch has no stash, as
+  the executor's does. A conflicted file's diff has no lines. A patch of lines applies as `git
+  apply` applies it, where its lines are, to what the index holds or, taken back, to what the
+  working tree holds, and is refused where they are not, as lines the index already holds are not
+  ([ADR 0114](adr/index.md#0114)).
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
   an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
   stashes and remotes, which they share: a branch another worktree has checked out is not
@@ -242,7 +256,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   effects each ([the fake git against git](architecture-testing.md)), as a session asks for them,
   from what the repository holds and now and then from what it doesn't, and takes a
   repository of the fake and one of git through each: after every effect both must end alike,
-  with a result or an error of the same name, and have the same status but for the shas and
+  with a result or an error of the same name, a diff with the same lines, and have the same
+  status but for the shas and
   the times, or fail to read it with the same error. One step in twelve begins or ends a cause
   that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
   repository's folder moved away, the remote's folder moved away, so the error an executor
@@ -257,8 +272,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0159](adr/index.md#0159)).
   The fake knows which files the last commit has from its files, so a
   write is a change of a file it has or a new file, and `.gitignore` leaves out only the files
-  git doesn't track; what `.gitignore` holds follows the file, and one written as the last
-  commit has it is no change.
+  git doesn't track; what `.gitignore` holds follows the file.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
   starts. One session in three starts in the ordinary state: two repositories, both known, each
   with a remote of its own, the first on `main` with `feature-x` a commit ahead of it, both
@@ -459,11 +473,17 @@ from the calls the simulator hands it. GitDesk's part of it:
   count, each commit's summary, tags and whether a remote has it; the stash view the files of the
   stash. What HEAD is on and the branch checked out, whether there is a remote, the history's title and which commits
   a branch of a remote reaches are held to the repository itself; the rest is held to its status,
-  which the core's equals by then, and so holds the view models to the status alone. What the
-  view leaves out: the history of a branch not checked out and a comparison, which a read that
-  failed after a command leaves as they were (ADR 0215); the lines of a diff, and the files of
-  commits, which the fake holds by number and not by content; what is included in the next
-  commit, which is the core's and not git's. The
+  which the core's equals by then, and so holds the view models to the status alone. The diff a
+  main view shows is one git gave of the file it names: what the fake answers now for what the
+  core asked for last, or one the fake gave before, as a diff a read that failed after a command
+  leaves as it was; its rows, in either layout, are the header of each of its hunks and its
+  lines, each of the kind, the text and the numbers git gave it, and where it has none the view
+  says why; the history shows none while it doesn't list every commit selected. The history
+  lists the files of the commits selected as git does. What the view
+  leaves out: the history of a branch not checked out and a comparison, which a read that
+  failed after a command leaves as they were (ADR 0215); whether a diff shown is the newest,
+  which a read that failed leaves as it was; what is included in the next commit, which is the
+  core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), each
   conflicted row counting the conflicts the file's markers mark where it has any, and

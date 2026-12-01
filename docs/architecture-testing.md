@@ -227,8 +227,9 @@ The levels are the library's. GitDesk's tests at each level:
     rebases, what waits and its conflicts, the stash, tags, worktrees, the remote, fetch, pull
     and push, the repository's settings and git's global identity, and a new repository, a clone
     or the top of a working tree in a folder beside the repository, in it or in a linked worktree
-    of it, with now and then a cause that lasts begun or ended and a `git am` from a terminal. It
-    compares the result as the app reads it: a diff by its hunks and changed lines, a page of the
+    of it, with now and then a cause that lasts begun or ended and a `git am` from a terminal. Each
+    side writes the same text to a file. It compares the result as the app reads it: a diff by
+    each hunk's header and whether it grows, and each line's kind, text and numbers, a page of the
     log and a comparison by their commits, the repository settings, the identity, and where a
     repository was made, cloned or found with that repository's status. The status it compares
     is the branch and the default one, the branches, which are published, the remote, ahead and

@@ -37,7 +37,6 @@ const upstreamIn = repo_file.upstreamIn;
 const dropUpstream = repo_file.dropUpstream;
 const trackingOf = repo_file.trackingOf;
 const edited = repo_file.edited;
-const forget = repo_file.forget;
 const commands_file = @import("commands.zig");
 const over = commands_file.over;
 const giveUp = commands_file.giveUp;
@@ -213,18 +212,21 @@ pub fn midway(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, stage:
 /// A change of `repo` from outside the app, drawn from `random`.
 pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Random) !void {
     const w_ = world.w();
+    // Whatever moves HEAD, the working tree keeps what it holds.
+    try world.materialize(repo);
     const resting = repo.operation == null and repo.conflicts.items.len == 0;
     // The last draw stands for the rarer changes, each as often as the others share.
     const drawn = random.uintLessThan(u8, 18);
     switch (if (drawn == 17) 17 + random.uintLessThan(u8, 7) else drawn) {
-        // A file is edited, or an edit taken back.
+        // A file is edited, now and then in its white space alone, or an edit taken back.
         0, 1 => if (resting) {
             const path = if (random.uintLessThan(u8, 16) == 0)
                 odd_files[random.uintLessThan(usize, odd_files.len)]
             else
                 files[random.uintLessThan(usize, files.len)];
-            if (!changed(repo, path)) forget(&repo.edited, path);
-            try world.writeFile(repo, path);
+            if (drawn == 1 and random.uintLessThan(u8, 3) == 0) {
+                try world.writeSpaces(repo, path);
+            } else try world.writeFile(repo, path);
         },
         // While a file is conflicted, one is resolved as `git add` of it does, which takes the lock
         // of the index in a folder that is there; or the markers of one that has them are edited
@@ -400,10 +402,8 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         // `.gitignore` is edited, or git's identity or the repository's set or taken away.
         21 => switch (random.uintLessThan(u8, 3)) {
             0 => if (resting) {
-                try world.writeFile(repo, ".gitignore");
-                const text_ = if (eql(repo.ignored, "*.log\n")) "*.log\n*.txt\n" else "*.log\n";
-                try world.ignore(repo, text_);
-                world.sameAsHead(repo, ".gitignore");
+                const text = if (eql(repo.ignored, "*.log\n")) "*.log\n*.txt\n" else "*.log\n";
+                try world.writeText(repo, ".gitignore", text);
             },
             1 => world.identity = if (world.identity == null)
                 .{ .name = author.name, .email = author.email }

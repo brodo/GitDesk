@@ -50,7 +50,6 @@ const entryByPath = repo_file.entryByPath;
 const has = repo_file.has;
 const resolvedOf = repo_file.resolvedOf;
 const unchange = repo_file.unchange;
-const setLines = repo_file.setLines;
 const commands_file = @import("commands.zig");
 const causes_file = @import("causes.zig");
 const RemoteTrouble = causes_file.RemoteTrouble;
@@ -192,8 +191,10 @@ pub const World = struct {
     made: std.ArrayList(*Commit) = .empty,
     /// The repositories elsewhere, by their URLs.
     remotes: std.ArrayList(*Remote) = .empty,
-    /// What the `.gitignore` of a content holds.
+    /// The text of each content someone wrote, and the content of each such text: a content the
+    /// fake made up has the text `madeText` makes of its number.
     texts: std.AutoHashMapUnmanaged(Blob, []const u8) = .empty,
+    blobs: std.StringHashMapUnmanaged(Blob) = .empty,
     /// The number of the next content a file is given.
     next_blob: Blob = 1,
     /// The folders a clone, a new repository or a worktree that failed left.
@@ -270,8 +271,21 @@ pub const World = struct {
     seen: std.ArrayList(Seen) = .empty,
     seen_at: u64 = 0,
     seen_arena: std.heap.ArenaAllocator,
+    /// The diffs the checks took of the repositories since `changes` was last `seen_at`, in
+    /// `seen_arena`, each by the number of what it was asked for with (`checkDiff`).
+    seen_diffs: std.ArrayList(SeenDiff) = .empty,
+    /// The diffs the fake gave, by the number of what each holds (`commands.diffKey`).
+    diffs_given: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// The histories of the ordinary state the worlds of a maker share, if they share them.
     histories: ?*Histories = null,
+
+    /// A diff `check` took of a repository, of the request numbered `key`; null where the fake
+    /// failed it.
+    pub const SeenDiff = struct {
+        repo: *const Repo,
+        key: u64,
+        diff: ?t.LoadedDiff,
+    };
 
     /// A status `check` took of a repository, with the commits the branches of its remotes reach,
     /// as the last fetch saw them.
@@ -309,6 +323,8 @@ pub const World = struct {
     pub const madeBy = repo_file.madeBy;
     pub const at = repo_file.at;
     pub const commitOn = repo_file.commitOn;
+    pub const commitEdits = repo_file.commitEdits;
+    pub const committedOf = repo_file.committedOf;
     pub const committedTree = repo_file.committedTree;
     pub const record = repo_file.record;
     pub const reach = repo_file.reach;
@@ -330,8 +346,17 @@ pub const World = struct {
     pub const inHead = repo_file.inHead;
     pub const headIgnored = repo_file.headIgnored;
     pub const written = repo_file.written;
+    pub const blobText = repo_file.blobText;
+    pub const treeText = repo_file.treeText;
+    pub const headText = repo_file.headText;
+    pub const madeChange = repo_file.madeChange;
+    pub const workingText = repo_file.workingText;
+    pub const indexText = repo_file.indexText;
+    pub const setWorking = repo_file.setWorking;
+    pub const materialize = repo_file.materialize;
+    pub const writeText = repo_file.writeText;
     pub const writeFile = repo_file.writeFile;
-    pub const sameAsHead = repo_file.sameAsHead;
+    pub const writeSpaces = repo_file.writeSpaces;
     pub const ignore = repo_file.ignore;
     pub const settle = repo_file.settle;
     pub const inIndex = repo_file.inIndex;
@@ -377,6 +402,7 @@ pub const World = struct {
     pub const seconds = commands_file.seconds;
     pub const stashChanges = commands_file.stashChanges;
     pub const filesBetween = commands_file.filesBetween;
+    pub const diffOf = commands_file.diffOf;
     pub const question = commands_file.question;
     pub const answered = commands_file.answered;
     pub const waitingOf = commands_file.waitingOf;
@@ -721,7 +747,7 @@ pub const World = struct {
             const other = world.repos.items[1];
             try setRef(a, &other.git.tags, "v0.1", tipOf(other).?);
             try other.changes.append(a, .{ .path = "TODO", .kind = .new });
-            try setLines(a, &other.edited, "TODO", &.{1});
+            try other.worktree.append(a, .{ .path = "TODO", .text = "Write the tests\n" });
         }
         // Now and then hundreds of branches or of changed files, or a repository without a commit
         // that is current.
@@ -781,10 +807,13 @@ pub const World = struct {
         return world.next_blob;
     }
 
-    /// The content of a `.gitignore` that holds `text`.
-    pub fn text(world: *World, ignored: []const u8) !Blob {
+    /// The content of a file that holds `text`: the one of a text written before, or a new one.
+    pub fn text(world: *World, held: []const u8) !Blob {
+        if (world.blobs.get(held)) |known| return known;
         const made = world.blob();
-        try world.texts.put(world.w(), made, try world.keep(ignored));
+        const kept = try world.keep(held);
+        try world.texts.put(world.w(), made, kept);
+        try world.blobs.put(world.w(), kept, made);
         return made;
     }
 
@@ -1077,11 +1106,7 @@ pub const World = struct {
     /// The status of `repo` as git reads it now, for a check: the world stays as it is, and a status
     /// taken since no hook changed a repository is taken once.
     fn seenStatus(world: *World, repo: *Repo) !Seen {
-        if (world.seen_at != world.changes) {
-            world.seen = .empty;
-            _ = world.seen_arena.reset(.retain_capacity);
-            world.seen_at = world.changes;
-        }
+        world.seenSince();
         for (world.seen.items) |seen| if (seen.repo == repo) return seen;
         const a = world.seen_arena.allocator();
         const seen: Seen = .{
@@ -1091,6 +1116,37 @@ pub const World = struct {
         };
         try world.seen.append(a, seen);
         return seen;
+    }
+
+    /// What `check` took of the repositories is let go of where a hook changed one since.
+    fn seenSince(world: *World) void {
+        if (world.seen_at == world.changes) return;
+        world.seen = .empty;
+        world.seen_diffs = .empty;
+        _ = world.seen_arena.reset(.retain_capacity);
+        world.seen_at = world.changes;
+    }
+
+    /// The diff of `repo` that `request` asks for as git gives it now, for a check, as
+    /// `seenStatus` takes a status; null where the fake fails it.
+    fn seenDiff(world: *World, repo: *Repo, request: t.DiffRequest) !?t.LoadedDiff {
+        world.seenSince();
+        const key = commands_file.diffKey(request);
+        for (world.seen_diffs.items) |seen| if (seen.repo == repo and seen.key == key) return seen.diff;
+        const a = world.seen_arena.allocator();
+        // What a failure says is the world's, as an effect's is: it is kept and put back.
+        const cause = world.cause;
+        const failed_with = world.failed_with;
+        const refused = world.refused;
+        const diff = world.diffOf(a, repo, request) catch |e| switch (e) {
+            error.Failed, error.Rejected => null,
+            else => |other| return other,
+        };
+        world.cause = cause;
+        world.failed_with = failed_with;
+        world.refused = refused;
+        try world.seen_diffs.append(a, .{ .repo = repo, .key = key, .diff = diff });
+        return diff;
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -1367,6 +1423,7 @@ pub const World = struct {
         }
         // What the views draw of the repository is what it holds (docs/architecture-simulation.md).
         try checkViews(world, shown, seen, problems);
+        try checkDiff(world, shown, theirs, problems);
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
         // (docs/adr/index.md#0173).
@@ -1450,6 +1507,112 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
         },
         else => {},
     }
+}
+
+/// The diff the main view shows is one git gave of the file it names: what the fake answers now
+/// for what the core asked for last, or a diff the fake gave before, as one the core keeps where
+/// reading it again after a command failed. Its rows, in either layout, are the header of each of
+/// its hunks and its lines, each of the kind, the text and the numbers git gave it, and where it
+/// has none, the view says why: a binary, a patch too long to read, white space hidden of a file
+/// that changes nothing else, or no lines; the history shows none while it doesn't list every
+/// commit selected. The history lists the files of the commits selected as git does, and their
+/// diff without a file names them.
+fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, problems: *uim.sim.Problems) !void {
+    const app = world.app;
+    if (shown.stack[0].modelOf(.HistoryView)) |history| if (history.files) |files| {
+        const shas = app.selection.commits.get() orelse
+            return problems.add("the history lists files of no commit", .{});
+        const listed = world.filesBetween(problems.arena, shas) catch |e| switch (e) {
+            error.Failed, error.Rejected => return problems.add("the history lists files of no commit of git's", .{}),
+            else => |other| return other,
+        };
+        if (files.len != listed.len) try problems.add("the history lists {d} files of the commits, and git {d}", .{
+            files.len, listed.len,
+        }) else for (files, listed) |row, file| if (!eql(row.path, file.path) or row.kind != file.kind)
+            try problems.add("the history lists {s} {t} of the commits, and git {s} {t}", .{
+                row.path, row.kind, file.path, file.kind,
+            });
+    };
+    const of = app.diffShownOf() orelse return;
+    const loaded = app.selection.diff.get() orelse return;
+    const asked = app.selection.asked.get() orelse return;
+    const path = asked.of().path() orelse return;
+    const fresh = try world.seenDiff(repo, asked);
+    const given = if (fresh) |diff| commands_file.diffKey(diff) == commands_file.diffKey(loaded) else false;
+    if (!given and !world.diffs_given.contains(commands_file.diffKey(loaded)))
+        return problems.add("the diff of {s} shown is none git gave", .{path});
+    const area: t.DiffArea = switch (shown.stack[0].view_model) {
+        inline .ChangesView, .HistoryView, .StashView => |model, view| area: {
+            const shows: gitdesk_app.FileOf = switch (view) {
+                .ChangesView => .working,
+                .HistoryView => .commit,
+                .StashView => .stash,
+                else => comptime unreachable,
+            };
+            if (shows != of) return;
+            break :area model.diff;
+        },
+        else => return,
+    };
+    // The history shows no commit, and so no diff of one, while it doesn't list every commit
+    // selected, as a tab of the comparison that holds none of them (docs/adr/index.md#0144).
+    if (of == .commit) if (app.selection.commits.get()) |picked| for (picked) |sha| {
+        if (app.listedList().placeOf(sha) != null) continue;
+        if (area != .noCommitSelected)
+            try problems.add("the history shows a diff of commits it doesn't list, as {t}", .{area});
+        return;
+    };
+    const rows = gitdesk_app.diffs.rowCount(loaded.hunks);
+    const expected: std.meta.Tag(t.DiffArea) = if (rows != 0) .lines else switch (loaded.content) {
+        .text => if (loaded.onlyWhitespace) .onlyWhitespace else .noLinesChanged,
+        .binary => .binary,
+        .tooLong => .tooLong,
+    };
+    if (area != expected) return problems.add("the diff of {s} has {d} rows, and the view shows {t}", .{
+        path, rows, area,
+    });
+    const view = switch (area) {
+        .lines => |lines| lines,
+        else => return,
+    };
+    if (!eql(view.path, path)) try problems.add("the diff of {s} is shown as one of {s}", .{ path, view.path });
+    if (view.lines.total != rows)
+        try problems.add("the diff of {s} has {d} rows, and the view {d}", .{ path, rows, view.lines.total });
+    for (view.lines.items) |row| try checkRow(loaded.hunks, row, problems);
+    for (view.pairs.items) |pair| for ([_]?t.DiffRow{ pair.header, pair.left, pair.right }) |side| {
+        if (side) |row| try checkRow(loaded.hunks, row, problems);
+    };
+}
+
+/// The row `row` a view draws of the diff of `hunks` is the one git gave at its place: the header
+/// of a hunk, or a line of it of its kind, text and numbers.
+fn checkRow(hunks: []const t.DiffHunk, row: t.DiffRow, problems: *uim.sim.Problems) !void {
+    var at: u32 = 1;
+    for (hunks) |hunk| {
+        if (row.row == at) {
+            if (row.kind != .hunk or !eql(row.text, hunk.header))
+                try problems.add("the row {d} of a diff is {t} {s}, and git's is the header {s}", .{
+                    row.row, row.kind, row.text, hunk.header,
+                });
+            return;
+        }
+        if (row.row <= at + hunk.lines.len) {
+            const line = hunk.lines[row.row - at - 1];
+            const kind: t.DiffRowKind = switch (line.kind) {
+                .context => .context,
+                .added => .added,
+                .removed => .removed,
+            };
+            const same = row.kind == kind and eql(row.text, line.text) and row.noNewline == line.noNewline and
+                row.oldLine == line.oldLine and row.newLine == line.newLine;
+            if (!same) try problems.add("the row {d} of a diff is {t} {?d} {?d} {s}, and git's {t} {?d} {?d} {s}", .{
+                row.row, row.kind, row.oldLine, row.newLine, row.text, kind, line.oldLine, line.newLine, line.text,
+            });
+            return;
+        }
+        at += @intCast(1 + hunk.lines.len);
+    }
+    try problems.add("the row {d} of a diff is past its last, {d}", .{ row.row, at - 1 });
 }
 
 /// The sidebar: an area for the changes, counting them, and for the history, and one for the stash

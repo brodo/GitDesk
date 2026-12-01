@@ -16,10 +16,11 @@
 //! the app core, on the core thread.
 //!
 //! It keeps git's graph (docs/adr/index.md#0159):
-//! a commit names its parents and holds a tree of files, each with a number for its content; a
-//! branch, a tag and a branch of a remote as the last fetch saw it name a commit; a remote is a
-//! repository elsewhere with branches of its own. What git shows of a history, how far a branch is
-//! ahead of its upstream and which commits a remote has are read from the graph.
+//! a commit names its parents and holds a tree of files, each with a number for its content, whose
+//! text it holds or makes up of the number; a branch, a tag and a branch of a remote as the last
+//! fetch saw it name a commit; a remote is a repository elsewhere with branches of its own. What
+//! git shows of a history, how far a branch is ahead of its upstream and which commits a remote
+//! has are read from the graph, and a diff from the text of its files.
 //!
 //! What the fake does at random comes from the seed the simulator starts the
 //! session with (`begin`): the state it starts in, and whether a command
@@ -27,9 +28,10 @@
 //! names. So the steps of a session replay to the same course, in whatever
 //! order its effects end. `disturb` draws from the generator of its step.
 //!
-//! The fake is the folder `fake_git/`: its repositories (`repository.zig`), its commands
-//! (`commands.zig`), what changes outside (`outside.zig`), the causes that last (`causes.zig`)
-//! and the world that holds them (`world.zig`). This file is what the simulation is given.
+//! The fake is the folder `fake_git/`: its repositories (`repository.zig`), the text of their
+//! files (`text.zig`), its commands (`commands.zig`), what changes outside (`outside.zig`), the
+//! causes that last (`causes.zig`) and the world that holds them (`world.zig`). This file is what
+//! the simulation is given.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

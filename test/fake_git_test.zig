@@ -21,6 +21,11 @@ const expectFiles = sandbox.expectFiles;
 
 const message = sandbox.message;
 
+test {
+    // What the fake makes of the text of its files, which has no git of its own to compare with.
+    _ = @import("fake_git/text.zig");
+}
+
 /// The fake git with one repository of its own, beside those it starts with.
 const Fake = struct {
     app: *gitdesk_app.App,
@@ -647,6 +652,89 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     }} }, "a.txt", .discard);
     _ = try s.expectFailure(.@"Git.Apply", repo, none);
     try f.fails(.@"Git.Apply", none);
+}
+
+test "a diff has git's lines, of a change, of a commit and of the stash, expanded, whole and hiding white space" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    var base: std.ArrayList(u8) = .empty;
+    for (1..31) |n| {
+        if (n % 7 == 1) {
+            try base.print(f.arena(), "section {d}\n", .{n});
+        } else try base.print(f.arena(), "    line {d}\n", .{n});
+    }
+    const at = struct {
+        fn at(text: []const u8, line: []const u8) usize {
+            return std.mem.find(u8, text, line).?;
+        }
+    }.at;
+    const b = base.items;
+    // The third line and the twentieth changed, and a last line without a line end added.
+    const changed = try std.mem.concat(f.arena(), u8, &.{
+        b[0..at(b, "    line 3\n")],                      "    line three\n",
+        b[at(b, "    line 4\n")..at(b, "    line 20\n")], "    line twenty\n",
+        b[at(b, "    line 21\n")..],                      "the end",
+    });
+    const spaced = "a  b\nc\n";
+    const files = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ "a.txt", base.items, changed },
+        .{ "b.txt", "a b\nc\n", spaced },
+    };
+    for (files) |file| {
+        const path, const before, const after = file;
+        try s.commitFile("work", path, before, "Add it");
+        try f.call(.@"File.Write", .{ .path = path, .text = before });
+        try f.call(.@"Git.Add", .{ .paths = &.{path} });
+        try f.call(.@"Git.Commit", message("Add it"));
+        try s.write(try std.fs.path.join(s.arena(), &.{ "work", path }), after);
+        try f.call(.@"File.Write", .{ .path = path, .text = after });
+    }
+    try s.write("work/n.txt", "new\nfile\n");
+    try f.call(.@"File.Write", .{ .path = "n.txt", .text = "new\nfile\n" });
+
+    const Of = struct {
+        fn working(path: []const u8, extent: enum { plain, whole, expanded }, hide: bool) t.DiffRequest {
+            const of: t.DiffOf = .{ .working = .{ .path = path } };
+            return .{ .hideWhitespace = hide, .extent = switch (extent) {
+                .plain => .{ .plain = of },
+                .whole => .{ .wholeFile = of },
+                .expanded => .{ .expanded = .{ .of = of, .shown = &.{.{ .from = 10, .to = 12 }} } },
+            } };
+        }
+    };
+    const requests = [_]t.DiffRequest{
+        Of.working("a.txt", .plain, false),
+        Of.working("a.txt", .whole, false),
+        Of.working("a.txt", .expanded, false),
+        Of.working("b.txt", .plain, false),
+        Of.working("b.txt", .plain, true),
+        Of.working("n.txt", .plain, false),
+    };
+    for (requests) |request| {
+        try expectSameDiff(try s.call(.@"Git.Diff", repo, request), try f.call(.@"Git.Diff", request));
+    }
+    // The commit's, and the stash's once the changes are put away.
+    const heads = [_][]const u8{ try revParse(s, "HEAD"), f.head(0) };
+    var commit_diffs: [2]t.LoadedDiff = undefined;
+    for (heads, &commit_diffs, 0..) |head, *read, side| {
+        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = "b.txt" } } } };
+        read.* = try if (side == 0) s.call(.@"Git.Diff", repo, of) else f.call(.@"Git.Diff", of);
+    }
+    try expectSameDiff(commit_diffs[0], commit_diffs[1]);
+    _ = try s.call(.@"Git.StashPush", repo, {});
+    _ = try f.call(.@"Git.StashPush", {});
+    for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
+        const of_stash: t.DiffRequest = .{ .extent = .{ .plain = .{ .stash = .{ .path = path } } } };
+        try expectSameDiff(try s.call(.@"Git.Diff", repo, of_stash), try f.call(.@"Git.Diff", of_stash));
+    }
+}
+
+/// Expects the diffs git and the fake read to be the same, line by line.
+fn expectSameDiff(real: t.LoadedDiff, faked: t.LoadedDiff) !void {
+    try std.testing.expectEqualDeep(real, faked);
 }
 
 test "a diff too long to read has no lines, and one not in UTF-8 says so, of the working tree and of a commit" {
