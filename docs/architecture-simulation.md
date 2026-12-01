@@ -113,7 +113,8 @@ check differs is a violation that holds its line, as an app core that decides by
 letters would be. A replay costs about what its round does: the brief exploration takes 14 s
 with none, 17 s with one round in four and 27 s to 30 s with every round. A violation names its round
 and the turns of its session, which take the same course to it on a scheduler, and its history,
-which replays to it; it is not made shorter. Each round writes its history to
+which replays to it, and the test prints it made shorter by replays as well (`S.shrinkHosted`), as
+the test of the sessions through the host does. Each round writes its history to
 `zig-out/histories/history-round-of-<seed>.jsonl` as it goes, with its turns and what each
 knew (`budget.keep`), which stays where the round ended at a violation or an assertion ended
 the test, and `S.readKept` reads back in a later process. The test fails on a violation and on a point that

@@ -310,6 +310,16 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         const again = try S.replayHosted(gpa, &maker, v.history);
         defer if (again) |each| each.deinit();
         std.debug.print("replayed: {s}\n", .{if (again) |each| each.problem else "no violation"});
+        // Made shorter by replays, to what the invariant needs.
+        if (try S.shrinkHosted(gpa, &maker, &v, .{})) |shrunk| {
+            defer shrunk.deinit();
+            std.debug.print("made shorter, {d} messages of {d}, in {d} replays: {f}\n", .{
+                shrunk.messages(),
+                S.messagesOf(v.history),
+                shrunk.replays,
+                shrunk.violation,
+            });
+        } else std.debug.print("no replay came to it again: not made shorter\n", .{});
         return error.TestUnexpectedViolation;
     }
     if (options.brief) return;

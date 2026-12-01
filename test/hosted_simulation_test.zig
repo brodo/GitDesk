@@ -45,6 +45,16 @@ fn report(gpa: std.mem.Allocator, maker: *const world.Maker, found: S.HostedViol
     const again = try S.replayHosted(gpa, maker, found.history);
     defer if (again) |v| v.deinit();
     std.debug.print("replayed: {s}\n", .{if (again) |v| v.problem else "no violation"});
+    // Made shorter by replays, to what the invariant needs.
+    const shrunk = try S.shrinkHosted(gpa, maker, &found, .{}) orelse
+        return std.debug.print("no replay came to it again: not made shorter\n", .{});
+    defer shrunk.deinit();
+    std.debug.print("made shorter, {d} messages of {d}, in {d} replays: {f}\n", .{
+        shrunk.messages(),
+        S.messagesOf(found.history),
+        shrunk.replays,
+        shrunk.violation,
+    });
 }
 
 /// Prints the points `reached` holds, by kind beside those of the machine, and those it lacks.
