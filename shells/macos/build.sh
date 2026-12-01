@@ -5,12 +5,20 @@
 # tool, signed as the linker signed it, as the app's executable is.
 # `zig build shell` and `zig build run` call it once the core is built, with the version
 # build.zig.zon states, which Info.plist takes. The app needs macOS 26, as the
-# package's deployment target and the core's target say (ADR 0087). The second argument is how Swift builds it, `debug`
-# or `release`, as the core was built: the app that ships is a `release` on a core built
-# `ReleaseSafe` (`zig build shell -Doptimize=ReleaseSafe`).
+# package's deployment target and the core's target say (ADR 0087). The second argument is how
+# Swift builds it, `debug` or `release`, as the core was built: the app that ships is a `release`
+# on a core built `ReleaseSafe` (`zig build shell -Doptimize=ReleaseSafe`). The other three are
+# where `zig build` installed the core, by absolute paths: the static library, the folder of the
+# header and the askpass helper.
 set -e
-version="${1:?usage: build.sh <version> [debug|release]}"
-configuration="${2:-debug}"
+usage="usage: build.sh <version> <debug|release> <libgitdesk.a> <include folder> <gitdesk-askpass>"
+version="${1:?$usage}"
+configuration="${2:?$usage}"
+GITDESK_CORE_LIBRARY="${3:?$usage}"
+GITDESK_CORE_INCLUDE="${4:?$usage}"
+askpass="${5:?$usage}"
+# What Package.swift reads.
+export GITDESK_CORE_LIBRARY GITDESK_CORE_INCLUDE
 cd "$(dirname "$0")"
 swift build -c "$configuration"
 app=.build/GitDesk.app
@@ -28,4 +36,4 @@ plutil -replace LSMinimumSystemVersion -string 26.0 "$app/Contents/Info.plist"
 rm -f "$app/Contents/MacOS/GitDesk" "$app/Contents/Helpers/gitdesk-askpass"
 cp "$(swift build -c "$configuration" --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"
 # The program git asks the person through (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
-cp ../../zig-out/bin/gitdesk-askpass "$app/Contents/Helpers/gitdesk-askpass"
+cp "$askpass" "$app/Contents/Helpers/gitdesk-askpass"

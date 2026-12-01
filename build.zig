@@ -309,6 +309,12 @@ pub fn build(b: *std.Build) void {
         const configuration = if (optimize == .debug) "debug" else "release";
         const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version, configuration });
         build_shell.setCwd(b.path("."));
+        // Where the core is installed, `zig-out` or the prefix `-p` names: the static library,
+        // the folder of the header and the askpass helper, by their absolute paths.
+        const absolute: std.Build.Step.Run.PathArgOptions = .{ .make_absolute = true };
+        build_shell.addFileArg2(b.graph.path(.install_lib, "libgitdesk.a"), absolute);
+        build_shell.addDirectoryArg2(b.graph.path(.install_include, ""), absolute);
+        build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk-askpass"), absolute);
         build_shell.step.dependOn(install_static);
         build_shell.step.dependOn(&install_askpass.step);
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")

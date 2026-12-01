@@ -581,7 +581,9 @@ Other build steps:
 
 - `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`, the dynamic
   library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`),
-  `zig-out/include/gitdesk.h`, and the askpass helper a shell ships, `zig-out/bin/gitdesk-askpass`
+  `zig-out/include/gitdesk.h`, and the askpass helper a shell ships, `zig-out/bin/gitdesk-askpass`;
+  `zig build -p <folder>` installs them there instead, and `zig build shell -p <folder>` builds
+  the macOS shell on the core there
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
   changes view cost with a long history or many changed files, and what a `shown` event costs

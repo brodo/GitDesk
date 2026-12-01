@@ -6,7 +6,12 @@ Section 6.6 of [GitDesk's architecture](architecture.md), under
 Why: [ADR 0045](adr/index.md#0045).
 
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
-  `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
+  `CGitDesk.h`, which includes `gitdesk.h`, and the app links `libgitdesk.a`, both where
+  `zig build` installed them, as a shell's build finds the core
+  ([section 6](architecture-core-abi.md)): `build.zig` passes `shells/macos/build.sh` the paths
+  of the library, the header's folder and the askpass helper, and `build.sh` hands the first two
+  to `Package.swift` as `GITDESK_CORE_LIBRARY` and `GITDESK_CORE_INCLUDE`, which are `zig-out`'s
+  where they are not set, as when an editor reads the package. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
   `THIRD_PARTY_NOTICES.md` among its resources, `Contents/Resources/THIRD_PARTY_NOTICES.md`,
   which names with its license each part of the app GitDesk didn't write: Zig's standard library

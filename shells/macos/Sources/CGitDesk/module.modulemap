@@ -1,5 +1,6 @@
-// The C ABI of the core, as `zig build` writes it. The header is not checked in.
+// The C ABI of the core, as `zig build` installs it: CGitDesk.h includes gitdesk.h from the
+// folder Package.swift puts on the search path. The header is not checked in.
 module CGitDesk {
-    header "../../../../zig-out/include/gitdesk.h"
+    header "CGitDesk.h"
     export *
 }

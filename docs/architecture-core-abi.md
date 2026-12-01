@@ -132,7 +132,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   negative behind it. A new repository's license names the year of that time in that zone
   ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)).
 - **The askpass helper** is named in `gd_settings` too: `askpass`, the absolute path of the
-  program `gitdesk-askpass` the shell ships, which `zig build` installs in `zig-out/bin`, or
+  program `gitdesk-askpass` the shell ships, which `zig build` installs in the prefix's `bin`, or
   null for none. A relative path fails `gd_create`, as a relative `git` does. With a helper, a
   command that talks to a remote runs with `GIT_ASKPASS` and `SSH_ASKPASS` naming it, and its
   effect ends with git's question while git waits; with null, git asks nothing and a remote
@@ -169,6 +169,13 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
   with the Zig side ([ADR 0017](adr/index.md#0017),
   [ADR 0046](adr/index.md#0046)).
+- **How a shell's build finds the core.** `zig build` installs the core in its prefix,
+  `zig-out` or the folder `-p` names: the static library in its `lib` folder, the header in
+  `include` and the askpass helper in `bin`. A shell's build is a step of `build.zig` that runs
+  the shell's own build script once the core is installed, and passes it the absolute paths of
+  the three, `libgitdesk.a`, the folder of `gitdesk.h` and `gitdesk-askpass`, as its arguments
+  after the version and the configuration; the script reads the core from nowhere else. The
+  macOS shell's script is `shells/macos/build.sh` ([section 6.6](architecture-macos-shell.md)).
 - **Typed executors.** The machine names the Zig types of each effect's request, result and
   progress. GitDesk's executors are written on them, so one that returns the wrong shape doesn't
   compile
