@@ -387,6 +387,12 @@ pub const CommitDetails = struct {
     shortSha: []const u8,
     summary: []const u8,
     description: ?[]const u8 = null,
+    /// The button that shows the whole description or collapses it again, as GitHub Desktop's
+    /// expander does: null while the description, collapsed, fits the box it is drawn in, which a
+    /// shell measures and reports with `commitDescription.measured`, and where there is none.
+    /// Collapsed, a shell draws the description in a box of a few lines that scrolls; expanded,
+    /// whole. Selecting other commits collapses it.
+    toggle: ?DescriptionToggle = null,
     /// The author's name and email apart, and the initials of the name, for an avatar
     /// (docs/adr/index.md#0105); null where the
     /// history doesn't know the author, and the initials where the name is blank.
@@ -396,6 +402,16 @@ pub const CommitDetails = struct {
     /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
     date: ?[]const u8 = null,
     tags: []const []const u8,
+};
+
+/// The button of a commit's description, which sends `commitDescription.toggle`.
+pub const DescriptionToggle = struct {
+    /// The description is shown whole.
+    expanded: bool,
+    /// Its help: "Expand", "Collapse".
+    help: []const u8,
+    /// What VoiceOver says of it: "Expand commit description", "Collapse commit description".
+    label: []const u8,
 };
 
 /// The view model of the menu of a commit. Its other items are texts of the machine.

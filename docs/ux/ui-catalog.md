@@ -676,10 +676,17 @@ history and opens no view
 
 - `CommitSummaryTitle`
   - Kind: heading
-- `ExpandCommitDetailsButton`
-  - Kind: ⇕ icon
-  - Notes: Expanded: full author `Name <email>`, full SHA, "+N added lines −M removed lines"
-  - Actions: `commitDetails.toggle`
+- `CommitDescription`
+  - Kind: text in a box of a few lines that scrolls, whole when expanded
+  - Notes: The shell measures it collapsed, at the width it draws it, and reports whether it is
+    longer than its box where the model says otherwise
+  - Actions: `commitDescription.measured`
+- `ExpandCommitDescriptionButton`
+  - Kind: disclosure button
+  - Notes: Shown while `CommitDetails.toggle` is there: the description is expanded, or longer
+    than its box; its help and label are the toggle's ("Expand", "Expand commit description").
+    Other commits selected collapse it
+  - Actions: `commitDescription.toggle`
 - `CommitAuthorLine`
   - Kind: avatar + name
 - `CommitShaLabel` + `CopyShaButton`
@@ -710,7 +717,7 @@ texts of the machine and the platform's words word it
 ([ADR 0103](../adr/index.md#0103)).
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
-(its sha and its first characters, summary, description, the author's `authorName`,
+(its sha and its first characters, summary, description and the `toggle` of it, the author's `authorName`,
 `authorEmail` and `initials`, the date in the author's time zone and the
 tags), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case

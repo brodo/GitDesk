@@ -360,7 +360,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the move
   ([ADR 0184](docs/adr/index.md#0184)),
   cloning a repository, the details, files and
-  diff of a commit and the menus of a commit, of its files and of its diff's gutter, which is
+  diff of a commit, its description in a box that scrolls with a disclosure button that shows a
+  long one whole, and the menus of a commit, of its files and of its diff's gutter, which is
   offered over the diff of one commit
   ([ADR 0190](docs/adr/index.md#0190)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a

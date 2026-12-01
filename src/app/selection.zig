@@ -35,6 +35,10 @@ pub const Selection = struct {
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.ChangedFile) = .{},
+    /// The description of the one commit selected, as its details show it: other commits selected
+    /// collapse it again, and say nothing of what was measured of it, as GitHub Desktop's
+    /// `SelectedCommits` resets `isExpanded` (docs/decisions.md).
+    description: Description = .{},
 
     /// What holds of a selection between two messages: a diff is shown with its hunks and the
     /// number of its read, one that is not shown can't be expanded and is not read, and a file is
@@ -64,6 +68,30 @@ pub const Selection = struct {
         if (selection.commits.get()) |shas| assert(shas.len != 0);
     }
 };
+
+/// The description of the commit the history shows.
+pub const Description = struct {
+    /// It is shown whole (`commitDescription.toggle`).
+    expanded: bool = false,
+    /// Collapsed, it is longer than its box, as the shell measured it
+    /// (`commitDescription.measured`).
+    overflows: bool = false,
+
+    /// It has its button: expanded, or longer than its box collapsed.
+    pub fn toggles(description: Description) bool {
+        return description.expanded or description.overflows;
+    }
+};
+
+/// The one commit selected whose details the history shows with a description: the list shows
+/// it, and it has one.
+pub fn describedCommit(app: *const Window) ?t.CommitInfo {
+    const shas = app.selection.commits.get() orelse return null;
+    if (shas.len != 1) return null;
+    if (app.listedList().placeOf(shas[0]) == null) return null;
+    const commit = app.commitOf(shas[0]) orelse return null;
+    return if (commit.description != null) commit else null;
+}
 
 /// The read of the diff `extent` names, hiding white space as the diff settings say now.
 pub fn diffRequest(app: *const Window, extent: t.DiffExtent) t.DiffRequest {

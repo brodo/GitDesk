@@ -866,6 +866,30 @@ button: its menu lists the repositories, the open one checked, and after a separ
 Repository…, New Repository… and Add Local Repository…, a group of its own rather than a
 submenu, which would hide them behind one more step (`Menus.swift`).
 
+## Disclosure buttons
+
+[Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)
+
+- **A disclosure control hides details until they are relevant,** and keeps what people use most
+  in sight.
+- **A disclosure triangle shows and hides what belongs to a view or a list,** as the Finder's
+  folders in a list; it points to the content hidden from the leading edge, and down while it
+  shows it, and has a label that says what it shows.
+- **A disclosure button shows and hides what belongs to a control,** as the Save sheet's button
+  beside its name field; it points down while its content is hidden and up while it shows, and
+  the view grows or shrinks with it. It sits near what it shows and hides, and a view has one at
+  most. The page adds nothing for macOS, and says nothing of text that is cut, nor whether the
+  control shows where there is nothing more to show.
+
+GitDesk: the description of the commit the history shows is in a box of eight lines that
+scrolls; where it is longer, a disclosure button (`NSButton.BezelStyle.pushDisclosure`) beside
+its top shows it whole, pointing up then, and collapses it again, from its first line. Its help
+and its label are the core's words, GitHub Desktop's: "Expand" and "Collapse", "Expand commit
+description" and "Collapse commit description" ([decisions](../decisions.md)). The button keeps
+its room while it is hidden, so the description is as wide with it as without. Expanded, the
+description gives way to the files and the diff under it, which keep 160 points, and scrolls in
+the rest (`CommitDetails.swift`).
+
 ## Combo boxes
 
 [Combo boxes](https://developer.apple.com/design/human-interface-guidelines/combo-boxes)

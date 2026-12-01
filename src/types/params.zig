@@ -175,6 +175,12 @@ pub const Shas = struct {
     shas: []const []const u8,
 };
 
+/// What a shell measured of the description of the commit the history shows, collapsed: it is
+/// longer than the box it is drawn in, which shows the rest as it scrolls.
+pub const DescriptionMeasured = struct {
+    overflows: bool,
+};
+
 /// Where dragged commits were dropped.
 pub const DropTarget = union(enum) {
     /// Into the list of commits: right before the commit `sha`, the one of the row above the place,

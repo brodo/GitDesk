@@ -1076,6 +1076,40 @@ closemenu
 quit
 SCRIPT
 session
+# A commit whose description is longer than its box has the disclosure button beside it, which
+# shows it whole and collapses it again; one whose description fits has none, and selecting
+# another commit collapses the description, as GitHub Desktop's expander does.
+git commit -q --allow-empty -m "Explain the numbers" -m "$(seq -f 'Line %g of why the numbers are spelled.' 1 30)"
+git commit -q --allow-empty -m "Short note" -m "One line."
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+click commit:$(git rev-parse HEAD~1)
+expect history.description Line 30 of why
+wait history.descriptionToggle
+state history.descriptionToggle off
+help history.descriptionToggle Expand
+label history.descriptionToggle Expand commit description
+$(light_and_dark $out/7a-description-collapsed-light $out/7a-description-collapsed-dark)
+click history.descriptionToggle
+state history.descriptionToggle on
+help history.descriptionToggle Collapse
+label history.descriptionToggle Collapse commit description
+$(light_and_dark $out/7b-description-expanded-light $out/7b-description-expanded-dark)
+click commit:$(git rev-parse HEAD)
+expect history.description One line.
+gone history.descriptionToggle
+snapshot $out/7c-description-short
+click commit:$(git rev-parse HEAD~1)
+wait history.descriptionToggle
+state history.descriptionToggle off
+click history.descriptionToggle
+state history.descriptionToggle on
+click history.descriptionToggle
+state history.descriptionToggle off
+quit
+SCRIPT
+session
 }
 
 # ---- the branches of the sidebar ----

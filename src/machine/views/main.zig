@@ -269,6 +269,17 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
             .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .notMoving, .payload = t.CommitDrag },
+            // The description of the commit shown: its button shows it whole or collapses it, and
+            // the shell reports whether it is longer than its box collapsed, which only it can
+            // measure, and which the button shows for, as GitHub Desktop's expander
+            // (`expandable-commit-summary.tsx`, docs/decisions.md).
+            .{ .name = .@"commitDescription.toggle", .do = .to(.@"Op.ShowDescription"), .when = .descriptionToggles },
+            .{
+                .name = .@"commitDescription.measured",
+                .do = .to(.@"Op.ShowDescription"),
+                .when = .descriptionShown,
+                .payload = t.DescriptionMeasured,
+            },
             // The list scrolled near the end of the loaded commits.
             .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
             // Commits moved by the keyboard: the place goes one row towards the newest commit or

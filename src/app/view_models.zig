@@ -674,6 +674,10 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
             .shortSha = texts.shortSha(commit.sha),
             .summary = commit.summary,
             .description = commit.description,
+            .toggle = if (app.describedCommit() != null and app.selection.description.toggles())
+                texts.descriptionToggle(app.selection.description.expanded)
+            else
+                null,
             .authorName = if (commit.author) |author| author.name else null,
             .authorEmail = if (commit.author) |author| author.email else null,
             .initials = if (commit.author) |author| texts.initials(a, author.name) else null,

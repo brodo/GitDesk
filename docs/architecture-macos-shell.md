@@ -124,6 +124,13 @@ Why: [ADR 0045](adr/index.md#0045).
   200 at a time, and keeps the ranges read and the rows drawn while the model's
   `CommitList.rowsKey` is that of the rows drawn; it differs where a row may have changed: a commit
   selected, a page loaded, other commits read, a tag that waits for the push, a minute passed.
+  The details of the commit selected draw its description in a box of eight lines that scrolls,
+  or whole where the model's `toggle` says it is expanded, with a disclosure button beside it
+  while the model has `toggle`, which sends `commitDescription.toggle`
+  ([conventions](ux/macos-conventions.md#disclosure-buttons)). The shell measures the
+  description collapsed, at the width it draws it, as it lays it out and as that width changes,
+  and sends `commitDescription.measured` with whether it is longer than its box where the model
+  says otherwise: the one measure of its layout it reports, since the button shows by it.
   Commits dragged from the history carry
   their shas on the pasteboard (`HistoryScreen.commitType`) with whether each can be written
   again, which the list's own drop reads; a local branch's row takes them and sends `commit.drag`

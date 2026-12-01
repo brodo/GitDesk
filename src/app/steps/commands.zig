@@ -229,6 +229,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
         .@"Op.ShowCompareTab",
+        .@"Op.ShowDescription",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
         .@"Op.BeginReorder",

@@ -46,6 +46,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Show the commits ahead or behind of the comparison, which holds both.
     .{ .name = .@"Op.ShowCompareTab", .then = .stay, .mode = .concurrent },
+    // Show the description of the commit shown whole or collapse it, or take what the shell
+    // measured of it collapsed.
+    .{ .name = .@"Op.ShowDescription", .then = .stay, .mode = .concurrent },
     // Select text of the diff shown, or all of it; from its menu, the menu closes. A selection
     // of rows a diff read again no longer has selects nothing, and says nothing.
     .{

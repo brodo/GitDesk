@@ -93,7 +93,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     init(core: Core) {
         self.core = core
-        details = CommitDetailsView()
+        details = CommitDetailsView(core: core)
         diff = DiffPane(core: core)
         files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
             core.send(path, gd_send_commitFile_select)
@@ -206,6 +206,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
         bottom.setContentHuggingPriority(.init(1), for: .vertical)
+        // The files and the diff keep room under a description expanded, which scrolls in the rest.
+        bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         details.view.setContentHuggingPriority(.required, for: .vertical)
         let rightView = detailPane
         right.translatesAutoresizingMaskIntoConstraints = false
@@ -249,7 +251,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         syncSelection()
         showMove(optional(model.has_moving, model.moving), of: shown)
 
-        details.render(optional(model.has_commit, model.commit))
+        details.render(optional(model.has_commit, model.commit), of: shown)
         detailsLine.isHidden = model.has_commit == 0
         filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0), of: shown,

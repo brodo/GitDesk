@@ -2193,6 +2193,58 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqual(null, model.files);
 }
 
+test "a description longer than its box has a button that shows it whole, which another commit collapses" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    const other: t.CommitInfo = .{
+        .sha = "c3",
+        .summary = "More",
+        .pushed = true,
+        .tags = &.{},
+        .description = "Long.",
+    };
+    const three = [_]t.CommitInfo{other} ++ authored[0..2].*;
+    j.notify(.{ .status = j.status(.{ .commits = &three, .totalCommits = 3 }) });
+    j.send(.@"area.select", .{ .area = .history });
+    // No commit selected has no description to measure.
+    try expect(!try j.can(.@"commitDescription.measured"));
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    // A description that fits its box has no button.
+    try expect(try j.can(.@"commitDescription.measured"));
+    try expect(!try j.can(.@"commitDescription.toggle"));
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.commit.?.toggle);
+
+    // The shell measured it longer than its box: the button expands it.
+    j.send(.@"commitDescription.measured", .{ .overflows = true });
+    var toggle = (try j.shown()).top().view_model.HistoryView.commit.?.toggle.?;
+    try expect(!toggle.expanded);
+    try expectEqualStrings("Expand", toggle.help);
+    try expectEqualStrings("Expand commit description", toggle.label);
+    j.send(.@"commitDescription.toggle", {});
+    toggle = (try j.shown()).top().view_model.HistoryView.commit.?.toggle.?;
+    try expect(toggle.expanded);
+    try expectEqualStrings("Collapse", toggle.help);
+    try expectEqualStrings("Collapse commit description", toggle.label);
+    // The same commit selected again stays expanded.
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    try expect((try j.shown()).top().view_model.HistoryView.commit.?.toggle.?.expanded);
+    j.send(.@"commitDescription.toggle", {});
+    try expect(!(try j.shown()).top().view_model.HistoryView.commit.?.toggle.?.expanded);
+    j.send(.@"commitDescription.toggle", {});
+
+    // Another commit collapses it, and its own description is measured anew.
+    j.send(.@"commit.select", .{ .shas = &.{"c3"} });
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.commit.?.toggle);
+    try expect(!try j.can(.@"commitDescription.toggle"));
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.commit.?.toggle);
+
+    // A commit without a description has none to measure.
+    j.send(.@"commit.select", .{ .shas = &.{"a1"} });
+    try expect(!try j.can(.@"commitDescription.measured"));
+    try expect(!try j.can(.@"commitDescription.toggle"));
+}
+
 test "the items of a commit's menu that name its tags are its model's" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();

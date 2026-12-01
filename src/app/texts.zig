@@ -108,6 +108,7 @@ pub const areaBadge = repositories.areaBadge;
 
 pub const loading = history.loading;
 pub const commitCount = history.commitCount;
+pub const descriptionToggle = history.descriptionToggle;
 pub const select_branch_to_compare = history.select_branch_to_compare;
 pub const no_branches_to_compare = history.no_branches_to_compare;
 pub const compareTab = history.compareTab;

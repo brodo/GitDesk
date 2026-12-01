@@ -330,6 +330,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
+        // The description of the commit the history shows, and its button.
+        .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
+        .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
         // Only a branch with a commit has a stash: changes are stashed there alone, and a switch
         // from a detached HEAD brings them along (ADR 0247). Conflicted files are stashed by no

@@ -315,6 +315,7 @@ pub const Window = struct {
         app.selection.asked.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
+        app.selection.description = .{};
         app.filter.text.clear();
         app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();
@@ -434,6 +435,7 @@ pub const Window = struct {
     pub const shownDiffOf = selections.shownDiffOf;
     pub const selectedChangedFile = selections.selectedChangedFile;
     pub const selectedCommit = selections.selectedCommit;
+    pub const describedCommit = selections.describedCommit;
     const selectedCount = selections.selectedCount;
     const selectedRewritable = selections.selectedRewritable;
     pub const selectedCommitFile = selections.selectedCommitFile;
@@ -608,6 +610,8 @@ pub const Window = struct {
                 .diffSelectable = app.selectableDiff() != null,
                 .diffOfOneCommit = app.diffShownOf() == .commit and
                     if (app.selection.commits.get()) |shas| shas.len == 1 else false,
+                .descriptionShown = app.describedCommit() != null,
+                .descriptionToggles = app.describedCommit() != null and app.selection.description.toggles(),
             },
             .filter = app.filterState(),
             .history = .{
@@ -848,6 +852,7 @@ pub const Window = struct {
         app.clearFileSelection();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
+        app.selection.description = .{};
         app.repository_settings.clear();
         app.history.commits.clear();
         app.history.total = 0;

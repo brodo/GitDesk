@@ -317,6 +317,9 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             app.clearFileSelection();
             // `prepare` refused a selection of no commits (check.zig).
             assert(picked.shas.len != 0);
+            // Other commits selected collapse the description again (docs/decisions.md).
+            const same = if (selection.commits.get()) |before| eqlShas(before, picked.shas) else false;
+            if (!same) selection.description = .{};
             selection.commits.set(app.gpa, picked.shas);
             // Their files come with their diff.
             selection.commit_files.clear();
@@ -332,6 +335,13 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     assert(path.len != 0);
     selection.file.set(app.gpa, path);
     selection.file_of = of;
+}
+
+/// Whether `x` and `y` name the same commits in the same order.
+fn eqlShas(x: []const []const u8, y: []const []const u8) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |a, b| if (!eql(a, b)) return false;
+    return true;
 }
 
 /// The first step: the first command, or the status, or nothing at all.

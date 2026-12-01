@@ -262,6 +262,10 @@ pub const Selection = struct {
     /// gutter names that commit
     /// (docs/adr/index.md#0190).
     diffOfOneCommit: bool = false,
+    /// The history shows the details of one commit, with a description.
+    descriptionShown: bool = false,
+    /// That description has its button: it is expanded, or longer than its box collapsed.
+    descriptionToggles: bool = false,
 };
 
 pub const History = struct {

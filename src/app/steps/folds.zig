@@ -113,6 +113,12 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"compare.tab.ahead" => .ahead,
             .@"compare.tab.behind" => .behind,
         },
+        // The description of the commit shown: whole or collapsed, and what the shell measured
+        // of it collapsed (docs/decisions.md).
+        .@"Op.ShowDescription" => switch (call.action) {
+            .@"commitDescription.toggle" => app.selection.description.expanded = !app.selection.description.expanded,
+            .@"commitDescription.measured" => |measured| app.selection.description.overflows = measured.overflows,
+        },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
         // without rows.

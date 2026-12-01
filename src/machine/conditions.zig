@@ -459,6 +459,16 @@ pub fn Of(comptime M: type) type {
             return hasMore;
         }
 
+        /// The history shows the details of one commit with a description, which a shell measures.
+        pub fn descriptionShown(shown: bool) bool {
+            return shown;
+        }
+
+        /// The description shown has its button: it is expanded, or longer than its box collapsed.
+        pub fn descriptionToggles(toggles: bool) bool {
+            return toggles;
+        }
+
         pub fn hasStash(value: bool) bool {
             return value;
         }

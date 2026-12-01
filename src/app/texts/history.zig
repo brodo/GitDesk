@@ -21,6 +21,16 @@ pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
 }
 
+/// The help and what VoiceOver says of the button of a commit's description, by whether the
+/// description is expanded: GitHub Desktop's tooltips, and its labels with the description named,
+/// which the button alone shows whole (`expandable-commit-summary.tsx`).
+pub fn descriptionToggle(expanded: bool) t.DescriptionToggle {
+    return if (expanded)
+        .{ .expanded = true, .help = "Collapse", .label = "Collapse commit description" }
+    else
+        .{ .expanded = false, .help = "Expand", .label = "Expand commit description" };
+}
+
 /// What the field that picks a branch to compare with says while none is picked.
 pub const select_branch_to_compare = "Select Branch to Compare\u{2026}";
 /// What it says where there is no branch but the current one.

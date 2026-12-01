@@ -56,6 +56,18 @@ The library's rule, applied to GitDesk:
     shows every one of them: a commit of the comparison's other tab, or one a merge took out of
     the tab, stays selected and shows nothing
     ([ADR 0144](adr/index.md#0144))
+- The description of the one commit the history shows: whether it is expanded, and whether it is
+  longer than its box collapsed
+  - Owner: core (`Selection.description`, `src/app/selection.zig`); the measure is the shell's
+  - Why: The button that shows it whole is offered, and worded, by the core: `CommitDetails.toggle`
+    while it is expanded or longer than its box, with its help and its label, and
+    `commitDescription.toggle` expands and collapses it. Only the shell can tell whether the text
+    is longer than its box, at the width it draws it: it reports that with
+    `commitDescription.measured`, offered while the details show a description, each time its
+    measure differs from what the model says and once per commit and value, never while the
+    description is expanded. Other commits selected collapse it and forget the measure, as GitHub
+    Desktop's `SelectedCommits` resets `isExpanded`; the same commit selected again keeps both
+    ([decisions](decisions.md))
 - The text selected of the diff shown
   - Owner: core
   - Why: What a copy holds is the core's: the lines of one side in the split layout, without
