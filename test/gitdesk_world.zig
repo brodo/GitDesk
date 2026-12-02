@@ -478,9 +478,11 @@ pub const Maker = struct {
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens on one commit and
     /// only while no commit is being moved, and no move starts under it, so the reasons the menu
     /// bar gives for no commit selected and for a move are never the menu's.
-    /// The menu of a changed file requires a change the status holds, and that of a file of
-    /// commits a file of a commit the history lists, which a branch without a commit has none of:
-    /// neither gives the reason of no change or of a branch without a commit.
+    /// The menu of a changed file requires a change the status holds, so it never gives the reason
+    /// of no change. That of a file of commits requires a file of a commit the history lists, and
+    /// a comparison lists another branch's on a branch without a commit, so it gives that branch's
+    /// reasons (test/journey_history.zig, "on a branch without a commit, the menu of a file of a
+    /// compared commit …").
     pub const never = [_]S.Point{
         .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .changesOnBranch = .noChanges } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
@@ -501,22 +503,7 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
-    } ++ stash_off_branch ++ commit_file_unborn;
-
-    /// The reasons of a branch without a commit, which the menu of a file of commits never gives.
-    const commit_file_unborn = unborn: {
-        const reasons = [_]M.Reason{
-            .{ .canPull = .unborn },         .{ .canPush = .unborn },
-            .{ .canCreateBranch = .unborn }, .{ .canRenameBranch = .unborn },
-            .{ .canDeleteBranch = .unborn }, .{ .onBranchWithCommit = .unborn },
-            .{ .canRebaseBranch = .unborn },
-        };
-        var points: [reasons.len]S.Point = undefined;
-        for (&points, reasons) |*p, reason| {
-            p.* = .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = reason } };
-        }
-        break :unborn points;
-    };
+    } ++ stash_off_branch;
 
     /// Stashed Changes requires a stash, and git names one only on a branch with a commit
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as

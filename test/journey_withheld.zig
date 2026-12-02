@@ -238,6 +238,21 @@ test "Stashed Changes closes as HEAD leaves the branch, and gives no reason off 
     }
 }
 
+test "Stashed Changes says a new branch waits for a rebase that waits with HEAD on a branch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    try j.expectView(.StashView);
+    // A rebase stopped at a conflict, and a branch was checked out in a terminal while it waits:
+    // HEAD is on a branch with a commit, which has a stash.
+    j.notify(.{ .status = j.status(.{ .stash = true, .operation = .rebase }) });
+    try j.expectView(.StashView);
+    for ((try j.shown()).withheld) |entry| {
+        if (std.meta.eql(entry.reason, M.Reason{ .canCreateBranch = .rebasing })) break;
+    } else return error.TestExpectedWithheld;
+}
+
 test "the menu bar's items of the commits selected say why they are not offered" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -432,6 +432,40 @@ test "a name typed into the comparison's field that no other branch has compares
     try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
 }
 
+test "on a branch without a commit, the menu of a file of a compared commit says why the branch's items wait" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // HEAD moved to a branch without a commit in a terminal, as `git checkout --orphan` leaves it:
+    // the history lists no commit of the branch, and a comparison lists those of another.
+    const unborn = j.status(.{ .tip = .unborn, .branch = "orphan", .commits = &.{}, .totalCommits = 0 });
+    j.notify(.{ .status = unborn });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"b2"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, unborn);
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, unborn);
+    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });
+    // The items of the current branch say why, as the menu bar's do.
+    const reasons = [_]M.Reason{
+        .{ .canPull = .unborn },         .{ .canPush = .unborn },
+        .{ .canCreateBranch = .unborn }, .{ .canRenameBranch = .unborn },
+        .{ .canDeleteBranch = .unborn }, .{ .onBranchWithCommit = .unborn },
+        .{ .canRebaseBranch = .unborn },
+    };
+    const shown = try j.shown();
+    for (reasons) |reason| {
+        for (shown.withheld) |entry| {
+            if (std.meta.eql(entry.reason, reason)) break;
+        } else {
+            std.debug.print("no item is withheld for {any}\n", .{reason});
+            return error.TestExpectedWithheld;
+        }
+    }
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
