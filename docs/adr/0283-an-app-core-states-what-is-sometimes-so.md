@@ -83,7 +83,7 @@ function of the app core and no function of the C ABI changes, now or then.
 - Two runtimes driven on one thread, as a test that drives two cores has them, each count only
   what their own hooks stated.
 - A program that runs sessions outside a test, such as one that ends in a session, counts no name
-  until the build option below is there.
+  unless it says so, by the option below.
 
 ## Considered options
 
@@ -111,8 +111,9 @@ be left, at the cost above.
 - **Where the names are declared:** in the machine, as recommended, so that the simulation and a
   counter, which are typed on the machine, list them at compile time. Which field of the machine,
   and how a name is checked, are the build's.
-- **A build option beside `builtin.is_test`,** so that a program that runs sessions outside a test
-  counts the names too.
+- **An option beside `builtin.is_test`,** so that a program that runs sessions outside a test
+  counts the names too: a declaration in the program's root file, which is per program and needs
+  nothing of the build, or an option of the build.
 - **The rule on a costly condition,** above: it reads what its function has at hand
   ([ADR 0242](0242-the-core-asserts-what-must-hold-where-it-holds.md)).
 - **The named assertion that is always so, beside it:** a call of the library's, written as this
