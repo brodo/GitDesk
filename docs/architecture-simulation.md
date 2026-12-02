@@ -65,8 +65,10 @@ so a wrong list of them is found in the brief exploration, and the shell measure
 than its box, so its button shows it whole. Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
-budget they take the points fewer than two seeds reach from 24 to 7, and those the journeys
-alone hold from 7 to 4. A script a change left behind fails the test that runs each,
+budget they take the points fewer than two seeds reach from 48 to 4, those the journeys alone
+hold from 46 to 6, and the points a seed reaches from 2531 to 2723 to 2789 to 2810; with them a
+seed replays 26 to 37 percent of its messages against 49 to 57, and runs 6695 to 7760 rounds
+against 4525 to 5402. A script a change left behind fails the test that runs each,
 named by its step and what was shown instead, in `test-fast` too: each checks after its first
 wait that the first repository's window shows its changes with the welcome done, and the pick
 checks that it left a changed line of `app.js` out of the commit. From its place a round
@@ -93,12 +95,15 @@ too): where nothing in view is one it prefers, it sends the action that leads ne
 machine's graph of views, to a view where something is not reached yet, and fails an effect with
 the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
-together reach with it in 600000 messages each what they reach in 900000 at random (2831 of
-2877 points), and in 900000 each seed reaches more, 2791 to 2807 against 2775 to 2791; a
-directed round replays less of its prefix, and the run took 163 s and 595 s of CPU against
-200 s and 707 s. A run of the suite's budget reaches 2786 to 2807 points a seed, 2833 together,
-in 174 s and 636 s of CPU. What 900000 messages miss, directed or not, is mostly reasons, which only a
-state of the world gives, then error routes, stale reports and closing a window.
+together reach with it in 600000 messages each what they reach in 900000 at random, and in
+900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
+the run takes about a fifth less time. The machine has 2882 points, 41 of them in the maker's
+`never`. The suite's seeds and budget reach 2789 to 2810 points a seed, 2835 together, the 6
+others held by journeys, in 167 s and 616 s of CPU. The seeds 2 to 9 and 11 to 25 at that budget
+reach 2767 to 2815 a seed, all but seed 8, which comes to no rebase stopped at a conflict, and
+so to none of the reasons a rebase in progress gives, and reaches 2685; no point a round can
+reach is missed by all of them. What 900000 messages miss, directed or not, is mostly reasons,
+which only a state of the world gives, then error routes, stale reports and closing a window.
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place
 ([ADR 0205](adr/index.md#0205)).
