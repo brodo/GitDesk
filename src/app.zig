@@ -856,6 +856,7 @@ pub const Window = struct {
     pub const statusNotRead = taken_status.statusNotRead;
     pub const statusFromOutside = taken_status.statusFromOutside;
     pub const countedBranches = taken_status.countedBranches;
+    pub const commitsToRead = taken_status.commitsToRead;
     pub const recountTagsWaiting = taken_status.recountTagsWaiting;
     pub const tagsWaiting = taken_status.tagsWaiting;
     pub const takeStatus = taken_status.takeStatus;

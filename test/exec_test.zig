@@ -735,6 +735,28 @@ test "the history comes in pages, with the tags of its commits" {
     try expectEqual(0, beyond.commits.len);
 }
 
+test "a status reads as many commits as it is asked, each with its tags and whether a remote has it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const many = t.page_size + 2;
+    for (0..many) |_| _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "A commit" });
+    // The oldest commit is tagged, and a branch of a remote has it.
+    _ = try s.git("work", &.{ "tag", "v1", "HEAD~51" });
+    _ = try s.git("work", &.{ "update-ref", "refs/remotes/origin/main", "HEAD~51" });
+    try expectEqual(t.page_size, (try s.status(repo)).commits.len);
+    var read = sandbox.readIn(repo);
+    read.commits = many;
+    const status = try s.call(.@"Git.Status", null, read);
+    try expectEqual(many, status.commits.len);
+    try expectEqual(many, status.totalCommits);
+    const oldest = status.commits[many - 1];
+    try expectEqualStrings(try revParse(s, "work", "HEAD~51"), oldest.sha);
+    try expectEqual(1, oldest.tags.len);
+    try expectEqualStrings("v1", oldest.tags[0]);
+    try expect(oldest.pushed and !status.commits[many - 2].pushed);
+}
+
 test "a page of the history named by a sha is the same whatever HEAD is" {
     const s = try Sandbox.create();
     defer s.destroy();

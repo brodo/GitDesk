@@ -390,6 +390,9 @@ fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     // The status names the tags that wait for a push which the repository lacks, as a read asked of
     // them does (ADR 0253).
     var read = try world.status(a, repo);
+    // It reads as many commits as the window holds loaded, as a read the core asks for does.
+    const commits = world.app.commitsToRead(repo.path);
+    if (commits > t.page_size) read.commits = try world.headCommits(a, repo, commits);
     var gone: std.ArrayList([]const u8) = .empty;
     const waiting = world.app.shared.tagsWaiting(repo_file.mainOf(repo).path);
     for (waiting) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);

@@ -1426,6 +1426,8 @@ pub fn run(
                 .{request.worktree},
             );
             var read = try world.status(a, repo);
+            // As many commits of HEAD's history as the read asks for, the first page at least.
+            if (request.commits > t.page_size) read.commits = try world.headCommits(a, repo, request.commits);
             // Of the tags asked about, those the repository lacks are gone (ADR 0253).
             var gone: std.ArrayList([]const u8) = .empty;
             for (request.tags) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);

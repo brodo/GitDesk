@@ -10,6 +10,7 @@ const t = journey.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectEqualDeep = std.testing.expectEqualDeep;
 
 const no_changes: []const t.Change = &.{};
 
@@ -150,6 +151,42 @@ test "the pages loaded are kept while the first page is unchanged" {
     try expectEqual(71, j.app.pagedTotal());
     try expectEqual(50, list.loaded);
     try expect(try j.can(.@"history.loadMore"));
+}
+
+test "a status reads every commit loaded again, whose tags and marks of a remote follow it" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    // With the first page loaded, a read of the status reads the first page.
+    j.send(.@"app.activated", {});
+    try expectEqual(t.page_size, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).commits);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = longStatus(j) });
+    try loadSecondPage(j);
+
+    // Every commit loaded, as GitHub Desktop reads its tags and the commits not pushed again at
+    // each refresh (docs/decisions.md).
+    j.send(.@"app.activated", {});
+    try expectEqual(70, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).commits);
+    // Since the page was read, c10 was tagged outside, and a fetch saw that no remote holds c5 and
+    // the commits after it any more.
+    const a = j.arena.allocator();
+    const read = a.dupe(t.CommitInfo, commits(j, 70, 1)) catch @panic("out of memory");
+    read[60].tags = &.{"v2"};
+    for (read[65..]) |*commit| commit.pushed = false;
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = read, .totalCommits = 70 }) });
+    // The status held has the first page, and the history every commit loaded as it was read.
+    try expectEqual(t.page_size, j.app.st().commits.len);
+    const rows = j.slice(a, .commits, 0, 70, null).?;
+    try expectEqual(70, rows.len);
+    try expectEqualStrings("c10", rows[60].commits.sha);
+    try expectEqualDeep(@as([]const []const u8, &.{"v2"}), rows[60].commits.tags);
+    try expect(rows[64].commits.pushed and !rows[64].commits.unpushed);
+    try expect(!rows[65].commits.pushed and rows[65].commits.unpushed);
+    j.send(.@"commit.select", .{ .shas = &.{"c10"} });
+    try expectEqualDeep(@as([]const []const u8, &.{"v2"}), (try j.modelOf(.HistoryView)).commit.?.tags);
+
+    // A status of the first page alone, as one from outside may be, keeps the rest as read last.
+    j.notify(.{ .status = longStatus(j) });
+    try expectEqualDeep(@as([]const []const u8, &.{"v2"}), j.slice(a, .commits, 60, 1, null).?[0].commits.tags);
 }
 
 /// The `rowsKey` of the history's commits in the event.
@@ -2853,6 +2890,29 @@ test "a branch's history pages on from a first page of one commit" {
     try expectEqual(3, model.commits.?.loaded);
     try expectEqualStrings("t1", model.commits.?.items[0].sha);
     try expectEqualStrings("a1", model.commits.?.items[2].sha);
+}
+
+test "a branch shown is read again with every commit loaded of it, whose tags follow" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "topic" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = commits(j, 70, 21), .total = 70 } });
+    j.send(.@"history.loadMore", {});
+    const rest: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.status(.{ .remoteBranches = with_topic }));
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
+    const asked = try j.step(.@"Op.Fetch", .@"Git.Log");
+    try expectEqual(.{ 0, 70 }, .{ asked.offset, asked.limit });
+    const a = j.arena.allocator();
+    const read = a.dupe(t.CommitInfo, commits(j, 70, 1)) catch @panic("out of memory");
+    read[60].tags = &.{"v2"};
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Log" = .{ .commits = read, .total = 70 } });
+    const row = j.slice(a, .commits, 60, 1, null).?[0].commits;
+    try expectEqualStrings("c10", row.sha);
+    try expectEqualDeep(@as([]const []const u8, &.{"v2"}), row.tags);
 }
 
 test "a remote's branch shown is read again after a fetch, and pruned, History is selected" {

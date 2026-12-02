@@ -386,9 +386,15 @@ none crosses as JSON text.
   ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A failure on
   the branch left, conflicted files there among them, is git's words over the dialog.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
-  (`src/types/status.zig`). Status snapshots carry only the first page, which the executor reads with
+  (`src/types/status.zig`). A status snapshot carries the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
   long as that first page is unchanged. A new commit shifts every page, so loading starts over.
+  A read of the status reads as many commits as the window holds loaded of HEAD's history
+  (`StatusRead.commits`), and the app core holds the first page in its status and the rest as
+  the commits loaded, so the tags and the marks of a remote of every commit loaded follow the
+  newest status, as a refresh of GitHub Desktop reads its tags and the commits not pushed again
+  ([decisions](decisions.md)). A read again of the branch the history shows reads as many as
+  are loaded of it.
   A page is added when it arrives if it continues the commits loaded then: the commit it names
   is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the
   history started over to another commit, or another page was added meanwhile.

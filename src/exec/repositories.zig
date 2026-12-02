@@ -78,8 +78,8 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     work.watcher.reading(work.io, path);
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
     const version = work.x.nextVersion();
-    const page = t.page_size;
-    return status_of.snapshot(&work.run, version, path, listed, page, read.tags, read.counted, &work.x.totals);
+    const commits = read.commits;
+    return status_of.snapshot(&work.run, version, path, listed, commits, read.tags, read.counted, &work.x.totals);
 }
 
 /// `path` without the links on the way to it, as git names a folder; null where it can't be

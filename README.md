@@ -219,7 +219,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its session again to it
   ([ADR 0243](docs/adr/0243-the-simulation-runs-through-the-host-alone.md)).
   Once nothing is in flight, the world holds the core's status and what each window's main view
-  draws of it, the branches, the changes, the stash, the history's title and first page and the
+  draws of it, the branches, the changes, the stash, the history's title and every commit it loaded and the
   remote's ahead and behind, the rows of a diff and the files of the commits selected, to what
   the fake git holds, which keeps the text of its files and merges them as git does, stopping at
   a conflict where they conflict, and the diff settings to the saved state.

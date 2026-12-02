@@ -510,11 +510,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   the operation that waits and its conflicts; the history its title, the branch shown, else the
   current one, or the commit of a detached HEAD, and of the current branch git's count and every
   commit it loaded, as a shell reads the rows: git's log of HEAD in its order, the first page and
-  each page after it, each commit's summary, author and description, and of the first page its
-  tags and whether a remote has it, as the later pages keep those they were read with while the
-  first page is unchanged (the gap 79d6064); the details of the commit selected, the one
-  selected, its sha, summary, description, author and date as the core words them, and, of a
-  commit of HEAD's first page, its tags as git has them;
+  each page after it, each commit's summary, author and description, its tags and whether a
+  remote has it; the details of the commit selected, the one selected, its sha, summary,
+  description, author and date as the core words them, and, of a commit of HEAD's history, its
+  tags as git has them;
   the stash view the files of the stash. What HEAD is on and the branch checked out, whether
   there is a remote, the history's title, its commits after the first page, the details of a
   commit and which commits a branch of a remote reaches are held to the repository itself; the
@@ -536,7 +535,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   where the newest read failed, the one shown before, which a property of a step would hold
   (issue 20417c5); whether the newest read came after the repository last changed; whether a
   diff shown is the newest, which a read that failed leaves as it was; the tags and the marks of
-  a remote of the commits past HEAD's first page (the gap 79d6064); what is included in the next
+  a remote of the commits of a branch not checked out loaded after its first page was read last;
+  what is included in the next
   commit, which is the core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), each

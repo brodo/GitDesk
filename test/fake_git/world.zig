@@ -1126,6 +1126,18 @@ pub const World = struct {
         return null;
     }
 
+    /// The newest `count` commits of the history of HEAD of `repo` as a status reads them, in `a`:
+    /// each with its tags, and pushed where a branch of a remote reaches it, as the last fetch saw
+    /// them (`StatusRead.commits`).
+    pub fn headCommits(world: *const World, a: Allocator, repo: *const Repo, count: u32) ![]const t.CommitInfo {
+        const tips: []const []const u8 = if (tipOf(repo)) |sha| try a.dupe([]const u8, &.{sha}) else &.{};
+        const log = try world.walk(a, tips, 0, count);
+        const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+        const commits = try a.alloc(t.CommitInfo, log.len);
+        for (commits, log) |*info, c| info.* = try repo_file.infoOf(a, repo.git, c, pushed.has(c));
+        return commits;
+    }
+
     /// The status of `repo` as git reads it now, for a check: the world stays as it is, and a status
     /// taken since no hook changed a repository is taken once.
     fn seenStatus(world: *World, repo: *Repo) !Seen {
@@ -1841,9 +1853,7 @@ fn checkHistoryView(
         gitdesk_app.texts.checkedOut(a, null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
     const heads = !app.history.comparing and !app.showsOther();
-    // The tags of a commit past the first page are those it was read with (the gap 79d6064).
-    if (model.commit) |details| try checkDetails(world, details, seen, heads and
-        (app.commitIndex(details.sha) orelse fresh.commits.len) < fresh.commits.len, problems);
+    if (model.commit) |details| try checkDetails(world, details, seen, heads, problems);
     if (app.showsOther()) try checkOtherBranch(world, repo, problems);
     if (app.history.comparing) try checkComparison(world, problems);
     if (!heads) return;
@@ -1868,7 +1878,7 @@ fn checkHistoryView(
     if (rows.len != log.len)
         try problems.add("the history lists {d} commits, and git's log has {d}", .{ rows.len, log.len });
     const has_remote = repo.git.remotes.items.len != 0;
-    for (rows[0..@min(rows.len, log.len)], log, 0..) |row, c, place| {
+    for (rows[0..@min(rows.len, log.len)], log) |row, c| {
         const commit = try repo_file.infoOf(a, repo.git, c, seen.pushed.has(c));
         const same = eql(row.sha, commit.sha) and eql(row.summary, commit.summary) and
             uim.typed.eql(row.author, commit.author) and
@@ -1876,9 +1886,6 @@ fn checkHistoryView(
         if (!same) try problems.add("the history lists {s} {s}, and git {s} {s}", .{
             row.sha, row.summary, commit.sha, commit.summary,
         });
-        // The pages after the first keep the tags and the marks of a remote they were read with
-        // while the first page is unchanged: the gap 79d6064.
-        if (place >= fresh.commits.len) continue;
         if (!uim.typed.eql(row.tags, commit.tags)) try problems.add(
             "the history lists {s} with the tags {any}, and git {any}",
             .{ row.sha, row.tags, commit.tags },
@@ -1901,9 +1908,9 @@ fn checkHistoryView(
 /// The history of a branch not checked out starts with the first page git gave it last, every
 /// field of each commit, and counts the commits git counted, or, where the newest read of it failed
 /// after a command, with a first page git gave before (`World.mayShow`): a read that fails leaves
-/// it as it was (docs/adr/index.md#0215). The commits loaded after it are git's log from its
-/// newest, in its order, each with its summary, author and description; their tags and the marks
-/// of a remote are those they were read with, as HEAD's are (the gap 79d6064).
+/// it as it was (docs/adr/index.md#0215). That read holds every commit loaded before it. The
+/// commits loaded after it are git's log from its newest, in its order, each with its summary,
+/// author and description; their tags and the marks of a remote are those their page was read with.
 fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.Problems) !void {
     const a = problems.arena;
     const app = world.app;

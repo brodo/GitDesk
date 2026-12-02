@@ -219,7 +219,9 @@ pub const Status = struct {
     /// otherwise. A file conflicted again is not among them
     /// (docs/adr/index.md#0173).
     resolved: []const []const u8 = &.{},
-    /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
+    /// The newest commits, as many as the read asked for (`StatusRead.commits`); commits[0] is
+    /// HEAD. The app core holds the first page of `page_size` of them, and the commits after it
+    /// where they are those it has loaded.
     commits: []const CommitInfo,
     totalCommits: u32,
     /// The working trees of the repository, as `git worktree list` lists them: the main one first,

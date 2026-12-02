@@ -80,6 +80,16 @@ pub fn countedBranches(app: *const Window, a: Allocator, worktree: []const u8) t
     return .{ .head = held.commits[0].sha, .tips = tips.items };
 }
 
+/// How many commits of HEAD's history a read of the working tree `worktree` reads: the first
+/// page, or every commit the window holds loaded of it where the status held is of that working
+/// tree and more are loaded, whose tags and marks of a remote it then reads again
+/// (docs/decisions.md).
+pub fn commitsToRead(app: *const Window, worktree: []const u8) u32 {
+    const held = app.status.get() orelse return t.page_size;
+    if (!eql(held.repository orelse return t.page_size, worktree)) return t.page_size;
+    return @max(t.page_size, @as(u32, @intCast(app.loadedCommits().len)));
+}
+
 /// The tags of `repository` that wait for its next push changed: the status held counts them
 /// anew where it is that repository's, whether or not a read of the status follows.
 pub fn recountTagsWaiting(app: *Window, repository: []const u8) void {
@@ -122,7 +132,11 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
             app.endMove();
         }
     }
-    holdStatus(app, withTagsWaiting(app, status));
+    // The status held has the first page; the commits read after it are of the history loaded.
+    const read = status.commits;
+    var first = status;
+    first.commits = read[0..@min(read.len, t.page_size)];
+    holdStatus(app, withTagsWaiting(app, first));
     // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
     // working tree's draft waited too, once it is open again.
     app.endAmendOffHead();
@@ -134,14 +148,18 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
 
     // The pages loaded so far are kept while the first page is unchanged, and has a commit: a
     // branch without one has no history to keep. A page still loading continues a history that
-    // is gone once it starts over (`historyLoaded`).
+    // is gone once it starts over (`historyLoaded`). The commits the status read are those of the
+    // pages loaded with their tags and marks of a remote as they are now, as GitHub Desktop reads
+    // its tags and the commits not pushed again at each refresh (docs/decisions.md); those loaded
+    // after the read was asked for are as the page they came with read them.
     const loaded = app.loadedCommits();
     const same_history = s.commits.len != 0 and startsWith(loaded, s.commits);
     // A move of commits by the keyboard ends once the commits listed change: those loaded are
     // kept, or more come after them (ADR 0184).
     if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
     if (same_history) {
-        const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ s.commits, loaded[s.commits.len..] }));
+        const rest = loaded[@min(read.len, loaded.len)..];
+        const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ read, rest }));
         defer app.gpa.free(merged);
         app.history.commits.set(app.gpa, merged);
     } else app.history.commits.set(app.gpa, s.commits);

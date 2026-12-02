@@ -666,12 +666,15 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
 /// The first page of the branch the history shows, read again after the status of a call that can
 /// have moved it or switched away from it, whether its command failed or not: the operations that
 /// list `Git.Log` among their effects
-/// (docs/adr/index.md#0215).
+/// (docs/adr/index.md#0215). It reads as many commits as are loaded of it where more are, so the
+/// tags and the marks of a remote of each follow, as a status reads those of HEAD's history.
 /// Null for another operation, and where the history shows no branch that is not checked out.
 fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
     if (comptime !readsBranchAgain(op)) return null;
     if (!app.showsOther()) return null;
-    return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = t.page_size } };
+    const loaded: []const t.CommitInfo = app.history.branch_commits.get() orelse &.{};
+    const limit = @max(t.page_size, @as(u32, @intCast(loaded.len)));
+    return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = limit } };
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows again after its
@@ -1012,6 +1015,7 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
         .repository = of.repository,
         .tags = tags,
         .counted = counted,
+        .commits = app.commitsToRead(worktree),
     } };
 }
 

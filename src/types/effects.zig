@@ -67,6 +67,11 @@ pub const StatusRead = struct {
     /// The counts of the branches the app core holds, which the status answers and doesn't count
     /// again (`Status.branchCounts`).
     counted: Counted = .{},
+    /// How many of the newest commits of HEAD's history the status reads (`Status.commits`): the
+    /// first page, or the commits the app core holds loaded of it where it holds more, so the tags
+    /// and the marks of a remote of each are read again, as a refresh of GitHub Desktop reads its
+    /// tags and the commits not pushed again (docs/decisions.md).
+    commits: u32 = status.page_size,
 };
 
 /// The repository that is current, by its path in the list, and the working tree open in it:

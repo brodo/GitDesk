@@ -151,8 +151,9 @@ How an executor works:
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
   first there is, [ADR 0148](adr/index.md#0148)),
   the distance to the upstream, the changes, whether the current branch has a stash and its files,
-  the operation in progress and its conflicts, and the first page of
-  commits of the commit the status names as HEAD. How many commits that history holds,
+  the operation in progress and its conflicts, and the newest commits of the commit the status
+  names as HEAD, as many as the read asks for (`StatusRead.commits`), the first page at least,
+  with their tags and whether a branch of a remote holds each. How many commits that history holds,
   `git rev-list --count`, is counted where the executors hold no count of the working tree at
   that commit: they keep the last count of each working tree (`history.Totals`, in `Shared`),
   which holds while HEAD is the same commit and the file `shallow` git keeps of a shallow clone
