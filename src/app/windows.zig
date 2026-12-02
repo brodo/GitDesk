@@ -3,7 +3,6 @@
 //! (`core.Window`), and hands each hook to the model of the window it is about.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
@@ -18,6 +17,7 @@ const Running = core.Running;
 const Shared = core.Shared;
 const Window = core.Window;
 const must = uim.must;
+const Always = uim.Always;
 const eql = core.eql;
 const sameSetting = core.sameSetting;
 
@@ -105,7 +105,7 @@ pub const App = struct {
     pub fn ofId(app: *const App, id: ?u64) *Window {
         const w = app.windows.get(id orelse return app.none).?;
         // A window's model is kept by the window's id, and shares what every window does.
-        assert(w.id == id.? and w.shared == app.shared);
+        Always.at(.window_model_by_its_id, w.id == id.? and w.shared == app.shared);
         return w;
     }
 
@@ -155,10 +155,12 @@ pub const App = struct {
         w.keepDraft();
         for (app.windows.values()) |other| if (other != w) other.takeDraft();
         if (app.none != w) app.none.takeDraft();
-        for (app.windows.values()) |each| assert(each.showsItsDraft());
+        for (app.windows.values()) |each| Always.at(.window_shows_its_draft, each.showsItsDraft());
         // A draft is of a repository the list holds: one removed took its drafts.
         const known = app.none.repositoryList();
-        for (app.shared.drafts.get() orelse &.{}) |kept| assert(forms.contains(known, kept.repository));
+        for (app.shared.drafts.get() orelse &.{}) |kept| {
+            Always.at(.draft_of_a_repository_listed, forms.contains(known, kept.repository));
+        }
     }
 
     /// The fields of the settings as they are applied, copied into `a`, where a window shows the
@@ -193,7 +195,7 @@ pub const App = struct {
 
     fn acted(app: *App, w: *Window) void {
         // No window was acted in after the last act the app core counted.
-        assert(w.acted <= app.acts);
+        Always.at(.acts_counted_in_order, w.acted <= app.acts);
         app.acts += 1;
         w.acted = app.acts;
     }
@@ -289,7 +291,7 @@ pub const App = struct {
     /// A window opens: its model, which takes what a call read for it.
     pub fn onOpenWindow(app: *App, window: M.WindowRef) void {
         // The window is one the app core holds no model of yet, and not the model of no window.
-        assert(window.id != app.none.id and !app.windows.contains(window.id));
+        Always.at(.window_model_made_once, window.id != app.none.id and !app.windows.contains(window.id));
         const w = Window.create(app.gpa, app.shared, window.id);
         switch (window.window) {
             .Repository => |params| if (params.repository) |repository| {
@@ -305,7 +307,9 @@ pub const App = struct {
         must(app.windows.put(app.gpa, window.id, w));
         app.acted(w);
         // What was read for a window is the window's, of the repository it was opened for.
-        if (w.handed.get()) |handed| assert(eql(handed.open.repository, w.opened_for.get().?));
+        if (w.handed.get()) |handed| {
+            Always.at(.read_for_a_window_of_its_repository, eql(handed.open.repository, w.opened_for.get().?));
+        }
     }
 
     /// A window closed: its model goes.

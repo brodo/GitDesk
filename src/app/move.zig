@@ -3,12 +3,12 @@
 //! the history holds what moves (`HistoryModel.moving` and `place`).
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const must = uim.must;
+const Always = uim.Always;
 /// The model of the window whose history moves commits.
 const Window = core.Window;
 
@@ -41,10 +41,10 @@ pub fn beginMove(app: *Window, sha: []const u8) void {
     defer arena.deinit();
     const shas = app.reorderedWith(arena.allocator(), sha);
     // The commits moved are some, the newest of them first, each one a reorder can write again.
-    assert(shas.len != 0 and app.rewritable(shas[0]));
+    Always.at(.commits_moved_can_be_written_again, shas.len != 0 and app.rewritable(shas[0]));
     app.history.moving.set(app.gpa, shas);
     app.history.place = app.commitIndex(shas[0]).?;
-    assert(app.history.place < app.rewritableCount());
+    Always.at(.move_placed_among_what_can_be_written_again, app.history.place < app.rewritableCount());
     app.history.consistent();
 }
 
@@ -73,7 +73,10 @@ pub fn movePlace(app: *Window, up: bool) void {
     if (!up and app.placeDown()) app.history.place += 1;
     // One row at most, the way asked for, and none while no move goes on.
     const now = app.history.place;
-    assert(if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1);
+    Always.at(
+        .place_moves_one_row_the_way_asked,
+        if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1,
+    );
     app.history.consistent();
 }
 
@@ -83,7 +86,7 @@ pub fn placeBefore(app: *const Window) ?[]const u8 {
     if (app.moved() == null or app.history.place == 0) return null;
     const loaded = app.loadedCommits();
     // The place is under a row of the commits loaded (`HistoryModel.consistent`).
-    assert(app.history.place <= loaded.len);
+    Always.at(.place_under_a_row_loaded, app.history.place <= loaded.len);
     return loaded[app.history.place - 1].sha;
 }
 
@@ -94,7 +97,7 @@ pub fn placeByMoved(app: *const Window) bool {
     const loaded = app.loadedCommits();
     const place = app.history.place;
     // The place is under a row of the commits loaded (`HistoryModel.consistent`).
-    assert(place <= loaded.len);
+    Always.at(.place_under_a_row_loaded, place <= loaded.len);
     if (place < loaded.len and forms.contains(shas, loaded[place].sha)) return true;
     return place > 0 and forms.contains(shas, loaded[place - 1].sha);
 }

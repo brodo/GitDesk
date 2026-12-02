@@ -3,7 +3,6 @@
 //! (docs/adr/index.md#0112). The functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
@@ -12,6 +11,7 @@ const diffs = @import("diffs.zig");
 const lines = @import("lines.zig");
 const t = core.t;
 const must = uim.must;
+const Always = uim.Always;
 const eql = core.eql;
 const FileOf = core.FileOf;
 /// The model of the window whose next commit it is.
@@ -63,9 +63,9 @@ pub fn setPartial(app: *Window, path: []const u8, file: ?lines.PartialFile) void
     if (file) |f| {
         // The file is the one at `path`, with a pick for each line of its hunks, and the next
         // commit doesn't leave it out.
-        assert(eql(f.path, path));
-        assert(f.picks.len == lines.lineCount(f.hunks));
-        assert(!app.isExcluded(path));
+        Always.at(.partial_file_at_its_path, eql(f.path, path));
+        Always.at(.a_pick_for_each_line, f.picks.len == lines.lineCount(f.hunks));
+        Always.at(.partial_file_not_left_out, !app.isExcluded(path));
     }
     app.partial.setAllBut(app.gpa, &.{"path"}, path, file);
 }
@@ -118,7 +118,7 @@ pub fn picksOf(app: *const Window, a: Allocator, path: []const u8, hunks: []cons
         break :picks lines.filled(a, hunks, !app.isExcluded(path));
     };
     // A pick for each line of the hunks, whichever way it was made.
-    assert(picks.len == lines.lineCount(hunks));
+    Always.at(.a_pick_for_each_line, picks.len == lines.lineCount(hunks));
     return picks;
 }
 
@@ -132,12 +132,12 @@ pub fn pickLines(
     picks: []const bool,
     default: bool,
 ) void {
-    assert(picks.len == lines.lineCount(hunks));
+    Always.at(.a_pick_for_each_line, picks.len == lines.lineCount(hunks));
     var arena: ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const all = lines.inclusionOfAll(arena.allocator(), hunks, picks);
     // The file is included as its picks say, once they are kept.
-    defer assert(app.inclusionOf(path) == all);
+    defer Always.at(.file_included_as_its_picks_say, app.inclusionOf(path) == all);
     var others: std.ArrayList([]const u8) = .empty;
     defer others.deinit(app.gpa);
     for (app.excluded.get() orelse &.{}) |other| if (!eql(other, path)) must(others.append(app.gpa, other));

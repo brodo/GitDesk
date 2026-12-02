@@ -3,6 +3,7 @@
 //! and a change of them is saved (`AppSettingsRequest`).
 
 const std = @import("std");
+const Always = @import("uim").Always;
 
 /// What a shell creates the core with; not the app's settings, which are
 /// `StateSettings` and the core's own. The core reads nothing of the process it runs in: what it uses
@@ -293,8 +294,8 @@ pub const SettingsField = enum {
     comptime {
         const fields = @typeInfo(AppSettingsFields).@"struct".field_names;
         const cases = @typeInfo(SettingsField).@"enum".field_names;
-        std.debug.assert(fields.len == cases.len);
-        for (fields, cases) |field, case| std.debug.assert(std.mem.eql(u8, field, case));
+        Always.at(.a_settings_field_for_each_setting, fields.len == cases.len);
+        for (fields, cases) |field, case| Always.at(.a_settings_field_for_each_setting, std.mem.eql(u8, field, case));
     }
 };
 

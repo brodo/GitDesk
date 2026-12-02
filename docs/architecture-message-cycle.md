@@ -134,9 +134,12 @@ The cycle is the library's. What GitDesk adds:
   refused with `Result.Invalid`, like a failure
   ([ADR 0038](adr/index.md#0038)).
 - **What must hold is asserted, where it holds.** The functions of the app core that change the
-  model say with `std.debug.assert` what they need and what they leave, each from what it has
-  at hand ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)), and a
-  function that finds otherwise ends the process:
+  model say with `uim.Always.at(.name, condition)` what they need and what they leave, each from
+  what it has at hand ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md),
+  [ADR 0283](adr/0283-an-app-core-states-what-is-sometimes-so.md)). The name says the fact that
+  holds, such as `.a_pick_for_each_line` or `.status_taken_once`, and the calls that state the
+  same fact share it. A function that finds otherwise ends the process, with a panic that names
+  the assertion:
   - a call's steps (`inOrder` and the steps, `src/app/steps.zig`, the command table and the
     folds of `src/app/steps/`): a call asks for its commands
     in their order, each once, and for no command once the status that ends them is read; it is

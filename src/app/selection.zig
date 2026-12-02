@@ -3,7 +3,7 @@
 //! it. The functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
-const assert = std.debug.assert;
+const Always = @import("uim").Always;
 const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
 const Held = @import("held.zig").Held;
@@ -48,24 +48,34 @@ pub const Selection = struct {
     /// are those of the commits selected. Text selected is of the diff shown.
     pub fn consistent(selection: *const Selection) void {
         const diff = selection.diff.get();
-        assert(selection.diff_shown == (diff != null));
+        Always.at(.diff_shown_with_its_hunks, selection.diff_shown == (diff != null));
         if (diff) |shown| {
-            assert(selection.diff_read != 0);
-            assert(selection.diff_can_expand == shown.canExpand());
-            if (selection.diff_text) |text| assert(diffs.selectionProblem(shown.hunks, text) == null);
+            Always.at(.diff_shown_with_the_number_of_its_read, selection.diff_read != 0);
+            Always.at(.diff_expands_as_its_hunks_say, selection.diff_can_expand == shown.canExpand());
+            if (selection.diff_text) |text| {
+                Always.at(.text_selected_of_the_diff_shown, diffs.selectionProblem(shown.hunks, text) == null);
+            }
         } else {
-            assert(selection.diff_read == 0);
-            assert(!selection.diff_can_expand);
-            assert(!selection.diff_hid_whitespace);
-            assert(selection.diff_text == null);
+            Always.at(.no_diff_shown_none_read_or_expanded, selection.diff_read == 0);
+            Always.at(.no_diff_shown_none_read_or_expanded, !selection.diff_can_expand);
+            Always.at(.no_diff_shown_none_read_or_expanded, !selection.diff_hid_whitespace);
+            Always.at(.text_selected_of_the_diff_shown, selection.diff_text == null);
         }
-        if (selection.asked.get() == null) assert(selection.file.get() == null and diff == null);
-        if (selection.file.get() == null) assert(selection.file_of == .working);
-        if (selection.commit_files.get() != null) assert(selection.commits.get() != null);
+        if (selection.asked.get() == null) {
+            Always.at(.selection_by_the_request_asked_last, selection.file.get() == null and diff == null);
+        }
+        if (selection.file.get() == null) {
+            Always.at(.no_file_selected_of_the_working_tree, selection.file_of == .working);
+        }
+        if (selection.commit_files.get() != null) {
+            Always.at(.commit_files_of_the_commits_selected, selection.commits.get() != null);
+        }
         // A file selected has a path, and commits selected are some: an empty one is refused
         // where it comes in (check.zig).
-        if (selection.file.get()) |path| assert(path.len != 0);
-        if (selection.commits.get()) |shas| assert(shas.len != 0 and !namesTwice(shas));
+        if (selection.file.get()) |path| Always.at(.selected_file_has_a_path, path.len != 0);
+        if (selection.commits.get()) |shas| {
+            Always.at(.commits_selected_some_once_each, shas.len != 0 and !namesTwice(shas));
+        }
     }
 };
 

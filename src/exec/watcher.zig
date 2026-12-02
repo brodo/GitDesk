@@ -62,7 +62,7 @@ pub const Watcher = struct {
 
     /// The host turned every run off and waited for it before.
     pub fn deinit(w: *Watcher) void {
-        std.debug.assert(w.watches.items.len == 0);
+        uim.Always.at(.watches_ended_before_the_watcher, w.watches.items.len == 0);
         w.watches.deinit(w.gpa);
         w.* = undefined;
     }

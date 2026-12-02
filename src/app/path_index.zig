@@ -3,9 +3,10 @@
 //! that value changes, so its keys never outlive what they point into.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const must = @import("uim").must;
+const uim = @import("uim");
+const must = uim.must;
+const Always = uim.Always;
 
 pub const PathIndex = struct {
     map: std.StringHashMapUnmanaged(void) = .empty,
@@ -31,8 +32,8 @@ pub const PathIndex = struct {
         must(index.map.ensureTotalCapacity(gpa, @intCast(paths.len)));
         for (paths) |path| index.map.putAssumeCapacity(path, {});
         // A path twice among them is held once.
-        assert(index.map.count() <= paths.len);
-        assert((index.map.count() == 0) == (paths.len == 0));
+        Always.at(.path_indexed_once, index.map.count() <= paths.len);
+        Always.at(.index_empty_only_without_paths, (index.map.count() == 0) == (paths.len == 0));
     }
 
     /// How many paths the index holds.

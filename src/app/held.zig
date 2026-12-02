@@ -3,10 +3,10 @@
 //! values are valid only during the hook.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
+const Always = uim.Always;
 
 /// A deep copy of a `T` in an arena of its own, or nothing.
 pub fn Held(comptime T: type) type {
@@ -26,7 +26,7 @@ pub fn Held(comptime T: type) type {
 
         /// Holds a copy of `value`, which may point into what was held before.
         pub fn set(h: *Self, gpa: Allocator, value: T) void {
-            assert(h.paired());
+            Always.at(.value_held_in_an_arena_of_its_own, h.paired());
             var arena: ArenaAllocator = .init(gpa);
             const copy = uim.typed.clone(arena.allocator(), value);
             const changes = h.changes;
@@ -34,7 +34,7 @@ pub fn Held(comptime T: type) type {
             h.arena = arena;
             h.value = copy;
             h.changes = changes + 1;
-            assert(h.value != null and h.paired());
+            Always.at(.value_held_in_an_arena_of_its_own, h.value != null and h.paired());
         }
 
         /// A value is held in an arena of its own, and no arena is kept without one.
@@ -74,7 +74,7 @@ pub fn Held(comptime T: type) type {
         }
 
         pub fn clear(h: *Self) void {
-            assert(h.paired());
+            Always.at(.value_held_in_an_arena_of_its_own, h.paired());
             if (h.arena) |arena| arena.deinit();
             h.arena = null;
             h.value = null;

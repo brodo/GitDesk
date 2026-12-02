@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const Io = std.Io;
-const assert = std.debug.assert;
+const Always = @import("uim").Always;
 const shared = @import("shared.zig");
 const git = @import("git.zig");
 const disk = @import("disk.zig");
@@ -221,7 +221,7 @@ fn linesAfter(r: *git.Run, args: []const []const u8, lines_at: usize, hunks: []c
 /// Whether the patch `args` asks for hiding white space, with `-w` right before its lines of
 /// context at `lines_at`, names a file once it shows white space. One too long to read is taken to.
 fn namedShowingWhitespace(r: *git.Run, args: []const []const u8, lines_at: usize) !bool {
-    assert(std.mem.eql(u8, args[lines_at - 1], "-w"));
+    Always.at(.whitespace_hidden_right_before_the_context, std.mem.eql(u8, args[lines_at - 1], "-w"));
     const showing = try std.mem.concat(r.arena, []const u8, &.{ args[0 .. lines_at - 1], args[lines_at..] });
     const output = r.execLimited(showing, diff_cap) catch |e| switch (e) {
         error.OutputTooLong => return true,

@@ -5,7 +5,6 @@
 //! the values are checked by `app/forms.zig`.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
@@ -17,6 +16,7 @@ const t = core.t;
 const Rt = core.Rt;
 const OpError = core.OpError;
 const must = uim.must;
+const Always = uim.Always;
 const eql = core.eql;
 /// The model of the window whose forms they are.
 const Window = core.Window;
@@ -182,7 +182,10 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
     }
     // A view with a form opens with its form open, none of its fields touched.
     if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-        assert(app.forms.get(form) != null and app.touched.get(form).count() == 0);
+        Always.at(
+            .form_opens_untouched_with_its_view,
+            app.forms.get(form) != null and app.touched.get(form).count() == 0,
+        );
     };
     app.consistent();
 }
@@ -233,7 +236,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
     }
     // A view with a form closes with its form, but for the commit message, which stays open.
     if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-        assert(app.forms.get(form) == null);
+        Always.at(.form_closes_with_its_view, app.forms.get(form) == null);
     };
     app.consistent();
 }

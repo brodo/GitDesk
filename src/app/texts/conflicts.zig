@@ -2,12 +2,12 @@
 //! conflicts dialog with its rows.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../../app.zig");
 const t = core.t;
 const must = uim.must;
+const Always = uim.Always;
 const plural = @import("words.zig").plural;
 const operationWords = @import("words.zig").operationWords;
 
@@ -156,7 +156,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         };
         at_row += 1;
     }
-    assert(at_row == rows.len and at_done == by_hand);
+    Always.at(.a_row_for_each_conflict, at_row == rows.len and at_done == by_hand);
     for (done[at_done..], resolved) |*row, path| {
         const file: t.Path = .{ .path = path };
         row.* = .{ .path = path, .folder = file.folder(), .name = file.name(), .resolution = "Resolved" };
@@ -215,7 +215,7 @@ fn conflictOf(a: Allocator, c: t.Conflict, head: SideName, incoming: SideName) [
 /// How many conflicts, `n`, the markers of a conflicted file mark, in GitHub Desktop's words
 /// (docs/decisions.md).
 fn markedOf(a: Allocator, n: u32) []const u8 {
-    assert(n != 0);
+    Always.at(.markers_mark_some_conflicts, n != 0);
     return must(a.print("{d} {s}", .{ n, plural(n, "conflict", "conflicts") }));
 }
 

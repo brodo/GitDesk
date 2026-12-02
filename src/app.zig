@@ -40,9 +40,9 @@
 //! functions the window names.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
+const Always = uim.Always;
 const gitdesk = @import("gitdesk_machine");
 pub const check = @import("app/check.zig");
 pub const forms = @import("app/forms.zig");
@@ -256,45 +256,54 @@ pub const Window = struct {
     pub fn consistent(app: *const Window) void {
         app.selection.consistent();
         app.history.consistent();
-        assert(app.selection.diff_read <= app.diff_reads);
-        if (app.current.get() == null) assert(app.worktree.get() == null);
+        Always.at(.diff_read_was_asked_for, app.selection.diff_read <= app.diff_reads);
+        if (app.current.get() == null) Always.at(.worktree_open_in_a_repository, app.worktree.get() == null);
         // A window opens the repository it was opened for, and one it can't find opens no more.
-        if (app.opening) assert(app.opened_for.get() != null and !app.missing);
+        if (app.opening) Always.at(.window_opens_what_it_was_opened_for, app.opened_for.get() != null and !app.missing);
         const loaded = app.history.commits.get();
         if (app.status.get()) |status| {
-            assert(eql(status.repository.?, app.workTree().?));
+            Always.at(.status_of_the_working_tree_open, eql(status.repository.?, app.workTree().?));
             app.status_index.consistent(status);
-            assert(loaded.?.len >= status.commits.len);
-            if (status.commits.len != 0) assert(eql(loaded.?[0].sha, status.commits[0].sha));
+            Always.at(.commits_loaded_start_with_the_status_page, loaded.?.len >= status.commits.len);
+            if (status.commits.len != 0) {
+                Always.at(.commits_loaded_start_with_the_status_page, eql(loaded.?[0].sha, status.commits[0].sha));
+            }
         } else {
-            assert(loaded == null and app.history.total == 0);
-            assert(app.status_index.empty());
+            Always.at(.no_commits_without_a_status, loaded == null and app.history.total == 0);
+            Always.at(.no_index_without_a_status, app.status_index.empty());
         }
         // A comparison is of HEAD's history: a branch shown that is not checked out has none, and
         // only such a branch has commits of its own (ADR 0215).
         if (app.showsOther()) {
-            assert(!app.history.comparing);
-        } else assert(app.history.branch_commits.get() == null and app.history.branch_total == 0);
-        if (app.workTree() == null) assert(!app.status_unread);
+            Always.at(.comparison_of_head_only, !app.history.comparing);
+        } else Always.at(
+            .branch_commits_of_another_branch_only,
+            app.history.branch_commits.get() == null and app.history.branch_total == 0,
+        );
+        if (app.workTree() == null) Always.at(.status_unread_of_a_working_tree, !app.status_unread);
         // A notice that the status after a command couldn't be read goes once a status is taken.
-        if (app.notice.get()) |failure| if (failure.unread) assert(app.status_unread);
+        if (app.notice.get()) |failure| {
+            if (failure.unread) Always.at(.status_unread_while_its_notice, app.status_unread);
+        }
         // Every notice is of a working tree open, but a change of the settings that failed to
         // save, which their window says: a window of none, as the blank slate, the welcome, the
         // start that failed, the repository missing and About, holds none other (ADR 0260).
-        if (app.workTree() == null) if (app.notice.get()) |failure| assert(failure.op == .@"Op.SaveSettings");
+        if (app.workTree() == null) if (app.notice.get()) |failure| {
+            Always.at(.notice_without_a_working_tree_is_of_settings, failure.op == .@"Op.SaveSettings");
+        };
         // The next commit leaves out changed files, each once, and a changed file is selected, or
         // a file of the stash: a message that names a file the status doesn't hold is refused,
         // and a status that drops one drops it from both (`takeStatus`).
         const excluded = app.excluded.get() orelse &.{};
-        assert(app.excluded_index.count() == excluded.len);
-        for (excluded) |path| assert(app.isChanged(path));
+        Always.at(.excluded_indexed_once_each, app.excluded_index.count() == excluded.len);
+        for (excluded) |path| Always.at(.excluded_file_is_changed, app.isChanged(path));
         if (app.selection.file.get()) |path| switch (app.selection.file_of) {
-            .working => assert(app.isChanged(path)),
-            .stash => assert(app.stashChanges(path)),
+            .working => Always.at(.selected_file_is_changed, app.isChanged(path)),
+            .stash => Always.at(.selected_file_is_of_the_stash, app.stashChanges(path)),
             .commit => {},
         };
-        if (app.filter.text.get()) |text| assert(text.len != 0);
-        assert(app.forms.get(.CommitMessageForm) != null);
+        if (app.filter.text.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
+        Always.at(.commit_message_open, app.forms.get(.CommitMessageForm) != null);
     }
 
     /// A model of a window alone, with what every window shares of its own, at the start of 1970:
@@ -855,7 +864,7 @@ pub const Window = struct {
         app.dropHiddenSelection();
         // What a call read for the window is let go of by the window's start, and by any call
         // that took a step after its first.
-        if (op == .@"Op.OpenWindow" or last != null) assert(app.handed.get() == null);
+        if (op == .@"Op.OpenWindow" or last != null) Always.at(.read_for_the_window_let_go, app.handed.get() == null);
         app.consistent();
         return asked;
     }
@@ -894,7 +903,7 @@ pub const Window = struct {
     /// folder for null. What the model holds of the working tree open before is forgotten.
     pub fn setCurrent(app: *Window, path: ?[]const u8, worktree: ?[]const u8) void {
         // A worktree is open in a repository.
-        assert(path != null or worktree == null);
+        Always.at(.worktree_open_in_a_repository, path != null or worktree == null);
         defer app.consistent();
         const same_repository = optionalEql(app.current.get(), path);
         if (same_repository and optionalEql(app.worktree.get(), worktree)) return;

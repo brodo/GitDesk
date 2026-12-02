@@ -4,7 +4,6 @@
 //! step comes next is the order's (steps.zig).
 
 const std = @import("std");
-const assert = std.debug.assert;
 const uim = @import("uim");
 const core = @import("../../app.zig");
 const forms = @import("../forms.zig");
@@ -15,6 +14,7 @@ const diffs = @import("../diffs.zig");
 const Window = core.Window;
 const M = core.M;
 const Sometimes = uim.Sometimes(M);
+const Always = uim.Always;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
@@ -51,7 +51,9 @@ pub fn fold(
             var restored: std.ArrayList([]const u8) = .empty;
             defer restored.deinit(app.gpa);
             // The executor reads a repository named twice once (`store.zig`).
-            for (saved.repositories, 0..) |path, i| assert(!forms.contains(saved.repositories[0..i], path));
+            for (saved.repositories, 0..) |path, i| {
+                Always.at(.saved_repositories_named_once, !forms.contains(saved.repositories[0..i], path));
+            }
             for (saved.windows) |path| {
                 if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
                     must(restored.append(app.gpa, path));
@@ -64,7 +66,7 @@ pub fn fold(
         },
         .@"Git.TopLevel", .@"Git.Init" => {
             // The call finds the top of one working tree, once.
-            assert(kept.top == null);
+            Always.at(.top_found_once, kept.top == null);
             kept.top = must(call.keep.dupe(u8, result.path));
         },
         .@"State.Rename" => {
@@ -282,7 +284,7 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
         } else h.branch_commits.set(app.gpa, page.commits);
         h.branch_total = page.total;
         // The branch's commits start with its first page, as it was read.
-        assert(h.branch_commits.get().?.len >= page.commits.len);
+        Always.at(.branch_commits_start_with_their_first_page, h.branch_commits.get().?.len >= page.commits.len);
         return;
     }
     if (!continues(app, asked)) return;
@@ -297,8 +299,8 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     // page was asked from.
     const now = list.get().?;
     Sometimes.at(.history_past_its_first_page, before != 0 and now.len > before);
-    assert(now.len >= before and now.len <= before + page.commits.len);
-    assert(eql(now[0].sha, asked.from));
+    Always.at(.page_adds_after_the_commits_loaded, now.len >= before and now.len <= before + page.commits.len);
+    Always.at(.newest_commit_the_one_asked_from, eql(now[0].sha, asked.from));
 }
 
 /// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can
@@ -316,8 +318,11 @@ fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
     history.ahead.set(app.gpa, result.ahead);
     history.behind.set(app.gpa, result.behind);
     // The comparison shown is the one asked for last, and no commits are moved under it.
-    assert(eql(history.compare_branch.get().?, history.compare_asked.get().?));
-    assert(app.moved() == null);
+    Always.at(
+        .comparison_shown_is_the_one_asked_last,
+        eql(history.compare_branch.get().?, history.compare_asked.get().?),
+    );
+    Always.at(.no_commits_moved_under_a_comparison, app.moved() == null);
     history.consistent();
 }
 
@@ -327,7 +332,7 @@ fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
     const added: ?t.RepositoryAlias = if (alias) |name| .{ .repository = repository, .alias = name } else null;
     app.shared.aliases.setAllBut(app.gpa, &.{"repository"}, repository, added);
     // The repository has the one alias, or none.
-    assert(core.optionalEql(app.aliasOf(repository), alias));
+    Always.at(.repository_has_one_alias, core.optionalEql(app.aliasOf(repository), alias));
 }
 
 // ---- the diff ----
@@ -381,8 +386,8 @@ fn diffRefreshed(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDi
 fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     // The read was numbered when it was asked for, and no diff asked for after it is shown.
-    assert(read != 0 and read <= app.diff_reads);
-    assert(read >= selection.diff_read);
+    Always.at(.diff_read_was_asked_for, read != 0 and read <= app.diff_reads);
+    Always.at(.diff_shown_no_older_than_before, read >= selection.diff_read);
     defer selection.consistent();
     // Text selected stays so while the rows it is of read the same.
     if (selection.diff.get()) |before| {
@@ -442,7 +447,10 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             }
             app.setExcluded(left_out.items);
             // Every file that shows is included alike after it: whole, or not at all.
-            for (shown) |change| assert(app.inclusionOf(change.path) == if (whole) t.Inclusion.none else .all);
+            for (shown) |change| {
+                const inclusion = app.inclusionOf(change.path);
+                Always.at(.file_toggled_whole_or_not_at_all, inclusion == if (whole) t.Inclusion.none else .all);
+            }
             return;
         },
         .@"changes.file.toggleInclude" => |file| {
@@ -455,7 +463,8 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             app.setPartial(path, null);
             app.setExcluded(left_out.items);
             // The file is included whole unless it was, and then not at all: never in part.
-            assert(app.inclusionOf(path) == if (whole) t.Inclusion.none else .all);
+            const inclusion = app.inclusionOf(path);
+            Always.at(.file_toggled_whole_or_not_at_all, inclusion == if (whole) t.Inclusion.none else .all);
             return;
         },
         .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
@@ -476,7 +485,7 @@ fn toggleLines(app: *Window, path: []const u8, toggled: Toggled) void {
     const all = lines.flat(a, diff.hunks);
     const picks = app.picksOf(a, path, diff.hunks);
     // A pick for each line of the diff shown.
-    assert(picks.len == all.len);
+    Always.at(.a_pick_for_each_line, picks.len == all.len);
     const default = if (app.partialOf(path)) |file| file.default else !app.isExcluded(path);
     const changed = switch (toggled) {
         .rows => |range| lines.toggleRows(picks, diff.hunks, all, range.from, range.to),
@@ -494,7 +503,7 @@ pub fn opened(app: *Window, open: t.OpenRepository, add: bool) void {
     listed(app, open, add);
     app.setCurrent(open.repository, open.worktree);
     // The working tree the calls act on from now on is the one opened.
-    assert(eql(app.workTree().?, open.worktree orelse open.repository));
+    Always.at(.calls_act_on_the_working_tree_opened, eql(app.workTree().?, open.worktree orelse open.repository));
 }
 
 /// `open.repository` keeps `open.worktree` open, and with `add` it is one GitDesk knows.
@@ -506,7 +515,10 @@ pub fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
         app.shared.repositories.set(app.gpa, more);
         // The list grew by the one, at its end.
         const now = app.repositoryList();
-        assert(now.len == known.len + 1 and eql(now[now.len - 1], open.repository));
+        Always.at(
+            .repository_list_grew_by_the_one,
+            now.len == known.len + 1 and eql(now[now.len - 1], open.repository),
+        );
     }
     keepsOpen(app, open.repository, open.worktree);
 }
@@ -585,7 +597,7 @@ fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
     const added: ?t.RepositoryWorktree = if (worktree) |path| .{ .repository = repository, .worktree = path } else null;
     app.shared.open_worktrees.setAllBut(app.gpa, &.{"repository"}, repository, added);
     // The repository keeps the one worktree open, or none.
-    assert(core.optionalEql(app.openWorktreeOf(repository), worktree));
+    Always.at(.repository_keeps_one_worktree_open, core.optionalEql(app.openWorktreeOf(repository), worktree));
 }
 
 /// GitDesk forgot the repository `removed`: the list holds the others.
@@ -597,7 +609,7 @@ fn repositoryRemoved(app: *Window, removed: []const u8) void {
     // Nor does any of its working trees keep a commit form.
     app.shared.dropDraftsOf(removed);
     // The list holds it no more, and lost nothing else.
-    assert(!forms.contains(app.repositoryList(), removed));
+    Always.at(.repository_forgotten_left_the_list, !forms.contains(app.repositoryList(), removed));
 }
 
 test "a page of the history adds the commits it continues with, each at its place" {

@@ -2,7 +2,7 @@
 //! commit form of each working tree (`Draft`), which a window's commit form shows (app/drafts.zig).
 
 const std = @import("std");
-const assert = std.debug.assert;
+const Always = @import("uim").Always;
 const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
@@ -96,7 +96,7 @@ pub const Shared = struct {
     pub fn setTagsWaiting(shared: *Shared, repository: []const u8, tags: []const []const u8) void {
         const added: ?t.RepositoryTags = if (tags.len != 0) .{ .repository = repository, .tags = tags } else null;
         shared.tags_to_push.setAllBut(shared.gpa, &.{"repository"}, repository, added);
-        assert(shared.tagsWaiting(repository).len == tags.len);
+        Always.at(.repository_has_one_list_of_tags_waiting, shared.tagsWaiting(repository).len == tags.len);
     }
 
     /// The branch a new repository starts on: the one git's global config names, else
@@ -211,7 +211,7 @@ pub const Shared = struct {
     pub fn setDraft(shared: *Shared, work_tree: []const u8, repository: []const u8, d: Draft) void {
         const kept: KeptDraft = .{ .work_tree = work_tree, .repository = repository, .draft = d };
         shared.drafts.setAllBut(shared.gpa, &.{"work_tree"}, work_tree, if (d.isEmpty()) null else kept);
-        assert(Draft.same(shared.draftOf(work_tree) orelse .{}, d));
+        Always.at(.draft_kept_as_set, Draft.same(shared.draftOf(work_tree) orelse .{}, d));
     }
 
     /// The working tree `work_tree` has no draft from now on: it is gone.
@@ -223,7 +223,7 @@ pub const Shared = struct {
     /// it left the list.
     pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {
         shared.drafts.setAllBut(shared.gpa, &.{ "repository", "work_tree" }, repository, null);
-        assert(shared.draftOf(repository) == null);
+        Always.at(.drafts_of_a_repository_gone_with_it, shared.draftOf(repository) == null);
     }
 
     pub fn deinit(shared: *Shared) void {

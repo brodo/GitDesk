@@ -4,7 +4,6 @@
 //! (docs/adr/index.md#0137). The functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -16,6 +15,7 @@ const texts = @import("texts.zig");
 const t = core.t;
 const OpError = core.OpError;
 const must = uim.must;
+const Always = uim.Always;
 const eql = core.eql;
 const startsWith = core.startsWith;
 /// The model of the window that holds the status.
@@ -28,7 +28,7 @@ const Window = core.Window;
 /// repeats it. `call` is the id of the call that couldn't read it.
 pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const u8) void {
     // The status that is not read is of the working tree open.
-    assert(app.workTree() != null);
+    Always.at(.status_unread_of_a_working_tree, app.workTree() != null);
     app.status_unread = true;
     const err: OpError = .{ .name = .@"Git.Failed", .cause = cause };
     const text = texts.notice(app.gpa, .@"Op.RefreshStatus", cause);
@@ -122,7 +122,10 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     defer app.consistent();
     // The status held is never older after it than before.
     const held_version = if (app.status.get()) |held| held.version else 0;
-    defer assert(if (app.status.get()) |held| held.version >= held_version else held_version == 0);
+    defer Always.at(
+        .status_held_never_older,
+        if (app.status.get()) |held| held.version >= held_version else held_version == 0,
+    );
     const current = app.workTree() orelse return;
     if (!eql(status.repository orelse return, current)) return;
     if (app.status.get()) |held| {

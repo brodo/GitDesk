@@ -8,7 +8,6 @@
 //! as the name of the branch, not "the current one".
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
@@ -24,6 +23,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const Always = uim.Always;
 
 /// The request of a call of `op`. It holds what its steps need beside the
 /// repository of the subject: the checked values of a form, and what the
@@ -209,7 +209,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             // The lines are those of the diff shown, which a diff read again replaces: copies.
             const hunks = uim.typed.clone(a, lines.discardPatch(a, diff.hunks, picked));
             // Some changed lines are picked and not all: the patch takes lines back.
-            assert(hunks.len != 0);
+            Always.at(.discard_of_some_lines_takes_lines_back, hunks.len != 0);
             break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
@@ -292,7 +292,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .limit = t.page_size,
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
-            assert(folds.wanted(app, op, page));
+            Always.at(.page_asked_is_one_taken, folds.wanted(app, op, page));
             break :page page;
         },
         // The first page of a branch, by its full ref, so a tag of its name is not read
@@ -747,8 +747,8 @@ fn commit(a: Allocator, app: *const Window) t.CommitRequest {
     }
     // A changed file is taken whole or in part, never both, and one left out not at all; while an
     // operation waits, no lines are picked.
-    assert(paths.items.len + patches.items.len <= app.includedCount());
-    assert(!keep_index or patches.items.len == 0);
+    Always.at(.file_committed_whole_or_in_part, paths.items.len + patches.items.len <= app.includedCount());
+    Always.at(.no_lines_picked_while_an_operation_waits, !keep_index or patches.items.len == 0);
     return .{
         .summary = dupe(a, message.summary orelse ""),
         .description = dupe(a, message.description orelse ""),

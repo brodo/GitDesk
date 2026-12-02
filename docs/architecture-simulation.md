@@ -506,8 +506,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   invariant is: an assertion that fails ends the test's process at its line. So is what the
   library's runtime and host assert of their calls, windows, runs and mailbox
   ([uim/docs/architecture.md](../uim/docs/architecture.md), section 1). The test's output then
-  holds Zig's panic line and stack trace, and after them the session it ended in, which the
-  simulator writes as the process aborts (uim/docs/architecture.md, section 5.1, "A process
+  holds Zig's panic line, which names the assertion, and its stack trace, and after them the
+  session it ended in, which the simulator writes as the process aborts
+  (uim/docs/architecture.md, section 5.1, "A process
   that ends in a session"); the tests install nothing for it. A seed of the exploration names
   its round, the places and seeds of its session's turns and its history, whose last entry is
   the message that failed, and runs again by `zig build test`, which reaches the assertion in

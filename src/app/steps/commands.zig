@@ -5,7 +5,6 @@
 //! call kept on the way (`Kept`).
 
 const std = @import("std");
-const assert = std.debug.assert;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const core = @import("../../app.zig");
@@ -13,6 +12,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const Always = uim.Always;
 
 /// What a call of an operation with effects keeps between its steps.
 const Kept = gitdesk.Kept;
@@ -41,9 +41,11 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         null;
     // What `prepare` hands (requests.zig): a commit that keeps the index of an operation that waits
     // picks no lines, and a discard of lines has lines to take back.
-    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit") assert(!r.keepIndex or r.lines.len == 0);
+    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit") {
+        Always.at(.no_lines_picked_while_an_operation_waits, !r.keepIndex or r.lines.len == 0);
+    }
     if (comptime op == .@"Op.DiscardChanges") switch (r) {
-        .lines => |file| assert(file.hunks.len != 0),
+        .lines => |file| Always.at(.discard_of_some_lines_takes_lines_back, file.hunks.len != 0),
         .all, .file => {},
     };
     const steps: []const ?N = switch (op) {
@@ -249,7 +251,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         at += 1;
     };
     // A call asks for its commands in their order, each once: it is past the last, and no further.
-    assert(i == at);
+    Always.at(.commands_asked_in_order_once_each, i == at);
     return null;
 }
 

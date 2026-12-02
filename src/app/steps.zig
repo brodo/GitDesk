@@ -31,7 +31,6 @@
 //!   editor or terminal the settings name (`shownRemote`, `programName`).
 
 const std = @import("std");
-const assert = std.debug.assert;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const core = @import("../app.zig");
@@ -47,6 +46,7 @@ const canAsk = commands.canAsk;
 const Window = core.Window;
 const M = core.M;
 const Sometimes = uim.Sometimes(M);
+const Always = uim.Always;
 const t = core.t;
 const Rt = core.Rt;
 const OpError = Rt.OpError;
@@ -66,7 +66,7 @@ pub fn next(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last:
         app.diff_reads += 1;
         call.kept.diff_read = app.diff_reads;
         // A diff asked for now is newer than the one shown.
-        assert(app.selection.diff_read < call.kept.diff_read);
+        Always.at(.diff_asked_newer_than_shown, app.selection.diff_read < call.kept.diff_read);
     };
     // The status after a command couldn't be read: the model says so (ADR 0137). A call that
     // failed for that alone, with a dialog to say so, says it in that dialog.
@@ -89,14 +89,16 @@ pub fn next(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last:
 /// - once the status that ends its commands is read, a call asks for no command: for the reads
 ///   after the status, for what records what it did, or for its end.
 fn inOrder(comptime op: M.Operation, kept: *const Kept, asked: M.Next(op)) void {
-    if (kept.held != null) assert(!kept.status_read and kept.failure == null);
-    if (kept.restoring) assert(kept.stashed and kept.failure != null);
+    if (kept.held != null) {
+        Always.at(.held_status_untaken_and_nothing_failed, !kept.status_read and kept.failure == null);
+    }
+    if (kept.restoring) Always.at(.own_stash_restored_after_a_failure, kept.stashed and kept.failure != null);
     switch (asked) {
-        .done => assert(kept.failure == null and kept.held == null),
+        .done => Always.at(.done_call_failed_nothing_and_holds_nothing, kept.failure == null and kept.held == null),
         .fail => {},
         inline else => |_, tag| {
-            if (kept.held != null) assert(comptime saves(@tagName(tag)));
-            if (kept.status_read) assert(comptime saves(@tagName(tag)) or
+            if (kept.held != null) Always.at(.held_status_waits_for_the_save, comptime saves(@tagName(tag)));
+            if (kept.status_read) Always.at(.no_command_after_the_status, comptime saves(@tagName(tag)) or
                 (readsOnly(@tagName(tag)) and !std.mem.eql(u8, @tagName(tag), "Git.Status")));
         },
     }
@@ -110,11 +112,14 @@ fn saves(comptime name: []const u8) bool {
 fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const ended = last orelse {
         // A call starts with nothing kept and no step asked for.
-        assert(call.step == null);
+        Always.at(.call_starts_with_no_step, call.step == null);
         if (comptime @TypeOf(call.kept.*) == Kept) {
             const kept: *const Kept = call.kept;
-            assert(kept.taken == 0 and !kept.status_read and kept.failure == null and kept.held == null);
-            assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+            Always.at(
+                .call_starts_with_nothing_kept,
+                kept.taken == 0 and !kept.status_read and kept.failure == null and kept.held == null,
+            );
+            Always.at(.call_starts_with_nothing_kept, kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
         }
         started(app, op, call);
         const refused = refusal(app, op, call);
@@ -134,7 +139,7 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
             if (comptime std.mem.eql(u8, @tagName(tag), "asked")) return questionEnded(app, op, call, outcome);
             const effect = @field(M.Effect, @tagName(tag));
             // What ended is the step the call asked for last.
-            assert(std.mem.eql(u8, @tagName(call.step.?), @tagName(tag)));
+            Always.at(.step_ended_is_the_one_asked_last, std.mem.eql(u8, @tagName(call.step.?), @tagName(tag)));
             switch (outcome) {
                 .result => |result| {
                     if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
@@ -177,7 +182,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.ShowBranch" => {
             const shown = core.BranchOf.shownBy(call.action);
             // `prepare` refused a branch the status doesn't hold, in the same message.
-            assert(if (shown.remote) |remote|
+            Always.at(.branch_shown_is_in_the_status, if (shown.remote) |remote|
                 app.remoteBranchOf(remote, shown.branch) != null
             else
                 forms.contains(app.st().branches, shown.branch));
@@ -196,7 +201,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // it had open, then its own folder; one whose folder is gone leaves the window with none.
         .@"Op.OpenWindow" => if (call.params.repository) |repository| {
             // The window's start opens the repository the window was opened for.
-            assert(eql(app.opened_for.get().?, repository));
+            Always.at(.window_opens_what_it_was_opened_for, eql(app.opened_for.get().?, repository));
             if (folds.takeHanded(app, repository)) return;
             var candidates: std.ArrayList(t.OpenRepository) = .empty;
             openOrOwn(app, op, call, &candidates, repository);
@@ -248,10 +253,10 @@ fn tagsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op
 /// worktree the repository had open, if it had one, and then its own folder, which opens where
 /// that worktree is gone.
 fn ownFolderLast(candidates: []const t.OpenRepository, repository: []const u8) void {
-    assert(candidates.len == 1 or candidates.len == 2);
+    Always.at(.a_worktree_then_the_own_folder, candidates.len == 1 or candidates.len == 2);
     for (candidates, 0..) |candidate, i| {
-        assert(eql(candidate.repository, repository));
-        assert((candidate.worktree == null) == (i == candidates.len - 1));
+        Always.at(.candidates_of_the_repository_opened, eql(candidate.repository, repository));
+        Always.at(.a_worktree_then_the_own_folder, (candidate.worktree == null) == (i == candidates.len - 1));
     }
 }
 
@@ -331,7 +336,7 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             app.clearFileSelection();
             // `prepare` refused a selection of no commits (check.zig), and one that names a
             // commit twice (requests.zig).
-            assert(picked.shas.len != 0 and !core.namesTwice(picked.shas));
+            Always.at(.commits_selected_some_once_each, picked.shas.len != 0 and !core.namesTwice(picked.shas));
             // Other commits selected collapse the description again (docs/decisions.md).
             const same = if (selection.commits.get()) |before| eqlShas(before, picked.shas) else false;
             if (!same) selection.description = .{};
@@ -349,11 +354,11 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     // `prepare` refused a file without a path (check.zig), and a changed file or a file of the
     // stash the status doesn't hold, or a file of commits the history doesn't list, in the same
     // message: a call that reads starts when it is made.
-    assert(path.len != 0);
+    Always.at(.selected_file_has_a_path, path.len != 0);
     switch (of) {
-        .working => assert(app.isChanged(path)),
-        .stash => assert(app.stashChanges(path)),
-        .commit => assert(app.listsCommitFile(path)),
+        .working => Always.at(.selected_file_is_changed, app.isChanged(path)),
+        .stash => Always.at(.selected_file_is_of_the_stash, app.stashChanges(path)),
+        .commit => Always.at(.selected_file_is_of_the_commits, app.listsCommitFile(path)),
     }
     selection.file.set(app.gpa, path);
     selection.file_of = of;
@@ -406,12 +411,12 @@ fn succeeded(
         if (kept.status_read) return end(op, call);
         // Another than the window's was forgotten, among the commands: the window's own is
         // forgotten with the status of what opens held, or as the last the call does.
-        assert(kept.saved != null);
+        Always.at(.removal_of_another_keeps_the_own_saved, kept.saved != null);
     }
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
     if (kept.held) |held| {
         // The step that ended is the one that saved it.
-        assert(comptime saves(@tagName(effect)));
+        Always.at(.held_status_waits_for_the_save, comptime saves(@tagName(effect)));
         return taken(app, op, call, held);
     }
     // git asked, and waits: the call asks the person with the dialog of the question. One that
@@ -446,8 +451,9 @@ fn succeeded(
         if (comptime looksAmongCandidates(op)) {
             const candidate = kept.candidates[0];
             const read = call.step.?.@"Git.Status";
-            assert(eql(read.worktree, candidate.worktree orelse candidate.repository));
-            assert(eql(read.repository, candidate.repository));
+            const first_candidate = candidate.worktree orelse candidate.repository;
+            Always.at(.status_read_of_the_first_candidate, eql(read.worktree, first_candidate));
+            Always.at(.status_read_of_the_first_candidate, eql(read.repository, candidate.repository));
         }
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
@@ -503,7 +509,7 @@ fn questionOf(comptime op: M.Operation, call: Rt.StepCall(op), prompt: t.GitProm
 /// is quiet.
 fn questionEnded(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), how: M.Asked(op)) M.Next(op) {
     // It asked after a command that asked, and took no step since.
-    assert(call.step == null);
+    Always.at(.question_asked_with_no_step_since, call.step == null);
     switch (how) {
         .failure => |err| {
             call.kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
@@ -562,7 +568,7 @@ fn askedBy(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Request {
 fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: t.Status) M.Next(op) {
     const kept = call.kept;
     // The status that ends a call's commands is taken once.
-    assert(!kept.status_read);
+    Always.at(.status_taken_once, !kept.status_read);
     kept.held = null;
     kept.status_read = true;
     if (!app.dropped(op, call.subject)) takeStatus(app, op, call, result);
@@ -976,12 +982,12 @@ fn readsOnly(comptime name: []const u8) bool {
 fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     // A status held waits for the saved state to name what it opens, which is no read.
-    assert(kept.held == null);
+    Always.at(.held_status_waits_for_the_save, kept.held == null);
     if (kept.failure != null) return null;
     if (comptime op == .@"Op.RemoveRepository") {
         // The status read is of the window's repository, which a removal of another reads: the
         // one removed was forgotten among the commands.
-        assert(kept.saved != null);
+        Always.at(.removal_of_another_keeps_the_own_saved, kept.saved != null);
         return null;
     }
     if (comptime !@hasField(M.Next(op), "State.Open")) return null;
@@ -992,7 +998,7 @@ fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op))
     };
     // A call that records reads nothing after its status, nor after it recorded: it comes here
     // before either.
-    assert(!kept.status_read);
+    Always.at(.recorded_before_the_status_is_read, !kept.status_read);
     if (folds.madeKnown(app, op, .{ .repository = made })) return null;
     kept.status_read = true;
     return .{ .@"State.Open" = .{ .repository = made } };
@@ -1034,7 +1040,7 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     const of = read orelse return null;
     const worktree = of.worktree orelse of.repository;
     // A path that came in empty was refused where it came in (check.zig).
-    assert(worktree.len != 0 and of.repository.len != 0);
+    Always.at(.paths_opened_not_empty, worktree.len != 0 and of.repository.len != 0);
     // The status says which of the tags that wait for a push are gone (ADR 0253).
     const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(of.repository));
     // The counts of the branches the window holds of this working tree are not counted again.

@@ -4,10 +4,10 @@
 //! that they don't.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const must = uim.must;
+const Always = uim.Always;
 const t = @import("gitdesk_machine").types;
 const Held = @import("held.zig").Held;
 
@@ -45,15 +45,15 @@ pub const CommitList = struct {
         list.before_merge = @intCast(held.len);
         for (held, 0..) |commit, i| {
             const place = list.places.getOrPutAssumeCapacity(commit.sha);
-            assert(!place.found_existing);
+            Always.at(.commit_listed_once, !place.found_existing);
             place.value_ptr.* = @intCast(i);
             if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
             // A merge is not counted among the commits before the first one.
-            assert(!commit.merge or list.before_merge <= i);
+            Always.at(.no_merge_before_the_first_merge, !commit.merge or list.before_merge <= i);
         }
         list.key = keyOf(held);
-        assert(list.places.count() == held.len);
-        assert(list.before_merge <= held.len);
+        Always.at(.commit_listed_once, list.places.count() == held.len);
+        Always.at(.first_merge_within_the_list, list.before_merge <= held.len);
     }
 
     /// Holds no commits, and keeps the memory of the places for the next ones.
@@ -62,7 +62,7 @@ pub const CommitList = struct {
         list.before_merge = 0;
         list.commits.clear();
         list.key = keyOf(null);
-        assert(list.get() == null and list.places.count() == 0);
+        Always.at(.cleared_list_holds_nothing, list.get() == null and list.places.count() == 0);
     }
 
     /// `commits`, every field of each one, or none, as a number.
@@ -81,7 +81,7 @@ pub const CommitList = struct {
     pub fn of(list: *const CommitList, sha: []const u8) ?t.CommitInfo {
         const place = list.placeOf(sha) orelse return null;
         const commit = list.get().?[place];
-        assert(std.mem.eql(u8, commit.sha, sha));
+        Always.at(.place_of_a_sha_holds_it, std.mem.eql(u8, commit.sha, sha));
         return commit;
     }
 
@@ -109,7 +109,7 @@ pub fn joined(gpa: Allocator, first: []const t.CommitInfo, rest: []const t.Commi
     defer shas.deinit(gpa);
     must(shas.ensureTotalCapacity(gpa, @intCast(first.len)));
     for (first) |commit| shas.putAssumeCapacity(commit.sha, {});
-    assert(shas.count() == first.len);
+    Always.at(.commit_listed_once, shas.count() == first.len);
     var out: std.ArrayList(t.CommitInfo) = .empty;
     must(out.ensureTotalCapacity(gpa, first.len + rest.len));
     out.appendSliceAssumeCapacity(first);

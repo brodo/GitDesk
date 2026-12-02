@@ -5,9 +5,10 @@
 //! another (`holdStatus`).
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const must = @import("uim").must;
+const uim = @import("uim");
+const must = uim.must;
+const Always = uim.Always;
 const t = @import("gitdesk_machine").types;
 const PathIndex = @import("path_index.zig").PathIndex;
 
@@ -64,14 +65,16 @@ pub const StatusIndex = struct {
     /// conflicted path once: the executor reads one change of a path git names twice
     /// (`parseStatus`).
     pub fn consistent(index: *const StatusIndex, status: t.Status) void {
-        assert(index.changed.count() == status.changes.len);
-        for (status.changes) |change| assert(index.changed.contains(change.path));
-        assert(index.conflicted.count() == status.conflicts.len);
-        for (status.conflicts) |conflict| assert(index.conflicted.contains(conflict.path));
-        assert(index.resolved.count() <= status.conflicts.len + status.resolved.len);
-        for (status.resolved) |path| assert(index.resolved.contains(path));
-        assert(index.published.count() <= status.published.len);
-        assert(index.elsewhere.count() <= status.worktrees.len);
+        Always.at(.index_of_the_changed_paths, index.changed.count() == status.changes.len);
+        for (status.changes) |change| Always.at(.index_of_the_changed_paths, index.changed.contains(change.path));
+        Always.at(.index_of_the_conflicted_paths, index.conflicted.count() == status.conflicts.len);
+        for (status.conflicts) |conflict| {
+            Always.at(.index_of_the_conflicted_paths, index.conflicted.contains(conflict.path));
+        }
+        Always.at(.index_of_the_resolved_paths, index.resolved.count() <= status.conflicts.len + status.resolved.len);
+        for (status.resolved) |path| Always.at(.index_of_the_resolved_paths, index.resolved.contains(path));
+        Always.at(.index_of_the_published_branches, index.published.count() <= status.published.len);
+        Always.at(.index_of_the_branches_elsewhere, index.elsewhere.count() <= status.worktrees.len);
     }
 
     /// Whether it holds nothing.

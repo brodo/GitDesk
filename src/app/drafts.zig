@@ -3,8 +3,7 @@
 //! of which is saved (docs/adr/0235-what-gitdesk-saves-on-disk.md). The functions are the
 //! window's, which names each.
 
-const std = @import("std");
-const assert = std.debug.assert;
+const Always = @import("uim").Always;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const Draft = @import("shared.zig").Draft;
@@ -30,7 +29,7 @@ pub fn showDraft(app: *Window, d: Draft) void {
     app.touched.set(.CommitMessageForm, d.touched);
     app.commit_options = d.options;
     app.amends.setMaybe(app.gpa, d.amends);
-    assert(Draft.same(app.draft(), d));
+    Always.at(.commit_form_shows_the_draft, Draft.same(app.draft(), d));
 }
 
 /// The working tree whose draft the commit form is: the one open, of a repository the list

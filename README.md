@@ -244,8 +244,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   doesn't name
   ([ADR 0159](docs/adr/index.md#0159)).
   The functions of the app core that change the model assert what they need and what they leave,
-  of what its own code made, and every test runs them: a call's steps, a window's model between
-  two messages, the lines picked and the lists. The library's runtime and host assert theirs:
+  of what its own code made, each assertion by the name of the fact it holds, and every test runs
+  them: a call's steps, a window's model between two messages, the lines picked and the lists.
+  The library's runtime and host assert theirs:
   the steps of a call, the slots, the ids, a window's stack and the order of the mailbox
   ([ADR 0242](docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). A simulation
   that ends at an assertion names its session after the panic: its seed, the call that runs it

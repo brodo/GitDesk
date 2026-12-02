@@ -3,9 +3,9 @@
 //! of them. The functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
-const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
+const Always = uim.Always;
 const core = @import("../app.zig");
 const Held = @import("held.zig").Held;
 const CommitList = @import("commit_list.zig").CommitList;
@@ -56,17 +56,20 @@ pub const HistoryModel = struct {
     /// branch shown has no commits of its own; the commits moved are some, their place under none
     /// of the commits loaded or one that can be written again, and no move has no place.
     pub fn consistent(h: *const HistoryModel) void {
-        assert(h.comparing == (h.compare_branch.get() != null));
-        assert(h.comparing == (h.ahead.get() != null));
-        assert(h.comparing == (h.behind.get() != null));
+        Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.compare_branch.get() != null));
+        Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.ahead.get() != null));
+        Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.behind.get() != null));
         if (h.branch.get() == null) {
-            assert(h.remote.get() == null);
-            assert(h.branch_commits.get() == null and h.branch_total == 0);
+            Always.at(.remote_of_a_branch_shown, h.remote.get() == null);
+            Always.at(
+                .branch_commits_of_another_branch_only,
+                h.branch_commits.get() == null and h.branch_total == 0,
+            );
         }
         if (h.moving.get()) |moved| {
-            assert(moved.len != 0);
-            assert(h.place <= h.commits.before_merge);
-        } else assert(h.place == 0);
+            Always.at(.commits_moved_are_some, moved.len != 0);
+            Always.at(.move_placed_before_the_first_merge, h.place <= h.commits.before_merge);
+        } else Always.at(.no_move_no_place, h.place == 0);
     }
 };
 

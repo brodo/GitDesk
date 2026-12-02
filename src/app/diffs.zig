@@ -11,7 +11,7 @@ const core = @import("../app.zig");
 const lines = @import("lines.zig");
 const t = core.t;
 const must = uim.must;
-const assert = std.debug.assert;
+const Always = uim.Always;
 const expect = std.testing.expect;
 
 /// How many rows of a diff a view model carries.
@@ -370,7 +370,7 @@ pub fn isEmpty(selection: t.DiffTextSelection) bool {
 /// row to the end of the last.
 pub fn selectAll(hunks: []const t.DiffHunk, side: ?t.DiffSide) t.DiffTextSelection {
     const last = rowCount(hunks);
-    assert(last != 0);
+    Always.at(.diff_selected_whole_has_rows, last != 0);
     return .{
         .side = side,
         .start = .{ .row = 1, .offset = 0 },
@@ -423,7 +423,7 @@ const Run = struct {
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(a: Allocator, hunk_lines: []const t.DiffLine, i: usize) Run {
-        assert(lines.isChange(hunk_lines[i]));
+        Always.at(.run_of_a_changed_line, lines.isChange(hunk_lines[i]));
         var start = i;
         while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
         var removed: std.ArrayList(usize) = .empty;
@@ -460,7 +460,7 @@ const RunCount = struct {
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(hunk_lines: []const t.DiffLine, i: usize) RunCount {
-        assert(lines.isChange(hunk_lines[i]));
+        Always.at(.run_of_a_changed_line, lines.isChange(hunk_lines[i]));
         var start = i;
         while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
         var run: RunCount = .{ .start = start, .end = start };
