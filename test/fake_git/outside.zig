@@ -664,7 +664,7 @@ pub fn post(
     _: Allocator,
     comptime source: M.Source,
     request: M.SourceRequestOf(source),
-    run: ?u64,
+    run: u64,
     random: std.Random,
 ) !?S.Posted {
     switch (source) {

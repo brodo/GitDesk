@@ -257,7 +257,7 @@ pub const World = struct {
     held_time: i64,
     given_times: std.ArrayList(i64) = .empty,
     /// The id of the run of `Clock.Minute` the newest time given was posted for, null before the
-    /// first or where the poster named none (`post`).
+    /// first (`post`).
     minute_run: ?u64 = null,
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
