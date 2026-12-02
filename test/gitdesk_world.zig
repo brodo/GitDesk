@@ -414,6 +414,8 @@ pub const Maker = struct {
             .{ .canDeleteBranch = .detached },    .{ .canDeleteBranch = .unborn },
             .{ .onBranchWithCommit = .rebasing }, .{ .onBranchWithCommit = .detached },
             .{ .onBranchWithCommit = .unborn },   .{ .changesOnBranch = .notOnBranch },
+            .{ .canRebaseBranch = .rebasing },    .{ .canRebaseBranch = .detached },
+            .{ .canRebaseBranch = .unborn },
         };
         var points: [reasons.len]S.Point = undefined;
         for (&points, reasons) |*p, reason| p.* = .{ .reason = .{ .view = .StashView, .reason = reason } };
