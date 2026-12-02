@@ -286,6 +286,19 @@ pub const World = struct {
     /// every answer given, oldest first (`heard`).
     newest_reads: std.AutoHashMapUnmanaged(u64, ?Answer) = .empty,
     answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
+    /// The reads of a diff the world heard of, answered or failed, counted (`heard`).
+    diff_reads: u64 = 0,
+    /// Each diff git gave, with what it was asked for: the working tree, whose diff and whether
+    /// white space was hidden (`diffGivenKey`).
+    diffs_answered: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    /// For whose diff in which working tree, hiding white space or not (`diffAskedKey`), the
+    /// count of `diff_reads` at the newest read git answered.
+    diff_answered_at: std.AutoHashMapUnmanaged(u64, u64) = .empty,
+    /// Whether the model hides white space as the check last saw it, and the count of
+    /// `diff_reads` when it saw that last change: a read heard after it was asked with the
+    /// setting as it is now, or before it, as one asked before the change and answered after.
+    hides_whitespace: bool = false,
+    whitespace_since: u64 = 0,
 
     /// What a read of `newest_reads` answered, as a number: the commits of a page with how many
     /// there are and the count of the history, or the two sides of a comparison.
@@ -1187,7 +1200,8 @@ pub const World = struct {
     /// The world hears how an effect of `subject` asked with `request` ended: with `result`, or
     /// failed where it is null, by the fake or by the simulator. Of a read a view keeps while a read
     /// after it fails, the first page of a branch's history and a comparison, it keeps what the
-    /// newest answered and every answer given (`newest_reads`), which `check` holds what is shown to.
+    /// newest answered and every answer given (`newest_reads`), which `check` holds what is shown to;
+    /// of a diff, what each git gave was asked for (`heardDiff`).
     pub fn heard(
         world: *World,
         comptime effect: M.Effect,
@@ -1196,6 +1210,7 @@ pub const World = struct {
         result: ?M.ResultOf(effect),
     ) !void {
         const tree = (subject orelse return).repository orelse return;
+        if (effect == .@"Git.Diff") return world.heardDiff(tree, request, result);
         const asked: Asked, const answer: ?Answer = switch (effect) {
             .@"Git.Log" => if (request.offset == 0 and std.mem.startsWith(u8, request.from, "refs/")) .{
                 .{ .log = request.from },
@@ -1224,6 +1239,41 @@ pub const World = struct {
         var h: std.hash.Wyhash = .init(0);
         uim.typed.hash(&h, .{ tree, asked });
         return h.final();
+    }
+
+    /// A read of the diff `request` asked of the working tree `tree` ended: with `result`, or
+    /// failed where it is null. The world keeps what each diff git gave was asked for, and when git
+    /// last answered for whose diff, hiding white space or not.
+    fn heardDiff(world: *World, tree: []const u8, request: t.DiffRequest, result: ?t.LoadedDiff) !void {
+        world.diff_reads += 1;
+        const diff = result orelse return;
+        const a = world.w();
+        const of = request.of();
+        try world.diffs_answered.put(a, diffGivenKey(tree, of, request.hideWhitespace, diff), {});
+        try world.diff_answered_at.put(a, diffAskedKey(tree, of, request.hideWhitespace), world.diff_reads);
+    }
+
+    /// The number of a read of the diff of `of` in the working tree `tree`, hiding white space
+    /// where `hidden` says, of whatever extent.
+    fn diffAskedKey(tree: []const u8, of: t.DiffOf, hidden: bool) u64 {
+        var h: std.hash.Wyhash = .init(0);
+        uim.typed.hash(&h, .{ tree, of, hidden });
+        return h.final();
+    }
+
+    /// The number of the diff `diff` git gave for such a read.
+    fn diffGivenKey(tree: []const u8, of: t.DiffOf, hidden: bool, diff: t.LoadedDiff) u64 {
+        var h: std.hash.Wyhash = .init(0);
+        uim.typed.hash(&h, .{ tree, of, hidden, commands_file.diffKey(diff) });
+        return h.final();
+    }
+
+    /// The check sees whether the model hides white space: where it changed since the check last
+    /// saw it, the reads heard so far were asked before.
+    fn seeWhitespace(world: *World, hidden: bool) void {
+        if (hidden == world.hides_whitespace) return;
+        world.hides_whitespace = hidden;
+        world.whitespace_since = world.diff_reads;
     }
 
     /// The answers a view that shows what `key` asks may show: the newest, where it succeeded, and
@@ -1452,6 +1502,7 @@ pub const World = struct {
         };
 
         if (!ending) try checkCreatedBranch(app, shown, calls, problems);
+        world.seeWhitespace(app.shared.hide_whitespace);
 
         if (!quiet) return;
         try world.checkDiffSettings(shown, problems);
@@ -1512,7 +1563,7 @@ pub const World = struct {
         }
         // What the views draw of the repository is what it holds (docs/architecture-simulation.md).
         try checkViews(world, shown, seen, rt, problems);
-        try checkDiff(world, shown, theirs, problems);
+        try checkDiff(world, shown, theirs, rt, problems);
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
         // (docs/adr/index.md#0173).
@@ -1611,12 +1662,22 @@ fn checkViews(
 /// has none, the view says why: a binary, a patch too long to read, white space hidden of a file
 /// that changes nothing else, or no lines; the history shows none while it doesn't list every
 /// commit selected. The history lists the files of the commits selected as git does, and their
-/// diff without a file names them.
-fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, problems: *uim.sim.Problems) !void {
+/// diff without a file names them; it marks those commits selected, and no other.
+/// The diff shown was asked for as the view shows what is selected: the file its row marks, of
+/// the working tree in the changes, of the stash in the stash, and of the commits the history
+/// marks, of the tab of a comparison shown among them, in the history. git gave it for that file,
+/// and for white space hidden as the model hides it, where git answered such a read since the
+/// model last hid or showed it; else for white space either way, as a diff whose read after the
+/// change failed is kept as it was.
+fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, problems: *uim.sim.Problems) !void {
     const app = world.app;
     if (shown.stack[0].modelOf(.HistoryView)) |history| if (history.files) |files| {
         const shas = app.selection.commits.get() orelse
             return problems.add("the history lists files of no commit", .{});
+        if (try markedCommits(problems.arena, rt, shown.id, history)) |marked| if (!sameShas(marked, shas))
+            try problems.add("the history marks {d} commits selected, and lists the files of {d}", .{
+                marked.len, shas.len,
+            });
         const listed = world.filesBetween(problems.arena, shas) catch |e| switch (e) {
             error.Failed, error.Rejected => return problems.add("the history lists files of no commit of git's", .{}),
             else => |other| return other,
@@ -1657,6 +1718,7 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, problems: 
             try problems.add("the history shows a diff of commits it doesn't list, as {t}", .{area});
         return;
     };
+    try checkAsked(world, shown, rt, asked, loaded, problems);
     const rows = gitdesk_app.diffs.rowCount(loaded.hunks);
     const expected: std.meta.Tag(t.DiffArea) = if (rows != 0) .lines else switch (loaded.content) {
         .text => if (loaded.onlyWhitespace) .onlyWhitespace else .noLinesChanged,
@@ -1708,6 +1770,75 @@ fn checkRow(hunks: []const t.DiffHunk, row: t.DiffRow, problems: *uim.sim.Proble
         at += @intCast(1 + hunk.lines.len);
     }
     try problems.add("the row {d} of a diff is past its last, {d}", .{ row.row, at - 1 });
+}
+
+/// The diff shown, `loaded`, which `asked` asked for last, is of what the main view of `shown`
+/// shows selected, and git gave it for that, hiding white space as the model hides it where git
+/// answered such a read since the model last hid or showed it (`checkDiff`).
+fn checkAsked(
+    world: *const World,
+    shown: *const Rt.OpenWindow,
+    rt: *Rt,
+    asked: t.DiffRequest,
+    loaded: t.LoadedDiff,
+    problems: *uim.sim.Problems,
+) !void {
+    const a = problems.arena;
+    const app = world.app;
+    const of = asked.of();
+    const path = of.path().?;
+    const selected: []const []const u8, const kind: std.meta.Tag(t.DiffOf) = switch (shown.stack[0].view_model) {
+        .ChangesView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .working },
+        .HistoryView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .commit },
+        .StashView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .stash },
+        else => return,
+    };
+    if (std.meta.activeTag(of) != kind)
+        return problems.add("the {t} shows the diff of {s} asked of {t}", .{ kind, path, std.meta.activeTag(of) });
+    if (selected.len != 1 or !eql(selected[0], path))
+        try problems.add("the diff of {s} is shown, and the view marks {d} files selected, the first {s}", .{
+            path, selected.len, if (selected.len != 0) selected[0] else "none",
+        });
+    if (of == .commit) if (shown.stack[0].modelOf(.HistoryView)) |history| {
+        if (try markedCommits(a, rt, shown.id, history)) |marked| if (!sameShas(marked, of.commit.shas))
+            try problems.add("the diff of {s} of {d} commits is shown, and the history marks {d}", .{
+                path, of.commit.shas.len, marked.len,
+            });
+    };
+    const tree = app.workTree() orelse return;
+    const hidden = app.shared.hide_whitespace;
+    const answered = world.diff_answered_at.get(World.diffAskedKey(tree, of, hidden)) orelse 0;
+    if (world.diffs_answered.contains(World.diffGivenKey(tree, of, hidden, loaded))) return;
+    if (answered > world.whitespace_since)
+        return problems.add("the diff of {s} shown was read hiding white space: {}, and the model hides it: {}", .{
+            path, !hidden, hidden,
+        });
+    if (!world.diffs_answered.contains(World.diffGivenKey(tree, of, !hidden, loaded)))
+        try problems.add("the diff of {s} shown is none git gave of it", .{path});
+}
+
+/// The paths of the rows of `rows` marked selected, in `a`.
+fn selectedPaths(a: Allocator, rows: anytype) ![]const []const u8 {
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (rows) |row| if (row.selected) try paths.append(a, row.path);
+    return paths.items;
+}
+
+/// The commits the history's list `model` marks selected, as a shell reads the rows of the window
+/// `window` from `rt`; null while the list loads.
+fn markedCommits(a: Allocator, rt: *Rt, window: u64, model: t.HistoryModel) !?[]const []const u8 {
+    const list = model.commits orelse return null;
+    const items = rt.slice(a, window, .commits, 0, list.loaded, null) orelse return null;
+    var marked: std.ArrayList([]const u8) = .empty;
+    for (items) |item| if (item.commits.selected) try marked.append(a, item.commits.sha);
+    return marked.items;
+}
+
+/// Whether `x` and `y` name the same commits, in whatever order.
+fn sameShas(x: []const []const u8, y: []const []const u8) bool {
+    if (x.len != y.len) return false;
+    for (x) |sha| if (!has(y, sha)) return false;
+    return true;
 }
 
 /// The sidebar: an area for the changes, counting them, and for the history, and one for the stash

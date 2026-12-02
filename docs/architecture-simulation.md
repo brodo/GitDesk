@@ -60,7 +60,8 @@ of a rebase that warns of the force push deleted in a terminal under the warning
 confirmation finds not valid; HEAD moved to a branch without a commit under the menu of a
 commit and the menu of a file of a commit, and before the menu of a diff's gutter opens, whose
 items that need a branch with a commit say so;
-and a commit made with a description, which the history shows and the shell measures longer
+and a commit of both changes made with a description, which the history shows with its files,
+so a wrong list of them is found in the brief exploration, and the shell measures longer
 than its box, so its button shows it whole. Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
@@ -534,8 +535,14 @@ from the calls the simulator hands it. GitDesk's part of it:
   core asked for last, or one the fake gave before, as a diff a read that failed after a command
   leaves as it was; its rows, in either layout, are the header of each of its hunks and its
   lines, each of the kind, the text and the numbers git gave it, and where it has none the view
-  says why; the history shows none while it doesn't list every commit selected. The history
-  lists the files of the commits selected as git does. The world hears how each read of the
+  says why; the history shows none while it doesn't list every commit selected. The diff shown
+  was asked for of what the view marks selected: the file of its row, of the working tree in the
+  changes, of the stash in the stash, and of the commits the history's list marks, those of the tab
+  of a comparison shown, in the history. The world hears each read of a diff (`heard`): git gave
+  the diff shown for that file, and hiding white space as the model hides it where git answered
+  such a read since the model last hid or showed it, or either way where it didn't, as a diff whose
+  read after the change failed stays as it was. The history lists the files of the commits
+  selected as git does, and marks those commits selected and no other. The world hears how each read of the
   first page of a branch's history and of a comparison ended, by the fake or failed by the
   simulator (`heard`), and keeps the newest answer of each and every one given: the history of a
   branch not checked out starts with the first page git gave it last and counts its commits, and

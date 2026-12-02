@@ -415,11 +415,15 @@ fn describedShown(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Show
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     const commit = model.commit orelse return "the history shows no commit's details";
     if (commit.description == null) return "the commit shown has no description";
+    // Both changes committed: the files of the commit selected are several, which the check holds
+    // to git's list in its order.
+    const files = model.files orelse return "the history lists no files of the commit";
+    if (files.len < 2) return try std.fmt.allocPrint(a, "the history lists {d} files of the commit", .{files.len});
     return null;
 }
 
-/// A commit is made with a description, and the history shows it, which the shell measured longer
-/// than its box: its button shows it whole.
+/// A commit of both changes is made with a description, and the history shows it, its files
+/// listed, which the shell measured longer than its box: its button shows it whole.
 const described_commit: []const S.Step = &.{
     .settle,
     opened,
@@ -433,7 +437,10 @@ const described_commit: []const S.Step = &.{
     .settle,
     .{ .send = .{ .action = .@"commit.select", .payload = .{ .Shas = .{ .shas = &.{described_sha} } } } },
     .settle,
-    .{ .check = .{ .what = "the history shows the commit made with a description", .problem = describedShown } },
+    .{ .check = .{
+        .what = "the history shows the commit made with a description, and its files",
+        .problem = describedShown,
+    } },
     .{ .send = .{
         .action = .@"commitDescription.measured",
         .payload = .{ .DescriptionMeasured = .{ .overflows = true } },
