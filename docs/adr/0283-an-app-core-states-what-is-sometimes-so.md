@@ -79,7 +79,7 @@ function of the app core and no function of the C ABI changes, now or then.
 - The condition is an argument, so the line works it out: one with no side effects is left out by
   the optimizer where the call is nothing. One that is costly, such as a walk of a list, is worked
   out in a Debug build of the app too. A condition reads what its function has at hand, as an
-  assertion does ([ADR 0242](../0242-the-core-asserts-what-must-hold-where-it-holds.md)).
+  assertion does ([ADR 0242](0242-the-core-asserts-what-must-hold-where-it-holds.md)).
 - Two runtimes driven on one thread, as a test that drives two cores has them, each count only
   what their own hooks stated.
 - A program that runs sessions outside a test, such as one that ends in a session, counts no name
@@ -100,11 +100,11 @@ function of the app core and no function of the C ABI changes, now or then.
   to empty it after every message, where the decision's runtime tells its probe, which both listen
   to already.
 
-**The point to weigh.** The core reads nothing from its process: what it decides comes from the
-messages it receives. In the decision and in the table, the app core *writes*, in a test build
-only, a variable of the thread that it never reads. Does "the core reads nothing from its process"
-allow that? If yes, the decision stands. If no, only the value handed down is left, at the cost
-above.
+**The point that was weighed.** The core reads nothing from its process: what it decides comes
+from the messages it receives. In the decision and in the table, the app core *writes*, in a test
+build only, a variable of the thread that it never reads. "The core reads nothing from its process"
+allows that: nothing the core decides depends on it. Had it not, only the value handed down would
+be left, at the cost above.
 
 ## Left open for the build
 
@@ -114,7 +114,7 @@ above.
 - **A build option beside `builtin.is_test`,** so that a program that runs sessions outside a test
   counts the names too.
 - **The rule on a costly condition,** above: it reads what its function has at hand
-  ([ADR 0242](../0242-the-core-asserts-what-must-hold-where-it-holds.md)).
+  ([ADR 0242](0242-the-core-asserts-what-must-hold-where-it-holds.md)).
 - **The named assertion that is always so, beside it:** a call of the library's, written as this
   one is, that ends the process where its condition fails and names the assertion, as the
   simulator already names the session. It needs no record and no pointer. Then GitDesk's core and
@@ -131,7 +131,7 @@ above.
 
 ## Tried
 
-[`uim/test/sometimes_spike_test.zig`](../../../uim/test/sometimes_spike_test.zig) tries the three
+[`uim/test/sometimes_spike_test.zig`](../../uim/test/sometimes_spike_test.zig) tries the three
 ways on one small machine. An app core shows its rows four to a page, and states, three calls down
 from `viewModel`, that they are sometimes on more than one page, and on more than a thousand, which
 no session reaches. For each way, eight seeds on the scheduler and eight through a host on real
@@ -145,8 +145,8 @@ counts it in place of the simulator.
 
 - Answers the issue 3c78237, "The library has assertions that are always so and that are sometimes
   so".
-- Rests on [ADR 0242](../0242-the-core-asserts-what-must-hold-where-it-holds.md), the assertions
-  of the core, and on [ADR 0228](../0228-the-core-is-pure-and-executors-do-its-io.md), the core
+- Rests on [ADR 0242](0242-the-core-asserts-what-must-hold-where-it-holds.md), the assertions
+  of the core, and on [ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md), the core
   that is pure.
-- Impacts [a world may hold a property of a step](a-world-may-hold-a-property-of-a-step.md): a
+- Impacts [a world may hold a property of a step](proposed/a-world-may-hold-a-property-of-a-step.md): a
   name stated sometimes is the reach half of what a property over time says.
