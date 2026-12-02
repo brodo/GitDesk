@@ -250,12 +250,15 @@ pub const World = struct {
     now: i64,
     /// The model's time as the check last saw it, and the times the world gave a run of
     /// `Clock.Minute` since, oldest first, in `arena`. Once the core got every message, the
-    /// model's time is the one it held or one of those given (`holdTime`): a time given may never
-    /// reach the core, as where a message queued before the post turned the run off, and the
-    /// runtime refuses a post for a run that is off. It starts as the time the core was started
-    /// with.
+    /// model's time is the newest given where its run is on still, and the one it held or one of
+    /// those given otherwise (`holdTime`): a time given may never reach the core, as where a
+    /// message queued before the post turned the run off, and the runtime refuses a post for a run
+    /// that is off. It starts as the time the core was started with.
     held_time: i64,
     given_times: std.ArrayList(i64) = .empty,
+    /// The id of the run of `Clock.Minute` the newest time given was posted for, null before the
+    /// first or where the poster named none (`post`).
+    minute_run: ?u64 = null,
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
     in_flight: bool = false,
@@ -429,6 +432,7 @@ pub const World = struct {
     pub const post = outside_file.post;
     pub const tick = outside_file.tick;
     pub const holdTime = outside_file.holdTime;
+    pub const Delivered = outside_file.Delivered;
 
     /// The ordinary state: two repositories, both known, the first with a
     /// history long enough to page. `begin` replaces it with the state of a seed. The world
@@ -1279,7 +1283,7 @@ pub const World = struct {
     pub fn check(
         world: *World,
         quiet: bool,
-        settled: bool,
+        delivered: Delivered,
         ending: bool,
         shown: *const Rt.OpenWindow,
         running: []const Rt.Entry,
@@ -1339,8 +1343,9 @@ pub const World = struct {
         for (running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
         // The model's time is set by `minute` and by nothing else: once the core got every message,
-        // it is the one it held or one the world gave since.
-        if (settled and !world.holdTime(app.shared.now)) {
+        // it is the newest the world gave where that reached the core, and the one it held or one
+        // the world gave since otherwise.
+        if (delivered != .waiting and !world.holdTime(app.shared.now, delivered == .newest)) {
             const last = world.given_times.getLastOrNull() orelse world.held_time;
             try problems.add("the model's time is {d} ms, and the world gave {d} ms last", .{ app.shared.now, last });
         }

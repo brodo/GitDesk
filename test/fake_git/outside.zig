@@ -527,13 +527,14 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
 /// the change does (docs/adr/index.md#0157). `Clock.Minute`
 /// posts the world's time, which moves first by a drawn amount, mostly forward and now and
 /// then back, as a wall clock that is set jumps
-/// (docs/adr/index.md#0158). `Fetch.Due` posts
-/// by itself.
+/// (docs/adr/index.md#0158); `run` is the id of the run it posts for, which the check reads to
+/// know whether the time reached the core (`Delivered`). `Fetch.Due` posts by itself.
 pub fn post(
     world: *World,
     _: Allocator,
     comptime source: M.Source,
     request: M.SourceRequestOf(source),
+    run: ?u64,
     random: std.Random,
 ) !?S.Posted {
     switch (source) {
@@ -545,6 +546,7 @@ pub fn post(
         },
         .@"Clock.Minute" => {
             try world.tick(random);
+            world.minute_run = run;
             return .{ .notification = .{ .minute = .{ .milliseconds = world.now } } };
         },
         .@"Fetch.Due" => return error.AskedForAnInterval,
@@ -567,11 +569,26 @@ pub fn tick(world: *World, random: std.Random) Allocator.Error!void {
     try world.given_times.append(world.w(), world.now);
 }
 
-/// Is `now`, the model's time, one the core may hold: the time the model held when the check last
-/// saw it, or any the world gave since? A time given may never reach the core: the post waits in
-/// the host's mailbox, and a message queued before it may turn the run off. Then the model holds
-/// it, and the times given before it are let go of: they can't reach the core after it.
-pub fn holdTime(world: *World, now: i64) bool {
+/// What the check knows of the times the world gave, as it holds the model's time: a message
+/// waits in the host's mailbox, a post among them maybe (`waiting`); every message was handled,
+/// and the run the newest time was posted for is on still, so the runtime took the post and the
+/// core got the time, as runs are never on again under an id (`newest`); or every message was
+/// handled, and the newest time may have been refused, its run turned off before it came
+/// (`handled`).
+pub const Delivered = enum { waiting, newest, handled };
+
+/// Is `now`, the model's time, one the core may hold? Where the newest time given reached the
+/// core (`newest`), that one. Otherwise the time the model held when the check last saw it, or any
+/// the world gave since: a time given may never reach the core, as the post waits in the host's
+/// mailbox and a message queued before it may turn the run off. Then the model holds it, and the
+/// times given before it are let go of: they can't reach the core after it.
+pub fn holdTime(world: *World, now: i64, newest: bool) bool {
+    if (newest) {
+        if (now != (world.given_times.getLastOrNull() orelse world.held_time)) return false;
+        world.held_time = now;
+        world.given_times.clearRetainingCapacity();
+        return true;
+    }
     if (now == world.held_time) return true;
     const at = std.mem.findScalar(i64, world.given_times.items, now) orelse return false;
     world.held_time = now;

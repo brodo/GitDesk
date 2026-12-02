@@ -157,11 +157,32 @@ pub const Core = struct {
         request: M.SourceRequestOf(source),
         random: std.Random,
     ) !?S.Posted {
-        return core.git.post(a, source, request, random);
+        return core.git.post(a, source, request, core.onlyRun(a, source), random);
+    }
+
+    /// The id of the run of `source` that is on, where it is the only one: the run the simulator
+    /// posts for, as it posts only for a run that is on, on the core thread. Null where none is on,
+    /// or more than one, of a source of a window open in several.
+    fn onlyRun(core: *Core, a: Allocator, source: M.Source) ?u64 {
+        var only: ?u64 = null;
+        for (core.runtime.runsOn(a)) |run| if (run.source == source) {
+            if (only != null) return null;
+            only = run.id;
+        };
+        return only;
     }
 
     /// Each window that shows a view is held to the world, with the model of its own.
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+        // Once every message was handled, the newest time the world gave reached the core where
+        // the run it was posted for is on still: the runtime refuses a post only for a run that is
+        // off, and turns no run on again under its id.
+        const delivered: World.Delivered = if (!sim.settled())
+            .waiting
+        else if (core.git.minute_run) |run|
+            if (core.runtime.runOf(run) != null) .newest else .handled
+        else
+            .handled;
         for (shown.windows) |*window| {
             if (window.top() == null) continue;
             const state = switch (core.runtime.stateOfWindow(window.id).*) {
@@ -169,7 +190,7 @@ pub const Core = struct {
             };
             try core.git.check(
                 sim.quiet(),
-                sim.settled(),
+                delivered,
                 // GitDesk's quit asks nothing, so one the app decides is never withdrawn: a call
                 // that ends meanwhile follows no target, as one the quit stops follows none.
                 window.closing or shown.quit != .none,

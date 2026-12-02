@@ -513,11 +513,13 @@ from the calls the simulator hands it. GitDesk's part of it:
   the saved state knows the current repository and names the worktree open in it (ADR 0138). No
   notice and no error view reports `Internal` or a result that was refused. Once the core got every message the session
   sent (`settled`), the model's time is
-  the one the world gave last, the one the check last saw or any the world gave since, and none
-  before the world gave one; those given before it are let go of: the time a run of
-  `Clock.Minute` posts reaches the core after the world gave it, or never, where a message queued
-  before the post turned the run off and the runtime refuses the post. So the check does not
-  catch a core that ignores a minute it got.
+  the one the world gave last where the run it was posted for is on still, as the runtime refuses
+  a post only for a run that is off and turns no run on again under its id, so a core that
+  ignores a minute it got is caught; and otherwise the one the check last saw or any the world
+  gave since, as the time a run of `Clock.Minute` posts reaches the core after the world gave it,
+  or never, where a message queued before the post turned the run off. Those given before the
+  one held are let go of. The world reads the run's id from the runtime as it posts, where the
+  source has one run on, as `Clock.Minute`, a source of the app, has.
   A row
   of the history shown says how long before the model's time its commit was written, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a

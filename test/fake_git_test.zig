@@ -1385,25 +1385,31 @@ test "the model's time is the one it held or one the world gave since" {
     var prng: std.Random.DefaultPrng = .init(1);
     // The time the core was started at is the model's first.
     const started = f.app.shared.now;
-    try expect(f.world.holdTime(started));
+    try expect(f.world.holdTime(started, false));
     try f.world.tick(prng.random());
     const first = f.world.now;
     // Given and not delivered, and none after it: the model holds the time it started at still.
-    try expect(f.world.holdTime(started));
+    try expect(f.world.holdTime(started, false));
     try f.world.tick(prng.random());
     const second = f.world.now;
     try expect(first != second);
     // The second reaches the core, and the first can't any more, nor the time it started at.
-    try expect(f.world.holdTime(second));
-    try expect(!f.world.holdTime(first));
-    try expect(started == second or !f.world.holdTime(started));
+    try expect(f.world.holdTime(second, false));
+    try expect(!f.world.holdTime(first, false));
+    try expect(started == second or !f.world.holdTime(started, false));
     // A time the world never gave is not the model's.
-    try expect(!f.world.holdTime(second + 1));
+    try expect(!f.world.holdTime(second + 1, false));
     // Once the world gave a later time, the one held is accepted still, and so is the later one.
     try f.world.tick(prng.random());
-    try expect(f.world.now != second);
-    try expect(f.world.holdTime(second));
-    try expect(f.world.holdTime(f.world.now));
+    const third = f.world.now;
+    try expect(third != second);
+    try expect(f.world.holdTime(second, false));
+    // Where the newest reached the core, the one held is not the model's, but the newest is, and
+    // is held from then on.
+    try expect(!f.world.holdTime(second, true));
+    try expect(f.world.holdTime(third, true));
+    try expect(f.world.holdTime(third, false));
+    try expect(!f.world.holdTime(second, false));
 }
 
 /// What a series of patches does after its first, which conflicted, was resolved to its side and
