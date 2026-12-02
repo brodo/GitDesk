@@ -441,6 +441,36 @@ const described_commit: []const S.Step = &.{
     .{ .send = .{ .action = .@"commitDescription.toggle" } },
 };
 
+/// The first repository's window shows its changes, of which the filter hides the one there is.
+fn hidesTheOne(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    const model = top.modelOf(.ChangesView) orelse
+        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const said = model.filterHidesAll orelse return "the filter hides no change";
+    const one = "The changed file doesn't match the filter";
+    if (!std.mem.eql(u8, said, one)) return try std.fmt.allocPrint(a, "the changes say \"{s}\"", .{said});
+    return null;
+}
+
+/// The changes but `app.js` committed, and a filter that matches no file: it hides the one change
+/// left.
+const filter_hides_the_one: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"changes.file.toggleInclude", .payload = .{ .Path = .{ .path = "app.js" } } } },
+    .settle,
+    .{ .edit = .{ .fields = .{ .CommitMessageForm = .{ .summary = "Leave app.js" } } } },
+    .{ .send = .{ .action = .@"commit.submit" } },
+    .settle,
+    .{ .send = .{
+        .action = .@"changes.filter",
+        .payload = .{ .ChangesFilter = .{ .filter = "matches-nothing" } },
+    } },
+    .settle,
+    .{ .check = .{ .what = "the filter hides the one changed file", .problem = hidesTheOne } },
+};
+
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
@@ -466,4 +496,5 @@ pub const all = [_]S.Script{
         .steps = file_menu_on_orphan,
     },
     .{ .name = "the history shows a description longer than its box", .steps = described_commit },
+    .{ .name = "the filter hides the one changed file", .steps = filter_hides_the_one },
 };

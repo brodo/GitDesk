@@ -660,7 +660,6 @@ fn merge(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.Merge")) Rt.Prepa
 /// its commits, when it starts (steps.zig).
 fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
     const op = .@"Op.LoadDiff";
-    const p = call.params;
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
             return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{
@@ -670,10 +669,9 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         .@"diff.expandWholeFile" => return .{ .request = app.diffRequest(.{ .wholeFile = shownDiff(a, app) }) },
         // The lines shown around the hunks are hidden again, as the diff was before it grew.
         .@"diff.collapseExpanded" => return .{ .request = app.diffRequest(.{ .plain = shownDiff(a, app) }) },
-        .@"diff.expand" => {
+        .@"diff.expand" => |grown| {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
             const hunks = app.shownHunks();
-            const grown: t.ExpandDiff = .{ .hunk = p.hunk orelse 0, .direction = p.direction orelse .up };
             const shown = diffs.spans(a, hunks, grown) orelse return invalid(op, "the diff has no such hunk");
             // The way it grows shows a line that is not shown.
             const hunk = hunks[grown.hunk];

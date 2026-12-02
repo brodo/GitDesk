@@ -157,8 +157,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
 fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     // A call made from a confirmation whose box "Do not show this message again" is ticked turns
     // its prompt off first
-    // (docs/adr/index.md#0119).
-    if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+    // (docs/adr/index.md#0119). The box is of a window's dialog, and a window's stack holds its
+    // main view at least.
+    if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again) {
         call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
     };
     switch (op) {

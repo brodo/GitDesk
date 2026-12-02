@@ -250,9 +250,10 @@ fn continues(app: *const Window, asked: t.HistoryPage) bool {
 
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
 /// out: one of a branch asked for before another is not shown
-/// (docs/adr/index.md#0215).
+/// (docs/adr/index.md#0215). The first page is asked for by the branch's ref, and the next ones
+/// by the sha of the newest commit loaded (`continues`).
 fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
-    if (!app.showsOther() or asked.offset != 0) return false;
+    if (!app.showsOther()) return false;
     const shown = app.shownBranch().?;
     const prefix = "refs/heads/";
     const from = std.mem.cutPrefix(u8, asked.from, prefix) orelse {

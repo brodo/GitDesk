@@ -170,7 +170,6 @@ pub const Direction = diff.Direction;
 pub const ExpandDiff = diff.ExpandDiff;
 pub const DiffLayout = diff.DiffLayout;
 pub const DiscardParams = diff.DiscardParams;
-pub const LoadDiffParams = diff.LoadDiffParams;
 pub const CommitsFile = diff.CommitsFile;
 pub const DiffOf = diff.DiffOf;
 pub const ExpandedDiff = diff.ExpandedDiff;

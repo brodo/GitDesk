@@ -352,13 +352,6 @@ pub const DiscardParams = struct {
     wholeHunk: ?bool = null,
 };
 
-pub const LoadDiffParams = struct {
-    path: ?[]const u8 = null,
-    shas: ?[]const []const u8 = null,
-    hunk: ?u32 = null,
-    direction: ?Direction = null,
-};
-
 /// A file of the selected commits.
 pub const CommitsFile = struct {
     shas: []const []const u8,

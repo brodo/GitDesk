@@ -153,7 +153,7 @@ pub fn sanitizeRef(a: Allocator, name: []const u8) []const u8 {
             continue;
         }
         in_run = false;
-        if (c == '.' and out.items.len != 0 and out.items[out.items.len - 1] == '.') continue;
+        if (c == '.' and std.mem.endsWith(u8, out.items, ".")) continue;
         must(out.append(a, c));
     }
     return std.mem.trim(u8, out.items, "-./");

@@ -13,7 +13,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.LoadDiff",
         .then = .back,
         .mode = .concurrent,
-        .params = t.LoadDiffParams,
         .request = t.DiffRequest,
         .keeps_of = kept.Of,
         .subject = true,
