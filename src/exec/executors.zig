@@ -30,11 +30,12 @@ const work_file = @import("work.zig");
 pub const git = @import("git.zig");
 pub const changes = @import("changes.zig");
 const disk = @import("disk.zig");
-const status = @import("status.zig");
-const refs = @import("refs.zig");
-const branch_config = @import("branch_config.zig");
-const waiting = @import("waiting.zig");
-const history = @import("history.zig");
+// The reads of the status, whose commands `bench/status_bench.zig` times one by one.
+pub const status = @import("status.zig");
+pub const refs = @import("refs.zig");
+pub const branch_config = @import("branch_config.zig");
+pub const waiting = @import("waiting.zig");
+pub const history = @import("history.zig");
 const store = @import("store.zig");
 const repositories = @import("repositories.zig");
 const patch = @import("patch.zig");

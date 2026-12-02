@@ -247,9 +247,17 @@ How an executor works:
   its sha, its tags, its summary, its author's name and email, the time with the author's time
   zone, and its description, the message after the summary without the line ends after it
   ([ADR 0097](adr/index.md#0097)).
-  Which commits of the page are pushed `git name-rev` says: those a branch of a remote holds,
-  none without a remote. The history marks a commit as not pushed only while the repository has
-  a remote (`CommitInfo.unpushed`, which the app core sets,
+  Which commits of the page are pushed `git rev-list <tip> --not --remotes` says, beside the
+  log: every one but those it lists, which no branch of a remote holds, and none without a
+  remote, as GitHub Desktop's `loadLocalCommits` reads its commits not pushed. Its cost grows
+  with the commits not pushed, and not with those read: a status that reads every commit loaded
+  (`StatusRead.commits`) costs little more than one that reads the first page. In a repository
+  of 10 000 commits and 100 tags, 20 of them not pushed, with Apple's git 2.54 on an M-series
+  Mac, a status read with 50 commits takes 45 ms, with 500 48 ms and with 5 000 77 ms, the log
+  of 5 000 commits 48 ms of it; each of its other commands takes 15 to 20 ms, and the list of
+  the commits not pushed 16 ms, or 57 ms where 9 000 commits are not pushed, as long as a count
+  of the history (`zig build bench-status`, `bench/status_bench.zig`). The history marks a commit as not
+  pushed only while the repository has a remote (`CommitInfo.unpushed`, which the app core sets,
   [ADR 0147](adr/index.md#0147)): one no branch of a remote holds, and one with a tag that waits
   for a push ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
 - **git's config** is the person's, but for the keys that change what a command the executors

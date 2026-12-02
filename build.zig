@@ -308,6 +308,23 @@ pub fn build(b: *std.Build) void {
     // need no git, so a step runs them.
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
 
+    // What a read of the status costs against real git with a long history loaded, in a
+    // repository it makes or the one its argument names. It runs only when asked for.
+    const status_bench = b.addExecutable(.{
+        .name = "status_bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/status_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "gitdesk_core", .module = core }},
+        }),
+    });
+    const run_status_bench = b.addRunArtifact(status_bench);
+    run_status_bench.addPassthruArgs();
+    b.step("bench-status", "Measure what a read of the status costs with a long history loaded")
+        .dependOn(&run_status_bench.step);
+    test_step.dependOn(&status_bench.step);
+
     // The macOS shell, a Swift package that links the static library and reads the header, and
     // carries the askpass helper: what it needs of the core is installed, and no more. Its
     // commands run in the repository's folder, from whichever folder `zig build` is run in.

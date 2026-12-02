@@ -506,7 +506,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   the app core and the scripts that run the tests on each, those that run a command on a
   rented server, and a remote over HTTP that asks for a password (`tools/http_remote.zig`),
   which the tests against git and the smoke test serve a repository with
-- `bench/`: What the view models cost with a long history or many changed files
+- `bench/`: What the view models cost with a long history or many changed files, and what a read
+  of the status costs against git with a long history loaded
 - `results/`: The runs of the planted faults, each with a summary of those no test caught
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
@@ -609,6 +610,10 @@ Other build steps:
   changes view cost with a long history or many changed files, and what a `shown` event costs
   with one window of a repository and with three (`bench/view_models_bench.zig`);
   `-Doptimize=ReleaseSafe` measures them as the app ships
+- `zig build bench-status`: Measures what a read of the status costs against real git with 50,
+  500 and 5 000 commits of the history loaded, and each command it runs, in a repository of
+  10 000 commits it makes, or in the one `zig build bench-status -- <folder>` names, which it
+  only reads (`bench/status_bench.zig`)
 
 ### Linking the core
 

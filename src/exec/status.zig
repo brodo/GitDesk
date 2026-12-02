@@ -3,13 +3,12 @@
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: six, then the count and the newest commits
-//! of the history the read asks for, the stashes and the files of the current branch's if git has
-//! any, the files resolved
+//! of the history the read asks for with those of it no branch of a remote has, the stashes and
+//! the files of the current branch's if git has any, the files resolved
 //! while an operation waits or conflicts are left, the conflicts the markers of
 //! each conflicted file mark, and while a `git am` or a
 //! rebase that applies patches waits with no file conflicted whether its patch
-//! is applied, then the one that says
-//! which of those commits are pushed. The working tree, its worktrees and the stash are read
+//! is applied. The working tree, its worktrees and the stash are read
 //! here; the refs (`refs.zig`), what git's config says of the branches (`branch_config.zig`), what
 //! waits (`waiting.zig`) and the history (`history.zig`) are read by the files of their own.
 
@@ -33,11 +32,11 @@ const out_beside = git.besideOf(Run.out);
 
 // A status takes no lock of the index from a command beside it: git runs with
 // `GIT_OPTIONAL_LOCKS=0` (git.zig), so it refreshes the index without writing it.
-const status_args = [_][]const u8{
+pub const status_args = [_][]const u8{
     "status",       "--porcelain=v2", "-z",                    "--branch",
     "--show-stash", "--no-renames",   "--untracked-files=all",
 };
-const remote_args = [_][]const u8{"remote"};
+pub const remote_args = [_][]const u8{"remote"};
 /// The files of a stash, before its commit and theirs, a commit a record each, which starts with
 /// `P` and its parents: the stash, whose changes are against its first parent, the commit it was
 /// made on; and its third parent if it has one, a commit without a parent of the untracked files
@@ -47,7 +46,7 @@ const stash_files_args = [_][]const u8{
     "--name-status", "--root", "--diff-merges=first-parent", "--format=P%P",        "--end-of-options",
 };
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
-const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
+pub const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
 
 /// The files of the stash of `branch`, the newest entry that names it
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
