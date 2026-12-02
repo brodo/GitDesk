@@ -189,7 +189,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .commitHasTag,
                 .payload = t.Tag,
             },
-            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .oneCommitSelected },
+            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick },
             .{ .name = .dismiss, .do = .back },
         },
     },

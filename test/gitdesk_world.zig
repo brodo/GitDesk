@@ -367,6 +367,8 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsHead = .moving } } },

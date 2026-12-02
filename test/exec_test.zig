@@ -3718,6 +3718,141 @@ test "a pick or a revert of several with commits left and none picked, continued
     }
 }
 
+/// What waits in `work` while GitDesk starts another command there (the test below).
+const Waiting = enum { merge, rebase, am, cherry_pick, revert, conflicts_left };
+
+/// What GitDesk starts while something waits (the test below).
+const Started = enum { reorder, squash, rebase, merge, cherry_pick, revert };
+
+/// The repository `work` where `waiting` stopped at a conflict, each file of it given HEAD's side
+/// and added: nothing is conflicted and nothing is to commit. The conflict a stash pop left stays.
+/// A branch `side` holds a commit of its own on the first commit. Its path.
+fn waitsResolved(s: *Sandbox, waiting: Waiting) ![]const u8 {
+    const repo = switch (waiting) {
+        .conflicts_left => left: {
+            const repo = try s.init("work");
+            try s.commitFile("work", "a.txt", "base\n", "Add a");
+            try s.write("work/a.txt", "stashed\n");
+            _ = try s.git("work", &.{ "stash", "--quiet" });
+            try s.commitFile("work", "a.txt", "ours\n", "Change a");
+            try s.gitFails("work", &.{ "stash", "pop", "--quiet" });
+            break :left repo;
+        },
+        inline else => |w| try stopInSeries(s, switch (w) {
+            .merge, .cherry_pick => .cherry_pick,
+            .rebase => .rebase_merge,
+            .am => .am,
+            .revert => .revert,
+            .conflicts_left => unreachable,
+        }),
+    };
+    if (waiting == .merge) {
+        _ = try s.git("work", &.{ "cherry-pick", "--abort" });
+        try s.gitFails("work", &.{ "merge", "--no-edit", "topic" });
+    }
+    if (waiting != .conflicts_left) _ = try s.git("work", &.{ "checkout", "HEAD", "--", "a.txt", "b.txt" });
+    const root = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }), "\n");
+    const tree = try s.arena().print("{s}^{{tree}}", .{root});
+    const side = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", root, "-m", "Side" }), "\n");
+    _ = try s.git("work", &.{ "branch", "side", side });
+    return repo;
+}
+
+/// What `started` did in a repository where `waiting` waits, as GitDesk's executor runs it: `done`
+/// or `failed`, then what waits after it: git's files of each operation, and the files unmerged.
+fn startedWhileWaiting(s: *Sandbox, waiting: Waiting, started: Started) ![]const u8 {
+    const repo = try waitsResolved(s, waiting);
+    const head = try s.revParse("work", "HEAD");
+    const parent = try s.revParse("work", "HEAD~1");
+    const branch = if (waiting == .rebase) "topic" else "main";
+    const result = switch (started) {
+        .reorder => s.call(.@"Git.Reorder", repo, .{ .shas = &.{head}, .before = parent }),
+        .squash => s.call(.@"Git.Squash", repo, squashRequest(&.{head}, parent, "Squashed")),
+        .rebase => s.call(.@"Git.Rebase", repo, .{ .branch = "side" }),
+        .merge => s.call(.@"Git.Merge", repo, .{ .branch = "side", .strategy = .merge }),
+        .cherry_pick => s.call(.@"Git.CherryPick", repo, .{
+            .shas = &.{try s.revParse("work", "side")},
+            .branch = branch,
+        }),
+        .revert => s.call(.@"Git.Revert", repo, .{ .sha = head }),
+    };
+    var out: std.Io.Writer.Allocating = .init(s.arena());
+    const w = &out.writer;
+    if (result) |_| try w.writeAll("done") else |e| switch (e) {
+        error.OpFailed => try w.writeAll("failed"),
+        else => return e,
+    }
+    try w.writeAll(";");
+    const heads = [_][]const u8{ "MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD" };
+    for (heads) |name| if (try s.exists(try s.arena().print("work/.git/{s}", .{name}))) try w.print(" {s}", .{name});
+    const unmerged = try unmergedPaths(s);
+    if (!std.mem.eql(u8, unmerged, "-")) try w.print(" unmerged:{s}", .{unmerged});
+    return out.written();
+}
+
+// What GitDesk withholds while an operation waits rests on this (docs/decisions.md). With nothing
+// conflicted and nothing to commit, git refuses a rebase, a reorder and a squash while a rebase or a
+// `git am` waits, and a merge while a merge or a cherry-pick waits. Where it doesn't refuse, a
+// rebase, a reorder, a squash and a cherry-pick run beside what waits: a merge and a cherry-pick
+// that wait are dropped, or both wait, as a squash beside a cherry-pick that stops with "cannot
+// amend"; a cherry-pick beside anything fails with git's sequencer's "is now empty". A merge runs
+// beside a revert and a `git am`, and a revert beside anything, which drops a cherry-pick that
+// waits. Every one of them is refused while conflicted files are left, as after a stash pop.
+test "what git does with a reorder, a squash, a rebase, a merge, a pick and a revert while another waits" {
+    const refused_rebase = .{ "failed; rebase-merge", "failed; rebase-apply" };
+    const cases = [_]struct { Waiting, Started, []const u8 }{
+        .{ .merge, .reorder, "failed; rebase-merge unmerged:a.txt,b.txt" },
+        .{ .merge, .squash, "done;" },
+        .{ .merge, .rebase, "done;" },
+        .{ .merge, .merge, "failed; MERGE_HEAD" },
+        .{ .merge, .cherry_pick, "done;" },
+        .{ .merge, .revert, "done; MERGE_HEAD" },
+        .{ .rebase, .reorder, refused_rebase[0] },
+        .{ .rebase, .squash, refused_rebase[0] },
+        .{ .rebase, .rebase, refused_rebase[0] },
+        .{ .rebase, .merge, "done; rebase-merge" },
+        .{ .rebase, .cherry_pick, "failed; rebase-merge" },
+        .{ .rebase, .revert, "done; rebase-merge" },
+        .{ .am, .reorder, refused_rebase[1] },
+        .{ .am, .squash, refused_rebase[1] },
+        .{ .am, .rebase, refused_rebase[1] },
+        .{ .am, .merge, "done; rebase-apply" },
+        .{ .am, .cherry_pick, "failed; rebase-apply CHERRY_PICK_HEAD" },
+        .{ .am, .revert, "done; rebase-apply" },
+        .{ .cherry_pick, .reorder, "failed; rebase-merge unmerged:a.txt,b.txt" },
+        .{ .cherry_pick, .squash, "failed; rebase-merge CHERRY_PICK_HEAD" },
+        .{ .cherry_pick, .rebase, "done;" },
+        .{ .cherry_pick, .merge, "failed; CHERRY_PICK_HEAD" },
+        .{ .cherry_pick, .cherry_pick, "failed; CHERRY_PICK_HEAD" },
+        .{ .cherry_pick, .revert, "done;" },
+        .{ .revert, .reorder, "failed; rebase-merge REVERT_HEAD unmerged:b.txt" },
+        .{ .revert, .squash, "done;" },
+        .{ .revert, .rebase, "done; REVERT_HEAD" },
+        .{ .revert, .merge, "done; REVERT_HEAD" },
+        .{ .revert, .cherry_pick, "failed; CHERRY_PICK_HEAD REVERT_HEAD" },
+        .{ .revert, .revert, "done; REVERT_HEAD" },
+        .{ .conflicts_left, .reorder, "failed; unmerged:a.txt" },
+        .{ .conflicts_left, .squash, "failed; unmerged:a.txt" },
+        .{ .conflicts_left, .rebase, "failed; unmerged:a.txt" },
+        .{ .conflicts_left, .merge, "failed; unmerged:a.txt" },
+        .{ .conflicts_left, .cherry_pick, "failed; unmerged:a.txt" },
+        .{ .conflicts_left, .revert, "failed; unmerged:a.txt" },
+    };
+    var mismatches: usize = 0;
+    for (cases) |case| {
+        const waiting, const started, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const got = try startedWhileWaiting(s, waiting, started);
+        if (!std.mem.eql(u8, expected, got)) {
+            mismatches += 1;
+            const args = .{ waiting, started, expected, got };
+            std.debug.print("{t} waits, {t}:\nexpected \"{s}\"\n     got \"{s}\"\n", args);
+        }
+    }
+    try expectEqual(0, mismatches);
+}
+
 test "a continue is done where it goes past its step, and fails with git's words where it stops at it" {
     // As git does it in the tests above: past the first step to the second's conflict, the
     // continue did what it was asked; refused at the first step, by a hook or a lock, it fails

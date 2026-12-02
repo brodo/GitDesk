@@ -81,9 +81,10 @@ pub const RenameBranchWithheld = enum { noRepository, rebasing, detached, unborn
 /// Why deleting the current branch is not offered: the condition `canDeleteBranch`.
 pub const DeleteBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultBranch };
 
-/// Why merging into, squashing into or rebasing the current branch is not offered: the condition
-/// `onBranchWithCommit`.
-pub const MergeWithheld = enum { noRepository, rebasing, detached, unborn };
+/// Why merging into, squashing into or rebasing the current branch is not offered: the conditions
+/// `onBranchWithCommit` and `canRebaseBranch`. Something waits that git refuses to start them
+/// beside, or runs them beside and drops (`waiting`).
+pub const MergeWithheld = enum { noRepository, rebasing, detached, unborn, waiting };
 
 /// Why the commit is not offered: the condition `canCommit`.
 pub const CommitWithheld = enum {
@@ -93,7 +94,7 @@ pub const CommitWithheld = enum {
 };
 
 /// Why merging the branch compared is not offered: the condition `canMergeCompared`.
-pub const MergeComparedWithheld = enum { notComparing, nothingBehind };
+pub const MergeComparedWithheld = enum { notComparing, waiting, nothingBehind };
 
 /// Why comparing the current branch with another is not offered: the history shows another branch,
 /// or the repository has no branch but the current one. The condition `canCompareBranch`.
@@ -102,13 +103,18 @@ pub const CompareWithheld = enum { showsOther, noOtherBranch };
 // The reasons of the items of the menu Commit, which act on the commits the history has selected
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): commits are moved by the keyboard
 // (`moving`), the history shows a branch not checked out (`otherBranch`), a comparison is shown
-// (`comparing`), and no commit or several are selected (`notOne`).
+// (`comparing`), and no commit or several are selected (`notOne`). An operation waits, or
+// conflicted files are left, which a reorder, a squash and a cherry-pick can't start beside, and a
+// revert only the conflicted files (`waiting`).
 
 /// The condition `oneCommitSelected`.
 pub const OneCommitWithheld = enum { moving, notOne };
 
+/// The condition `canCherryPick`.
+pub const CherryPickWithheld = enum { moving, waiting, notOne };
+
 /// The condition `oneCommitOfCurrentSelected`.
-pub const RevertWithheld = enum { moving, otherBranch, notOne };
+pub const RevertWithheld = enum { moving, waiting, otherBranch, notOne };
 
 /// The condition `commitIsHead`: the commit selected is not the latest one, or none is.
 pub const AmendWithheld = enum { moving, otherBranch, notHead };
@@ -121,7 +127,7 @@ pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
-pub const ReorderWithheld = enum { moving, otherBranch, comparing, noneSelected, notRewritable };
+pub const ReorderWithheld = enum { moving, waiting, otherBranch, comparing, noneSelected, notRewritable };
 
 /// The condition `commitHasTag`.
 pub const TagWithheld = enum { moving, notOne, untagged };

@@ -234,9 +234,17 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
             .window(.repositoryOpen),
         }, .why = t.MergeWithheld },
+        // Nothing waits beside a rebase, as git refuses one or drops what waits (docs/decisions.md).
+        .{ .name = .canRebaseBranch, .reads = &.{
+            .view,
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.MergeWithheld },
         .{ .name = .branchIsNotDefault, .reads = &.{
             .window(.@"repo.branchIsDefault"),
             .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
             .window(.repositoryOpen),
         } },
         // The branch of a row's menu, else the one the history shows, is there and not checked out
@@ -272,7 +280,14 @@ pub const machine: uim.Machine = .{
             .param(.sha),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
+            .window(.@"repo.operation"),
         }, .why = t.RevertWithheld },
+        // A cherry-pick, a reorder and a squash start while nothing waits (docs/decisions.md).
+        .{ .name = .canCherryPick, .reads = &.{
+            .param(.sha),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+        }, .why = t.CherryPickWithheld },
         // Reorder acts on the commits the history has selected, several of them.
         .{ .name = .selectedCommitsReorderable, .reads = &.{
             .window(.@"selection.commits"),
@@ -280,6 +295,7 @@ pub const machine: uim.Machine = .{
             .window(.@"history.comparing"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
+            .window(.@"repo.operation"),
         }, .why = t.ReorderWithheld },
         // A rewrite warns of the force push it requires where it writes again a commit the
         // upstream holds, as GitHub Desktop's `warnAboutRemoteCommits` asks (docs/decisions.md).
@@ -348,6 +364,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .canMergeCompared, .reads = &.{
             .window(.@"history.comparing"),
             .window(.@"history.compareBehind"),
+            .window(.@"history.mergeStrategy"),
+            .window(.@"repo.operation"),
         }, .why = t.MergeComparedWithheld },
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
@@ -435,10 +453,12 @@ pub const machine: uim.Machine = .{
             .projection(.commitRewritable),
             .window(.@"history.comparing"),
             .window(.@"history.showsOther"),
+            .window(.@"repo.operation"),
         } },
         // Commits moved by the keyboard (ADR 0184).
         .{ .name = .moving, .reads = &.{.window(.@"history.moving")} },
         .{ .name = .notMoving, .reads = &.{.window(.@"history.moving")} },
+        .{ .name = .dragsCommits, .reads = &.{ .window(.@"history.moving"), .window(.@"repo.operation") } },
         .{ .name = .placeCanGoUp, .reads = &.{.window(.@"history.placeUp")} },
         .{ .name = .placeCanGoDown, .reads = &.{.window(.@"history.placeDown")} },
         .{ .name = .placeByMoved, .reads = &.{.window(.@"history.placeByMoved")} },
@@ -641,7 +661,7 @@ pub const machine: uim.Machine = .{
             .when = .onBranchWithCommit,
             .params = .of(.{ .mergeOrSquash = .squash }),
         },
-        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog), .when = .onBranchWithCommit },
+        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog), .when = .canRebaseBranch },
         .{
             .name = .@"branch.updateFromDefault",
             .do = .to(.@"Op.Merge"),

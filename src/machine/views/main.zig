@@ -217,7 +217,7 @@ pub const views: []const uim.def.View = &.{
             .{
                 .name = .@"commit.cherryPick",
                 .do = .to(.CherryPickDialog),
-                .when = .oneCommitSelected,
+                .when = .canCherryPick,
                 .given = commit,
             },
             .{
@@ -268,7 +268,8 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.DiffTextSelection,
             },
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
-            .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .notMoving, .payload = t.CommitDrag },
+            // A drag reorders, squashes or cherry-picks: not while something waits.
+            .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .dragsCommits, .payload = t.CommitDrag },
             // The description of the commit shown: its button shows it whole or collapses it, and
             // the shell reports whether it is longer than its box collapsed, which only it can
             // measure, and which the button shows for, as GitHub Desktop's expander

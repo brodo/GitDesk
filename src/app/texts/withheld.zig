@@ -123,8 +123,9 @@ pub fn deleteBranchWithheld(reason: t.DeleteBranchWithheld) []const u8 {
     };
 }
 
-/// Why `action`, a merge, a squash and merge or a rebase of the current branch, is not offered.
-pub fn mergeWithheld(reason: t.MergeWithheld, action: M.Action) []const u8 {
+/// Why `action`, a merge, a squash and merge or a rebase of the current branch, is not offered,
+/// with the `operation` that waits.
+pub fn mergeWithheld(a: Allocator, reason: t.MergeWithheld, action: M.Action, operation: ?t.Operation) []const u8 {
     return switch (reason) {
         .noRepository => no_repository,
         .rebasing => rebase_waits,
@@ -133,6 +134,7 @@ pub fn mergeWithheld(reason: t.MergeWithheld, action: M.Action) []const u8 {
         else
             "HEAD is detached: check out a branch to merge into",
         .unborn => no_commits,
+        .waiting => continueOrAbortFirst(a, operation),
     };
 }
 
@@ -170,10 +172,11 @@ fn resolveFirst(a: Allocator, conflicted: u32) []const u8 {
     return must(a.print("Resolve {d} conflicted {s} first", .{ conflicted, plural(conflicted, "file", "files") }));
 }
 
-/// Why merging the branch compared is not offered.
-pub fn mergeComparedWithheld(reason: t.MergeComparedWithheld) []const u8 {
+/// Why merging the branch compared is not offered, with the `operation` that waits.
+pub fn mergeComparedWithheld(a: Allocator, reason: t.MergeComparedWithheld, operation: ?t.Operation) []const u8 {
     return switch (reason) {
         .notComparing => "Choose a branch to compare first",
+        .waiting => continueOrAbortFirst(a, operation),
         .nothingBehind => "The current branch has every commit of the branch compared",
     };
 }
@@ -187,10 +190,19 @@ pub fn compareWithheld(reason: t.CompareWithheld) []const u8 {
 }
 
 /// Why an item of the menu Commit is not offered, for a reason of any of the conditions of the
-/// commits selected, whose cases share their names (`t.ReorderWithheld` and the others).
-pub fn selectedCommitsWithheld(comptime Reason: type, reason: Reason) []const u8 {
+/// commits selected, whose cases share their names (`t.ReorderWithheld` and the others), with the
+/// `operation` that waits.
+pub fn selectedCommitsWithheld(
+    a: Allocator,
+    comptime Reason: type,
+    reason: Reason,
+    operation: ?t.Operation,
+) []const u8 {
     return switch (reason) {
-        inline else => |r| comptime selectedCommitsWords(@tagName(r)),
+        inline else => |r| if (comptime std.mem.eql(u8, @tagName(r), "waiting"))
+            continueOrAbortFirst(a, operation)
+        else
+            comptime selectedCommitsWords(@tagName(r)),
     };
 }
 

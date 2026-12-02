@@ -225,8 +225,9 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// Merge, Squash and Merge and Rebase act on the current branch, which is one with a commit, as
-        /// GitHub Desktop's items need `onBranch`.
+        /// Merge and Squash and Merge act on the current branch, which is one with a commit, as
+        /// GitHub Desktop's items need `onBranch`, and git refuses them while a merge or a
+        /// cherry-pick waits (`mergeRefused`).
         pub fn onBranchWithCommit(
             view: View,
             tip: t.Tip,
@@ -235,13 +236,48 @@ pub fn Of(comptime M: type) type {
         ) uim.Holds(t.MergeWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.MergeWithheld, off) };
+            if (mergeRefused(operation)) return .{ .no = .waiting };
             return .yes;
         }
 
+        /// Rebase acts on the current branch, which is one with a commit, and while nothing waits
+        /// (`rewriteRefused`).
+        pub fn canRebaseBranch(
+            view: View,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.MergeWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.MergeWithheld, off) };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            return .yes;
+        }
+
+        /// git refuses a merge while a merge or a cherry-pick waits, and while conflicted files are
+        /// left; it merges beside a revert and a `git am` that wait (test/exec_test.zig, "while
+        /// another waits").
+        fn mergeRefused(operation: ?t.Operation) bool {
+            return switch (operation orelse return false) {
+                .merge, .cherryPick, .conflictsLeft => true,
+                .rebase, .revert, .am => false,
+            };
+        }
+
+        /// A rebase, a reorder, a squash and a cherry-pick can't start while anything waits: git
+        /// refuses them, or starts them beside what waits, which it then drops or keeps waiting
+        /// with a step it can't take, as a squash that can't amend beside a cherry-pick
+        /// (test/exec_test.zig, "while another waits"). GitHub Desktop's history offers none of
+        /// them while a merge, a rebase or a cherry-pick waits (docs/decisions.md).
+        fn rewriteRefused(operation: ?t.Operation) bool {
+            return operation != null;
+        }
+
         /// The current branch is one with a commit, and not the default branch: it is updated from
-        /// the default branch, as GitHub Desktop's item needs `onBranch`.
-        pub fn branchIsNotDefault(branchIsDefault: bool, tip: t.Tip, open: bool) bool {
-            return open and tip == .branch and !branchIsDefault;
+        /// the default branch, as GitHub Desktop's item needs `onBranch`, by a merge, which git
+        /// refuses while a merge or a cherry-pick waits.
+        pub fn branchIsNotDefault(branchIsDefault: bool, tip: t.Tip, operation: ?t.Operation, open: bool) bool {
+            return open and tip == .branch and !branchIsDefault and !mergeRefused(operation);
         }
 
         /// A branch is selected, by a row's menu or by the history, and it is not the current one.
@@ -305,14 +341,31 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// A commit is named, of the history of the current branch.
+        /// A commit is named, of the history of the current branch. git refuses a revert while
+        /// conflicted files are left, and reverts beside an operation that waits
+        /// (test/exec_test.zig, "while another waits").
         pub fn oneCommitOfCurrentSelected(
             sha: ?[]const u8,
             showsOther: bool,
             isMoving: bool,
+            operation: ?t.Operation,
         ) uim.Holds(t.RevertWithheld) {
             if (isMoving) return .{ .no = .moving };
+            if (operation == .conflictsLeft) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
+            if (sha == null) return .{ .no = .notOne };
+            return .yes;
+        }
+
+        /// A commit is named to pick, and none is moved by the keyboard, while nothing waits
+        /// (`rewriteRefused`).
+        pub fn canCherryPick(
+            sha: ?[]const u8,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.CherryPickWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
             if (sha == null) return .{ .no = .notOne };
             return .yes;
         }
@@ -325,8 +378,10 @@ pub fn Of(comptime M: type) type {
             isComparing: bool,
             showsOther: bool,
             isMoving: bool,
+            operation: ?t.Operation,
         ) uim.Holds(t.ReorderWithheld) {
             if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
             if (isComparing) return .{ .no = .comparing };
             if (commits == 0) return .{ .no = .noneSelected };
@@ -455,8 +510,17 @@ pub fn Of(comptime M: type) type {
         }
 
         /// A comparison is shown, and the compared branch has commits to bring into the current one.
-        pub fn canMergeCompared(isComparing: bool, compareBehind: bool) uim.Holds(t.MergeComparedWithheld) {
+        /// The comparison's button merges, squashes or rebases by the strategy picked, as Merge,
+        /// Squash and Merge and Rebase do (`mergeRefused`, `rewriteRefused`).
+        pub fn canMergeCompared(
+            isComparing: bool,
+            compareBehind: bool,
+            strategy: t.MergeStrategy,
+            operation: ?t.Operation,
+        ) uim.Holds(t.MergeComparedWithheld) {
             if (!isComparing) return .{ .no = .notComparing };
+            const refused = if (strategy == .rebase) rewriteRefused(operation) else mergeRefused(operation);
+            if (refused) return .{ .no = .waiting };
             if (!compareBehind) return .{ .no = .nothingBehind };
             return .yes;
         }
@@ -712,9 +776,10 @@ pub fn Of(comptime M: type) type {
         /// to HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose
         /// list is not the history the place moves in
         /// (docs/adr/index.md#0184),
-        /// nor in the history of a branch not checked out (ADR 0215).
-        pub fn commitReorderable(rewritable: bool, isComparing: bool, showsOther: bool) bool {
-            return !isComparing and !showsOther and rewritable;
+        /// nor in the history of a branch not checked out (ADR 0215), nor while something waits
+        /// (`rewriteRefused`).
+        pub fn commitReorderable(rewritable: bool, isComparing: bool, showsOther: bool, operation: ?t.Operation) bool {
+            return !isComparing and !showsOther and rewritable and !rewriteRefused(operation);
         }
 
         pub fn moving(value: bool) bool {
@@ -723,6 +788,13 @@ pub fn Of(comptime M: type) type {
 
         pub fn notMoving(value: bool) bool {
             return !value;
+        }
+
+        /// Commits are dragged to reorder, squash or cherry-pick them: not while they are moved by
+        /// the keyboard, nor while something waits (`rewriteRefused`), as GitHub Desktop's rows
+        /// are not draggable while a multi-commit operation is in progress.
+        pub fn dragsCommits(isMoving: bool, operation: ?t.Operation) bool {
+            return !isMoving and !rewriteRefused(operation);
         }
 
         pub fn placeCanGoUp(value: bool) bool {

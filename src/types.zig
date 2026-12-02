@@ -267,6 +267,7 @@ pub const CommitWithheld = state.CommitWithheld;
 pub const MergeComparedWithheld = state.MergeComparedWithheld;
 pub const CompareWithheld = state.CompareWithheld;
 pub const OneCommitWithheld = state.OneCommitWithheld;
+pub const CherryPickWithheld = state.CherryPickWithheld;
 pub const RevertWithheld = state.RevertWithheld;
 pub const AmendWithheld = state.AmendWithheld;
 pub const CheckoutCommitWithheld = state.CheckoutCommitWithheld;

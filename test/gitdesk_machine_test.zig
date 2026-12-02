@@ -36,6 +36,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .diffShown, "no diff is shown" },
     .{ .diffTextSelected, "no text is selected" },
     .{ .diffTextShown, "no diff is shown" },
+    .{ .dragsCommits, "a gesture on a commit's row, which has no control" },
     .{ .failedInGit, "the error dialog hides Open in Terminal" },
     .{ .filterHidesEveryFile, "Clear Filter is hidden while the filter hides nothing" },
     .{ .filterOptionOn, "the popover's Clear is hidden while no option is on" },
