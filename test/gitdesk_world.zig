@@ -379,6 +379,30 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
+    } ++ stash_off_branch;
+
+    /// Stashed Changes requires a stash, and git names one only on a branch with a commit
+    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
+    /// the executor and the fake read it: the status that says HEAD is detached, a rebase waits or
+    /// the branch has no commit closes the view in the message that brings it, and before it the
+    /// model holds HEAD on the branch. So the view never gives the reasons of HEAD off a branch
+    /// (test/journey_withheld.zig, "Stashed Changes closes as HEAD leaves the branch").
+    const stash_off_branch = off: {
+        const reasons = [_]M.Reason{
+            .{ .canUseRemote = .rebasing },       .{ .canUseRemote = .detached },
+            .{ .canPull = .rebasing },            .{ .canPull = .detached },
+            .{ .canPull = .unborn },              .{ .canPush = .rebasing },
+            .{ .canPush = .detached },            .{ .canPush = .unborn },
+            .{ .canCreateBranch = .rebasing },    .{ .canCreateBranch = .unborn },
+            .{ .canRenameBranch = .rebasing },    .{ .canRenameBranch = .detached },
+            .{ .canRenameBranch = .unborn },      .{ .canDeleteBranch = .rebasing },
+            .{ .canDeleteBranch = .detached },    .{ .canDeleteBranch = .unborn },
+            .{ .onBranchWithCommit = .rebasing }, .{ .onBranchWithCommit = .detached },
+            .{ .onBranchWithCommit = .unborn },   .{ .changesOnBranch = .notOnBranch },
+        };
+        var points: [reasons.len]S.Point = undefined;
+        for (&points, reasons) |*p, reason| p.* = .{ .reason = .{ .view = .StashView, .reason = reason } };
+        break :off points;
     };
 
     /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).

@@ -21,7 +21,8 @@ fn why(j: *Journey, action: M.Action) ![]const u8 {
 /// The states of the repository each reason of the global actions' conditions is given in: no
 /// remote; a branch not published; ahead, behind and diverged; up to date with no changes; HEAD
 /// detached with changes; a rebase that waits; a branch without a commit that is not the default
-/// one. Each has a stash, which the stashed changes' view requires.
+/// one. Those on a branch with a commit have a stash, which the stashed changes' view requires;
+/// the others have none, as only a branch with a commit has one (ADR 0247).
 const states = [_]Over{
     .{ .remote = false, .published = &.{}, .stash = true },
     .{ .published = &.{"feature-x"}, .stash = true },
@@ -29,14 +30,16 @@ const states = [_]Over{
     .{ .behind = 1, .stash = true },
     .{ .ahead = 1, .behind = 1, .stash = true },
     .{ .changes = &.{}, .stash = true },
-    .{ .tip = .detached, .branch = "", .stash = true },
-    .{ .tip = .detached, .branch = "", .operation = .rebase, .stash = true },
-    .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0, .stash = true },
+    .{ .tip = .detached, .branch = "" },
+    .{ .tip = .detached, .branch = "", .operation = .rebase },
+    .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 },
 };
 
 /// The status of `demo` as `over` says, which every view the journeys open here stays open over.
+/// The stashed changes' view is visited in the states with a stash alone.
 fn visit(j: *Journey, view: M.View) !void {
     for (states) |over| {
+        if (view == .StashView and !over.stash) continue;
         j.notify(.{ .status = j.status(over) });
         expectEqual(view, (try j.top()).view) catch |e| {
             std.debug.print("{t} closed under the status {any}\n", .{ view, over });
@@ -201,13 +204,7 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2", .path = "app.js", .from = 3, .to = 4 });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     // A rebase that starts under the menu of a commit's lines leaves it open.
-    j.notify(.{ .status = j.status(.{
-        .changes = &.{},
-        .stash = true,
-        .tip = .detached,
-        .branch = "",
-        .operation = .rebase,
-    }) });
+    j.notify(.{ .status = j.status(.{ .changes = &.{}, .tip = .detached, .branch = "", .operation = .rebase }) });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     j.send(.dismiss, {});
     j.notify(.{ .status = j.status(.{ .stash = true }) });
@@ -215,6 +212,27 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     // The stashed changes.
     j.send(.@"area.select", .{ .area = .stash });
     try visit(j, .StashView);
+}
+
+test "Stashed Changes closes as HEAD leaves the branch, and gives no reason off one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // git names a stash only on a branch with a commit (ADR 0247): a status read after HEAD was
+    // detached, a rebase began or a branch without a commit was checked out names none, and the
+    // view that requires one shows the changes in the same message. Before that status, the model
+    // holds HEAD on the branch.
+    const off_branch = [_]Over{
+        .{ .tip = .detached, .branch = "" },
+        .{ .tip = .detached, .branch = "", .operation = .rebase },
+        .{ .tip = .unborn, .branch = "orphan", .commits = &.{}, .totalCommits = 0 },
+    };
+    for (off_branch) |over| {
+        j.notify(.{ .status = j.status(.{ .stash = true }) });
+        j.send(.@"area.select", .{ .area = .stash });
+        try j.expectView(.StashView);
+        j.notify(.{ .status = j.status(over) });
+        try j.expectView(.ChangesView);
+    }
 }
 
 test "the menu bar's items of the commits selected say why they are not offered" {

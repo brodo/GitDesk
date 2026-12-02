@@ -102,7 +102,10 @@ none; nor a report late for a step of an effect that ends every call that asks f
 repository's settings, each the last step of its calls
 ([ADR 0204](adr/index.md#0204)).
 The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`
-of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
+of a merge and of a cherry-pick, whose forms are checked in the message that submits them; and
+by what git gives: the reasons Stashed Changes would give for HEAD detached, a rebase that waits
+and a branch without a commit, as only a branch with a commit has a stash (ADR 0247), so the
+status that says HEAD left the branch closes the view that requires one. Each
 exploration takes them as settled and ends once it reached every other point, and a round that
 reaches one is a violation. A point a round of this budget may miss is held by a journey: the
 test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points
