@@ -196,7 +196,9 @@ The levels are the library's. GitDesk's tests at each level:
     and runs none of the calls it began but those that ask the person or wait for the shell. The
     settling waits 2 seconds at most and goes on, the next check finding what came. `idle` is a
     check: it waits for those calls alone to end, tries again for 15 seconds and then fails. A
-    snapshot is taken once two pictures in a row are the same, or after 2 seconds
+    snapshot is taken once two pictures in a row are the same, or after 2 seconds. A shell
+    command of `run` or `holds` runs beside the main thread, which looks whether it ended every
+    20 ms and for as long as it takes, so the window answers while a slow one runs
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts

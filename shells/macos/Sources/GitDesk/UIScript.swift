@@ -171,6 +171,9 @@ final class UIScript {
     }
     /// When the command first tried again, while it does.
     private var retrying: Double?
+    /// The shell command of `run` that runs: the main thread doesn't wait for it, so the window
+    /// answers while it does.
+    private var ran: Process?
     /// When the script last sent a click.
     private var lastClick = 0.0
     /// How many events and effects the core handed the shell.
@@ -288,6 +291,24 @@ final class UIScript {
         if Self.now - since > 15 { fail(why()) }
         after(0.02) { self.step() }
         return .later
+    }
+
+    /// How the shell command of `command` ended, which it starts where none runs, or nil while it
+    /// runs: the command is then tried again in a moment, for as long as it takes.
+    private func ended(_ command: [String]) -> Int32? {
+        if let shell = ran, !shell.isRunning {
+            ran = nil
+            return shell.terminationStatus
+        }
+        if ran == nil {
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = ["-c", command.dropFirst().joined(separator: " ")]
+            do { try shell.run() } catch { fail("the command didn't start: \(error)") }
+            ran = shell
+        }
+        after(0.02) { self.step() }
+        return nil
     }
 
     /// The commands that act: each is followed once what it caused settled (`settled`).
@@ -1168,12 +1189,8 @@ final class UIScript {
             guard let address = Browser.answer(refusing: said) else { return retry("no address is asked to open") }
             if address != argument { fail("the address asked to open is \(address)") }
         case "run":
-            let shell = Process()
-            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-            shell.arguments = ["-c", command.dropFirst().joined(separator: " ")]
-            try? shell.run()
-            shell.waitUntilExit()
-            if shell.terminationStatus != 0 { fail("the command failed") }
+            guard let status = ended(command) else { return .later }
+            if status != 0 { fail("the command failed") }
         case "snapshot":
             // Two pictures in a row the same: what moves, such as a sidebar that hides, is done.
             let pictures = pictures(argument)
@@ -1192,12 +1209,8 @@ final class UIScript {
                 do { try png.write(to: URL(fileURLWithPath: file)) } catch { fail("\(file) not written: \(error)") }
             }
         case "holds":
-            let shell = Process()
-            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-            shell.arguments = ["-c", command.dropFirst().joined(separator: " ")]
-            try? shell.run()
-            shell.waitUntilExit()
-            if shell.terminationStatus != 0 { return retry("the command fails") }
+            guard let status = ended(command) else { return .later }
+            if status != 0 { return retry("the command fails") }
         case "idle":
             if working { return retry("the core runs a call") }
         case "quit":
