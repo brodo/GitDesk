@@ -131,15 +131,16 @@ be left, at the cost above.
 
 ## Tried
 
-[`uim/test/sometimes_spike_test.zig`](../../uim/test/sometimes_spike_test.zig) tries the three
-ways on one small machine. An app core shows its rows four to a page, and states, three calls down
-from `viewModel`, that they are sometimes on more than one page, and on more than a thousand, which
-no session reaches. For each way, eight seeds on the scheduler and eight through a host on real
-threads count what was stated and name the one no seed reached. Two runtimes on one thread each
-keep what their own hooks stated, where the record is the runtime's. Off, each way runs at compile
-time, which a store to a variable of the thread can't, and the value handed down has no size. In
-the spike the hooks install the record themselves, in place of the runtime, and the world's check
-counts it in place of the simulator.
+The spike, `uim/test/sometimes_spike_test.zig` of commit 72db40bd, whose machine
+[`uim/test/sometimes_machine.zig`](../../uim/test/sometimes_machine.zig) holds with the record
+installed by the runtime, tries the three ways on one small machine. An app core shows its rows
+four to a page, and states, three calls down from `viewModel`, that they are sometimes on more
+than one page, and on more than a thousand, which no session reaches. For each way, eight seeds
+on the scheduler and eight through a host on real threads count what was stated and name the one
+no seed reached. Two runtimes on one thread each keep what their own hooks stated, where the
+record is the runtime's. Off, each way runs at compile time, which a store to a variable of the
+thread can't, and the value handed down has no size. In the spike the hooks install the record
+themselves, in place of the runtime, and the world's check counts it in place of the simulator.
 
 ## Relations
 

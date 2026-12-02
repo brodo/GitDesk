@@ -92,7 +92,14 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     // Its variables and its argument are how git hands it the question
     // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     .askpass = .{ .imports = &.{}, .io = .any, .reads_process = true },
-    .library = .{ .imports = &.{.library}, .modules = &.{ "uim", "machine" }, .io = .any, .reads_process = true },
+    // The root file of a program, which asks the library to count what an app core states is
+    // sometimes so (`uim.Options`).
+    .library = .{
+        .imports = &.{.library},
+        .modules = &.{ "uim", "machine", "root" },
+        .io = .any,
+        .reads_process = true,
+    },
     // Its build's options, and what its program and its test import.
     .watcher = .{
         .imports = &.{.watcher},
