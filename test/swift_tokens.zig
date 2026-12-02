@@ -8,7 +8,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-pub const Kind = enum { identifier, number, string, operator, punctuation, attribute, directive };
+pub const Kind = enum { identifier, number, string, regex, operator, punctuation, attribute, directive };
 
 pub const Token = struct {
     kind: Kind,
@@ -54,6 +54,11 @@ pub fn tokenize(a: Allocator, source: []const u8, first_line: u32) Error![]const
             if (c == '"' or (c == '#' and opensString(source, i))) {
                 i = try skipString(source, i, &line);
                 break :kind .string;
+            }
+            if (regexEnd(out.items, source, i)) |end| {
+                line += @intCast(std.mem.count(u8, source[i..end], "\n"));
+                i = end;
+                break :kind .regex;
             }
             if (c == '#' or c == '@') {
                 i += 1;
@@ -156,6 +161,43 @@ fn isIdentifier(c: u8) bool {
 
 fn isOperator(c: u8) bool {
     return std.mem.indexOfScalar(u8, "=-+!*%<>&|^~?/", c) != null;
+}
+
+/// The index after the regex literal that starts at `i`, if one does: `#/…/#`, which may run
+/// over lines, with its hashes, or `/…/` where an expression begins, after `(`, `[`, `{`, `,`,
+/// `:`, `=` or another operator, `return` or `case`, on one line and neither beginning nor
+/// ending with a space, as Swift reads it. A `/` elsewhere divides.
+fn regexEnd(before: []const Token, source: []const u8, i: usize) ?usize {
+    var hashes: usize = 0;
+    while (i + hashes < source.len and source[i + hashes] == '#') hashes += 1;
+    if (i + hashes >= source.len or source[i + hashes] != '/') return null;
+    var j = i + hashes + 1;
+    if (hashes == 0) {
+        if (j >= source.len or std.mem.indexOfScalar(u8, " /*=", source[j]) != null) return null;
+        if (before.len != 0) {
+            const last = before[before.len - 1];
+            const starts = switch (last.kind) {
+                .operator => true,
+                .punctuation => std.mem.indexOfScalar(u8, "([{,:;", last.text[0]) != null,
+                .identifier => std.mem.eql(u8, last.text, "return") or std.mem.eql(u8, last.text, "case"),
+                else => false,
+            };
+            if (!starts) return null;
+        }
+    }
+    while (j < source.len) : (j += 1) {
+        const c = source[j];
+        if (c == '\\') {
+            j += 1;
+            continue;
+        }
+        if (c == '\n' and hashes == 0) return null;
+        if (c == '/' and closesWith(source, j + 1, hashes)) {
+            if (hashes == 0 and source[j - 1] == ' ') return null;
+            return j + 1 + hashes;
+        }
+    }
+    return null;
 }
 
 /// Whether the `#` at `i` opens a raw string: `#"`, `##"` and so on.
@@ -377,6 +419,25 @@ test "an interpolation may hold parentheses, strings with their own, and comment
         .{ "text", "n: ", 1 },
         .{ "interpolation", "count(of: \")\", \"\\(x ? \"a)\" : f(y))\") /* ) */", 1 },
         .{ "text", " files", 1 },
+    });
+}
+
+test "a regex literal is one token where an expression begins, and a slash elsewhere divides" {
+    try expectTokens(
+        \\let r = /"(a|b)" \/ c/, n = x/y
+        \\let e = #/
+        \\  "x" / y
+        \\/#
+    , &.{
+        .{ .identifier, "let", 1 },          .{ .identifier, "r", 1 },              .{ .operator, "=", 1 },
+        .{ .regex, "/\"(a|b)\" \\/ c/", 1 }, .{ .punctuation, ",", 1 },             .{ .identifier, "n", 1 },
+        .{ .operator, "=", 1 },              .{ .identifier, "x", 1 },              .{ .operator, "/", 1 },
+        .{ .identifier, "y", 1 },            .{ .identifier, "let", 2 },            .{ .identifier, "e", 2 },
+        .{ .operator, "=", 2 },              .{ .regex, "#/\n  \"x\" / y\n/#", 2 },
+    });
+    try expectTokens("a = b / c / d", &.{
+        .{ .identifier, "a", 1 }, .{ .operator, "=", 1 }, .{ .identifier, "b", 1 }, .{ .operator, "/", 1 },
+        .{ .identifier, "c", 1 }, .{ .operator, "/", 1 }, .{ .identifier, "d", 1 },
     });
 }
 
