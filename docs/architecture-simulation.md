@@ -595,6 +595,13 @@ from the calls the simulator hands it. GitDesk's part of it:
   checks of a session, the start of the app and of its repository, the bytes may not double and
   grow by 16 KiB over 96 checks while the rows stay as many (`Core.growth`). The brief
   exploration finds no such growth.
+- **The work of an event.** Per view, the rows the view models of the events since the last
+  check held may be the rows that changed in them and 16 more, as many as a dialog shows of its
+  own (`Core.workOf`). The views whose models hold more, built again with each event though
+  nothing in them changed, are left out, each with the issue that says why (`Core.unbound`):
+  the history, the changes and the stash, and the dialogs that pick a branch, which list every
+  branch. The view models built are not held to those that changed: the runtime builds every
+  view model of every window with each event.
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an

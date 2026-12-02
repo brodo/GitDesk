@@ -108,19 +108,70 @@ pub const Core = struct {
     }
 
     /// The bytes the app core holds, per window it has open: what a session that keeps showing
-    /// as much may not grow.
+    /// as much may not grow. And per view, the rows the view models of an event hold, held to the
+    /// rows that changed in them (`workOf`).
     pub const measures = [_]uim.sim.Measure(Core){.{
         .name = "the bytes the app core holds per window",
         .read = bytesPerWindow,
         .against = "the rows its views show and its histories keep, per window",
         .shown = rowsShown,
-    }};
+    }} ++ workOf();
     /// A session of an exploration holds a few hundred checks; the first 96, the start of the app
     /// and of its repository, fill what the app core holds before it shows it. Past them, the bytes
     /// may not double and grow by 16 KiB over 96 checks while the rows shown stay as many.
     pub const growth: uim.sim.Growth = .{ .window = 96, .percent = 100, .by = 16 << 10, .after = 96 };
 
-    fn bytesPerWindow(core: *Core) u64 {
+    /// The views whose work is not held to what changed, each with the issue that says why: their
+    /// view models hold more rows than a dialog shows, built again with each event though none of
+    /// them changed.
+    const unbound = [_]M.View{
+        // f0ae552 "Every view model of every window is built with each event": its first page of
+        // commits, the files of the commits selected and the diff of one.
+        .HistoryView,
+        // ada8229 "A long list of changes costs each event what grows with it": every changed
+        // file, with no range.
+        .ChangesView,
+        // f0ae552: the files of the stash and the diff of one.
+        .StashView,
+        // 1d4a815 "A dialog that picks a branch builds every branch with each event": every
+        // branch, with no range, in the three views of its model.
+        .MergeDialog,
+        .RebaseDialog,
+        .CherryPickDialog,
+    };
+
+    /// Per view but those `unbound` names: the rows its view models held in the events since the
+    /// last check may be those that changed and `rows_besides` more, as many as a dialog shows of
+    /// its own. The view models built are not held to those that changed: every view model of
+    /// every window is built with each event (f0ae552), as the runtime asks for each.
+    fn workOf() [@typeInfo(M.View).@"enum".field_names.len - unbound.len]uim.sim.Measure(Core) {
+        const views = std.enums.values(M.View);
+        var out: [views.len - unbound.len]uim.sim.Measure(Core) = undefined;
+        var at: usize = 0;
+        inline for (views) |view| {
+            if (comptime std.mem.indexOfScalar(M.View, &unbound, view) != null) continue;
+            const Of = struct {
+                fn built(_: *Core, work: *const uim.sim.Work) u64 {
+                    return work.of(view).rows;
+                }
+                fn changed(_: *Core, work: *const uim.sim.Work) u64 {
+                    return work.of(view).changed_rows;
+                }
+            };
+            out[at] = .{
+                .name = "the rows the view models of " ++ @tagName(view) ++ " held",
+                .read = Of.built,
+                .against = "the rows that changed in them",
+                .shown = Of.changed,
+                .bound = .{ .by = rows_besides },
+            };
+            at += 1;
+        }
+        return out;
+    }
+    const rows_besides = 16;
+
+    fn bytesPerWindow(core: *Core, _: *const uim.sim.Work) u64 {
         return core.counted.held / @max(1, core.app.windows.count());
     }
 
@@ -128,7 +179,7 @@ pub const Core = struct {
     /// commit it loaded, past the first page its list's model carries, which the shell reads in
     /// slices, and keeps them while another area is shown, to show them again as they are: they
     /// count as rows of the window whatever it shows, and its lists of commits count none.
-    fn rowsShown(core: *Core) u64 {
+    fn rowsShown(core: *Core, _: *const uim.sim.Work) u64 {
         return core.rows / @max(1, core.app.windows.count());
     }
 
