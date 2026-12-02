@@ -19,8 +19,9 @@ const S = world.S;
 const fixed = @import("simulation_seeds.zig");
 
 /// The brief exploration of `zig build test-fast`: two of the fixed seeds, a small part of their
-/// budget, held to the invariants alone. A violation a step brings shows in the first messages
-/// of a seed most often; what the exploration reaches is the whole run's to check.
+/// budget, one round in two directed as theirs, held to the invariants alone. A violation a step
+/// brings shows in the first messages of a seed most often; what the exploration reaches is the
+/// whole run's to check.
 const brief_seeds = fixed.seeds[0..2];
 const brief_budget: S.Budget = budget: {
     var b = fixed.budget;

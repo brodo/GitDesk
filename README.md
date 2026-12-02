@@ -206,7 +206,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the runtime without a host and state the steps of each call, and the simulator explores it
   through `uim.Host` against a fake git that answers each effect on every `zig build test`, with
   four seeds at once, each round a session on a scheduler of the simulator's that goes on from
-  the place where an earlier session reached something new, or from the end of a script that
+  the place where an earlier session reached something new, one in two heading by the machine's
+  graph for what is not reached yet
+  ([ADR 0282](docs/adr/0282-an-exploration-has-directed-rounds.md)), or from the end of a script that
   brings a session to a rare place by steps named by what they are, an effect held in flight
   past its end and a change from outside the fake git names among them (`test/scripts.zig`,
   [ADR 0264](docs/adr/0264-a-script-holds-an-effect-past-its-end.md)), and

@@ -21,11 +21,16 @@ const S = world.S;
 /// (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md): a replay costs about what its round
 /// does, as the brief exploration takes 14 s with none, 17 s with one in four and 27 s to 30 s
 /// with every round, so one in four adds about a fifth.
+/// One round in two is directed (docs/adr/0282-an-exploration-has-directed-rounds.md): where
+/// nothing in view is new, it heads by the machine's graph for a view where something is left.
+/// Together the seeds reach so in 600000 messages what they reach in 900000 at random, and a
+/// directed round replays less of its prefix, so the run is cheaper too.
 pub const seeds = [_]u64{ 2, 3, 4, 5 };
 pub const budget: S.Budget = .{
     .rounds = 20_000,
     .messages = 100,
     .total_messages = 900_000,
+    .directed = 2,
     .replay_every = 4,
 };
 

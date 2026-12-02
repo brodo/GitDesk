@@ -88,6 +88,17 @@ go to rare places by what they cost. An action whose route has a way no round to
 takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
 asked and removed at once
 ([ADR 0095](adr/index.md#0095)).
+One round in two is directed (`budget.directed`, in the brief exploration and the run of the day
+too): where nothing in view is one it prefers, it sends the action that leads nearer, in the
+machine's graph of views, to a view where something is not reached yet, and fails an effect with
+the error whose route leads there, and chooses everything else at random
+([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
+together reach with it in 600000 messages each what they reach in 900000 at random (2831 of
+2877 points), and in 900000 each seed reaches more, 2791 to 2807 against 2775 to 2791; a
+directed round replays less of its prefix, and the run took 163 s and 595 s of CPU against
+200 s and 707 s. A run of the suite's budget reaches 2786 to 2807 points a seed, 2833 together,
+in 174 s and 636 s of CPU. What 900000 messages miss, directed or not, is mostly reasons, which only a
+state of the world gives, then error routes, stale reports and closing a window.
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place
 ([ADR 0205](adr/index.md#0205)).
