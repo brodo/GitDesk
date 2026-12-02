@@ -52,7 +52,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   of a change to the shell do. `git issue show <id>` names the state.
 - **An issue that is done is closed after its commit:**
   `git issue state <id> --close --fixed-by <sha>`. A gap that is accepted moves to
-  `docs/limits.md` and is closed with `--reason wontfix`.
+  `docs/limits.md` and is closed with `--reason wontfix`. Closing leaves the workflow state as
+  it was, so `git issue edit <id> --no-workflow` follows it: only what waits is in `review`.
 - Never `git issue push` or `git issue sync` unless asked.
 
 ## Read before working
