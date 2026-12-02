@@ -79,7 +79,7 @@ pub const Core = struct {
     runtime: *Rt,
     world: S.World,
     /// The rows the views of the last check showed (`rowsOf`), and the commits each window's
-    /// history kept loaded (`rowsShown`).
+    /// history kept loaded (`windowsAndRows`).
     rows: u64 = 0,
 
     pub fn create(gpa: Allocator) !*Core {
@@ -107,14 +107,14 @@ pub const Core = struct {
         return core;
     }
 
-    /// The bytes the app core holds, per window it has open: what a session that keeps showing
-    /// as much may not grow. And per view, the rows the view models of an event hold, held to the
-    /// rows that changed in them (`workOf`).
+    /// The bytes the app core holds, of the app and of every window: what a session that keeps
+    /// showing as much may not grow. And per view, the rows the view models of an event hold, held
+    /// to the rows that changed in them (`workOf`).
     pub const measures = [_]uim.sim.Measure(Core){.{
-        .name = "the bytes the app core holds per window",
-        .read = bytesPerWindow,
-        .against = "the rows its views show and its histories keep, per window",
-        .shown = rowsShown,
+        .name = "the bytes the app core holds",
+        .read = bytesHeld,
+        .against = "its windows, and the rows their views show and their histories keep",
+        .shown = windowsAndRows,
     }} ++ workOf();
     /// A session of an exploration holds a few hundred checks; the first 96, the start of the app
     /// and of its repository, fill what the app core holds before it shows it. Past them, the bytes
@@ -171,16 +171,19 @@ pub const Core = struct {
     }
     const rows_besides = 16;
 
-    fn bytesPerWindow(core: *Core, _: *const uim.sim.Work) u64 {
-        return core.counted.held / @max(1, core.app.windows.count());
+    /// What the whole app holds, and not a window's share of it: most of it is the app's own, its
+    /// settings and its list of repositories, which a share would grow by as a window closes.
+    fn bytesHeld(core: *Core, _: *const uim.sim.Work) u64 {
+        return core.counted.held;
     }
 
-    /// Held against the bytes per window, the rows per window. A window's history holds every
-    /// commit it loaded, past the first page its list's model carries, which the shell reads in
-    /// slices, and keeps them while another area is shown, to show them again as they are: they
-    /// count as rows of the window whatever it shows, and its lists of commits count none.
-    fn rowsShown(core: *Core, _: *const uim.sim.Work) u64 {
-        return core.rows / @max(1, core.app.windows.count());
+    /// Held against the bytes, the windows open and their rows: a window that opens is more
+    /// shown, as a row is. A window's history holds every commit it loaded, past the first page
+    /// its list's model carries, which the shell reads in slices, and keeps them while another
+    /// area is shown, to show them again as they are: they count as rows of the window whatever
+    /// it shows, and its lists of commits count none.
+    fn windowsAndRows(core: *Core, _: *const uim.sim.Work) u64 {
+        return core.rows + core.app.windows.count();
     }
 
     pub fn destroy(core: *Core) void {
@@ -370,7 +373,7 @@ const Counted = struct {
 
 /// The rows a value of a view model shows: the items of each list it holds, every slice but a
 /// text, and the rows of each item. A list of commits counts none: its commits are counted where
-/// the window's history keeps them (`Core.rowsShown`).
+/// the window's history keeps them (`Core.windowsAndRows`).
 fn rowsOf(x: anytype) u64 {
     const T = @TypeOf(x);
     if (T == gitdesk_app.t.CommitList) return 0;

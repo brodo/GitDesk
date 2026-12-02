@@ -589,12 +589,13 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). The saved
   state of the world names the windows a quit saved, one or two of the ordinary state's, or none,
   so a session starts with several windows; `State.Windows` sets them.
-- **A cost that grows.** The world measures the bytes the app core holds per window it has
-  open, through an allocator that counts what the app core holds, against the rows its views
-  show, every item of a list in an open view's model (`Core.measures`). Past the first 96
-  checks of a session, the start of the app and of its repository, the bytes may not double and
-  grow by 16 KiB over 96 checks while the rows stay as many (`Core.growth`). The brief
-  exploration finds no such growth.
+- **A cost that grows.** The world measures the bytes the app core holds, through an allocator
+  that counts them, against its windows and the rows their views show, every item of a list in
+  an open view's model (`Core.measures`). The bytes are those of the whole app and no window's
+  share of them: most are the app's own, its settings and its list of repositories. Past the
+  first 96 checks of a session, the start of the app and of its repository, the bytes may not
+  double and grow by 16 KiB over 96 checks while the windows and rows stay as many
+  (`Core.growth`). The brief exploration finds no such growth.
 - **The work of an event.** Per view, the rows the view models of the events since the last
   check held may be the rows that changed in them and 16 more, as many as a dialog shows of its
   own (`Core.workOf`). The views whose models hold more, built again with each event though
