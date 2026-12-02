@@ -470,6 +470,28 @@ pub fn stopNotApplied(
     });
 }
 
+/// A `git am` of `patches` run in a terminal in `repo`, which is at rest with the index as HEAD
+/// has it: each is applied in turn, until one stops, conflicted or not applied, and the am waits
+/// there; it is over where each applied.
+pub fn amIn(world: *World, repo: *Repo, patches: []const Patch) Error!void {
+    std.debug.assert(repo.operation == null and patches.len != 0);
+    endOperation(repo);
+    repo.orig_head = tipOf(repo);
+    repo.stopped_at = null;
+    repo.operation = .am;
+    repo.conflicts.clearRetainingCapacity();
+    repo.applied.clearRetainingCapacity();
+    for (patches) |patch| try repo.patches.append(world.w(), .{
+        .subject = try world.keep(patch.subject),
+        .does = patch.does,
+        .path = try world.keep(patch.path),
+        .before = if (patch.before) |text| try world.keep(text) else null,
+        .after = if (patch.after) |text| try world.keep(text) else null,
+    });
+    repo.pending = @intCast(patches.len);
+    try nextPatches(world, repo);
+}
+
 /// The patch `patch` of a `git am` or a rebase that applies patches, which changes a file's
 /// lines, applied to `repo` with a merge of three texts, as `--3way` does: committed where its
 /// lines merge, else stopped at with the conflict in the file. One without texts changes the lines
@@ -2527,10 +2549,11 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
             const head = try world.headText(a, repo, path);
             const working = try world.workingText(a, repo, path);
             // A conflicted file is diffed as the working tree has it where the last commit has it
-            // too, its markers among its lines; else git names it unmerged, with no lines.
+            // too, its markers among its lines, and as a new file where HEAD deleted it; else git
+            // names it unmerged, with no lines.
             if (conflictAt(repo.conflicts.items, path)) |i| {
                 const c = repo.conflicts.items[i];
-                if (head == null or working == null or c.head == .deleted or c.incoming == .deleted)
+                if (working == null or c.incoming == .deleted or (head == null and c.head != .deleted))
                     return .{ .path = path };
             }
             break :sides .{ head, working };

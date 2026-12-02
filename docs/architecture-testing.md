@@ -240,7 +240,7 @@ The levels are the library's. GitDesk's tests at each level:
     and push, the repository's settings and git's global identity, and a new repository, a clone
     or the top of a working tree in a folder beside the repository, in it or in a linked worktree
     of it, with now and then a cause that lasts begun or ended, a hook that refuses a message
-    written or deleted, a `git am` from a terminal, and
+    written or deleted, a `git am` from a terminal, with `--3way` or without, and
     commits that conflict with the revert, reorder or merge that stops at them, after which it
     goes on while the file is conflicted. Each
     side writes the same text to a file. It compares the result as the app reads it: a diff by

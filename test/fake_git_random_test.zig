@@ -22,6 +22,7 @@ const gitdesk_app = @import("gitdesk_app");
 const app_lines = gitdesk_app.lines;
 const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
+const commands = @import("fake_git/commands.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -111,8 +112,8 @@ const hook_words = [_][]const u8{ "Commit 2", "Merge", "Revert", "Change" };
 const cause_odds = 12;
 
 /// A `git am` run in a terminal, on both sides where both are at rest: its first patch doesn't
-/// apply, and the one after it, if there is one, is applied, or doesn't apply either
-/// (docs/adr/index.md#0177).
+/// apply, or with `--3way` conflicts, and the one after it, if there is one, is applied, or
+/// doesn't apply (docs/adr/index.md#0177).
 const Mail = enum { alone, then_applied, then_not_applied };
 
 /// How often a step that is no cause is a `git am`: one time in this many.
@@ -139,6 +140,8 @@ const Step = struct {
     c: u8,
     cause: ?Cause = null,
     mail: ?Mail = null,
+    /// Whether the `git am` runs with `--3way`: its first patch then conflicts where it can.
+    three_way: bool = false,
     fork: ?Fork = null,
 
     fn draw(r: std.Random) Step {
@@ -155,6 +158,7 @@ const Step = struct {
             .c = r.int(u8),
             .cause = cause,
             .mail = mail,
+            .three_way = mail != null and r.boolean(),
             .fork = fork,
         };
     }
@@ -810,9 +814,11 @@ const Pair = struct {
 
     /// Runs a `git am` of the patches `mail` names on both sides, where both are at rest and the
     /// index holds what HEAD has, as git asks: on git's side of a mailbox written for it, the
-    /// `at`-th step's. Its first patch changes a file no repository has; the second adds a file
-    /// of the step's own, or changes that same file again. Whether it ran.
-    fn mailIn(pair: *Pair, a: Allocator, mail: Mail, at: usize) !bool {
+    /// `at`-th step's. Its first patch changes a file no repository has, or, with `three_way`, the
+    /// first line of a file HEAD has and the working tree doesn't change, from a text the
+    /// repository holds that has another first line: its merge conflicts. The second adds a file
+    /// of the step's own, or changes `absent.txt`. Whether it ran.
+    fn mailIn(pair: *Pair, a: Allocator, mail: Mail, three_way: bool, at: usize) !bool {
         const repo = pair.world.find(pair.fake_path).?;
         const fake_rests = repo.operation == null and repo.conflicts.items.len == 0 and
             repo.staged.items.len == 0 and repo.partly.items.len == 0 and repo.away == null and !repo.locked;
@@ -827,8 +833,34 @@ const Pair = struct {
         const real = try pair.s.status(pair.real_path);
         if (real.operation != null or !try terminal.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" }))
             return false;
-        const first = try a.print("Change absent.txt by mail {d}", .{at});
         const added = try a.print("patched-{d}.txt", .{at});
+        var first: fake.Patch = .{
+            .subject = try a.print("Change absent.txt by mail {d}", .{at}),
+            .does = .notApplied,
+            .path = "absent.txt",
+        };
+        var first_diff = try absentDiff(a, first.path);
+        if (three_way) if (try pair.conflictingFile(a)) |path| {
+            const ours = (try pair.world.headText(a, repo, path)).?;
+            const base = try withFirstLine(a, ours, try a.print("base of mail {d}", .{at}));
+            const theirs = try withFirstLine(a, ours, try a.print("mail {d}", .{at}));
+            // git merges from a text it holds: the patch's first.
+            const base_file = try a.print("mail-{d}.base", .{at});
+            try pair.s.write(base_file, base);
+            const theirs_file = try a.print("mail-{d}.theirs", .{at});
+            try pair.s.write(theirs_file, theirs);
+            const written = try terminal.out(&.{ "hash-object", "-w", try pair.s.path(base_file) });
+            const from = std.mem.trim(u8, written, "\n");
+            const to = std.mem.trim(u8, try terminal.out(&.{ "hash-object", try pair.s.path(theirs_file) }), "\n");
+            first = .{
+                .subject = try a.print("Change {s} by mail {d}", .{ path, at }),
+                .does = .conflicts,
+                .path = path,
+                .before = base,
+                .after = theirs,
+            };
+            first_diff = try firstLineDiff(a, path, from, to, base, theirs);
+        };
         const second: ?fake.Patch = switch (mail) {
             .alone => null,
             .then_applied => .{ .subject = try a.print("Add {s} by mail", .{added}), .does = .adds, .path = added },
@@ -840,20 +872,47 @@ const Pair = struct {
         };
         var mbox: std.Io.Writer.Allocating = .init(a);
         const total: usize = if (second == null) 1 else 2;
-        try mailPatch(&mbox.writer, 1, total, first, "absent.txt", false);
-        if (second) |patch| try mailPatch(&mbox.writer, 2, total, patch.subject, patch.path, patch.does == .adds);
+        try mailPatch(&mbox.writer, 1, total, first.subject, first_diff);
+        if (second) |patch| try mailPatch(&mbox.writer, 2, total, patch.subject, if (patch.does == .adds)
+            try addsDiff(a, patch.path)
+        else
+            try absentDiff(a, patch.path));
         const name = try a.print("mail-{d}.mbox", .{at});
         try pair.s.write(name, mbox.written());
-        // git stops at the first patch, which doesn't apply.
-        _ = try terminal.exec(&.{ "am", "--quiet", try pair.s.path(name) });
+        // git stops at the first patch, which doesn't apply or conflicts.
+        const args: []const []const u8 = if (three_way)
+            &.{ "am", "--quiet", "--3way", try pair.s.path(name) }
+        else
+            &.{ "am", "--quiet", try pair.s.path(name) };
+        _ = try terminal.exec(args);
         // git applies no patch where it knows no one to commit it as.
         pair.world.identified(repo) catch |e| switch (e) {
             error.Failed => return true,
             else => |other| return other,
         };
-        const left: []const fake.Patch = if (second) |patch| try a.dupe(fake.Patch, &.{patch}) else &.{};
-        try pair.world.stopNotApplied(repo, .am, first, left);
+        var patches: std.ArrayList(fake.Patch) = .empty;
+        try patches.append(a, first);
+        if (second) |patch| try patches.append(a, patch);
+        commands.amIn(&pair.world, repo, patches.items) catch |e| switch (e) {
+            error.Failed => {},
+            else => |other| return other,
+        };
+        if (repo.operation == .am and repo.conflicts.items.len != 0) mails_conflicted += 1;
         return true;
+    }
+
+    /// The first of `files` that HEAD of the fake's repository has, of a text that ends in a line
+    /// end, and that the working tree doesn't change: one a patch of its first line merges with.
+    fn conflictingFile(pair: *Pair, a: Allocator) !?[]const u8 {
+        const repo = pair.world.find(pair.fake_path).?;
+        for (files) |path| {
+            const text = try pair.world.headText(a, repo, path) orelse continue;
+            if (text.len == 0 or text[text.len - 1] != '\n') continue;
+            for (repo.changes.items) |change| {
+                if (std.mem.eql(u8, change.path, path)) break;
+            } else return path;
+        }
+        return null;
     }
 
     fn view(a: Allocator, st: t.Status, path: []const u8, root: []const u8, url: []const u8) !View {
@@ -1013,9 +1072,9 @@ const Pair = struct {
     }
 };
 
-/// Writes the patch `n` of `total` of a mailbox, of `subject`: one that adds the file `path`, or
-/// changes a line of it, which no repository has, as `git format-patch` writes one.
-fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, path: []const u8, adds: bool) !void {
+/// Writes the patch `n` of `total` of a mailbox, of `subject` and the diff `diff`, as
+/// `git format-patch` writes one.
+fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, diff: []const u8) !void {
     try w.print(
         \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
         \\From: Grace Hopper <grace@example.com>
@@ -1025,7 +1084,13 @@ fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, pat
         \\---
         \\
     , .{ n, total, subject });
-    if (adds) try w.print(
+    try w.writeAll(diff);
+    try w.writeAll("--\n2.54.0\n\n");
+}
+
+/// The diff that adds the file `path`.
+fn addsDiff(a: Allocator, path: []const u8) ![]const u8 {
+    return a.print(
         \\diff --git a/{s} b/{s}
         \\new file mode 100644
         \\index 0000000..e69de29
@@ -1034,7 +1099,12 @@ fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, pat
         \\@@ -0,0 +1 @@
         \\+patched
         \\
-    , .{ path, path, path }) else try w.print(
+    , .{ path, path, path });
+}
+
+/// The diff that changes a line of the file `path` from texts no repository holds.
+fn absentDiff(a: Allocator, path: []const u8) ![]const u8 {
+    return a.print(
         \\diff --git a/{s} b/{s}
         \\index 1111111..2222222 100644
         \\--- a/{s}
@@ -1044,7 +1114,36 @@ fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, pat
         \\+new
         \\
     , .{ path, path, path, path });
-    try w.writeAll("--\n2.54.0\n\n");
+}
+
+/// The diff of the file `path` from `before`, of the blob `from`, to `after`, of `to`, which differ
+/// in their first line alone and end in a line end: one hunk of the whole file.
+fn firstLineDiff(
+    a: Allocator,
+    path: []const u8,
+    from: []const u8,
+    to: []const u8,
+    before: []const u8,
+    after: []const u8,
+) ![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(a);
+    const w = &out.writer;
+    try w.print("diff --git a/{s} b/{s}\nindex {s}..{s} 100644\n--- a/{s}\n+++ b/{s}\n", .{
+        path, path, from, to, path, path,
+    });
+    const count = std.mem.count(u8, before, "\n");
+    if (count == 1) try w.writeAll("@@ -1 +1 @@\n") else try w.print("@@ -1,{d} +1,{d} @@\n", .{ count, count });
+    var old = std.mem.splitScalar(u8, before[0 .. before.len - 1], '\n');
+    var new = std.mem.splitScalar(u8, after[0 .. after.len - 1], '\n');
+    try w.print("-{s}\n+{s}\n", .{ old.next().?, new.next().? });
+    while (old.next()) |line| try w.print(" {s}\n", .{line});
+    return out.written();
+}
+
+/// `text`, which ends in a line end, with `line` in place of its first line.
+fn withFirstLine(a: Allocator, text: []const u8, line: []const u8) ![]const u8 {
+    const end = std.mem.findScalar(u8, text, '\n').?;
+    return std.mem.concat(a, u8, &.{ line, text[end..] });
 }
 
 /// How a sequence went.
@@ -1077,7 +1176,7 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
         // A `git am` in a terminal ends as nothing the app asked for: what both sides say after it
         // is compared.
         const ended: [2]Ended = if (step.mail) |mail| ended: {
-            if (!try pair.mailIn(a, mail, at)) continue;
+            if (!try pair.mailIn(a, mail, step.three_way, at)) continue;
             break :ended .{ .{ .result = "" }, .{ .result = "" } };
         } else if (step.fork) |fork| ended: {
             if (!try pair.forkIn(a, fork, files[step.a % 3], at)) continue;
@@ -1165,7 +1264,15 @@ test "the fake and git agree on random sequences of effects, but where a differe
             return e;
         };
     }
+    // A `git am --3way` stopped at a conflict on both sides.
+    std.testing.expect(mails_conflicted != 0) catch |e| {
+        std.debug.print("no git am --3way stopped at a conflict\n", .{});
+        return e;
+    };
 }
+
+/// How many `git am --3way` stopped at a conflict.
+var mails_conflicted: usize = 0;
 
 /// How many effects the sequences took while a file was conflicted, and which.
 var taken_conflicted: usize = 0;
@@ -1217,6 +1324,18 @@ const cases = [_][]const Step{
     &.{
         .{ .effect = .@"Git.Continue", .a = 128, .b = 225, .c = 180, .cause = .lock },
         .{ .effect = .@"Git.ResolveFile", .a = 39, .b = 236, .c = 112 },
+    },
+    // A `git am --3way` whose first patch conflicts, resolved and continued: the next is not
+    // applied, and the file resolved is kept.
+    &.{
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1, .mail = .then_not_applied, .three_way = true },
+        .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.ResolveFile", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Abort", .a = 0, .b = 0, .c = 1 },
     },
     // The default branch of a detached HEAD without `main`: the first in git's order of refs.
     &.{
@@ -1276,6 +1395,7 @@ fn shorten(s: *Sandbox, app: *gitdesk_app.App, number: *usize, steps: []const St
         });
         if (step.cause) |cause| std.debug.print(", .cause = .{t}", .{cause});
         if (step.mail) |mail| std.debug.print(", .mail = .{t}", .{mail});
+        if (step.three_way) std.debug.print(", .three_way = true", .{});
         if (step.fork) |fork| std.debug.print(", .fork = .{t}", .{fork});
         std.debug.print(" }},\n", .{});
     }

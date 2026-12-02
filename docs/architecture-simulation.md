@@ -293,12 +293,14 @@ from the calls the simulator hands it. GitDesk's part of it:
   leaves them added with nothing waiting. One step in
   sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
   first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
-  ([ADR 0177](adr/index.md#0177)). One step in ten of the others makes, on both sides as a
-  session asks for them, two commits that change a file's line and reverts the older or reorders
-  them, or a commit on a branch and one beside it and merges the branch: each stops at a
-  conflict, and the steps after it are taken while the file is conflicted, an add, a side taken,
-  a continue and an abort among them, which the test holds it to. A difference the
-  fake keeps is named in the test, with why, and ends its
+  ([ADR 0177](adr/index.md#0177)); half of them with `--3way`, whose first patch changes the
+  first line of a file HEAD has from a text the repository holds with another first line, and
+  stops conflicted, the files resolved kept past a continue where the second is not applied. One
+  step in ten of the others makes, on both sides as a session asks for them, two commits that
+  change a file's line and reverts the older or reorders them, or a commit on a branch and one
+  beside it and merges the branch: each stops at a conflict, and the steps after it are taken
+  while the file is conflicted, an add, a side taken, a continue and an abort among them, which
+  the test holds it to. A difference the fake keeps is named in the test, with why, and ends its
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them
   ([ADR 0159](adr/index.md#0159)).
