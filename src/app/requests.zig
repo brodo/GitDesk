@@ -685,7 +685,11 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
             return .{ .request = app.diffRequest(.{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } }) };
         },
         .@"commitFile.select" => |file| .{ .commit, file.path },
-        .@"stashFile.select" => |file| .{ .stash, file.path },
+        .@"stashFile.select" => |file| selected: {
+            // A row of a file of a stash a status since says is gone, or another.
+            if (!app.stashChanges(file.path)) return invalid(op, "the stash doesn't change the file");
+            break :selected .{ .stash, file.path };
+        },
         .@"changes.file.select" => |file| selected: {
             // A row of a file a status since says is no change.
             if (!app.isChanged(file.path)) return invalid(op, "the file is no change");

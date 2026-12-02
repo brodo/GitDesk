@@ -1555,7 +1555,8 @@ test "changes go to the stash and come back" {
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
-    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true }));
+    const stashed = journey.app_js_stashed;
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.ChangesView});
     try expect(listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 
@@ -1567,6 +1568,7 @@ test "changes go to the stash and come back" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{
         .changes = no_changes,
         .stash = true,
+        .stashFiles = stashed,
     }));
     // A file of the stash stays selected though the working tree has no such change.
     try expectEqualStrings("app.js", j.app.selection.file.get().?);

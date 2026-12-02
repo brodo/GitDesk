@@ -45,6 +45,9 @@ pub const demo = "/r/demo";
 /// The conflict of a status where both sides modified `app.js`.
 pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
 
+/// The files of a stash that modifies `app.js`.
+pub const app_js_stashed: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
+
 /// When the shell of a journey started the core, in UTC, in milliseconds since 1970-01-01 00:00
 /// UTC: 2026-12-01 00:00, two weeks after the commits of the journeys, whose times it words by
 /// their dates until a minute passes.

@@ -199,6 +199,8 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
         if (!app.isChanged(path)) app.clearFileSelection();
     };
-    // Nor is a file of a stash that is gone.
-    if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
+    // Nor is a file the stash doesn't change, of a stash that is gone or another.
+    if (app.selection.file_of == .stash) if (app.selection.file.get()) |path| {
+        if (!app.stashChanges(path)) app.clearFileSelection();
+    };
 }

@@ -592,11 +592,17 @@ test "a pull that stops at conflicts reads the diff shown again, then fails as a
 test "a stash that is gone takes the file of it shown with it; one that is there is read again" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    const stashed = journey.app_js_stashed;
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
     j.send(.@"area.select", .{ .area = .stash });
+    // A row of a file the stash doesn't change, as one of a stash since gone sends, is refused.
+    j.send(.@"stashFile.select", .{ .path = "gone.js" });
+    try j.expectStack(&.{ .StashView, .ErrorDialog });
+    try expectEqualStrings("the stash doesn't change the file", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.cancel", {});
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true, .stashFiles = stashed }) });
     try expectEqual(.stash, j.state().selection.diffOf.?);
     // The stash view expands nothing, though the diff could show more of its file.
     const shown = (try j.shown()).top().view_model.StashView.diff.lines;
@@ -614,12 +620,24 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     j.send(.@"changes.stashAll", {});
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
-    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true, .stashFiles = stashed }) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.Diff")).extent.plain.stash.path);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Diff" = pulled() });
     try expectEqual(1, j.app.shownHunks().len);
 
+    // Another stash that doesn't change the file: it is no longer selected.
+    const other: []const t.ChangedFile = &.{.{ .path = "other.js", .kind = .modified }};
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = other }) });
+    try expectEqual(null, j.app.selection.file.get());
+    try expectEqual(null, j.state().selection.diffOf);
+
     // The stash is dropped outside: the file of it is no longer selected.
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.send(.@"stashFile.select", .{ .path = "app.js" });
+    const with_stash = j.status(.{ .stash = true, .stashFiles = stashed });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks }, with_stash);
+    try expectEqual(.stash, j.state().selection.diffOf.?);
     j.notify(.{ .status = j.status(.{ .stash = false }) });
     try expectEqual(null, j.app.selection.file.get());
     try expectEqual(null, j.state().selection.diffOf);
@@ -2427,7 +2445,7 @@ test "white space hidden as the saved state says goes with the reads of a change
     try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = picked_diff });
 
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = journey.app_js_stashed }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     const stash = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";

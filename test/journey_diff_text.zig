@@ -215,10 +215,12 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
     try expect(try j.can(.@"diff.expandWholeFile"));
 
     // The stash's diff grows by nothing, and its text is copied as the others'.
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    const stashed = journey.app_js_stashed;
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stashFile.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, false) }, j.status(.{ .stash = true }));
+    const status = j.status(.{ .stash = true, .stashFiles = stashed });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, false) }, status);
     try j.expectStack(&.{.StashView});
     j.send(.@"diff.text.contextMenu", .{});
     try expect(!try j.can(.@"diff.expandWholeFile") and !try j.can(.@"diff.collapseExpanded"));

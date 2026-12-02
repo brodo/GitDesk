@@ -282,13 +282,17 @@ pub const Window = struct {
         // save, which their window says: a window of none, as the blank slate, the welcome, the
         // start that failed, the repository missing and About, holds none other (ADR 0260).
         if (app.workTree() == null) if (app.notice.get()) |failure| assert(failure.op == .@"Op.SaveSettings");
-        // The next commit leaves out changed files, each once, and a changed file is selected: a
-        // message that names a file the status doesn't hold is refused, and a status that drops
-        // one drops it from both (`takeStatus`).
+        // The next commit leaves out changed files, each once, and a changed file is selected, or
+        // a file of the stash: a message that names a file the status doesn't hold is refused,
+        // and a status that drops one drops it from both (`takeStatus`).
         const excluded = app.excluded.get() orelse &.{};
         assert(app.excluded_index.count() == excluded.len);
         for (excluded) |path| assert(app.isChanged(path));
-        if (app.selection.file_of == .working) if (app.selection.file.get()) |path| assert(app.isChanged(path));
+        if (app.selection.file.get()) |path| switch (app.selection.file_of) {
+            .working => assert(app.isChanged(path)),
+            .stash => assert(app.stashChanges(path)),
+            .commit => {},
+        };
         if (app.filter.text.get()) |text| assert(text.len != 0);
         assert(app.forms.get(.CommitMessageForm) != null);
     }
@@ -461,6 +465,12 @@ pub const Window = struct {
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {
         return app.status_index.changed.contains(path);
+    }
+
+    /// Whether the stash the status read changes the file at `path`.
+    pub fn stashChanges(app: *const Window, path: []const u8) bool {
+        for (app.st().stashFiles) |file| if (eql(file.path, path)) return true;
+        return false;
     }
 
     /// Whether the file at `path` is conflicted.

@@ -341,10 +341,12 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         .@"changes.file.select" => |file| .{ .working, file.path },
     };
     app.clearFileSelection();
-    // `prepare` refused a file without a path (check.zig), and a changed file the status doesn't
-    // hold, in the same message: a call that reads starts when it is made.
+    // `prepare` refused a file without a path (check.zig), and a changed file or a file of the
+    // stash the status doesn't hold, in the same message: a call that reads starts when it is
+    // made.
     assert(path.len != 0);
     assert(of != .working or app.isChanged(path));
+    assert(of != .stash or app.stashChanges(path));
     selection.file.set(app.gpa, path);
     selection.file_of = of;
 }
@@ -733,7 +735,7 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Windo
     if (whitespace_toggled and call.action != .@"diffSettings.hideWhitespace.toggle") return null;
     switch (selection.file_of) {
         .working => if (!app.isChanged(path)) return null,
-        .stash => if (!app.st().stash) return null,
+        .stash => if (!app.stashChanges(path)) return null,
         .commit => if (!whitespace_toggled) return null,
     }
     return app.diffRequest(uim.typed.clone(call.keep, asked.extent));

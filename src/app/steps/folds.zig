@@ -342,6 +342,8 @@ fn diffLoaded(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff)
     if (asked.of().path()) |path| {
         // The status the model holds says the file is no change any more.
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
+        // Nor does the stash, gone or another.
+        if (selection.file_of == .stash and !app.stashChanges(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
     } else selection.file.clear();
     // The diff of commits without a file names the files they change, which the history lists.
