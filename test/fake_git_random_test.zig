@@ -667,28 +667,7 @@ const Named = struct {
 };
 
 /// The differences the fake keeps from git, each with why. One ends its sequence.
-const named: []const Named = &.{
-    .{
-        .why = "a file written where the index holds its deletion: git lists the deletion and the " ++
-            "file it doesn't track, where the fake keeps one change of a file, the deletion",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                if (p.step.effect != .@"File.Write" and p.step.effect != .@"File.AppendLine") return false;
-                const changes = lineOf(p.real.status, "changes:");
-                var items = std.mem.splitSequence(u8, changes["changes:".len..], ",");
-                while (items.next()) |item| {
-                    const change = std.mem.trim(u8, item, " ");
-                    if (!std.mem.startsWith(u8, change, "untracked ")) continue;
-                    var deleted_buf: [256]u8 = undefined;
-                    const path = change["untracked ".len..];
-                    const deleted = std.fmt.bufPrint(&deleted_buf, " deleted {s},", .{path}) catch continue;
-                    if (std.mem.find(u8, changes, deleted) != null) return true;
-                }
-                return false;
-            }
-        }.holds,
-    },
-};
+const named: []const Named = &.{};
 
 test "no difference is named of a command that stops at a conflict on one side alone" {
     const status = "on main, default main\noperation null, patch null, conflicts:\n1 commits:\n  Add a\n";
@@ -711,13 +690,6 @@ fn sameEnd(p: *const Parted) bool {
         .result => |text| p.real.ended == .result and std.mem.eql(u8, text, p.real.ended.result),
         .failed => |failed| p.real.ended == .failed and p.real.ended.failed.name == failed.name,
     };
-}
-
-/// The line of `said` that starts with `start`, or nothing.
-fn lineOf(said: []const u8, start: []const u8) []const u8 {
-    var lines = std.mem.splitScalar(u8, said, '\n');
-    while (lines.next()) |line| if (std.mem.startsWith(u8, line, start)) return line;
-    return "";
 }
 
 fn nameOf(p: *const Parted) ?usize {
@@ -1323,9 +1295,10 @@ test "the fake and git agree on random sequences of effects, but where a differe
             // A case is a sequence the two once parted at, and agree on since it was fixed: one
             // that parts where a difference is named ends before its end, and holds nothing more.
             .named => |n| {
-                std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
-                    i, n + 1, named[n].why,
-                });
+                for (named, 0..) |difference, k| if (k == n)
+                    std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
+                        i, n + 1, difference.why,
+                    });
                 return error.TestCaseEndedOnANamedDifference;
             },
             .parted => |first| {

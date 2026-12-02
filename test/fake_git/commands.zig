@@ -1748,10 +1748,23 @@ pub fn run(
                     try repo.staged.append(world.w(), change.path);
                 return;
             }
-            for (request.paths) |path| if (!changed(repo, path) and !world.inHead(repo, path))
-                return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
+            // A file neither the index nor the working tree has, a deletion added among them, git
+            // finds nothing of.
             for (request.paths) |path| {
-                if (conflictAt(repo.conflicts.items, path)) |i| {
+                const added_deletion = if (changeOf(repo, path)) |change|
+                    change.kind == .deleted and has(repo.staged.items, path) and !has(repo.back.items, path)
+                else
+                    false;
+                if ((!changed(repo, path) and !world.inHead(repo, path)) or added_deletion)
+                    return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
+            }
+            for (request.paths) |path| {
+                if (has(repo.back.items, path)) {
+                    // The file back beside its deletion is added in its place.
+                    const text = if (eql(path, ".gitignore")) repo.ignored else textIn(repo.worktree.items, path).?;
+                    unchange(repo, path);
+                    try takeFile(world, repo, path, text, true);
+                } else if (conflictAt(repo.conflicts.items, path)) |i| {
                     try resolveAsIs(world, repo, i, true);
                 } else if (changed(repo, path) and !has(repo.staged.items, path))
                     try repo.staged.append(world.w(), try world.keep(path));
@@ -1797,6 +1810,14 @@ pub fn run(
                 const change = repo.changes.items[i];
                 if (has(repo.staged.items, change.path)) {
                     try committed.append(a, try world.committedOf(a, repo, change.path));
+                    // A file back beside its deletion is one git doesn't track once that is
+                    // committed.
+                    if (change.kind == .deleted and repo_file.deletedAndBack(repo, change.path)) {
+                        repo.changes.items[i].kind = .new;
+                        repo_file.remove(&repo.back, change.path);
+                        i += 1;
+                        continue;
+                    }
                     _ = repo.changes.orderedRemove(i);
                     forget(&repo.worktree, change.path);
                     continue;
@@ -2965,6 +2986,7 @@ pub fn resetIndex(repo: *Repo) void {
     repo.stages.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
     repo.staged.clearRetainingCapacity();
+    repo.back.clearRetainingCapacity();
     repo.partly.clearRetainingCapacity();
     repo.stopped_at = null;
     const keeps = if (repo.operation) |operation| switch (operation) {

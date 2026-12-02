@@ -175,6 +175,8 @@ pub const Repo = struct {
     changes: std.ArrayList(t.ChangedFile) = .empty,
     /// The changed paths the index holds as the working tree has them.
     staged: std.ArrayList([]const u8) = .empty,
+    /// The files written again where the index holds their deletion, which git lists untracked.
+    back: std.ArrayList([]const u8) = .empty,
     /// The text of each file of the working tree that is a change or one `.gitignore` leaves out,
     /// once something wrote it; one no one wrote yet has the text the fake makes up for it
     /// (`workingText`). `.gitignore`'s is `ignored`
@@ -887,6 +889,12 @@ fn trackerOf(repo: *const Repo, remote: []const u8, merge: []const u8) ?[]const 
     return first;
 }
 
+/// Whether the index of `repo` holds the deletion of the file at `path` and the working tree holds
+/// the file.
+pub fn deletedAndBack(repo: *const Repo, path: []const u8) bool {
+    return has(repo.staged.items, path) and has(repo.back.items, path);
+}
+
 /// The changes of `repo` as its status lists them: a new file is added where its index holds it,
 /// whole or some of its lines, and untracked where not
 /// (docs/adr/index.md#0186).
@@ -897,7 +905,9 @@ fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const 
         .kind = switch (file.kind) {
             .new => if (world.inIndex(repo, file.path)) .added else .untracked,
             .modified => .modified,
-            .deleted => .deleted,
+            // A file back beside the deletion the index holds is one git doesn't track, as the
+            // executor lists it.
+            .deleted => if (deletedAndBack(repo, file.path)) .untracked else .deleted,
             // Only a row of the changes view is conflicted or resolved.
             .conflicted, .resolved => unreachable,
         },
@@ -1656,7 +1666,11 @@ pub fn writeText(world: *World, repo: *Repo, path: []const u8, text: []const u8)
     if (changeOf(repo, path)) |change| {
         const staged = has(repo.staged.items, path);
         if (change.kind == .deleted) {
-            if (staged) return;
+            // The file is back beside the deletion the index holds: git lists it untracked.
+            if (staged) {
+                if (!has(repo.back.items, change.path)) try repo.back.append(a, change.path);
+                return world.setWorking(repo, change.path, text);
+            }
             for (repo.changes.items) |*c| if (eql(c.path, path)) {
                 c.kind = world.written(repo, path);
             };
@@ -1751,6 +1765,7 @@ pub fn changeOf(repo: *const Repo, path: []const u8) ?t.ChangedFile {
 /// The file at `path` of `repo` is as the last commit has it, in the working tree and the index.
 pub fn unchange(repo: *Repo, path: []const u8) void {
     remove(&repo.staged, path);
+    remove(&repo.back, path);
     forget(&repo.partly, path);
     forget(&repo.worktree, path);
     for (repo.changes.items, 0..) |change, i| if (eql(change.path, path)) {
