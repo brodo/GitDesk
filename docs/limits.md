@@ -57,3 +57,14 @@ or a gap among the issues of `git issue`.
 ## The macOS shell
 
 - **Menu items have no symbols.**
+
+## The tests
+
+- **An answer that comes late for an effect every session asks for early is reached by few
+  rounds of the exploration.** The simulator can send an answer for a step its call has left,
+  such as a result after the step was cancelled, only for an effect it plays the shell for, and
+  which effects those are is drawn once as a session begins. A round that goes on from a prefix
+  can't add an effect the prefix asked for, as that would change the prefix's course, so only a
+  round from nothing that draws the effect reaches it. The scripts of the simulation send such
+  answers on purpose
+  ([ADR 0276](adr/0276-a-refused-message-is-held-to-what-is-shown.md)).
