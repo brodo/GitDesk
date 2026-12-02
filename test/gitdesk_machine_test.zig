@@ -422,7 +422,7 @@ const World = struct {
 };
 
 // The stash requires a stash, and leads to the changes, which require the repository. The menu of
-// a file requires the repository and the row it is of.
+// a file, of a commit and of a diff's gutter requires the repository and the row it is of.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
@@ -435,6 +435,8 @@ test "a view that shows the repository requires it, and is left where it is gone
                 .StashView => .hasStash,
                 .ChangedFileContextMenu => .changedFileListed,
                 .CommittedFileContextMenu => .commitFileListed,
+                .CommitContextMenu => .commitListed,
+                .DiffGutterContextMenu => .gutterRowsShown,
                 else => .repositoryOpen,
             };
             try std.testing.expectEqual(holds, requires.holds);

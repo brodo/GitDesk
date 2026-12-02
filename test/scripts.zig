@@ -358,19 +358,22 @@ const gutter_on_orphan: []const S.Step = &.{
     } },
 };
 
-/// The menu of a commit of the history is open, and HEAD moves to a branch without a commit in a
-/// terminal: the menu stays, and no branch can be deleted.
+/// HEAD moved to a branch without a commit in a terminal, whose history lists no commit, and the
+/// history compares `feature-x`, whose commits it lists: the menu of one is open, and no branch
+/// can be deleted.
 const commit_menu_on_orphan: []const S.Step = &.{
     .settle,
     opened,
+    .{ .change = .as(Change.orphan_branch) },
+    .settle,
     .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+    .settle,
+    .{ .send = .{ .action = .@"compare.branch.select", .payload = .{ .Branch = .{ .branch = "feature-x" } } } },
     .settle,
     .{ .send = .{ .action = .@"commit.contextMenu" } },
     .settle,
-    .{ .change = .as(Change.orphan_branch) },
-    .settle,
     .{ .check = .{
-        .what = "a commit's menu is open, with HEAD on a branch without a commit",
+        .what = "a compared commit's menu is open, with HEAD on a branch without a commit",
         .problem = commitMenuOnOrphan,
     } },
 };
@@ -495,7 +498,7 @@ pub const all = [_]S.Script{
     .{ .name = "a repository gone is forgotten, and the status waits", .steps = gone_forgotten },
     .{ .name = "the gutter's menu is open on a branch without a commit", .steps = gutter_on_orphan },
     .{
-        .name = "a commit's menu is open as HEAD moves to a branch without a commit",
+        .name = "on a branch without a commit, the menu of a compared commit is open",
         .steps = commit_menu_on_orphan,
     },
     .{

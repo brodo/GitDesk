@@ -466,6 +466,29 @@ test "on a branch without a commit, the menu of a file of a compared commit says
     }
 }
 
+test "the menu of a commit opens for a commit the history lists, and closes as it goes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    // A row of a commit the history doesn't list opens none.
+    j.send(.@"commit.contextMenu", .{ .sha = "gone" });
+    try j.expectStack(&.{.HistoryView});
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try j.expectStack(&.{ .HistoryView, .CommitContextMenu });
+    // A reset in a terminal took the commit away: its menu closes.
+    const reset: []const t.CommitInfo = &.{
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = reset }) });
+    try j.expectStack(&.{.HistoryView});
+    // A comparison lists another branch's commits, whose menus open.
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"b2"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{ .commits = reset }));
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try j.expectStack(&.{ .HistoryView, .CommitContextMenu });
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -1163,7 +1186,7 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
         .commits = authored,
     }));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+    const diff: t.LoadedDiff = .{
         .path = "app.js",
         .hunks = &.{.{
             .header = "@@ -0,0 +1 @@",
@@ -1173,7 +1196,8 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
             .newLines = 1,
             .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
         }},
-    } }, j.status(.{ .commits = authored }));
+    };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{ .commits = authored }));
     try expect(try j.can(.@"commitDiff.gutter.contextMenu"));
     try expect(!try j.can(.@"diff.gutter.contextMenu")); // the changes view's, whose lines are picked
 
@@ -1188,10 +1212,34 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     try j.finishEmpty(.@"Op.CopyToClipboard");
     try j.expectStack(&.{.HistoryView});
 
+    // The menu is of rows of the diff shown: of its commit and its file, up to its last row.
+    const gone = [_]t.CommitLines{
+        .{ .sha = "a1", .path = "app.js", .from = 2, .to = 2 },
+        .{ .sha = "b2c3d4e5f6", .path = "lib.js", .from = 2, .to = 2 },
+        .{ .sha = "b2c3d4e5f6", .path = "app.js", .from = 2, .to = 3 },
+    };
+    for (gone) |rows| {
+        j.send(.@"commitDiff.gutter.contextMenu", rows);
+        try j.expectStack(&.{.HistoryView});
+    }
+
     // Over the diff of a commit without a tag, none is copied.
+    j.send(.@"commit.select", .{ .shas = &.{"a1"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
+        .commits = authored,
+    }));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{ .commits = authored }));
     j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "a1", .path = "app.js", .from = 2, .to = 2 });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     try expect(!try j.can(.@"commit.copyTag"));
-    j.send(.dismiss, {});
+    // The history is written again in a terminal, and lists the commit no more: the history
+    // shows no diff of it, and the menu closes.
+    const rewritten: []const t.CommitInfo = &.{
+        .{ .sha = "c3", .summary = "Start over", .pushed = false, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = rewritten }) });
+    try j.expectStack(&.{.HistoryView});
 }
 
 test "the menu of the gutter of a commit's diff is offered over the diff of one commit only" {

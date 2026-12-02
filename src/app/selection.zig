@@ -170,6 +170,25 @@ pub fn listsCommitFile(app: *const Window, path: []const u8) bool {
     return false;
 }
 
+/// Whether the diff shown is of the file at `path`.
+pub fn diffIsOfPath(app: *const Window, path: []const u8) bool {
+    if (app.diffShownOf() == null) return false;
+    return std.mem.eql(u8, app.selection.file.get().?, path);
+}
+
+/// Whether the diff shown is of a file of the one commit selected, `sha`, which the history shows.
+pub fn diffIsOfCommit(app: *const Window, sha: []const u8) bool {
+    if (app.diffShownOf() != .commit or !app.showsSelectedCommits()) return false;
+    const shas = app.selection.commits.get() orelse return false;
+    return shas.len == 1 and std.mem.eql(u8, shas[0], sha);
+}
+
+/// Whether the diff shown has the row `row`, the first being 1, as a gutter names its rows.
+pub fn diffHasRow(app: *const Window, row: u32) bool {
+    if (app.diffShownOf() == null) return false;
+    return row <= diffs.rowCount(app.shownHunks());
+}
+
 /// How many of the commits selected the history lists.
 pub fn selectedCount(app: *const Window) u32 {
     var count: u32 = 0;

@@ -2564,20 +2564,50 @@ test "a discard of rows without a changed line is refused" {
     try expectEqualStrings("no changed line is picked", (try j.shown()).@"error".?.cause);
 }
 
-test "rows past the diff's count none of its lines in the gutter's menu, and their discard is refused" {
+test "rows past the diff's count open no gutter's menu, and their discard is refused" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, picked_diff);
-    // The diff has nine rows: up to the last a u32 names, the menu counts the lines of 3 to 9.
-    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = std.math.maxInt(u32) });
+    // The diff has nine rows: a click past them opens no menu, nor one on another file's rows.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 10 });
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "notes.txt", .from = 3, .to = 4 });
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 9 });
     const gutter_menu = (try j.shown()).top().view_model.DiffGutterContextMenu;
     try expectEqualStrings("Discard 4 Lines\u{2026}", gutter_menu.discardLines.?);
     j.send(.@"diff.line.discard", {});
+    // Read again while the confirmation is open, the diff has its first hunk alone, of six rows.
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .hunks = picked_diff.hunks[0..1] });
     j.send(.@"dialog.submit", {});
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog, .ErrorDialog });
     try expectEqualStrings("the diff has no such rows", (try j.shown()).@"error".?.cause);
+}
+
+test "the menu of a diff's gutter is of rows of the diff shown, and closes as they go" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 8, .to = 9 });
+    try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
+    // Read again, the file has lost its second hunk in a terminal: the rows are gone, and the
+    // menu closes.
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .hunks = picked_diff.hunks[0..1] });
+    try j.expectStack(&.{.ChangesView});
+    // Rows the diff still has keep their menu open as it is read again.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), picked_diff);
+    try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
+    // The file is no change any more: no diff of it is shown, and the menu closes.
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }), null);
+    try j.expectStack(&.{.ChangesView});
 }
 
 test "discarding all changes sets back the index and the tracked files, then deletes the untracked ones" {

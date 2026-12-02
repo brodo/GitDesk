@@ -261,9 +261,12 @@ none crosses as JSON text.
     the stash selected is one it changes, and the commits selected name none twice, which the
     app core asserts, as it asserts that the status, the commits loaded and the repositories of
     the list name none twice; a status that says the stash doesn't change the file selected of
-    it any more drops it from the selection. The menu of a changed file and that of a file of
-    commits call no operation, so nothing fails: each requires its row (`changedFileListed`,
-    `commitFileListed`), opens for none that is gone, and closes as its row goes. The executors
+    it any more drops it from the selection. The menus of a row require it, open for none that is
+    gone, and close as it goes, so what they call is of a row that is there: the menu of a
+    changed file a change the status holds (`changedFileListed`), that of a file of commits a
+    file the history lists of those selected (`commitFileListed`), that of a commit a commit the
+    history lists (`commitListed`), and that of a diff's gutter rows of the diff shown, of its
+    file and its commit (`gutterRowsShown`). The executors
     read a path git names twice in a status as one change, and a repository a state file names
     twice once, and the pages and reads again joined to the commits loaded leave out those they
     hold.

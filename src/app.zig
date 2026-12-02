@@ -464,6 +464,9 @@ pub const Window = struct {
     pub const showsSelectedCommits = selections.showsSelectedCommits;
     pub const listedCommitFiles = selections.listedCommitFiles;
     pub const listsCommitFile = selections.listsCommitFile;
+    const diffIsOfPath = selections.diffIsOfPath;
+    const diffIsOfCommit = selections.diffIsOfCommit;
+    const diffHasRow = selections.diffHasRow;
 
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {
@@ -703,6 +706,10 @@ pub const Window = struct {
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
             .pathIsChanged => app.isChanged(argument),
             .pathIsOfCommits => app.listsCommitFile(argument),
+            .commitIsListed => app.listedList().placeOf(argument) != null,
+            .diffIsOfPath => app.diffIsOfPath(argument),
+            .diffIsOfCommit => app.diffIsOfCommit(argument),
+            .diffHasRow => app.diffHasRow(argument),
             // The app core answers it of every window (`App.project`).
             .repositoryElsewhere => comptime unreachable,
         };

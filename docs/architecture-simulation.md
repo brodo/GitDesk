@@ -57,9 +57,9 @@ gone as the first window picks it, which asks to remove it, and opened in a new 
 is back, so Remove brings that window to the front, and forgotten once removed, the forget ended
 as the shell and the status read after it held, so a report late for the forget comes; the base
 of a rebase that warns of the force push deleted in a terminal under the warning, which its
-confirmation finds not valid; HEAD moved to a branch without a commit under the menu of a
-commit and the menu of a file of a commit, and before the menu of a diff's gutter opens, whose
-items that need a branch with a commit say so;
+confirmation finds not valid; HEAD moved to a branch without a commit before the menu of a
+commit of a comparison opens and before the menu of a diff's gutter opens, whose items that need
+a branch with a commit say so, and under the menu of a file of a commit, which closes;
 and a commit of both changes made with a description, which the history shows with its files,
 so a wrong list of them is found in the brief exploration, and the shell measures longer
 than its box, so its button shows it whole. Each script runs

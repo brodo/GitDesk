@@ -114,12 +114,13 @@ pub const views: []const uim.def.View = &.{
     },
     // Right-click in the gutter of a diff (params: path, the rows from, to, and the sha over the
     // diff of a commit). The lines of a change of the working tree are discarded; a commit's
-    // tag is copied (ADR 0166).
+    // tag is copied (ADR 0166). Its rows are of the diff shown: a click on rows that are gone opens
+    // none, and it closes as the diff shows them no more.
     .{
         .name = .DiffGutterContextMenu,
         .kind = .menu,
         .global = true,
-        .requires = over_repository,
+        .requires = .{ .holds = .gutterRowsShown, .otherwise = .back },
         .params = t.GutterParams,
         .view_model = t.DiffGutterMenuModel,
         .actions = &.{
@@ -148,12 +149,13 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
-    // Right-click on a CommitRow (params: sha).
+    // Right-click on a CommitRow (params: sha). It is of a commit the history lists: a click on a
+    // row that is gone opens none, and it closes as its commit leaves the list.
     .{
         .name = .CommitContextMenu,
         .kind = .menu,
         .global = true,
-        .requires = over_repository,
+        .requires = .{ .holds = .commitListed, .otherwise = .back },
         .params = t.Commit,
         .view_model = t.CommitMenuModel,
         .actions = &.{

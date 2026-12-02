@@ -37,12 +37,14 @@ const states = [_]Over{
 
 /// The status of `demo` as `over` says, which every view the journeys open here stays open over.
 /// The stashed changes' view is visited in the states with a stash alone, the menu of a changed
-/// file in those with a change, and the menu of a file of commits in those with a commit.
+/// file in those with a change, and the menus of a commit and of a file of commits in those with a
+/// commit.
 fn visit(j: *Journey, view: M.View) !void {
     for (states) |over| {
         if (view == .StashView and !over.stash) continue;
         if (view == .ChangedFileContextMenu and over.changes.len == 0) continue;
         if (view == .CommittedFileContextMenu and over.commits.len == 0) continue;
+        if (view == .CommitContextMenu and over.commits.len == 0) continue;
         j.notify(.{ .status = j.status(over) });
         expectEqual(view, (try j.top()).view) catch |e| {
             std.debug.print("{t} closed under the status {any}\n", .{ view, over });

@@ -159,6 +159,14 @@ pub const machine: uim.Machine = .{
         // the commits selected that the history lists.
         .{ .name = .pathIsChanged, .of = .param(.path), .type = bool },
         .{ .name = .pathIsOfCommits, .of = .param(.path), .type = bool },
+        // The commit of a menu is one the history lists, of the branch shown or of the tab of the
+        // comparison shown.
+        .{ .name = .commitIsListed, .of = .param(.sha), .type = bool },
+        // The rows of the menu of a diff's gutter are of the diff shown: of its file, of the one
+        // commit selected where the menu names one, and up to a row the diff has.
+        .{ .name = .diffIsOfPath, .of = .param(.path), .type = bool },
+        .{ .name = .diffIsOfCommit, .of = .param(.sha), .type = bool },
+        .{ .name = .diffHasRow, .of = .param(.to), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
@@ -379,6 +387,16 @@ pub const machine: uim.Machine = .{
         // a row that is gone opens none, and the menu closes as its row goes.
         .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
         .{ .name = .commitFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsOfCommits) } },
+        // The menu of a commit is of one the history lists, and that of a diff's gutter of rows of
+        // the diff shown, as the menu of a file is of its row.
+        .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },
+        .{ .name = .gutterRowsShown, .reads = &.{
+            .window(.repositoryOpen),
+            .window(.@"selection.diffOf"),
+            .projection(.diffIsOfPath),
+            .projection(.diffIsOfCommit),
+            .projection(.diffHasRow),
+        } },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
         // The description of the commit the history shows, and its button.
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },

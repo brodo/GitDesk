@@ -544,6 +544,18 @@ pub fn Of(comptime M: type) type {
             return open and listed;
         }
 
+        /// The commit of the menu of a commit is one the history lists.
+        pub fn commitListed(open: bool, listed: bool) bool {
+            return open and listed;
+        }
+
+        /// The rows of the menu of a diff's gutter are of the diff shown: of a change of the working
+        /// tree where the menu names no commit, and else of a file of the one commit it names.
+        pub fn gutterRowsShown(open: bool, of: ?t.FileOf, file: bool, commit: ?bool, row: bool) bool {
+            const diff = if (commit) |shown| shown else of == .working;
+            return open and diff and file and row;
+        }
+
         /// The worktree `worktree.select` names is the one open: nothing changes (ADR 0225).
         pub fn worktreeShown(open: ?bool) bool {
             return open == true;

@@ -201,9 +201,48 @@ pub const Core = struct {
         return false;
     }
 
-    /// The menu of a file open in `window` is of a row its list shows.
-    fn fileMenus(core: *const Core, window: *const Rt.OpenWindow, problems: *uim.sim.Problems) !void {
+    /// Does a view of `stack` show the rows of `rows`: the diff of its file up to its last row, of
+    /// a change in the changes where it names no commit, and else of its commit in the history?
+    fn showsRows(stack: []const Rt.OpenView, rows: gitdesk_app.t.GutterParams) bool {
+        for (stack) |*open| {
+            const area, const commit: ?[]const u8 = switch (open.view_model) {
+                .ChangesView => |model| .{ model.diff, null },
+                .HistoryView => |model| .{ model.diff, if (model.commit) |details| details.sha else null },
+                else => continue,
+            };
+            if ((open.view == .HistoryView) != (rows.sha != null)) continue;
+            if (rows.sha) |sha| if (!std.mem.eql(u8, commit orelse continue, sha)) continue;
+            const diff = switch (area) {
+                .lines => |shown| shown,
+                else => continue,
+            };
+            if (std.mem.eql(u8, diff.path, rows.path) and rows.to <= diff.lines.total) return true;
+        }
+        return false;
+    }
+
+    /// The menu of a row open in `window` is of a row its list shows: a file, a commit or rows of
+    /// a diff.
+    fn rowMenus(core: *const Core, window: *const Rt.OpenWindow, problems: *uim.sim.Problems) !void {
         for (window.stack) |*open| switch (open.view) {
+            .CommitContextMenu => {
+                const sha = open.params.CommitContextMenu.sha;
+                const model = core.app.windows.get(window.id) orelse continue;
+                const listed = for (model.listedCommits()) |commit| {
+                    if (std.mem.eql(u8, commit.sha, sha)) break true;
+                } else false;
+                if (!listed) try problems.add(
+                    "the menu of the commit {s} is open, and the history lists no such commit",
+                    .{sha},
+                );
+            },
+            .DiffGutterContextMenu => {
+                const rows = open.params.DiffGutterContextMenu;
+                if (!showsRows(window.stack, rows)) try problems.add(
+                    "the menu of the rows {d} to {d} of {s} (commit {?s}) is open, and no view under it shows them",
+                    .{ rows.from, rows.to, rows.path, rows.sha },
+                );
+            },
             .CommittedFileContextMenu => {
                 const path = open.params.CommittedFileContextMenu.path;
                 if (!listsCommitted(window.stack, path)) try problems.add(
@@ -343,13 +382,14 @@ pub const Core = struct {
                 problems,
             );
         }
-        // The menu of a file is of a row: a file of commits that a view under it lists, or a
-        // change the status the window holds has. Nothing moves while the window waits for a
-        // blocking call, such as the one an item of the menu started, which closes it as it ends,
-        // nor in a window that closes or while the app quits.
+        // The menu of a row is of a row that is there: a file of commits that a view under it
+        // lists, a change the status the window holds has, a commit the history lists, or rows of
+        // the diff a view under it shows. Nothing moves while the window waits for a blocking
+        // call, such as the one an item of the menu started, which closes it as it ends, nor in a
+        // window that closes or while the app quits.
         for (shown.windows) |*window| {
             if (shown.blocking(window.id) != null or window.closing or shown.quit != .none) continue;
-            try core.fileMenus(window, problems);
+            try core.rowMenus(window, problems);
         }
         // A window that shows a repository shows the one its params name: what a clone, a create or
         // an add made, its window takes for its own (ADR 0239).

@@ -1086,9 +1086,15 @@ pub const World = struct {
         const tips: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
         if (eql(field, "sha") or eql(field, "shas") or eql(field, "onto")) {
             const newest = try world.walk(a, tips, 0, 8);
-            const shas = try a.alloc([]const u8, newest.len);
-            for (shas, newest) |*s, c| s.* = c.sha;
-            return .{ .bytes = shas };
+            var shas: std.ArrayList([]const u8) = .empty;
+            for (newest) |c| try shas.append(a, c.sha);
+            // The menu of a commit is of a row of the history, which a comparison or a branch not
+            // checked out fills with commits HEAD may not reach.
+            if (place == .payload and place.payload == .@"commit.contextMenu") if (selected) |of_window| {
+                const listed = of_window.listedCommits();
+                for (listed[0..@min(listed.len, 8)]) |c| if (!has(shas.items, c.sha)) try shas.append(a, c.sha);
+            };
+            return .{ .bytes = shas.items };
         }
         // A remote's branch is named by its remote and the name the remote gives it, as the last
         // fetch saw them (ADR 0215).
