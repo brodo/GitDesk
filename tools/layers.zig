@@ -83,7 +83,9 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     },
     .core = .{
         .imports = &.{.executors},
-        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_app" },
+        // The build it is made from, which the first line of a log names
+        // (docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md).
+        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_app", "gitdesk_build" },
         .io = .any,
         .refused = &.{ "uim.sim", "uim.layers" },
     },

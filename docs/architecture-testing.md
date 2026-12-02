@@ -214,7 +214,10 @@ The levels are the library's. GitDesk's tests at each level:
     refused again and every check of its log holding, with the settings it was recorded with
     read back; one with a change from outside replays the `ReadChanges` its watcher started,
     with no watcher; a log cut off in a line replays up to it, one of another machine is
-    refused with both digests, and one whose check differs stops at that message
+    refused with both digests, and one whose check differs stops at that message, where the
+    report names the build the log was recorded on and the one that replays it, and says
+    whether a change between them or a fault led it otherwise; one that names no build replays
+    and says so
   - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
     every effect, so the replay runs none and needs no git and no state; it makes the app
@@ -222,7 +225,9 @@ The levels are the library's. GitDesk's tests at each level:
     ([ADR 0080](adr/index.md#0080),
     [ADR 0160](adr/index.md#0160)).
     It replays the log once through, and hears from the library how each message ended
-    ([ADR 0135](adr/index.md#0135))
+    ([ADR 0135](adr/index.md#0135)). The build is the text `tools/build_name.zig` prints at
+    every build, as the module `gitdesk_build` the core, the replay and the simulation import
+    ([ADR 0281](adr/0281-a-log-names-the-build-it-was-recorded-on.md))
 - The order of calls
   - What: A call that changes a repository waits for the one before it, and a read starts
     beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it

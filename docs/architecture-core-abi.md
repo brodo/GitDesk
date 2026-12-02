@@ -155,7 +155,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   uses of the settings: `can`, the set of `ShellCan`, which crosses as `const gd_ShellCan *can`
   and `can_len`, as a list of an enum does, and which the app core keeps as an enum set. A
   replay makes its app core from the settings of the log's first line the same way, and a test
-  with `App.Given` as it needs it. `zig build` writes the core as
+  with `App.Given` as it needs it. The project declares `build`, the commit the core is made
+  from with `+changes` where git listed a change, which `tools/build_name.zig` asks git for at
+  every build and the first line of a log names
+  ([ADR 0281](adr/0281-a-log-names-the-build-it-was-recorded-on.md)). `zig build` writes the core as
   `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's

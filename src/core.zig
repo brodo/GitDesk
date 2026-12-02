@@ -23,6 +23,10 @@ const Host = uim.Host(M);
 /// What `uim.abi` builds a core from.
 pub const Project = struct {
     pub const machine = M;
+    /// The build the core is made from, the commit with `+changes` where git listed a change, as
+    /// the build asked git (`tools/build_name.zig`): the first line of a log names it
+    /// (docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md).
+    pub const build = @import("gitdesk_build").build;
 
     gpa: Allocator,
     app_core: *gitdesk_app.App,

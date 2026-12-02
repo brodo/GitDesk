@@ -162,8 +162,11 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expect(uim.typed.eql(s.git_environment, settings.gitEnvironment));
     const ShellCan = @import("gitdesk_machine").types.ShellCan;
     try std.testing.expectEqualSlices(ShellCan, &.{.chooseProgram}, settings.can);
+    // And the build of the core that recorded it, which the replay is built from too.
+    try expect(uim.typed.eql(core.Project.build, reader.build));
     const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
+    try expect(replay.builds() == .same or replay.builds() == .same_commit);
     // The app core of the replay can do what the recording shell could, and offers what it offered.
     try expect(replay.app.shared.can.contains(.chooseProgram));
 
@@ -287,6 +290,52 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         defer out.deinit();
         try replay.report(&out.writer);
         try expect(std.mem.find(u8, out.written(), "differs: message 2, in the effects it asked for") != null);
+
+        // Replayed on another build, the report says so at its start and where the replay stopped.
+        const recorded_on = reader.build orelse return error.TestExpectedBuild;
+        replay.replayed_on = "0000000";
+        try expectEqual(.other, replay.builds());
+        var other: Io.Writer.Allocating = .init(gpa);
+        defer other.deinit();
+        try replay.report(&other.writer);
+        const start = try std.fmt.allocPrint(gpa, "\nbuild: recorded on {s}, replayed on 0000000: the builds " ++
+            "differ\n", .{recorded_on});
+        defer gpa.free(start);
+        try expect(std.mem.find(u8, other.written(), start) != null);
+        const stop = try std.fmt.allocPrint(gpa, "\n  recorded on build {s}, replayed on 0000000: a change " ++
+            "between them may lead this message otherwise; replay it on {s}\n", .{ recorded_on, recorded_on });
+        defer gpa.free(stop);
+        try expect(std.mem.find(u8, other.written(), stop) != null);
+
+        // On the same commit, without changes, it is a fault.
+        replay.recorded_on = "0000000";
+        try expectEqual(.same, replay.builds());
+        var same: Io.Writer.Allocating = .init(gpa);
+        defer same.deinit();
+        try replay.report(&same.writer);
+        try expect(std.mem.find(u8, same.written(), "\n  recorded and replayed on build 0000000: the app " ++
+            "decided by something the log does not hold, which is a fault\n") != null);
+    }
+
+    // A log that names no build, as one recorded before a log named its build: it replays, and the
+    // report says it names none.
+    {
+        const member = try std.fmt.allocPrint(gpa, "\"build\":\"{s}\",", .{core.Project.build.?});
+        defer gpa.free(member);
+        const unnamed = try std.mem.replaceOwned(u8, gpa, text, member, "");
+        defer gpa.free(unnamed);
+        try expect(unnamed.len < text.len);
+        var reader = try replay_tool.Log.Reader.init(gpa, unnamed);
+        defer reader.deinit();
+        try expectEqual(null, reader.build);
+        const replay = try replay_tool.Replay.run(gpa, &reader);
+        defer replay.destroy();
+        try expectEqual(messages, replay.messages);
+        try expectEqual(.unnamed, replay.builds());
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try replay.report(&out.writer);
+        try expect(std.mem.find(u8, out.written(), "\nbuild: the log names none; replayed on ") != null);
     }
 }
 

@@ -184,7 +184,7 @@ const Core = struct {
             .gitEnvironment = s.git_environment,
             .started = sandbox.started,
             .utcOffset = 0,
-        });
+        }, null);
         c.rt = Rt.create(gpa, .of(c.app));
         errdefer c.rt.destroy();
         c.rt.recorder = c.log.recorder();

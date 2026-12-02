@@ -137,7 +137,7 @@ test "sessions through the host on its threads keep GitDesk's invariants" {
     // zig-out/histories, `history-<seed>.jsonl`.
     var dir = try std.Io.Dir.cwd().createDirPathOpen(io, options.histories, .{});
     defer dir.close(io);
-    const keep: S.Keep = .{ .io = io, .dir = dir };
+    const keep: S.Keep = .{ .io = io, .dir = dir, .build = @import("gitdesk_build").build };
     for (1..fixed.sessions + 1) |seed| {
         if (seed % on_threads_one_in != 0) continue;
         const budget = fixed.session_budget;

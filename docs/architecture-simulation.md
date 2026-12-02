@@ -127,7 +127,7 @@ and the turns of its session, which take the same course to it on a scheduler, a
 which replays to it, and the test prints it made shorter by replays as well (`S.shrinkHosted`), as
 the test of the sessions through the host does. Each round writes its history to
 `zig-out/histories/history-round-of-<seed>.jsonl` as it goes, with its turns and what each
-knew (`budget.keep`), which stays where the round ended at a violation or an assertion ended
+knew and the build it ran on (`budget.keep`), which stays where the round ended at a violation or an assertion ended
 the test, and `S.readKept` reads back in a later process. The test fails on a violation and on a point that
 no seed and no journey reached, which it names as one a journey is written for. It prints how
 many points the journeys alone hold. `zig build test -Dthin=N` prints the points fewer than N
@@ -166,7 +166,9 @@ which the sanitizer does not follow, and runs all 128 on threads. A violation pr
 the session's history, which replays to it on one thread. A session on threads writes its
 history to `zig-out/histories/history-<seed>.jsonl` as it goes (`S.simulateHostedKeeping`), which
 stays where it ended at a violation or an assertion ended the test, and replays in a later
-process. Each session counts the points of the
+process. Its head names the build it ran on, as the first line of a log does, so that a replay
+on another build that takes another course says so (`kept.replay`). Each session counts the
+points of the
 machine it reaches (`S.PointSet`), as the exploration does, and the histories of the seeds 1 to
 8 are replayed and count the same; `zig build test -Dthin=N` prints how many the 128 reach, by
 kind, and each point none of them reached, beside those the exploration missed. The test holds

@@ -500,7 +500,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`, an entry
   for each version, both of which the build hands the core
 - `RELEASE_NOTES.md`: What each version brought, which About shows
-- `tools/`: The replay of a recorded session, the rules of GitDesk's layers, which the app
+- `tools/`: The replay of a recorded session, the program that asks git for the build a log
+  names (`tools/build_name.zig`), the rules of GitDesk's layers, which the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a
@@ -591,8 +592,13 @@ is done, so a session that crashes leaves every message but the last
 ([ADR 0080](docs/adr/index.md#0080),
 [ADR 0160](docs/adr/index.md#0160)).
 The log replays on the app core alone, without git, and the replay says where it ended, and
-at which message it took another course than the session, if it did. A log recorded on
-another build of the machine is refused:
+at which message it took another course than the session, if it did. Its first line names the
+build it was recorded on, the commit with `+changes` where git listed a change, and the replay
+names it beside its own: where the two differ, a message that took another course may have been
+led so by a change between them, and the replay says to run it on the build of the log; where
+they are the same, it is a fault
+([ADR 0281](docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md)). A log recorded on
+another machine, whose names, types or tables differ, is refused:
 
 ```bash
 zig build replay -- session.log

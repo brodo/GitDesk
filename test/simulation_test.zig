@@ -300,7 +300,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     var dir = try std.Io.Dir.cwd().createDirPathOpen(io, options.histories, .{});
     defer dir.close(io);
     var budget = if (options.brief) brief_budget else fixed.budget;
-    budget.keep = .{ .io = io, .dir = dir };
+    budget.keep = .{ .io = io, .dir = dir, .build = @import("gitdesk_build").build };
     const since: Since = .now();
     const found = try S.exploreScheduled(gpa, io, &maker, explored, budget);
     defer found.deinit();

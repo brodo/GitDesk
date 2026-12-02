@@ -4,7 +4,7 @@
 //!     zig build replay -- <log file>
 //!
 //! The log is the lines `gd_record` hands a shell (ADR 0160): the first names
-//! the machine and holds the settings of the session, and each one after is a
+//! the machine and the build and holds the settings of the session, and each one after is a
 //! message the runtime received, the outcome of each effect among them, with
 //! a check of what it led to. The replay hands the messages to a fresh
 //! runtime on a fresh app core, once through, with the library's
@@ -16,9 +16,18 @@
 //! them, since they name only what the executors use, and the report says
 //! what they were.
 //!
-//! It prints the settings, how many messages it replayed and how many the
-//! runtime refused, the first refused one with its reason, the message whose
-//! check differed and in what, a line that was cut off, the event the last
+//! A log of another build of the same machine replays as one of the same
+//! build does: the first line names the build it was recorded on, the commit
+//! with `+changes` where git listed a change
+//! ([ADR 0281](../docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md)),
+//! and the report says whether a message whose check differs was led
+//! otherwise by a change between the two builds or by a fault.
+//!
+//! It prints the settings, the build the log was recorded on beside the one
+//! that replays it, how many messages it replayed and how many the runtime
+//! refused, the first refused one with its reason, the message whose check
+//! differed and in what, with what the builds say of it, a line that was cut
+//! off, the event the last
 //! message led to, and each window open, with its views, its revision and the
 //! call it waits for. It exits with 1 if the file can't be read, holds no log, or holds a
 //! log of another machine, whose digest it prints beside this machine's.
@@ -27,6 +36,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
+const gitdesk_build = @import("gitdesk_build");
 const App = gitdesk_app.App;
 pub const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
@@ -45,6 +55,10 @@ pub const Replay = struct {
     rt: *Rt,
     /// The settings of the session.
     settings: M.Settings,
+    /// The build the session was recorded on, as the log names it; null for one that names none.
+    recorded_on: ?[]const u8 = null,
+    /// The build that replays it: this one's.
+    replayed_on: ?[]const u8 = gitdesk_build.build,
     /// How many messages were replayed.
     messages: usize = 0,
     /// How many of them the runtime refused.
@@ -105,6 +119,7 @@ pub const Replay = struct {
         };
         const a = replay.arena.allocator();
         replay.settings = uim.typed.clone(a, settings);
+        if (reader.build) |build| replay.recorded_on = must(a.dupe(u8, build));
         replay.app = appOf(gpa, replay.settings);
         replay.rt = Rt.create(gpa, .of(replay.app));
         errdefer replay.destroy();
@@ -146,6 +161,34 @@ pub const Replay = struct {
         replay.gpa.destroy(replay);
     }
 
+    /// How the build the session was recorded on stands to the one that replays it.
+    pub const Builds = enum {
+        /// The same commit, without changes: a message that differs is a fault.
+        same,
+        /// The same commit, each with uncommitted changes, which may differ.
+        same_commit,
+        /// Another build, or one that names none replays: a change between the two may lead a
+        /// message otherwise.
+        other,
+        /// The log names none.
+        unnamed,
+    };
+
+    pub fn builds(replay: *const Replay) Builds {
+        const recorded = replay.recorded_on orelse return .unnamed;
+        const replayed = replay.replayed_on orelse return .other;
+        if (!std.mem.eql(u8, recorded, replayed)) return .other;
+        return if (std.mem.endsWith(u8, recorded, changes)) .same_commit else .same;
+    }
+
+    /// What the build of a commit with uncommitted changes ends in (`tools/build_name.zig`).
+    const changes = "+changes";
+
+    /// The build that replays, as a report names it.
+    fn replayedOn(replay: *const Replay) []const u8 {
+        return replay.replayed_on orelse "one that names none";
+    }
+
     /// The open views of the window `id`, the bottom one first, in `a`.
     pub fn views(replay: *const Replay, a: Allocator, id: u64) []const M.View {
         const out = must(a.alloc(M.View, replay.rt.depth(id)));
@@ -156,6 +199,15 @@ pub const Replay = struct {
     /// Writes where the replay ended.
     pub fn report(replay: *Replay, w: *std.Io.Writer) std.Io.Writer.Error!void {
         try w.print("recorded with: state {s}, git {s}\n", .{ replay.settings.stateDir, replay.settings.git });
+        switch (replay.builds()) {
+            .same => try w.print("build: {s}, the one that replays it\n", .{replay.recorded_on.?}),
+            .same_commit => try w.print("build: {s}, as the one that replays it; the uncommitted changes of " ++
+                "the two may differ\n", .{replay.recorded_on.?}),
+            .other => try w.print("build: recorded on {s}, replayed on {s}: the builds differ\n", .{
+                replay.recorded_on.?, replay.replayedOn(),
+            }),
+            .unnamed => try w.print("build: the log names none; replayed on {s}\n", .{replay.replayedOn()}),
+        }
         try w.writeAll("the shell could:");
         if (replay.settings.can.len == 0) try w.writeAll(" none of what a shell may lack");
         for (replay.settings.can) |case| try w.print(" {t}", .{case});
@@ -173,6 +225,18 @@ pub const Replay = struct {
                 .sources => "the runs of sources it turned on and off",
             };
             try w.print("differs: message {d}, in {s}; the replay stopped there\n  {s}\n", .{ d.index, what, d.line });
+            switch (replay.builds()) {
+                .same => try w.print("  recorded and replayed on build {s}: the app decided by something the " ++
+                    "log does not hold, which is a fault\n", .{replay.recorded_on.?}),
+                .same_commit => try w.print("  recorded and replayed on build {s}, whose uncommitted changes " ++
+                    "may differ: a change between them, or a fault\n", .{replay.recorded_on.?}),
+                .other => try w.print("  recorded on build {s}, replayed on {s}: a change between them may lead " ++
+                    "this message otherwise; replay it on {s}\n", .{
+                    replay.recorded_on.?, replay.replayedOn(), replay.recorded_on.?,
+                }),
+                .unnamed => try w.writeAll("  the log names no build it was recorded on: a change of the code " ++
+                    "since, or a fault\n"),
+            }
         }
         if (replay.unread) |u| {
             try w.print("unread: message {d} is no message of GitDesk ({t}); the replay stopped there\n", .{

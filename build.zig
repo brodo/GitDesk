@@ -52,7 +52,23 @@ pub fn build(b: *std.Build) void {
         },
     };
 
-    const modules = addModules(b, target, optimize, sanitize_thread, machine_imports);
+    // The build GitDesk is made from: the commit, with `+changes` where git lists a change, which
+    // the first line of a log and the head of a history the simulator keeps name
+    // (docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md). Git is asked at every build,
+    // by a step, and not here: the configuration of a build is cached.
+    const build_name_run = b.addRunArtifact(b.addExecutable(.{
+        .name = "gitdesk-build-name",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/build_name.zig"),
+            .target = b.graph.host,
+        }),
+    }));
+    build_name_run.setCwd(b.path("."));
+    build_name_run.has_side_effects = true;
+    const build_name_file = build_name_run.captureStdOut(.{ .basename = "gitdesk_build.zig" });
+    const build_name = b.createModule(.{ .root_source_file = build_name_file });
+
+    const modules = addModules(b, target, optimize, sanitize_thread, machine_imports, build_name);
     const uim_dep = modules.uim_dep;
     const uim = modules.uim;
     const machine = modules.machine;
@@ -217,7 +233,7 @@ pub fn build(b: *std.Build) void {
         "seeds",
         "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
     ));
-    const daily_modules = addModules(b, target, .safe, null, machine_imports);
+    const daily_modules = addModules(b, target, .safe, null, machine_imports, build_name);
     const daily_tests = addSimulationTest(
         b,
         "test/simulation_test.zig",
@@ -286,6 +302,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_app", .module = app },
             .{ .name = "nightwatch", .module = nightwatch },
             .{ .name = "gitdesk_askpass", .module = askpass_module },
+            .{ .name = "gitdesk_build", .module = build_name },
         },
     });
     // The installed static library, with the header: what the macOS shell links and reads.
@@ -392,8 +409,10 @@ pub fn build(b: *std.Build) void {
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(b.path("askpass"), "askpass", .{ .include_extensions = &.{".zig"} });
     // The root files of the other modules GitDesk's layers import, so that what they re-export is
-    // followed: the build's options, the rules of the layers, and the file watcher.
+    // followed: the build's options, the build it is made from, the rules of the layers, and the
+    // file watcher.
     _ = layers_dir.addCopyFile(options.getOutput(), "modules/gitdesk_options.zig");
+    _ = layers_dir.addCopyFile(build_name_file, "modules/gitdesk_build.zig");
     _ = layers_dir.addCopyFile(b.path("tools/layers.zig"), "modules/gitdesk_layers.zig");
     _ = layers_dir.addCopyDirectory(b.path("third_party/nightwatch/src"), "nightwatch", .{
         .include_extensions = &.{".zig"},
@@ -461,6 +480,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_app", .module = app },
+            .{ .name = "gitdesk_build", .module = build_name },
         },
     });
     const run_replay = b.addRunArtifact(b.addExecutable(.{ .name = "gitdesk-replay", .root_module = replay }));
@@ -504,7 +524,8 @@ pub fn build(b: *std.Build) void {
         .dependOn(&run_core_tests.step);
 }
 
-/// The library, GitDesk's machine, its layers and its app core, for `target`, built `optimize`.
+/// The library, GitDesk's machine, its layers and its app core, for `target`, built `optimize`,
+/// and the build they are made from.
 const Modules = struct {
     target: std.Build.ResolvedTarget,
     uim_dep: *std.Build.Dependency,
@@ -512,6 +533,7 @@ const Modules = struct {
     machine: *std.Build.Module,
     layers: *std.Build.Module,
     app: *std.Build.Module,
+    build_name: *std.Build.Module,
 };
 
 fn addModules(
@@ -520,6 +542,7 @@ fn addModules(
     optimize: std.lang.Optimize,
     sanitize_thread: ?bool,
     machine_imports: []const std.Build.Module.Import,
+    build_name: *std.Build.Module,
 ) Modules {
     const uim_dep = b.dependency("uim", .{
         .target = target,
@@ -560,7 +583,15 @@ fn addModules(
             .{ .name = "gitdesk_layers", .module = layers },
         },
     });
-    return .{ .target = target, .uim_dep = uim_dep, .uim = uim, .machine = machine, .layers = layers, .app = app };
+    return .{
+        .target = target,
+        .uim_dep = uim_dep,
+        .uim = uim,
+        .machine = machine,
+        .layers = layers,
+        .app = app,
+        .build_name = build_name,
+    };
 }
 
 /// The test of the simulation in the file `path`, built `optimize` on `modules`, which reads
@@ -583,6 +614,7 @@ fn addSimulationTest(
                 .{ .name = "uim", .module = modules.uim },
                 .{ .name = "gitdesk_machine", .module = modules.machine },
                 .{ .name = "gitdesk_app", .module = modules.app },
+                .{ .name = "gitdesk_build", .module = modules.build_name },
                 .{ .name = "simulation_options", .module = simulation_options },
             },
         }),
