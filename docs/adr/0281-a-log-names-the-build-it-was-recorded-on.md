@@ -155,7 +155,7 @@ recording made before it stops at the first such message, once, and is recorded 
 
 ## Tried
 
-Nothing was compiled for this proposal. What it rests on was read in the library's code:
+Nothing was compiled for this decision. What it rests on was read in the library's code:
 
 - a reader refuses a member of a line it does not know (`objectOf` in `uim/src/message_log.zig`)
   and takes a member with a default as missing (`valueOf`), so an optional member reads the
@@ -169,8 +169,8 @@ Nothing was compiled for this proposal. What it rests on was read in the library
 ## Relations
 
 - Answers the issue 26af0e9, "The digest names the machine, not the code that runs on it".
-- Conflict: [ADR 0233](../0233-the-log-of-a-session-and-its-replay.md), "The first line says what
-  the session was recorded on: `M.digest` and the settings".
-- Rests on [ADR 0278](../0278-the-digest-holds-the-depth-of-the-stack.md), what the digest holds,
+- Changes of [ADR 0233](0233-the-log-of-a-session-and-its-replay.md) what the first line holds,
+  "The first line says what the session was recorded on: `M.digest` and the settings", and
+  what the check of a message that was turned down holds. The rest of it stands.
+- Rests on [ADR 0278](0278-the-digest-holds-the-depth-of-the-stack.md), what the digest holds,
   and on the history a session keeps in a file (`uim/src/kept.zig`).
-- Needs a decision.
