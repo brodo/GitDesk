@@ -79,7 +79,7 @@ pub const Core = struct {
     runtime: *Rt,
     world: S.World,
     /// The rows the views of the last check showed (`rowsOf`), and the commits each window's
-    /// history kept loaded (`windowsAndRows`).
+    /// history kept loaded and the rows of the diff its selection holds (`windowsAndRows`).
     rows: u64 = 0,
 
     pub fn create(gpa: Allocator) !*Core {
@@ -183,7 +183,10 @@ pub const Core = struct {
     /// shown, as a row is. A window's history holds every commit it loaded, past the first page
     /// its list's model carries, which the shell reads in slices, and keeps them while another
     /// area is shown, to show them again as they are: they count as rows of the window whatever
-    /// it shows, and its lists of commits count none.
+    /// it shows, and its lists of commits count none. So do the rows of the diff a window's
+    /// selection holds: its model carries a page of them, and the selection keeps the diff of
+    /// the commits selected while a tab of the comparison that doesn't list them shows nothing of
+    /// them, to show it again as the history lists them (ADR 0144).
     fn windowsAndRows(core: *Core, _: *const uim.sim.Work) u64 {
         return core.rows + core.app.windows.count();
     }
@@ -353,6 +356,9 @@ pub const Core = struct {
             for ([_]*const gitdesk_app.CommitList{ &h.commits, &h.branch_commits, &h.ahead, &h.behind }) |list| {
                 if (list.get()) |commits| core.rows += commits.len;
             }
+            if (model.selection.diff.get()) |diff| for (diff.hunks) |hunk| {
+                core.rows += 1 + hunk.lines.len;
+            };
         }
         // Once every message was handled, the newest time the world gave reached the core where
         // the run it was posted for is on still: the runtime refuses a post only for a run that is
@@ -461,11 +467,11 @@ const Counted = struct {
 };
 
 /// The rows a value of a view model shows: the items of each list it holds, every slice but a
-/// text, and the rows of each item. A list of commits counts none: its commits are counted where
-/// the window's history keeps them (`Core.windowsAndRows`).
+/// text, and the rows of each item. A list of commits and a diff count none: they are counted
+/// where the window's history keeps the commits and its selection the diff (`Core.windowsAndRows`).
 fn rowsOf(x: anytype) u64 {
     const T = @TypeOf(x);
-    if (T == gitdesk_app.t.CommitList) return 0;
+    if (T == gitdesk_app.t.CommitList or T == gitdesk_app.t.DiffView) return 0;
     switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .slice => {
