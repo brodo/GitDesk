@@ -178,6 +178,7 @@ pub fn endOperation(repo: *Repo) void {
     repo.abort_safety = null;
     repo.merge_msg = "";
     repo.squash_onto = null;
+    repo.patch_author = null;
 }
 
 /// The commit a pick of `repo` goes onto: HEAD, or none where HEAD is the empty commit a rebase
@@ -301,7 +302,10 @@ fn messageOf(a: Allocator, pick: Pick) !Rewrite.Message {
     const c = pick.commit;
     return switch (pick.how) {
         .pick => .{ .summary = c.summary, .description = c.description },
-        .revert => .{ .summary = try a.print("Revert \"{s}\"", .{c.summary}), .description = "" },
+        .revert => .{
+            .summary = try a.print("Revert \"{s}\"", .{c.summary}),
+            .description = try a.print("This reverts commit {s}.", .{c.sha}),
+        },
         .squash => pick.message orelse .{ .summary = c.summary, .description = c.description },
     };
 }
@@ -323,6 +327,7 @@ fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []cons
             .parents = if (head) |h| try a.dupe([]const u8, &.{h.sha}) else &.{},
             .tree = tree,
             .summary = message.summary,
+            .description = message.description,
             .author = world.madeBy(repo),
         },
         .squash => .{
@@ -494,6 +499,7 @@ pub fn stopNotApplied(
     repo.conflicts.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
     repo.patch = try world.keep(subject);
+    repo.patch_author = null;
     repo.patches.clearRetainingCapacity();
     for (left) |patch| try repo.patches.append(world.w(), .{
         .subject = try world.keep(patch.subject),
@@ -501,6 +507,7 @@ pub fn stopNotApplied(
         .path = try world.keep(patch.path),
         .before = if (patch.before) |text| try world.keep(text) else null,
         .after = if (patch.after) |text| try world.keep(text) else null,
+        .author = patch.author,
     });
 }
 
@@ -521,6 +528,7 @@ pub fn amIn(world: *World, repo: *Repo, patches: []const Patch) Error!void {
         .path = try world.keep(patch.path),
         .before = if (patch.before) |text| try world.keep(text) else null,
         .after = if (patch.after) |text| try world.keep(text) else null,
+        .author = patch.author,
     });
     repo.pending = @intCast(patches.len);
     try nextPatches(world, repo);
@@ -539,7 +547,7 @@ fn applyConflicting(world: *World, a: Allocator, repo: *Repo, operation: t.Opera
     const merged = try text_file.merge(a, before, ours, after, .{ .ours = "HEAD", .theirs = patch.subject });
     if (merged.conflicts == 0) {
         const edit: Edit = .{ .path = path, .blob = try world.text(merged.text) };
-        _ = try world.commitEdits(repo, patch.subject, &.{edit}, world.madeBy(repo));
+        _ = try world.commitEdits(repo, patch.subject, &.{edit}, patch.author orelse world.madeBy(repo));
         return false;
     }
     const head = world.headTree(repo);
@@ -573,6 +581,7 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
             .{ .subject = if (operation == .rebase) rebased_commit else mailbox_patch, .does = .conflicts };
         repo.pending -= 1;
         repo.patch = next.subject;
+        repo.patch_author = next.author;
         const applies = switch (next.does) {
             .conflicts => if (try applyConflicting(world, world.w(), repo, operation, next)) |stopped| {
                 if (stopped) return;
@@ -587,7 +596,7 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
             return;
         }
         const adds: Edit = .{ .path = next.path, .blob = try world.text(repo_file.patched) };
-        _ = try world.commitEdits(repo, next.subject, &.{adds}, world.madeBy(repo));
+        _ = try world.commitEdits(repo, next.subject, &.{adds}, next.author orelse world.madeBy(repo));
     }
     repo.resolved.clearRetainingCapacity();
     repo.stages.clearRetainingCapacity();
@@ -2304,8 +2313,14 @@ pub fn run(
                     // rebase by the apply backend's patch with its commit's message.
                     try commitPick(world, a, repo, pick, try world.committedTree(a, repo, committed.items));
                 } else if (patches) {
-                    // A patch is committed with its own message.
-                    _ = try world.record(a, repo, repo.patch, "", committed.items, null);
+                    // A patch is committed with its own message, by whom its mail names.
+                    const made = try world.makeCommit(.{
+                        .parents = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{},
+                        .tree = try world.committedTree(a, repo, committed.items),
+                        .summary = repo.patch,
+                        .author = repo.patch_author orelse world.madeBy(repo),
+                    });
+                    try world.setTip(repo, made.sha);
                 } else {
                     const summary = try a.print("Continued {t}", .{operation});
                     _ = try world.record(a, repo, summary, "", committed.items, null);

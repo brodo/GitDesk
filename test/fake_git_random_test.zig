@@ -15,6 +15,29 @@
 //! which prints the seed, the sequence and the step, and the sequence shortened to the steps that
 //! still part them, written as `cases` holds them: a difference fixed keeps its sequence there,
 //! taken before the seeds, which draw other sequences once the effects drawn change.
+//!
+//! A commit is compared by its summary, whether it merges and is pushed, its tags, its author's
+//! name, email, time and zone, and its description: both sides write at the same second, and a
+//! patch of a mailbox by the author its mail names. What it compares of neither side, and why:
+//! - the shas of commits, which git makes of every byte of a commit and its trees and the fake
+//!   makes up, and so a sha that a marker or a description names, said as `<sha>`; and the
+//!   description of a squash merge, git's log of the commits it squashed, with their shas and
+//!   dates, which the fake writes none of;
+//! - the time of the last fetch, but whether there was one: git's is the clock's as it writes
+//!   `FETCH_HEAD`, the fake's the world's;
+//! - the progress a transfer reports, which git throttles by the clock and the fake reports none of;
+//! - `Folder.Trash`, which moves a folder to the user's own Trash, outside the sandbox
+//!   (`fake_git_test.zig` holds the fake's); `Git.Version`, which names the git of the machine the
+//!   test runs on; and the effects of the saved state, the platform and the shell, which git has
+//!   no part in;
+//! - a clone from elsewhere than the repository's remote: the fake makes a remote with a first
+//!   commit at a URL it holds none at, which a session's clone of any URL relies on, where git
+//!   finds none;
+//! - a folder within a working tree: the fake holds files by their paths and no folders, so the top
+//!   of a working tree git finds around one, and a repository made in one, which git lists in the
+//!   outer one as untracked, have nothing on the fake's side;
+//! - a repository made or cloned in the folder of the sequence's repository while that is moved
+//!   away, which would leave the folder no place to come back to (`fake_git_test.zig` holds it).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -437,7 +460,7 @@ const Read = union(enum) {
 };
 
 /// The status as the app core reads it, in words that the two sides must agree on: what git says
-/// of commits but their shas and times, which differ.
+/// of commits but their shas, which differ, and the time of the last fetch.
 fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     var out: std.Io.Writer.Allocating = .init(a);
     const w = &out.writer;
@@ -486,11 +509,33 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     return out.written();
 }
 
+/// A commit in words: its summary, whether it merges and is pushed, its tags, who wrote it and
+/// when, and its description, a sha in it said as `<sha>`.
 fn describeCommit(w: *std.Io.Writer, a: Allocator, c: t.CommitInfo) !void {
     const summary = try withoutUrl(a, c.summary);
     try w.print("  {s}{s}{s}", .{ summary, if (c.merge) " (merge)" else "", if (c.pushed) " (pushed)" else "" });
     for (try sorted(a, c.tags)) |tag| try w.print(" [{s}]", .{tag});
+    if (c.author) |who| try w.print(" by {s} <{s}> at {d} {d}", .{ who.name, who.email, who.time, who.offset });
+    // A squash merge's description is git's log of the commits it squashed, which the fake writes
+    // none of.
+    const squashed = std.mem.eql(u8, c.summary, "Squashed commit of the following:");
+    if (c.description) |text| if (!squashed) try w.print("\n    {s}", .{try withoutShas(a, text)});
     try w.writeByte('\n');
+}
+
+/// `text` with each run of seven or more hexadecimal digits said as `<sha>`.
+fn withoutShas(a: Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < text.len) {
+        var j = i;
+        while (j < text.len and std.ascii.isHex(text[j])) j += 1;
+        if (j - i >= 7) {
+            try out.appendSlice(a, "<sha>");
+        } else try out.appendSlice(a, text[i..@max(j, i + 1)]);
+        i = @max(j, i + 1);
+    }
+    return out.items;
 }
 
 /// `summary` with the URL a pull's merge message names said as `<remote>`: each side's remote is
@@ -860,6 +905,7 @@ const Pair = struct {
             .subject = try a.print("Change absent.txt by mail {d}", .{at}),
             .does = .notApplied,
             .path = "absent.txt",
+            .author = mail_author,
         };
         var first_diff = try absentDiff(a, first.path);
         if (three_way) if (try pair.conflictingFile(a)) |path| {
@@ -880,16 +926,23 @@ const Pair = struct {
                 .path = path,
                 .before = base,
                 .after = theirs,
+                .author = mail_author,
             };
             first_diff = try firstLineDiff(a, path, from, to, base, theirs);
         };
         const second: ?fake.Patch = switch (mail) {
             .alone => null,
-            .then_applied => .{ .subject = try a.print("Add {s} by mail", .{added}), .does = .adds, .path = added },
+            .then_applied => .{
+                .subject = try a.print("Add {s} by mail", .{added}),
+                .does = .adds,
+                .path = added,
+                .author = mail_author,
+            },
             .then_not_applied => .{
                 .subject = try a.print("Change absent.txt again by mail {d}", .{at}),
                 .does = .notApplied,
                 .path = "absent.txt",
+                .author = mail_author,
             },
         };
         var mbox: std.Io.Writer.Allocating = .init(a);
@@ -1096,6 +1149,9 @@ const Pair = struct {
         return pair.s.call(.@"Git.Diff", pair.real_path, request) catch null;
     }
 };
+
+/// Who wrote each patch of a mailbox, and when, as `mailPatch` writes it: 2024-01-01 00:00 +0000.
+const mail_author: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1704067200 };
 
 /// Writes the patch `n` of `total` of a mailbox, of `subject` and the diff `diff`, as
 /// `git format-patch` writes one.

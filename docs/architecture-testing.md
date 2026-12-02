@@ -230,7 +230,7 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The fake git of the simulation answers each effect as git through the executors does
     ([ADR 0159](adr/index.md#0159)): after every effect, a repository of the fake and one of git
     have the same result, or an error of the same name, and the same status, but for shas and
-    times
+    the time of the last fetch
   - Uses: `test/fake_git_test.zig`, each test a difference someone thought of, and
     `test/fake_git_random_test.zig`, which takes both sides through its fixed cases, each a
     sequence the two once parted at, which runs to its end or fails, and then through the
@@ -252,10 +252,11 @@ The levels are the library's. GitDesk's tests at each level:
     the changes by kind, the stash and its files, what waits, at an `edit` or a patch not
     applied, the conflicts with what each side did and the conflicts their markers mark, the
     files resolved, the commits of the first
-    page with their summary, merge, pushed and tags, and the worktrees. A difference the fake
-    keeps is named in the test with why, holds only where the two part as it says, and ends its
-    sequence; one not named fails it with the seed, the sequence and the step, and the steps that
-    still part the two, written as a case. What it leaves out is in issue 092dc61
+    page with their summary, merge, pushed, tags, author and description, and the worktrees. A
+    difference the fake keeps is named in the test with why, holds only where the two part as it
+    says, and ends its sequence; one not named fails it with the seed, the sequence and the step,
+    and the steps that still part the two, written as a case. What it compares of neither side
+    is named at its top, with why
 
 - What git and ssh ask
   - What: With `GIT_TERMINAL_PROMPT=0`, git asks the credential helpers first and the program

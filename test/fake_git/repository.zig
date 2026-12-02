@@ -230,6 +230,8 @@ pub const Repo = struct {
     /// The subject of the patch the `git am` or the rebase that applies patches in progress stopped
     /// at, as `final-commit` holds it: for a rebase, the subject of the commit picked.
     patch: []const u8 = "",
+    /// Who wrote that patch, as its mail says; null for the committer.
+    patch_author: ?t.Author = null,
     /// What the patches the `git am` or the rebase that applies patches in progress has left do,
     /// the first `pending` of them in turn; one past those it names conflicts
     /// (docs/adr/index.md#0177).
@@ -323,6 +325,9 @@ pub const Patch = struct {
     path: []const u8 = "",
     before: ?[]const u8 = null,
     after: ?[]const u8 = null,
+    /// Who wrote it, and when, as its mail says: its commit's author. Null for whom git knows as
+    /// the committer, now.
+    author: ?t.Author = null,
 };
 
 /// What git keeps of a file a merge of three trees left conflicted: the text of its base, ours

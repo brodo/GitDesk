@@ -281,7 +281,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   repository of the fake and one of git through each: after every effect both must end alike,
   with a result or an error of the same name, a diff with the same lines, and have the same
   status but for the shas and
-  the times, or fail to read it with the same error. One step in twelve begins or ends a cause
+  the time of the last fetch, or fail to read it with the same error. One step in twelve begins or ends a cause
   that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
   repository's folder moved away, the remote's folder moved away, so the error an executor
   finds by looking is held against the fake's
