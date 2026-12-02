@@ -96,6 +96,17 @@ pub const machine: uim.Machine = .{
     // The saved state: every effect that reads or writes it takes its turn for its step, and the
     // executors hold no lock (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     .turns = &.{.SavedState},
+    // What the app core states is sometimes so, which some seed or journey must reach: a call
+    // refused at its turn or between its commands by what changed while it waited, one whose
+    // working tree closed before its reads, the branch shown read again after a call, and a
+    // history loaded past its first page.
+    .sometimes = &.{
+        .refused_at_its_turn,
+        .refused_between_commands,
+        .dropped_after_its_status,
+        .branch_read_again,
+        .history_past_its_first_page,
+    },
     // `Git.Failed`: a command of git failed. A failure whose cause lasts, which the executors find
     // by what is there and the app core words
     // (docs/adr/index.md#0165): `Git.Missing`, the

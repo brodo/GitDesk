@@ -121,7 +121,14 @@ exploration takes them as settled and ends once it reached every other point, an
 reaches one is a violation. A point a round of this budget may miss is held by a journey: the
 test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points
 it reaches as a session counts its own, and a point no round reached counts as reached where a
-journey reached it. The session sends a result, a failure or
+journey reached it. Beside the machine's points, the app core states what is sometimes so
+([ADR 0283](adr/0283-an-app-core-states-what-is-sometimes-so.md)), each a point some round or
+journey must reach: a call refused at its turn (`refused_at_its_turn`) or between its commands
+(`refused_between_commands`) by what changed while it waited, one whose working tree closed
+before the reads after its status (`dropped_after_its_status`), the branch the history shows read
+again after a call (`branch_read_again`), and a history loaded past its first page
+(`history_past_its_first_page`), in `src/app/steps.zig` and `src/app/steps/folds.zig`. The
+session sends a result, a failure or
 progress of a step its call
 has left now and then, as the shell, which must be refused as stale; every message the runtime
 refuses, that one, a misuse of the session's and an edit refused while the app decides to quit

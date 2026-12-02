@@ -46,6 +46,7 @@ const canAsk = commands.canAsk;
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
+const Sometimes = uim.Sometimes(M);
 const t = core.t;
 const Rt = core.Rt;
 const OpError = Rt.OpError;
@@ -116,7 +117,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
             assert(kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
         }
         started(app, op, call);
-        if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
+        const refused = refusal(app, op, call);
+        Sometimes.at(.refused_at_its_turn, refused != null);
+        if (refused) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
         // The history of the checked-out branch is HEAD's, which the status carries (ADR 0215).
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
@@ -472,6 +475,7 @@ fn succeeded(
     // What the model learned since the call started, from a call that reads beside it, can make git
     // refuse the next command: the call fails as if it had, once the status is read.
     if (refusal(app, op, call)) |why| {
+        Sometimes.at(.refused_between_commands, true);
         kept.failure = .{ .name = .@"Git.Failed", .cause = why };
         if (kept.taken > 1) if (indexSetBack(op, call)) |reset| return reset;
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
@@ -671,7 +675,9 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// shows; the end of the call once none is wanted, or once the call is made for a working tree that
 /// is not open any more.
 fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
-    if (app.dropped(op, call.subject)) return end(op, call);
+    const dropped = app.dropped(op, call.subject);
+    Sometimes.at(.dropped_after_its_status, dropped);
+    if (dropped) return end(op, call);
     if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
         return .{ .@"Git.Diff" = diff };
     };
@@ -692,6 +698,7 @@ fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
     if (comptime !readsBranchAgain(op)) return null;
     if (!app.showsOther()) return null;
     const loaded: []const t.CommitInfo = app.history.branch_commits.get() orelse &.{};
+    Sometimes.at(.branch_read_again, true);
     const limit = @max(t.page_size, @as(u32, @intCast(loaded.len)));
     return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = limit } };
 }

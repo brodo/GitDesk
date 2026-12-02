@@ -14,6 +14,7 @@ const diffs = @import("../diffs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
+const Sometimes = uim.Sometimes(M);
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
@@ -295,6 +296,7 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     // A page adds to the commits loaded, after them: none goes, and the newest stays the one the
     // page was asked from.
     const now = list.get().?;
+    Sometimes.at(.history_past_its_first_page, before != 0 and now.len > before);
     assert(now.len >= before and now.len <= before + page.commits.len);
     assert(eql(now[0].sha, asked.from));
 }
