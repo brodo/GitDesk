@@ -25,8 +25,8 @@ const Window = core.Window;
 /// before it, which a notice says until a status is taken
 /// (docs/adr/index.md#0137). Where `said`, the cause of the call's error, the call fails with
 /// that as its only failure and an error dialog says it next, which then shows no notice that
-/// repeats it.
-pub fn statusNotRead(app: *Window, cause: []const u8, said: ?[]const u8) void {
+/// repeats it. `call` is the id of the call that couldn't read it.
+pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const u8) void {
     // The status that is not read is of the working tree open.
     assert(app.workTree() != null);
     app.status_unread = true;
@@ -36,6 +36,7 @@ pub fn statusNotRead(app: *Window, cause: []const u8, said: ?[]const u8) void {
     // A copy of `said`, which points into the call.
     app.notice.set(app.gpa, .{
         .op = .@"Op.RefreshStatus",
+        .call = call,
         .err = err,
         .text = text,
         .unread = true,

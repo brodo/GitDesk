@@ -832,8 +832,8 @@ pub const Window = struct {
         };
         if (asked == .done) {
             if (!app.dropped(op, call.subject)) {
-                // It worked this time.
-                if (app.notice.get()) |failure| if (failure.op == op) app.notice.clear();
+                // It worked this time: a call that began before the one that failed worked before it.
+                if (app.notice.get()) |failure| if (failure.op == op and call.id > failure.call) app.notice.clear();
                 if (op == .@"Op.Fetch") app.fetch_failed.clear();
                 folds.finished(app, op, call);
             }

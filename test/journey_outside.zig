@@ -112,6 +112,22 @@ test "no run is on while no working tree is open, and a status it can't read is 
     try j.expectRunning(&.{});
 }
 
+test "a read that began before the one that failed leaves its notice" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try j.startTask(.ReadChanges);
+    const first = (try j.request(.@"Op.RefreshStatus")).call.id;
+    // The index breaks, and the app is made active: its read runs beside the one that began.
+    j.send(.@"app.activated", {});
+    try expect((try j.request(.@"Op.RefreshStatus")).call.id > first);
+    try j.fail(.@"Op.RefreshStatus", .{ .name = .@"Git.Failed", .cause = "index file corrupt" });
+    try expect(j.app.notice.get() != null);
+    // The read that began sooner read the index as it was, and says nothing of how it is.
+    j.resolve(first, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try j.expectRunning(&.{});
+    try expectEqualStrings("Couldn't read the changes: index file corrupt", j.app.notice.get().?.text);
+}
+
 test "the minute comes from its source while a working tree is open, and words the times again" {
     // A commit written, and the repository fetched, at 2026-11-17 13:03 UTC.
     const at: i64 = 1794920580;

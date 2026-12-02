@@ -47,7 +47,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   (`version`). A call that changes the repository reads its status after its commands, so its
   snapshot is newer than any read beside it by a call that only reads. The app core ignores a
   snapshot older than the one it holds, such as one a read brings after the call beside it
-  ended, or a `notify` that arrives late.
+  ended, or a `notify` that arrives late. A notice holds the id of the call that failed: a call
+  of its operation that ends well ends the notice only where it began after that call, as a
+  read of the changes that a change from outside started runs beside the one a refresh makes.
 - **Switching repositories and worktrees.** A call belongs to the working tree that was open
   when it was made. What the model holds of a working tree (its status, the selection, the
   history) is forgotten when another repository becomes current or another worktree opens in

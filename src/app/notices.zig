@@ -20,6 +20,9 @@ const Window = core.Window;
 /// A call that failed with no dialog to say so: what a notice shows.
 pub const Failure = struct {
     op: M.Operation,
+    /// The id of the call that failed: a call of `op` that began before it and ends well says
+    /// nothing of what failed after it began, and leaves the notice.
+    call: u64,
     /// The task that made the call, if one did.
     task: ?M.Task = null,
     err: OpError,
@@ -76,11 +79,11 @@ pub fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: Op
     // dialog, and a notice says why the command failed
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     if (comptime steps.restoresStash(op)) if (call.kept) |kept| {
-        if (kept.restoring and err.name == .@"Git.MergeConflict") setNotice(app, op, call.task, err);
+        if (kept.restoring and err.name == .@"Git.MergeConflict") setNotice(app, op, call.id, call.task, err);
     };
     // No dialog shows the failure of a concurrent call.
     if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
-        setNotice(app, op, call.task, err);
+        setNotice(app, op, call.id, call.task, err);
 }
 
 /// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
@@ -102,10 +105,10 @@ fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
     return again and task == .AutoFetch;
 }
 
-fn setNotice(app: *Window, op: M.Operation, task: ?M.Task, err: OpError) void {
+fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     const text = texts.notice(app.gpa, op, err.cause);
     defer app.gpa.free(text);
-    app.notice.set(app.gpa, .{ .op = op, .task = task, .err = err, .text = text });
+    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
 }
 
 fn isCheckout(op: M.Operation) bool {
