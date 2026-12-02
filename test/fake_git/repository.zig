@@ -614,6 +614,22 @@ pub fn checkedOutAt(world: *World, main: *Repo, branch: []const u8) ?[]const u8 
     for (main.worktrees.items) |path| if (world.find(path)) |linked| {
         if (eql(linked.branch, branch)) return linked.path;
     };
+    return world.rebasedAt(main, branch);
+}
+
+/// The worktree of `main` whose rebase that waits rebases `branch`, by its path, if one does:
+/// git takes the branch as checked out there, and renames it not.
+pub fn rebasedAt(world: *World, main: *Repo, branch: []const u8) ?[]const u8 {
+    const rebases = struct {
+        fn of(repo: *const Repo, name: []const u8) bool {
+            const rebased = repo.head_name orelse return false;
+            return repo.operation == .rebase and eql(rebased, name);
+        }
+    }.of;
+    if (rebases(main, branch)) return main.path;
+    for (main.worktrees.items) |path| if (world.find(path)) |linked| {
+        if (rebases(linked, branch)) return linked.path;
+    };
     return null;
 }
 
@@ -1370,6 +1386,9 @@ pub fn mergeIn(
     // holds its lock.
     if (tipOf(repo)) |ours| if (try world.isAncestor(a, merging, ours)) return;
     try world.indexFree(a, repo);
+    // git forgets the conflicts resolved before a merge (`resolve_undo_clear_index`).
+    repo.resolved.clearRetainingCapacity();
+    repo.stages.clearRetainingCapacity();
     const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
     if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
     const base = try world.mergeBase(a, ours, merging);

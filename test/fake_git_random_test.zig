@@ -112,8 +112,19 @@ const Mail = enum { alone, then_applied, then_not_applied };
 /// How often a step that is no cause is a `git am`: one time in this many.
 const mail_odds = 16;
 
+/// Commits whose changes of a file conflict, made on both sides as a session asks for them, and
+/// the command that stops at them: a revert of the older of two commits that change the file's
+/// line, a reorder of the two, or a merge of a branch that changed it another way. What a random
+/// sequence seldom comes to by itself, so that the steps after it are taken while a file is
+/// conflicted.
+const Fork = enum { revert, reorder, merge };
+
+/// How often a step that is no cause and no `git am` makes a conflict: one time in this many.
+const fork_odds = 10;
+
 /// One drawn effect: the effect and the numbers that pick what it names from what the repository
-/// holds, which each side reads from its own; or a cause that lasts begun or ended; or a `git am`.
+/// holds, which each side reads from its own; or a cause that lasts begun or ended; or a `git am`;
+/// or commits that conflict.
 const Step = struct {
     effect: M.Effect,
     a: u8,
@@ -122,12 +133,15 @@ const Step = struct {
     c: u8,
     cause: ?Cause = null,
     mail: ?Mail = null,
+    fork: ?Fork = null,
 
     fn draw(r: std.Random) Step {
         var weights: [drawn.len]u8 = undefined;
         for (&weights, drawn) |*weight, d| weight.* = d[1];
         const cause: ?Cause = if (r.uintLessThan(u8, cause_odds) == 0) r.enumValue(Cause) else null;
         const mail: ?Mail = if (cause == null and r.uintLessThan(u8, mail_odds) == 0) r.enumValue(Mail) else null;
+        const at_rest = cause == null and mail == null;
+        const fork: ?Fork = if (at_rest and r.uintLessThan(u8, fork_odds) == 0) r.enumValue(Fork) else null;
         return .{
             .effect = drawn[r.weightedIndex(u8, &weights)][0],
             .a = r.int(u8),
@@ -135,6 +149,7 @@ const Step = struct {
             .c = r.int(u8),
             .cause = cause,
             .mail = mail,
+            .fork = fork,
         };
     }
 
@@ -580,7 +595,28 @@ const Named = struct {
 };
 
 /// The differences the fake keeps from git, each with why. One ends its sequence.
-const named: []const Named = &.{};
+const named: []const Named = &.{
+    .{
+        .why = "a file written where the index holds its deletion: git lists the deletion and the " ++
+            "file it doesn't track, where the fake keeps one change of a file, the deletion",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                if (p.step.effect != .@"File.Write" and p.step.effect != .@"File.AppendLine") return false;
+                const changes = lineOf(p.real.status, "changes:");
+                var items = std.mem.splitSequence(u8, changes["changes:".len..], ",");
+                while (items.next()) |item| {
+                    const change = std.mem.trim(u8, item, " ");
+                    if (!std.mem.startsWith(u8, change, "untracked ")) continue;
+                    var deleted_buf: [256]u8 = undefined;
+                    const path = change["untracked ".len..];
+                    const deleted = std.fmt.bufPrint(&deleted_buf, " deleted {s},", .{path}) catch continue;
+                    if (std.mem.find(u8, changes, deleted) != null) return true;
+                }
+                return false;
+            }
+        }.holds,
+    },
+};
 
 test "no difference is named of a command that stops at a conflict on one side alone" {
     const status = "on main, default main\noperation null, patch null, conflicts:\n1 commits:\n  Add a\n";
@@ -612,12 +648,6 @@ fn lineOf(said: []const u8, start: []const u8) []const u8 {
     return "";
 }
 
-/// Why the fake keeps the difference at `n` of `named`.
-fn whyOf(n: usize) []const u8 {
-    for (named, 0..) |each, i| if (i == n) return each.why;
-    return "";
-}
-
 fn nameOf(p: *const Parted) ?usize {
     for (named, 0..) |n, i| if (n.holds(p)) return i;
     return null;
@@ -631,6 +661,8 @@ const Pair = struct {
     /// The fake's repository, and git's, by path.
     fake_path: []const u8,
     real_path: []const u8,
+    /// git's repository, by its folder in the sandbox.
+    real_name: []const u8,
     real_url: []const u8,
     /// Where git's side keeps the repository, its remote and the folders beside them.
     real_root: []const u8,
@@ -646,6 +678,7 @@ const Pair = struct {
             .world = try .init(std.testing.allocator, app, null),
             .fake_path = "/fake/work",
             .real_path = undefined,
+            .real_name = undefined,
             .real_url = undefined,
             .real_root = try s.path(try a.print("seq-{d}", .{number})),
         };
@@ -658,6 +691,7 @@ const Pair = struct {
         repo.local_identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" };
         const name = try a.print("seq-{d}/work", .{number});
         pair.real_path = try s.init(name);
+        pair.real_name = name;
         _ = try s.git(name, &.{ "config", "user.useConfigOnly", "true" });
         _ = try s.git(name, &.{ "commit", "--quiet", "--allow-empty", "-m", "Initial commit" });
         // The remote is there, empty, before a step names it.
@@ -825,28 +859,7 @@ const Pair = struct {
             if (makes) if (std.mem.eql(u8, fake_request.path, pair.fake_path)) {
                 if (pair.world.find(pair.fake_path).?.away != null) return null;
             };
-            const fake_subject = subjectOf(effect, fake_request, pair.fake_path);
-            const real_subject = subjectOf(effect, real_request, pair.real_path);
-            var fake_ended: Ended = if (pair.world.performFor(a, effect, fake_subject, fake_request)) |result|
-                .{ .result = try describeResult(a, effect, result, fake_root) }
-            else |e| switch (e) {
-                error.Failed => .{ .failed = .{
-                    .name = pair.world.failed_with,
-                    .cause = try a.dupe(u8, pair.world.cause),
-                } },
-                error.Rejected => .{ .failed = .{ .name = .@"Git.PushRejected", .cause = "" } },
-                else => |other| return other,
-            };
-            const real_job = pair.s.job(effect, real_subject.repository, real_request);
-            var real_ended: Ended = if (pair.s.runAsked(effect, real_job)) |result|
-                .{ .result = try describeResult(a, effect, result, pair.real_root) }
-            else |e| switch (e) {
-                error.OpFailed => .{ .failed = .{
-                    .name = pair.s.failure.?.name,
-                    .cause = try a.dupe(u8, pair.s.failure.?.cause),
-                } },
-                else => |other| return other,
-            };
+            var fake_ended: Ended, var real_ended: Ended = try pair.both(a, effect, fake_request, real_request);
             // What a new repository, a clone or the top of a working tree left in the folder it
             // names: the status of the repository there, or the error its read fails with.
             switch (effect) {
@@ -861,6 +874,104 @@ const Pair = struct {
             return .{ fake_ended, real_ended };
         };
         unreachable;
+    }
+
+    /// Runs `effect` on both sides, the fake's with `fake_request` and git's with `real_request`,
+    /// and says how each ended.
+    fn both(
+        pair: *Pair,
+        a: Allocator,
+        comptime effect: M.Effect,
+        fake_request: M.RequestOf(effect),
+        real_request: M.RequestOf(effect),
+    ) ![2]Ended {
+        const fake_subject = subjectOf(effect, fake_request, pair.fake_path);
+        const real_subject = subjectOf(effect, real_request, pair.real_path);
+        const fake_ended: Ended = if (pair.world.performFor(a, effect, fake_subject, fake_request)) |result|
+            .{ .result = try describeResult(a, effect, result, fake_root) }
+        else |e| switch (e) {
+            error.Failed => .{ .failed = .{
+                .name = pair.world.failed_with,
+                .cause = try a.dupe(u8, pair.world.cause),
+            } },
+            error.Rejected => .{ .failed = .{ .name = .@"Git.PushRejected", .cause = "" } },
+            else => |other| return other,
+        };
+        const real_job = pair.s.job(effect, real_subject.repository, real_request);
+        const real_ended: Ended = if (pair.s.runAsked(effect, real_job)) |result|
+            .{ .result = try describeResult(a, effect, result, pair.real_root) }
+        else |e| switch (e) {
+            error.OpFailed => .{ .failed = .{
+                .name = pair.s.failure.?.name,
+                .cause = try a.dupe(u8, pair.s.failure.?.cause),
+            } },
+            else => |other| return other,
+        };
+        return .{ fake_ended, real_ended };
+    }
+
+    /// Takes both sides through the commits and the command `fork` makes, as `Fork` says, at the
+    /// `at`-th step, of the file `path`: each runs on both sides, and what they say after the last
+    /// is compared. Whether it ran: not where HEAD names no branch, for a merge.
+    fn forkIn(pair: *Pair, a: Allocator, fork: Fork, path: []const u8, at: usize) !bool {
+        const writes = struct {
+            fn commit(p: *Pair, al: Allocator, file: []const u8, text: []const u8) !void {
+                _ = try p.both(al, .@"File.Write", .{ .path = file, .text = text }, .{ .path = file, .text = text });
+                const paths = try al.dupe([]const u8, &.{file});
+                _ = try p.both(al, .@"Git.Add", .{ .paths = paths }, .{ .paths = paths });
+                const summary = try al.print("Change {s}", .{file});
+                _ = try p.both(al, .@"Git.Commit", message(summary), message(summary));
+            }
+
+            fn message(summary: []const u8) t.CommitMessage {
+                return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
+            }
+        };
+        // No commit is made in a folder that is gone.
+        if (pair.world.find(pair.fake_path).?.away != null) return false;
+        const before = try pair.heads(a);
+        const branch = try a.print("fork-{d}", .{at});
+        switch (fork) {
+            .revert, .reorder => {
+                try writes.commit(pair, a, path, try a.print("first of {d}\n", .{at}));
+                const first = try pair.heads(a);
+                try writes.commit(pair, a, path, try a.print("second of {d}\n", .{at}));
+                const second = try pair.heads(a);
+                if (fork == .revert) {
+                    _ = try pair.both(a, .@"Git.Revert", .{ .sha = first[0] }, .{ .sha = first[1] });
+                } else {
+                    _ = try pair.both(
+                        a,
+                        .@"Git.Reorder",
+                        .{ .shas = try a.dupe([]const u8, &.{second[0]}), .before = first[0] },
+                        .{ .shas = try a.dupe([]const u8, &.{second[1]}), .before = first[1] },
+                    );
+                }
+            },
+            .merge => {
+                const fake_branch = pair.world.find(pair.fake_path).?.branch;
+                if (std.mem.eql(u8, fake_branch, "HEAD")) return false;
+                const on = try a.dupe(u8, fake_branch);
+                _ = try pair.both(a, .@"Git.Branch", .{ .name = branch, .from = before[0] }, .{
+                    .name = branch,
+                    .from = before[1],
+                });
+                try writes.commit(pair, a, path, try a.print("ours of {d}\n", .{at}));
+                _ = try pair.both(a, .@"Git.Switch", .{ .branch = branch }, .{ .branch = branch });
+                try writes.commit(pair, a, path, try a.print("theirs of {d}\n", .{at}));
+                _ = try pair.both(a, .@"Git.Switch", .{ .branch = on }, .{ .branch = on });
+                const request: t.MergeRequest = .{ .branch = branch, .strategy = .merge };
+                _ = try pair.both(a, .@"Git.Merge", request, request);
+            },
+        }
+        return true;
+    }
+
+    /// The commit HEAD names on each side, the fake's first; a sha neither has where it names none.
+    fn heads(pair: *Pair, a: Allocator) ![2][]const u8 {
+        const fake_tip = if (pair.world.headCommit(pair.world.find(pair.fake_path).?)) |c| c.sha else missing_sha;
+        const real_tip = pair.s.revParse(pair.real_name, "HEAD") catch missing_sha;
+        return .{ try a.dupe(u8, fake_tip), real_tip };
     }
 
     fn fakeDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
@@ -943,8 +1054,15 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
         const ended: [2]Ended = if (step.mail) |mail| ended: {
             if (!try pair.mailIn(a, mail, at)) continue;
             break :ended .{ .{ .result = "" }, .{ .result = "" } };
+        } else if (step.fork) |fork| ended: {
+            if (!try pair.forkIn(a, fork, files[step.a % 3], at)) continue;
+            break :ended .{ .{ .result = "" }, .{ .result = "" } };
         } else try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
         taken.* += 1;
+        if (fake_read == .status and fake_read.status.conflicts.len != 0) {
+            taken_conflicted += 1;
+            done_to_conflicted.insert(step.effect);
+        }
         const fake_before = try fake_read.describe(a);
         const real_before = try real_read.describe(a);
         fake_read = try pair.readFake(a);
@@ -959,11 +1077,7 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             .fake_before = fake_before,
             .real_before = real_before,
         };
-        if (agree(&parted)) {
-            // Both stopped at the same conflict: the sequence ends there.
-            if (fake_read == .status and fake_read.status.conflicts.len != 0) return .agreed;
-            continue;
-        }
+        if (agree(&parted)) continue;
         if (nameOf(&parted)) |n| return .{ .named = n };
         return .{ .parted = parted };
     }
@@ -1003,7 +1117,7 @@ test "the fake and git agree on random sequences of effects, but where a differe
             // that parts where a difference is named ends before its end, and holds nothing more.
             .named => |n| {
                 std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
-                    i, n + 1, whyOf(n),
+                    i, n + 1, named[n].why,
                 });
                 return error.TestCaseEndedOnANamedDifference;
             },
@@ -1016,7 +1130,21 @@ test "the fake and git agree on random sequences of effects, but where a differe
     var steps: std.ArrayList(Step) = .empty;
     defer steps.deinit(std.testing.allocator);
     for (seeds) |seed| try runSeed(s, app, seed, &number, &steps);
+    // The sequences go on while a file is conflicted, and what is done to one is held to git.
+    for ([_]M.Effect{ .@"Git.Add", .@"Git.ResolveFile", .@"Git.Continue", .@"Git.Abort" }) |effect| {
+        std.testing.expect(done_to_conflicted.contains(effect)) catch |e| {
+            std.debug.print("no {t} was taken while a file was conflicted, of {d} steps\n", .{
+                effect,
+                taken_conflicted,
+            });
+            return e;
+        };
+    }
 }
+
+/// How many effects the sequences took while a file was conflicted, and which.
+var taken_conflicted: usize = 0;
+var done_to_conflicted: std.EnumSet(M.Effect) = .empty;
 
 /// Sequences in which the fake answered otherwise than git, each taken before the seeds, which
 /// draw other sequences when the effects drawn change.
@@ -1123,6 +1251,7 @@ fn shorten(s: *Sandbox, app: *gitdesk_app.App, number: *usize, steps: []const St
         });
         if (step.cause) |cause| std.debug.print(", .cause = .{t}", .{cause});
         if (step.mail) |mail| std.debug.print(", .mail = .{t}", .{mail});
+        if (step.fork) |fork| std.debug.print(", .fork = .{t}", .{fork});
         std.debug.print(" }},\n", .{});
     }
     std.debug.print("the fake: ", .{});

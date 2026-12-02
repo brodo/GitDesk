@@ -261,10 +261,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   context, or a file that changes nothing else said so; of a change of the working tree against
   the last commit, of a file of commits from before the oldest to the newest, and of a file of the
   stash against the commit it was made on, which fails where the current branch has no stash, as
-  the executor's does. A conflicted file's diff has no lines. A patch of lines applies as `git
-  apply` applies it, where its lines are, to what the index holds or, taken back, to what the
-  working tree holds, and is refused where they are not, as lines the index already holds are not
-  ([ADR 0114](adr/index.md#0114)).
+  the executor's does. A conflicted file's diff is that of what the working tree holds, its
+  markers among its lines, where both sides and the last commit have it, and has no lines else.
+  A patch of lines applies as `git apply` applies it, where its lines are, to what the index
+  holds or, taken back, to what the working tree holds, and is refused where they are not, as
+  lines the index already holds are not ([ADR 0114](adr/index.md#0114)).
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
   an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
   stashes and remotes, which they share: a branch another worktree has checked out is not
@@ -287,7 +288,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0165](adr/index.md#0165)). One step in
   sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
   first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
-  ([ADR 0177](adr/index.md#0177)). A difference the
+  ([ADR 0177](adr/index.md#0177)). One step in ten of the others makes, on both sides as a
+  session asks for them, two commits that change a file's line and reverts the older or reorders
+  them, or a commit on a branch and one beside it and merges the branch: each stops at a
+  conflict, and the steps after it are taken while the file is conflicted, an add, a side taken,
+  a continue and an abort among them, which the test holds it to. A difference the
   fake keeps is named in the test, with why, and ends its
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them

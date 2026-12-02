@@ -268,6 +268,25 @@ const Both = struct {
             try saidOf(a, real, try withoutShas(a, real_text)),
             try saidOf(a, faked, try withoutShas(a, fake_text)),
         );
+        // The diff of `f.txt` where it is a change, conflicted too.
+        const changed = for (real.changes) |c| {
+            if (std.mem.eql(u8, c.path, "f.txt")) break true;
+        } else false;
+        if (!changed) return;
+        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "f.txt" } } } };
+        try std.testing.expectEqualStrings(
+            try withoutShas(a, try linesOf(a, try b.s.call(.@"Git.Diff", b.repo, request))),
+            try withoutShas(a, try linesOf(a, try b.f.call(.@"Git.Diff", request))),
+        );
+    }
+
+    fn linesOf(a: Allocator, diff: t.LoadedDiff) ![]const u8 {
+        var out: std.Io.Writer.Allocating = .init(a);
+        for (diff.hunks) |hunk| {
+            try out.writer.print("{s}\n", .{hunk.header});
+            for (hunk.lines) |line| try out.writer.print("{t} {s}\n", .{ line.kind, line.text });
+        }
+        return out.written();
     }
 
     fn saidOf(a: Allocator, st: t.Status, text: []const u8) ![]const u8 {
@@ -286,7 +305,9 @@ const Both = struct {
         }.less);
         for (changes) |c| try w.print(" {t} {s}", .{ c.kind, c.path });
         try w.writeAll("\ncommits:");
-        for (st.commits[0..@min(4, st.commits.len)]) |c| try w.print(" {s};", .{c.summary});
+        // The newest three: commits of one second on two branches are listed in no order the
+        // two hold alike.
+        for (st.commits[0..@min(3, st.commits.len)]) |c| try w.print(" {s};", .{c.summary});
         try w.print("\nf.txt:\n{s}", .{text});
         return out.written();
     }
@@ -1824,6 +1845,9 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
             .incoming = side(sides.base, sides.theirs),
         });
         try f.change(&.{.{ .path = "f.txt", .kind = .modified }});
+        // Where their side deleted the file, the working tree holds ours, the last commit's.
+        if (sides.theirs == null) if (try f.world.headText(f.arena(), f.repo, "f.txt")) |ours|
+            try f.world.setWorking(f.repo, "f.txt", ours);
         try std.testing.expectEqualStrings(
             try conflictedFile(s.arena(), try s.status(repo)),
             try conflictedFile(s.arena(), try f.status()),

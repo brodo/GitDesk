@@ -90,8 +90,14 @@ pub fn chance(world: *const World, repo: *const Repo, effect: M.Effect, named: [
 pub fn stopWith(world: *World, repo: *Repo, operation: t.Operation, head: []const Entry, merged: TreeMerge) !void {
     const a = world.w();
     try world.materialize(repo);
-    repo.applies_patches = repo.applies_patches and operation == .rebase and repo.operation == .rebase;
-    repo.operation = if (operation == .conflictsLeft) null else operation;
+    // A merge, a pick or a revert that stops while a rebase or a `git am` waits leaves it waiting,
+    // as the status names it first.
+    const waits = repo.operation != null and repo.operation != operation and
+        (repo.operation == .rebase or repo.operation == .am);
+    if (!waits) {
+        repo.applies_patches = repo.applies_patches and operation == .rebase and repo.operation == .rebase;
+        repo.operation = if (operation == .conflictsLeft) null else operation;
+    }
     repo.editing = false;
     repo.conflicts.clearRetainingCapacity();
     repo.resolved.clearRetainingCapacity();
@@ -213,8 +219,10 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
     try touched.appendSlice(a, try pathsOf(a, try diffTrees(a, head_tree, merged.tree)));
     for (merged.conflicts) |s| try touched.append(a, s.path);
     try world.untouched(repo, touched.items, "merge");
+    // What a rebase or a `git am` that waits beside it stopped at stays.
+    const beside = repo.operation != null and repo.operation != operation;
     if (merged.conflicts.len != 0) {
-        repo.stopped_at = pick;
+        if (!beside) repo.stopped_at = pick;
         return world.stop(repo, operation, head_tree, merged);
     }
     if (sameTree(merged.tree, head_tree) and pick.how != .squash) switch (operation) {
@@ -222,9 +230,11 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
         // commit.
         // The status names a rebase or a `git am` that waits beside it.
         .cherryPick => {
-            if (repo.operation == null) repo.operation = .cherryPick;
+            const empty = "The previous cherry-pick is now empty, possibly due to conflict resolution.";
+            if (beside) return world.fail(empty, .{});
+            repo.operation = .cherryPick;
             repo.stopped_at = pick;
-            return world.fail("The previous cherry-pick is now empty, possibly due to conflict resolution.", .{});
+            return world.fail(empty, .{});
         },
         // Undoing a commit whose changes the branch no longer has leaves nothing to commit,
         // which git refuses.
@@ -264,6 +274,9 @@ fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []cons
     const commit = try world.makeCommit(made);
     world.dropHidden(repo, tree);
     try world.setTip(repo, commit.sha);
+    // The index the merge wrote holds no conflict resolved before it.
+    repo.resolved.clearRetainingCapacity();
+    repo.stages.clearRetainingCapacity();
 }
 
 /// The steps `repo` has left of `operation` are applied, oldest first, until one stops, and the
@@ -1739,6 +1752,9 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const head = world.headCommit(repo) orelse return world.fail("there is no commit before HEAD", .{});
             if (head.parents.len == 0) return world.fail("there is no commit before HEAD", .{});
+            // `git reset --soft` refuses while a file is conflicted or a merge waits (`cmd_reset`).
+            if (repo.conflicts.items.len != 0 or repo.merge_head != null)
+                return world.fail("fatal: Cannot do a soft reset in the middle of a merge.", .{});
             const parent = world.commitOf(head.parents[0]).?;
             try world.keepWorkingTree(repo, head.tree, parent.tree);
             for (head.files) |file| if (changed(repo, file.path) and !has(repo.staged.items, file.path))
@@ -1868,6 +1884,8 @@ pub fn run(
             const from = request.branch;
             const tip = refIn(repo.git.branches.items, from) orelse
                 return world.fail("there is no branch named {s}", .{from});
+            if (world.rebasedAt(mainOf(repo), from)) |at_|
+                return world.fail("fatal: branch refs/heads/{s} is being rebased at {s}", .{ from, at_ });
             // A branch renamed to its own name keeps it, and leaves its upstream as any does.
             if (eql(from, request.name)) return dropUpstream(repo.git, from);
             if (refIn(repo.git.branches.items, request.name) != null)
@@ -1903,8 +1921,11 @@ pub fn run(
                 return world.refuse("{s} is the default branch, and is not deleted", .{branch});
             if (refIn(repo.git.branches.items, branch) == null)
                 return world.fail("error: branch '{s}' not found", .{branch});
-            if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
-                return world.fail("error: cannot delete branch '{s}' used by worktree at '{s}'", .{ branch, at_ });
+            if (world.checkedOutAt(mainOf(repo), branch)) |at_| {
+                const rebased = world.rebasedAt(mainOf(repo), branch) != null;
+                if (rebased or !eql(at_, repo.path))
+                    return world.fail("error: cannot delete branch '{s}' used by worktree at '{s}'", .{ branch, at_ });
+            }
             if (eql(repo.branch, branch)) {
                 try world.atRest(repo);
                 try world.switchTo(a, repo, default);
@@ -2199,9 +2220,24 @@ pub fn run(
             const target = world.commitOf(request.sha) orelse
                 return world.fail("there is no commit {s}", .{request.sha});
             try world.indexFree(a, repo);
+            // A conflicted file is a change of the kind its text makes it once the index is reset.
+            var was_conflicted: std.ArrayList(Committed) = .empty;
+            for (repo.conflicts.items) |c| try was_conflicted.append(a, .{
+                .path = c.path,
+                .text = try world.workingText(a, repo, c.path),
+            });
+            // A mixed reset keeps the conflicts git holds, those of the files conflicted among them
+            // (`test/resolve_undo_test.zig`).
+            var kept: std.ArrayList(t.Conflict) = .empty;
+            try kept.appendSlice(a, repo.resolved.items);
+            try kept.appendSlice(a, repo.conflicts.items);
+            const stages = try a.dupe(repo_file.Stages, repo.stages.items);
             try world.keepWorkingTree(repo, world.headTree(repo), target.tree);
             try world.setTip(repo, target.sha);
             resetIndex(repo);
+            for (was_conflicted.items) |file| try takeFile(world, repo, file.path, file.text, false);
+            try repo.resolved.appendSlice(world.w(), kept.items);
+            try repo.stages.appendSlice(world.w(), stages);
         },
         // `git switch` refuses while an operation waits, as for a branch.
         .@"Git.CheckoutDetached" => {
@@ -2328,8 +2364,10 @@ pub fn run(
         // As git pops it (`popStash`), the current branch's, by its place on git's stack (ADR 0247).
         .@"Git.StashPop" => {
             const repo = try world.subjectRepo(subject);
+            // The executor finds the stash before git is asked.
+            const place = try foundBranchStash(world, repo);
             try world.noneConflicted(repo);
-            return popStash(world, a, repo, try foundBranchStash(world, repo), true);
+            return popStash(world, a, repo, place, true);
         },
         // The current branch's stash, by its place on git's stack (ADR 0247); none where the
         // branch has none, or HEAD is detached.
@@ -2408,9 +2446,17 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
             // the folder, where it is not.
             if (!changed(repo, path) and !world.inHead(repo, path) and !world.inIndex(repo, path))
                 return world.fail("error: Could not access '{s}'", .{path});
-            if (!changed(repo, path) or conflictAt(repo.conflicts.items, path) != null)
-                return .{ .path = path };
-            break :sides .{ try world.headText(a, repo, path), try world.workingText(a, repo, path) };
+            if (!changed(repo, path)) return .{ .path = path };
+            const head = try world.headText(a, repo, path);
+            const working = try world.workingText(a, repo, path);
+            // A conflicted file is diffed as the working tree has it where the last commit has it
+            // too, its markers among its lines; else git names it unmerged, with no lines.
+            if (conflictAt(repo.conflicts.items, path)) |i| {
+                const c = repo.conflicts.items[i];
+                if (head == null or working == null or c.head == .deleted or c.incoming == .deleted)
+                    return .{ .path = path };
+            }
+            break :sides .{ head, working };
         },
         .commit => |file| sides: {
             if (file.shas.len == 0) return world.fail("no commit is named", .{});
@@ -2777,22 +2823,11 @@ pub fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
     const taken = repo.conflicts.orderedRemove(i);
     const path = taken.path;
     try repo.resolved.append(world.w(), taken);
-    if (taken.incoming == .deleted) {
-        unchange(repo, path);
-        if (taken.head == .deleted and world.inHead(repo, path)) {
-            try repo.changes.append(world.w(), .{ .path = path, .kind = .deleted });
-            if (added) try repo.staged.append(world.w(), path);
-        }
-        return;
-    }
-    remove(&repo.staged, path);
-    forget(&repo.partly, path);
-    // The status names a conflicted file as modified; the incoming side, where the head side
-    // deleted the file, is a file of its own.
-    if (taken.head == .deleted) for (repo.changes.items) |*change| {
-        if (eql(change.path, path)) change.kind = world.written(repo, path);
-    };
-    if (added) try repo.staged.append(world.w(), path);
+    // The status names a conflicted file as modified; resolved, it is a change of the kind the
+    // working tree and the last commit make of it, or none.
+    const both_deleted = taken.head == .deleted and taken.incoming == .deleted;
+    const now = if (both_deleted) null else try world.workingText(world.w(), repo, path);
+    try takeFile(world, repo, path, now, added);
 }
 
 /// The merge, rebase, cherry-pick, revert or `git am` of `repo` is over.

@@ -306,6 +306,7 @@ pub const World = struct {
     pub const addWorktree = repo_file.addWorktree;
     pub const dropWorktree = repo_file.dropWorktree;
     pub const checkedOutAt = repo_file.checkedOutAt;
+    pub const rebasedAt = repo_file.rebasedAt;
     pub const add = repo_file.add;
     pub const makeRemote = repo_file.makeRemote;
     pub const remoteAt = repo_file.remoteAt;
