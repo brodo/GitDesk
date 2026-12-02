@@ -78,7 +78,8 @@ pub const Core = struct {
     git: World,
     runtime: *Rt,
     world: S.World,
-    /// The rows the views of the last check showed (`rowsOf`).
+    /// The rows the views of the last check showed (`rowsOf`), and the commits each window's
+    /// history kept loaded (`rowsShown`).
     rows: u64 = 0,
 
     pub fn create(gpa: Allocator) !*Core {
@@ -111,7 +112,7 @@ pub const Core = struct {
     pub const measures = [_]uim.sim.Measure(Core){.{
         .name = "the bytes the app core holds per window",
         .read = bytesPerWindow,
-        .against = "the rows its views show",
+        .against = "the rows its views show and its histories keep, per window",
         .shown = rowsShown,
     }};
     /// A session of an exploration holds a few hundred checks; the first 96, the start of the app
@@ -123,8 +124,12 @@ pub const Core = struct {
         return core.counted.held / @max(1, core.app.windows.count());
     }
 
+    /// Held against the bytes per window, the rows per window. A window's history holds every
+    /// commit it loaded, past the first page its list's model carries, which the shell reads in
+    /// slices, and keeps them while another area is shown, to show them again as they are: they
+    /// count as rows of the window whatever it shows, and its lists of commits count none.
     fn rowsShown(core: *Core) u64 {
-        return core.rows;
+        return core.rows / @max(1, core.app.windows.count());
     }
 
     pub fn destroy(core: *Core) void {
@@ -209,6 +214,12 @@ pub const Core = struct {
         for (shown.windows) |*window| for (window.stack) |*open| {
             core.rows += rowsOf(open.view_model);
         };
+        for (core.app.windows.values()) |model| {
+            const h = &model.history;
+            for ([_]*const gitdesk_app.CommitList{ &h.commits, &h.branch_commits, &h.ahead, &h.behind }) |list| {
+                if (list.get()) |commits| core.rows += commits.len;
+            }
+        }
         // Once every message was handled, the newest time the world gave reached the core where
         // the run it was posted for is on still: the runtime refuses a post only for a run that is
         // off, and turns no run on again under its id.
@@ -307,9 +318,11 @@ const Counted = struct {
 };
 
 /// The rows a value of a view model shows: the items of each list it holds, every slice but a
-/// text, and the rows of each item.
+/// text, and the rows of each item. A list of commits counts none: its commits are counted where
+/// the window's history keeps them (`Core.rowsShown`).
 fn rowsOf(x: anytype) u64 {
     const T = @TypeOf(x);
+    if (T == gitdesk_app.t.CommitList) return 0;
     switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .slice => {
