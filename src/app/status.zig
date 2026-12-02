@@ -9,6 +9,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const check = @import("check.zig");
+const commit_list = @import("commit_list.zig");
 const forms = @import("forms.zig");
 const lines = @import("lines.zig");
 const texts = @import("texts.zig");
@@ -159,7 +160,7 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
     if (same_history) {
         const rest = loaded[@min(read.len, loaded.len)..];
-        const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ read, rest }));
+        const merged = commit_list.joined(app.gpa, read, rest);
         defer app.gpa.free(merged);
         app.history.commits.set(app.gpa, merged);
     } else app.history.commits.set(app.gpa, s.commits);

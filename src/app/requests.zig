@@ -686,7 +686,11 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         },
         .@"commitFile.select" => |file| .{ .commit, file.path },
         .@"stashFile.select" => |file| .{ .stash, file.path },
-        .@"changes.file.select" => |file| .{ .working, file.path },
+        .@"changes.file.select" => |file| selected: {
+            // A row of a file a status since says is no change.
+            if (!app.isChanged(file.path)) return invalid(op, "the file is no change");
+            break :selected .{ .working, file.path };
+        },
     };
     return .{ .request = app.diffRequest(.{ .plain = diffOf(a, app, of, path) }) };
 }
@@ -762,7 +766,11 @@ fn toggled(
 ) Rt.Prepared(.@"Op.UpdatePartialSelection") {
     const op = .@"Op.UpdatePartialSelection";
     switch (call.action) {
-        .@"changes.includeAll.toggle", .@"changes.file.toggleInclude" => {},
+        .@"changes.includeAll.toggle" => {},
+        // A row of a file a status since says is no change.
+        .@"changes.file.toggleInclude" => |file| {
+            if (!app.isChanged(file.path)) return invalid(op, "the file is no change");
+        },
         .@"diff.line.toggleInclude" => |range| {
             const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");
             if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");

@@ -137,10 +137,12 @@ How an executor works:
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
   with a format of GitDesk's own, `git grep` of the conflicted files while there are any,
   and, where git has a stash and HEAD is on a branch with a commit,
-  `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. It holds
-  the worktrees of the repository, the main one first, each with its branch or commit and
-  whether git keeps it locked or finds its folder gone, the one it is read in named by the path
-  the status names
+  `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. A path
+  git names twice is one change, as the later entry says: a file whose delete is staged and that
+  is in the working tree again, `git rm --cached`, is untracked, as GitHub Desktop lists it
+  (`test/exec_test.zig`, "a file git names twice in the status"). It holds the worktrees of
+  the repository, the main one first, each with its branch or commit and whether git keeps it
+  locked or finds its folder gone, the one it is read in named by the path the status names
   ([ADR 0117](adr/index.md#0117)). git names each worktree by its real path, without the links on
   the way to it; the repository's own folder, which the executor finds by resolving the list's
   path of it, is named by the list's path, so that its row opens the repository itself

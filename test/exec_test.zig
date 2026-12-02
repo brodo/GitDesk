@@ -1044,6 +1044,53 @@ test "the diff of commits without a file lists the files they change, the first 
     try expectEqual(1, one.hunks.len);
 }
 
+test "a file git names twice in the status, deleted in the index and untracked, is one change" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    // Its delete is staged, and the file is still there: git names it twice.
+    _ = try s.git("work", &.{ "rm", "--cached", "--quiet", "--", "a.txt" });
+    // A file renamed with `git mv`, and its old path made again.
+    _ = try s.git("work", &.{ "mv", "--", "b.txt", "c.txt" });
+    try s.write("work/b.txt", "b again\n");
+    try expectEqualStrings("D  a.txt\nR  b.txt -> c.txt\n?? a.txt\n?? b.txt\n", try s.git("work", &.{
+        "status", "--porcelain",
+    }));
+    try expectChanges(&.{
+        .{ .path = "c.txt", .kind = .added },
+        .{ .path = "a.txt", .kind = .untracked },
+        .{ .path = "b.txt", .kind = .untracked },
+    }, (try s.status(repo)).changes);
+}
+
+test "a log names each commit once, across merges and pages" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    // Two branches that each merge the other: every commit is reached on two ways.
+    _ = try s.git("work", &.{ "branch", "side" });
+    for (0..30) |i| {
+        try s.commitFile("work", "m.txt", try s.arena().print("{d}\n", .{i}), "On main");
+        try commitOn(s, "work", "side", "s.txt", try s.arena().print("{d}\n", .{i}), "On side");
+        _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "side" });
+        _ = try s.git("work", &.{ "switch", "--quiet", "side" });
+        _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "main" });
+        _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    }
+    const status = try s.status(repo);
+    const head = status.commits[0].sha;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    var offset: u32 = 0;
+    while (offset < status.totalCommits) : (offset += t.page_size) {
+        const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = offset, .limit = t.page_size });
+        for (page.commits) |commit| try expect(!(try seen.getOrPut(s.arena(), commit.sha)).found_existing);
+    }
+    try expectEqual(status.totalCommits, seen.count());
+}
+
 test "the status says of a new file whether git tracks it: untracked, added, or added with intent only" {
     // git writes `?` of a file it doesn't track, `A.` of one added, and `.A` of one added with
     // intent only (`git add -N`), as a patch of picked lines that failed leaves it: the index has
@@ -4100,6 +4147,13 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     try expectEqual(0, loaded.repositories.len);
     // A file written before the settings were kept has the defaults.
     try expectEqual(t.StateSettings{}, loaded.settings);
+    // A file edited by hand that names a repository twice names it once, where it named it first.
+    try s.restart();
+    try s.write("state/state.json", "{\"repositories\": [\"/r/one\", \"/r/two\", \"/r/one\"]}");
+    const twice = try s.call(.@"State.Read", null, {});
+    try expectEqual(2, twice.repositories.len);
+    try expectEqualStrings("/r/one", twice.repositories[0]);
+    try expectEqualStrings("/r/two", twice.repositories[1]);
 }
 
 test "the settings are saved with the state, and a prompt turned off stays off after a restart" {

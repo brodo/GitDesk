@@ -60,11 +60,13 @@ pub const StatusIndex = struct {
         index.consistent(status);
     }
 
-    /// The index holds what `status` names and nothing else.
+    /// The index holds what `status` names and nothing else. A status names a changed and a
+    /// conflicted path once: the executor reads one change of a path git names twice
+    /// (`parseStatus`).
     pub fn consistent(index: *const StatusIndex, status: t.Status) void {
-        assert(index.changed.count() <= status.changes.len);
+        assert(index.changed.count() == status.changes.len);
         for (status.changes) |change| assert(index.changed.contains(change.path));
-        assert(index.conflicted.count() <= status.conflicts.len);
+        assert(index.conflicted.count() == status.conflicts.len);
         for (status.conflicts) |conflict| assert(index.conflicted.contains(conflict.path));
         assert(index.resolved.count() <= status.conflicts.len + status.resolved.len);
         for (status.resolved) |path| assert(index.resolved.contains(path));

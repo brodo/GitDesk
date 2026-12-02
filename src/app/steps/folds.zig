@@ -8,6 +8,7 @@ const assert = std.debug.assert;
 const uim = @import("uim");
 const core = @import("../../app.zig");
 const forms = @import("../forms.zig");
+const commit_list = @import("../commit_list.zig");
 const lines = @import("../lines.zig");
 const diffs = @import("../diffs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
@@ -48,6 +49,8 @@ pub fn fold(
             // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
             var restored: std.ArrayList([]const u8) = .empty;
             defer restored.deinit(app.gpa);
+            // The executor reads a repository named twice once (`store.zig`).
+            for (saved.repositories, 0..) |path, i| assert(!forms.contains(saved.repositories[0..i], path));
             for (saved.windows) |path| {
                 if (forms.contains(saved.repositories, path) and !forms.contains(restored.items, path))
                     must(restored.append(app.gpa, path));
@@ -271,7 +274,7 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     if (branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
         if (core.startsWith(loaded, page.commits)) {
-            const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ page.commits, loaded[page.commits.len..] }));
+            const merged = commit_list.joined(app.gpa, page.commits, loaded[page.commits.len..]);
             defer app.gpa.free(merged);
             h.branch_commits.set(app.gpa, merged);
         } else h.branch_commits.set(app.gpa, page.commits);
@@ -284,13 +287,9 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     const list = if (app.showsOther()) &h.branch_commits else &h.commits;
     const loaded = list.get().?;
     const before = loaded.len;
-    var more: std.ArrayList(t.CommitInfo) = .empty;
-    defer more.deinit(app.gpa);
-    must(more.appendSlice(app.gpa, loaded));
-    for (page.commits) |commit| {
-        if (list.placeOf(commit.sha) == null) must(more.append(app.gpa, commit));
-    }
-    list.set(app.gpa, more.items);
+    const more = commit_list.joined(app.gpa, loaded, page.commits);
+    defer app.gpa.free(more);
+    list.set(app.gpa, more);
     if (app.showsOther()) h.branch_total = page.total else h.total = page.total;
     // A page adds to the commits loaded, after them: none goes, and the newest stays the one the
     // page was asked from.

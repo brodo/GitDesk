@@ -2029,6 +2029,21 @@ test "a payload that holds what its type can't rule out fails the operation" {
     try expectEqual(null, j.app.selection.file.get());
 }
 
+test "a row of a file the status doesn't hold, which a status since dropped, is neither selected nor left out" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!j.app.isChanged("gone.txt"));
+    j.send(.@"changes.file.toggleInclude", .{ .path = "gone.txt" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expect(!j.app.isExcluded("gone.txt"));
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"changes.file.select", .{ .path = "gone.txt" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, j.app.selection.file.get());
+}
+
 /// The diff of `app.js` as the journeys of picked lines read it: two hunks, with the rows
 /// 1 header, 2 context, 3 removed, 4 added, 5 added, 6 context, then 7 header, 8 context and
 /// 9 removed.

@@ -124,7 +124,7 @@ pub const Store = struct {
                 else => |other| return other,
             };
         }
-        return std.json.parseFromSliceLeaky(Saved, arena, store.text.?, read_options) catch |e| switch (e) {
+        var saved = std.json.parseFromSliceLeaky(Saved, arena, store.text.?, read_options) catch |e| switch (e) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 // The next start reads the file again.
@@ -133,6 +133,10 @@ pub const Store = struct {
                 return error.StateUnreadable;
             },
         };
+        // GitDesk writes a repository once; a file edited by hand may name one twice, which is
+        // the one it names first.
+        saved.repositories = try withoutDoubles(arena, saved.repositories);
+        return saved;
     }
 
     /// Writes `saved`, with no current repository: the file names the windows instead.
@@ -160,6 +164,14 @@ pub const Store = struct {
         store.text = text;
     }
 };
+
+/// `paths` in their order, each where it is named first.
+fn withoutDoubles(arena: Allocator, paths: []const []const u8) Allocator.Error![]const []const u8 {
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    var out: std.ArrayList([]const u8) = .empty;
+    for (paths) |path| if (!(try seen.getOrPut(arena, path)).found_existing) try out.append(arena, path);
+    return out.items;
+}
 
 // ---- the changes to the state ----
 

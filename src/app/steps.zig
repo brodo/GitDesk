@@ -168,7 +168,15 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
-        .@"Op.ShowBranch" => app.showBranch(core.BranchOf.shownBy(call.action)),
+        .@"Op.ShowBranch" => {
+            const shown = core.BranchOf.shownBy(call.action);
+            // `prepare` refused a branch the status doesn't hold, in the same message.
+            assert(if (shown.remote) |remote|
+                app.remoteBranchOf(remote, shown.branch) != null
+            else
+                forms.contains(app.st().branches, shown.branch));
+            app.showBranch(shown);
+        },
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -331,8 +339,10 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         .@"changes.file.select" => |file| .{ .working, file.path },
     };
     app.clearFileSelection();
-    // `prepare` refused a file without a path (check.zig).
+    // `prepare` refused a file without a path (check.zig), and a changed file the status doesn't
+    // hold, in the same message: a call that reads starts when it is made.
     assert(path.len != 0);
+    assert(of != .working or app.isChanged(path));
     selection.file.set(app.gpa, path);
     selection.file_of = of;
 }

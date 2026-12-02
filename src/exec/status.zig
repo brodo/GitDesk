@@ -306,9 +306,13 @@ pub const Tree = struct {
 
 /// Reads the output of `git status --porcelain=v2 -z --branch --show-stash`.
 /// A line it doesn't know is skipped, as the format asks of its readers.
+/// A path git names twice is one change, as the later entry says: a file whose delete is
+/// staged and that is in the working tree again, which git names deleted and then untracked, is
+/// untracked, as GitHub Desktop's `buildStatusMap` keeps one entry of a path. An unmerged path
+/// git names once.
 pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     var tree: Tree = .{};
-    var changes: std.ArrayList(t.Change) = .empty;
+    var changes: Changes = .{};
     var conflicts: std.ArrayList(t.Conflict) = .empty;
     var entries = std.mem.splitScalar(u8, text, 0);
     while (entries.next()) |entry| {
@@ -355,10 +359,28 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
             else => {},
         }
     }
-    tree.changes = changes.items;
+    tree.changes = changes.list.items;
     tree.conflicts = conflicts.items;
     return tree;
 }
+
+/// The changes a status lists, one of each path: a path named again replaces the change before.
+const Changes = struct {
+    list: std.ArrayList(t.Change) = .empty,
+    /// The place in `list` of each path.
+    places: std.StringHashMapUnmanaged(usize) = .empty,
+
+    fn append(changes: *Changes, a: Allocator, change: t.Change) Allocator.Error!void {
+        const place = try changes.places.getOrPut(a, change.path);
+        if (place.found_existing) {
+            // Rare: the earlier one goes, and the places after it move up.
+            _ = changes.list.orderedRemove(place.value_ptr.*);
+            for (changes.list.items[place.value_ptr.*..]) |moved| changes.places.getPtr(moved.path).?.* -= 1;
+        }
+        place.value_ptr.* = changes.list.items.len;
+        try changes.list.append(a, change);
+    }
+};
 
 /// What the head side (git's ours, the first letter) and the incoming side (git's theirs, the
 /// second) did to a conflicted file, by the two letters `xy` of its unmerged entry
@@ -474,6 +496,25 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
     try expectEqual(1, tree.conflicts.len);
     try expectEqualStrings("both.txt", tree.conflicts[0].path);
     try expectEqual(.{ .modified, .modified }, .{ tree.conflicts[0].head, tree.conflicts[0].incoming });
+}
+
+test "a path git names twice is one change, as the later entry says" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "1 D. N... 100644 000000 000000 aaa 000 a.txt\x00" ++
+        "1 .M N... 100644 100644 100644 aaa aaa b.txt\x00" ++
+        "? a.txt\x00? c.txt\x00";
+    const tree = try parseStatus(arena.allocator(), text);
+    const expected = [_]t.Change{
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "a.txt", .kind = .untracked },
+        .{ .path = "c.txt", .kind = .untracked },
+    };
+    try expectEqual(expected.len, tree.changes.len);
+    for (expected, tree.changes) |want, got| {
+        try expectEqualStrings(want.path, got.path);
+        try expectEqual(want.kind, got.kind);
+    }
 }
 
 test "a conflicted file has what each side did to it, by the two letters of its entry" {

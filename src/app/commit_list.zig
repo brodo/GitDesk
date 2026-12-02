@@ -13,8 +13,7 @@ const Held = @import("held.zig").Held;
 
 pub const CommitList = struct {
     commits: Held([]const t.CommitInfo) = .{},
-    /// The place in `commits` of each sha it holds: the first, for a sha it holds twice. The keys
-    /// point into `commits`.
+    /// The place in `commits` of each sha it holds. The keys point into `commits`.
     places: std.StringHashMapUnmanaged(u32) = .empty,
     /// How many of `commits`, from the first, come before the first merge: all of them where none
     /// is a merge, and none where the list holds none.
@@ -35,7 +34,9 @@ pub const CommitList = struct {
         return list.commits.get();
     }
 
-    /// Holds a copy of `commits`, which may point into what was held before.
+    /// Holds a copy of `commits`, which may point into what was held before, and holds no sha
+    /// twice: git names a commit once in a log, and the pages and the reads again that are joined
+    /// to what is loaded leave out what it holds (`joined`).
     pub fn set(list: *CommitList, gpa: Allocator, commits: []const t.CommitInfo) void {
         list.places.clearRetainingCapacity();
         list.commits.set(gpa, commits);
@@ -44,17 +45,14 @@ pub const CommitList = struct {
         list.before_merge = @intCast(held.len);
         for (held, 0..) |commit, i| {
             const place = list.places.getOrPutAssumeCapacity(commit.sha);
-            if (!place.found_existing) place.value_ptr.* = @intCast(i);
+            assert(!place.found_existing);
+            place.value_ptr.* = @intCast(i);
             if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
-            // The place of a sha is the first the list holds it at, and a merge is not counted
-            // among the commits before the first one.
-            const first = place.value_ptr.*;
-            assert(first <= i and std.mem.eql(u8, held[first].sha, commit.sha));
+            // A merge is not counted among the commits before the first one.
             assert(!commit.merge or list.before_merge <= i);
         }
         list.key = keyOf(held);
-        assert(list.places.count() <= held.len);
-        assert((list.places.count() == 0) == (held.len == 0));
+        assert(list.places.count() == held.len);
         assert(list.before_merge <= held.len);
     }
 
@@ -87,8 +85,8 @@ pub const CommitList = struct {
         return commit;
     }
 
-    /// Whether what the list keeps is of its commits: the place of each sha it holds, the first it
-    /// holds it at, and no other; how many come before the first merge; and its key.
+    /// Whether what the list keeps is of its commits: the place of each sha it holds, and no
+    /// other; how many come before the first merge; and its key.
     pub fn agrees(list: *const CommitList) bool {
         const commits = list.get() orelse &.{};
         var before_merge = commits.len;
@@ -97,29 +95,49 @@ pub const CommitList = struct {
             break;
         };
         if (list.before_merge != before_merge) return false;
-        var firsts: usize = 0;
-        for (commits, 0..) |commit, i| {
-            const place = list.placeOf(commit.sha) orelse return false;
-            if (place > i or !std.mem.eql(u8, commits[place].sha, commit.sha)) return false;
-            firsts += @intFromBool(place == i);
-        }
-        return list.places.count() == firsts and list.key == keyOf(list.get());
+        for (commits, 0..) |commit, i| if (list.placeOf(commit.sha) != i) return false;
+        return list.places.count() == commits.len and list.key == keyOf(list.get());
     }
 };
+
+/// `first`, then the commits of `rest` it doesn't hold, in `gpa`: the commits read again of a
+/// history followed by those loaded after them, which hold none of them while the history is
+/// the same, and may where git reads it otherwise, as a shallow clone that fetched more of it.
+/// Neither names a sha twice.
+pub fn joined(gpa: Allocator, first: []const t.CommitInfo, rest: []const t.CommitInfo) []t.CommitInfo {
+    var shas: std.StringHashMapUnmanaged(void) = .empty;
+    defer shas.deinit(gpa);
+    must(shas.ensureTotalCapacity(gpa, @intCast(first.len)));
+    for (first) |commit| shas.putAssumeCapacity(commit.sha, {});
+    assert(shas.count() == first.len);
+    var out: std.ArrayList(t.CommitInfo) = .empty;
+    must(out.ensureTotalCapacity(gpa, first.len + rest.len));
+    out.appendSliceAssumeCapacity(first);
+    for (rest) |commit| if (!shas.contains(commit.sha)) out.appendAssumeCapacity(commit);
+    return must(out.toOwnedSlice(gpa));
+}
+
+test "the commits loaded after those read again are joined to them, but those they hold" {
+    const gpa = std.testing.allocator;
+    const out = joined(gpa, &.{ named("a"), named("b") }, &.{ named("b"), named("c") });
+    defer gpa.free(out);
+    try std.testing.expectEqual(3, out.len);
+    for ([_][]const u8{ "a", "b", "c" }, out) |sha, commit| try std.testing.expectEqualStrings(sha, commit.sha);
+}
 
 fn named(sha: []const u8) t.CommitInfo {
     return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
 }
 
-test "a list finds each commit by its sha, at the first place it holds it" {
+test "a list finds each commit by its sha, at the place it holds it" {
     const gpa = std.testing.allocator;
     var list: CommitList = .{};
     defer list.deinit(gpa);
     try std.testing.expect(list.agrees());
     try std.testing.expectEqual(null, list.placeOf("a"));
-    list.set(gpa, &.{ named("a"), named("b"), named("a") });
+    list.set(gpa, &.{ named("c"), named("b"), named("a") });
     try std.testing.expect(list.agrees());
-    try std.testing.expectEqual(0, list.placeOf("a"));
+    try std.testing.expectEqual(2, list.placeOf("a"));
     try std.testing.expectEqual(1, list.placeOf("b"));
     try std.testing.expectEqualStrings("b", list.of("b").?.summary);
     // Set from what it holds: the places are those of the copy.

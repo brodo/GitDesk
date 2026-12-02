@@ -251,8 +251,13 @@ none crosses as JSON text.
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
     An undo with no commit to undo fails before any step with `Git.Failed`. A
     discard of rows without a changed line, a toggle of lines of a file whose diff is not shown
-    or of rows it hasn't, and a tag to delete that its commit doesn't have, fail with
-    `Input.Invalid`.
+    or of rows it hasn't, a selection or a toggle of a changed file the status doesn't hold, as
+    a row a status since dropped sends, and a tag to delete that its commit doesn't have, fail
+    with `Input.Invalid`. So the files the next commit leaves out and the changed file selected
+    are changes of the status, which the app core asserts, as it asserts that the status, the
+    commits loaded and the repositories of the list name none twice: the executors read a path
+    git names twice in a status as one change, and a repository a state file names twice once,
+    and the pages and reads again joined to the commits loaded leave out those they hold.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the

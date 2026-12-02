@@ -281,7 +281,13 @@ pub const Window = struct {
         // save, which their window says: a window of none, as the blank slate, the welcome, the
         // start that failed, the repository missing and About, holds none other (ADR 0260).
         if (app.workTree() == null) if (app.notice.get()) |failure| assert(failure.op == .@"Op.SaveSettings");
-        assert(app.excluded_index.count() <= if (app.excluded.get()) |paths| paths.len else 0);
+        // The next commit leaves out changed files, each once, and a changed file is selected: a
+        // message that names a file the status doesn't hold is refused, and a status that drops
+        // one drops it from both (`takeStatus`).
+        const excluded = app.excluded.get() orelse &.{};
+        assert(app.excluded_index.count() == excluded.len);
+        for (excluded) |path| assert(app.isChanged(path));
+        if (app.selection.file_of == .working) if (app.selection.file.get()) |path| assert(app.isChanged(path));
         if (app.filter.text.get()) |text| assert(text.len != 0);
         assert(app.forms.get(.CommitMessageForm) != null);
     }
