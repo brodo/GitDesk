@@ -1149,6 +1149,11 @@ test "a status sets the commits loaded and their places, and keeps the pages aft
     try std.testing.expectEqual(0, app.commitIndex("d3"));
     try std.testing.expectEqual(1, app.commitIndex("c2"));
     try std.testing.expectEqual(null, app.commitIndex("c0"));
+    // A branch without a commit, as `git checkout --orphan` leaves HEAD: no commit stays.
+    app.takeStatus(testStatus(4, &.{}, 0));
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(0, app.loadedCommits().len);
+    try std.testing.expectEqual(null, app.commitIndex("d3"));
 }
 
 /// The answer of the projection `p` for `argument` in the window of `app`.

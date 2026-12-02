@@ -198,6 +198,7 @@ pub const Core = struct {
                 shown.running,
                 state,
                 core.runtime.calls(problems.arena),
+                core.runtime,
                 problems,
             );
         }

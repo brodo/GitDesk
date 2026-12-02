@@ -1285,7 +1285,8 @@ pub const World = struct {
     /// that the window closes, or quits with the app, `shown`
     /// is the one window as the last event shows it, with a view open, and `running` the calls in
     /// flight it lists, `state` is the live state as the runtime publishes it, and `calls` are the
-    /// calls the runtime holds, with the requests they were made with.
+    /// calls the runtime holds, with the requests they were made with. `rt` is the runtime, which
+    /// a long list of a view is read from as a shell reads it.
     pub fn check(
         world: *World,
         quiet: bool,
@@ -1295,6 +1296,7 @@ pub const World = struct {
         running: []const Rt.Entry,
         state: t.WindowState,
         calls: []const Rt.InTurn,
+        rt: *Rt,
         problems: *uim.sim.Problems,
     ) !void {
         world.app = world.core.ofId(shown.id);
@@ -1433,7 +1435,7 @@ pub const World = struct {
             );
         }
         // What the views draw of the repository is what it holds (docs/architecture-simulation.md).
-        try checkViews(world, shown, seen, problems);
+        try checkViews(world, shown, seen, rt, problems);
         try checkDiff(world, shown, theirs, problems);
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
@@ -1479,7 +1481,13 @@ fn checkCreatedBranch(
 /// repository itself where the world can say it apart from the status, as the branch checked out,
 /// the history's title and which commits a remote has; the rest, as the sidebar and the stash, is
 /// held to the status, which holds the view models to it alone.
-fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen, problems: *uim.sim.Problems) !void {
+fn checkViews(
+    world: *const World,
+    shown: *const Rt.OpenWindow,
+    seen: World.Seen,
+    rt: *Rt,
+    problems: *uim.sim.Problems,
+) !void {
     const app = world.app;
     const fresh = seen.status;
     switch (shown.stack[0].view_model) {
@@ -1501,7 +1509,7 @@ fn checkViews(world: *const World, shown: *const Rt.OpenWindow, seen: World.Seen
             try checkSidebar(app, model.chrome.sidebar, fresh, problems);
             switch (view) {
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
-                .HistoryView => try checkHistoryView(world, model, seen, problems),
+                .HistoryView => try checkHistoryView(world, model, seen, rt, shown.id, problems),
                 .StashView => {
                     const files = model.files orelse &.{};
                     if (files.len != fresh.stashFiles.len)
@@ -1732,13 +1740,22 @@ fn checkChangesView(app: *const Window, model: t.ChangesModel, fresh: t.Status, 
 }
 
 /// The history is titled by the branch it shows, else the current one, or for a detached HEAD by
-/// the commit it is at; listing the current branch's history, its first page is git's, each commit
-/// with its summary, its tags and whether a remote has it, and it counts git's commits.
-/// The title and which commits a remote has are the repository's, the rest the status's; a remote's
+/// the commit it is at; listing the current branch's history, every commit it loaded, as a shell
+/// reads the rows of the window `window` from `rt`, is git's log of HEAD in its order, each with
+/// its summary, its author and its description, those of the first page with their tags and
+/// whether a remote has them, and it counts git's commits. The title, the commits after the first
+/// page and which commits a remote has are the repository's, the count the status's; a remote's
 /// branch is named by its remote and its name, and a commit is marked as not pushed where the
 /// repository has a remote and no branch of one, as the last fetch saw it, reaches the commit
-/// (docs/adr/index.md#0147).
-fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen, problems: *uim.sim.Problems) !void {
+/// (docs/adr/index.md#0147). The details of the commit selected are held by `checkDetails`.
+fn checkHistoryView(
+    world: *const World,
+    model: t.HistoryModel,
+    seen: World.Seen,
+    rt: *Rt,
+    window: u64,
+    problems: *uim.sim.Problems,
+) !void {
     const a = problems.arena;
     const app = world.app;
     const repo = seen.repo;
@@ -1759,7 +1776,11 @@ fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen
         // HEAD names a commit: the wording is the app's, the commit the repository's.
         gitdesk_app.texts.checkedOut(a, null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
-    if (app.history.comparing or app.showsOther()) return;
+    const heads = !app.history.comparing and !app.showsOther();
+    // The tags of a commit past the first page are those it was read with (the gap 79d6064).
+    if (model.commit) |details| try checkDetails(world, details, seen, heads and
+        (app.commitIndex(details.sha) orelse fresh.commits.len) < fresh.commits.len, problems);
+    if (!heads) return;
     const list = model.commits orelse return problems.add("the history of the current branch lists nothing", .{});
     if (app.history.total != fresh.totalCommits)
         try problems.add("the history counts {d} commits, and git {d}", .{ app.history.total, fresh.totalCommits });
@@ -1767,13 +1788,36 @@ fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen
         return problems.add("the history lists {d} commits, and git's first page {d}", .{
             list.items.len, fresh.commits.len,
         });
+    // Every commit loaded, as a shell reads the rows: git's first page and each page after it, in
+    // git's order, each commit as the fake gives it for the pages the core asked for. A page
+    // continues the newest commit loaded, which is HEAD while the first page is git's, so the
+    // commits loaded are git's log of HEAD up to their count.
+    const items = rt.slice(a, window, .commits, 0, list.loaded, null) orelse return;
+    const rows = try a.alloc(t.CommitInfo, items.len);
+    for (rows, items) |*row, item| row.* = item.commits;
+    if (rows.len != list.loaded)
+        try problems.add("the history loaded {d} commits, and a shell reads {d}", .{ list.loaded, rows.len });
+    const tips: []const []const u8 = if (tipOf(repo)) |sha| try a.dupe([]const u8, &.{sha}) else &.{};
+    const log = try world.walk(a, tips, 0, rows.len);
+    if (rows.len != log.len)
+        try problems.add("the history lists {d} commits, and git's log has {d}", .{ rows.len, log.len });
     const has_remote = repo.git.remotes.items.len != 0;
-    for (list.items[0..fresh.commits.len], fresh.commits) |row, commit| {
-        if (!eql(row.sha, commit.sha) or !eql(row.summary, commit.summary) or !uim.typed.eql(row.tags, commit.tags))
-            try problems.add("the history lists {s} {s}, and git {s} {s}", .{
-                row.sha, row.summary, commit.sha, commit.summary,
-            });
-        const pushed = if (world.commitOf(row.sha)) |c| seen.pushed.has(c) else false;
+    for (rows[0..@min(rows.len, log.len)], log, 0..) |row, c, place| {
+        const commit = try repo_file.infoOf(a, repo.git, c, seen.pushed.has(c));
+        const same = eql(row.sha, commit.sha) and eql(row.summary, commit.summary) and
+            uim.typed.eql(row.author, commit.author) and
+            uim.typed.eql(row.description, commit.description) and row.merge == commit.merge;
+        if (!same) try problems.add("the history lists {s} {s}, and git {s} {s}", .{
+            row.sha, row.summary, commit.sha, commit.summary,
+        });
+        // The pages after the first keep the tags and the marks of a remote they were read with
+        // while the first page is unchanged: the gap 79d6064.
+        if (place >= fresh.commits.len) continue;
+        if (!uim.typed.eql(row.tags, commit.tags)) try problems.add(
+            "the history lists {s} with the tags {any}, and git {any}",
+            .{ row.sha, row.tags, commit.tags },
+        );
+        const pushed = if (world.commitOf(row.sha)) |of| seen.pushed.has(of) else false;
         if (row.pushed != pushed) try problems.add("{s} is said pushed: {}, and a remote has it: {}", .{
             row.sha, row.pushed, pushed,
         });
@@ -1786,6 +1830,47 @@ fn checkHistoryView(world: *const World, model: t.HistoryModel, seen: World.Seen
             .{ row.sha, row.unpushed, pushed, waits },
         );
     }
+}
+
+/// The details the history shows are of the one commit selected, as the repository holds it: its
+/// sha and the start of it, its summary, its description, its author's name, email and initials,
+/// and the date it was written in the author's zone, in the app core's words; and, where the
+/// history lists HEAD's and the commit is of its first page (`heads`), its tags as git has them
+/// now. A comparison and a branch not checked out list what a read gave, which a read
+/// that failed since leaves as it was, so their tags are held with the rows. The model holds no
+/// parents of a commit.
+fn checkDetails(
+    world: *const World,
+    details: t.CommitDetails,
+    seen: World.Seen,
+    heads: bool,
+    problems: *uim.sim.Problems,
+) !void {
+    const a = problems.arena;
+    const texts = gitdesk_app.texts;
+    const picked = world.app.selection.commits.get() orelse &.{};
+    if (picked.len != 1 or !eql(picked[0], details.sha))
+        try problems.add("the history shows the details of {s}, and {d} commits are selected", .{
+            details.sha, picked.len,
+        });
+    const c = world.commitOf(details.sha) orelse
+        return problems.add("the history shows the details of {s}, which git hasn't", .{details.sha});
+    const commit = try repo_file.infoOf(a, seen.repo.git, c, false);
+    const by = c.author;
+    const same = eql(details.shortSha, texts.shortSha(c.sha)) and eql(details.summary, c.summary) and
+        gitdesk_app.optionalEql(details.description, commit.description) and
+        gitdesk_app.optionalEql(details.authorName, by.name) and
+        gitdesk_app.optionalEql(details.authorEmail, by.email) and
+        gitdesk_app.optionalEql(details.initials, texts.initials(a, by.name)) and
+        gitdesk_app.optionalEql(details.date, texts.date(a, by, true));
+    if (!same) try problems.add("the details of {s} say {s} {s} by {?s} <{?s}> on {?s}, and git {s} by {s} <{s}>", .{
+        details.sha,  details.shortSha, details.summary, details.authorName, details.authorEmail,
+        details.date, c.summary,        by.name,         by.email,
+    });
+    if (heads and !uim.typed.eql(details.tags, commit.tags)) try problems.add(
+        "the details of {s} name the tags {any}, and git {any}",
+        .{ details.sha, details.tags, commit.tags },
+    );
 }
 
 /// While the repository, whose status is `status`, is a `git am` or a rebase that applies patches

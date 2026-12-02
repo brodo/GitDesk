@@ -508,11 +508,18 @@ from the calls the simulator hands it. GitDesk's part of it:
   remote the last fetch saw, and the worktrees while there are more than one; the changes view
   the changes git sees that the filter shows, in git's order and of git's kind, with a banner of
   the operation that waits and its conflicts; the history its title, the branch shown, else the
-  current one, or the commit of a detached HEAD, and of the current branch git's first page and
-  count, each commit's summary, tags and whether a remote has it; the stash view the files of the
-  stash. What HEAD is on and the branch checked out, whether there is a remote, the history's title and which commits
-  a branch of a remote reaches are held to the repository itself; the rest is held to its status,
-  which the core's equals by then, and so holds the view models to the status alone. The diff a
+  current one, or the commit of a detached HEAD, and of the current branch git's count and every
+  commit it loaded, as a shell reads the rows: git's log of HEAD in its order, the first page and
+  each page after it, each commit's summary, author and description, and of the first page its
+  tags and whether a remote has it, as the later pages keep those they were read with while the
+  first page is unchanged (the gap 79d6064); the details of the commit selected, the one
+  selected, its sha, summary, description, author and date as the core words them, and, of a
+  commit of HEAD's first page, its tags as git has them;
+  the stash view the files of the stash. What HEAD is on and the branch checked out, whether
+  there is a remote, the history's title, its commits after the first page, the details of a
+  commit and which commits a branch of a remote reaches are held to the repository itself; the
+  rest is held to its status, which the core's equals by then, and so holds the view models to
+  the status alone. The diff a
   main view shows is one git gave of the file it names: what the fake answers now for what the
   core asked for last, or one the fake gave before, as a diff a read that failed after a command
   leaves as it was; its rows, in either layout, are the header of each of its hunks and its

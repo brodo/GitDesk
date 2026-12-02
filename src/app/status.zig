@@ -132,10 +132,11 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     }
     const s = app.status.get().?;
 
-    // The pages loaded so far are kept while the first page is unchanged. A page still
-    // loading continues a history that is gone once it starts over (`historyLoaded`).
+    // The pages loaded so far are kept while the first page is unchanged, and has a commit: a
+    // branch without one has no history to keep. A page still loading continues a history that
+    // is gone once it starts over (`historyLoaded`).
     const loaded = app.loadedCommits();
-    const same_history = startsWith(loaded, s.commits);
+    const same_history = s.commits.len != 0 and startsWith(loaded, s.commits);
     // A move of commits by the keyboard ends once the commits listed change: those loaded are
     // kept, or more come after them (ADR 0184).
     if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
