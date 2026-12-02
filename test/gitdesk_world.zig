@@ -163,21 +163,10 @@ pub const Core = struct {
         a: Allocator,
         comptime source: M.Source,
         request: M.SourceRequestOf(source),
+        run: u64,
         random: std.Random,
     ) !?S.Posted {
-        return core.git.post(a, source, request, core.onlyRun(a, source), random);
-    }
-
-    /// The id of the run of `source` that is on, where it is the only one: the run the simulator
-    /// posts for, as it posts only for a run that is on, on the core thread. Null where none is on,
-    /// or more than one, of a source of a window open in several.
-    fn onlyRun(core: *Core, a: Allocator, source: M.Source) ?u64 {
-        var only: ?u64 = null;
-        for (core.runtime.runsOn(a)) |run| if (run.source == source) {
-            if (only != null) return null;
-            only = run.id;
-        };
-        return only;
+        return core.git.post(a, source, request, run, random);
     }
 
     /// Each window that shows a view is held to the world, with the model of its own.
