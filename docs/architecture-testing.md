@@ -371,4 +371,5 @@ worktree of its own, plants each in turn and runs `zig build test-fast` on it
 through: the exploration of `zig build test` at <messages> a seed, with no round replayed
 through its message log, which finds no fault the mutator plants, and 128 sessions through a
 host (`test/mutant_probe_test.zig`). `results/` keeps the runs, each with a summary of the
-faults no test caught; the issues b406876 and 9bf64e4 name those no input can show.
+faults no test caught. A fault no input can show marks code that is dead, which is deleted, or
+an assertion, which stays.
