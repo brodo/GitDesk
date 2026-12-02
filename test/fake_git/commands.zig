@@ -177,6 +177,15 @@ pub fn endOperation(repo: *Repo) void {
     repo.head_name = null;
     repo.abort_safety = null;
     repo.merge_msg = "";
+    repo.squash_onto = null;
+}
+
+/// The commit a pick of `repo` goes onto: HEAD, or none where HEAD is the empty commit a rebase
+/// from the root started at, which the pick takes the place of.
+fn pickedOnto(world: *const World, repo: *Repo) ?*const Commit {
+    const head = world.headCommit(repo) orelse return null;
+    if (repo.squash_onto) |empty| if (eql(empty, head.sha)) return null;
+    return head;
 }
 
 /// `pick` is applied onto HEAD of `repo`, as a step of git's sequencer in `operation`: picked, or
@@ -198,18 +207,24 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
         "error: commit {s} is a merge but no -m option was given.\nfatal: {s} failed",
         .{ c.sha, if (operation == .revert) "revert" else "cherry-pick" },
     );
-    const head = world.headCommit(repo);
+    const head = pickedOnto(world, repo);
     const head_tree: []const Entry = if (head) |h| h.tree else &.{};
     const parent_tree: []const Entry = if (c.parents.len != 0) world.commitOf(c.parents[0]).?.tree else &.{};
+    // A rebase by the apply backend applies the commit as a patch, as `git am --rebasing` does,
+    // which falls back to a three-way merge whose markers name the patch by its subject.
+    const as_patch = operation == .rebase and repo.applies_patches;
     if (operation == .rebase and pick.how == .pick) {
         const on_head = if (head) |h| c.parents.len != 0 and eql(c.parents[0], h.sha) else c.parents.len == 0;
         if (on_head) {
-            try world.untouched(repo, try pathsOf(a, c.files), "merge");
+            world.untouched(repo, try pathsOf(a, c.files), "merge") catch |e| {
+                if (as_patch) return notApplied(world, repo, pick);
+                return e;
+            };
             world.dropHidden(repo, c.tree);
             return world.setTip(repo, c.sha);
         }
     }
-    const label = try pickLabel(a, c);
+    const label = if (as_patch) c.summary else try pickLabel(a, c);
     const merged = switch (pick.how) {
         .pick, .squash => try world.mergeTrees(a, parent_tree, head_tree, c.tree, .{ .ours = "HEAD", .theirs = label }),
         .revert => try world.mergeTrees(a, c.tree, head_tree, parent_tree, .{
@@ -220,11 +235,15 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
     var touched: std.ArrayList([]const u8) = .empty;
     try touched.appendSlice(a, try pathsOf(a, try diffTrees(a, head_tree, merged.tree)));
     for (merged.conflicts) |s| try touched.append(a, s.path);
-    try world.untouched(repo, touched.items, "merge");
+    world.untouched(repo, touched.items, "merge") catch |e| {
+        if (as_patch) return notApplied(world, repo, pick);
+        return e;
+    };
     // What a rebase or a `git am` that waits beside it stopped at stays.
     const beside = repo.operation != null and repo.operation != operation;
     if (merged.conflicts.len != 0) {
         if (!beside) repo.stopped_at = pick;
+        if (as_patch) repo.patch = try world.keep(c.summary);
         return world.stop(repo, operation, head_tree, merged);
     }
     if (sameTree(merged.tree, head_tree) and pick.how != .squash) switch (operation) {
@@ -251,7 +270,7 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
     // before, as a sequencer of several does: continued, it takes the commit as made
     // (`test/exec_test.zig`, "a next commit a hook refuses").
     const message = try messageOf(a, pick);
-    if (hookRefuses(repo, message.summary, message.description)) {
+    if (!as_patch and hookRefuses(repo, message.summary, message.description)) {
         try world.stopWith(repo, operation, head_tree, merged);
         if (!beside) switch (operation) {
             .revert => repo.operation = null,
@@ -261,6 +280,19 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
         return world.fail(hook_refused, .{});
     }
     try commitPick(world, a, repo, pick, merged.tree);
+}
+
+/// A rebase by the apply backend of `repo` stops at the patch of `pick`, which it doesn't apply
+/// as it would overwrite a change or an untracked file: it changes nothing, and waits with no file
+/// conflicted and the index as HEAD has it (`test/rebase_apply_stop_test.zig`).
+fn notApplied(world: *World, repo: *Repo, pick: Pick) Error!void {
+    repo.stopped_at = pick;
+    repo.patch = try world.keep(pick.commit.summary);
+    repo.abort_safety = tipOf(repo);
+    repo.applied.clearRetainingCapacity();
+    return world.fail("error: patch failed: the merge would overwrite a file\nPatch failed at {s}", .{
+        pick.commit.summary,
+    });
 }
 
 /// The message git commits `pick` with: the commit's own, git's of a revert, or the one a squash
@@ -277,7 +309,7 @@ fn messageOf(a: Allocator, pick: Pick) !Rewrite.Message {
 /// The commit of `pick` with the files `tree` is made on HEAD of `repo`, which names it.
 fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []const Entry) !void {
     const c = pick.commit;
-    const head = world.headCommit(repo);
+    const head = pickedOnto(world, repo);
     const message = try messageOf(a, pick);
     const made: repo_file.Made = switch (pick.how) {
         .pick => .{
@@ -304,7 +336,9 @@ fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []cons
     const commit = try world.makeCommit(made);
     world.dropHidden(repo, tree);
     try world.setTip(repo, commit.sha);
-    // The index the merge wrote holds no conflict resolved before it.
+    // The index the merge wrote holds no conflict resolved before it; a patch applied writes none
+    // that forgets them (`nextPatches`).
+    if (repo.operation == .rebase and repo.applies_patches) return;
     repo.resolved.clearRetainingCapacity();
     repo.stages.clearRetainingCapacity();
 }
@@ -737,6 +771,11 @@ pub fn rebaseOntoCommit(
     endOperation(repo);
     repo.head_name = if (eql(branch, detached)) null else branch;
     repo.orig_head = ours;
+    // With `rebase.backend = apply`, each commit is applied as a patch (`applyPick`).
+    if (mainOf(repo).rebase_applies) {
+        repo.operation = .rebase;
+        repo.applies_patches = true;
+    }
     try repo.todo.appendSlice(world.w(), picks.items);
     return runTodo(world, a, repo, .rebase, effect, false);
 }
@@ -843,10 +882,17 @@ fn rebaseSteps(
     oldest: usize,
     steps: []const Pick,
 ) Error!void {
-    const base: ?[]const u8 = if (oldest + 1 < chain.len) chain[oldest + 1].sha else null;
+    // From the root, git starts at an empty commit with no parent (`squash-onto`), which the first
+    // commit picked takes the place of.
+    const base: []const u8 = if (oldest + 1 < chain.len) chain[oldest + 1].sha else (try world.makeCommit(.{
+        .tree = &.{},
+        .summary = "",
+        .author = world.madeBy(repo),
+    })).sha;
     const ours = tipOf(repo);
     endOperation(repo);
     try detachAt(world, repo, base);
+    if (oldest + 1 == chain.len) repo.squash_onto = base;
     repo.orig_head = ours;
     try repo.todo.appendSlice(world.w(), steps);
     return runTodo(world, a, repo, .rebase, effect, false);
@@ -1781,8 +1827,10 @@ pub fn run(
         // the index held is gone. The files git doesn't track stay.
         .@"Git.ResetHard" => {
             const repo = try world.subjectRepo(subject);
+            // On a branch without a commit, as the executor does: the index is emptied, and the
+            // files it held stay, untracked.
             var i: usize = 0;
-            while (i < repo.changes.items.len) {
+            while (tipOf(repo) != null and i < repo.changes.items.len) {
                 const change = repo.changes.items[i];
                 if (change.kind != .new or world.inIndex(repo, change.path)) {
                     unchange(repo, change.path);
@@ -1939,7 +1987,6 @@ pub fn run(
         // to carry a change, the executor stashes, switches and restores (`switchBringing`).
         .@"Git.Switch" => {
             const repo = try world.subjectRepo(subject);
-            try world.atRest(repo);
             return switchBringing(world, a, repo, request);
         },
         .@"Git.BranchRename" => {
@@ -2252,21 +2299,23 @@ pub fn run(
                 return;
             }
             if (committed.items.len != 0) {
-                if (patches) {
+                if (stopped_at) |pick| {
+                    // The commit stopped at, with its message, or its changes squashed in; a
+                    // rebase by the apply backend's patch with its commit's message.
+                    try commitPick(world, a, repo, pick, try world.committedTree(a, repo, committed.items));
+                } else if (patches) {
                     // A patch is committed with its own message.
                     _ = try world.record(a, repo, repo.patch, "", committed.items, null);
-                } else if (stopped_at) |pick| {
-                    // The commit stopped at, with its message, or its changes squashed in.
-                    try commitPick(world, a, repo, pick, try world.committedTree(a, repo, committed.items));
                 } else {
                     const summary = try a.print("Continued {t}", .{operation});
                     _ = try world.record(a, repo, summary, "", committed.items, null);
                 }
             }
             // The next patches of a `git am` or a rebase that applies patches are applied until one
-            // stops; the next commits of a rebase, a cherry-pick or a revert likewise. Either way
-            // the continue went past its step, and has done what it was asked (ADR 0187).
-            if (patches) return nextPatches(world, repo);
+            // stops; the next commits of a rebase, a cherry-pick or a revert likewise, those of a
+            // rebase by the apply backend too. Either way the continue went past its step, and has
+            // done what it was asked (ADR 0187).
+            if (patches and stopped_at == null) return nextPatches(world, repo);
             // A revert a hook refused names no commit it stopped at: the continue is not past it.
             runTodo(world, a, repo, operation, effect, true) catch |e| switch (e) {
                 error.Failed => if (repo.operation == null or (operation == .revert and repo.stopped_at == null))
@@ -2294,7 +2343,14 @@ pub fn run(
             try world.indexFree(a, repo);
             repo.resolved.clearRetainingCapacity();
             repo.applied.clearRetainingCapacity();
-            try nextPatches(world, repo);
+            // A rebase by the apply backend leaves out the commit it stopped at, and goes on with
+            // those left.
+            if (repo.stopped_at == null) return nextPatches(world, repo);
+            repo.stopped_at = null;
+            runTodo(world, a, repo, .rebase, effect, true) catch |e| switch (e) {
+                error.Failed => if (repo.operation == null) return e,
+                else => |other| return other,
+            };
         },
         // As the executor does: without an operation that waits, the conflicts a command left
         // have nothing to abort (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
@@ -2655,7 +2711,7 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
 /// to, the switch runs again, and the stash is restored there, as GitHub Desktop's
 /// `checkoutAndBringChanges` does; a switch that fails again restores it on the branch left, and
 /// fails as it did. One refused for another reason, or without a commit to stash on, fails as git
-/// does.
+/// does. git refuses a switch while anything waits, and the executor stashes then too.
 fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchRequest) Error!void {
     // Named before the switch, which makes a branch only a remote has, where git makes none that
     // fails.
@@ -2664,6 +2720,10 @@ fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchReq
         if (refused != error.Failed) return refused;
         const target = named orelse return refused;
         if (tipOf(repo) == null or !try overwritesChange(world, a, repo, target)) return refused;
+        // git stashes no conflicted file; the stash ends a merge, a cherry-pick or a revert that
+        // waits, as a hard reset does, and a rebase or a `git am` waits on and refuses the switch
+        // again.
+        if (repo.conflicts.items.len != 0) return refused;
         // The stash is refused where another git holds the lock of the index.
         try world.indexFree(a, repo);
         try world.stashChanges(repo, request.branch);
@@ -2686,6 +2746,7 @@ fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchReq
 
 /// `git switch` to the branch of `request`, made from a remote's where it names one.
 fn switchOnce(world: *World, a: Allocator, repo: *Repo, request: t.SwitchRequest) Error!void {
+    try world.atRest(repo);
     if (request.track) |track| return switchTrack(world, a, repo, request.branch, track);
     try world.switchTo(a, repo, request.branch);
 }

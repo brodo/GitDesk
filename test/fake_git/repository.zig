@@ -248,6 +248,12 @@ pub const Repo = struct {
     /// changes: a pull rebases the current branch onto what it fetched, and git refuses it over a
     /// change of a file it tracks.
     pull_rebases: bool = false,
+    /// Its own git config sets `rebase.backend = apply`: a rebase that is not interactive applies
+    /// each commit as a patch, as `git am --rebasing` does (`rebaseOntoCommit`).
+    rebase_applies: bool = false,
+    /// The empty commit with no parent a rebase from the root detaches HEAD at, as git's
+    /// `squash-onto`: the first commit picked onto it takes its place, with no parent.
+    squash_onto: ?[]const u8 = null,
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
     /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
@@ -1326,6 +1332,9 @@ pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, br
     };
     try world.materialize(repo);
     world.dropHidden(repo, to.tree);
+    // The index git writes keeps no conflict resolved before.
+    repo.resolved.clearRetainingCapacity();
+    repo.stages.clearRetainingCapacity();
     if (branch) |name| {
         repo.branch = name;
         repo.detached_at = "";

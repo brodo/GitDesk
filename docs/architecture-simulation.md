@@ -290,7 +290,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   pick, a revert or a rebase by the sequencer makes, and a continue's, not for a `git am`. A
   merge it refuses waits with what it merged added, a pick or a rebase at the commit with its
   changes added, which a rebase goes on from only once they are committed, and a revert of one
-  leaves them added with nothing waiting. One step in
+  leaves them added with nothing waiting; or `rebase.backend = apply` in the repository's
+  config, which makes the fake's rebase, as git's, apply each commit as a patch, as
+  `git am --rebasing` does: a patch whose lines conflict stops conflicted, its markers naming it
+  by its subject, and one that would overwrite a change or an untracked file stops not applied,
+  with nothing conflicted, which a skip leaves out. One step in
   sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
   first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
   ([ADR 0177](adr/index.md#0177)); half of them with `--3way`, whose first patch changes the

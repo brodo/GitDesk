@@ -101,8 +101,9 @@ const missing_sha = "0123456789abcdef0123456789abcdef01234567";
 /// A cause that lasts, which a step begins where it is not on and ends where it is, on both sides
 /// (docs/adr/index.md#0165): another git holds the
 /// lock of the index, the repository's folder is gone, or the remote is; or the repository has a
-/// `prepare-commit-msg` hook that refuses a message holding one of `hook_words`.
-const Cause = enum { lock, folder, remote, hook };
+/// `prepare-commit-msg` hook that refuses a message holding one of `hook_words`; or its config
+/// sets `rebase.backend = apply`, so a rebase applies patches.
+const Cause = enum { lock, folder, remote, hook, apply };
 
 /// The words a hook refuses a message for, by the step that begins it: of the commits a sequence
 /// makes, of a merge, a revert and the commits of a conflict.
@@ -219,6 +220,14 @@ const View = struct {
 /// nothing it could.
 fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: Step, at: usize) !?M.RequestOf(effect) {
     const s = step;
+    // git's rebase starts beside a cherry-pick or a revert that waits, and keeps it, and a squash
+    // step can't amend beside it: the fake models none of that (gap e53ee7b).
+    switch (effect) {
+        .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash" => if (picking(view.status)) return null,
+        // A merge that rebases.
+        .@"Git.Merge" => if (picking(view.status) and s.b % 3 == 2) return null,
+        else => {},
+    }
     return switch (effect) {
         .@"File.Write" => .{
             .path = if (s.other()) ".gitignore" else files[s.a % files.len],
@@ -363,6 +372,11 @@ fn subjectOf(comptime effect: M.Effect, request: M.RequestOf(effect), path: []co
         .@"Git.Identity", .@"Git.SetGlobalConfig" => .{ .globalConfig = true },
         else => .{ .repository = path },
     };
+}
+
+/// Whether a cherry-pick or a revert waits in the repository `st` is the status of.
+fn picking(st: t.Status) bool {
+    return st.operation == .cherryPick or st.operation == .revert;
 }
 
 /// `path` with `root`, where each side keeps its folders, said as `<root>`.
@@ -757,7 +771,8 @@ const Pair = struct {
     /// Begins `cause` on both sides where it is not on, and ends it where it is: an empty
     /// `index.lock` written in git's folder of the repository, or deleted; the folder of the
     /// repository moved away, or back; the remote's folder moved away, or back; a hook that
-    /// refuses the word `n` picks of `hook_words` written, or deleted.
+    /// refuses the word `n` picks of `hook_words` written, or deleted; `rebase.backend = apply`
+    /// set in the repository's config, or unset.
     fn toggle(pair: *Pair, cause: Cause, n: u8) !void {
         const a = pair.s.arena();
         const io = pair.s.io;
@@ -808,6 +823,13 @@ const Pair = struct {
                     repo.git.hook_refuses = null;
                     try pair.s.remove(hook);
                 }
+            },
+            .apply => if (repo.away == null) {
+                repo.rebase_applies = !repo.rebase_applies;
+                if (repo.rebase_applies)
+                    _ = try pair.s.git(pair.real_name, &.{ "config", "rebase.backend", "apply" })
+                else
+                    _ = try pair.s.git(pair.real_name, &.{ "config", "--unset", "rebase.backend" });
             },
         }
     }
@@ -1011,8 +1033,11 @@ const Pair = struct {
                 return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
             }
         };
-        // No commit is made in a folder that is gone.
-        if (pair.world.find(pair.fake_path).?.away != null) return false;
+        // No commit is made in a folder that is gone; no reorder beside a pick that waits, as
+        // `requestOf` draws none.
+        const repo = pair.world.find(pair.fake_path).?;
+        if (repo.away != null) return false;
+        if (fork == .reorder and (repo.operation == .cherryPick or repo.operation == .revert)) return false;
         const before = try pair.heads(a);
         const branch = try a.print("fork-{d}", .{at});
         switch (fork) {
@@ -1192,6 +1217,8 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
         fake_read = try pair.readFake(a);
         real_read = try pair.readReal();
         if (fake_read == .status) fake_view = try pair.fakeView(a, fake_read.status);
+        const after = pair.world.find(pair.fake_path).?;
+        if (after.operation == .rebase and after.applies_patches) rebases_applying += 1;
         if (real_read == .status) real_view = try pair.realView(a, real_read.status);
         const parted: Parted = .{
             .step = step,
@@ -1269,10 +1296,18 @@ test "the fake and git agree on random sequences of effects, but where a differe
         std.debug.print("no git am --3way stopped at a conflict\n", .{});
         return e;
     };
+    // A rebase by the apply backend stopped on both sides.
+    std.testing.expect(rebases_applying != 0) catch |e| {
+        std.debug.print("no rebase by the apply backend stopped\n", .{});
+        return e;
+    };
 }
 
 /// How many `git am --3way` stopped at a conflict.
 var mails_conflicted: usize = 0;
+
+/// How many steps left a rebase by the apply backend waiting.
+var rebases_applying: usize = 0;
 
 /// How many effects the sequences took while a file was conflicted, and which.
 var taken_conflicted: usize = 0;
@@ -1336,6 +1371,27 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.ResolveFile", .a = 0, .b = 1, .c = 1 },
         .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
         .{ .effect = .@"Git.Abort", .a = 0, .b = 0, .c = 1 },
+    },
+    // A rebase by the apply backend of a commit whose patch conflicts, resolved and continued.
+    &.{
+        .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1, .cause = .apply },
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Switch", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Switch", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Switch", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Rebase", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Diff", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.ResolveFile", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
     },
     // The default branch of a detached HEAD without `main`: the first in git's order of refs.
     &.{

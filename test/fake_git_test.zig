@@ -280,6 +280,19 @@ const Both = struct {
         );
     }
 
+    /// Expects both sides to agree, and to say the same of the series that waits.
+    fn agreeOnSeries(b: *Both) !void {
+        try b.agree();
+        const a = b.s.arena();
+        try std.testing.expectEqualStrings(
+            try seriesState(a, try b.s.status(b.repo)),
+            try seriesState(a, try b.f.status()),
+        );
+        const real = try b.s.status(b.repo);
+        const faked = try b.f.status();
+        try std.testing.expectEqualStrings(real.patch orelse "-", faked.patch orelse "-");
+    }
+
     fn linesOf(a: Allocator, diff: t.LoadedDiff) ![]const u8 {
         var out: std.Io.Writer.Allocating = .init(a);
         for (diff.hunks) |hunk| {
@@ -560,6 +573,41 @@ test "a commit a hook refuses: of a commit, a merge, a pick, a rebase and a reve
         try expect(try b.run(.@"Git.Continue", {}));
         try b.agree();
     }
+}
+
+test "a rebase by the apply backend stops where git does: at a conflict, and at a patch not applied" {
+    // With `rebase.backend = apply`, git's rebase applies each commit as a patch, as
+    // `git am --rebasing` does, which falls back to a three-way merge: a patch whose lines
+    // conflict stops conflicted, its markers naming the patch by its subject, and continued, the
+    // commit keeps its message, which no hook is asked about; one that would overwrite an
+    // untracked file stops not applied, with nothing conflicted and the index as HEAD has it,
+    // the file resolved before kept, and is skipped (`test/rebase_apply_stop_test.zig`).
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    const a = s.arena();
+    _ = try s.git("work", &.{ "config", "rebase.backend", "apply" });
+    b.f.repo.rebase_applies = true;
+    try b.commit("f.txt", try twelve(a, "2"), "Base");
+    try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+    try b.commit("f.txt", try twelve(a, "theirs"), "Change f");
+    try b.commit("u.txt", "u, theirs\n", "Add u");
+    try b.commit("t.txt", "t\n", "Add t");
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+    try b.commit("f.txt", try twelve(a, "ours"), "Ours");
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+    try hookOf(&b, "Change");
+    try expect(!try b.run(.@"Git.Rebase", .{ .branch = "main" }));
+    try b.agreeOnSeries();
+    try expect(try b.run(.@"Git.ResolveFile", .{ .path = "f.txt", .choice = .incoming }));
+    try expect(try b.run(.@"File.Write", .{ .path = "u.txt", .text = "u, here\n" }));
+    try b.agreeOnSeries();
+    _ = try b.run(.@"Git.Continue", {});
+    try b.agreeOnSeries();
+    _ = try b.run(.@"Git.Skip", {});
+    try b.agreeOnSeries();
 }
 
 test "the first commit undone leaves its branch without a commit, each file untracked, a deleted one back" {
