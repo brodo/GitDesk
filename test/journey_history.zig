@@ -849,10 +849,17 @@ test "selecting commits and a file of a commit loads their diffs" {
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqualStrings("a1", request.extent.plain.commits.shas[1]);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     // The diff of commits without a file shows their files, and no diff of a file.
     try expect(j.state().selection.diffOf == null and j.app.selection.file.get() == null);
     try expect(!try j.can(.@"diff.text.contextMenu"));
+
+    // A row of a file the history doesn't list, as one of commits selected before sends, is
+    // refused.
+    j.send(.@"commitFile.select", .{ .path = "gone.js" });
+    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    try expectEqualStrings("the history lists no such file", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.cancel", {});
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
@@ -905,7 +912,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
     try expect(!(try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     const grows: t.DiffHunk = .{
         .header = "@@ -4 +4 @@",
@@ -952,7 +959,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area));
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     try expect((try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try expect((try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
 }

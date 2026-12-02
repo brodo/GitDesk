@@ -195,7 +195,7 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, true) }, j.status(.{}));
     try j.expectStack(&.{.HistoryView});
@@ -215,7 +215,7 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
     try expect(try j.can(.@"diff.expandWholeFile"));
 
     // The stash's diff grows by nothing, and its text is copied as the others'.
-    const stashed = journey.app_js_stashed;
+    const stashed = journey.app_js_modified;
     j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stashFile.select", .{ .path = "app.js" });

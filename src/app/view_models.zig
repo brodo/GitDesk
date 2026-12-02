@@ -569,11 +569,8 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     const h = &app.history;
     const shown = app.listedCommits();
     const picked = app.selection.commits.get() orelse &.{};
-    // The selection shows while the list shows every commit of it: not one of a tab of the
-    // comparison that isn't shown, nor one a merge from the comparison took out of its tab
-    // (docs/adr/index.md#0144).
-    const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
-    const files = if (shows_picked) app.selection.commit_files.get() else null;
+    const shows_picked = app.showsSelectedCommits();
+    const files = app.listedCommitFiles();
     // While a comparison is shown, the list holds the commits of its tab, all of them.
     const total = if (h.comparing) shown.len else app.pagedTotal();
     // The first page of a branch not checked out loads (ADR 0215).
@@ -631,11 +628,6 @@ fn moving(a: Allocator, app: *const Window) ?t.Moving {
 }
 
 /// Whether `commits` holds every commit of `picked`.
-fn allListed(commits: *const core.CommitList, picked: []const []const u8) bool {
-    for (picked) |sha| if (commits.placeOf(sha) == null) return false;
-    return true;
-}
-
 /// The comparison of the current branch with another, and the words of its field, its tabs, its
 /// empty tab and its button (docs/adr/index.md#0116).
 fn comparison(a: Allocator, app: *const Window) t.Compare {

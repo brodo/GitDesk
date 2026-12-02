@@ -149,6 +149,27 @@ pub fn selectedCommit(app: *const Window) ?[]const u8 {
     return shas[0];
 }
 
+/// Whether the history shows the commits selected: some are, and the list shows every one of
+/// them, not one of a tab of the comparison that isn't shown, nor one a merge from the
+/// comparison took out of its tab (docs/adr/index.md#0144).
+pub fn showsSelectedCommits(app: *const Window) bool {
+    const picked = app.selection.commits.get() orelse return false;
+    for (picked) |sha| if (app.listedList().placeOf(sha) == null) return false;
+    return picked.len != 0;
+}
+
+/// The files the history lists of the commits selected: those their diff named, while it shows
+/// them; null while it shows none.
+pub fn listedCommitFiles(app: *const Window) ?[]const t.ChangedFile {
+    return if (app.showsSelectedCommits()) app.selection.commit_files.get() else null;
+}
+
+/// Whether the history lists the file at `path` of the commits selected.
+pub fn listsCommitFile(app: *const Window, path: []const u8) bool {
+    for (app.listedCommitFiles() orelse &.{}) |file| if (std.mem.eql(u8, file.path, path)) return true;
+    return false;
+}
+
 /// How many of the commits selected the history lists.
 pub fn selectedCount(app: *const Window) u32 {
     var count: u32 = 0;

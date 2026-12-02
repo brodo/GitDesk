@@ -592,7 +592,7 @@ test "a pull that stops at conflicts reads the diff shown again, then fails as a
 test "a stash that is gone takes the file of it shown with it; one that is there is read again" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const stashed = journey.app_js_stashed;
+    const stashed = journey.app_js_modified;
     j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
     j.send(.@"area.select", .{ .area = .stash });
     // A row of a file the stash doesn't change, as one of a stash since gone sends, is refused.
@@ -2445,7 +2445,7 @@ test "white space hidden as the saved state says goes with the reads of a change
     try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = picked_diff });
 
-    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = journey.app_js_stashed }) });
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = journey.app_js_modified }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     const stash = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";

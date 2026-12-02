@@ -461,6 +461,9 @@ pub const Window = struct {
     const selectedRewritable = selections.selectedRewritable;
     pub const selectedCommitFile = selections.selectedCommitFile;
     pub const diffShownOf = selections.diffShownOf;
+    pub const showsSelectedCommits = selections.showsSelectedCommits;
+    pub const listedCommitFiles = selections.listedCommitFiles;
+    pub const listsCommitFile = selections.listsCommitFile;
 
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {

@@ -684,7 +684,11 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
             if (!grows) return invalid(op, "the hunk shows every line of the file that way");
             return .{ .request = app.diffRequest(.{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } }) };
         },
-        .@"commitFile.select" => |file| .{ .commit, file.path },
+        .@"commitFile.select" => |file| selected: {
+            // A row of a file of commits since selected again, or of a diff of them that failed.
+            if (!app.listsCommitFile(file.path)) return invalid(op, "the history lists no such file");
+            break :selected .{ .commit, file.path };
+        },
         .@"stashFile.select" => |file| selected: {
             // A row of a file of a stash a status since says is gone, or another.
             if (!app.stashChanges(file.path)) return invalid(op, "the stash doesn't change the file");

@@ -342,11 +342,14 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     };
     app.clearFileSelection();
     // `prepare` refused a file without a path (check.zig), and a changed file or a file of the
-    // stash the status doesn't hold, in the same message: a call that reads starts when it is
-    // made.
+    // stash the status doesn't hold, or a file of commits the history doesn't list, in the same
+    // message: a call that reads starts when it is made.
     assert(path.len != 0);
-    assert(of != .working or app.isChanged(path));
-    assert(of != .stash or app.stashChanges(path));
+    switch (of) {
+        .working => assert(app.isChanged(path)),
+        .stash => assert(app.stashChanges(path)),
+        .commit => assert(app.listsCommitFile(path)),
+    }
     selection.file.set(app.gpa, path);
     selection.file_of = of;
 }

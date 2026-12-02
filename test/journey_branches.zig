@@ -1555,7 +1555,7 @@ test "changes go to the stash and come back" {
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
-    const stashed = journey.app_js_stashed;
+    const stashed = journey.app_js_modified;
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.ChangesView});
     try expect(listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
