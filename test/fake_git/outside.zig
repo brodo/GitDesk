@@ -185,7 +185,14 @@ pub const Change = enum {
     /// The first branch of the working tree shown that is not checked out, in the order the
     /// repository holds them, is deleted with its upstream, as `git branch -D` in a terminal does.
     other_branch_deleted,
+    /// HEAD of the working tree shown moves to `orphan`, a branch without a commit, as
+    /// `git checkout --orphan orphan` in a terminal leaves it: the index and the working tree stay
+    /// as they were.
+    orphan_branch,
 };
+
+/// The branch without a commit `Change.orphan_branch` checks out.
+const orphan = "orphan";
 
 /// Makes the change `change`, and returns what the file watcher reports: nothing where it can't
 /// be made now.
@@ -230,6 +237,16 @@ pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
             } else return .unchanged;
             dropRef(&repo.git.branches, branch);
             dropUpstream(repo.git, branch);
+            world.changes += 1;
+            return watched(world, a, repo);
+        },
+        .orphan_branch => {
+            const repo = shown orelse return .unchanged;
+            if (eql(repo.branch, orphan) or refIn(repo.git.branches.items, orphan) != null) return .unchanged;
+            // Whatever moves HEAD, the working tree keeps what it holds.
+            try world.materialize(repo);
+            repo.branch = orphan;
+            repo.detached_at = "";
             world.changes += 1;
             return watched(world, a, repo);
         },

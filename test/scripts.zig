@@ -17,6 +17,7 @@ const repo_file = @import("fake_git/repository.zig");
 const gitdesk_world = @import("gitdesk_world.zig");
 const S = world_file.S;
 const Rt = S.Rt;
+const M = @import("gitdesk_app").M;
 
 /// The window of the fake git's first repository, where `shown` shows it.
 fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
@@ -300,6 +301,146 @@ const base_deleted: []const S.Step = &.{
     .{ .check = .{ .what = "the rebase dialog shows that its base is not valid", .problem = baseInvalid } },
 };
 
+/// The folder of the other repository is gone, and Remove forgets it: the saved state forgets it,
+/// which the session ends as the shell, and the status of the first repository's window is read
+/// next, which it holds, so the call waits there past the script, where a report late for the
+/// forget reaches the runtime and is refused as stale.
+const gone_forgotten: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .change = .as(Change.repository_gone) },
+    .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
+    .{ .send = .{ .action = .@"repository.select", .payload = .{ .Repository = .{ .repository = other_repo } } } },
+    .settle,
+    .{ .check = .{ .what = "the first repository's window asks to remove " ++ other_repo, .problem = asksToRemove } },
+    .{ .send = .{ .action = .@"dialog.submit" } },
+    .{ .effect = .{ .effect = .@"State.Forget" } },
+    .{ .hold = .@"Git.Status" },
+};
+
+/// The first repository's HEAD is on `orphan`, a branch without a commit, which is not the default
+/// branch: the first repository's window shows `view` on top.
+fn onOrphan(a: Allocator, world: *anyopaque, shown: *const Rt.Shown, view: M.View) Allocator.Error!?[]const u8 {
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const tip = repo_file.tipStateOf(core.git.repos.items[0]);
+    if (tip != .unborn) return try std.fmt.allocPrint(a, "HEAD is {t}", .{tip});
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    if (top.view != view) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    return null;
+}
+
+fn gutterOnOrphan(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    return onOrphan(a, world, shown, .DiffGutterContextMenu);
+}
+
+fn commitMenuOnOrphan(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    return onOrphan(a, world, shown, .CommitContextMenu);
+}
+
+/// HEAD moved to a branch without a commit in a terminal, and the menu of the gutter of a changed
+/// file's diff is open: no branch can be deleted, as HEAD is on none with a commit.
+const gutter_on_orphan: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .change = .as(Change.orphan_branch) },
+    .settle,
+    .{ .send = .{ .action = .@"changes.file.select", .payload = .{ .Path = .{ .path = "app.js" } } } },
+    .settle,
+    .{ .send = .{
+        .action = .@"diff.gutter.contextMenu",
+        .payload = .{ .LineRange = .{ .path = "app.js", .from = 2, .to = 2 } },
+    } },
+    .settle,
+    .{ .check = .{
+        .what = "the gutter's menu is open, with HEAD on a branch without a commit",
+        .problem = gutterOnOrphan,
+    } },
+};
+
+/// The menu of a commit of the history is open, and HEAD moves to a branch without a commit in a
+/// terminal: the menu stays, and no branch can be deleted.
+const commit_menu_on_orphan: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+    .settle,
+    .{ .send = .{ .action = .@"commit.contextMenu" } },
+    .settle,
+    .{ .change = .as(Change.orphan_branch) },
+    .settle,
+    .{ .check = .{
+        .what = "a commit's menu is open, with HEAD on a branch without a commit",
+        .problem = commitMenuOnOrphan,
+    } },
+};
+
+fn fileMenuOnOrphan(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    return onOrphan(a, world, shown, .CommittedFileContextMenu);
+}
+
+/// The menu of a file of a commit of the history is open, and HEAD moves to a branch without a
+/// commit in a terminal: the menu stays, and its global items say why they are not offered.
+const file_menu_on_orphan: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+    .settle,
+    .{ .send = .{ .action = .@"commit.select" } },
+    .settle,
+    .{ .send = .{ .action = .@"commitFile.contextMenu" } },
+    .settle,
+    .{ .change = .as(Change.orphan_branch) },
+    .settle,
+    .{ .check = .{
+        .what = "the menu of a file of a commit is open, with HEAD on a branch without a commit",
+        .problem = fileMenuOnOrphan,
+    } },
+};
+
+/// The commit `described_commit` makes, by the fake's count of commits made from the state of
+/// seed 0. A change of that state moves it: the check after its selection then names the commit
+/// HEAD names.
+const described_sha = "4e99f60";
+
+/// The history shows the commit made with a description, `described_sha`, which HEAD names.
+fn describedShown(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const head = repo_file.tipOf(core.git.repos.items[0]) orelse "none";
+    if (!std.mem.eql(u8, head, described_sha))
+        return try std.fmt.allocPrint(a, "HEAD names {s}, not {s}", .{ head, described_sha });
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const top = w.top() orelse return "the first repository's window shows no view";
+    const model = top.modelOf(.HistoryView) orelse
+        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const commit = model.commit orelse return "the history shows no commit's details";
+    if (commit.description == null) return "the commit shown has no description";
+    return null;
+}
+
+/// A commit is made with a description, and the history shows it, which the shell measured longer
+/// than its box: its button shows it whole.
+const described_commit: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .edit = .{ .fields = .{ .CommitMessageForm = .{
+        .summary = "Describe the change",
+        .description = "Why it changed, in more lines than the box shows.",
+    } } } },
+    .{ .send = .{ .action = .@"commit.submit" } },
+    .settle,
+    .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+    .settle,
+    .{ .send = .{ .action = .@"commit.select", .payload = .{ .Shas = .{ .shas = &.{described_sha} } } } },
+    .settle,
+    .{ .check = .{ .what = "the history shows the commit made with a description", .problem = describedShown } },
+    .{ .send = .{
+        .action = .@"commitDescription.measured",
+        .payload = .{ .DescriptionMeasured = .{ .overflows = true } },
+    } },
+    .{ .send = .{ .action = .@"commitDescription.toggle" } },
+};
+
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
@@ -314,4 +455,15 @@ pub const all = [_]S.Script{
     .{ .name = "the commit of picked lines applied them and waits for its commit", .steps = lines_committing },
     .{ .name = "the repository goes missing", .steps = repository_gone },
     .{ .name = "the base branch is deleted", .steps = base_deleted },
+    .{ .name = "a repository gone is forgotten, and the status waits", .steps = gone_forgotten },
+    .{ .name = "the gutter's menu is open on a branch without a commit", .steps = gutter_on_orphan },
+    .{
+        .name = "a commit's menu is open as HEAD moves to a branch without a commit",
+        .steps = commit_menu_on_orphan,
+    },
+    .{
+        .name = "the menu of a file of a commit is open as HEAD moves to a branch without a commit",
+        .steps = file_menu_on_orphan,
+    },
+    .{ .name = "the history shows a description longer than its box", .steps = described_commit },
 };
