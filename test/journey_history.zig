@@ -860,6 +860,12 @@ test "selecting commits and a file of a commit loads their diffs" {
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqualStrings("the history lists no such file", (try j.shown()).@"error".?.cause);
     j.send(.@"dialog.cancel", {});
+    // Its menu opens for no such row, and for a file the history lists.
+    j.send(.@"commitFile.contextMenu", .{ .path = "gone.js" });
+    try j.expectStack(&.{.HistoryView});
+    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });
+    j.send(.dismiss, {});
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";

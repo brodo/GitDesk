@@ -80,12 +80,13 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
-    // Right-click on a ChangedFileRow (params: path).
+    // Right-click on a ChangedFileRow (params: path). It is of a change the status holds: a
+    // click on a row that is gone opens none, and it closes as its file is no change any more.
     .{
         .name = .ChangedFileContextMenu,
         .kind = .menu,
         .global = true,
-        .requires = over_repository,
+        .requires = .{ .holds = .changedFileListed, .otherwise = .back },
         .params = t.Path,
         .view_model = t.ChangedFileMenuModel,
         .actions = &.{
@@ -99,12 +100,13 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
-    // Right-click on a CommittedFileRow (params: path).
+    // Right-click on a CommittedFileRow (params: path). It is of a file the history lists of the
+    // commits selected, as the menu of a changed file is of a change.
     .{
         .name = .CommittedFileContextMenu,
         .kind = .menu,
         .global = true,
-        .requires = over_repository,
+        .requires = .{ .holds = .commitFileListed, .otherwise = .back },
         .params = t.Path,
         .actions = &.{
             .{ .name = .dismiss, .do = .back },

@@ -701,6 +701,8 @@ pub const Window = struct {
             .dropRewritesUpstream => app.dropRewritesUpstream(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
+            .pathIsChanged => app.isChanged(argument),
+            .pathIsOfCommits => app.listsCommitFile(argument),
             // The app core answers it of every window (`App.project`).
             .repositoryElsewhere => comptime unreachable,
         };

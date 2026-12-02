@@ -2595,17 +2595,23 @@ test "discarding all changes sets back the index and the tracked files, then del
 test "ignoring a file or its extension sends the line for .gitignore" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    // The menu of a file is of a change the status holds: each status here holds the file whose
+    // menu opens next.
+    const makefile: t.Change = .{ .path = "Makefile", .kind = .untracked };
+    const notes: t.Change = .{ .path = "docs/notes.txt", .kind = .untracked };
+    const other_notes: t.Change = .{ .path = "docs/other.txt", .kind = .untracked };
+    j.notify(.{ .status = j.status(.{ .changes = &.{ makefile, notes, other_notes } }) });
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
     j.send(.@"changes.file.ignore", {});
     try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
     const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLine");
     try expectEqualStrings(".gitignore", line.path);
     try expectEqualStrings("docs/notes.txt", line.line);
-    try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
-    j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, other_notes } }));
+    j.send(.@"changes.file.contextMenu", .{ .path = "docs/other.txt" });
     j.send(.@"changes.file.ignoreExtension", {});
     try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
-    try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{makefile} }));
 
     j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });
     j.send(.@"changes.file.ignoreExtension", {});
@@ -2613,9 +2619,37 @@ test "ignoring a file or its extension sends the line for .gitignore" {
     try expectEqual(0, j.unresolved());
 }
 
+test "the menu of a changed file opens for a change the status holds, and closes as it goes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A row of a file a status since took away opens none.
+    j.send(.@"changes.file.contextMenu", .{ .path = "gone.js" });
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu });
+    // The file is no change any more, as a terminal took it back: its menu closes.
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
+    try j.expectStack(&.{.ChangesView});
+    // While its item runs, the window waits for the call, and the menu stays over a file a status
+    // took away meanwhile, until the call ends and closes it.
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.ignoreExtension", {});
+    _ = try j.request(.@"Op.IgnorePath");
+    j.notify(.{ .status = j.status(.{}) });
+    try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu });
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+}
+
 test "the menu of a changed file names the extension it ignores, and only a file with one has the item" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = &.{
+        .{ .path = "docs/notes.txt", .kind = .untracked },
+        .{ .path = "Makefile", .kind = .untracked },
+        .{ .path = ".gitignore", .kind = .untracked },
+        .{ .path = "build/", .kind = .untracked },
+    } }) });
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
     try expectEqualStrings(
         "Ignore All *.txt Files (Add to .gitignore)",

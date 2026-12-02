@@ -261,9 +261,12 @@ none crosses as JSON text.
     the stash selected is one it changes, and the commits selected name none twice, which the
     app core asserts, as it asserts that the status, the commits loaded and the repositories of
     the list name none twice; a status that says the stash doesn't change the file selected of
-    it any more drops it from the selection. The executors read a path git names twice in a
-    status as one change, and a repository a state file names twice once, and the pages and
-    reads again joined to the commits loaded leave out those they hold.
+    it any more drops it from the selection. The menu of a changed file and that of a file of
+    commits call no operation, so nothing fails: each requires its row (`changedFileListed`,
+    `commitFileListed`), opens for none that is gone, and closes as its row goes. The executors
+    read a path git names twice in a status as one change, and a repository a state file names
+    twice once, and the pages and reads again joined to the commits loaded leave out those they
+    hold.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the

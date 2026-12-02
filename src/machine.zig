@@ -155,6 +155,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
         // The repository is open in another window than the one the route is reached in.
         .{ .name = .repositoryElsewhere, .of = .param(.repository), .type = bool },
+        // The file a menu is of is one its list shows: a change of the working tree, or a file of
+        // the commits selected that the history lists.
+        .{ .name = .pathIsChanged, .of = .param(.path), .type = bool },
+        .{ .name = .pathIsOfCommits, .of = .param(.path), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
@@ -371,6 +375,10 @@ pub const machine: uim.Machine = .{
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
+        // The menu of a file is of a row its list shows, in a repository that is open: a click on
+        // a row that is gone opens none, and the menu closes as its row goes.
+        .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
+        .{ .name = .commitFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsOfCommits) } },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
         // The description of the commit the history shows, and its button.
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },

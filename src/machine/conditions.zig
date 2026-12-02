@@ -534,6 +534,16 @@ pub fn Of(comptime M: type) type {
             return !open;
         }
 
+        /// The file of the menu of a changed file is a change the status holds.
+        pub fn changedFileListed(open: bool, changed: bool) bool {
+            return open and changed;
+        }
+
+        /// The file of the menu of a file of commits is one the history lists of those selected.
+        pub fn commitFileListed(open: bool, listed: bool) bool {
+            return open and listed;
+        }
+
         /// The worktree `worktree.select` names is the one open: nothing changes (ADR 0225).
         pub fn worktreeShown(open: ?bool) bool {
             return open == true;

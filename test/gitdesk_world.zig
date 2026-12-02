@@ -134,10 +134,12 @@ pub const Core = struct {
         // f0ae552: the files of the stash and the diff of one.
         .StashView,
         // 1d4a815 "A dialog that picks a branch builds every branch with each event": every
-        // branch, with no range, in the three views of its model.
+        // branch, with no range, in the three views of its model, and the branches no worktree
+        // has checked out in the dialog of a new worktree.
         .MergeDialog,
         .RebaseDialog,
         .CherryPickDialog,
+        .AddWorktreeDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the
@@ -184,6 +186,45 @@ pub const Core = struct {
     /// it shows, and its lists of commits count none.
     fn windowsAndRows(core: *Core, _: *const uim.sim.Work) u64 {
         return core.rows + core.app.windows.count();
+    }
+
+    /// Does a view of `stack` list the file at `path` among the files of the commits selected?
+    fn listsCommitted(stack: []const Rt.OpenView, path: []const u8) bool {
+        for (stack) |*open| switch (open.view_model) {
+            inline else => |model| {
+                const Model = @TypeOf(model);
+                if (comptime @typeInfo(Model) != .@"struct" or !@hasField(Model, "files")) continue;
+                if (comptime @FieldType(Model, "files") != ?[]const gitdesk_app.t.CommittedFile) continue;
+                for (model.files orelse &.{}) |file| if (std.mem.eql(u8, file.path, path)) return true;
+            },
+        };
+        return false;
+    }
+
+    /// The menu of a file open in `window` is of a row its list shows.
+    fn fileMenus(core: *const Core, window: *const Rt.OpenWindow, problems: *uim.sim.Problems) !void {
+        for (window.stack) |*open| switch (open.view) {
+            .CommittedFileContextMenu => {
+                const path = open.params.CommittedFileContextMenu.path;
+                if (!listsCommitted(window.stack, path)) try problems.add(
+                    "the menu of the file {s} of commits is open, and no view under it lists the file",
+                    .{path},
+                );
+            },
+            .ChangedFileContextMenu => {
+                const path = open.params.ChangedFileContextMenu.path;
+                const model = core.app.windows.get(window.id) orelse continue;
+                const status = model.status.get();
+                const changed = for (if (status) |s| s.changes else &.{}) |change| {
+                    if (std.mem.eql(u8, change.path, path)) break true;
+                } else false;
+                if (!changed) try problems.add(
+                    "the menu of the changed file {s} is open, and the status holds no change of it",
+                    .{path},
+                );
+            },
+            else => {},
+        };
     }
 
     pub fn destroy(core: *Core) void {
@@ -301,6 +342,14 @@ pub const Core = struct {
                 core.runtime,
                 problems,
             );
+        }
+        // The menu of a file is of a row: a file of commits that a view under it lists, or a
+        // change the status the window holds has. Nothing moves while the window waits for a
+        // blocking call, such as the one an item of the menu started, which closes it as it ends,
+        // nor in a window that closes or while the app quits.
+        for (shown.windows) |*window| {
+            if (shown.blocking(window.id) != null or window.closing or shown.quit != .none) continue;
+            try core.fileMenus(window, problems);
         }
         // A window that shows a repository shows the one its params name: what a clone, a create or
         // an add made, its window takes for its own (ADR 0239).
@@ -429,7 +478,11 @@ pub const Maker = struct {
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens on one commit and
     /// only while no commit is being moved, and no move starts under it, so the reasons the menu
     /// bar gives for no commit selected and for a move are never the menu's.
+    /// The menu of a changed file requires a change the status holds, and that of a file of
+    /// commits a file of a commit the history lists, which a branch without a commit has none of:
+    /// neither gives the reason of no change or of a branch without a commit.
     pub const never = [_]S.Point{
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .changesOnBranch = .noChanges } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
@@ -448,28 +501,44 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
-    } ++ stash_off_branch;
+    } ++ stash_off_branch ++ commit_file_unborn;
+
+    /// The reasons of a branch without a commit, which the menu of a file of commits never gives.
+    const commit_file_unborn = unborn: {
+        const reasons = [_]M.Reason{
+            .{ .canPull = .unborn },         .{ .canPush = .unborn },
+            .{ .canCreateBranch = .unborn }, .{ .canRenameBranch = .unborn },
+            .{ .canDeleteBranch = .unborn }, .{ .onBranchWithCommit = .unborn },
+            .{ .canRebaseBranch = .unborn },
+        };
+        var points: [reasons.len]S.Point = undefined;
+        for (&points, reasons) |*p, reason| {
+            p.* = .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = reason } };
+        }
+        break :unborn points;
+    };
 
     /// Stashed Changes requires a stash, and git names one only on a branch with a commit
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
     /// the executor and the fake read it: the status that says HEAD is detached, a rebase waits or
     /// the branch has no commit closes the view in the message that brings it, and before it the
     /// model holds HEAD on the branch. So the view never gives the reasons of HEAD off a branch
-    /// (test/journey_withheld.zig, "Stashed Changes closes as HEAD leaves the branch").
+    /// (test/journey_withheld.zig, "Stashed Changes closes as HEAD leaves the branch"). A new
+    /// branch is withheld for a rebase that waits wherever HEAD is, and a branch checked out in a
+    /// terminal while the rebase waits has a stash: that reason is the view's.
     const stash_off_branch = off: {
         const reasons = [_]M.Reason{
             .{ .canUseRemote = .rebasing },       .{ .canUseRemote = .detached },
             .{ .canPull = .rebasing },            .{ .canPull = .detached },
             .{ .canPull = .unborn },              .{ .canPush = .rebasing },
             .{ .canPush = .detached },            .{ .canPush = .unborn },
-            .{ .canCreateBranch = .rebasing },    .{ .canCreateBranch = .unborn },
-            .{ .canRenameBranch = .rebasing },    .{ .canRenameBranch = .detached },
-            .{ .canRenameBranch = .unborn },      .{ .canDeleteBranch = .rebasing },
-            .{ .canDeleteBranch = .detached },    .{ .canDeleteBranch = .unborn },
-            .{ .onBranchWithCommit = .rebasing }, .{ .onBranchWithCommit = .detached },
-            .{ .onBranchWithCommit = .unborn },   .{ .changesOnBranch = .notOnBranch },
-            .{ .canRebaseBranch = .rebasing },    .{ .canRebaseBranch = .detached },
-            .{ .canRebaseBranch = .unborn },
+            .{ .canCreateBranch = .unborn },      .{ .canRenameBranch = .rebasing },
+            .{ .canRenameBranch = .detached },    .{ .canRenameBranch = .unborn },
+            .{ .canDeleteBranch = .rebasing },    .{ .canDeleteBranch = .detached },
+            .{ .canDeleteBranch = .unborn },      .{ .onBranchWithCommit = .rebasing },
+            .{ .onBranchWithCommit = .detached }, .{ .onBranchWithCommit = .unborn },
+            .{ .changesOnBranch = .notOnBranch }, .{ .canRebaseBranch = .rebasing },
+            .{ .canRebaseBranch = .detached },    .{ .canRebaseBranch = .unborn },
         };
         var points: [reasons.len]S.Point = undefined;
         for (&points, reasons) |*p, reason| p.* = .{ .reason = .{ .view = .StashView, .reason = reason } };

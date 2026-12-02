@@ -376,11 +376,11 @@ const commit_menu_on_orphan: []const S.Step = &.{
 };
 
 fn fileMenuOnOrphan(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    return onOrphan(a, world, shown, .CommittedFileContextMenu);
+    return onOrphan(a, world, shown, .HistoryView);
 }
 
 /// The menu of a file of a commit of the history is open, and HEAD moves to a branch without a
-/// commit in a terminal: the menu stays, and its global items say why they are not offered.
+/// commit in a terminal: the history lists no file any more, and the menu of one closes.
 const file_menu_on_orphan: []const S.Step = &.{
     .settle,
     opened,
@@ -393,7 +393,7 @@ const file_menu_on_orphan: []const S.Step = &.{
     .{ .change = .as(Change.orphan_branch) },
     .settle,
     .{ .check = .{
-        .what = "the menu of a file of a commit is open, with HEAD on a branch without a commit",
+        .what = "the menu of a file of a commit closed, with HEAD on a branch without a commit",
         .problem = fileMenuOnOrphan,
     } },
 };
@@ -499,7 +499,7 @@ pub const all = [_]S.Script{
         .steps = commit_menu_on_orphan,
     },
     .{
-        .name = "the menu of a file of a commit is open as HEAD moves to a branch without a commit",
+        .name = "the menu of a file of a commit closes as HEAD moves to a branch without a commit",
         .steps = file_menu_on_orphan,
     },
     .{ .name = "the history shows a description longer than its box", .steps = described_commit },
