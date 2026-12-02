@@ -98,7 +98,7 @@ changes.
 
 ## Tried
 
-[`uim/test/directed_spike_test.zig`](../../../uim/test/directed_spike_test.zig) builds directed
+[`uim/test/directed_spike_test.zig`](../../uim/test/directed_spike_test.zig) builds directed
 rounds behind `Budget.directed` and tries them on a machine whose action `fire` needs a state that
 one view sets and five distractions in each of four views on the way clear. Seeds 1 to 8 reach every
 point in 52860 messages at random and in 6265 with one round in two directed; with 3000 messages
