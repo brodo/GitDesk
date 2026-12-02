@@ -281,6 +281,19 @@ pub const World = struct {
     diffs_given: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// The histories of the ordinary state the worlds of a maker share, if they share them.
     histories: ?*Histories = null,
+    /// The reads of the first page of a branch's history and of a comparison, by what each asked
+    /// of which working tree (`readKey`): what the newest answered, null where it failed, and
+    /// every answer given, oldest first (`heard`).
+    newest_reads: std.AutoHashMapUnmanaged(u64, ?Answer) = .empty,
+    answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
+
+    /// What a read of `newest_reads` answered, as a number: the commits of a page with how many
+    /// there are and the count of the history, or the two sides of a comparison.
+    pub const Answer = struct { key: u64, len: usize = 0, total: u32 = 0 };
+
+    /// What a read a view keeps asks: the first page of a branch's history by its full ref, or the
+    /// comparison with a branch.
+    pub const Asked = union(enum) { log: []const u8, compare: []const u8 };
 
     /// A diff `check` took of a repository, of the request numbered `key`; null where the fake
     /// failed it.
@@ -1159,6 +1172,57 @@ pub const World = struct {
         return diff;
     }
 
+    /// The world hears how an effect of `subject` asked with `request` ended: with `result`, or
+    /// failed where it is null, by the fake or by the simulator. Of a read a view keeps while a read
+    /// after it fails, the first page of a branch's history and a comparison, it keeps what the
+    /// newest answered and every answer given (`newest_reads`), which `check` holds what is shown to.
+    pub fn heard(
+        world: *World,
+        comptime effect: M.Effect,
+        subject: ?t.Subject,
+        request: M.RequestOf(effect),
+        result: ?M.ResultOf(effect),
+    ) !void {
+        const tree = (subject orelse return).repository orelse return;
+        const asked: Asked, const answer: ?Answer = switch (effect) {
+            .@"Git.Log" => if (request.offset == 0 and std.mem.startsWith(u8, request.from, "refs/")) .{
+                .{ .log = request.from },
+                if (result) |page| .{
+                    .key = commitsKey(page.commits),
+                    .len = page.commits.len,
+                    .total = page.total,
+                } else null,
+            } else return,
+            .@"Git.Compare" => .{
+                .{ .compare = request.branch },
+                if (result) |sides| .{ .key = comparedKey(sides.ahead, sides.behind) } else null,
+            },
+            else => return,
+        };
+        const a = world.w();
+        const key = readKey(tree, asked);
+        try world.newest_reads.put(a, key, answer);
+        const given = try world.answers.getOrPut(a, key);
+        if (!given.found_existing) given.value_ptr.* = .empty;
+        if (answer) |given_now| try given.value_ptr.append(a, given_now);
+    }
+
+    /// The number of what a read asked of the working tree `tree`.
+    pub fn readKey(tree: []const u8, asked: Asked) u64 {
+        var h: std.hash.Wyhash = .init(0);
+        uim.typed.hash(&h, .{ tree, asked });
+        return h.final();
+    }
+
+    /// The answers a view that shows what `key` asks may show: the newest, where it succeeded, and
+    /// where it failed every one given before, of which a step's property would hold the one shown
+    /// before (issue 20417c5); none where git was never asked or never answered.
+    fn mayShow(world: *const World, key: u64) []const Answer {
+        const newest = world.newest_reads.getPtr(key) orelse return &.{};
+        if (newest.*) |*answer| return answer[0..1];
+        return (world.answers.get(key) orelse return &.{}).items;
+    }
+
     /// GitDesk's invariants: those about the live state, and those that need the world.
     /// The saved state names the working tree the window checked shows, with nothing in flight:
     /// its repository, which it knows, and the worktree open in it
@@ -1780,6 +1844,8 @@ fn checkHistoryView(
     // The tags of a commit past the first page are those it was read with (the gap 79d6064).
     if (model.commit) |details| try checkDetails(world, details, seen, heads and
         (app.commitIndex(details.sha) orelse fresh.commits.len) < fresh.commits.len, problems);
+    if (app.showsOther()) try checkOtherBranch(world, repo, problems);
+    if (app.history.comparing) try checkComparison(world, problems);
     if (!heads) return;
     const list = model.commits orelse return problems.add("the history of the current branch lists nothing", .{});
     if (app.history.total != fresh.totalCommits)
@@ -1830,6 +1896,76 @@ fn checkHistoryView(
             .{ row.sha, row.unpushed, pushed, waits },
         );
     }
+}
+
+/// The history of a branch not checked out starts with the first page git gave it last, every
+/// field of each commit, and counts the commits git counted, or, where the newest read of it failed
+/// after a command, with a first page git gave before (`World.mayShow`): a read that fails leaves
+/// it as it was (docs/adr/index.md#0215). The commits loaded after it are git's log from its
+/// newest, in its order, each with its summary, author and description; their tags and the marks
+/// of a remote are those they were read with, as HEAD's are (the gap 79d6064).
+fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.Problems) !void {
+    const a = problems.arena;
+    const app = world.app;
+    const h = &app.history;
+    const list = h.branch_commits.get() orelse return;
+    const ref = app.shownRef(a).?;
+    const tree = app.workTree() orelse return;
+    const key = World.readKey(tree, .{ .log = ref });
+    const shown = for (world.mayShow(key)) |answer| {
+        if (answer.len <= list.len and answer.total == h.branch_total and
+            commitsKey(list[0..answer.len]) == answer.key) break true;
+    } else false;
+    if (!shown) try problems.add("the history of {s} lists {d} commits of {d}, and git answered otherwise ({?any})", .{
+        ref, list.len, h.branch_total, world.newest_reads.get(key),
+    });
+    if (list.len == 0) return;
+    const from = world.commitOf(list[0].sha) orelse
+        return problems.add("the history of {s} lists {s}, which git hasn't", .{ ref, list[0].sha });
+    const log = try world.walk(a, &.{from.sha}, 0, list.len);
+    if (log.len != list.len)
+        try problems.add("the history of {s} lists {d} commits, and git's log {d}", .{ ref, list.len, log.len });
+    for (list[0..@min(list.len, log.len)], log) |row, c| {
+        const commit = try repo_file.infoOf(a, repo.git, c, false);
+        if (!eql(row.sha, c.sha) or !eql(row.summary, c.summary) or !uim.typed.eql(row.author, commit.author) or
+            !uim.typed.eql(row.description, commit.description) or row.merge != commit.merge)
+            try problems.add("the history of {s} lists {s} {s}, and git {s} {s}", .{
+                ref, row.sha, row.summary, c.sha, c.summary,
+            });
+    }
+}
+
+/// The comparison shown, both its sides, is the one git gave last of the branch compared, or,
+/// where the newest read of it failed after a command, one git gave before (`World.mayShow`): a
+/// read that fails leaves it as it was (docs/adr/index.md#0116).
+fn checkComparison(world: *const World, problems: *uim.sim.Problems) !void {
+    const app = world.app;
+    const h = &app.history;
+    const branch = h.compare_branch.get().?;
+    const tree = app.workTree() orelse return;
+    const ahead = h.ahead.get().?;
+    const behind = h.behind.get().?;
+    const key = comparedKey(ahead, behind);
+    for (world.mayShow(World.readKey(tree, .{ .compare = branch }))) |answer| {
+        if (answer.key == key) return;
+    }
+    try problems.add("the comparison with {s} shows {d} ahead and {d} behind, which git didn't answer", .{
+        branch, ahead.len, behind.len,
+    });
+}
+
+/// The commits of a page, every field of each, as a number.
+fn commitsKey(commits: []const t.CommitInfo) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, commits);
+    return h.final();
+}
+
+/// The two sides of a comparison, every field of each commit, as a number.
+fn comparedKey(ahead: []const t.CommitInfo, behind: []const t.CommitInfo) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, .{ ahead, behind });
+    return h.final();
 }
 
 /// The details the history shows are of the one commit selected, as the repository holds it: its

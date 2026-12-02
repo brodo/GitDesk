@@ -525,11 +525,19 @@ from the calls the simulator hands it. GitDesk's part of it:
   leaves as it was; its rows, in either layout, are the header of each of its hunks and its
   lines, each of the kind, the text and the numbers git gave it, and where it has none the view
   says why; the history shows none while it doesn't list every commit selected. The history
-  lists the files of the commits selected as git does. What the view
-  leaves out: the history of a branch not checked out and a comparison, which a read that
-  failed after a command leaves as they were (ADR 0215); whether a diff shown is the newest,
-  which a read that failed leaves as it was; what is included in the next commit, which is the
-  core's and not git's. The
+  lists the files of the commits selected as git does. The world hears how each read of the
+  first page of a branch's history and of a comparison ended, by the fake or failed by the
+  simulator (`heard`), and keeps the newest answer of each and every one given: the history of a
+  branch not checked out starts with the first page git gave it last and counts its commits, and
+  the comparison shown, both sides, is the one git gave last of the branch compared; where the
+  newest read failed after a command, each is one git gave before, as a read that fails leaves
+  them as they were (ADR 0215). The commits loaded after that first page are git's log from its
+  newest, in its order. What the view leaves out: which of the answers given before is shown
+  where the newest read failed, the one shown before, which a property of a step would hold
+  (issue 20417c5); whether the newest read came after the repository last changed; whether a
+  diff shown is the newest, which a read that failed leaves as it was; the tags and the marks of
+  a remote of the commits past HEAD's first page (the gap 79d6064); what is included in the next
+  commit, which is the core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), each
   conflicted row counting the conflicts the file's markers mark where it has any, and

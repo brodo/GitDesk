@@ -101,8 +101,15 @@ pub const Core = struct {
         core.gpa.destroy(core);
     }
 
+    /// The fake runs the effect, and hears how it ended (`World.heard`).
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
-        return core.git.execute(a, effect, job);
+        const request = @field(job.request.effect.?, @tagName(effect));
+        const result = core.git.execute(a, effect, job) catch |e| {
+            if (e == error.OpFailed) try core.git.heard(effect, job.request.subject, request, null);
+            return e;
+        };
+        try core.git.heard(effect, job.request.subject, request, result);
+        return result;
     }
 
     /// The question of each kind, which a round of an exploration may aim a command that talks
@@ -126,6 +133,7 @@ pub const Core = struct {
         failure: S.Rt.OpError,
         random: std.Random,
     ) !void {
+        try core.git.heard(effect, job.request.subject, @field(job.request.effect.?, @tagName(effect)), null);
         return core.git.leaveWork(a, effect, job, failure, random);
     }
 
