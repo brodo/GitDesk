@@ -2318,9 +2318,10 @@ pub fn run(
                 if (!eql(wanted, request.onto)) break true;
             } else false;
             if (!others) return world.refuse("no commit to squash into {s} is named", .{request.onto});
+            // The steps left wait past the call, which keeps its request no longer.
             const message: Rewrite.Message = .{
-                .summary = summary,
-                .description = std.mem.trim(u8, request.description, " \t\r\n"),
+                .summary = try world.keep(summary),
+                .description = try world.keep(std.mem.trim(u8, request.description, " \t\r\n")),
             };
             try world.indexFree(a, repo);
             try world.noRebase(repo);
