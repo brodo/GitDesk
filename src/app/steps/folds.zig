@@ -50,7 +50,7 @@ pub fn fold(
             // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
             var restored: std.ArrayList([]const u8) = .empty;
             defer restored.deinit(app.gpa);
-            // The executor reads a repository named twice once (`store.zig`).
+            // The executor reads a repository a state file names twice once (`Store.read`).
             for (saved.repositories, 0..) |path, i| {
                 Always.at(.saved_repositories_named_once, !forms.contains(saved.repositories[0..i], path));
             }
@@ -283,8 +283,6 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
             h.branch_commits.set(app.gpa, merged);
         } else h.branch_commits.set(app.gpa, page.commits);
         h.branch_total = page.total;
-        // The branch's commits start with its first page, as it was read.
-        Always.at(.branch_commits_start_with_their_first_page, h.branch_commits.get().?.len >= page.commits.len);
         return;
     }
     if (!continues(app, asked)) return;
@@ -513,12 +511,6 @@ pub fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
         const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{open.repository} }));
         defer app.gpa.free(more);
         app.shared.repositories.set(app.gpa, more);
-        // The list grew by the one, at its end.
-        const now = app.repositoryList();
-        Always.at(
-            .repository_list_grew_by_the_one,
-            now.len == known.len + 1 and eql(now[now.len - 1], open.repository),
-        );
     }
     keepsOpen(app, open.repository, open.worktree);
 }

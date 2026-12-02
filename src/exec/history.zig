@@ -181,15 +181,19 @@ pub fn markPushed(a: Allocator, commits: []t.CommitInfo, unpushed: []const u8) A
 /// `History.format`: a record per commit of its sha, its parents, its author's
 /// name, email and date, its summary, the refs that point to it and its
 /// description. A commit of more than one parent is a merge. The tags are
-/// sorted by name; `pushed` is left false.
+/// sorted by name; `pushed` is left false. A sha named twice is one commit, where it is named
+/// first: git names a commit once in a log, and the app core holds no sha twice in a list of
+/// commits (`CommitList`).
 pub fn parseLog(a: Allocator, text: []const u8) Allocator.Error![]t.CommitInfo {
     var commits: std.ArrayList(t.CommitInfo) = .empty;
+    var shas: std.StringHashMapUnmanaged(void) = .empty;
     var fields = std.mem.splitScalar(u8, text, 0);
     while (true) {
         var record: [History.fields][]const u8 = undefined;
         for (&record) |*field| field.* = fields.next() orelse return commits.items;
         const sha, const parents, const name, const email, const date, const summary, const refs, const body = record;
         if (sha.len == 0) continue;
+        if ((try shas.getOrPut(a, sha)).found_existing) continue;
         var tags: std.ArrayList([]const u8) = .empty;
         var names = std.mem.tokenizeSequence(u8, refs, ", ");
         while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
@@ -273,6 +277,18 @@ test "a log record has a sha, an author, a summary, the tags and the description
     try expectEqual(0, commits[1].tags.len);
     try expectEqual(60, commits[1].author.?.offset);
     try expectEqual(null, commits[1].description);
+}
+
+test "a sha a log names twice is one commit, where it is named first" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "abc\x00def\x00A\x00a@example.com\x001700000000 +0000\x00First\x00\x00\x00" ++
+        "def\x00\x00A\x00a@example.com\x001700000000 +0000\x00Second\x00\x00\x00" ++
+        "abc\x00def\x00A\x00a@example.com\x001700000000 +0000\x00Again\x00\x00\x00";
+    const commits = try parseLog(arena.allocator(), text);
+    try expectEqual(2, commits.len);
+    try expectEqualStrings("First", commits[0].summary);
+    try expectEqualStrings("def", commits[1].sha);
 }
 
 test "a date that is not raw has no author" {

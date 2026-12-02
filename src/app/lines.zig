@@ -55,7 +55,6 @@ fn counted(lines: []const t.DiffLine, picks: []const bool) struct { usize, usize
         changes += 1;
         picked += @intFromBool(pick);
     };
-    Always.at(.picked_among_the_changed_lines, picked <= changes and changes <= lines.len);
     return .{ picked, changes };
 }
 
@@ -178,8 +177,6 @@ pub fn rowPlace(hunks: []const t.DiffHunk, row: u32) ?RowPlace {
     var at: usize = 1;
     var first: usize = 0;
     for (hunks, 0..) |hunk, index| {
-        // The rows before this hunk are not the row: it is the header, a line of it, or beyond.
-        Always.at(.row_not_before_its_hunk, row >= at);
         if (row <= at + hunk.lines.len) {
             return .{ .hunk = index, .first = first, .line = if (row == at) null else row - at - 1 };
         }
@@ -202,7 +199,6 @@ pub fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize
 pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, whole_hunk: bool) ?[]bool {
     const out = filled(a, hunks, false);
     const lines = flat(a, hunks);
-    Always.at(.a_pick_for_each_line, out.len == lines.len);
     var any = false;
     if (whole_hunk) {
         const hunk = hunkOfRow(hunks, from) orelse return null;

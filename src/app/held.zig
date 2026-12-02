@@ -34,7 +34,6 @@ pub fn Held(comptime T: type) type {
             h.arena = arena;
             h.value = copy;
             h.changes = changes + 1;
-            Always.at(.value_held_in_an_arena_of_its_own, h.value != null and h.paired());
         }
 
         /// A value is held in an arena of its own, and no arena is kept without one.

@@ -62,8 +62,8 @@ pub const StatusIndex = struct {
     }
 
     /// The index holds what `status` names and nothing else. A status names a changed and a
-    /// conflicted path once: the executor reads one change of a path git names twice
-    /// (`parseStatus`).
+    /// conflicted path once: the executor reads one change and one conflict of a path git names
+    /// twice (`parseStatus`).
     pub fn consistent(index: *const StatusIndex, status: t.Status) void {
         Always.at(.index_of_the_changed_paths, index.changed.count() == status.changes.len);
         for (status.changes) |change| Always.at(.index_of_the_changed_paths, index.changed.contains(change.path));

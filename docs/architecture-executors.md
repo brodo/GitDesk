@@ -140,7 +140,12 @@ How an executor works:
   `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. A path
   git names twice is one change, as the later entry says: a file whose delete is staged and that
   is in the working tree again, `git rm --cached`, is untracked, as GitHub Desktop lists it
-  (`test/exec_test.zig`, "a file git names twice in the status"). It holds the worktrees of
+  (`test/exec_test.zig`, "a file git names twice in the status"); an unmerged path git names
+  twice is one conflict, as the later entry says. A sha a log names twice is one commit, where
+  it is named first (`parseLog`), in the status's history, a page of it and a branch's, as
+  git names each commit once in a log. The app core asserts that a status, a page and the saved
+  state name none twice ([architecture-message-cycle.md](architecture-message-cycle.md)). It
+  holds the worktrees of
   the repository, the main one first, each with its branch or commit and whether git keeps it
   locked or finds its folder gone, the one it is read in named by the path the status names
   ([ADR 0117](adr/index.md#0117)). git names each worktree by its real path, without the links on

@@ -309,11 +309,11 @@ pub const Tree = struct {
 /// A path git names twice is one change, as the later entry says: a file whose delete is
 /// staged and that is in the working tree again, which git names deleted and then untracked, is
 /// untracked, as GitHub Desktop's `buildStatusMap` keeps one entry of a path. An unmerged path
-/// git names once.
+/// git names twice is one conflict, as the later entry says.
 pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     var tree: Tree = .{};
-    var changes: Changes = .{};
-    var conflicts: std.ArrayList(t.Conflict) = .empty;
+    var changes: OnePerPath(t.Change) = .{};
+    var conflicts: OnePerPath(t.Conflict) = .{};
     var entries = std.mem.splitScalar(u8, text, 0);
     while (entries.next()) |entry| {
         if (entry.len < 2) continue;
@@ -360,27 +360,32 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
         }
     }
     tree.changes = changes.list.items;
-    tree.conflicts = conflicts.items;
+    tree.conflicts = conflicts.list.items;
     return tree;
 }
 
-/// The changes a status lists, one of each path: a path named again replaces the change before.
-const Changes = struct {
-    list: std.ArrayList(t.Change) = .empty,
-    /// The place in `list` of each path.
-    places: std.StringHashMapUnmanaged(usize) = .empty,
+/// The changes or the conflicts a status lists, `T`, one of each path: a path named again
+/// replaces the one before.
+fn OnePerPath(comptime T: type) type {
+    return struct {
+        const Self = @This();
 
-    fn append(changes: *Changes, a: Allocator, change: t.Change) Allocator.Error!void {
-        const place = try changes.places.getOrPut(a, change.path);
-        if (place.found_existing) {
-            // Rare: the earlier one goes, and the places after it move up.
-            _ = changes.list.orderedRemove(place.value_ptr.*);
-            for (changes.list.items[place.value_ptr.*..]) |moved| changes.places.getPtr(moved.path).?.* -= 1;
+        list: std.ArrayList(T) = .empty,
+        /// The place in `list` of each path.
+        places: std.StringHashMapUnmanaged(usize) = .empty,
+
+        fn append(of: *Self, a: Allocator, item: T) Allocator.Error!void {
+            const place = try of.places.getOrPut(a, item.path);
+            if (place.found_existing) {
+                // Rare: the earlier one goes, and the places after it move up.
+                _ = of.list.orderedRemove(place.value_ptr.*);
+                for (of.list.items[place.value_ptr.*..]) |moved| of.places.getPtr(moved.path).?.* -= 1;
+            }
+            place.value_ptr.* = of.list.items.len;
+            try of.list.append(a, item);
         }
-        place.value_ptr.* = changes.list.items.len;
-        try changes.list.append(a, change);
-    }
-};
+    };
+}
 
 /// What the head side (git's ours, the first letter) and the incoming side (git's theirs, the
 /// second) did to a conflicted file, by the two letters `xy` of its unmerged entry
@@ -515,6 +520,25 @@ test "a path git names twice is one change, as the later entry says" {
         try expectEqualStrings(want.path, got.path);
         try expectEqual(want.kind, got.kind);
     }
+}
+
+test "an unmerged path git names twice is one conflict, as the later entry says" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "u UU N... 100644 100644 100644 100644 aaa bbb ccc a.txt\x00" ++
+        "u AA N... 000000 100644 100644 100644 000 bbb ccc b.txt\x00" ++
+        "u DU N... 100644 000000 100644 100644 aaa 000 ccc a.txt\x00";
+    const tree = try parseStatus(arena.allocator(), text);
+    const expected = [_]t.Conflict{
+        .{ .path = "b.txt", .head = .added, .incoming = .added },
+        .{ .path = "a.txt", .head = .deleted, .incoming = .modified },
+    };
+    try expectEqual(expected.len, tree.conflicts.len);
+    for (expected, tree.conflicts) |want, got| {
+        try expectEqualStrings(want.path, got.path);
+        try expectEqual(.{ want.head, want.incoming }, .{ got.head, got.incoming });
+    }
+    try expectEqual(2, tree.changes.len);
 }
 
 test "a conflicted file has what each side did to it, by the two letters of its entry" {

@@ -165,14 +165,17 @@ The cycle is the library's. What GitDesk adds:
     has a flag for each line of its hunks, a file is included as its picks say, a checkbox
     leaves no file included in part, and a patch of picked lines has on its kept side the lines
     the diff has there;
-  - the lists (`src/app/commit_list.zig`, `src/app/path_index.zig`, `src/app/held.zig`, the
-    lists of `Shared`): the place of a sha is the first the list holds it at, a repository
-    forgotten is in the list no more, and a repository has one alias and one worktree open at
-    most.
+  - the lists (`src/app/commit_list.zig`, `src/app/held.zig`, the lists of `Shared`): a list of
+    commits names a sha once, at the place it keeps of it, a repository forgotten is in the list
+    no more, and a repository has one alias and one worktree open at most.
 
   An assertion is of what the app core's own code made. What comes from outside, a result of
   git, a payload, the saved state, is checked where it comes in and refused, as above, and is
-  never asserted: where a list is git's, such as the changed paths of a status, the app core
-  asserts of it only what holds of any. The texts, `templates.zig`, the view models, the
-  dialogs, the rows of a diff and the checks of a form word, draw and check what a user typed,
-  and assert nothing.
+  never asserted: where a list is git's, the app core asserts of it only what holds of any, or
+  what the executor that read it makes of it by its own code. A status names a changed and a
+  conflicted path once, as `parseStatus` reads one that git names twice; a page of the history
+  names a commit once, as `parseLog` reads a sha a log names twice; and the saved state names a
+  repository once, as `Store.read` reads one a state file names twice
+  ([architecture-executors.md](architecture-executors.md)).
+  The texts, `templates.zig`, the view models, the dialogs, the rows of a diff and the checks of
+  a form word, draw and check what a user typed, and assert nothing.

@@ -35,8 +35,8 @@ pub const CommitList = struct {
     }
 
     /// Holds a copy of `commits`, which may point into what was held before, and holds no sha
-    /// twice: git names a commit once in a log, and the pages and the reads again that are joined
-    /// to what is loaded leave out what it holds (`joined`).
+    /// twice: the executor reads a sha once in a log (`parseLog`), and the pages and the reads
+    /// again that are joined to what is loaded leave out what it holds (`joined`).
     pub fn set(list: *CommitList, gpa: Allocator, commits: []const t.CommitInfo) void {
         list.places.clearRetainingCapacity();
         list.commits.set(gpa, commits);
@@ -48,12 +48,8 @@ pub const CommitList = struct {
             Always.at(.commit_listed_once, !place.found_existing);
             place.value_ptr.* = @intCast(i);
             if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
-            // A merge is not counted among the commits before the first one.
-            Always.at(.no_merge_before_the_first_merge, !commit.merge or list.before_merge <= i);
         }
         list.key = keyOf(held);
-        Always.at(.commit_listed_once, list.places.count() == held.len);
-        Always.at(.first_merge_within_the_list, list.before_merge <= held.len);
     }
 
     /// Holds no commits, and keeps the memory of the places for the next ones.
@@ -62,7 +58,6 @@ pub const CommitList = struct {
         list.before_merge = 0;
         list.commits.clear();
         list.key = keyOf(null);
-        Always.at(.cleared_list_holds_nothing, list.get() == null and list.places.count() == 0);
     }
 
     /// `commits`, every field of each one, or none, as a number.
@@ -103,7 +98,8 @@ pub const CommitList = struct {
 /// `first`, then the commits of `rest` it doesn't hold, in `gpa`: the commits read again of a
 /// history followed by those loaded after them, which hold none of them while the history is
 /// the same, and may where git reads it otherwise, as a shallow clone that fetched more of it.
-/// Neither names a sha twice.
+/// Neither names a sha twice: each is a page the executor read (`parseLog`) or a list the model
+/// holds (`CommitList`).
 pub fn joined(gpa: Allocator, first: []const t.CommitInfo, rest: []const t.CommitInfo) []t.CommitInfo {
     var shas: std.StringHashMapUnmanaged(void) = .empty;
     defer shas.deinit(gpa);

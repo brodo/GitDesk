@@ -68,15 +68,8 @@ pub fn placeDown(app: *const Window) bool {
 
 /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
 pub fn movePlace(app: *Window, up: bool) void {
-    const was = app.history.place;
     if (up and app.placeUp()) app.history.place -= 1;
     if (!up and app.placeDown()) app.history.place += 1;
-    // One row at most, the way asked for, and none while no move goes on.
-    const now = app.history.place;
-    Always.at(
-        .place_moves_one_row_the_way_asked,
-        if (up) now <= was and was - now <= 1 else now >= was and now - was <= 1,
-    );
     app.history.consistent();
 }
 

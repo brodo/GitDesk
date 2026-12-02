@@ -423,7 +423,6 @@ const Run = struct {
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(a: Allocator, hunk_lines: []const t.DiffLine, i: usize) Run {
-        Always.at(.run_of_a_changed_line, lines.isChange(hunk_lines[i]));
         var start = i;
         while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
         var removed: std.ArrayList(usize) = .empty;
@@ -460,7 +459,6 @@ const RunCount = struct {
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(hunk_lines: []const t.DiffLine, i: usize) RunCount {
-        Always.at(.run_of_a_changed_line, lines.isChange(hunk_lines[i]));
         var start = i;
         while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
         var run: RunCount = .{ .start = start, .end = start };

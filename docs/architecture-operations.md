@@ -267,9 +267,9 @@ none crosses as JSON text.
     file the history lists of those selected (`commitFileListed`), that of a commit a commit the
     history lists (`commitListed`), and that of a diff's gutter rows of the diff shown, of its
     file and its commit (`gutterRowsShown`). The executors
-    read a path git names twice in a status as one change, and a repository a state file names
-    twice once, and the pages and reads again joined to the commits loaded leave out those they
-    hold.
+    read a path git names twice in a status as one change or one conflict, a sha a log names
+    twice as one commit, and a repository a state file names twice once, and the pages and reads
+    again joined to the commits loaded leave out those they hold.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the
