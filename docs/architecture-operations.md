@@ -252,9 +252,10 @@ none crosses as JSON text.
     An undo with no commit to undo fails before any step with `Git.Failed`. A
     discard of rows without a changed line, a toggle of lines of a file whose diff is not shown
     or of rows it hasn't, a selection or a toggle of a changed file the status doesn't hold, as
-    a row a status since dropped sends, and a tag to delete that its commit doesn't have, fail
-    with `Input.Invalid`. So the files the next commit leaves out and the changed file selected
-    are changes of the status, which the app core asserts, as it asserts that the status, the
+    a row a status since dropped sends, a selection of commits that names one twice, and a tag
+    to delete that its commit doesn't have, fail with `Input.Invalid`. So the files the next
+    commit leaves out and the changed file selected are changes of the status, and the commits
+    selected name none twice, which the app core asserts, as it asserts that the status, the
     commits loaded and the repositories of the list name none twice: the executors read a path
     git names twice in a status as one change, and a repository a state file names twice once,
     and the pages and reads again joined to the commits loaded leave out those they hold.

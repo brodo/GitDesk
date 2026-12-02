@@ -662,6 +662,8 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
     const op = .@"Op.LoadDiff";
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
+            // A row of the history is selected once.
+            if (core.namesTwice(picked.shas)) return invalid(op, "a commit is selected twice");
             return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{
                 .shas = uim.typed.clone(a, picked.shas),
             } } }) };

@@ -65,9 +65,18 @@ pub const Selection = struct {
         // A file selected has a path, and commits selected are some: an empty one is refused
         // where it comes in (check.zig).
         if (selection.file.get()) |path| assert(path.len != 0);
-        if (selection.commits.get()) |shas| assert(shas.len != 0);
+        if (selection.commits.get()) |shas| assert(shas.len != 0 and !namesTwice(shas));
     }
 };
+
+/// Whether `shas` names a commit twice, as a row of the history is selected once: a selection
+/// that does is refused where it comes in (requests.zig).
+pub fn namesTwice(shas: []const []const u8) bool {
+    for (shas, 0..) |sha, i| {
+        for (shas[i + 1 ..]) |other| if (std.mem.eql(u8, sha, other)) return true;
+    }
+    return false;
+}
 
 /// The description of the commit the history shows.
 pub const Description = struct {

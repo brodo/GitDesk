@@ -324,8 +324,9 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
             app.clearFileSelection();
-            // `prepare` refused a selection of no commits (check.zig).
-            assert(picked.shas.len != 0);
+            // `prepare` refused a selection of no commits (check.zig), and one that names a
+            // commit twice (requests.zig).
+            assert(picked.shas.len != 0 and !core.namesTwice(picked.shas));
             // Other commits selected collapse the description again (docs/decisions.md).
             const same = if (selection.commits.get()) |before| eqlShas(before, picked.shas) else false;
             if (!same) selection.description = .{};

@@ -68,6 +68,7 @@ pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
 pub const Selection = selections.Selection;
+pub const namesTwice = selections.namesTwice;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
 const notices = @import("app/notices.zig");

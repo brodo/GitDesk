@@ -884,6 +884,21 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqualStrings("shas must not be empty", (try j.shown()).@"error".?.cause);
 }
 
+test "a selection that names a commit twice is refused, and the commits selected stay" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{} }, j.status(.{}));
+    // A row of the history is selected once: a shell sends no sha twice.
+    j.send(.@"commit.select", .{ .shas = &.{ "a1", "b2", "b2" } });
+    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    try expectEqualStrings("a commit is selected twice", (try j.shown()).@"error".?.cause);
+    const selected = j.app.selection.commits.get().?;
+    try expectEqual(2, selected.len);
+    try expectEqualStrings("b2", selected[0]);
+}
+
 test "white space hidden goes with every read of a diff, and hiding it reads a commit's file again" {
     const j = try Journey.start(.{});
     defer j.destroy();
