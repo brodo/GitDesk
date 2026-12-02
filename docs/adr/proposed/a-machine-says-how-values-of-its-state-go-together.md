@@ -145,7 +145,8 @@ C ABI, a log or a file on disk holds a relation.
 
 ## Tried
 
-The spike, [`uim/test/relations_spike_test.zig`](../../../uim/test/relations_spike_test.zig), tries
+The spike, `uim/test/relations_spike_test.zig` of the commit b42c8a44 on the branch
+`worktree-agent-a00f7de7f3239d180`, tries
 both forms on a small machine: HEAD on a branch, on one without a commit or detached, a rebase
 that may wait, and Stashed Changes requiring a stash. Without a relation, each reason of Push is a
 point in Stashed Changes, and an exploration misses the two off a branch. With the relation, as a
