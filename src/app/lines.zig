@@ -77,8 +77,8 @@ pub fn flat(a: Allocator, hunks: []const t.DiffHunk) []const t.DiffLine {
     return out.items;
 }
 
-/// A changed line as a diff read again knows it, wherever it moved: its kind, its text, and how
-/// many changed lines of the same kind and text come before it.
+/// A line as a diff read again knows it, wherever it moved: its kind, its text, and how many lines
+/// of the same kind and text come before it.
 const Key = struct {
     kind: t.DiffLineKind,
     text: []const u8,
@@ -102,7 +102,7 @@ const Key = struct {
     }
 };
 
-/// The key of each line of `lines`, in their order; that of a line of context is never read.
+/// The key of each line of `lines`, in their order.
 fn keysOf(a: Allocator, lines: []const t.DiffLine) []Key {
     var seen: Key.Map(u32) = .empty;
     const out = must(a.alloc(Key, lines.len));
@@ -115,22 +115,18 @@ fn keysOf(a: Allocator, lines: []const t.DiffLine) []Key {
     return out;
 }
 
-/// The pick of the lines of `hunks`, a diff of the file of `old` read again: a changed line that
-/// `old` has too, by its kind, its text and how many such lines come before it, keeps its pick,
-/// and another one is `old.default`.
+/// The pick of the lines of `hunks`, a diff of the file of `old` read again: a line that `old` has
+/// too, by its kind, its text and how many such lines come before it, keeps its pick, and another
+/// one is `old.default`. That of a line of context is kept as any other, and read by nothing.
 pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool {
     const before = flat(a, old.hunks);
     // The file's picks are of the lines of its hunks.
     assert(old.picks.len == before.len);
     var picked: Key.Map(bool) = .empty;
-    for (before, keysOf(a, before), old.picks) |line, key, pick| {
-        if (isChange(line)) must(picked.putNoClobber(a, key, pick));
-    }
+    for (keysOf(a, before), old.picks) |key, pick| must(picked.putNoClobber(a, key, pick));
     const now = flat(a, hunks);
     const out = filled(a, hunks, old.default);
-    for (now, keysOf(a, now), out) |line, key, *pick| {
-        // A line of context is picked by nothing: the patches and the counts pass over it.
-        if (!isChange(line)) continue;
+    for (keysOf(a, now), out) |key, *pick| {
         if (picked.get(key)) |was_picked| pick.* = was_picked;
     }
     return out;

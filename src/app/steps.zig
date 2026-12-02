@@ -961,7 +961,7 @@ fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op))
     const kept = call.kept;
     // A status held waits for the saved state to name what it opens, which is no read.
     assert(kept.held == null);
-    if (kept.status_read or kept.failure != null) return null;
+    if (kept.failure != null) return null;
     if (comptime op == .@"Op.RemoveRepository") {
         // The status read is of the window's repository, which a removal of another reads: the
         // one removed was forgotten among the commands.
@@ -974,6 +974,9 @@ fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op))
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top orelse return null,
         else => return null,
     };
+    // A call that records reads nothing after its status, nor after it recorded: it comes here
+    // before either.
+    assert(!kept.status_read);
     if (folds.madeKnown(app, op, .{ .repository = made })) return null;
     kept.status_read = true;
     return .{ .@"State.Open" = .{ .repository = made } };
