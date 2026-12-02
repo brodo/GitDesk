@@ -391,6 +391,13 @@ pub fn build(b: *std.Build) void {
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(b.path("askpass"), "askpass", .{ .include_extensions = &.{".zig"} });
+    // The root files of the other modules GitDesk's layers import, so that what they re-export is
+    // followed: the build's options, the rules of the layers, and the file watcher.
+    _ = layers_dir.addCopyFile(options.getOutput(), "modules/gitdesk_options.zig");
+    _ = layers_dir.addCopyFile(b.path("tools/layers.zig"), "modules/gitdesk_layers.zig");
+    _ = layers_dir.addCopyDirectory(b.path("third_party/nightwatch/src"), "nightwatch", .{
+        .include_extensions = &.{".zig"},
+    });
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{

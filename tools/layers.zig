@@ -28,6 +28,9 @@ pub const Layer = enum {
     /// followed into it. Its own layers are its own test's. Its folder holds
     /// `uim-gen` too, which imports the library and a machine as modules.
     library,
+    /// The file watcher, a copy in `third_party/` that the executors import, listed so that a
+    /// path through `nightwatch` is followed into it. It may do any IO.
+    watcher,
 };
 
 pub const check = uim.layers.Layering(Layer);
@@ -88,6 +91,13 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     .askpass = .{ .imports = &.{}, .io = .any, .reads_process = true },
     .library = .{ .imports = &.{.library}, .modules = &.{ "uim", "machine" }, .io = .any, .reads_process = true },
+    // Its build's options, and what its program and its test import.
+    .watcher = .{
+        .imports = &.{.watcher},
+        .modules = &.{ "nightwatch", "build_options", "main" },
+        .io = .any,
+        .reads_process = true,
+    },
 };
 
 /// The library, whose types the check by type knows by their path, so that a

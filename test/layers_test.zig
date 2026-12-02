@@ -28,6 +28,9 @@ const files = [_]check.File{
     .ofModule("gitdesk_app", "app.zig", .app, @embedFile("src/app.zig")),
     file("app_types_test.zig", .checks),
     file("core.zig", .core),
+    // The root files of the modules the build makes, so that what they re-export is followed.
+    .ofModule("gitdesk_options", "modules/gitdesk_options.zig", .machine, @embedFile("modules/gitdesk_options.zig")),
+    .ofModule("gitdesk_layers", "modules/gitdesk_layers.zig", .checks, @embedFile("modules/gitdesk_layers.zig")),
 };
 
 /// The folders whose files are all of one layer, as `sources` holds them.
@@ -43,6 +46,12 @@ const folders = [_]check.Folder{
         .root = .{ .module = "gitdesk_askpass", .path = "askpass.zig" },
     },
     .{ .dir = "uim", .path = "uim", .layer = .library, .root = .{ .module = "uim", .path = "root.zig" } },
+    .{
+        .dir = "nightwatch",
+        .path = "nightwatch",
+        .layer = .watcher,
+        .root = .{ .module = "nightwatch", .path = "nightwatch.zig" },
+    },
 };
 
 /// Every file the check knows: `files` and those of `folders`.

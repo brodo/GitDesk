@@ -17,7 +17,10 @@ The levels are the library's. GitDesk's tests at each level:
     helper) and the library's `src/` (so
     that a path through `uim` is followed into it) from a copy of their `.zig` files when it
     runs, fails on a file of `src/` with no layer, follows a path through `uim`,
-    `gitdesk_machine` or `gitdesk_app` into their root files, and checks by type what the public
+    `gitdesk_machine`, `gitdesk_app`, `gitdesk_options` (the build's options, the file the
+    build writes), `gitdesk_layers` and `nightwatch` (the file watcher in `third_party/`, of
+    the layer `watcher`, which may do any IO) into their root files, as the library's check
+    asks of every module a layer that refuses anything imports, and checks by type what the public
     declarations of the machine hold, take and return, knowing the library's types by path. The
     app core checks its own files by type from its test: `src/app.zig` imports
     `src/app_types_test.zig`, of the layer `checks`, from its `test` declaration, and it walks
