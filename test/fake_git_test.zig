@@ -475,6 +475,93 @@ test "a merge, a pick, a revert, a rebase, a reorder and a stash pop stop at a c
     }
 }
 
+/// Gives both sides a `prepare-commit-msg` hook that refuses a message holding `word`, or none. It
+/// reads the message without git's comments, which name the commits around it in a rebase.
+fn hookOf(b: *Both, word: ?[]const u8) !void {
+    const file = "work/.git/hooks/prepare-commit-msg";
+    if (word) |refused| {
+        try b.s.writeScript(file, try b.s.arena().print(
+            "grep -v '^#' \"$1\" | grep -q '{s}' && {{ echo '{s}' >&2; exit 1; }}\nexit 0",
+            .{ refused, repo_file.hook_refused },
+        ));
+    } else try b.s.remove(file);
+    b.f.repo.git.hook_refuses = word;
+}
+
+test "a commit a hook refuses: of a commit, a merge, a pick, a rebase and a revert, and one a continue picks" {
+    // git runs `prepare-commit-msg` for each commit it makes with a message, but of `git am`. A
+    // merge refused waits with what it merged added; a pick or a rebase waits at the commit with its
+    // changes added and nothing conflicted; a revert of one, which writes no `REVERT_HEAD`, leaves
+    // its changes added and nothing waiting. A continue whose commit is refused changes nothing.
+    // The hook let go of, the continue goes on.
+    const Case = enum { commit, merge, cherry_pick, rebase, revert, pick_continued, rebase_continued };
+    for (std.enums.values(Case)) |case| {
+        errdefer std.debug.print("{t}\n", .{case});
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        // The branch `topic` with two commits, the second of `t.txt`, and main with one of its own,
+        // which changes `f.txt` where the first of topic does for the cases that continue.
+        const continues = case == .pick_continued or case == .rebase_continued;
+        try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+        try b.commit("f.txt", try twelve(a, "theirs"), "Change f");
+        const first = try b.shas("topic");
+        try b.commit("t.txt", "t\n", "Add t, refused");
+        const topic = try b.shas("topic");
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+        if (continues) try b.commit("f.txt", try twelve(a, "ours"), "Ours") else try b.commit("m.txt", "m\n", "Main");
+        const main = try b.shas("main");
+        const word = switch (case) {
+            .merge => "Merge",
+            .revert => "Revert",
+            else => "refused",
+        };
+        if (!continues) try hookOf(&b, word);
+        switch (case) {
+            .commit => {
+                try expect(try b.run(.@"File.Write", .{ .path = "c.txt", .text = "c\n" }));
+                try expect(try b.run(.@"Git.Add", .{ .paths = &.{"c.txt"} }));
+                try expect(!try b.run(.@"Git.Commit", message("Add c, refused")));
+            },
+            .merge => try expect(!try b.run(.@"Git.Merge", .{ .branch = "topic", .strategy = .merge })),
+            .cherry_pick, .pick_continued => try expect(!try b.runEach(
+                .@"Git.CherryPick",
+                .{ .shas = &.{ first[0], topic[0] }, .branch = "main" },
+                .{ .shas = &.{ first[1], topic[1] }, .branch = "main" },
+            )),
+            .rebase, .rebase_continued => {
+                try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+                try expect(!try b.run(.@"Git.Rebase", .{ .branch = "main" }));
+            },
+            .revert => try expect(!try b.runEach(.@"Git.Revert", .{ .sha = main[0] }, .{ .sha = main[1] })),
+        }
+        try b.agree();
+        if (continues) {
+            // Stopped at the conflict of the first, resolved, and continued: the second is refused.
+            try expect(try b.run(.@"Git.ResolveFile", .{ .path = "f.txt", .choice = .incoming }));
+            try hookOf(&b, "refused");
+            _ = try b.run(.@"Git.Continue", {});
+            try b.agree();
+        }
+        if (case == .commit or case == .revert) continue;
+        try expect(!try b.run(.@"Git.Continue", {}));
+        try b.agree();
+        try hookOf(&b, null);
+        // A rebase keeps no commit to make of the changes added: they are committed first.
+        if (case == .rebase or case == .rebase_continued) {
+            try expect(!try b.run(.@"Git.Continue", {}));
+            try b.agree();
+            try expect(try b.run(.@"Git.Commit", message("Add t")));
+        }
+        try expect(try b.run(.@"Git.Continue", {}));
+        try b.agree();
+    }
+}
+
 test "the first commit undone leaves its branch without a commit, each file untracked, a deleted one back" {
     const s = try Sandbox.create();
     defer s.destroy();

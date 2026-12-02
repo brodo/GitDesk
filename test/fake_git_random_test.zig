@@ -7,7 +7,8 @@
 //! with. Now and then a step begins or ends a cause that lasts on both sides, as the sandbox can
 //! make one: a lock of the index held, the repository's folder moved away, the remote's folder
 //! moved away (docs/adr/index.md#0165), so the error
-//! an executor finds by looking is held against the fake's.
+//! an executor finds by looking is held against the fake's; or a `prepare-commit-msg` hook that
+//! refuses a message holding a word, which git runs for each commit it makes with a message.
 //!
 //! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
 //! repositories part there, and the next starts afresh. One that is not named fails the test,
@@ -98,8 +99,13 @@ const missing_sha = "0123456789abcdef0123456789abcdef01234567";
 
 /// A cause that lasts, which a step begins where it is not on and ends where it is, on both sides
 /// (docs/adr/index.md#0165): another git holds the
-/// lock of the index, the repository's folder is gone, or the remote is.
-const Cause = enum { lock, folder, remote };
+/// lock of the index, the repository's folder is gone, or the remote is; or the repository has a
+/// `prepare-commit-msg` hook that refuses a message holding one of `hook_words`.
+const Cause = enum { lock, folder, remote, hook };
+
+/// The words a hook refuses a message for, by the step that begins it: of the commits a sequence
+/// makes, of a merge, a revert and the commits of a conflict.
+const hook_words = [_][]const u8{ "Commit 2", "Merge", "Revert", "Change" };
 
 /// How often a step is a cause in place of an effect: one time in this many.
 const cause_odds = 12;
@@ -224,8 +230,11 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             break :paths .{ .paths = paths.items };
         },
         .@"Git.ResetIndex" => .{ .path = if (s.a % 2 == 0) null else view.change(s, s.b) orelse return null },
+        // As the app core picks lines: of a file not conflicted, while nothing waits.
         .@"Git.Apply" => patch: {
+            if (view.status.operation != null) return null;
             const path = view.change(s, s.a) orelse return null;
+            for (view.status.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return null;
             const diff = view.diff orelse return null;
             break :patch try linePatch(a, diff, path, s.b, if (s.b % 2 == 0) .stage else .discard);
         },
@@ -743,8 +752,9 @@ const Pair = struct {
 
     /// Begins `cause` on both sides where it is not on, and ends it where it is: an empty
     /// `index.lock` written in git's folder of the repository, or deleted; the folder of the
-    /// repository moved away, or back; the remote's folder moved away, or back.
-    fn toggle(pair: *Pair, cause: Cause) !void {
+    /// repository moved away, or back; the remote's folder moved away, or back; a hook that
+    /// refuses the word `n` picks of `hook_words` written, or deleted.
+    fn toggle(pair: *Pair, cause: Cause, n: u8) !void {
         const a = pair.s.arena();
         const io = pair.s.io;
         const cwd = std.Io.Dir.cwd();
@@ -779,6 +789,21 @@ const Pair = struct {
                     try cwd.rename(pair.real_url, cwd, away, io)
                 else
                     try cwd.rename(away, cwd, pair.real_url, io);
+            },
+            // Written in a folder that is there.
+            .hook => if (repo.away == null) {
+                const hook = try std.fs.path.join(a, &.{ pair.real_name, ".git", "hooks", "prepare-commit-msg" });
+                if (repo.git.hook_refuses == null) {
+                    const word = hook_words[n % hook_words.len];
+                    repo.git.hook_refuses = word;
+                    try pair.s.writeScript(hook, try a.print(
+                        "grep -v '^#' \"$1\" | grep -q '{s}' && {{ echo 'the hook says no' >&2; exit 1; }}\nexit 0",
+                        .{word},
+                    ));
+                } else {
+                    repo.git.hook_refuses = null;
+                    try pair.s.remove(hook);
+                }
             },
         }
     }
@@ -1046,7 +1071,7 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
     var real_view = try pair.realView(a, real_read.status);
     for (steps, 0..) |step, at| {
         if (step.cause) |cause| {
-            try pair.toggle(cause);
+            try pair.toggle(cause, step.a);
             continue;
         }
         // A `git am` in a terminal ends as nothing the app asked for: what both sides say after it

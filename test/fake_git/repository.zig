@@ -114,7 +114,23 @@ pub const GitDir = struct {
     stashes: std.ArrayList(Stash) = .empty,
     remotes: std.ArrayList(Link) = .empty,
     upstreams: std.ArrayList(Upstream) = .empty,
+    /// The word for which a `prepare-commit-msg` hook refuses a message, where the repository has
+    /// such a hook (`hookRefuses`): it reads the message without git's comments.
+    hook_refuses: ?[]const u8 = null,
 };
+
+/// Whether the `prepare-commit-msg` hook of `repo` refuses a commit of `summary` and
+/// `description`. git runs it for each commit it makes with a message: of `git commit`, with
+/// `--no-verify` too, a merge, a pick, a revert, a rebase by the sequencer and a continue of one;
+/// not of `git am` or a rebase that applies patches (`test/fake_git_test.zig`, "a commit a hook
+/// refuses").
+pub fn hookRefuses(repo: *const Repo, summary: []const u8, description: []const u8) bool {
+    const word = repo.git.hook_refuses orelse return false;
+    return std.mem.find(u8, summary, word) != null or std.mem.find(u8, description, word) != null;
+}
+
+/// What git says where the `prepare-commit-msg` hook refused a commit, the hook's own words first.
+pub const hook_refused = "the hook says no";
 
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
@@ -1413,6 +1429,16 @@ pub fn mergeIn(
         return stopped;
     }
     try world.identified(repo);
+    // The merge's commit runs `prepare-commit-msg`; refused, the merge waits with what it merged
+    // added and nothing conflicted, as one that stopped at a conflict resolved.
+    if (!squash and hookRefuses(repo, summary, "")) {
+        try world.stopWith(repo, .merge, head.tree, merged);
+        repo.orig_head = ours;
+        repo.squashing = false;
+        repo.merge_head = theirs.sha;
+        repo.merge_msg = try world.keep(summary);
+        return world.fail("{s}\nNot committing merge; use 'git commit' to complete the merge.", .{hook_refused});
+    }
     var parents: std.ArrayList([]const u8) = .empty;
     try parents.append(a, head.sha);
     if (!squash) try parents.append(a, world.commitOf(merging).?.sha);

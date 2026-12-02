@@ -285,7 +285,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
   repository's folder moved away, the remote's folder moved away, so the error an executor
   finds by looking is held against the fake's
-  ([ADR 0165](adr/index.md#0165)). One step in
+  ([ADR 0165](adr/index.md#0165)), or a `prepare-commit-msg` hook that refuses a message holding
+  a word, which the fake runs where git does: for a commit, a merge's commit, each commit a
+  pick, a revert or a rebase by the sequencer makes, and a continue's, not for a `git am`. A
+  merge it refuses waits with what it merged added, a pick or a rebase at the commit with its
+  changes added, which a rebase goes on from only once they are committed, and a revert of one
+  leaves them added with nothing waiting. One step in
   sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
   first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
   ([ADR 0177](adr/index.md#0177)). One step in ten of the others makes, on both sides as a

@@ -69,6 +69,8 @@ const forget = repo_file.forget;
 const Pick = repo_file.Pick;
 const TreeMerge = repo_file.TreeMerge;
 const stagesOf = repo_file.stagesOf;
+const hookRefuses = repo_file.hookRefuses;
+const hook_refused = repo_file.hook_refused;
 
 /// A number for the command `effect` that names `named` in `repo`, by the
 /// session's seed and the commit HEAD names: what such a command does at random it does again
@@ -242,32 +244,60 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
         else => return,
     };
     try world.identified(repo);
+    // git's sequencer commits a pick with `prepare-commit-msg` alone, which may refuse it: the
+    // pick waits with its changes added and nothing conflicted. A cherry-pick names it by
+    // `CHERRY_PICK_HEAD`, and goes on with it once continued; a rebase refuses to go on until the
+    // changes are committed; a revert writes no `REVERT_HEAD`, and waits only where it picked one
+    // before, as a sequencer of several does: continued, it takes the commit as made
+    // (`test/exec_test.zig`, "a next commit a hook refuses").
+    const message = try messageOf(a, pick);
+    if (hookRefuses(repo, message.summary, message.description)) {
+        try world.stopWith(repo, operation, head_tree, merged);
+        if (!beside) switch (operation) {
+            .revert => repo.operation = null,
+            .rebase => {},
+            else => repo.stopped_at = pick,
+        };
+        return world.fail(hook_refused, .{});
+    }
     try commitPick(world, a, repo, pick, merged.tree);
+}
+
+/// The message git commits `pick` with: the commit's own, git's of a revert, or the one a squash
+/// was given.
+fn messageOf(a: Allocator, pick: Pick) !Rewrite.Message {
+    const c = pick.commit;
+    return switch (pick.how) {
+        .pick => .{ .summary = c.summary, .description = c.description },
+        .revert => .{ .summary = try a.print("Revert \"{s}\"", .{c.summary}), .description = "" },
+        .squash => pick.message orelse .{ .summary = c.summary, .description = c.description },
+    };
 }
 
 /// The commit of `pick` with the files `tree` is made on HEAD of `repo`, which names it.
 fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []const Entry) !void {
     const c = pick.commit;
     const head = world.headCommit(repo);
+    const message = try messageOf(a, pick);
     const made: repo_file.Made = switch (pick.how) {
         .pick => .{
             .parents = if (head) |h| try a.dupe([]const u8, &.{h.sha}) else &.{},
             .tree = tree,
-            .summary = c.summary,
-            .description = c.description,
+            .summary = message.summary,
+            .description = message.description,
             .author = c.author,
         },
         .revert => .{
             .parents = if (head) |h| try a.dupe([]const u8, &.{h.sha}) else &.{},
             .tree = tree,
-            .summary = try a.print("Revert \"{s}\"", .{c.summary}),
+            .summary = message.summary,
             .author = world.madeBy(repo),
         },
         .squash => .{
             .parents = if (head) |h| h.parents else &.{},
             .tree = tree,
-            .summary = if (pick.message) |m| m.summary else c.summary,
-            .description = if (pick.message) |m| m.description else c.description,
+            .summary = message.summary,
+            .description = message.description,
             .author = if (head) |h| h.author else c.author,
         },
     };
@@ -283,15 +313,22 @@ fn commitPick(world: *World, a: Allocator, repo: *Repo, pick: Pick, tree: []cons
 /// operation is over once none is left: a rebase sets the branch it rebases to the last commit,
 /// and checks it out. Between two picks of a cherry-pick something outside may change the
 /// repository (`midway`). Where a step fails, the operation waits, but where none was applied of
-/// a cherry-pick or a revert, which git gives up.
-fn runTodo(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, effect: M.Effect) Error!void {
+/// a cherry-pick or a revert, which git gives up; `went_on` says one was, by a continue.
+fn runTodo(
+    world: *World,
+    a: Allocator,
+    repo: *Repo,
+    operation: t.Operation,
+    effect: M.Effect,
+    went_on: bool,
+) Error!void {
     var done: u8 = 0;
     while (repo.todo.items.len != 0) : (done += 1) {
         if (done != 0 and operation == .cherryPick) try world.midway(a, repo, effect, done);
         const pick = repo.todo.orderedRemove(0);
         applyPick(world, a, repo, operation, pick) catch |e| {
             if (repo.operation == null and repo.conflicts.items.len == 0) {
-                if (operation == .rebase or done != 0) {
+                if (operation == .rebase or done != 0 or went_on) {
                     repo.operation = operation;
                 } else endOperation(repo);
             }
@@ -319,7 +356,7 @@ fn pickAll(
     endOperation(repo);
     repo.orig_head = tipOf(repo);
     try repo.todo.appendSlice(world.w(), picks);
-    try runTodo(world, a, repo, operation, effect);
+    try runTodo(world, a, repo, operation, effect, false);
 }
 
 /// The rebase, cherry-pick or revert of `repo` applied its last step: a rebase sets the branch it
@@ -679,13 +716,13 @@ pub fn rebaseOntoCommit(
     repo.head_name = if (eql(branch, detached)) null else branch;
     repo.orig_head = ours;
     try repo.todo.appendSlice(world.w(), picks.items);
-    return runTodo(world, a, repo, .rebase, effect);
+    return runTodo(world, a, repo, .rebase, effect, false);
 }
 
 /// Fails while `repo` has changes of files git tracks, in the index or beyond it, as a rebase
 /// does.
 pub fn noTrackedChanges(world: *World, repo: *const Repo, command: []const u8) Failed!void {
-    for (repo.changes.items) |change| if (change.kind != .new or has(repo.staged.items, change.path)) {
+    for (repo.changes.items) |change| if (change.kind != .new or world.inIndex(repo, change.path)) {
         return world.fail("error: cannot {s}: You have unstaged changes.\nerror: Please commit or stash them.", .{
             command,
         });
@@ -790,7 +827,7 @@ fn rebaseSteps(
     try detachAt(world, repo, base);
     repo.orig_head = ours;
     try repo.todo.appendSlice(world.w(), steps);
-    return runTodo(world, a, repo, .rebase, effect);
+    return runTodo(world, a, repo, .rebase, effect, false);
 }
 
 // ---- the executor ----
@@ -1660,6 +1697,8 @@ pub fn run(
             // An amend that would leave the last commit empty is refused just the same.
             if (!staged_any and request.amend and !request.allowEmpty and head.?.files.len == 0)
                 return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
+            // `prepare-commit-msg` runs with `--no-verify` too, and its refusal changes nothing.
+            if (hookRefuses(repo, request.summary, request.description)) return world.fail(hook_refused, .{});
             // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
             // sequencer keeps one with commits left waiting, and a rebase waits as it did. git
             // keeps the conflicts of the files resolved past the commit.
@@ -1955,7 +1994,9 @@ pub fn run(
         .@"Git.Merge" => {
             const repo = try world.subjectRepo(subject);
             if (request.strategy == .rebase) return world.rebaseOnto(a, repo, effect, request.branch);
-            try world.atRestFor(repo);
+            // `git merge` refuses beside `MERGE_HEAD` and `CHERRY_PICK_HEAD` alone: it runs while a
+            // revert waits too (`cmd_merge` of git's builtin/merge.c).
+            if (repo.operation == .revert) try world.noneConflicted(repo) else try world.atRestFor(repo);
             const theirs = refIn(repo.git.branches.items, request.branch) orelse
                 return world.fail("there is no branch named {s}", .{request.branch});
             const summary = try a.print("Merge branch '{s}'{s}", .{ request.branch, try into(a, repo) });
@@ -2120,10 +2161,41 @@ pub fn run(
                     .{},
                 );
             };
-            repo.editing = false;
             const merging = operation == .merge and !repo.squashing;
             const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
             if (merging or staged_any) try world.identified(repo);
+            // A rebase by the sequencer whose pick a hook refused keeps no commit to make of the
+            // changes added: git refuses to go on until they are committed.
+            const rebase_merge = operation == .rebase and !patches and !repo.editing;
+            if (rebase_merge and repo.stopped_at == null and staged_any) return world.fail(
+                "error: you have staged changes in your working tree\nIf these changes are meant to be " ++
+                    "squashed into the previous commit, run:\n\n  git commit --amend",
+                .{},
+            );
+            // A cherry-pick or a revert of several that names no commit it stopped at, as one a hook
+            // refused or a hard reset leaves it, takes the commit as made and picks the next, onto
+            // an index that holds what HEAD has (`sequencer_continue` of git's sequencer.c).
+            const picks_left = operation == .cherryPick or operation == .revert;
+            if (picks_left and repo.stopped_at == null and staged_any) {
+                const command = if (operation == .revert) "revert" else "cherry-pick";
+                return world.fail(
+                    "error: your local changes would be overwritten by {s}.\nhint: commit your changes or " ++
+                        "stash them to proceed.\nfatal: {s} failed",
+                    .{ command, command },
+                );
+            }
+            // The commit a continue makes runs `prepare-commit-msg`, but of a patch, and nothing
+            // changes where it refuses.
+            if (!patches and (merging or staged_any)) {
+                const message: Rewrite.Message = if (operation == .merge)
+                    .{ .summary = repo.merge_msg, .description = "" }
+                else if (repo.stopped_at) |pick|
+                    try messageOf(a, pick)
+                else
+                    .{ .summary = try a.print("Continued {t}", .{operation}), .description = "" };
+                if (hookRefuses(repo, message.summary, message.description)) return world.fail(hook_refused, .{});
+            }
+            repo.editing = false;
             var committed: std.ArrayList(Committed) = .empty;
             var i: usize = 0;
             while (i < repo.changes.items.len) {
@@ -2173,8 +2245,10 @@ pub fn run(
             // stops; the next commits of a rebase, a cherry-pick or a revert likewise. Either way
             // the continue went past its step, and has done what it was asked (ADR 0187).
             if (patches) return nextPatches(world, repo);
-            runTodo(world, a, repo, operation, effect) catch |e| switch (e) {
-                error.Failed => if (repo.operation == null) return e,
+            // A revert a hook refused names no commit it stopped at: the continue is not past it.
+            runTodo(world, a, repo, operation, effect, true) catch |e| switch (e) {
+                error.Failed => if (repo.operation == null or (operation == .revert and repo.stopped_at == null))
+                    return e,
                 else => |other| return other,
             };
         },
