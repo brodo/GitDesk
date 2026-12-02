@@ -68,3 +68,9 @@ or a gap among the issues of `git issue`.
   round from nothing that draws the effect reaches it. The scripts of the simulation send such
   answers on purpose
   ([ADR 0276](adr/0276-a-refused-message-is-held-to-what-is-shown.md)).
+- **The check of the layers sees three things not at all.** What a function does behind a
+  function pointer or an `*anyopaque`, which is how the executors are injected; a value of a
+  refused type that arrives through `anytype` and is used without a name, which is seen only
+  where a project checks the instance by its type; and a private declaration whose type no
+  public declaration reaches and no name in the source gives.
+  `uim/test/layers_planted_test.zig` plants each.
