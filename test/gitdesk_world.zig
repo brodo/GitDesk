@@ -72,10 +72,14 @@ pub fn countKinds(reached: *const S.PointSet) [kinds.len]usize {
 /// A fresh GitDesk for the simulator: the app core, its runtime and the world.
 pub const Core = struct {
     gpa: Allocator,
+    /// What the app core allocates with, which counts the bytes it holds.
+    counted: Counted,
     app: *App,
     git: World,
     runtime: *Rt,
     world: S.World,
+    /// The rows the views of the last check showed (`rowsOf`).
+    rows: u64 = 0,
 
     pub fn create(gpa: Allocator) !*Core {
         return createSharing(gpa, null);
@@ -85,13 +89,42 @@ pub const Core = struct {
     pub fn createSharing(gpa: Allocator, histories: ?*world_file.Histories) !*Core {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
+        core.counted = .{ .parent = gpa };
         // A shell that can do every case, so every action is explored (ADR 0175).
-        const app = App.create(gpa, .every(world_file.started));
+        const app = App.create(core.counted.allocator(), .every(world_file.started));
         errdefer app.destroy();
         const git: World = try .init(gpa, app, histories);
-        core.* = .{ .gpa = gpa, .app = app, .git = git, .runtime = undefined, .world = .of(core) };
+        core.* = .{
+            .gpa = gpa,
+            .counted = core.counted,
+            .app = app,
+            .git = git,
+            .runtime = undefined,
+            .world = .of(core),
+        };
         core.runtime = Rt.create(gpa, .of(app));
         return core;
+    }
+
+    /// The bytes the app core holds, per window it has open: what a session that keeps showing
+    /// as much may not grow.
+    pub const measures = [_]uim.sim.Measure(Core){.{
+        .name = "the bytes the app core holds per window",
+        .read = bytesPerWindow,
+        .against = "the rows its views show",
+        .shown = rowsShown,
+    }};
+    /// A session of an exploration holds a few hundred checks; the first 96, the start of the app
+    /// and of its repository, fill what the app core holds before it shows it. Past them, the bytes
+    /// may not double and grow by 16 KiB over 96 checks while the rows shown stay as many.
+    pub const growth: uim.sim.Growth = .{ .window = 96, .percent = 100, .by = 16 << 10, .after = 96 };
+
+    fn bytesPerWindow(core: *Core) u64 {
+        return core.counted.held / @max(1, core.app.windows.count());
+    }
+
+    fn rowsShown(core: *Core) u64 {
+        return core.rows;
     }
 
     pub fn destroy(core: *Core) void {
@@ -171,6 +204,11 @@ pub const Core = struct {
 
     /// Each window that shows a view is held to the world, with the model of its own.
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+        // What the measures are held against, which the simulator reads after this check.
+        core.rows = 0;
+        for (shown.windows) |*window| for (window.stack) |*open| {
+            core.rows += rowsOf(open.view_model);
+        };
         // Once every message was handled, the newest time the world gave reached the core where
         // the run it was posted for is on still: the runtime refuses a post only for a run that is
         // off, and turns no run on again under its id.
@@ -224,6 +262,88 @@ pub const Core = struct {
         };
     }
 };
+
+/// An allocator that counts the bytes it holds of its parent's.
+const Counted = struct {
+    parent: Allocator,
+    held: u64 = 0,
+
+    fn allocator(c: *Counted) Allocator {
+        return .{ .ptr = c, .vtable = &vtable };
+    }
+
+    const vtable: Allocator.VTable = .{ .alloc = alloc, .resize = resize, .remap = remap, .free = free };
+
+    fn of(p: *anyopaque) *Counted {
+        return @ptrCast(@alignCast(p));
+    }
+
+    fn alloc(p: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
+        const c = of(p);
+        const out = c.parent.rawAlloc(len, alignment, ret) orelse return null;
+        c.held += len;
+        return out;
+    }
+
+    fn resize(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret: usize) bool {
+        const c = of(p);
+        if (!c.parent.rawResize(memory, alignment, new_len, ret)) return false;
+        c.held = c.held - memory.len + new_len;
+        return true;
+    }
+
+    fn remap(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret: usize) ?[*]u8 {
+        const c = of(p);
+        const out = c.parent.rawRemap(memory, alignment, new_len, ret) orelse return null;
+        c.held = c.held - memory.len + new_len;
+        return out;
+    }
+
+    fn free(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret: usize) void {
+        const c = of(p);
+        c.parent.rawFree(memory, alignment, ret);
+        c.held -= memory.len;
+    }
+};
+
+/// The rows a value of a view model shows: the items of each list it holds, every slice but a
+/// text, and the rows of each item.
+fn rowsOf(x: anytype) u64 {
+    const T = @TypeOf(x);
+    switch (@typeInfo(T)) {
+        .pointer => |p| switch (p.size) {
+            .slice => {
+                if (p.child == u8) return 0;
+                var n: u64 = x.len;
+                for (x) |item| n += rowsOf(item);
+                return n;
+            },
+            .one => return switch (@typeInfo(p.child)) {
+                .@"fn", .@"opaque" => 0,
+                else => rowsOf(x.*),
+            },
+            else => return 0,
+        },
+        .optional => return if (x) |value| rowsOf(value) else 0,
+        .@"struct" => |s| {
+            var n: u64 = 0;
+            inline for (s.field_names) |name| n += rowsOf(@field(x, name));
+            return n;
+        },
+        .@"union" => |u| {
+            if (u.tag_type == null) return 0;
+            switch (x) {
+                inline else => |value| return rowsOf(value),
+            }
+        },
+        .array => {
+            var n: u64 = 0;
+            for (x) |item| n += rowsOf(item);
+            return n;
+        },
+        else => return 0,
+    }
+}
 
 /// Makes the cores of a simulation, each with the allocator the simulator hands it.
 pub const Maker = struct {

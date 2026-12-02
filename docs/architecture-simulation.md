@@ -568,6 +568,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). The saved
   state of the world names the windows a quit saved, one or two of the ordinary state's, or none,
   so a session starts with several windows; `State.Windows` sets them.
+- **A cost that grows.** The world measures the bytes the app core holds per window it has
+  open, through an allocator that counts what the app core holds, against the rows its views
+  show, every item of a list in an open view's model (`Core.measures`). Past the first 96
+  checks of a session, the start of the app and of its repository, the bytes may not double and
+  grow by 16 KiB over 96 checks while the rows stay as many (`Core.growth`). The brief
+  exploration finds no such growth.
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an
