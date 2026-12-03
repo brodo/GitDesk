@@ -584,16 +584,19 @@ from the calls the simulator hands it. GitDesk's part of it:
   first page of a branch's history and of a comparison ended, by the fake or failed by the
   simulator (`heard`), and keeps the newest answer of each and every one given: the history of a
   branch not checked out starts with the first page git gave it last and counts its commits, and
-  the comparison shown, both sides, is the one git gave last of the branch compared; where the
-  newest read failed after a command, each is one git gave before, as a read that fails leaves
-  them as they were (ADR 0215). The commits loaded after that first page are git's log from its
-  newest, in its order. What the view leaves out: which of the answers given before is shown
-  where the newest read failed, the one shown before, which a property of a step would hold
-  (issue 20417c5); whether the newest read came after the repository last changed; whether a
-  diff shown is the newest, which a read that failed leaves as it was; the tags and the marks of
-  a remote of the commits of a branch not checked out loaded after its first page was read last;
-  what is included in the next
-  commit, which is the core's and not git's. The
+  the comparison shown, both sides, is the one git gave last of the branch compared (ADR 0215).
+  The commits loaded after that first page are git's log from its newest, in its order. Properties
+  of a step hold what a read that fails leaves as it was, from the picture the check before saw to
+  this one (`checkStep`, [ADR 0285](adr/0285-a-world-may-hold-a-property-of-a-step.md)), in a
+  window whose main view shows the same of the same working tree in both: the history of a branch
+  not checked out lists what it listed before, or a first page git gave since; the comparison
+  shows both sides as before, or as git gave them since; and the diff a main view shows is the one
+  it showed before, or one git gave since, row for row. "Since" is since the last such step with
+  nothing in flight, as an answer git gave before a picture may reach the core after it. What the
+  view leaves out: whether the newest read came after the repository last changed; whether a diff
+  shown is the newest; the tags and the marks of a remote of the commits of a branch not checked
+  out loaded after its first page was read last; what is included in the next commit, which is the
+  core's and not git's. The
   conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), each
   conflicted row counting the conflicts the file's markers mark where it has any, and

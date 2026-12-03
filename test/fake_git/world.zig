@@ -15,6 +15,7 @@ const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const Rt = gitdesk_app.Rt;
 const eql = gitdesk_app.eql;
+const optionalEql = gitdesk_app.optionalEql;
 pub const S = uim.sim.Simulation(M);
 const repo_file = @import("repository.zig");
 /// The time a world starts at, in milliseconds since 1970-01-01 00:00 UTC: when Ada wrote her
@@ -300,9 +301,42 @@ pub const World = struct {
     hides_whitespace: bool = false,
     whitespace_since: u64 = 0,
 
+    /// How many reads of `answers` git answered, and that count at the last property of a step held
+    /// with nothing in flight: an answer counted past it may reach the core after the picture that
+    /// step saw, so a view may show it since (`checkStep`).
+    heard_count: u64 = 0,
+    delivered_at: u64 = 0,
+    /// The diffs git gave since that step, in `arena`, with the file each was asked for.
+    diffs_since: std.ArrayList(GivenDiff) = .empty,
+    /// What the main view of each window showed at the picture the last property of a step saw, by
+    /// the window's id (`checkStep`).
+    showing: std.AutoHashMapUnmanaged(u64, Showing) = .empty,
+
     /// What a read of `newest_reads` answered, as a number: the commits of a page with how many
-    /// there are and the count of the history, or the two sides of a comparison.
-    pub const Answer = struct { key: u64, len: usize = 0, total: u32 = 0 };
+    /// there are and the count of the history, or the two sides of a comparison. Beside it, what
+    /// a view model shows of it (`listedKey`): of a page its first commits, of a comparison each
+    /// side's count and first commits; and `at`, its count among the answers (`heard_count`).
+    pub const Answer = struct {
+        key: u64,
+        len: usize = 0,
+        total: u32 = 0,
+        at: u64 = 0,
+        head: u64 = 0,
+        ahead: Side = .{},
+        behind: Side = .{},
+    };
+
+    /// A side of a comparison as a view model shows it: how many commits, and the first of them.
+    pub const Side = struct { len: usize = 0, head: u64 = 0 };
+
+    /// A diff git gave, of the file `path`.
+    pub const GivenDiff = struct { path: []const u8, diff: t.LoadedDiff };
+
+    /// What a window's main view showed, as a property of a step tells two pictures apart: the
+    /// view, the working tree, and the read its history lists, of a branch not checked out or a
+    /// comparison (`readKey`), null for none.
+    pub const Showing = struct { main: M.View, tree: u64, list: ?Listed };
+    pub const Listed = union(enum) { other: u64, compare: u64 };
 
     /// What a read a view keeps asks: the first page of a branch's history by its full ref, or the
     /// comparison with a branch.
@@ -1224,11 +1258,16 @@ pub const World = struct {
                     .key = commitsKey(page.commits),
                     .len = page.commits.len,
                     .total = page.total,
+                    .head = listedKey(firstPage(page.commits)),
                 } else null,
             } else return,
             .@"Git.Compare" => .{
                 .{ .compare = request.branch },
-                if (result) |sides| .{ .key = comparedKey(sides.ahead, sides.behind) } else null,
+                if (result) |sides| .{
+                    .key = comparedKey(sides.ahead, sides.behind),
+                    .ahead = .{ .len = sides.ahead.len, .head = listedKey(firstPage(sides.ahead)) },
+                    .behind = .{ .len = sides.behind.len, .head = listedKey(firstPage(sides.behind)) },
+                } else null,
             },
             else => return,
         };
@@ -1237,7 +1276,20 @@ pub const World = struct {
         try world.newest_reads.put(a, key, answer);
         const given = try world.answers.getOrPut(a, key);
         if (!given.found_existing) given.value_ptr.* = .empty;
-        if (answer) |given_now| try given.value_ptr.append(a, given_now);
+        if (answer) |given_now| {
+            world.heard_count += 1;
+            var counted = given_now;
+            counted.at = world.heard_count;
+            try given.value_ptr.append(a, counted);
+        }
+    }
+
+    /// The answers git gave of what `key` asks that a view may show since the picture the last
+    /// property of a step saw: those counted past the last such step with nothing in flight.
+    fn answersSince(world: *const World, key: u64) []const Answer {
+        const given = (world.answers.get(key) orelse return &.{}).items;
+        for (given, 0..) |answer, i| if (answer.at > world.delivered_at) return given[i..];
+        return &.{};
     }
 
     /// The number of what a read asked of the working tree `tree`.
@@ -1257,6 +1309,8 @@ pub const World = struct {
         const of = request.of();
         try world.diffs_answered.put(a, diffGivenKey(tree, of, request.hideWhitespace, diff), {});
         try world.diff_answered_at.put(a, diffAskedKey(tree, of, request.hideWhitespace), world.diff_reads);
+        const path = of.path() orelse return;
+        try world.diffs_since.append(a, .{ .path = try a.dupe(u8, path), .diff = uim.typed.clone(a, diff) });
     }
 
     /// The number of a read of the diff of `of` in the working tree `tree`, hiding white space
@@ -1282,13 +1336,137 @@ pub const World = struct {
         world.whitespace_since = world.diff_reads;
     }
 
-    /// The answers a view that shows what `key` asks may show: the newest, where it succeeded, and
-    /// where it failed every one given before, of which a step's property would hold the one shown
-    /// before (issue 20417c5); none where git was never asked or never answered.
-    fn mayShow(world: *const World, key: u64) []const Answer {
+    /// The answer a view that shows what `key` asks shows once nothing is in flight: the newest,
+    /// where it succeeded; none where git was never asked or never answered; and null where the
+    /// newest read failed, where the property of a step holds the view to what it showed before
+    /// (`checkStep`).
+    fn mayShow(world: *const World, key: u64) ?[]const Answer {
         const newest = world.newest_reads.getPtr(key) orelse return &.{};
         if (newest.*) |*answer| return answer[0..1];
-        return (world.answers.get(key) orelse return &.{}).items;
+        return null;
+    }
+
+    /// GitDesk's properties of a step, from the picture `before` the check before saw to `after`,
+    /// in each window whose main view shows the same of the same working tree in both: the history
+    /// of a branch not checked out lists what it listed before, or a first page git gave since; a
+    /// comparison shows both sides as before, or as git gave them since; and the diff a main view
+    /// shows is the one it showed before, or one git gave since. "Since" is since the last step
+    /// that saw nothing in flight (`quiet`): an answer git gave before a picture may reach the core
+    /// after it. What a window showed is read of the app core as the step sees each picture.
+    pub fn checkStep(
+        world: *World,
+        quiet: bool,
+        before: *const Rt.Shown,
+        after: *const Rt.Shown,
+        problems: *uim.sim.Problems,
+    ) !void {
+        const a = problems.arena;
+        const Now = struct { id: u64, showing: Showing };
+        var now: std.ArrayList(Now) = .empty;
+        for (after.windows) |*window| {
+            if (window.kind != .Repository or window.stack.len == 0) continue;
+            const app = world.core.windows.get(window.id) orelse continue;
+            const showing = showingOf(a, app, window) orelse continue;
+            try now.append(a, .{ .id = window.id, .showing = showing });
+            const was = world.showing.get(window.id) orelse continue;
+            const old = before.window(window.id) orelse continue;
+            if (old.stack.len == 0 or was.main != showing.main or was.tree != showing.tree) continue;
+            var said: uim.sim.Problems = .{ .arena = a };
+            if (showing.list) |list| if (std.meta.eql(was.list, showing.list))
+                try world.stepList(list, old, window, &said);
+            try world.stepDiff(old, window, &said);
+            for (said.list.items) |problem|
+                try problems.add("in the window {t} #{d}: {s}", .{ window.kind, window.id, problem });
+        }
+        world.showing.clearRetainingCapacity();
+        for (now.items) |n| try world.showing.put(world.w(), n.id, n.showing);
+        if (!quiet) return;
+        world.delivered_at = world.heard_count;
+        world.diffs_since.clearRetainingCapacity();
+    }
+
+    /// What the main view of `window` shows, as the app core `app` of it holds it now.
+    fn showingOf(a: Allocator, app: *const Window, window: *const Rt.OpenWindow) ?Showing {
+        const tree = app.workTree() orelse return null;
+        const compared = if (app.history.comparing) app.history.compare_branch.get() else null;
+        const list: ?Listed = if (app.showsOther())
+            .{ .other = readKey(tree, .{ .log = app.shownRef(a).? }) }
+        else if (compared) |branch|
+            .{ .compare = readKey(tree, .{ .compare = branch }) }
+        else
+            null;
+        return .{ .main = window.stack[0].view, .tree = std.hash.Wyhash.hash(0, tree), .list = list };
+    }
+
+    /// The history's list of `list`, a branch not checked out or a comparison, from the window
+    /// `old` to `new`: as before, or as git gave it since.
+    fn stepList(
+        world: *const World,
+        list: Listed,
+        old: *const Rt.OpenWindow,
+        new: *const Rt.OpenWindow,
+        problems: *uim.sim.Problems,
+    ) !void {
+        const a = problems.arena;
+        const texts = gitdesk_app.texts;
+        const was = old.stack[0].modelOf(.HistoryView) orelse return;
+        const is = new.stack[0].modelOf(.HistoryView) orelse return;
+        const was_list = was.commits orelse return;
+        const is_list = is.commits orelse return;
+        const same = listedKey(is_list.items) == listedKey(was_list.items);
+        switch (list) {
+            .other => |key| {
+                if (same and eql(is.commitsLabel, was.commitsLabel)) return;
+                for (world.answersSince(key)) |answer| {
+                    if (listedKey(is_list.items) == answer.head and
+                        eql(is.commitsLabel, texts.commitCount(a, answer.total))) return;
+                }
+                try problems.add(
+                    "the history of {s} lists {s}, and listed {s} before; git gave no such first page of it since",
+                    .{ is.title, is.commitsLabel, was.commitsLabel },
+                );
+            },
+            .compare => |key| {
+                const was_sides = was.compare orelse return;
+                const is_sides = is.compare orelse return;
+                const labels = optionalEql(is_sides.aheadLabel, was_sides.aheadLabel) and
+                    optionalEql(is_sides.behindLabel, was_sides.behindLabel);
+                if (labels and (same or is_sides.tab != was_sides.tab)) return;
+                for (world.answersSince(key)) |answer| {
+                    const side = if (is_sides.tab == .ahead) answer.ahead else answer.behind;
+                    if (optionalEql(is_sides.aheadLabel, texts.compareTab(a, .ahead, answer.ahead.len)) and
+                        optionalEql(is_sides.behindLabel, texts.compareTab(a, .behind, answer.behind.len)) and
+                        listedKey(is_list.items) == side.head) return;
+                }
+                try problems.add("the comparison with {?s} shows {?s} and {?s}, and showed {?s} and {?s} before; " ++
+                    "git gave no such sides since", .{
+                    is_sides.compareBranch, is_sides.aheadLabel,   is_sides.behindLabel,
+                    was_sides.aheadLabel,   was_sides.behindLabel,
+                });
+            },
+        }
+    }
+
+    /// The diff the main view shows, from the window `old` to `new`: the one it showed before, or
+    /// one git gave since, row for row as git gave it.
+    fn stepDiff(
+        world: *const World,
+        old: *const Rt.OpenWindow,
+        new: *const Rt.OpenWindow,
+        problems: *uim.sim.Problems,
+    ) !void {
+        const was = diffShown(&old.stack[0]) orelse return;
+        const is = diffShown(&new.stack[0]) orelse return;
+        if (sameDiffRows(was, is)) return;
+        for (world.diffs_since.items) |given| {
+            if (!eql(given.path, is.path) or gitdesk_app.diffs.rowCount(given.diff.hunks) != is.lines.total) continue;
+            var differs: uim.sim.Problems = .{ .arena = problems.arena };
+            for (is.lines.items) |row| try checkRow(given.diff.hunks, row, &differs);
+            if (differs.list.items.len == 0) return;
+        }
+        try problems.add("the diff of {s} shows {d} rows, and showed {d} of {s} before; git gave no such diff since", .{
+            is.path, is.lines.total, was.lines.total, was.path,
+        });
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -2043,9 +2221,10 @@ fn checkHistoryView(
 }
 
 /// The history of a branch not checked out starts with the first page git gave it last, every
-/// field of each commit, and counts the commits git counted, or, where the newest read of it failed
-/// after a command, with a first page git gave before (`World.mayShow`): a read that fails leaves
-/// it as it was (docs/adr/index.md#0215). That read holds every commit loaded before it. The
+/// field of each commit, and counts the commits git counted; where the newest read of it failed
+/// after a command, the property of a step holds it to what it listed before (`World.mayShow`,
+/// `World.checkStep`): a read that fails leaves it as it was (docs/adr/index.md#0215). That read
+/// holds every commit loaded before it. The
 /// commits loaded after it are git's log from its newest, in its order, each with its summary,
 /// author and description; their tags and the marks of a remote are those their page was read with.
 fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.Problems) !void {
@@ -2056,10 +2235,10 @@ fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.P
     const ref = app.shownRef(a).?;
     const tree = app.workTree() orelse return;
     const key = World.readKey(tree, .{ .log = ref });
-    const shown = for (world.mayShow(key)) |answer| {
+    const shown = if (world.mayShow(key)) |answers| for (answers) |answer| {
         if (answer.len <= list.len and answer.total == h.branch_total and
             commitsKey(list[0..answer.len]) == answer.key) break true;
-    } else false;
+    } else false else true;
     if (!shown) try problems.add("the history of {s} lists {d} commits of {d}, and git answered otherwise ({?any})", .{
         ref, list.len, h.branch_total, world.newest_reads.get(key),
     });
@@ -2079,9 +2258,10 @@ fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.P
     }
 }
 
-/// The comparison shown, both its sides, is the one git gave last of the branch compared, or,
-/// where the newest read of it failed after a command, one git gave before (`World.mayShow`): a
-/// read that fails leaves it as it was (docs/adr/index.md#0116).
+/// The comparison shown, both its sides, is the one git gave last of the branch compared; where
+/// the newest read of it failed after a command, the property of a step holds it to what it showed
+/// before (`World.mayShow`, `World.checkStep`): a read that fails leaves it as it was
+/// (docs/adr/index.md#0116).
 fn checkComparison(world: *const World, problems: *uim.sim.Problems) !void {
     const app = world.app;
     const h = &app.history;
@@ -2090,12 +2270,50 @@ fn checkComparison(world: *const World, problems: *uim.sim.Problems) !void {
     const ahead = h.ahead.get().?;
     const behind = h.behind.get().?;
     const key = comparedKey(ahead, behind);
-    for (world.mayShow(World.readKey(tree, .{ .compare = branch }))) |answer| {
+    const answers = world.mayShow(World.readKey(tree, .{ .compare = branch })) orelse return;
+    for (answers) |answer| {
         if (answer.key == key) return;
     }
     try problems.add("the comparison with {s} shows {d} ahead and {d} behind, which git didn't answer", .{
         branch, ahead.len, behind.len,
     });
+}
+
+/// The commits a view model lists, by what git gave of each, as a number: every field but those
+/// the app core adds as it lists them (`view_models.listed`): whether one is selected, marked not
+/// pushed or can be written again, its byline and its initials.
+fn listedKey(commits: []const t.CommitInfo) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    for (commits) |c| uim.typed.hash(&h, .{ c.sha, c.summary, c.pushed, c.tags, c.author, c.description, c.merge });
+    return h.final();
+}
+
+/// The commits of `commits` a view model lists first, a page of them.
+fn firstPage(commits: []const t.CommitInfo) []const t.CommitInfo {
+    return commits[0..@min(commits.len, t.page_size)];
+}
+
+/// The rows of the diff the main view `open` shows, null where it shows none.
+fn diffShown(open: *const Rt.OpenView) ?t.DiffView {
+    const area = switch (open.view_model) {
+        inline .ChangesView, .HistoryView, .StashView => |model| model.diff,
+        else => return null,
+    };
+    return switch (area) {
+        .lines => |lines| lines,
+        else => null,
+    };
+}
+
+/// Do `a` and `b` show one diff of one file: as many rows, each of the kind, the text and the
+/// numbers of the other?
+fn sameDiffRows(a: t.DiffView, b: t.DiffView) bool {
+    if (!eql(a.path, b.path) or a.lines.total != b.lines.total or a.lines.items.len != b.lines.items.len) return false;
+    for (a.lines.items, b.lines.items) |x, y| {
+        if (x.row != y.row or x.kind != y.kind or !eql(x.text, y.text) or x.noNewline != y.noNewline or
+            x.oldLine != y.oldLine or x.newLine != y.newLine) return false;
+    }
+    return true;
 }
 
 /// The commits of a page, every field of each, as a number.

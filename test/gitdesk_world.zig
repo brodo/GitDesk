@@ -344,6 +344,19 @@ pub const Core = struct {
         return core.git.post(a, source, request, run, random);
     }
 
+    /// GitDesk's properties of a step, from the picture the check before saw to this one: a
+    /// history of a branch not checked out, a comparison and a diff show what they showed before,
+    /// or what git gave since (`World.checkStep`).
+    pub fn checkStep(
+        core: *Core,
+        sim: *const S.Simulator,
+        before: *const Rt.Shown,
+        after: *const Rt.Shown,
+        problems: *uim.sim.Problems,
+    ) !void {
+        return core.git.checkStep(sim.quiet(), before, after, problems);
+    }
+
     /// Each window that shows a view is held to the world, with the model of its own.
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         // What the measures are held against, which the simulator reads after this check.
