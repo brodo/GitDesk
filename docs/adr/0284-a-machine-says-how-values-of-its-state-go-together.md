@@ -163,7 +163,7 @@ Of the 41 points the maker's `never` lists (`test/gitdesk_world.zig`):
 - **22, Stashed Changes off a branch** (`stash_off_branch`): the reasons of HEAD detached, waiting
   in a rebase and on a branch without a commit, of the remote's actions, the current branch's and
   the stash's. One relation, a stash only on a branch with a commit
-  ([ADR 0247](../0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
+  ([ADR 0247](0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   removes all 22, in either form; the reason of a new branch while a rebase waits stays, as it
   should. The issue says 20; the list holds 22.
 - **1, no change in the menu of a changed file:** a file the status lists as changed is a change
@@ -180,12 +180,12 @@ The condition removes 23 of 41, the implication 22.
 
 - Answers the issue 5dbcb3c, "A machine can say how values of its state go together, and the
   library leaves out points that can't be reached so".
-- Rests on [ADR 0230](../0230-the-ui-machine-and-its-format.md), the machine and its conditions,
-  on [ADR 0205](../index.md#0205), the points no round can reach, and on
-  [ADR 0247](../0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), the
+- Rests on [ADR 0230](0230-the-ui-machine-and-its-format.md), the machine and its conditions,
+  on [ADR 0205](index.md#0205), the points no round can reach, and on
+  [ADR 0247](0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), the
   stash of a branch, which is the relation GitDesk would state.
 - Impacted by gap ce2c4d9, "Stashed Changes' reasons off a branch are reached only by a status git
   never gives": its points are the 22 above.
-- Impacts [a world may hold a property of a step](a-world-may-hold-a-property-of-a-step.md): a
+- Impacts [a world may hold a property of a step](proposed/a-world-may-hold-a-property-of-a-step.md): a
   relation is a property of one picture, which the machine states and the simulator holds; that
   proposal's are of two.
