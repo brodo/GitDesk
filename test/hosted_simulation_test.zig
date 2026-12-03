@@ -25,9 +25,9 @@ const fixed = @import("simulation_seeds.zig");
 
 /// One seed in this many runs on real threads as well, 16 of the 128: what only real threads
 /// show is a data race, under the thread sanitizer, and that the host's locks hold as a shell
-/// uses them, which needs no seed of its own. A build that has no scheduler, as one with the
+/// uses them, which needs no seed of its own. A build that has no scheduler, and one with the
 /// thread sanitizer, runs every seed on real threads.
-const on_threads_one_in = if (Scheduled.supported) 8 else 1;
+const on_threads_one_in = if (Scheduled.supported and !@import("builtin").sanitize_thread) 8 else 1;
 
 /// The first seeds run twice on the scheduler: the fake git and the app core take the same
 /// course for a seed, as the library's test machines do. The history of each of them is

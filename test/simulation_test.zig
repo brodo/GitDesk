@@ -284,6 +284,9 @@ test "every script takes its steps against the fake git" {
 
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in
+    // brief alone, in `test-fast`: its seeds on threads of their own are what the sanitizer sees.
+    if (@import("builtin").sanitize_thread and !options.brief) return error.SkipZigTest;
     // The testing allocator records a stack trace with every allocation, which costs more than the
     // messages do. This one checks the same without the traces.
     var safe: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{ .stack_trace_frames = 0 });

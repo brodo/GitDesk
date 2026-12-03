@@ -361,9 +361,11 @@ and the points it misses, are the suite's to check.
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the
 core, under the thread sanitizer, which fails a test on a data race it sees: in the random
-sessions through a host with the fake git on its threads, all of which run on threads in such a
-build and none on the simulator's scheduler, which the sanitizer doesn't follow, so the
-exploration is skipped there, and in a host with the real executors and the
+sessions through a host with the fake git on its threads, all 128 of which run on threads in
+such a build as well as on the simulator's scheduler; in the brief exploration of `test-fast`,
+whose seeds run on threads of their own, each with schedulers whose fibers the sanitizer
+follows, while the exploration at the suite's budget, seven times as slow under it, skips; and
+in a host with the real executors and the
 runs of its sources on their threads, in the integration, C ABI, watcher and replay tests. It
 doesn't see into git, a process of its own, into the system's FSEvents beyond what it
 intercepts of its dispatch queues, or into a shell.

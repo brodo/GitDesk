@@ -16,8 +16,8 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     // The thread sanitizer, on the library, the machine, the app core, the journeys, the core with
     // its executors and their tests, and nightwatch, which inherits it from the core: a host runs
-    // its executors and its sources on threads. The exploration, whose sessions run on the
-    // simulator's scheduler, skips under it.
+    // its executors and its sources on threads. The exploration runs under it in brief alone, in
+    // `test-fast`.
     const sanitize_thread = b.option(bool, "sanitize-thread", "Build the core and its tests with TSan");
     // How thin the exploration's coverage is: the points fewer than this many seeds reached.
     const thin = b.option(

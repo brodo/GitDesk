@@ -169,7 +169,8 @@ exploration and the sessions through the host alone, in a slot as the suite is, 
 `-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. `zig build test-sim-daily`
 explores seeds of the day in `ReleaseSafe`, and fails on a violation alone
 ([architecture-testing.md](architecture-testing.md)). The exploration runs
-where the scheduler does, so not under the thread sanitizer, and its test skips there. It runs on an
+where the scheduler does; under the thread sanitizer, which makes it seven times as slow, it
+runs in brief alone, in `test-fast`, and the one at the suite's budget skips. It runs on an
 allocator that checks for leaks without recording a stack trace with every allocation, which
 would cost more than the messages.
 
@@ -193,8 +194,8 @@ fails fails every time, a session in which every task waits ends as a violation 
 waits for what, and the seeds 1 to 8 run twice and take the same course, entry by entry. One
 seed in eight, 16 of them, runs on the host's threads as well (`S.simulateHosted`), in the order
 the threads hand in the executors' outcomes: for the data races the thread sanitizer sees, and
-for the host's locks as a shell uses them. A build with `-Dsanitize-thread` has no scheduler,
-which the sanitizer does not follow, and runs all 128 on threads. A violation prints
+for the host's locks as a shell uses them. A build with `-Dsanitize-thread` runs all 128 on
+threads as well, where the sanitizer sees what they share. A violation prints
 the session's history, which replays to it on one thread. A session on threads writes its
 history to `zig-out/histories/history-<seed>.jsonl` as it goes (`S.simulateHostedKeeping`), which
 stays where it ended at a violation or an assertion ended the test, and replays in a later
