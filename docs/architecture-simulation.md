@@ -97,7 +97,7 @@ the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
-the run takes about a fifth less time. The machine has 2882 points, 41 of them in the maker's
+the run takes about a fifth less time. The machine has 2859 points, 18 of them in the maker's
 `never`. The suite's seeds and budget reach 2789 to 2810 points a seed, 2835 together, the 6
 others held by journeys, in 167 s and 616 s of CPU. The seeds 2 to 9 and 11 to 25 at that budget
 reach 2767 to 2815 a seed, all but seed 8, which comes to no rebase stopped at a conflict, and
@@ -117,12 +117,21 @@ none; nor a report late for a step of an effect that ends every call that asks f
 (`ends_call`): the saved state a call writes, a page opened, the clipboard and the read of a
 repository's settings, each the last step of its calls
 ([ADR 0204](adr/index.md#0204)).
-The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`
-of a merge and of a cherry-pick, whose forms are checked in the message that submits them; and
-by what git gives: the reasons Stashed Changes would give for HEAD detached, a rebase that waits
-and a branch without a commit, as only a branch with a commit has a stash (ADR 0247), so the
-status that says HEAD left the branch closes the view that requires one. Each
-exploration takes them as settled and ends once it reached every other point, and a round that
+What git gives makes no point either, where the machine names it as a relation, a condition
+that always holds of a window's state, which the trial of a view's actions reads with the view's
+`requires` and the simulation holds of every open view after every message
+([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)): a stash is only
+there while HEAD is on a branch with a commit (ADR 0247), so Stashed Changes, which requires one,
+gives none of the 22 reasons of HEAD detached, a rebase that waits and a branch without a commit;
+and a file the status lists as changed is a change of the repository, so the menu of a changed
+file gives no reason of no change. A new branch is withheld for a rebase that waits wherever
+HEAD is, and a branch checked out in a terminal while the rebase waits has a stash: that reason
+of Stashed Changes is a point.
+The world's maker names the 18 points no round can reach, by what the app core does: `Form.Invalid`
+of a merge and of a cherry-pick, whose forms are checked in the message that submits them; the
+reasons the menu of a commit would give for no commit selected and for a move; the report of the
+identity late for its call; and the close of About and Keyboard Shortcuts waiting for a call.
+Each exploration takes them as settled and ends once it reached every other point, and a round that
 reaches one is a violation. A point a round of this budget may miss is held by a journey: the
 test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points
 it reaches as a session counts its own, and a point no round reached counts as reached where a

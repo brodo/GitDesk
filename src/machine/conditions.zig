@@ -579,6 +579,18 @@ pub fn Of(comptime M: type) type {
             return value;
         }
 
+        /// A relation: a stash is only there while HEAD is on a branch with a commit, as git
+        /// names one only there (ADR 0247).
+        pub fn stashOnBranch(stash: bool, tip: t.Tip) bool {
+            return !stash or tip == .branch;
+        }
+
+        /// A relation: a file the status lists as changed is a change of the repository. The file
+        /// of a view that holds none is no change.
+        pub fn changedFileIsChange(changed: ?bool, changes: bool) bool {
+            return changed != true or changes;
+        }
+
         /// The working tree has changes git can stash, and HEAD is on a branch with a commit, which
         /// alone has a stash (ADR 0247): no file is conflicted, and nothing waits, as GitHub Desktop's
         /// `stash-all-changes` item needs no conflicts and no rebase. A route that stashes first

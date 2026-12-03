@@ -524,13 +524,14 @@ pub const Maker = struct {
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens on one commit and
     /// only while no commit is being moved, and no move starts under it, so the reasons the menu
     /// bar gives for no commit selected and for a move are never the menu's.
-    /// The menu of a changed file requires a change the status holds, so it never gives the reason
-    /// of no change. That of a file of commits requires a file of a commit the history lists, and
-    /// a comparison lists another branch's on a branch without a commit, so it gives that branch's
-    /// reasons (test/journey_history.zig, "on a branch without a commit, the menu of a file of a
-    /// compared commit …").
+    /// The machine's relations rule out the reasons of HEAD off a branch in Stashed Changes, and
+    /// that of no change in the menu of a changed file, which are no points
+    /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). The menu of a file
+    /// of commits requires a file of a commit the history lists, and a comparison lists another
+    /// branch's on a branch without a commit, so it gives that branch's reasons
+    /// (test/journey_history.zig, "on a branch without a commit, the menu of a file of a compared
+    /// commit …").
     pub const never = [_]S.Point{
-        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .changesOnBranch = .noChanges } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
@@ -549,33 +550,6 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
-    } ++ stash_off_branch;
-
-    /// Stashed Changes requires a stash, and git names one only on a branch with a commit
-    /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
-    /// the executor and the fake read it: the status that says HEAD is detached, a rebase waits or
-    /// the branch has no commit closes the view in the message that brings it, and before it the
-    /// model holds HEAD on the branch. So the view never gives the reasons of HEAD off a branch
-    /// (test/journey_withheld.zig, "Stashed Changes closes as HEAD leaves the branch"). A new
-    /// branch is withheld for a rebase that waits wherever HEAD is, and a branch checked out in a
-    /// terminal while the rebase waits has a stash: that reason is the view's.
-    const stash_off_branch = off: {
-        const reasons = [_]M.Reason{
-            .{ .canUseRemote = .rebasing },       .{ .canUseRemote = .detached },
-            .{ .canPull = .rebasing },            .{ .canPull = .detached },
-            .{ .canPull = .unborn },              .{ .canPush = .rebasing },
-            .{ .canPush = .detached },            .{ .canPush = .unborn },
-            .{ .canCreateBranch = .unborn },      .{ .canRenameBranch = .rebasing },
-            .{ .canRenameBranch = .detached },    .{ .canRenameBranch = .unborn },
-            .{ .canDeleteBranch = .rebasing },    .{ .canDeleteBranch = .detached },
-            .{ .canDeleteBranch = .unborn },      .{ .onBranchWithCommit = .rebasing },
-            .{ .onBranchWithCommit = .detached }, .{ .onBranchWithCommit = .unborn },
-            .{ .changesOnBranch = .notOnBranch }, .{ .canRebaseBranch = .rebasing },
-            .{ .canRebaseBranch = .detached },    .{ .canRebaseBranch = .unborn },
-        };
-        var points: [reasons.len]S.Point = undefined;
-        for (&points, reasons) |*p, reason| p.* = .{ .reason = .{ .view = .StashView, .reason = reason } };
-        break :off points;
     };
 
     /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).

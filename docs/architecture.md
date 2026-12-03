@@ -33,7 +33,10 @@ Beside these documents:
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
 - [src/machine.zig](../src/machine.zig): GitDesk's machine, with each condition and the values
-  of the live state, the view or the params it reads, which puts together the views and the
+  of the live state, the view or the params it reads, the relations among them, conditions that
+  always hold of a window's state, which the simulation holds
+  ([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)), which puts
+  together the views and the
   operations of each area, a file each in [src/machine/views/](../src/machine/views/) and
   [src/machine/operations/](../src/machine/operations/);
   [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions
