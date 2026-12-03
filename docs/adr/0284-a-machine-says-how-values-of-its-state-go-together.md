@@ -135,7 +135,7 @@ C ABI, a log or a file on disk holds a relation.
 ## In the code
 
 - **The library:** `uim/src/def.zig`, `Machine.relations`; `uim/src/compile.zig`, the trial under
-  facts, `relation_names`, `brokenRelation` and `ruledOut`; `uim/src/sim.zig`, the check of each
+  facts, `conditions.relations`, `brokenRelation` and `ruledOut`; `uim/src/sim.zig`, the check of each
   open view and `whyNoPoint` in the message of `never`; `uim/src/check.zig`, the checks above.
 - **The docs:** `uim/docs/ui-machine-format.md`, section 6, a section on relations, and section 3.3,
   what a `requires` rules out; `uim/docs/architecture.md`, section 5.1, and
@@ -145,16 +145,15 @@ C ABI, a log or a file on disk holds a relation.
 
 ## Tried
 
-The spike, `uim/test/relations_spike_test.zig` of the commit b42c8a44 on the branch
-`worktree-agent-a00f7de7f3239d180`, tries
-both forms on a small machine: HEAD on a branch, on one without a commit or detached, a rebase
-that may wait, and Stashed Changes requiring a stash. Without a relation, each reason of Push is a
-point in Stashed Changes, and an exploration misses the two off a branch. With the relation, as a
-condition or as an implication, they are no points, an exploration of a core that keeps it reaches
-every point, and a core that keeps its stash as HEAD leaves the branch fails a session with the
-relation named. A menu of a changed file shows the relation of a projection and the state, which
-only the condition says. The spike's code in `uim/src/` is on only where a machine names a
-relation; it stays until this is decided, and goes with its commit if it is refused.
+The spike, the commit b42c8a44, tries both forms on a small machine: HEAD on a branch, on one
+without a commit or detached, a rebase that may wait, and Stashed Changes requiring a stash.
+Without a relation, each reason of Push is a point in Stashed Changes, and an exploration misses
+the two off a branch. With the relation, as a condition or as an implication, they are no points,
+an exploration of a core that keeps it reaches every point, and a core that keeps its stash as
+HEAD leaves the branch fails a session with the relation named. A menu of a changed file shows
+the relation of a projection and the state, which only the condition says.
+`uim/test/relations_test.zig` holds the same of the condition, of the state, of a window's state
+and of a projection.
 
 ## For GitDesk
 
