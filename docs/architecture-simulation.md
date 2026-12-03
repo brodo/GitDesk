@@ -39,7 +39,8 @@ an effect held in flight past the script, a change from outside the fake git nam
 (`outside.Change`: a folder of a repository no window shows goes missing, the folders that were
 gone come back, someone pushes to the upstream of the branch checked out and a fetch sees it, a
 branch not checked out is deleted, HEAD moves to a branch without a commit as `git checkout
---orphan` leaves it), a wait until the calls have ended, a check of what
+--orphan` leaves it, the branch checked out and a new one each get a commit that changes the lines
+of `app.js` its own way), a wait until the calls have ended, a check of what
 must hold there, which the fake git answers as it answers any session, with
 the invariants held after every event. Each brings a session to a place the rounds come to by a
 rare conjunction of choices, and the rounds that go on from there reach its points: the
@@ -62,12 +63,16 @@ commit of a comparison opens and before the menu of a diff's gutter opens, whose
 a branch with a commit say so, and under the menu of a file of a commit, which closes;
 and a commit of both changes made with a description, which the history shows with its files,
 so a wrong list of them is found in the brief exploration, and the shell measures longer
-than its box, so its button shows it whole. Each script runs
+than its box, so its button shows it whole; and the changes stashed and `main` and another
+branch given commits that change `app.js` each its own way, so a merge, a rebase or a pick of one
+onto the other stops at their conflict, and a restore of the stash at its own: behind such a stop
+lie the reasons an operation that waits gives, which a seed that never comes to one by chance
+misses whole. Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
 replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
-budget they take the points fewer than two seeds reach from 48 to 4, those the journeys alone
-hold from 46 to 6, and the points a seed reaches from 2531 to 2723 to 2789 to 2810; with them a
-seed replays 26 to 37 percent of its messages against 49 to 57, and runs 6695 to 7760 rounds
+budget they take the points fewer than two seeds reach from 48 to 6, those the journeys alone
+hold from 46 to 5, and the points a seed reaches from 2531 to 2723 to 2799 to 2819; with them a
+seed replays 28 to 35 percent of its messages against 49 to 57, and runs 6779 to 7703 rounds
 against 4525 to 5402. A script a change left behind fails the test that runs each,
 named by its step and what was shown instead, in `test-fast` too: each checks after its first
 wait that the first repository's window shows its changes with the welcome done, and the pick
@@ -98,11 +103,13 @@ the error whose route leads there, and chooses everything else at random
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
 the run takes about a fifth less time. The machine has 2859 points, 18 of them in the maker's
-`never`. The suite's seeds and budget reach 2789 to 2810 points a seed, 2835 together, the 6
-others held by journeys, in 167 s and 616 s of CPU. The seeds 2 to 9 and 11 to 25 at that budget
-reach 2767 to 2815 a seed, all but seed 8, which comes to no rebase stopped at a conflict, and
-so to none of the reasons a rebase in progress gives, and reaches 2685; no point a round can
-reach is missed by all of them. What 900000 messages miss, directed or not, is mostly reasons,
+`never`. The suite's seeds and budget reach 2799 to 2819 points a seed, 2836 together, the 5
+others held by journeys, in 199 s and 743 s of CPU. The seeds 2 to 5, 7, 8, 10, 12 and 23 at
+that budget reach 2758 to 2819 a seed. A seed comes to a merge, a rebase or a pick stopped at a
+conflict only from two branches whose commits conflict, which a session's start and a change from
+outside make only with the command that stops at them; the script of the two branches that
+changed `app.js` gives every seed such a place to go on from. What 900000 messages miss, directed
+or not, is mostly reasons,
 which only a state of the world gives, then error routes, stale reports and closing a window.
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place

@@ -14,6 +14,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
+const outside = @import("fake_git/outside.zig");
 const gitdesk_world = @import("gitdesk_world.zig");
 const S = world_file.S;
 const Rt = S.Rt;
@@ -481,6 +482,37 @@ const filter_hides_the_one: []const S.Step = &.{
     .{ .check = .{ .what = "the filter hides the one changed file", .problem = hidesTheOne } },
 };
 
+/// The first repository is on `main` with nothing waiting, has a stash and the branch
+/// `outside.diverged_branch`, and its window shows its changes.
+fn divergedOverStash(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const repo = core.git.repos.items[0];
+    if (!std.mem.eql(u8, repo.branch, "main")) return try std.fmt.allocPrint(a, "HEAD is on {s}", .{repo.branch});
+    if (repo.operation) |waits| return try std.fmt.allocPrint(a, "a {t} waits", .{waits});
+    if (repo.git.stashes.items.len == 0) return "the repository has no stash";
+    if (repo_file.refIn(repo.git.branches.items, outside.diverged_branch) == null)
+        return "the repository has no branch " ++ outside.diverged_branch;
+    return onChanges(a, world, rt, shown);
+}
+
+/// The changes are stashed, and `main` and a new branch each get a commit that changes the lines
+/// of `app.js` its own way: a merge, a rebase or a pick of one onto the other stops at their
+/// conflict, and a restore of the stash, whose change of `app.js` conflicts with the commit of
+/// `main`, stops at its own. Behind those are the reasons an operation that waits gives, its
+/// continue, skip and abort, which a seed that comes to no such state by chance misses whole.
+const diverged_over_stash: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"changes.stashAll", .window = .Repository } },
+    .settle,
+    .{ .change = .as(Change.diverged) },
+    .settle,
+    .{ .check = .{
+        .what = "main and another branch changed app.js each its own way, over a stash",
+        .problem = divergedOverStash,
+    } },
+};
+
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
@@ -507,4 +539,5 @@ pub const all = [_]S.Script{
     },
     .{ .name = "the history shows a description longer than its box", .steps = described_commit },
     .{ .name = "the filter hides the one changed file", .steps = filter_hides_the_one },
+    .{ .name = "two branches changed app.js each its own way, over a stash", .steps = diverged_over_stash },
 };

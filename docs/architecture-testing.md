@@ -327,7 +327,9 @@ day it was made, so the run is one with side effects, run each time. It prints i
 with the command that runs them again,
 `zig build test-sim-daily -Dseeds=207800,207801,207802,207803`. With other seeds than the fixed
 ones a point not reached fails nothing, and the journeys don't run: the run fails on a violation
-alone, and prints how many points it reached and the points it missed. `-Dthin=N` prints the
+alone, and prints how many points each seed reached, in how many rounds and messages, the seeds
+beside one that ended at a violation too, how many they reached together and the points they
+missed. `-Dthin=N` prints the
 points fewer than N of its seeds reached. It runs in a slot, as the suite does:
 `tools/slot.sh test zig build test-sim-daily`.
 

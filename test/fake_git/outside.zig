@@ -218,14 +218,7 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
     const added = try world.w().print("elsewhere-{d}.txt", .{world.made_outside});
     switch (operation) {
         .merge, .rebase, .cherryPick => {
-            const theirs = try world.makeCommit(.{
-                .parents = &.{tip},
-                .tree = try edited(a, world.headTree(repo), &.{try editOf(world, was, "theirs")}),
-                .summary = "Change app.js elsewhere",
-                .author = who,
-            });
-            if (operation != .cherryPick) try setRef(world.w(), &repo.git.branches, name, theirs.sha);
-            _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);
+            const theirs = try diverge(world, repo, tip, was, if (operation != .cherryPick) name else null);
             switch (operation) {
                 .merge => try world.run(a, .@"Git.Merge", .{ .branch = name, .strategy = .merge }, in),
                 .rebase => {
@@ -283,6 +276,23 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
     }
 }
 
+/// Someone elsewhere commits a change of the lines of `conflicted` on `tip`, the last commit of
+/// `repo`, whose text there is `was`, and a branch `name` names it where there is a name; a
+/// terminal here commits another change of them on the branch checked out. The two commits
+/// conflict, and the one made elsewhere is returned. The working tree holds no change of the file.
+fn diverge(world: *World, repo: *Repo, tip: []const u8, was: []const u8, name: ?[]const u8) !*repo_file.Commit {
+    const who = world.at(other_author);
+    const theirs = try world.makeCommit(.{
+        .parents = &.{tip},
+        .tree = try edited(world.w(), world.headTree(repo), &.{try editOf(world, was, "theirs")}),
+        .summary = "Change app.js elsewhere",
+        .author = who,
+    });
+    if (name) |branch| try setRef(world.w(), &repo.git.branches, branch, theirs.sha);
+    _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);
+    return theirs;
+}
+
 /// Changes the world the way a terminal `git` or the settings of another
 /// window would, and returns what the file watcher reports.
 pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
@@ -310,7 +320,15 @@ pub const Change = enum {
     /// `git checkout --orphan orphan` in a terminal leaves it: the index and the working tree stay
     /// as they were.
     orphan_branch,
+    /// The branch checked out in the working tree shown and a new branch `diverged`, both from its
+    /// last commit, each get a commit that changes the lines of `app.js` its own way, as two people
+    /// did: a merge, a rebase or a pick of one onto the other stops at their conflict. A change of
+    /// `app.js` in the working tree is given up first, while nothing waits.
+    diverged,
 };
+
+/// The branch `Change.diverged` makes.
+pub const diverged_branch = "diverged";
 
 /// The branch without a commit `Change.orphan_branch` checks out.
 const orphan = "orphan";
@@ -368,6 +386,19 @@ pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
             try world.materialize(repo);
             repo.branch = orphan;
             repo.detached_at = "";
+            world.changes += 1;
+            return watched(world, a, repo);
+        },
+        .diverged => {
+            const repo = shown orelse return .unchanged;
+            if (repo.operation != null or repo.conflicts.items.len != 0) return .unchanged;
+            if (eql(repo.branch, detached) or refIn(repo.git.branches.items, diverged_branch) != null)
+                return .unchanged;
+            const tip = tipOf(repo) orelse return .unchanged;
+            const was = try world.headText(a, repo, conflicted) orelse return .unchanged;
+            try world.materialize(repo);
+            unchange(repo, conflicted);
+            _ = try diverge(world, repo, tip, was, diverged_branch);
             world.changes += 1;
             return watched(world, a, repo);
         },

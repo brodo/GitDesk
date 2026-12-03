@@ -13,8 +13,8 @@ const S = world.S;
 /// The budget is in messages, those a round replays up to its last turn too, so each seed takes
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
-/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 6695 to 7760
-/// rounds, reach 2789 to 2810 of the 2882 points, 2835 together, in 167 s and 616 s of CPU with
+/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 6779 to 7703
+/// rounds, reach 2799 to 2819 of the 2859 points, 2836 together, in 199 s and 743 s of CPU with
 /// `-Doptimize=ReleaseSafe` on 8 cores
 /// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 /// One round in four is replayed through its message log on a fresh app core

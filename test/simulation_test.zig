@@ -309,6 +309,11 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const found = try S.exploreScheduled(gpa, io, &maker, explored, budget);
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
+    // What each seed of the day reached, the seeds beside one that ended at a violation too.
+    if (of_day != null) for (found.coverage.explorations) |e| std.debug.print(
+        "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
+        .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
+    );
     if (found.violation) |v| {
         std.debug.print("{f}\n", .{v});
         const again = try S.replayHosted(gpa, &maker, v.history);
@@ -340,6 +345,13 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         });
         std.debug.print("missed:\n", .{});
         for (found.coverage.missed) |p| std.debug.print("    {f},\n", .{p});
+        if (options.thin) |fewer_than| {
+            var out: std.Io.Writer.Allocating = .init(gpa);
+            defer out.deinit();
+            try out.writer.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, explored.len });
+            try found.coverage.writeThin(&out.writer, fewer_than);
+            std.debug.print("{s}", .{out.written()});
+        }
         return;
     }
 
