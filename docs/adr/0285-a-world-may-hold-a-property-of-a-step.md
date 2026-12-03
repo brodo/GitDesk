@@ -69,19 +69,19 @@ language of formulas over the states a test goes through (its manual, "Specifica
 `always` of a choice of `next`s, each closing over a value read now: a counter that stays,
 goes up by one or goes down by one. Its resource leak property is a window of time over a measure.
 
-**What is recommended.** No language. A world may declare one more hook, `step`, which the
+**What is recommended.** No language. A world may declare one more hook, `checkStep`, which the
 simulator hands the picture its check saw before and the one it sees now, wherever it checks.
 A world that leaves it out is as it is. And a session that has sent its budget ends within a bound
 of messages, or ends as a violation that names the calls it still holds: a call that never ends is
 then found and named, where today the test hangs.
 
-Why: "always" is the check, and "next" is `step`. An "eventually" bounded by messages is false by
+Why: "always" is the check, and "next" is `checkStep`. An "eventually" bounded by messages is false by
 the simulator's own choices, as the session holds an effect in flight for as long as it likes, and
 fails a read again and again; what is true of an app is "once it is settled", which a check holds
 at `sim.quiet()`, and "once the person stops, it ends", which the session's end holds. What is
 left of "eventually" is that bound on the end, which is the library's and no world's.
 
-**What it costs to undo.** Little. No world has to change, now or to undo it: `step` is a hook a
+**What it costs to undo.** Little. No world has to change, now or to undo it: `checkStep` is a hook a
 world may leave out, as `disturb` and `post` are. Undone, the worlds that declared it hold their
 step by hand again, as GitDesk's `holdTime` does. The bound on a session's end is an option of the
 simulator with a default; undone, a call that never ends hangs the test again. No log, no history
@@ -89,7 +89,8 @@ kept in a file, no function of the C ABI and no shell changes either way.
 
 ## Decision
 
-1. **A world may declare `step(sim, before, after, problems) !void`.** `before` is the picture the
+1. **A world may declare `checkStep(sim, before, after, problems) !void`.** Not `step`, which is
+   a hook of an app core's, as one type may be an app core and a world. `before` is the picture the
    check before saw, `after` the one this check sees, each a `Shown` with every window and the
    view model of every open view. It runs after the world's `check`, wherever that runs on a
    picture newer than the one before: after every event that shows one, at the session's end, and
@@ -107,8 +108,8 @@ kept in a file, no function of the C ABI and no shell changes either way.
 4. **GitDesk holds three properties first:**
    - the history of a branch not checked out lists what it listed before, or the first page git
      gave since; and the comparison shows both sides as before, or as git gave them since: where
-     the newest read failed, "one git gave" becomes "the one shown before" (`step`);
-   - the diff shown is the one shown before, or one git gave since (`step`);
+     the newest read failed, "one git gave" becomes "the one shown before" (`checkStep`);
+   - the diff shown is the one shown before, or one git gave since (`checkStep`);
    - a call that began ends, or asks, once the person stops: a fetch, a push or a read that asks
      for git again and again without end is a violation that names it (the bound on the end, with
      nothing of GitDesk's).
@@ -129,25 +130,25 @@ commits, and listed 12 before; git gave no page of it since
 
 ## Consequences
 
-- To undo: `step` leaves the world's hooks, and a world that declared it holds its property in
+- To undo: `checkStep` leaves the world's hooks, and a world that declared it holds its property in
   `check`, keeping what it compares itself; `Options.ending` leaves the simulator, and a call that
   never ends hangs a session again. No world has to change, and no log, history or shell.
 - The session keeps two pictures in place of one: the last one shown and the one its check saw
   before. A picture is copied once per event, as now; the copy before is let go of one check later.
-- No course changes: `step` reads and chooses nothing, and the bound changes only a session that
+- No course changes: `checkStep` reads and chooses nothing, and the bound changes only a session that
   would not have ended.
 - An exploration counts nothing new: a property of a step is held where a check is.
 - GitDesk's world holds the two properties of a step above; the doc of its simulation
   (`docs/architecture-simulation.md`) no longer lists them as left out.
 - A reader of books on the same library, whose page turned is the one before, or one more, or one
-  less, writes that as a `step`, as Bombadil writes its counter.
+  less, writes that as a `checkStep`, as Bombadil writes its counter.
 
 ## Considered options
 
 - **Leave it to each world, as `holdTime` does it.** Refused: the session holds the picture before
   in any case, a copy it made itself, and a world that copies the parts it compares has to update
   them at every check, also where its check returns early, as GitDesk's returns while something is
-  in flight. It is the way each world does it where it leaves `step` out.
+  in flight. It is the way each world does it where it leaves `checkStep` out.
 - **`check` is handed the picture before too.** Refused: every world's `check` changes, in GitDesk
   and the library's examples and tests; ADR 0234 makes that hard to undo, for what an optional hook
   does as well.
@@ -155,7 +156,7 @@ commits, and listed 12 before; git gave no page of it since
   session decides when an effect ends, so a bound of messages fails an app for the simulator's
   choices. A world that wants a count of its own keeps one in its `check` already.
 - **A language of properties, as Bombadil's.** Refused: Zig code already says "always" in `check`
-  and "next" in `step`, and the part that is new, an "eventually", is false by the session's own
+  and "next" in `checkStep`, and the part that is new, an "eventually", is false by the session's own
   choices but where it waits for the app to settle, which `sim.quiet()` gives. A language costs a
   type of formulas, a way to say a value read now inside one read later, and a verdict for a
   formula still waiting at a session's end, for no property of GitDesk.
@@ -166,22 +167,22 @@ commits, and listed 12 before; git gave no page of it since
 
 The issue 16f9ab7 asks a session to fail where the memory the core holds, or the work of one event,
 grows over a window of messages while what is shown stays as large. It is a thing of its own. A
-measure is no part of a picture, so neither `check` nor `step` is handed it: the session would
+measure is no part of a picture, so neither `check` nor `checkStep` is handed it: the session would
 read it after each event, from an allocator of the maker's that counts what the core holds and
 from the runtime's count of the view models it built, and keep a window over it, as Bombadil's
-leak property keeps one of time. It shares with `step` only the place it is held, after each
+leak property keeps one of time. It shares with `checkStep` only the place it is held, after each
 event; it is a proposal of its own.
 
 ## In the code
 
-- **The simulator** (`uim/src/sim.zig`): `World.of` takes `step` where the world declares it, as it
+- **The simulator** (`uim/src/sim.zig`): `World.of` takes `checkStep` where the world declares it, as it
   takes `check`, with a default that holds nothing. A session keeps the picture its check saw
   before beside `last`, in a second arena the two take turns with, and a replay (`Replay`) does the
   same. `Options.ending` bounds the messages a session sends after its budget (`budgetSent`,
   `idle`), and the violation names the calls the runtime holds.
 - **The docs:** `uim/docs/simulation.md`, section 2, the hook, and section 1, how a session ends;
   `uim/docs/architecture.md`, section 5.1.
-- **GitDesk:** `test/gitdesk_world.zig` declares `step`; `test/fake_git/world.zig` holds the two
+- **GitDesk:** `test/gitdesk_world.zig` declares `checkStep`; `test/fake_git/world.zig` holds the two
   properties of a step, and `mayShow` hands "the one shown before" where the newest read failed.
 
 ## Tried
