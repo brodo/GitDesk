@@ -84,8 +84,13 @@ left of "eventually" is that bound on the end, which is the library's and no wor
 **What it costs to undo.** Little. No world has to change, now or to undo it: `checkStep` is a hook a
 world may leave out, as `disturb` and `post` are. Undone, the worlds that declared it hold their
 step by hand again, as GitDesk's `holdTime` does. The bound on a session's end is an option of the
-simulator with a default; undone, a call that never ends hangs the test again. No log, no history
-kept in a file, no function of the C ABI and no shell changes either way.
+simulator with a default; undone, a call that never ends hangs the test again. A history kept in
+a file names it: the file's first line, its head, holds the options of the session, every one of
+them, so a file written with the bound names `ending`, and a file written without it reads with the
+default. Undone, a file that names it is refused as it is read (`readKept`), as the head's reader
+(`message_log.valueOf`) refuses a field its type lacks with `error.UnknownField`; such a file is
+replayed only on a build that has the option. No log, no function of the C ABI and no shell
+changes either way.
 
 ## Decision
 
@@ -132,7 +137,10 @@ commits, and listed 12 before; git gave no page of it since
 
 - To undo: `checkStep` leaves the world's hooks, and a world that declared it holds its property in
   `check`, keeping what it compares itself; `Options.ending` leaves the simulator, and a call that
-  never ends hangs a session again. No world has to change, and no log, history or shell.
+  never ends hangs a session again. A history kept in a file holds the options in its head, so a
+  file written with the bound names `ending`, and one written without it reads with the default;
+  once the option is gone, `readKept` refuses a file that names it (`error.UnknownField`), which is
+  replayed only on a build that has it. No world has to change, and no log or shell.
 - The session keeps two pictures in place of one: the last one shown and the one its check saw
   before. A picture is copied once per event, as now; the copy before is let go of one check later.
 - No course changes: `checkStep` reads and chooses nothing, and the bound changes only a session that
