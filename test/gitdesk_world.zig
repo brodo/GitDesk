@@ -279,11 +279,12 @@ pub const Core = struct {
     /// The fake runs the effect, and hears how it ended (`World.heard`).
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         const request = @field(job.request.effect.?, @tagName(effect));
+        const call = job.request.call.id;
         const result = core.git.execute(a, effect, job) catch |e| {
-            if (e == error.OpFailed) try core.git.heard(effect, job.request.subject, request, null);
+            if (e == error.OpFailed) try core.git.heard(effect, call, job.request.subject, request, null);
             return e;
         };
-        try core.git.heard(effect, job.request.subject, request, result);
+        try core.git.heard(effect, call, job.request.subject, request, result);
         return result;
     }
 
@@ -308,7 +309,8 @@ pub const Core = struct {
         failure: S.Rt.OpError,
         random: std.Random,
     ) !void {
-        try core.git.heard(effect, job.request.subject, @field(job.request.effect.?, @tagName(effect)), null);
+        const request = @field(job.request.effect.?, @tagName(effect));
+        try core.git.heard(effect, job.request.call.id, job.request.subject, request, null);
         return core.git.leaveWork(a, effect, job, failure, random);
     }
 

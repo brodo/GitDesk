@@ -283,10 +283,14 @@ pub const World = struct {
     /// The histories of the ordinary state the worlds of a maker share, if they share them.
     histories: ?*Histories = null,
     /// The reads of the first page of a branch's history and of a comparison, by what each asked
-    /// of which working tree (`readKey`): what the newest answered, null where it failed, and
-    /// every answer given, oldest first (`heard`).
-    newest_reads: std.AutoHashMapUnmanaged(u64, ?Answer) = .empty,
+    /// of which working tree (`readKey`): each read heard, oldest first, with the call it was of
+    /// and its answer, null where it failed; and every answer given, oldest first (`heard`).
+    reads: std.AutoHashMapUnmanaged(u64, std.ArrayList(Read)) = .empty,
     answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
+    /// The calls a newer call of their operation replaced while their effect was in flight, as the
+    /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
+    /// (`replaced`, `handCalls`).
+    superseded: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// The reads of a diff the world heard of, answered or failed, counted (`heard`).
     diff_reads: u64 = 0,
     /// Each diff git gave, with what it was asked for: the working tree, whose diff and whether
@@ -312,10 +316,10 @@ pub const World = struct {
     /// the window's id (`checkStep`).
     showing: std.AutoHashMapUnmanaged(u64, Showing) = .empty,
 
-    /// What a read of `newest_reads` answered, as a number: the commits of a page with how many
-    /// there are and the count of the history, or the two sides of a comparison. Beside it, what
-    /// a view model shows of it (`listedKey`): of a page its first commits, of a comparison each
-    /// side's count and first commits; and `at`, its count among the answers (`heard_count`).
+    /// What a read of `reads` answered, as a number: the commits of a page with how many there
+    /// are and the count of the history, or the two sides of a comparison. Beside it, what a view
+    /// model shows of it (`listedKey`): of a page its first commits, of a comparison each side's
+    /// count and first commits; and `at`, its count among the answers (`heard_count`).
     pub const Answer = struct {
         key: u64,
         len: usize = 0,
@@ -325,6 +329,9 @@ pub const World = struct {
         ahead: Side = .{},
         behind: Side = .{},
     };
+
+    /// A read the world heard of: the call it was of, and its answer, null where it failed.
+    pub const Read = struct { call: u64, answer: ?Answer };
 
     /// A side of a comparison as a view model shows it: how many commits, and the first of them.
     pub const Side = struct { len: usize = 0, head: u64 = 0 };
@@ -956,6 +963,10 @@ pub const World = struct {
         world.opening_trees = .empty;
         _ = world.opening_arena.reset(.retain_capacity);
         const a = world.opening_arena.allocator();
+        // A call a newer one replaced is held until its effect ends, and stays so from the
+        // message that replaced it to the report of that effect: the world is handed the calls
+        // between the two.
+        for (held) |in_turn| if (in_turn.turn == .draining) try world.replaced(in_turn.request.call.id);
         for (held) |in_turn| switch (in_turn.request.request) {
             .@"Op.SwitchWorktree", .@"Op.SwitchRepository" => |open| if (open.worktree) |worktree| {
                 try world.opening_trees.append(a, try a.dupe(u8, worktree));
@@ -1237,14 +1248,15 @@ pub const World = struct {
         return diff;
     }
 
-    /// The world hears how an effect of `subject` asked with `request` ended: with `result`, or
-    /// failed where it is null, by the fake or by the simulator. Of a read a view keeps while a read
-    /// after it fails, the first page of a branch's history and a comparison, it keeps what the
-    /// newest answered and every answer given (`newest_reads`), which `check` holds what is shown to;
-    /// of a diff, what each git gave was asked for (`heardDiff`).
+    /// The world hears how an effect of the call `call` of `subject` asked with `request` ended:
+    /// with `result`, or failed where it is null, by the fake or by the simulator. Of a read a view
+    /// keeps while a read after it fails, the first page of a branch's history and a comparison, it
+    /// keeps each read with its call and every answer given (`reads`), which `check` holds what is
+    /// shown to; of a diff, what each git gave was asked for (`heardDiff`).
     pub fn heard(
         world: *World,
         comptime effect: M.Effect,
+        call: u64,
         subject: ?t.Subject,
         request: M.RequestOf(effect),
         result: ?M.ResultOf(effect),
@@ -1273,15 +1285,18 @@ pub const World = struct {
         };
         const a = world.w();
         const key = readKey(tree, asked);
-        try world.newest_reads.put(a, key, answer);
+        const read = try world.reads.getOrPut(a, key);
+        if (!read.found_existing) read.value_ptr.* = .empty;
         const given = try world.answers.getOrPut(a, key);
         if (!given.found_existing) given.value_ptr.* = .empty;
-        if (answer) |given_now| {
+        const counted: ?Answer = if (answer) |given_now| counted: {
             world.heard_count += 1;
             var counted = given_now;
             counted.at = world.heard_count;
             try given.value_ptr.append(a, counted);
-        }
+            break :counted counted;
+        } else null;
+        try read.value_ptr.append(a, .{ .call = call, .answer = counted });
     }
 
     /// The answers git gave of what `key` asks that a view may show since the picture the last
@@ -1290,6 +1305,29 @@ pub const World = struct {
         const given = (world.answers.get(key) orelse return &.{}).items;
         for (given, 0..) |answer, i| if (answer.at > world.delivered_at) return given[i..];
         return &.{};
+    }
+
+    /// A newer call of its operation replaced the call `call` while an effect of it was in flight:
+    /// the runtime hands the outcome of that effect to nobody.
+    pub fn replaced(world: *World, call: u64) !void {
+        try world.superseded.put(world.w(), call, {});
+    }
+
+    /// Whether the app core may get what the call `call` read: not where a newer call of its
+    /// operation replaced it while the read was in flight (`replaced`).
+    fn reaches(world: *const World, call: u64) bool {
+        return !world.superseded.contains(call);
+    }
+
+    /// The newest read of what `key` asks whose outcome the app core may get, null for none.
+    fn newestRead(world: *const World, key: u64) ?*const Read {
+        const heard_reads = (world.reads.getPtr(key) orelse return null).items;
+        var i = heard_reads.len;
+        while (i > 0) {
+            i -= 1;
+            if (world.reaches(heard_reads[i].call)) return &heard_reads[i];
+        }
+        return null;
     }
 
     /// The number of what a read asked of the working tree `tree`.
@@ -1336,13 +1374,14 @@ pub const World = struct {
         world.whitespace_since = world.diff_reads;
     }
 
-    /// The answer a view that shows what `key` asks shows once nothing is in flight: the newest,
-    /// where it succeeded; none where git was never asked or never answered; and null where the
-    /// newest read failed, where the property of a step holds the view to what it showed before
-    /// (`checkStep`).
-    fn mayShow(world: *const World, key: u64) ?[]const Answer {
-        const newest = world.newest_reads.getPtr(key) orelse return &.{};
-        if (newest.*) |*answer| return answer[0..1];
+    /// The answer a view that shows what `key` asks shows once nothing is in flight: that of the
+    /// newest read whose outcome the app core may get, where it succeeded; none where git was never
+    /// asked or never answered; and null where that read failed, where the property of a step holds
+    /// the view to what it showed before (`checkStep`). A read of a call a newer one replaced
+    /// reaches no view (`reaches`).
+    pub fn mayShow(world: *const World, key: u64) ?[]const Answer {
+        const newest = world.newestRead(key) orelse return &.{};
+        if (newest.answer) |*answer| return answer[0..1];
         return null;
     }
 
@@ -2223,7 +2262,8 @@ fn checkHistoryView(
 /// The history of a branch not checked out starts with the first page git gave it last, every
 /// field of each commit, and counts the commits git counted; where the newest read of it failed
 /// after a command, the property of a step holds it to what it listed before (`World.mayShow`,
-/// `World.checkStep`): a read that fails leaves it as it was (docs/adr/index.md#0215). That read
+/// `World.checkStep`): a read that fails leaves it as it was (docs/adr/index.md#0215). A read of
+/// a call a newer one replaced, whose outcome the core never gets, counts for neither. That read
 /// holds every commit loaded before it. The
 /// commits loaded after it are git's log from its newest, in its order, each with its summary,
 /// author and description; their tags and the marks of a remote are those their page was read with.
@@ -2240,7 +2280,7 @@ fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.P
             commitsKey(list[0..answer.len]) == answer.key) break true;
     } else false else true;
     if (!shown) try problems.add("the history of {s} lists {d} commits of {d}, and git answered otherwise ({?any})", .{
-        ref, list.len, h.branch_total, world.newest_reads.get(key),
+        ref, list.len, h.branch_total, if (world.newestRead(key)) |read| read.answer else null,
     });
     if (list.len == 0) return;
     const from = world.commitOf(list[0].sha) orelse

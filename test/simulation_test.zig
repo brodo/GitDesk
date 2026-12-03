@@ -13,6 +13,7 @@
 
 const std = @import("std");
 const uim = @import("uim");
+const gitdesk_app = @import("gitdesk_app");
 const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
@@ -280,6 +281,39 @@ test "every script takes its steps against the fake git" {
         }
     }
     if (failed) return error.TestUnexpectedViolation;
+}
+
+// Of the world alone. A newer call of an operation replaces one in flight, a refresh of one window
+// that of another among them, and the outcome of the effect the replaced call waits for reaches
+// nobody: a view may show what the newest read of the others answered, as the core got it.
+test "a read of a call another replaced is shown nowhere, and the read before it may be" {
+    const gpa = std.testing.allocator;
+    const app = gitdesk_app.App.create(gpa, .every(world.started));
+    defer app.destroy();
+    var w: world.World = try .init(gpa, app, null);
+    defer w.deinit();
+    const tree = "/fake/work";
+    const subject: gitdesk_app.t.Subject = .{ .repository = tree };
+    const asked: gitdesk_app.t.HistoryPage = .{ .from = "refs/remotes/origin/main", .offset = 0, .limit = 50 };
+    const key = world.World.readKey(tree, .{ .log = asked.from });
+    const old: []const gitdesk_app.t.CommitInfo = &.{.{ .sha = "a", .summary = "Old", .pushed = true, .tags = &.{} }};
+    const new: []const gitdesk_app.t.CommitInfo = &.{
+        .{ .sha = "b", .summary = "New", .pushed = true, .tags = &.{} },
+        old[0],
+    };
+    try w.heard(.@"Git.Log", 1, subject, asked, .{ .commits = old, .total = 1 });
+    try w.heard(.@"Git.Log", 2, subject, asked, .{ .commits = new, .total = 2 });
+    try std.testing.expectEqual(2, w.mayShow(key).?[0].len);
+    // The call of the newest read was replaced: the one before it is the newest the core got.
+    try w.replaced(2);
+    try std.testing.expectEqual(1, w.mayShow(key).?[0].len);
+    // A read of a replaced call that failed holds the view to nothing either; one the core got
+    // does.
+    try w.heard(.@"Git.Log", 3, subject, asked, null);
+    try w.replaced(3);
+    try std.testing.expectEqual(1, w.mayShow(key).?[0].len);
+    try w.heard(.@"Git.Log", 4, subject, asked, null);
+    try std.testing.expectEqual(null, w.mayShow(key));
 }
 
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
