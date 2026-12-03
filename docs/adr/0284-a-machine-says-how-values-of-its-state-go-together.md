@@ -185,6 +185,6 @@ The condition removes 23 of 41, the implication 22.
   stash of a branch, which is the relation GitDesk would state.
 - Impacted by gap ce2c4d9, "Stashed Changes' reasons off a branch are reached only by a status git
   never gives": its points are the 22 above.
-- Impacts [a world may hold a property of a step](proposed/a-world-may-hold-a-property-of-a-step.md): a
+- Impacts [ADR 0285](0285-a-world-may-hold-a-property-of-a-step.md), a property of a step: a
   relation is a property of one picture, which the machine states and the simulator holds; that
   proposal's are of two.

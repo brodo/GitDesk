@@ -31,12 +31,12 @@ way to say "within", and the simulator holds what it holds of these in other way
   simulator's scheduler, a session in which every task waits for another is a violation that says
   who waits for what. A call that asks for one effect after another without end is neither: the
   session goes on answering, and the test hangs, as
-  [ADR 0234](../0234-the-simulation-and-what-a-world-implements.md) says it does, with no clock.
+  [ADR 0234](0234-the-simulation-and-what-a-world-implements.md) says it does, with no clock.
 - **What the probe and the recorder tell the session**, held at the next check: a call that ended
   in `Internal`, a request that changed while its call ran, a task that was to run once more and
   did not. Each is a fact of a step, read where the runtime knows it.
 - **A refused message changes nothing shown**, held at the refusal against the last picture
-  ([ADR 0276](../0276-a-refused-message-is-held-to-what-is-shown.md)): a property of a step, the
+  ([ADR 0276](0276-a-refused-message-is-held-to-what-is-shown.md)): a property of a step, the
   library's own.
 - **A round that parts from its prefix's course is a violation** (commit 8e524960). It holds that
   an app core and a world draw from nothing but their seed, a fact of the course and not of what
@@ -196,7 +196,7 @@ copy before is the one it lets go of today.
 - Answers the issues 20417c5, "A simulation holds a property of a step", and 5024950, "A simulation
   holds a property over the states that follow, within a bound": the second by the session's end
   and `sim.quiet()`, with no hook of its own.
-- Rests on [ADR 0234](../0234-the-simulation-and-what-a-world-implements.md): a hook a world may
+- Rests on [ADR 0234](0234-the-simulation-and-what-a-world-implements.md): a hook a world may
   leave out; a session needs no clock.
 - Impacts 9ccd03e, "The history of a branch not checked out, and a comparison": its "as it was".
 - Impacts 7d8f86a, "The simulation does not catch an app core that ignores a minute it got": held
@@ -204,4 +204,3 @@ copy before is the one it lets go of today.
 - Near 16f9ab7, "A simulation fails where memory or the cost of an event grows over a session":
   a proposal of its own.
 - Taken from Bombadil's specification language, its idea and not its names.
-- Needs a decision.

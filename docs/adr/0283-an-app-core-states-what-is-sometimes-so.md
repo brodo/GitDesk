@@ -150,5 +150,5 @@ themselves, in place of the runtime, and the world's check counts it in place of
 - Rests on [ADR 0242](0242-the-core-asserts-what-must-hold-where-it-holds.md), the assertions
   of the core, and on [ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md), the core
   that is pure.
-- Impacts [a world may hold a property of a step](proposed/a-world-may-hold-a-property-of-a-step.md): a
+- Impacts [ADR 0285](0285-a-world-may-hold-a-property-of-a-step.md), a property of a step: a
   name stated sometimes is the reach half of what a property over time says.
