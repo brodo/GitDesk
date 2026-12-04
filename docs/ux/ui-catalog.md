@@ -787,6 +787,11 @@ meanwhile, and a read that fails says so in the notice.
     (`rowsLabel`); with none shown, though the repository has some, the list says why
     (`IssuesModel.empty`): "No open issues", "No closed issues", "No issue matches the filter"
   - Actions: `issue.select`
+- `IssuesNotPushed`
+  - Kind: text
+  - Notes: The line under the list, "3 issues not pushed" (`IssuesModel.notPushed`), as
+    `git issue status` counts them against the remote a fetch of the current branch uses: while
+    any are not pushed and the repository has a remote
 
 ### 7.2 `IssueDetail`
 

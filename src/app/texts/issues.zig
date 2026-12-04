@@ -1,5 +1,6 @@
 //! The words of the area Issues: how many issues the list shows, what it says while it shows
-//! none, and how many of a milestone's issues or of an issue's sub-issues are done
+//! none, how many are not pushed, and how many of a milestone's issues or of an issue's
+//! sub-issues are done
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md).
 
 const std = @import("std");
@@ -34,6 +35,12 @@ pub fn noneShown(state: t.IssueState, filtered: bool) []const u8 {
 pub const description_changed = "The description changed since you began editing it. " ++
     "It is shown as it is now, and your text stays in the field: save it to write it over that.";
 
+/// How many issues are not pushed, as the line under the list says it: "1 issue not pushed",
+/// "3 issues not pushed".
+pub fn notPushed(a: Allocator, count: u32) []const u8 {
+    return must(a.print("{d} {s} not pushed", .{ count, plural(count, "issue", "issues") }));
+}
+
 /// How many of some issues are done, of how many: "3/9".
 pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));
@@ -47,4 +54,6 @@ test "the list counts its issues by what it shows" {
     try std.testing.expectEqualStrings("3 closed issues", issueCount(a, .closed, 3));
     try std.testing.expectEqualStrings("0 open issues", issueCount(a, .open, 0));
     try std.testing.expectEqualStrings("1/3", progress(a, 1, 3));
+    try std.testing.expectEqualStrings("1 issue not pushed", notPushed(a, 1));
+    try std.testing.expectEqualStrings("3 issues not pushed", notPushed(a, 3));
 }

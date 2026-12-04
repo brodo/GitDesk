@@ -10,18 +10,23 @@ const std = @import("std");
 const issuez = @import("issuez");
 const gitdesk_issues = @import("gitdesk_issues");
 const shared = @import("shared.zig");
+const remote_file = @import("remote.zig");
+const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
 const GitProcess = issuez.GitProcess;
 
-/// The issues and milestones of the repository of the call's subject (`t.Issues`).
+/// The issues and milestones of the repository of the call's subject (`t.Issues`), with how many
+/// are not pushed to the remote a fetch of the current branch uses.
 pub fn read(work: *Work) !t.Issues {
     var git = try open(work, .read);
     defer git.close();
     // Open checks the flag and keeps it not: each request of git after it does.
     git.cancel = &work.job.cancelled;
-    return gitdesk_issues.read(GitProcess, work.arena, &git) catch |e| failed(work, e, git.lastStderr(), .read);
+    const remote = try remote_file.remoteNamed(work, try stash.currentBranch(&work.run));
+    return gitdesk_issues.read(GitProcess, work.arena, &git, remote) catch |e|
+        failed(work, e, git.lastStderr(), .read);
 }
 
 /// A new issue of the repository of the call's subject, by whom git's identity names (`t.NewIssue`).

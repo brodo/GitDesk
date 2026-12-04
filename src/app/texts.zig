@@ -112,6 +112,7 @@ pub const areaBadge = repositories.areaBadge;
 pub const loading = history.loading;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
+pub const notPushed = issues.notPushed;
 pub const progress = issues.progress;
 pub const description_changed = issues.description_changed;
 pub const commitCount = history.commitCount;

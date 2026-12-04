@@ -5694,6 +5694,11 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqualStrings("review", read.workflowStates[read.issues[4].workflow.?]);
     // Done in a state of its own, which git's config counts as done.
     try expectEqual(.closed, read.issues[2].state);
+    // Without a remote none is counted as not pushed; with one never pushed to, each of them is.
+    try expectEqual(0, read.notPushed);
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
+    try expectEqual(ids.len, (try s.call(.@"Git.Issues", repo, {})).notPushed);
 
     // A linked worktree reads the issues of its repository.
     _ = try s.git("work", &.{ "worktree", "add", "--quiet", "--detach", try s.path("linked") });

@@ -1451,6 +1451,13 @@ pub fn issuesOf(world: *World, repo: *Repo) !*issues_file.Store {
     return store;
 }
 
+/// The remote a fetch of the current branch of `repo` uses, by its name, which a read of its issues
+/// counts what is not pushed to; null where it has none.
+pub fn issuesRemote(world: *const World, repo: *const Repo) ?[]const u8 {
+    const branch: ?[]const u8 = if (eql(repo.branch, repo_file.detached)) null else repo.branch;
+    return (world.remoteOf(repo.git, branch) orelse return null).name;
+}
+
 /// The repository of the call's subject, which must be on disk.
 pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
     const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
@@ -1668,7 +1675,7 @@ pub fn run(
         .@"Git.Issues" => {
             const repo = try world.subjectRepo(subject);
             const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
-            const read = issues_file.read(a, store) catch |e| switch (e) {
+            const read = issues_file.read(a, store, world.issuesRemote(repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return world.fail("the issues of {s} can't be read: {s}", .{
                     repo.path,

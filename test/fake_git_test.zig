@@ -865,7 +865,7 @@ test "the repository settings read back what they set, and origin removed is no 
     try f.fails(.@"Git.RemoveRemote", {});
 }
 
-test "the issues a repository keeps read the same, none and the example, but for the ids of milestones" {
+test "the issues a repository keeps read the same, none and the example, with those not pushed" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -880,7 +880,16 @@ test "the issues a repository keeps read the same, none and the example, but for
     try fake_issues.writeExample(@import("issuez").GitSim, f.arena(), &sim);
     try sim.commit();
     f.repo.git.issues = store;
-    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+    const without_remote = try s.call(.@"Git.Issues", repo, {});
+    try expectSameIssues(without_remote, try f.call(.@"Git.Issues", {}));
+    // Without a remote, none is counted as not pushed; with one, each of them.
+    try expectEqual(0, without_remote.notPushed);
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    const with_remote = try s.call(.@"Git.Issues", repo, {});
+    try expectSameIssues(with_remote, try f.call(.@"Git.Issues", {}));
+    try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
 }
 
 /// Both repositories keep the issues of the fake's example, the fake's own with its ids drawn from
@@ -1090,6 +1099,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     };
     try strings.expect(real.labels, faked.labels);
     try strings.expect(real.workflowStates, faked.workflowStates);
+    try expectEqual(real.notPushed, faked.notPushed);
     try expectEqual(real.milestones.len, faked.milestones.len);
     for (real.milestones, faked.milestones) |x, y| {
         try std.testing.expectEqualStrings(x.name, y.name);

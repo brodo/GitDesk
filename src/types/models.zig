@@ -491,6 +491,9 @@ pub const IssuesModel = struct {
     /// What the list says while it shows no row, though the repository has issues: "No open
     /// issues", "No issue matches the filter"; null while it shows some, and while it has none.
     empty: ?[]const u8 = null,
+    /// The line under the list of how many issues are not pushed to the remote, "3 issues not
+    /// pushed"; null while all are, and where the repository has no remote.
+    notPushed: ?[]const u8 = null,
     /// The issue selected, while the issues that were read hold it.
     issue: ?IssueDetails = null,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)

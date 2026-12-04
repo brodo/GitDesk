@@ -581,8 +581,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   the stash view the files of the stash; the area Issues the issues the repository keeps as the
   core read them, now or as a read answered them before a write, which a window keeps until it
   reads them again, a row for each issue its filter shows,
-  once, a sub-issue under its parent where the list shows that and at the top where not, and the
-  detail of the issue selected. What HEAD is on and the branch checked out, whether
+  once, a sub-issue under its parent where the list shows that and at the top where not, the
+  detail of the issue selected, and under the list how many of the issues read are not pushed,
+  while the status names a remote. What HEAD is on and the branch checked out, whether
   there is a remote, the history's title, its commits after the first page, the details of a
   commit and which commits a branch of a remote reaches are held to the repository itself; the
   rest is held to its status, which the core's equals by then, and so holds the view models to

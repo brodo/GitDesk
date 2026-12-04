@@ -13,13 +13,16 @@ const Projection = issuez.projection.Projection;
 const LibraryIssue = issuez.Issue;
 const LibraryMilestone = issuez.milestone.Milestone;
 
-/// The issues and milestones of the repository `backend` reads, in the machine's types, in `arena`.
-pub fn read(comptime B: type, arena: Allocator, backend: *B) !t.Issues {
+/// The issues and milestones of the repository `backend` reads, in the machine's types, in `arena`,
+/// with how many are not pushed to `remote`, by its name; none are counted without one.
+pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8) !t.Issues {
     const h = try issuez.open(B, arena, backend);
     const all = try h.repo.loadAll(arena);
     const milestones = try h.milestones().list(arena);
     const projection = try h.milestones().project(arena, all, .{ .milestones = milestones });
-    return issuesOf(arena, &projection, milestones);
+    var out = try issuesOf(arena, &projection, milestones);
+    if (remote) |name| out.notPushed = @intCast((try h.sync().status(arena, name)).pending.len);
+    return out;
 }
 
 /// Writes `request` as a new issue of the repository `backend` writes to, by whom git's identity

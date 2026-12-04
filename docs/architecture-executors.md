@@ -770,7 +770,9 @@ How an executor works:
   parent one that is there and makes no cycle, the blockers those that are there. Its comments
   are those written as text, as the library's front end shows each, and not a change of a field
   or of the state alone. A milestone has how many of the issues in it that have no sub-issue are
-  done, and how many there are. A failure of git is `Git.Failed` with what git said, a folder
+  done, and how many there are. How many issues are not pushed is what the library's status
+  (`git issue status`) counts against the remote a fetch of the current branch uses, which the
+  executor finds as a fetch does: none without a remote. A failure of git is `Git.Failed` with what git said, a folder
   with no repository `Repository.Missing`, and what the library refuses `Git.Failed` with its
   words ("the issues of … can't be read: issue data is damaged").
   The writes go through the same library and module, each by whom git's identity names, now, as

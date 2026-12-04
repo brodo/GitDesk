@@ -26,10 +26,13 @@ pub const Error = error{
 /// The remote of `branch`, as the status names it (`branch_config.remoteNameOf`): the one its config
 /// names, else `origin`, else the first there is; for no branch, null, one of the last two.
 fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
-    const r = &work.run;
-    const remotes = try r.out(&.{"remote"});
-    return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes) orelse
-        r.fail("the repository has no remote", .{});
+    return try remoteNamed(work, branch) orelse work.run.fail("the repository has no remote", .{});
+}
+
+/// The remote of `branch`, as `remoteOf` finds it; null where the repository has none.
+pub fn remoteNamed(work: *Work, branch: ?[]const u8) !?[]const u8 {
+    const remotes = try work.run.out(&.{"remote"});
+    return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes);
 }
 
 /// What git's config says of the remotes and the pulls of the branches, as `branch_config.branch_remotes_args`

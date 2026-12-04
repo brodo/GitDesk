@@ -20,6 +20,10 @@ pub const Issues = struct {
     /// The workflow states, in their order: those git's config names (`issue.workflowStates`), else
     /// git-native-issuez's, then those only an issue names, by their names.
     workflowStates: []const []const u8 = &.{},
+    /// How many issues are not pushed to the remote a fetch of the current branch uses, as
+    /// git-native-issuez's status counts them (`git issue status`): written or changed here since
+    /// they were last pushed there, or never pushed. Zero without a remote.
+    notPushed: u32 = 0,
 };
 
 /// An issue is open work, or done: closed, or in a state git's config counts as done

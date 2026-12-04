@@ -36,10 +36,11 @@ pub fn open(a: Allocator, store: *Store) !GitSim {
     return GitSim.init(a, store, 0);
 }
 
-/// The issues and milestones of `store`, as the executor of `Git.Issues` answers them.
-pub fn read(a: Allocator, store: *Store) !t.Issues {
+/// The issues and milestones of `store`, as the executor of `Git.Issues` answers them, with how
+/// many are not pushed to `remote`, by its name.
+pub fn read(a: Allocator, store: *Store, remote: ?[]const u8) !t.Issues {
     var sim = try open(a, store);
-    return gitdesk_issues.read(GitSim, a, &sim);
+    return gitdesk_issues.read(GitSim, a, &sim, remote);
 }
 
 /// Writes `request` as a new issue of `store`, by `who` at its time, as the executor of

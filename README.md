@@ -191,8 +191,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and again by every refresh: the row Issues counts the open ones from the start, the open
   milestones are listed under the areas with how many of their issues are done, and one shows
   its issues alone; the list of the area Issues has a search, Open or Closed and a label, nests a
-  sub-issue under its parent with how many of a parent's sub-issues are done, and marks an issue
-  an open one blocks; and its detail shows
+  sub-issue under its parent with how many of a parent's sub-issues are done, marks an issue
+  an open one blocks, and says under it how many issues are not pushed to the remote; and its
+  detail shows
   the issue selected, its fields, description and comments, each issue it names a link that
   selects it. New Issue opens a sheet of a title, a description, labels, a milestone, a parent and
   the issues that block it, which the core checks; the issue it writes, as git's identity names,

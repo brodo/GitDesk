@@ -273,7 +273,9 @@ The library's rule, applied to GitDesk:
     which a save expects, and whether a save failed as another edited it since. The comment typed is the form's
     `comment`, which another issue selected empties. What Close Issue and Reopen Issue read of the
     issue selected, its state, an open issue under it and a closed one above it, is the window's
-    live state (`WindowState.issues`, `issues.live`)
+    live state (`WindowState.issues`, `issues.live`). How many issues are not pushed is read with
+    them, against the remote a fetch of the current branch uses (`Issues.notPushed`), and the line
+    under the list says it while the status names a remote
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved

@@ -913,3 +913,25 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     );
     try expect(try j.can(.@"issue.reopen") == false);
 }
+
+test "the line under the list says how many issues are not pushed, while there are any and a remote" {
+    var unpushed = example;
+    unpushed.notPushed = 3;
+    const j = try shownWith(unpushed);
+    defer j.destroy();
+    try expectEqualStrings("3 issues not pushed", (try issues(j)).notPushed.?);
+    // Without a remote, nothing is pushed anywhere, and the line says nothing.
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
+    try expectEqual(null, (try issues(j)).notPushed);
+    // With a remote again, and one issue left after a refresh read them.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    unpushed.notPushed = 1;
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = unpushed });
+    try expectEqualStrings("1 issue not pushed", (try issues(j)).notPushed.?);
+    // All pushed: no line.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
+    try expectEqual(null, (try issues(j)).notPushed);
+}

@@ -470,6 +470,7 @@ pub const World = struct {
     pub const waitsToPush = commands_file.waitsToPush;
     pub const subjectRepo = commands_file.subjectRepo;
     pub const issuesOf = commands_file.issuesOf;
+    pub const issuesRemote = commands_file.issuesRemote;
     pub const branchFor = commands_file.branchFor;
     pub const run = commands_file.run;
     pub const switchTo = commands_file.switchTo;
@@ -2219,7 +2220,7 @@ fn checkIssuesView(
     };
     const a = problems.arena;
     const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
-    const kept = try issues_file.read(a, store);
+    const kept = try issues_file.read(a, store, world.issuesRemote(repo));
     const answered = for (repo.git.issues_answered.items) |was| {
         if (uim.typed.eql(read, was)) break true;
     } else false;
@@ -2252,6 +2253,15 @@ fn checkIssuesView(
     }
     if (model.issue) |detail| if (!eql(detail.id, app.issues_area.selected.get() orelse ""))
         try problems.add("the detail shows {s}, which is not the issue selected", .{detail.shortId});
+    // The line under the list counts what the issues read say is not pushed, while the status
+    // names a remote.
+    const unpushed: u32 = if (app.st().remote) read.notPushed else 0;
+    const said = model.notPushed orelse "";
+    if ((unpushed == 0) != (said.len == 0) or (unpushed != 0 and !std.mem.startsWith(
+        u8,
+        said,
+        try a.print("{d} ", .{unpushed}),
+    ))) try problems.add("the list says \"{s}\", and {d} issues are not pushed", .{ said, unpushed });
 }
 
 /// The kind a row of the changes view says of git's change `change` of the status `s`: resolved
