@@ -32,6 +32,15 @@ pub fn create(work: *Work, request: t.NewIssue) !t.CreatedIssue {
         failed(work, e, git.lastStderr(), .write);
 }
 
+/// A change of an issue of the repository of the call's subject, by whom git's identity names
+/// (`t.IssueEdit`).
+pub fn edit(work: *Work, request: t.IssueEdit) !void {
+    var git = try open(work, .write);
+    defer git.close();
+    return gitdesk_issues.edit(GitProcess, work.arena, &git, request) catch |e|
+        failed(work, e, git.lastStderr(), .write);
+}
+
 const Access = enum { read, write };
 
 /// The library's backend over the working tree of the call's subject; a read's stops once the call

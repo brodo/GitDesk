@@ -37,6 +37,28 @@ pub fn create(comptime B: type, arena: Allocator, backend: *B, request: t.NewIss
     return .{ .id = made.id };
 }
 
+/// Writes the change `request` of an issue of the repository `backend` writes to, by whom git's
+/// identity names, now.
+pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdit) !void {
+    const h = try issuez.open(B, arena, backend);
+    _ = try h.repo.update(arena, request.issue, .{ .edit = editOf(request.change) }, .{});
+}
+
+/// The library's edit of `change`.
+fn editOf(change: t.IssueChange) issuez.EditSpec {
+    return switch (change) {
+        .title => |title| .{ .title = title },
+        .description => |text| .{ .description = text },
+        .labels => |labels| .{ .add_labels = labels.add, .remove_labels = labels.remove },
+        .milestone => |milestone| .{ .milestone = if (milestone.id) |id|
+            issuez.MilestoneEdit.linked(id)
+        else
+            .{ .link = .none } },
+        .parent => |parent| .{ .parent = if (parent.id) |id| .{ .set = id } else .clear },
+        .blockedBy => |blockers| .{ .add_blocked_by = blockers.add, .remove_blocked_by = blockers.remove },
+    };
+}
+
 /// What `projection` holds of the issues that are not deleted, and of `milestones`, in the machine's
 /// types.
 fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const LibraryMilestone) !t.Issues {

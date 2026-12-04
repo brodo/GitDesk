@@ -5761,6 +5761,43 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
     try expectEqual(again.issues.len, (try s.call(.@"Git.Issues", repo, {})).issues.len);
 }
 
+test "a change of an issue gives and takes labels and blockers, and sets its title, description, milestone and parent" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const rows = ids[1];
+    const edits = [_]t.IssueChange{
+        .{ .title = "Every issue is a row" },
+        .{ .description = "Rows.\n\nNested." },
+        .{ .labels = .{ .add = &.{"design"} } },
+        .{ .milestone = .{} },
+        .{ .parent = .{} },
+        .{ .blockedBy = .{ .add = &.{ids[4]}, .remove = &.{ids[2]} } },
+    };
+    for (edits) |each| try s.call(.@"Git.EditIssue", repo, .{ .issue = rows, .change = each });
+    const read = try s.call(.@"Git.Issues", repo, {});
+    const issue = for (read.issues) |each| {
+        if (std.mem.eql(u8, each.id, rows)) break each;
+    } else return error.TestExpectedIssue;
+    try expectEqualStrings("Every issue is a row", issue.title);
+    try expectEqualStrings("Rows.\n\nNested.", issue.description);
+    // `ui` it had stays beside `design`.
+    try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
+    try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
+    // No milestone, not even its parent's, which it is no sub-issue of any more.
+    try expectEqual(null, issue.milestone);
+    try expectEqual(null, issue.parent);
+    try expectStrings(&.{ids[4]}, issue.blockedBy);
+    // A change is no comment.
+    try expectEqual(0, issue.comments.len);
+    // The library refuses an issue under one of its own sub-issues, in its words.
+    const itself: t.IssueEdit = .{ .issue = ids[0], .change = .{ .parent = .{ .id = ids[0] } } };
+    const cycle = try s.expectFailure(.@"Git.EditIssue", repo, itself);
+    try expectEqualStrings("an issue can't be its own parent", cycle);
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);

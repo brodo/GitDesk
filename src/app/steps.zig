@@ -726,7 +726,7 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
 
 /// Whether `op` writes the issues the repository keeps, and reads them after its write.
 fn writesIssues(comptime op: M.Operation) bool {
-    return @hasField(M.Next(op), "Git.CreateIssue");
+    return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue");
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can

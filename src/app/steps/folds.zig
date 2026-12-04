@@ -221,6 +221,8 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.SelectIssue" => app.selectIssue(call.action.@"issue.select".issue),
         .@"Op.FilterIssues" => app.filterIssues(call.action),
+        .@"Op.EditIssueText" => app.editIssueText(call.action),
+        .@"Op.EditIssue" => app.issueEdited(call.action),
         else => {},
     }
 }

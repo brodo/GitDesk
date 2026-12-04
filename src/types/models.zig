@@ -578,6 +578,18 @@ pub const IssueDetails = struct {
     /// The text under its title, as it was written; empty for none.
     description: []const u8 = "",
     comments: []const IssueCommentItem = &.{},
+    /// The title and the description are edited in place: the form `IssueForm` holds the text
+    /// typed, `issue.text.save` writes it and `issue.text.cancel` ends the edit.
+    editingTitle: bool = false,
+    editingDescription: bool = false,
+    /// What the menus of its fields offer, each of which writes as it is picked: the open
+    /// milestones, its own checked (`issue.milestone`); the issues it can be a sub-issue of, none
+    /// under it, and none that is done or under one that is where it is open (`issue.parent`);
+    /// and the issues that can block it, none it blocks, itself or through others
+    /// (`issue.blockedBy`). Its labels are picked of `IssuesModel.labels` (`issue.labels`).
+    milestones: []const MilestoneOption = &.{},
+    parents: []const IssueLink = &.{},
+    blockers: []const IssueLink = &.{},
 };
 
 /// A milestone an issue can be put in, as a menu of milestones offers it: an open one.

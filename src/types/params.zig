@@ -171,6 +171,36 @@ pub const IssueChoice = struct {
     issue: []const u8,
 };
 
+/// The title or the description of the issue selected, which the detail edits in place:
+/// `issue.text.edit` begins, `issue.text.save` writes what the form `IssueForm` holds of it, and
+/// `issue.text.cancel` ends without writing.
+pub const IssueTextChoice = struct {
+    issueText: issues.IssueText,
+};
+
+/// The labels the issue selected is to have (`issue.labels`): those the issues have, by their
+/// places in `IssuesModel.labels`, and new ones by their names.
+pub const IssueLabels = struct {
+    labels: []const u32 = &.{},
+    newLabels: []const []const u8 = &.{},
+};
+
+/// The milestone the issue selected is to be in (`issue.milestone`): an open one, by its id; null
+/// for none.
+pub const IssueMilestone = struct {
+    milestone: ?[]const u8 = null,
+};
+
+/// The issue the issue selected is to be a sub-issue of (`issue.parent`), by its id; null for none.
+pub const IssueParent = struct {
+    parent: ?[]const u8 = null,
+};
+
+/// The issues that are to block the issue selected (`issue.blockedBy`), by their ids.
+pub const IssueBlockers = struct {
+    blockedBy: []const []const u8 = &.{},
+};
+
 /// A milestone of the sidebar, by its id, whose issues `milestone.select` shows.
 pub const MilestoneChoice = struct {
     milestone: []const u8,

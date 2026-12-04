@@ -33,6 +33,9 @@ pub const IssuesArea = struct {
     milestone: Held([]const u8) = .{},
     /// The issue selected, by its id. One the issues read have none of shows no detail.
     selected: Held([]const u8) = .{},
+    /// The texts of the issue selected the detail edits in place, whose text typed the form
+    /// `IssueForm` holds. Another issue selected, or none, ends them.
+    editing: std.EnumSet(t.IssueText) = .empty,
 
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
@@ -40,6 +43,7 @@ pub const IssuesArea = struct {
         area.label.clear();
         area.milestone.clear();
         area.selected.clear();
+        area.editing = .empty;
     }
 };
 
@@ -86,7 +90,141 @@ pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Pre
 /// The issue `id` is selected: the row of the list, an issue the detail named, or the one the
 /// sheet New Issue made.
 pub fn selectIssue(app: *Window, id: []const u8) void {
+    if (!core.optionalEql(app.issues_area.selected.get(), id)) endIssueEdits(app);
     app.issues_area.selected.set(app.gpa, id);
+}
+
+// ---- the detail's texts, edited in place ----
+
+/// `prepare` of `Op.EditIssueText`: an issue is selected, which the issues read hold.
+pub fn textEditable(app: *const Window, _: Rt.Call(.@"Op.EditIssueText")) Rt.Prepared(.@"Op.EditIssueText") {
+    if (selectedIssue(app) == null) return invalid(.@"Op.EditIssueText", "no issue is selected");
+    return .{ .request = {} };
+}
+
+/// The title or the description of the issue selected is edited, the form holding it as it is,
+/// or the edit ends unwritten, as `action` says.
+pub fn editIssueText(app: *Window, action: M.CallAction(.@"Op.EditIssueText")) void {
+    switch (action) {
+        .@"issue.text.edit" => |choice| {
+            // `prepare` refused a call with no issue selected, in the same message.
+            const issue = selectedIssue(app).?;
+            app.issues_area.editing.insert(choice.issueText);
+            var fields: t.IssueFields = .{};
+            switch (choice.issueText) {
+                .title => fields.title = issue.title,
+                .description => fields.description = issue.description,
+            }
+            app.forms.edit(.IssueForm, fields);
+        },
+        .@"issue.text.cancel" => |choice| endIssueEdit(app, choice.issueText),
+    }
+}
+
+/// The edit of `text` ends: its field of the form holds nothing again.
+pub fn endIssueEdit(app: *Window, text: t.IssueText) void {
+    app.issues_area.editing.remove(text);
+    var values = app.forms.get(.IssueForm) orelse return;
+    switch (text) {
+        .title => values.title = null,
+        .description => values.description = null,
+    }
+    app.forms.set(.IssueForm, values);
+}
+
+/// Every edit of a text of the issue selected ends.
+fn endIssueEdits(app: *Window) void {
+    endIssueEdit(app, .title);
+    endIssueEdit(app, .description);
+}
+
+/// The issue selected, of the issues read.
+fn selectedIssue(app: *const Window) ?t.Issue {
+    return issueOf(app, app.issues_area.selected.get() orelse return null);
+}
+
+// ---- the detail's changes ----
+
+/// The request of `Op.EditIssue`: the change of the issue selected that `call` asks for, checked
+/// against the issues read, in `a`. A title that is not valid fails with `Form.Invalid`, which its
+/// field says; a change that names what the issues read hold none of, or changes nothing, with
+/// `Input.Invalid`, whose route is quiet.
+pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue")) Rt.Prepared(.@"Op.EditIssue") {
+    const op = .@"Op.EditIssue";
+    const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+    const read = app.issues.get().?;
+    const change: t.IssueChange = switch (call.action) {
+        .@"issue.text.save" => |choice| text: {
+            const values = app.forms.get(.IssueForm) orelse t.IssueFields{};
+            if (!app.issues_area.editing.contains(choice.issueText)) return invalid(op, "the text is not edited");
+            break :text switch (choice.issueText) {
+                .title => title: {
+                    if (forms.titleError(values.title)) |why| return .{ .fail = .{
+                        .name = .@"Form.Invalid",
+                        .cause = must(a.print("title: {s}", .{why})),
+                    } };
+                    break :title .{ .title = forms.trimmed(values.title) };
+                },
+                .description => .{ .description = values.description orelse "" },
+            };
+        },
+        .@"issue.labels" => |picked| labels: {
+            var wanted: Names = .empty;
+            for (picked.labels) |place| {
+                if (place >= read.labels.len) return invalid(op, forms.no_such_label);
+                must(wanted.put(a, read.labels[place], {}));
+            }
+            for (picked.newLabels) |name| {
+                if (forms.labelError(name)) |why| return invalid(op, why);
+                const label = forms.trimmed(name);
+                if (label.len != 0) must(wanted.put(a, label, {}));
+            }
+            var had: Names = .empty;
+            for (issue.labels) |place| must(had.put(a, read.labels[place], {}));
+            break :labels .{ .labels = additions(a, had.keys(), wanted.keys()) };
+        },
+        .@"issue.milestone" => |picked| .{ .milestone = .{ .id = if (forms.idOf(picked.milestone)) |id| id: {
+            if (forms.openMilestone(read, id) == null) return invalid(op, forms.not_open_milestone);
+            break :id id;
+        } else null } },
+        .@"issue.parent" => |picked| .{ .parent = .{ .id = if (forms.idOf(picked.parent)) |id| id: {
+            if (forms.parentError(read, issue.id, id)) |why| return invalid(op, why);
+            break :id id;
+        } else null } },
+        .@"issue.blockedBy" => |picked| blockers: {
+            var wanted: Names = .empty;
+            for (picked.blockedBy) |id| {
+                // One that blocks it already stays, whatever else changed.
+                if (!forms.contains(issue.blockedBy, id)) if (forms.blockerError(a, read, issue.id, id)) |why|
+                    return invalid(op, why);
+                must(wanted.put(a, id, {}));
+            }
+            break :blockers .{ .blockedBy = additions(a, issue.blockedBy, wanted.keys()) };
+        },
+    };
+    switch (change) {
+        .labels, .blockedBy => |both| if (both.add.len == 0 and both.remove.len == 0)
+            return invalid(op, "nothing changes"),
+        else => {},
+    }
+    return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = change }) };
+}
+
+/// What `wanted` gives that `had` lacks, and takes away of `had`.
+fn additions(a: Allocator, had: []const []const u8, wanted: []const []const u8) t.Additions {
+    var add: std.ArrayList([]const u8) = .empty;
+    var remove: std.ArrayList([]const u8) = .empty;
+    for (wanted) |x| if (!forms.contains(had, x)) must(add.append(a, x));
+    for (had) |x| if (!forms.contains(wanted, x)) must(remove.append(a, x));
+    return .{ .add = add.items, .remove = remove.items };
+}
+
+/// A call of `Op.EditIssue` is done: the text it wrote is edited no more.
+pub fn issueEdited(app: *Window, action: M.CallAction(.@"Op.EditIssue")) void {
+    switch (action) {
+        .@"issue.text.save" => |choice| endIssueEdit(app, choice.issueText),
+        else => {},
+    }
 }
 
 /// The issues read of the working tree open take the place of those read before. The labels the
@@ -111,6 +249,8 @@ pub fn takeIssues(app: *Window, read: t.Issues) void {
         app.forms.edit(.NewIssueDialog, .{ .labels = places.items, .newLabels = named.items });
     };
     app.issues.set(app.gpa, read);
+    // The issue whose texts are edited is gone: the edits end.
+    if (selectedIssue(app) == null) endIssueEdits(app);
 }
 
 // ---- the sheet New Issue ----
@@ -328,7 +468,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     }
     const selected = if (area.selected.get()) |id| index.get(id) else null;
     if (selected) |place| {
-        out.issue = details(a, read, &index, read.issues[place]);
+        out.issue = details(a, app, read, &index, read.issues[place]);
     } else out.placeholder = if (read.issues.len == 0) M.texts.no_issues_yet else M.texts.no_issue_selected;
     return out;
 }
@@ -394,8 +534,22 @@ fn issueRows(a: Allocator, app: *const Window, read: t.Issues, index: *const Ind
     return rows.items;
 }
 
-/// The detail of `issue`, of `read`.
-fn details(a: Allocator, read: t.Issues, index: *const Index, issue: t.Issue) t.IssueDetails {
+/// The detail of `issue`, of `read`, the issue selected.
+fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index, issue: t.Issue) t.IssueDetails {
+    var milestones: std.ArrayList(t.MilestoneOption) = .empty;
+    for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
+        .id = m.id,
+        .name = m.name,
+        .selected = core.optionalEql(issue.milestone, m.id),
+    }));
+    var parents: std.ArrayList(t.IssueLink) = .empty;
+    var blockers: std.ArrayList(t.IssueLink) = .empty;
+    for (read.issues) |other| {
+        if (forms.parentError(read, issue.id, other.id) == null) must(parents.append(a, linkOf(other)));
+        const blocks_it = forms.contains(issue.blockedBy, other.id);
+        if (blocks_it or forms.blockerError(a, read, issue.id, other.id) == null)
+            must(blockers.append(a, linkOf(other)));
+    }
     var blocks: std.ArrayList(t.IssueLink) = .empty;
     for (read.issues) |other| for (other.blockedBy) |id| if (eql(id, issue.id)) {
         must(blocks.append(a, linkOf(other)));
@@ -427,6 +581,11 @@ fn details(a: Allocator, read: t.Issues, index: *const Index, issue: t.Issue) t.
         .blocks = blocks.items,
         .description = issue.description,
         .comments = comments,
+        .editingTitle = app.issues_area.editing.contains(.title),
+        .editingDescription = app.issues_area.editing.contains(.description),
+        .milestones = milestones.items,
+        .parents = parents.items,
+        .blockers = blockers.items,
     };
 }
 

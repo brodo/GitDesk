@@ -172,6 +172,8 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 app.forms.edit(.SquashDialog, forms.squashMessage(a, into, others.items));
             }
         },
+        // The detail's form opens with no text edited (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .IssuesView => app.issues_area.editing = .empty,
         .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
         .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
         .SwitchBranchDialog => app.switch_asked = true,

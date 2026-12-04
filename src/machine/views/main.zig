@@ -327,6 +327,7 @@ pub const views: []const uim.def.View = &.{
         .kind = .main,
         .global = true,
         .requires = of_repository,
+        .form = .IssueForm,
         .view_model = t.IssuesModel,
         .actions = &.{
             // A row, or an issue the detail names.
@@ -336,6 +337,16 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
             // The toolbar's New Issue, and the button of "No issues yet".
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
+            // The detail's title and description, edited in place in the form: begun, written,
+            // or ended unwritten.
+            .{ .name = .@"issue.text.edit", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
+            .{ .name = .@"issue.text.save", .do = .to(.@"Op.EditIssue"), .payload = t.IssueTextChoice },
+            .{ .name = .@"issue.text.cancel", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
+            // The detail's fields, each written as it is picked.
+            .{ .name = .@"issue.labels", .do = .to(.@"Op.EditIssue"), .payload = t.IssueLabels },
+            .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
+            .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
+            .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
         },
     },
 };

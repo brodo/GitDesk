@@ -162,6 +162,21 @@ pub const NewIssueFields = struct {
     }
 };
 
+/// The fields of the detail of the issue selected, in the area Issues: its title and its
+/// description while each is edited, null while it is not (`issue.text.edit`)
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md).
+pub const IssueFields = struct {
+    title: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+
+    pub fn label(field: std.meta.FieldEnum(IssueFields)) []const u8 {
+        return switch (field) {
+            .title => "Title",
+            .description => "Description",
+        };
+    }
+};
+
 /// The fields of the dialog that signs in to a remote over HTTPS for git: the username, filled in
 /// where the URL names it, and the password, a secret
 /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).

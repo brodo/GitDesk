@@ -84,6 +84,30 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues" },
     },
+    // Begin to edit the title or the description of the issue selected in place, or end it
+    // unwritten. With no issue selected it does nothing, and says nothing.
+    .{
+        .name = .@"Op.EditIssueText",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+    },
+    // Write a change of the issue selected: the title or the description edited, its labels, its
+    // milestone, its parent or what blocks it; then read the issues again, whether the write failed
+    // or not. A title that is not valid stays in its field, which says why; a change that names
+    // what the issues read hold none of, or changes nothing, does nothing, and says nothing.
+    .{
+        .name = .@"Op.EditIssue",
+        .then = .stay,
+        .errors = &.{
+            .{ .name = .@"Form.Invalid", .do = .stay },
+            .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
+        },
+        .request = t.IssueEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+    },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.
     .{

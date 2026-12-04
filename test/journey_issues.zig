@@ -624,3 +624,120 @@ test "a read while the sheet is open keeps its labels by their names" {
         (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".labels,
     );
 }
+
+/// A session with the area Issues shown and `id` selected.
+fn selected(id: []const u8) !*Journey {
+    const j = try shownWith(example);
+    errdefer j.destroy();
+    j.send(.@"issue.select", .{ .issue = id });
+    return j;
+}
+
+/// The change the newest call of `Op.EditIssue` writes.
+fn change(j: *Journey) !t.IssueChange {
+    const r = (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue";
+    return r.change;
+}
+
+test "the title and the description are edited in place, and the title is needed" {
+    const j = try selected(parent_id);
+    defer j.destroy();
+    try expect(!(try issues(j)).issue.?.editingTitle);
+    // Begun, the field holds the title as it is.
+    j.send(.@"issue.text.edit", .{ .issueText = .title });
+    try expect((try issues(j)).issue.?.editingTitle);
+    try expectEqualStrings("The list shows every issue", (try j.form(.IssueForm)).fields.title.?);
+    j.edit(.{ .IssueForm = .{ .title = " " } });
+    try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.title.?);
+    // A title that is not valid stays in its field, and nothing is written.
+    j.send(.@"issue.text.save", .{ .issueText = .title });
+    try expectEqual(0, j.unresolved());
+    try expect((try issues(j)).issue.?.editingTitle);
+    j.edit(.{ .IssueForm = .{ .title = "  Every issue is a row " } });
+    j.send(.@"issue.text.save", .{ .issueText = .title });
+    try expectEqualStrings(parent_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
+    try expectEqualStrings("Every issue is a row", (try change(j)).title);
+    try expectEqualStrings("Changing the issue\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    var renamed = example.issues[0..].*;
+    renamed[0].title = "Every issue is a row";
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = .{
+        .issues = &renamed,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    } });
+    try expectEqual(0, j.unresolved());
+    // Written, the edit ends, and the detail shows what was read.
+    const detail = (try issues(j)).issue.?;
+    try expect(!detail.editingTitle);
+    try expectEqualStrings("Every issue is a row", detail.title);
+    try expectEqual(null, (try j.form(.IssueForm)).fields.title);
+
+    // The description, which Cancel ends unwritten; another issue selected ends an edit too.
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    try expectEqualStrings("Each row is an issue.", (try j.form(.IssueForm)).fields.description.?);
+    j.edit(.{ .IssueForm = .{ .description = "Rows." } });
+    j.send(.@"issue.text.cancel", .{ .issueText = .description });
+    try expect(!(try issues(j)).issue.?.editingDescription);
+    try expectEqual(null, (try j.form(.IssueForm)).fields.description);
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try expect(!(try issues(j)).issue.?.editingDescription);
+    try expectEqual(null, (try j.form(.IssueForm)).fields.description);
+    // A save of a text not edited does nothing, and says nothing.
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    j.edit(.{ .IssueForm = .{ .description = "Under its parent." } });
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqualStrings("Under its parent.", (try change(j)).description);
+}
+
+test "the labels, the milestone, the parent and the blockers are changed as they are picked" {
+    const j = try selected(sub_id);
+    defer j.destroy();
+    // What the menus offer: the open milestones; no parent under it or done; no blocker it blocks.
+    const detail = (try issues(j)).issue.?;
+    try expectEqual(1, detail.milestones.len);
+    try expect(detail.milestones[0].selected);
+    try expectEqualDeep(@as([]const []const u8, &.{ parent_id, blocker_id }), try linkIds(j, detail.parents));
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ parent_id, done_sub_id, blocker_id, closed_id }),
+        try linkIds(j, detail.blockers),
+    );
+    // Labels given and taken away, by their names: `bug` off, `ui` and `design` on.
+    j.send(.@"issue.labels", .{ .labels = &.{1}, .newLabels = &.{ "design", "" } });
+    const labels = (try change(j)).labels;
+    try expectEqualDeep(@as([]const []const u8, &.{ "ui", "design" }), labels.add);
+    try expectEqualDeep(@as([]const []const u8, &.{"bug"}), labels.remove);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+    // A milestone, none, a parent, none.
+    j.send(.@"issue.milestone", .{ .milestone = null });
+    try expectEqual(null, (try change(j)).milestone.id);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+    j.send(.@"issue.parent", .{ .parent = blocker_id });
+    try expectEqualStrings(blocker_id, (try change(j)).parent.id.?);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+    // The blockers: the one it has stays, another is added.
+    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{ blocker_id, closed_id } });
+    const blockers = (try change(j)).blockedBy;
+    try expectEqualDeep(@as([]const []const u8, &.{closed_id}), blockers.add);
+    try expectEqual(0, blockers.remove.len);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+
+    // What can't be written does nothing, and says nothing: a label that is not there, a comma, a
+    // milestone that is done, a parent under it, a blocker it blocks, and no change at all.
+    j.send(.@"issue.labels", .{ .labels = &.{9} });
+    j.send(.@"issue.labels", .{ .newLabels = &.{"a,b"} });
+    j.send(.@"issue.milestone", .{ .milestone = old_id });
+    j.send(.@"issue.parent", .{ .parent = sub_id });
+    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{blocker_id} });
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{sub_id} });
+    try expectEqual(0, j.unresolved());
+}

@@ -589,6 +589,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .RepositorySettingsDialog, .type = t.RemoteFields },
         .{ .name = .CreateAliasDialog, .type = t.AliasFields },
         .{ .name = .NewIssueDialog, .type = t.NewIssueFields },
+        .{ .name = .IssueForm, .type = t.IssueFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
@@ -1125,6 +1126,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
+        .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
         .{ .name = .@"Git.RemoveRemote" },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },

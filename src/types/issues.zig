@@ -93,6 +93,44 @@ pub const CreatedIssue = struct {
     id: []const u8,
 };
 
+/// A change of an issue `Git.EditIssue` writes, by whom git's identity names, now.
+pub const IssueEdit = struct {
+    /// The id of the issue, one of `Issues.issues`.
+    issue: []const u8,
+    change: IssueChange,
+};
+
+/// What a change of an issue changes. Labels and blockers are given and taken away, so that
+/// those another gave or took meanwhile stay as they are.
+pub const IssueChange = union(enum) {
+    /// Its title, one line.
+    title: []const u8,
+    /// The text under its title; empty for none.
+    description: []const u8,
+    /// Labels, by their names.
+    labels: Additions,
+    /// An open milestone; none for none, not even its parent's.
+    milestone: MaybeId,
+    /// The issue it is a sub-issue of; none for none.
+    parent: MaybeId,
+    /// The issues that block it, by their ids.
+    blockedBy: Additions,
+};
+
+/// An issue or a milestone a change names, by its id; null for none.
+pub const MaybeId = struct {
+    id: ?[]const u8 = null,
+};
+
+/// Names or ids given, and taken away.
+pub const Additions = struct {
+    add: []const []const u8 = &.{},
+    remove: []const []const u8 = &.{},
+};
+
+/// A text of an issue the detail edits in place.
+pub const IssueText = enum { title, description };
+
 /// Whether a milestone is worked on, done, or given up.
 pub const MilestoneStatus = enum { open, completed, retired };
 

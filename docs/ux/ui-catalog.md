@@ -799,8 +799,25 @@ meanwhile, and a read that fails says so in the notice.
   - Kind: form of labels and values
   - Notes: Labels, Milestone, Parent, Blocked by and Blocks (`GD_TEXT_labels`,
     `GD_TEXT_milestone`, `GD_TEXT_parent_issue`, `GD_TEXT_blocked_by`, `GD_TEXT_blocks`). An
-    issue named there is an `IssueLink`, whose click selects it, the filter showing it or not
-  - Actions: `issue.select`
+    issue named there is an `IssueLink`, whose click selects it, the filter showing it or not.
+    Labels, Milestone, Parent and Blocked by are changed there, each written as it is picked:
+    the labels of `IssuesModel.labels` by their places and new ones by their names
+    (`issue.labels`), which gives and takes away only what changed, so a label another gave
+    meanwhile stays; an open milestone of `IssueDetails.milestones`, or none, not even the
+    parent's (`issue.milestone`); a parent of `parents`, none under the issue and, for an open
+    one, none that is done or under one that is, or none (`issue.parent`); and the blockers of
+    `blockers`, none the issue blocks itself or through others (`issue.blockedBy`), given and
+    taken away as the labels are. What the issues read hold none of, or no change, writes
+    nothing and says nothing
+  - Actions: `issue.select`, `issue.labels`, `issue.milestone`, `issue.parent`, `issue.blockedBy`
+- `IssueTitle` and `IssueDescription` edited
+  - Kind: text field, text view
+  - Notes: `issue.text.edit` with `title` or `description` begins an edit in place: the form
+    `IssueForm` holds the text as it is (`IssueDetails.editingTitle`, `editingDescription`),
+    `issue.text.save` writes what it holds, and `issue.text.cancel` ends the edit unwritten.
+    The title is needed and one line, which its field says, and a save of one that is not
+    writes nothing; another issue selected ends an edit
+  - Actions: `issue.text.edit`, `issue.text.save`, `issue.text.cancel`
 - `IssueDescription`, `IssueComment`
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
@@ -810,9 +827,10 @@ meanwhile, and a read that fails says so in the notice.
 `placeholder`: "No issues yet" (`GD_TEXT_no_issues_yet`) in a repository with none, else "No
 issue selected" (`GD_TEXT_no_issue_selected`). New Issue (`GD_TEXT_new_issue`) in the toolbar
 while the area is shown, and the button of "No issues yet", send `issue.new.open`, which opens the
-sheet `NewIssueDialog` (8.6); the issue it writes is selected once the issues are read again. The
-detail shows its fields and changes none of them, and the area offers no Sync Issues, Comment or
-Close Issue.
+sheet `NewIssueDialog` (8.6); the issue it writes is selected once the issues are read again.
+Each change of the detail is written by git's identity, and the issues are read again after it,
+whether it failed or not; a failure shows in `ErrorDialog`. The area offers no Sync Issues,
+Comment or Close Issue.
 
 The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
 milestone's row with a signpost and its `progress` as its badge, the one the model selects

@@ -196,7 +196,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the issue selected, its fields, description and comments, each issue it names a link that
   selects it. New Issue opens a sheet of a title, a description, labels, a milestone, a parent and
   the issues that block it, which the core checks; the issue it writes, as git's identity names,
-  is selected once the issues are read again
+  is selected once the issues are read again; the detail's title and description are edited in
+  place, and its labels, milestone, parent and blockers changed as they are picked, each written
+  and read again
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
@@ -311,8 +313,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   They read the issues a repository keeps under `refs/issues/`, as `git issue` writes them, and
   its milestones, with
   [git-native-issuez](https://github.com/EuroZig/git-native-issuez), newest first, as
-  `git issue ls` lists them, each with the short id the library gives it, and write a new one
-  through the library, by git's identity
+  `git issue ls` lists them, each with the short id the library gives it, and write a new one or
+  a change of one through the library, by git's identity
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A status names why files are conflicted
   ([ADR 0071](docs/adr/index.md#0071)) and what each side

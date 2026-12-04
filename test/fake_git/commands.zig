@@ -918,7 +918,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads.
-        .@"Git.Issues", .@"Git.CreateIssue" => true,
+        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
@@ -1258,7 +1258,7 @@ pub fn leaveWork(
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.Issues" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
-        .@"Git.CreateIssue" => if (random.boolean()) {
+        .@"Git.CreateIssue", .@"Git.EditIssue" => if (random.boolean()) {
             _ = world.run(a, effect, request, subject) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
@@ -1693,6 +1693,15 @@ pub fn run(
                 else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
             return .{ .id = try a.dupe(u8, made.id) };
+        },
+        .@"Git.EditIssue" => {
+            const repo = try world.subjectRepo(subject);
+            try world.identified(repo);
+            const store = try world.issuesOf(repo);
+            issues_file.edit(world.w(), store, request, world.madeBy(repo)) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+            };
         },
         .@"Git.SetLocalConfig" => {
             const repo = mainOf(try world.subjectRepo(subject));

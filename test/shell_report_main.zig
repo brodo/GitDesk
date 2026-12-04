@@ -23,6 +23,14 @@ const todos = [_]report.Todo{
     // The writes: New Issue and its sheet.
     .{ .name = "issue.new.open", .issue = "aebe360" },
     .{ .name = "NewIssueDialog", .issue = "aebe360" },
+    // The detail's texts edited in place, and its fields changed as they are picked.
+    .{ .name = "issue.text.edit", .issue = "aebe360" },
+    .{ .name = "issue.text.save", .issue = "aebe360" },
+    .{ .name = "issue.text.cancel", .issue = "aebe360" },
+    .{ .name = "issue.labels", .issue = "aebe360" },
+    .{ .name = "issue.milestone", .issue = "aebe360" },
+    .{ .name = "issue.parent", .issue = "aebe360" },
+    .{ .name = "issue.blockedBy", .issue = "aebe360" },
 };
 
 /// The file of the shell that is no part of what it draws.

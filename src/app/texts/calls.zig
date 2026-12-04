@@ -97,6 +97,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CopyToClipboard" => "Couldn't Copy",
         .@"Op.CreateBranch" => "Couldn't Create the Branch",
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
+        .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
         .@"Op.CreateRepository" => "Couldn't Create the Repository",
         .@"Op.CreateTag" => "Couldn't Create the Tag",
         .@"Op.DeleteBranch" => "Couldn't Delete the Branch",
@@ -432,6 +433,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Reading the issues\u{2026}"
         else
             "Creating the issue\u{2026}",
+        .@"Op.EditIssue" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Changing the issue\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else
@@ -481,6 +486,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.ShowHistory",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
+        .@"Op.EditIssueText",
         => unreachable,
     };
 }

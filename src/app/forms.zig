@@ -330,6 +330,10 @@ fn check(
         },
         .CreateAliasDialog => errors.alias = required(v.alias),
         .NewIssueDialog => newIssue(a, facts.issues, v, errors),
+        // A title is checked while it is edited, which its field holds.
+        .IssueForm => if (v.title != null) {
+            errors.title = titleError(v.title);
+        },
         .AddWorktreeDialog => {
             errors.name = required(v.name);
             errors.path = folderError(facts.home, v.path);

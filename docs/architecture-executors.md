@@ -37,7 +37,7 @@ Why: [ADR 0042](adr/index.md#0042).
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
       with, and `Git.SetLocalConfig`
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones, and
-      `Git.CreateIssue`, which writes one
+      `Git.CreateIssue` and `Git.EditIssue`, which write one
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
@@ -777,7 +777,11 @@ How an executor works:
   the library reads it (`git var`): `Git.CreateIssue` writes a `NewIssue`, its labels by their
   names, its milestone, parent and blockers by their ids, and answers the id the library gave it
   (`gitdesk_issues.create`, which turns the request into the library's spec, once, for the
-  executor and the fake git). A write runs to its end when told to stop. Where git names no one,
+  executor and the fake git); `Git.EditIssue` writes an `IssueEdit`, one change of an issue:
+  its title, its description, the labels and the blockers it gives and takes away, or its
+  milestone and parent, none for none, a milestone of none not even the parent's
+  (`gitdesk_issues.edit`, the library's `Repo.update`). A write runs to its end when told to
+  stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is
   `Git.Failed` with its words ("the milestone is completed; reopen it first").
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the

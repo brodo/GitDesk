@@ -52,6 +52,14 @@ pub fn create(a: Allocator, store: *Store, request: t.NewIssue, who: t.Author) !
     return made;
 }
 
+/// Writes the change `request` of an issue of `store`, by `who` at its time, as the executor of
+/// `Git.EditIssue` does, with the same function.
+pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author) !void {
+    var sim = try writer(a, store, who);
+    try gitdesk_issues.edit(GitSim, a, &sim, request);
+    try sim.commit();
+}
+
 /// The library over `store`, writing as `who` at its time.
 fn writer(a: Allocator, store: *Store, who: t.Author) !GitSim {
     store.identity = .{ .name = who.name, .email = who.email };

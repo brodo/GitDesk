@@ -308,7 +308,13 @@ none crosses as JSON text.
   the issues read have none of in the same way. `Op.CreateIssue`, the submit of the sheet New
   Issue, blocks the window: its request is the issue the sheet holds, its labels by their names,
   and it writes it (`Git.CreateIssue`), selects the issue made, and reads the issues again
-  (`Git.Issues`), which ends it. A write that fails reads them too, as another may have changed
+  (`Git.Issues`), which ends it. `Op.EditIssue` writes a change of the issue selected the same
+  way (`Git.EditIssue`): a title or a description the form `IssueForm` holds, which
+  `Op.EditIssueText`, reading nothing, begins and ends, or a field the detail picked; `prepare`
+  turns labels and blockers into what is given and taken away, and fails a title that is not
+  valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, or
+  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. A write
+  that fails reads them too, as another may have changed
   them, and the call fails with the write's error; a read after a write that ended that fails ends
   the call, which keeps what was read
   ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`

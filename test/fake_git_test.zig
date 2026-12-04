@@ -969,6 +969,44 @@ test "a new issue is written the same, but for its id and when, and with no iden
     try expectEqual(fake_now.issues.len, (try f.call(.@"Git.Issues", {})).issues.len);
 }
 
+test "a change of an issue is written the same: its title, description, labels, milestone, parent and blockers" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    try bothWithIssues(s, f, repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const real_next = milestoneNamed(try s.call(.@"Git.Issues", repo, {}), "1.0");
+    const fake_next = milestoneNamed(try f.call(.@"Git.Issues", {}), "1.0");
+    const changes = [_]t.IssueChange{
+        .{ .title = "Every issue is a row" },
+        .{ .description = "Rows.\n\nNested." },
+        .{ .labels = .{ .add = &.{"design"}, .remove = &.{"bug"} } },
+        .{ .milestone = .{} },
+        .{ .parent = .{ .id = ids[3] } },
+        .{ .blockedBy = .{ .add = &.{ids[4]}, .remove = &.{ids[2]} } },
+    };
+    for (changes) |each| {
+        try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[1], .change = each });
+        try f.call(.@"Git.EditIssue", .{ .issue = ids[1], .change = each });
+    }
+    // A milestone again, by its id on each side.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[3], .change = .{ .milestone = .{ .id = real_next } } });
+    try f.call(.@"Git.EditIssue", .{ .issue = ids[3], .change = .{ .milestone = .{ .id = fake_next } } });
+    const real = try s.call(.@"Git.Issues", repo, {});
+    try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
+    for (real.issues) |issue| if (std.mem.eql(u8, issue.id, ids[1])) {
+        try std.testing.expectEqualStrings("Every issue is a row", issue.title);
+        try std.testing.expectEqualStrings(ids[3], issue.parent.?);
+        try std.testing.expectEqual(1, issue.blockedBy.len);
+    };
+    // What the library refuses is refused on both sides alike: an issue that blocks itself.
+    const loop: t.IssueEdit = .{ .issue = ids[1], .change = .{ .blockedBy = .{ .add = &.{ids[1]} } } };
+    _ = try s.expectFailure(.@"Git.EditIssue", repo, loop);
+    try f.fails(.@"Git.EditIssue", loop);
+}
+
 fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
     try std.testing.expectEqualSlices(u32, x, y);
     try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);

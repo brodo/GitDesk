@@ -132,6 +132,7 @@ pub const routed = [_]M.Effect{
     // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .@"Git.Issues",
     .@"Git.CreateIssue",
+    .@"Git.EditIssue",
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
@@ -399,6 +400,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.Issues" => issues.read(work),
         .@"Git.CreateIssue" => issues.create(work, request),
+        .@"Git.EditIssue" => issues.edit(work, request),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
         .@"Git.Pull" => remote.pull(work, request),

@@ -265,7 +265,10 @@ The library's rule, applied to GitDesk:
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its
     place in their labels: a read while it is open moves each to the place of its name, and one
-    no issue has any more becomes a new label of the form, by its name
+    no issue has any more becomes a new label of the form, by its name. Which texts of the issue
+    selected are edited in place is the core's (`IssuesArea.editing`), and the text typed is the
+    form `IssueForm`'s, its field null while it is not edited; another issue selected, the issue
+    gone from a read, or the area shown again ends the edits
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved
