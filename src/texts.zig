@@ -106,10 +106,18 @@ pub const blocked_by = "Blocked by";
 pub const blocks = "Blocks";
 pub const no_issues_yet = "No issues yet";
 pub const no_issue_selected = "No issue selected";
-// The toolbar's button and the one of "No issues yet" that open the sheet New Issue
-// (`issue.new.open`), and the sheet's title and its button that writes it.
+// The toolbar's button that opens the sheet New Issue (`issue.new.open`), the sheet's title and
+// its button that writes it; a menu's item and the button of "No issues yet" that open it end in
+// an ellipsis.
 pub const new_issue = "New Issue";
+pub const new_issue_ellipsis = "New Issue\u{2026}";
 pub const create_issue = "Create Issue";
+// The detail's button that begins the edit of the title or of the description
+// (`issue.text.edit`) and the one that writes it (`issue.text.save`), and the choice of no
+// milestone, no parent, no label and no blocker where one is picked.
+pub const edit = "Edit";
+pub const save = "Save";
+pub const none = "None";
 // The detail's buttons that write the comment "Add a comment" holds (`issue.comment`), close the
 // issue selected (`issue.close`) and open a closed one again (`issue.reopen`).
 pub const comment = "Comment";
