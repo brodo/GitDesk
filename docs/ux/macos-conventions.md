@@ -240,6 +240,117 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## A list whose rows nest
+
+[Outline views](https://developer.apple.com/design/human-interface-guidelines/outline-views),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls),
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout)
+
+- **Rows that hold rows are an outline view,** a table with disclosure triangles that show the
+  levels under a row; data with no hierarchy is a table. The hierarchy is in the first column.
+- **A row under another is indented:** people take what is indented as belonging to the row
+  before it, and what is aligned as related.
+- **A container's triangle points to the trailing side while what it holds is hidden and down
+  while it shows;** a click on it opens that container alone, Option-click everything under it.
+- **The containers people opened are kept** and shown open next time, so they needn't find their
+  way back.
+- **A list that leads somewhere keeps its selected row highlighted,** to show the path taken.
+- **A single column without a heading has a label or a header that says what it lists.**
+- **Row text is short:** a long item shows its title in the list, its content in a detail view
+  beside it. Text that doesn't fit is cut, best in the middle where its ends tell items apart.
+- **An outline sits well at the leading side of a split view,** with what it leads to beside it.
+- The pages don't say whether a container's own row can be selected, whether containers start
+  open, nor what a row of two lines shows under its title. Finder's list view selects a folder's
+  row and opens it by its triangle, and starts with every folder closed.
+
+GitDesk: the issues of the area Issues are an `NSOutlineView` of one column, in the inset style,
+as the commits are a table (`IssuesScreen.swift`): a row of 44 points, the issue's title on its
+first line and under it, in secondary text, its short id, its labels as tinted capsules and
+"Blocked" on an orange one, a word beside the color. A sub-issue is a row under its parent's,
+indented by AppKit's step of the outline; a parent's row has the triangle and, at its trailing
+end, how many of its sub-issues are done ("1/3") in secondary text with digits of one width, as
+the sidebar has a count. Unlike a folder of branches, a parent is an issue: a click selects it
+and shows it in the detail, and its triangle alone opens and closes it, with Option everything
+under it, as Finder's folders do; the arrow keys open and close it too, as AppKit's outline
+does. A parent starts closed, as a folder of branches does, and one that holds the issue
+selected opens as that issue comes into the list, so a selection stays in sight. Those open
+are the shell's, kept by the issue's id for each repository across launches, as the sidebar
+keeps its folders (`issues.folders.<path>`), and not under a UI script. The header over the
+list names what it lists, "Issues" or the milestone's name, and counts it ("3 open issues"), as
+the history's header does; while it lists none, the core's sentence says why, in secondary text
+under the header.
+
+## A search field and a filter over a list
+
+[Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields),
+[Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls),
+[Pop-up buttons](https://developer.apple.com/design/human-interface-guidelines/pop-up-buttons)
+
+- **A search field has a search icon, a clear button and a placeholder** that says what can be
+  searched. Searching starts as people type, the results refined with each character.
+- **In macOS a search field goes at the trailing side of the toolbar** where it searches across
+  the panes of a split view, as Mail's and Notes' do, and **at the top of the list it filters**
+  where it filters that list alone, apart from the detail beside it, as Settings' sidebar has it:
+  over the list, so it reads as of that list.
+- **A scope bar or tokens narrow a search** among clearly defined categories, starting from the
+  broader scope.
+- **A segmented control offers closely related choices that affect a view,** one choice or
+  several; it either selects or acts, never both, and holds text or symbols, not both. Its
+  labels are nouns in title case, its segments of about one width, five to seven at most; with
+  text labels it needs no introductory text. In macOS a tab view, not a segmented control,
+  switches views in the main area, and each segment has a tooltip where the app has tooltips.
+- **A pop-up button is for a flat list of exclusive choices,** with a useful default, whose
+  choices people can guess from a label or from the item it shows; it saves room where the
+  choices needn't all show.
+- The pages don't say how a filter and a search field stand together over a list, nor what a
+  list says when its filter hides everything.
+
+GitDesk: over the issues, a search field the width of the list (`NSSearchField`, the core's
+placeholder "Search"), which sends `issues.search` at each keystroke, and empty from its clear
+button and Escape, and shows the model's text while it isn't typed into, as the filter of the
+changed files does; under it, Open and Closed, a segmented control of one choice
+(`IssueState.text`) at the leading side, which filters the list and switches no view, and at
+the trailing side a pop-up button of the labels, whose first item, "All Labels", is the default
+and whose others are the labels the issues have, the one the list is filtered by shown; it has
+the core's "Label" as its accessibility label and tooltip, and no introductory label, which the
+list's narrow width has no room for and which "All Labels" makes needless. The filter and the
+search are the core's: the shell filters nothing. While the filter shows no issue, the list
+says the core's sentence why.
+
+## A detail of labelled fields
+
+[Labels](https://developer.apple.com/design/human-interface-guidelines/labels),
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout),
+[Boxes](https://developer.apple.com/design/human-interface-guidelines/boxes)
+
+- **Text people don't edit is a label;** a large amount of text is a text view, which scrolls.
+- **Label colors give the relative importance:** the primary for what matters most, the
+  secondary and tertiary for what is less, as the system defines them.
+- **Useful text is selectable,** so people can copy it: an error, an address, a serial number.
+- **What matters most is at the top and the leading side;** elements are aligned so they scan,
+  and related ones grouped by space, a container or a separator.
+- **A box groups related content** and is small beside its view; padding and alignment, not
+  boxes in boxes, group within it. A title, where it helps, is a short phrase over the box.
+- The pages don't speak of a link that leads within the app, nor of how the label of a value
+  stands beside it. A form of macOS, as Finder's Get Info and the settings, has each label at the
+  trailing side of a column before its value.
+
+GitDesk: the detail of the issue selected is a view that scrolls (`IssueDetailView`): its title,
+large and semibold; under it a line of its short id, Open or Closed on a tinted capsule, its
+workflow state, its author and its date, each a separate label in secondary text, as the
+commit's details have theirs; then its fields in a grid, each label at the trailing side of a
+column in secondary text, its value beside it: Labels as capsules, the milestone's name, and
+Parent, Blocked by and Blocks, an issue each to a line, its short id and its title, the title a
+link: a borderless button drawn in the system's link color, which sends `issue.select`, with a
+mark of Open or Closed before it whose label and help are `IssueState.text`. A field with
+nothing to show is left out. Under a separator the description, then each comment under its
+author and date, after a separator, all in labels that wrap and can be selected, the text as it
+was written. The detail writes nothing. While no issue is selected, the pane shows a symbol and
+the core's sentence in the middle, as the diff does where it has no rows: "No issues yet" or "No
+issue selected".
+
 ## Icons
 
 [Icons](https://developer.apple.com/design/human-interface-guidelines/icons),
