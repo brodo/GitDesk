@@ -69,7 +69,7 @@ as with any area.
 ## Consequences
 
 - To undo: remove the area's row, its two models and its operations; nothing on disk changes.
-- [docs/ux/macos-conventions.md](../../ux/macos-conventions.md) gets a section on a list whose
+- [docs/ux/macos-conventions.md](../ux/macos-conventions.md) gets a section on a list whose
   rows nest and on the detail's fields, before the shell is built.
 - The window's snapshots of the smoke test are shown before the shell's part is merged.
 - Markdown in a description and a comment is shown as text; drawing it is a choice of its own.
