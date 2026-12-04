@@ -74,6 +74,7 @@ pub fn build(b: *std.Build) void {
     const machine = modules.machine;
     const layers = modules.layers;
     const app = modules.app;
+    const issuez = modules.issuez;
     const machine_file = b.path("src/machine.zig");
 
     // The C header of the core's ABI, for the shells. It isn't checked in.
@@ -201,6 +202,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "issuez", .module = issuez },
                 .{ .name = "probe_options", .module = probe_options.createModule() },
             },
         }),
@@ -302,6 +304,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_app", .module = app },
             .{ .name = "nightwatch", .module = nightwatch },
+            .{ .name = "issuez", .module = issuez },
             .{ .name = "gitdesk_askpass", .module = askpass_module },
             .{ .name = "gitdesk_build", .module = build_name },
         },
@@ -418,6 +421,17 @@ pub fn build(b: *std.Build) void {
     _ = layers_dir.addCopyDirectory(b.path("third_party/nightwatch/src"), "nightwatch", .{
         .include_extensions = &.{".zig"},
     });
+    // The files of git-native-issuez's module `issuez`, and none of its programs': its root's and
+    // those of the folders it imports.
+    const issuez_src = modules.issuez_dep.path("src");
+    for ([_][]const u8{ "root.zig", "sort.zig", "userdir.zig" }) |name| {
+        _ = layers_dir.addCopyFile(issuez_src.path(b, name), b.fmt("issuez/{s}", .{name}));
+    }
+    for ([_][]const u8{ "auth", "backend", "engine", "format", "import", "mirror", "model" }) |folder| {
+        _ = layers_dir.addCopyDirectory(issuez_src.path(b, folder), b.fmt("issuez/{s}", .{folder}), .{
+            .include_extensions = &.{".zig"},
+        });
+    }
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{
@@ -510,6 +524,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
                 .{ .name = "gitdesk_core", .module = core },
+                .{ .name = "issuez", .module = issuez },
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
@@ -525,12 +540,14 @@ pub fn build(b: *std.Build) void {
         .dependOn(&run_core_tests.step);
 }
 
-/// The library, GitDesk's machine, its layers and its app core, for `target`, built `optimize`,
-/// and the build they are made from.
+/// The library, git-native-issuez's `issuez`, GitDesk's machine, its layers and its app core, for
+/// `target`, built `optimize`, and the build they are made from.
 const Modules = struct {
     target: std.Build.ResolvedTarget,
     uim_dep: *std.Build.Dependency,
     uim: *std.Build.Module,
+    issuez_dep: *std.Build.Dependency,
+    issuez: *std.Build.Module,
     machine: *std.Build.Module,
     layers: *std.Build.Module,
     app: *std.Build.Module,
@@ -551,6 +568,10 @@ fn addModules(
         .@"sanitize-thread" = sanitize_thread orelse false,
     });
     const uim = uim_dep.module("uim");
+
+    // The issues a repository keeps, which the executors read and the fake git keeps in memory.
+    const issuez_dep = b.dependency("git_native_issuez", .{ .target = target, .optimize = optimize });
+    const issuez = issuez_dep.module("issuez");
 
     // GitDesk's machine, written in Zig.
     const machine = b.createModule(.{
@@ -588,6 +609,8 @@ fn addModules(
         .target = target,
         .uim_dep = uim_dep,
         .uim = uim,
+        .issuez_dep = issuez_dep,
+        .issuez = issuez,
         .machine = machine,
         .layers = layers,
         .app = app,
@@ -616,6 +639,7 @@ fn addSimulationTest(
                 .{ .name = "gitdesk_machine", .module = modules.machine },
                 .{ .name = "gitdesk_app", .module = modules.app },
                 .{ .name = "gitdesk_build", .module = modules.build_name },
+                .{ .name = "issuez", .module = modules.issuez },
                 .{ .name = "simulation_options", .module = simulation_options },
             },
         }),

@@ -297,6 +297,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   outside GitDesk, so it shows
   ([ADR 0136](docs/adr/index.md#0136),
   [ADR 0157](docs/adr/index.md#0157)).
+  They read the issues a repository keeps under `refs/issues/`, as `git issue` writes them, and
+  its milestones, with
+  [git-native-issuez](https://github.com/EuroZig/git-native-issuez), whose answer the window
+  holds and no view shows
+  ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A status names why files are conflicted
   ([ADR 0071](docs/adr/index.md#0071)) and what each side
   did to each, modified, added or deleted, by which the conflicts dialog words its choices
@@ -480,7 +485,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 Not there yet:
 
 - **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
-  of the machine and sends every action, as `zig build shell-report` counts them.
+  of the machine and sends every action but `issues.load`, which reads the issues no view shows
+  yet, as `zig build shell-report` counts them.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
 known and no task ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)),
@@ -498,7 +504,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `third_party/`: nightwatch, with two patches
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
-  `THIRD_PARTY_NOTICES.md` names it with its license, beside Zig's standard library and
+  git-native-issuez is a package `build.zig.zon` names by its URL and hash, and no copy.
+  `THIRD_PARTY_NOTICES.md` names both with their licenses, beside Zig's standard library and
   compiler-rt and what they ported from musl and LLVM, which the app holds too; the macOS app
   carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`, an entry
   for each version, both of which the build hands the core

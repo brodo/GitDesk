@@ -36,6 +36,8 @@ Why: [ADR 0042](adr/index.md#0042).
       ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
       with, and `Git.SetLocalConfig`
+    - the issues the repository keeps: `Git.Issues`, which reads them and its milestones
+      ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
     watcher of the working tree open (ADR 0136, ADR 0157), and the intervals `Fetch.Due` and
@@ -111,7 +113,7 @@ How an executor works:
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
-    `remote.zig`;
+    `remote.zig`; `issues.zig` alone imports git-native-issuez;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 
   Within a file the map names cycles that are accepted: a command that may ask points at the
@@ -742,6 +744,27 @@ How an executor works:
     the helper with it, and remove the socket.
   - **The app core asks the person** in a dialog of the question's kind, and hands the answer on
     or gives git up ([architecture-operations.md](architecture-operations.md), "git's questions").
+- **The issues** a repository keeps under `refs/issues/` and its milestones under
+  `refs/milestones/`, as `git issue` writes them, are read by git-native-issuez, a package
+  `build.zig.zon` names by its URL and hash, whose module `issuez` the executor of `Git.Issues`
+  alone imports (`src/exec/issues.zig`,
+  [ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). Its `Repo` runs over `GitProcess`,
+  which starts the git of the settings in the working tree of the call's subject with that
+  working tree's environment, keeps its `cat-file` open for the read, and kills its git once the
+  job is cancelled, whose flag it is handed; the read is killed when told to stop. The library
+  reads the settings of git's config (`issue.workflowStates`, `issue.doneStates`), loads every
+  issue and milestone, and projects them as its front ends do; the executor answers that in the
+  machine's types, `Issues`, and nothing of the library's leaves its file. An issue deleted is
+  left out. An issue is `open`, or `closed` where it is done: closed, or in a state the config
+  counts as done. Its labels and its workflow state are places in the lists of the result, the
+  labels by their names and the states in the config's order, then those only an issue names;
+  its milestone, its parent and its blockers are ids: the milestone its own or its parent's, the
+  parent one that is there and makes no cycle, the blockers those that are there. Its comments
+  are those written as text, as the library's front end shows each, and not a change of a field
+  or of the state alone. A milestone has how many of the issues in it that have no sub-issue are
+  done, and how many there are. A failure of git is `Git.Failed` with what git said, a folder
+  with no repository `Repository.Missing`, and what the library refuses `Git.Failed` with its
+  words ("the issues of … can't be read: issue data is damaged").
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the

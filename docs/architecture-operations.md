@@ -290,7 +290,10 @@ none crosses as JSON text.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
   first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
   `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
-  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.ListPrograms`
+  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.LoadIssues`,
+  which `issues.load` starts beside the window's other calls, keeps the issues and milestones it
+  read for the working tree open (`Window.issues`), until another opens
+  ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one
   of those, and a save keeps the program chosen with its name. Where the read failed, it keeps

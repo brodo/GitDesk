@@ -57,6 +57,7 @@ const RemoteTrouble = causes_file.RemoteTrouble;
 const GitTrouble = causes_file.GitTrouble;
 const causes = causes_file.causes;
 const outside_file = @import("outside.zig");
+const issues_file = @import("issues.zig");
 
 /// The editors and the terminals of the platform, and an editor the settings may name that is no
 /// longer installed.
@@ -855,6 +856,16 @@ pub const World = struct {
         const d = diffs_prng.random();
         if (one(d, 4) and repo.operation == null and repo.conflicts.items.len == 0) {
             try world.writeFile(repo, if (d.boolean()) repo_file.too_long_file else repo_file.not_utf8_file);
+        }
+        // One repository in two keeps issues, with ids drawn from the seed. Drawn apart, as the
+        // programs are.
+        var issues_prng: std.Random.DefaultPrng = .init(world.seed ^ 0xa54ff53a5f1d36f1);
+        if (one(issues_prng.random(), 2)) {
+            const store = try issues_file.empty(a, world.seed);
+            var sim = try issues_file.open(a, store);
+            try issues_file.writeExample(@import("issuez").GitSim, a, &sim);
+            try sim.commit();
+            repo.git.issues = store;
         }
     }
 

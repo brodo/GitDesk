@@ -50,6 +50,7 @@ const worktrees = @import("worktrees.zig");
 const rewrite = @import("rewrite.zig");
 const watcher = @import("watcher.zig");
 const askpass = @import("askpass.zig");
+const issues = @import("issues.zig");
 
 pub const M = shared.M;
 pub const t = shared.t;
@@ -128,6 +129,8 @@ pub const routed = [_]M.Effect{
     .@"Git.RemoveRemote",
     .@"Git.RepositorySettings",
     .@"Git.SetLocalConfig",
+    // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .@"Git.Issues",
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
@@ -320,6 +323,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Log",
         .@"Git.Compare",
         .@"Git.RepositorySettings",
+        .@"Git.Issues",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -392,6 +396,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.SetRemote" => remote.setRemote(work, request),
         .@"Git.RemoveRemote" => remote.removeRemote(work),
         .@"Git.RepositorySettings" => remote.readSettings(work),
+        .@"Git.Issues" => issues.read(work),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
         .@"Git.Pull" => remote.pull(work, request),
@@ -430,4 +435,5 @@ test {
     _ = rewrite;
     _ = watcher;
     _ = askpass;
+    _ = issues;
 }

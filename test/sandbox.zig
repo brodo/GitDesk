@@ -385,6 +385,19 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
+    /// Writes the issues and milestones of the fake's example (`fake_git/issues.zig`) into the
+    /// repository at `repository`, through git-native-issuez over git, as `git issue` writes them.
+    pub fn writeIssues(s: *Sandbox, repository: []const u8) !void {
+        const GitProcess = @import("issuez").GitProcess;
+        var backend = try GitProcess.open(s.io, s.gpa, .{
+            .path = repository,
+            .environ_map = &s.harness_env,
+            .git = s.git_program,
+        });
+        defer backend.close();
+        try @import("fake_git/issues.zig").writeExample(GitProcess, s.arena(), &backend);
+    }
+
     /// A commit `commitFile` makes: the file, what it holds, and the summary.
     pub const Commit = struct { file: []const u8, data: []const u8, summary: []const u8 };
 

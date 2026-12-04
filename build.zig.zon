@@ -6,6 +6,13 @@
     .dependencies = .{
         .uim = .{ .path = "uim" },
         .nightwatch = .{ .path = "third_party/nightwatch" },
+        // The issues a repository keeps under refs/issues/, which the executors read through its
+        // module `issuez` (docs/adr/0286-issues-are-an-area-of-the-window.md): the commit of its
+        // release 0.7.1. As a dependency it builds the library alone.
+        .git_native_issuez = .{
+            .url = "https://github.com/EuroZig/git-native-issuez/archive/1842459e84a7b7d1f33445f157b9aea50b388c2b.tar.gz",
+            .hash = "git_native_issuez-0.7.1-FYi7LEkTQwAR7PCVcAw7uHaXxGui6PtxZyq4cpJ-0hiv",
+        },
     },
     .paths = .{
         "build.zig",

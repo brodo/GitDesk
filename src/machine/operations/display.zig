@@ -29,6 +29,17 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
     },
+    // Read the issues and milestones the repository keeps
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{
+        .name = .@"Op.LoadIssues",
+        .then = .stay,
+        .mode = .concurrent,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Issues"},
+    },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.
     .{

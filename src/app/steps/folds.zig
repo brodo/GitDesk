@@ -93,6 +93,7 @@ pub fn fold(
             app.recountTagsWaiting(saved.repository);
         },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
+        .@"Git.Issues" => app.issues.set(app.gpa, result),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);

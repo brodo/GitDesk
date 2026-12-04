@@ -31,6 +31,9 @@ pub const Layer = enum {
     /// The file watcher, a copy in `third_party/` that the executors import, listed so that a
     /// path through `nightwatch` is followed into it. It may do any IO.
     watcher,
+    /// git-native-issuez's module `issuez`, a package the executors import to read the issues a
+    /// repository keeps, listed so that a path through it is followed. It may do any IO.
+    issues,
 };
 
 pub const check = uim.layers.Layering(Layer);
@@ -75,9 +78,10 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     },
     .executors = .{
         .imports = &.{.executors},
-        // The file watcher (docs/adr/index.md#0136), and what the askpass helper and the executors
-        // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
-        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass" },
+        // The file watcher (docs/adr/index.md#0136), what the askpass helper and the executors
+        // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), and the
+        // library of issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass", "issuez" },
         .io = .any,
         .refused = &outside_executors,
     },
@@ -104,6 +108,13 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     .watcher = .{
         .imports = &.{.watcher},
         .modules = &.{ "nightwatch", "build_options", "main" },
+        .io = .any,
+        .reads_process = true,
+    },
+    // Its version, which its build hands it.
+    .issues = .{
+        .imports = &.{.issues},
+        .modules = &.{ "issuez", "version" },
         .io = .any,
         .reads_process = true,
     },

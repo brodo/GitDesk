@@ -5624,6 +5624,89 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     _ = try s.expectFailure(.@"Git.RemoveRemote", repo, {});
 }
 
+test "the issues a repository keeps are read with their labels, milestones, parents, blockers and comments" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+
+    // None yet: the workflow states are git-native-issuez's.
+    const none = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(0, none.issues.len);
+    try expectEqual(0, none.milestones.len);
+    try expectEqual(0, none.labels.len);
+    try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, none.workflowStates);
+
+    try s.writeIssues(repo);
+    const read = try s.call(.@"Git.Issues", repo, {});
+    const ids = @import("fake_git/issues.zig").example_ids;
+    try expectEqual(ids.len, read.issues.len);
+    for (ids, read.issues) |id, issue| try expectEqualStrings(id, issue.id);
+    try expectStrings(&.{ "bug", "ui" }, read.labels);
+    // The states git's config names, then the one only an issue is in.
+    try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
+    // By their names, each with how many of its issues are done.
+    try expectEqual(2, read.milestones.len);
+    const done = read.milestones[0];
+    const next = read.milestones[1];
+    try expectEqualStrings("0.9", done.name);
+    try expectEqual(.completed, done.status);
+    try expectEqual(.{ 0, 0 }, .{ done.done, done.total });
+    try expectEqualStrings("1.0", next.name);
+    try expectEqual(.open, next.status);
+    // Of the list's issue, its sub-issue counts, which is in its milestone too; and the progress'.
+    try expectEqual(.{ 0, 2 }, .{ next.done, next.total });
+
+    const list = read.issues[0];
+    try expectEqualStrings("The list shows every issue", list.title);
+    try expectEqual(.open, list.state);
+    try expectEqualSlices(u32, &.{ 0, 1 }, list.labels);
+    try expectEqualStrings(next.id, list.milestone.?);
+    try expectEqual(null, list.parent);
+    try expectEqualStrings("in-progress", read.workflowStates[list.workflow.?]);
+    try expectEqualStrings("Ada Lovelace", list.author.name);
+    try expectEqual(1794920580, list.author.time);
+    try expectEqual(60, list.author.offset);
+    try expectEqualStrings("Each row is an issue.\n\nA sub-issue is a row under its parent.", list.description);
+    try expectEqual(1, list.comments.len);
+    try expectEqualStrings("Grace Hopper", list.comments[0].author.name);
+    try expectEqualStrings("Seen in the second window too.\n\nAnd in the first.", list.comments[0].text);
+
+    const rows = read.issues[1];
+    try expectEqualStrings(ids[0], rows.parent.?);
+    try expectStrings(&.{ids[2]}, rows.blockedBy);
+    try expectEqualSlices(u32, &.{1}, rows.labels);
+    // No milestone of its own: it is in its parent's.
+    try expectEqualStrings(next.id, rows.milestone.?);
+    try expectEqualStrings("backlog", read.workflowStates[rows.workflow.?]);
+    try expectEqual(0, rows.comments.len);
+    // A change of the state alone is no comment.
+    const library = read.issues[2];
+    try expectEqual(.closed, library.state);
+    try expectEqual(null, library.workflow);
+    try expectEqual(0, library.comments.len);
+    try expectEqualStrings("review", read.workflowStates[read.issues[3].workflow.?]);
+    // Done in a state of its own, which git's config counts as done.
+    try expectEqual(.closed, read.issues[4].state);
+
+    // A linked worktree reads the issues of its repository.
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", "--detach", try s.path("linked") });
+    try expectEqual(ids.len, (try s.call(.@"Git.Issues", try s.path("linked"), {})).issues.len);
+    // A read whose call was cancelled fails as `Cancelled`.
+    const cancelled = s.job(.@"Git.Issues", repo, {});
+    cancelled.cancel(try s.executor(.@"Git.Issues"));
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"Git.Issues", cancelled));
+    try expectEqual(.Cancelled, s.failure.?.name);
+    // A folder that holds no repository has no issues to read.
+    try s.write("plain/a.txt", "a\n");
+    _ = try s.expectError(.@"Git.Issues", .@"Repository.Missing", try s.path("plain"), {});
+}
+
+fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
+    try expectEqual(expected.len, actual.len);
+    for (expected, actual) |e, a| try expectEqualStrings(e, a);
+}
+
 test "a worktree is added with a branch checked out, and removed with its changes" {
     const s = try Sandbox.create();
     defer s.destroy();

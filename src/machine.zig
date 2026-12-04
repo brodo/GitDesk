@@ -623,6 +623,9 @@ pub const machine: uim.Machine = .{
             .do = .to(.@"Op.LoadRepositorySettings"),
             .when = .repositoryOpen,
         },
+        // Read the issues and milestones the repository keeps
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .{ .name = .@"issues.load", .do = .to(.@"Op.LoadIssues"), .when = .repositoryOpen },
         // Repository › Edit Alias… and Remove Alias, for the repository open
         // (docs/adr/index.md#0172).
         .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
@@ -1109,6 +1112,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
         // ---- what the repository settings read and write (ADR 0121) ----
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
+        // ---- the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
+        .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
         .{ .name = .@"Git.RemoveRemote" },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },

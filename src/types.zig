@@ -10,9 +10,9 @@
 //! The types are written by role, a file each in `types/`: what git's status
 //! says (`status`), the settings (`settings`), the fields of the forms
 //! (`forms`), the params and payloads (`params`), diffs (`diff`), the requests
-//! and results of the effects (`effects`), the live state (`state`) and the
-//! view models (`models`). This file names each, as the machine and the app
-//! core read them.
+//! and results of the effects (`effects`), the issues a repository keeps
+//! (`issues`), the live state (`state`) and the view models (`models`). This
+//! file names each, as the machine and the app core read them.
 
 const status = @import("types/status.zig");
 const settings = @import("types/settings.zig");
@@ -20,6 +20,7 @@ const forms = @import("types/forms.zig");
 const params = @import("types/params.zig");
 const diff = @import("types/diff.zig");
 const effects = @import("types/effects.zig");
+const issues = @import("types/issues.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
 
@@ -252,6 +253,13 @@ pub const OpenRequest = effects.OpenRequest;
 pub const OpenIn = effects.OpenIn;
 pub const GitConfigIn = effects.GitConfigIn;
 pub const ExternalTarget = effects.ExternalTarget;
+
+pub const Issues = issues.Issues;
+pub const IssueState = issues.IssueState;
+pub const Issue = issues.Issue;
+pub const IssueComment = issues.IssueComment;
+pub const MilestoneStatus = issues.MilestoneStatus;
+pub const Milestone = issues.Milestone;
 
 pub const ContinueWithheld = state.ContinueWithheld;
 pub const FetchWithheld = state.FetchWithheld;

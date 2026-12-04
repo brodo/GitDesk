@@ -1,6 +1,8 @@
 //! GitDesk's layers, checked from the source, by the rules of `gitdesk_layers`
 //! (tools/layers.zig). The build copies the `.zig` files of `src/`, of
-//! `askpass/` and of the library's `src/`, as `uim/`, beside this file, so `@embedFile` reads them and
+//! `askpass/`, of the library's `src/`, as `uim/`, of the file watcher's, as
+//! `nightwatch/`, and of git-native-issuez's module, as `issuez/`, beside this
+//! file, so `@embedFile` reads them and
 //! the check reads their folders by the path `sources` gives it. It checks the
 //! machine by type, whose root makes its namespaces public; the app core checks
 //! its own files by type, from `src/app_types_test.zig` (ADR 0197), which this
@@ -53,6 +55,7 @@ const folders = [_]check.Folder{
         .layer = .watcher,
         .root = .{ .module = "nightwatch", .path = "nightwatch.zig" },
     },
+    .{ .dir = "issuez", .path = "issuez", .layer = .issues, .root = .{ .module = "issuez", .path = "root.zig" } },
 };
 
 /// Every file the check knows: `files` and those of `folders`.

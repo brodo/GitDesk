@@ -865,6 +865,57 @@ test "the repository settings read back what they set, and origin removed is no 
     try f.fails(.@"Git.RemoveRemote", {});
 }
 
+test "the issues a repository keeps read the same, none and the example, but for the ids of milestones" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    const fake_issues = @import("fake_git/issues.zig");
+
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+    try s.writeIssues(repo);
+    const store = try fake_issues.empty(f.arena(), 0x286);
+    var sim = try fake_issues.open(f.arena(), store);
+    try fake_issues.writeExample(@import("issuez").GitSim, f.arena(), &sim);
+    try sim.commit();
+    f.repo.git.issues = store;
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+}
+
+/// `real` and `faked` are the same, but for the ids of their milestones, which git-native-issuez
+/// draws at random: a milestone is named by its name.
+fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
+    const strings = struct {
+        fn expect(x: []const []const u8, y: []const []const u8) !void {
+            try expectEqual(x.len, y.len);
+            for (x, y) |a, b| try std.testing.expectEqualStrings(a, b);
+        }
+        fn milestone(of: t.Issues, id: ?[]const u8) ?[]const u8 {
+            const named = id orelse return null;
+            for (of.milestones) |m| if (std.mem.eql(u8, m.id, named)) return m.name;
+            return "(not there)";
+        }
+    };
+    try strings.expect(real.labels, faked.labels);
+    try strings.expect(real.workflowStates, faked.workflowStates);
+    try expectEqual(real.milestones.len, faked.milestones.len);
+    for (real.milestones, faked.milestones) |x, y| {
+        try std.testing.expectEqualStrings(x.name, y.name);
+        try expectEqual(.{ x.status, x.done, x.total }, .{ y.status, y.done, y.total });
+    }
+    try expectEqual(real.issues.len, faked.issues.len);
+    for (real.issues, faked.issues) |x, y| {
+        try std.testing.expectEqualDeep(
+            .{ x.id, x.title, x.state, x.labels, x.parent, x.blockedBy, x.workflow, x.description },
+            .{ y.id, y.title, y.state, y.labels, y.parent, y.blockedBy, y.workflow, y.description },
+        );
+        try std.testing.expectEqualDeep(x.author, y.author);
+        try std.testing.expectEqualDeep(x.comments, y.comments);
+        try std.testing.expectEqualDeep(strings.milestone(real, x.milestone), strings.milestone(faked, y.milestone));
+    }
+}
+
 test "a rebase, a reorder and a squash refuse a change of a tracked file, and nothing changes" {
     const s = try Sandbox.create();
     defer s.destroy();

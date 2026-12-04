@@ -11,7 +11,10 @@ const M = @import("gitdesk_machine").M;
 
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
-const todos = [_]report.Todo{};
+const todos = [_]report.Todo{
+    // The area of issues reads them when it is shown (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{ .name = "issues.load", .issue = "03f78db" },
+};
 
 /// The file of the shell that is no part of what it draws.
 const apart = "UIScript.swift";

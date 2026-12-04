@@ -35,6 +35,7 @@ const Committed = repo_file.Committed;
 const textIn = repo_file.textIn;
 const setText = repo_file.setText;
 const text_file = @import("text.zig");
+const issues_file = @import("issues.zig");
 const branchStash = repo_file.branchStash;
 const stashOfBranch = repo_file.stashOfBranch;
 const foundBranchStash = repo_file.foundBranchStash;
@@ -916,6 +917,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
+        .@"Git.Issues" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
@@ -1028,6 +1030,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Log",
         .@"Git.Compare",
         .@"Git.RepositorySettings",
+        .@"Git.Issues",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -1252,6 +1255,7 @@ pub fn leaveWork(
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
+        .@"Git.Issues" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
@@ -1641,6 +1645,18 @@ pub fn run(
                 .ignored = repo.ignored,
                 // The worktrees of a repository share its config.
                 .identity = mainOf(repo).local_identity,
+            };
+        },
+        // The issues the worktrees of the repository share, which the library reads.
+        .@"Git.Issues" => {
+            const repo = try world.subjectRepo(subject);
+            const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
+            return issues_file.read(a, store) catch |e| switch (e) {
+                error.OutOfMemory => error.OutOfMemory,
+                else => world.fail("the issues of {s} can't be read: {s}", .{
+                    repo.path,
+                    @import("issuez").errors.describe(e) orelse @errorName(e),
+                }),
             };
         },
         .@"Git.SetLocalConfig" => {

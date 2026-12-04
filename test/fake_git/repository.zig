@@ -117,6 +117,8 @@ pub const GitDir = struct {
     /// The word for which a `prepare-commit-msg` hook refuses a message, where the repository has
     /// such a hook (`hookRefuses`): it reads the message without git's comments.
     hook_refuses: ?[]const u8 = null,
+    /// The issues it keeps under `refs/issues/`, where it has any (`issues.zig`).
+    issues: ?*@import("issuez").GitSim.World = null,
 };
 
 /// Whether the `prepare-commit-msg` hook of `repo` refuses a commit of `summary` and

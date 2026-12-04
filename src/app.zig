@@ -172,6 +172,9 @@ pub const Window = struct {
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
+    /// The issues and milestones of the working tree open, as `Op.LoadIssues` last read them
+    /// (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    issues: Held(t.Issues) = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -325,6 +328,7 @@ pub const Window = struct {
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
+        app.issues.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -921,6 +925,7 @@ pub const Window = struct {
         app.selection.commit_files.clear();
         app.selection.description = .{};
         app.repository_settings.clear();
+        app.issues.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();

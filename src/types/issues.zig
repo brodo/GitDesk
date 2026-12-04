@@ -1,0 +1,73 @@
+//! What a repository keeps of its issues and milestones under `refs/issues/`, as git-native-issuez
+//! writes them, and `Git.Issues` reads them
+//! (docs/adr/0286-issues-are-an-area-of-the-window.md).
+
+const status = @import("status.zig");
+const Author = status.Author;
+
+/// The issues and milestones of the repository of the call's subject, and the labels and workflow
+/// states they name. An issue names another, and a milestone, by its id; a label and a workflow
+/// state by its place in the lists here.
+pub const Issues = struct {
+    /// Every issue that is not deleted, by its id.
+    issues: []const Issue = &.{},
+    /// Every milestone, by its name.
+    milestones: []const Milestone = &.{},
+    /// The labels the issues have, by their names, each once.
+    labels: []const []const u8 = &.{},
+    /// The workflow states, in their order: those git's config names (`issue.workflowStates`), else
+    /// git-native-issuez's, then those only an issue names, by their names.
+    workflowStates: []const []const u8 = &.{},
+};
+
+/// An issue is open work, or done: closed, or in a state git's config counts as done
+/// (`issue.doneStates`, `wontfix` and `duplicate` where it names none).
+pub const IssueState = enum { open, closed };
+
+pub const Issue = struct {
+    /// The id git-native-issuez gave it, whole: a UUID.
+    id: []const u8,
+    title: []const u8,
+    state: IssueState,
+    /// Its labels, each by its place in `Issues.labels`, in the order of the names.
+    labels: []const u32 = &.{},
+    /// The id of its milestone, one of `Issues.milestones`: its own, else its parent's, which a
+    /// sub-issue is in unless it names another or none. Null for none, one that is not there, and
+    /// one given up (`retired`).
+    milestone: ?[]const u8 = null,
+    /// The id of the issue it is a sub-issue of, one of `Issues.issues`; null for none, or one that
+    /// is not there or would make a cycle.
+    parent: ?[]const u8 = null,
+    /// The ids of the issues that block it, each of `Issues.issues`, open or done.
+    blockedBy: []const []const u8 = &.{},
+    /// Its workflow state, by its place in `Issues.workflowStates`: the one it names, else the
+    /// first. Null for an issue that is done.
+    workflow: ?u32 = null,
+    /// Who wrote it, and when.
+    author: Author,
+    /// The text under the title; empty for none.
+    description: []const u8 = "",
+    /// What was written on it, oldest first: no change of a field or of its state alone, and no
+    /// comment deleted.
+    comments: []const IssueComment = &.{},
+};
+
+pub const IssueComment = struct {
+    /// Who wrote it, and when.
+    author: Author,
+    text: []const u8,
+};
+
+/// Whether a milestone is worked on, done, or given up.
+pub const MilestoneStatus = enum { open, completed, retired };
+
+pub const Milestone = struct {
+    /// The id git-native-issuez gave it, whole: a UUID.
+    id: []const u8,
+    name: []const u8,
+    status: MilestoneStatus,
+    /// Of the issues in it, those that have no sub-issue, its own and those of its issues':
+    /// how many are done, and how many there are.
+    done: u32,
+    total: u32,
+};
