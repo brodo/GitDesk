@@ -889,11 +889,17 @@ secondary text. A row is two lines: the title, and the short id, the labels on g
 and "Blocked" on an orange one; a parent's row has its triangle and `progress` at its trailing
 end, starts closed, and opens where it holds the issue selected. The detail is a page that
 scrolls: the title, the line of the short id, Open or Closed on a green or purple capsule, the
-workflow state, the author and the date, the fields in a grid of labels and values, a field with
-nothing left out, each issue named a line of its mark of Open or Closed, its short id and its
-title as a link; then the description and the comments, each under its author and date, apart
-by separators; the placeholder in the middle of the pane while no issue is selected
-([conventions](macos-conventions.md#a-detail-of-labelled-fields)).
+workflow state, the author and the date, the fields in a grid of labels and values, Blocks left
+out where it names none, each issue named a line of its mark of Open or Closed, its short id and
+its title as a link, and each field but Blocks ending in a small pull-down button of its picks,
+those in effect checked, None first for Milestone and Parent; then the description under its
+heading, and the comments, each under its author and date, apart by separators, and the comment
+field with Close Issue or Reopen Issue and Comment under it; the placeholder in the middle of the
+pane while no issue is selected, with *New Issue…* under "No issues yet"
+([conventions](macos-conventions.md#a-detail-of-labelled-fields)). The title and the description
+each have Edit beside them, which turns them into a field with Cancel and Save
+([conventions](macos-conventions.md#a-text-edited-in-place)). The toolbar's New Issue is a symbol,
+and Repository › New Issue… has no key.
 
 ## 8. Dialogs
 

@@ -44,7 +44,12 @@
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
 #                        its detail, light and dark, the parent's fields, description and comment,
 #                        a label, a milestone, the closed ones, a search that matches nothing,
-#                        View › Issues by its key, and a repository with none, light and dark
+#                        View › Issues by its key; an issue written in the sheet New Issue, its
+#                        empty title refused, its title and description edited in place and
+#                        cancelled, a label, the milestone and a blocker picked, a comment, a
+#                        close and a reopen, the close a parent with an open sub-issue can't
+#                        have, a description another changed meanwhile, each read back with
+#                        `git issue`; and a repository with none, light and dark
 #   sidebar-size         the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
@@ -1502,6 +1507,149 @@ is issues.title Issues
 quit
 SCRIPT
 session
+# The issues written from the app. New Issue in the toolbar: the sheet, empty, its title refused
+# while it is empty, then filled with a label it has and a new one, a milestone, a parent and a
+# blocker.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+gone toolbar.newIssue
+select sidebar.issues
+rows issues.list 2
+click toolbar.newIssue
+expect dialog.title New Issue
+is dialog.submit Create Issue
+disabled dialog.submit
+is field:labels None
+is field:milestone None
+is field:parent None
+is field:blockedBy None
+$(light_and_dark $out/issues-8-new-empty $out/issues-8-new-empty-dark)
+type field:title x
+type field:title
+expect field:title.error Required
+disabled dialog.submit
+$(light_and_dark $out/issues-9-new-error $out/issues-9-new-error-dark)
+type field:title Write the sheet
+gone field:title.error
+type field:description It holds a title and the fields.
+options field:labels 3
+choose field:labels core
+is field:labels core
+type field:newLabels sheet
+choose field:milestone 2 Writing
+is field:milestone 2 Writing
+choose field:parent Read the issues
+is field:parent Read the issues
+choose field:blockedBy Draw the list
+is field:blockedBy Draw the list
+$(light_and_dark $out/issues-10-new-filled $out/issues-10-new-filled-dark)
+click dialog.submit
+gone dialog.title
+# The issue made is selected, as the sheet filled it.
+expect issue.title Write the sheet
+expect issue.label:core core
+expect issue.label:sheet sheet
+expect issue.milestone 2 Writing
+expect issue.parent:$parent Read the issues
+expect issue.blockedBy:$list Draw the list
+# The title edited in place: refused while empty, cancelled, and saved.
+click issue.title.edit
+focused issue.title.field
+is issue.title.field Write the sheet
+type issue.title.field
+expect issue.title.error Required
+disabled issue.title.save
+type issue.title.field Something else
+click issue.title.cancel
+gone issue.title.field
+expect issue.title Write the sheet
+click issue.title.edit
+type issue.title.field Write the New Issue sheet
+$(light_and_dark $out/issues-11-title-edited $out/issues-11-title-edited-dark)
+click issue.title.save
+gone issue.title.field
+expect issue.title Write the New Issue sheet
+holds git -C $tmp/repo issue ls -f oneline | grep -q "Write the New Issue sheet"
+# The description edited in place, and saved.
+click issue.description.edit
+is issue.description.field It holds a title and the fields.
+type issue.description.field It holds a title, a description and the fields.\nEach is picked from a menu.
+$(light_and_dark $out/issues-12-description-edited $out/issues-12-description-edited-dark)
+click issue.description.save
+gone issue.description.field
+expect issue.description Each is picked from a menu.
+# The fields picked in the detail, each written as it is picked: a label, the milestone and a
+# blocker; the menu of the labels open, those of the issue checked.
+popupmenu issue.labels.pick
+checked issue.labels.pick:core
+checked issue.labels.pick:sheet
+snapshot $out/issues-13-picker
+closemenu
+choose issue.labels.pick todo
+expect issue.label:todo todo
+choose issue.milestone.pick 1 Reading
+expect issue.milestone 1 Reading
+choose issue.blockedBy.pick Draw the detail
+expect issue.blockedBy:$detail Draw the detail
+# A comment: the field, Comment, and the field empty again once it is written.
+disabled issue.comment
+type issue.comment.field The sheet is drawn.
+$(light_and_dark $out/issues-14-comment $out/issues-14-comment-dark)
+click issue.comment
+expect issue.comment:0.text The sheet is drawn.
+is issue.comment.field
+# Close Issue, then Reopen Issue.
+click issue.close
+expect issue.state Closed
+wait issue.reopen
+holds git -C $tmp/repo issue ls -s closed -f oneline | grep -q "Write the New Issue sheet"
+$(light_and_dark $out/issues-15-closed $out/issues-15-closed-dark)
+click issue.reopen
+expect issue.state Open
+wait issue.close
+holds git -C $tmp/repo issue ls -f oneline | grep -q "Write the New Issue sheet"
+# A parent with an open sub-issue can't be closed: Close Issue says why.
+click issue.parent:$parent
+expect issue.title Read the issues
+disabled issue.close
+help issue.close A sub-issue is open
+$(light_and_dark $out/issues-16-close-disabled $out/issues-16-close-disabled-dark)
+# A description another changed while it was edited: the save fails, the detail says so over the
+# field, which keeps the text typed, and a save then writes it over.
+select issue:$writing
+rowselected issue:$writing
+click issue.description.edit
+type issue.description.field Written in the app.
+run git -C $tmp/repo issue edit $writing --description "Written from outside." > /dev/null
+click issue.description.save
+expect dialog.title Couldn't Change the Issue
+click dialog.submit
+gone dialog.title
+expect issue.description.changed The description changed since you began editing it.
+expect issue.description Written from outside.
+is issue.description.field Written in the app.
+$(light_and_dark $out/issues-17-description-changed $out/issues-17-description-changed-dark)
+click issue.description.save
+gone issue.description.field
+expect issue.description Written in the app.
+# New Issue… of the menu bar opens the sheet too; Cancel closes it.
+menubar menubar.issue.new.open
+expect dialog.title New Issue
+click dialog.cancel
+gone dialog.title
+idle
+quit
+SCRIPT
+session
+# What the app wrote, as git-native-issuez reads it.
+new="$(git issue ls -f oneline | sed -n 's/^\([^ ]*\) .*Write the New Issue sheet$/\1/p')"
+test -n "$new"
+written="$(git issue show "$new" --raw --color never)"
+for said in "Labels:.*core" "Labels:.*sheet" "Labels:.*todo" "Milestone: *1 Reading" "Parent: *$parent" \
+    "$list" "$detail" "Each is picked from a menu." "The sheet is drawn."; do
+    grep -q "$said" <<< "$written" || { echo "issue $new lacks $said:"; echo "$written"; exit 1; }
+done
+git issue show "$writing" --raw --color never | grep -q "Written in the app."
 # A repository with no issues: no count, no milestones, an empty list, and "No issues yet".
 for ref in $(git for-each-ref --format='%(refname)' refs/issues refs/milestones); do git update-ref -d "$ref"; done
 test -z "$(git for-each-ref refs/issues refs/milestones)"
@@ -1513,7 +1661,12 @@ expect issue.placeholder No issues yet
 rows issues.list 0
 gone sidebar.issues.badge
 gone sidebar.milestones
+is issue.new New Issue…
 $(light_and_dark $out/issues-7-none $out/issues-7-none-dark)
+click issue.new
+expect dialog.title New Issue
+click dialog.cancel
+gone dialog.title
 quit
 SCRIPT
 session

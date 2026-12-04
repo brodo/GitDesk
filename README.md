@@ -425,7 +425,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the labels, each issue with its short id, its labels and "Blocked", a sub-issue under its
   parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
   issue selected, its fields, the issues it names as links that select them, its description
-  and its comments, as text that can be selected
+  and its comments, as text that can be selected; New Issue in the toolbar, Repository › New
+  Issue… and under "No issues yet" open the sheet New Issue, its labels, milestone, parent and
+  blockers picked from menus and new labels typed as tokens; the detail's title and description
+  are edited in place with Edit, Cancel and Save, its labels, milestone, parent and blockers
+  picked from a menu at each field's end, and a comment written under the comments beside Close
+  Issue or Reopen Issue
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with

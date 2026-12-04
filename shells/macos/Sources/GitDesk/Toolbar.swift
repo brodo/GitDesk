@@ -1,7 +1,8 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
 // (docs/adr/index.md#0219): a flexible space, then at
-// the trailing edge the repository open, which opens the list of repositories, the diff settings,
+// the trailing edge New Issue while the area Issues is shown, the repository open, which opens the
+// list of repositories, the diff settings,
 // and the remote's button with its menu, the primary action
 // (docs/adr/index.md#0226). The branches and the
 // worktrees are rows of the sidebar. A control is enabled while the event offers its action. As
@@ -18,8 +19,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let repository: RepositoryButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
+    /// New Issue, while the area Issues is shown.
+    private let newIssue: ActionButton
     private var repositoryRow = NSStackView()
     private var diffSettingsRow = NSStackView()
+    private var newIssueRow = NSStackView()
 
     /// The distance the first and the last control keep from the ends of the glass the toolbar
     /// draws around its items.
@@ -28,6 +32,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let repositoryItem = NSToolbarItem.Identifier("repository")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
+    private static let newIssueItem = NSToolbarItem.Identifier("newIssue")
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first. The diff settings have the standard priority.
@@ -46,10 +51,20 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings.setAccessibilityLabel(GD_TEXT_diff_settings)
         diffSettings.imagePosition = .imageOnly
         diffSettings.help = GD_TEXT_diff_settings_help
+        newIssue = ActionButton("", identifier: "toolbar.newIssue", stands: GD_ACTION_issue_new_open) {
+            core.send(gd_send_issue_new_open)
+        }
+        newIssue.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: GD_TEXT_new_issue)
+        newIssue.setAccessibilityLabel(GD_TEXT_new_issue)
+        newIssue.imagePosition = .imageOnly
+        newIssue.help = GD_TEXT_new_issue
         super.init()
         diffSettings.bezelStyle = .toolbar
+        newIssue.bezelStyle = .toolbar
         repositoryRow = row([repository.button])
         diffSettingsRow = row([diffSettings])
+        newIssueRow = row([newIssue])
+        newIssueRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
@@ -74,6 +89,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// view `main` draws, under a dialog, a menu or a popover too.
     func render(_ shown: Shown, main: Shown) {
         diffSettings.enable(shown)
+        newIssue.enable(shown)
         repository.enable(shown)
         remote.enable(shown)
         // The repository open and the remote's button, as the model of the main view words them now.
@@ -86,6 +102,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
             item.isHidden = button == nil
+            if item.itemIdentifier == Toolbar.newIssueItem {
+                item.isHidden = button == nil || main.mainView != GD_VIEW_IssuesView
+            }
             if item.itemIdentifier == Toolbar.repositoryItem {
                 item.menuFormRepresentation?.title = repositoryName ?? GD_TEXT_current_repository
             }
@@ -93,8 +112,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.repositoryItem, Toolbar.diffSettingsItem,
-         Toolbar.remoteItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.newIssueItem, Toolbar.repositoryItem,
+         Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -111,6 +130,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case Toolbar.repositoryItem:
             item.view = repositoryRow
             item.menuFormRepresentation = repository.button.menuItem(GD_TEXT_current_repository)
+        case Toolbar.newIssueItem:
+            item.view = newIssueRow
+            item.menuFormRepresentation = newIssue.menuItem(GD_TEXT_new_issue)
         case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem:
             item.view = diffSettingsRow

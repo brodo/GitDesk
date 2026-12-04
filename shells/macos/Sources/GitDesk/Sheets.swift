@@ -29,6 +29,9 @@ enum Dialogs {
         if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
             return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
         }
+        if gd_model_as_NewIssueModel(top) != nil, let form = shown.form {
+            return NewIssueSheet(core: core, fields: FormFields.of(form.form_id, core: core))
+        }
         if gd_model_as_BranchPickModel(top) != nil, let form = shown.form,
            let picks = BranchPickSheet.Picks(form.form_id) {
             return BranchPickSheet(core: core, form: form.form_id, picks: picks)
@@ -374,6 +377,28 @@ final class FormSheet: DialogFrame {
             let first = fields.first { !$0.view.isHidden && $0.input.map { $0.stringValue.isEmpty } == true }
             window.initialFirstResponder = first?.input
         }
+    }
+}
+
+/// The sheet New Issue, `NewIssueModel`: a row per field of its form, its title, its description,
+/// the labels picked and new ones, its milestone, its parent and the issues that block it, each
+/// picked of what the model lists (docs/ux/macos-conventions.md, "Picking the values of a field").
+/// It opens with the focus in the title.
+final class NewIssueSheet: DialogFrame {
+    private let fields: [FormFields.Row]
+
+    init(core: Core, fields: [FormFields.Row]) {
+        self.fields = fields
+        super.init(core: core, body: fields.map(\.view))
+        window.initialFirstResponder = fields.first?.input
+    }
+
+    override func render(_ shown: Shown) {
+        guard let model = gd_model_as_NewIssueModel(shown.top)?.pointee else { return }
+        let current = shown.form.map(core.includesEdits) ?? true
+        for field in fields { field.render(shown, current: current) }
+        show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
+             primary: text(model.primary), canSubmit: shown.can(GD_ACTION_dialog_submit))
     }
 }
 

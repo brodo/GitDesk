@@ -48,6 +48,8 @@
 //                        the screen with no window, as the open menu, for its snapshot; its
 //                        items are enabled and worded as in the menu bar, where AppKit adds no
 //                        items of its own to the copy, such as the Help menu's search
+//   popupmenu <id>       opens the menu of the pop-up or pull-down button with this identifier, as
+//                        a click on it does, as the open menu, for its snapshot and its items
 //   closemenu           closes the open menu without a choice, until the view under it shows
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
@@ -217,10 +219,12 @@ final class UIScript {
 
     /// A menu of the menu bar `menubarmenu` opened in the window, while it is open.
     private var menuBarMenu: NSMenu?
+    /// The menu of a pop-up or pull-down button `popupmenu` opened, while it is open.
+    private var popupMenu: NSMenu?
 
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
-        menuBarMenu ?? shell?.openedMenu
+        menuBarMenu ?? popupMenu ?? shell?.openedMenu
     }
 
     /// The item of `menu` or of a menu under it with the identifier `id`.
@@ -759,7 +763,7 @@ final class UIScript {
         case "closemenu":
             if closing == nil {
                 guard let open = menu() else { fail("no menu is open") }
-                closing = (open, open === menuBarMenu ? nil : shell?.shown?.view)
+                closing = (open, open === menuBarMenu || open === popupMenu ? nil : shell?.shown?.view)
                 open.cancelTracking()
             }
             // A menu of the menu bar leaves the view under it as it was: it names none.
@@ -812,6 +816,17 @@ final class UIScript {
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             let has = Self.keys(of: item)
             if has != rest { fail("\(argument) has the key \(has), not \(rest)") }
+        case "popupmenu":
+            // The button's own click, which opens its menu and tracks it until a choice or a close.
+            guard let popup = find(argument) as? NSPopUpButton, let open = popup.menu else {
+                return retry("no pop-up button \(argument)")
+            }
+            if !popup.isEnabled { return retry("\(argument) is disabled") }
+            popupMenu = open
+            RunLoop.performOnMain {
+                popup.performClick(nil)
+                if self.popupMenu === open { self.popupMenu = nil }
+            }
         case "menubarmenu":
             // A copy of the menu, as one without the menu bar over it can pop up; its items keep
             // their actions and targets, and are enabled as the menu bar's are.
@@ -858,8 +873,11 @@ final class UIScript {
             let box = view as? NSComboBox
             let popup = view as? NSPopUpButton
             let segments = view as? NSSegmentedControl
-            // A row of a combo box is the name it offers, and what its list shows after a tab.
-            guard let rows = box.map(comboRows) ?? popup?.itemTitles ?? segments.map(segmentLabels) else {
+            // A row of a combo box is the name it offers, and what its list shows after a tab. The
+            // first item of a pull-down button is its title, which its menu doesn't offer.
+            let skipped = popup?.pullsDown == true ? 1 : 0
+            guard let rows = box.map(comboRows) ?? popup.map({ Array($0.itemTitles.dropFirst(skipped)) })
+                ?? segments.map(segmentLabels) else {
                 return retry("no combo box, popup or segmented control \(argument)")
             }
             let items = rows.map { String($0.split(separator: "\t", maxSplits: 1).first ?? "") }
@@ -874,7 +892,7 @@ final class UIScript {
                     if let box { box.selectItem(at: index) }
                     if let popup, let action = popup.action {
                         // As a choice from its menu: the popup selects the item and sends its action.
-                        popup.selectItem(at: index)
+                        popup.selectItem(at: index + skipped)
                         NSApp.sendAction(action, to: popup.target, from: popup)
                     }
                     if let segments, let action = segments.action {

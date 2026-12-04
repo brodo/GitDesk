@@ -604,6 +604,8 @@ enum MainMenu {
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
+        // The toolbar's New Issue while Issues is shown, with no key: ⌘N, ⇧⌘N and ⌥⌘N are taken.
+        repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open))
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_repository_settings_ellipsis, GD_ACTION_repository_settings_open,
                                 gd_send_repository_settings_open))

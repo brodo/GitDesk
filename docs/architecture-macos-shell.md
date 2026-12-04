@@ -170,9 +170,30 @@ Why: [ADR 0045](adr/index.md#0045).
   `folder` expandable, and are drawn again only where what they show differs from the rows drawn,
   as the shell compares them; the parents open are the shell's, kept by the issue's id in
   `issues.folders.<path>` as the sidebar keeps its folders, and the parents of the issue selected
-  open as it is newly selected. The detail draws `IssuesModel.issue`, laid out again only where
+  open as it is newly selected. Open and Closed have `gd_IssueState_help` as their segments' help.
+  The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
-  model's `placeholder` while none is selected. The view is drawn
+  model's `placeholder` while none is selected, with New Issue… (`GD_TEXT_new_issue_ellipsis`)
+  under it where the repository has none: the model has read rows, none of them, and no `empty`.
+  The detail writes in the form `IssueForm`, whose fields are made once and kept as the page is
+  laid out again: Edit (`GD_TEXT_edit`) beside the title and the heading of the description, the
+  form's label, sends `issue.text.edit`; while `editingTitle` or `editingDescription` says so, the
+  text is a field with Cancel and Save (`GD_TEXT_save`), `issue.text.cancel` and
+  `issue.text.save`, Return saving the title and ⌘Return the description, Escape cancelling, the
+  title's error under it, which dims Save, and `descriptionChanged` over the description's field
+  after a warning symbol; the field takes the focus as its edit begins. Labels, Milestone, Parent
+  and Blocked by end in a pull-down button of their picks (`PickButton`), the labels of the list's
+  `labels` and the detail's `milestones`, `parents` and `blockers`, those in effect checked, after
+  None (`GD_TEXT_none`) for Milestone and Parent; a pick sends `issue.labels` and
+  `issue.blockedBy` with those then checked, `issue.milestone` and `issue.parent` with the one
+  picked or none. Under the comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
+  Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
+  has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… sends
+  `issue.new.open` too. `NewIssueSheet` draws the `NewIssueModel` of `NewIssueDialog` with the
+  rows of its form: Labels and Blocked by a pull-down button each, titled by those picked or None,
+  New Labels a token field, Milestone and Parent pop-up buttons after None, each pick an edit of
+  the form, a list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`.
+  The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
   ([ADR 0169](adr/index.md#0169)), its controls enabled and their help by what its own entry

@@ -1,15 +1,19 @@
 // The detail of the area Issues: the issue selected, `IssueDetails`, or what the model says while
-// none is (docs/ux/macos-conventions.md, "A detail of labelled fields").
+// none is (docs/ux/macos-conventions.md, "A detail of labelled fields", "A text edited in place",
+// "Picking the values of a field" and "A comment field under a text").
 
 import AppKit
 import CGitDesk
 
-/// The issue selected, in a view that scrolls: its title; a line of its short id, Open or Closed,
-/// its workflow state, its author and its date; its fields in a grid, Labels, Milestone, Parent,
-/// Blocked by and Blocks, an issue named there a link that sends `issue.select`; its description
-/// and its comments, as they were written, each text selectable. It is drawn again only where what
-/// it shows changed, so a selection of its text stays. While no issue is selected, the model's
-/// placeholder in the middle of the pane.
+/// The issue selected, in a view that scrolls: its title, with Edit; a line of its short id, Open
+/// or Closed, its workflow state, its author and its date; its fields in a grid, Labels, Milestone,
+/// Parent, Blocked by and Blocks, an issue named there a link that sends `issue.select`, each field
+/// but Blocks with the menu that picks its values; its description, under its heading with Edit, and
+/// its comments, as they were written, each text selectable; and the comment field, with Close Issue
+/// or Reopen Issue and Comment. The title and the description are edited in place, in the form
+/// `IssueForm`, with Cancel and Save. The page is drawn again only where what it shows changed, so a
+/// selection of its text stays; the fields typed into stay across it. While no issue is selected,
+/// the model's placeholder in the middle of the pane, with New Issue… in a repository with none.
 @MainActor
 final class IssueDetailView {
     let view = NSView()
@@ -20,15 +24,121 @@ final class IssueDetailView {
     private let page: NSStackView
     private let placeholder = label()
     private let placeholderView: NSView
+    private let newIssue: ActionButton
     /// What is drawn, as the event said it: an event that says the same draws nothing again.
     private var drawn: Details?
     /// The links drawn, which each event enables.
     private var links: [LinkButton] = []
+    /// The menus of the fields drawn, each with the action it sends.
+    private var pickers: [(PickButton, gd_action_id)] = []
+
+    // The title and the description edited, and the comment: fields made once, which keep what is
+    // typed into them as the page is drawn again.
+    private let titleField: FormField
+    private let titleError = errorLabel(identifier: "issue.title.error")
+    private let titleEditor: NSStackView
+    private let saveTitle: ActionButton
+    private let cancelTitle: ActionButton
+    private let descriptionText: FormTextView
+    private let descriptionNote: NSStackView
+    private let descriptionNoteText: NSTextField = {
+        let note = WidthWrappedLabel(wrappingLabelWithString: "")
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        return note
+    }()
+    private let descriptionEditor: NSStackView
+    private let saveDescription: ActionButton
+    private let cancelDescription: ActionButton
+    private let editTitle: ActionButton
+    private let editDescription: ActionButton
+    private let commentText: FormTextView
+    private let comment: ActionButton
+    private let closeIssue: ActionButton
+    private let commentArea: NSStackView
+
+    /// The line of a text view's font, which the fields of several lines are measured in.
+    private static let line = ceil(NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: NSFont.systemFontSize)))
 
     init(core: Core) {
         self.core = core
         page = column([], spacing: 12)
         page.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 20, right: 20)
+
+        let form = GD_FORM_IssueForm
+        titleField = FormField(placeholder: "", identifier: "issue.title.field") {
+            core.edit(form, $0, gd_edit_IssueForm_title)
+        }
+        titleField.field.font = .systemFont(ofSize: 18, weight: .semibold)
+        titleField.field.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_title)))
+        titleField.field.lineBreakMode = .byTruncatingTail
+        titleField.field.cell?.usesSingleLineMode = true
+        saveTitle = ActionButton(GD_TEXT_save, identifier: "issue.title.save", stands: GD_ACTION_issue_text_save) {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_save)
+        }
+        cancelTitle = ActionButton("Cancel", identifier: "issue.title.cancel", stands: GD_ACTION_issue_text_cancel) {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_cancel)
+        }
+        titleError.preferredMaxLayoutWidth = 400
+        titleEditor = column([titleField.field, titleError, IssueDetailView.buttons([cancelTitle, saveTitle])],
+                             spacing: 6)
+
+        descriptionText = FormTextView(placeholder: "", identifier: "issue.description.field") {
+            core.edit(form, $0, gd_edit_IssueForm_description)
+        }
+        descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_description)))
+        saveDescription = ActionButton(GD_TEXT_save, identifier: "issue.description.save",
+                                       stands: GD_ACTION_issue_text_save) {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_save)
+        }
+        cancelDescription = ActionButton("Cancel", identifier: "issue.description.cancel",
+                                         stands: GD_ACTION_issue_text_cancel) {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_cancel)
+        }
+        descriptionNoteText.textColor = .secondaryLabelColor
+        descriptionNoteText.setAccessibilityIdentifier("issue.description.changed")
+        // The note takes the width of the field under it, and wraps there.
+        descriptionNoteText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        descriptionNoteText.setContentHuggingPriority(.init(1), for: .horizontal)
+        descriptionNote = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), descriptionNoteText],
+                              spacing: 4)
+        descriptionNote.alignment = .firstBaseline
+        descriptionEditor = column([descriptionNote, descriptionText.view,
+                                    IssueDetailView.buttons([cancelDescription, saveDescription])], spacing: 6)
+
+        editTitle = IssueDetailView.edit("issue.title.edit") {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_edit)
+        }
+        editDescription = IssueDetailView.edit("issue.description.edit") {
+            core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_edit)
+        }
+
+        commentText = FormTextView(placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment)),
+                                   identifier: "issue.comment.field") {
+            core.edit(form, $0, gd_edit_IssueForm_comment)
+        }
+        commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_comment)))
+        comment = ActionButton(GD_TEXT_comment, identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
+            core.send(gd_send_issue_comment)
+        }
+        // The prominent buttons, the most likely of their row, which no Return of the window presses.
+        for button in [comment, saveTitle, saveDescription] { button.bezelColor = .controlAccentColor }
+        closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
+        commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment])], spacing: 8)
+
+        newIssue = ActionButton(GD_TEXT_new_issue_ellipsis, identifier: "issue.new", stands: GD_ACTION_issue_new_open) {
+            core.send(gd_send_issue_new_open)
+        }
+        newIssue.controlSize = .large
+        // Each field as wide as the column it stands in, which the page makes as wide as itself.
+        let parts: [(NSView, NSView)] = [(titleField.field, titleEditor), (descriptionText.view, descriptionEditor),
+                                         (descriptionNote, descriptionEditor), (commentText.view, commentArea)]
+        for (part, column) in parts {
+            part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
+        for buttons in [titleEditor, descriptionEditor, commentArea].compactMap({ $0.arrangedSubviews.last }) {
+            buttons.widthAnchor.constraint(equalTo: buttons.superview!.widthAnchor).isActive = true
+        }
+
         let document = FlippedView()
         page.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(page)
@@ -54,8 +164,9 @@ final class IssueDetailView {
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.setAccessibilityIdentifier("issue.placeholder")
-        let middle = column([image, placeholder], spacing: 12)
+        let middle = column([image, placeholder, newIssue], spacing: 12)
         middle.alignment = .centerX
+        middle.setCustomSpacing(16, after: placeholder)
         placeholderView = NSView()
         middle.translatesAutoresizingMaskIntoConstraints = false
         placeholderView.addSubview(middle)
@@ -84,6 +195,52 @@ final class IssueDetailView {
             placeholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        keys()
+    }
+
+    /// The keys of the fields: Return saves the title and ⌘Return the description, Escape cancels
+    /// either, and ⌘Return writes the comment, each as its button does while it is enabled.
+    private func keys() {
+        let press: (ActionButton) -> Bool = { button in
+            if button.isEnabled { button.performClick(nil) }
+            return true
+        }
+        titleField.commands = { [unowned self] selector in
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)): press(saveTitle)
+            case #selector(NSResponder.cancelOperation(_:)): press(cancelTitle)
+            default: false
+            }
+        }
+        descriptionText.commands = { [unowned self] selector, command in
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)) where command: press(saveDescription)
+            case #selector(NSResponder.cancelOperation(_:)): press(cancelDescription)
+            default: false
+            }
+        }
+        commentText.commands = { [unowned self] selector, command in
+            selector == #selector(NSResponder.insertNewline(_:)) && command ? press(comment) : false
+        }
+    }
+
+    /// `buttons` at the trailing end of a row.
+    private static func buttons(_ buttons: [NSButton]) -> NSStackView {
+        let rest = NSView()
+        rest.setContentHuggingPriority(.init(1), for: .horizontal)
+        return row([rest] + buttons, spacing: 8)
+    }
+
+    /// A small borderless Edit, which begins an edit in place.
+    private static func edit(_ identifier: String, run: @escaping () -> Void) -> ActionButton {
+        let button = ActionButton(GD_TEXT_edit, identifier: identifier, stands: GD_ACTION_issue_text_edit, run: run)
+        button.isBordered = false
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        button.contentTintColor = .controlAccentColor
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return button
     }
 
     /// A view whose content starts at its top, as a page reads.
@@ -91,34 +248,109 @@ final class IssueDetailView {
         override var isFlipped: Bool { true }
     }
 
-    /// Shows the issue of `model`, as `shown` offers its links.
+    /// Shows the issue of `model`, as `shown` offers its actions.
     func render(_ model: gd_IssuesModel, of shown: Shown) {
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         let says = optional(model.has_placeholder, model.placeholder)
         placeholder.stringValue = says ?? ""
         placeholderView.isHidden = says == nil
+        // New Issue… under "No issues yet": the repository has none, which the list says by having
+        // read no row and nothing to say of a filter.
+        newIssue.isHidden = !(model.has_rows != 0 && model.rows_len == 0 && model.has_empty == 0)
+        newIssue.enable(shown)
         let labels = list(model.labels, model.labels_len).map { text($0.name) }
         let details = optional(model.has_issue, model.issue).map { Details($0, labels: labels) }
+        let was = drawn
         if details != drawn {
             drawn = details
             // The page stays, empty under the placeholder, as the toolbar draws over a view that scrolls.
             if let details { draw(details) } else { clear() }
-            scroll.contentView.scroll(to: .zero)
-            scroll.reflectScrolledClipView(scroll.contentView)
+            if details?.id != was?.id {
+                scroll.contentView.scroll(to: .zero)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
         for link in links { link.enable(GD_ACTION_issue_select, in: shown) }
+        for (picker, action) in pickers { picker.enable(action, in: shown) }
+        guard let details else { return }
+        showForm(of: shown, details)
+        // The field of an edit that begins takes the focus.
+        if details.editingTitle, was?.editingTitle != true || was?.id != details.id {
+            view.window?.makeFirstResponder(titleField.field)
+        }
+        if details.editingDescription, was?.editingDescription != true || was?.id != details.id {
+            view.window?.makeFirstResponder(descriptionText.text)
+            descriptionText.text.setSelectedRange(NSRange(location: (descriptionText.text.string as NSString).length,
+                                                          length: 0))
+        }
+    }
+
+    /// The values of the form `IssueForm`, its title's error, and the buttons of the edits and the
+    /// comment, as `shown` offers their actions.
+    private func showForm(of shown: Shown, _ details: Details) {
+        if let form = shown.form, let fields = gd_form_IssueForm(shown.window)?.pointee {
+            let current = core.includesEdits(form)
+            titleField.show(optional(fields.has_title, fields.title) ?? "", current: current)
+            descriptionText.show(optional(fields.has_description, fields.description) ?? "", current: current)
+            commentText.show(optional(fields.has_comment, fields.comment) ?? "", current: current)
+        }
+        let error = text(gd_IssueForm_error(shown.formEntry, GD_IssueForm_title))
+        titleError.stringValue = error
+        titleError.isHidden = error.isEmpty
+        fit(descriptionText, lines: 5 ... 20)
+        fit(commentText, lines: 3 ... 10)
+        for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment] {
+            button.enable(shown)
+        }
+        // A title the form says is wrong is not saved: Save is dimmed with the error under the field.
+        saveTitle.enable(shown)
+        if !error.isEmpty { saveTitle.isEnabled = false }
+        let open = details.state == GD_IssueState_open
+        closeIssue.title = open ? GD_TEXT_close_issue : GD_TEXT_reopen_issue
+        closeIssue.stands = open ? GD_ACTION_issue_close : GD_ACTION_issue_reopen
+        closeIssue.setAccessibilityIdentifier(open ? "issue.close" : "issue.reopen")
+        closeIssue.run = { [core] in core.send(open ? gd_send_issue_close : gd_send_issue_reopen) }
+        closeIssue.enable(shown)
+    }
+
+    /// Makes the text view of `editor` as tall as its text, within `lines`; past that it scrolls.
+    private func fit(_ editor: FormTextView, lines: ClosedRange<Int>) {
+        let text = editor.text
+        guard let layout = text.layoutManager, let container = text.textContainer else { return }
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container).height
+        let line = IssueDetailView.line
+        let height = min(max(used, CGFloat(lines.lowerBound) * line), CGFloat(lines.upperBound) * line)
+            + 2 * text.textContainerInset.height
+        if let constraint = editor.view.constraints.first(where: { $0.identifier == "fit" }) {
+            if constraint.constant != height { constraint.constant = height }
+        } else {
+            let constraint = editor.view.heightAnchor.constraint(equalToConstant: height)
+            constraint.identifier = "fit"
+            constraint.isActive = true
+        }
     }
 
     private func clear() {
         page.arrangedSubviews.forEach { $0.removeFromSuperview() }
         links = []
+        pickers = []
     }
 
     /// Lays the page out anew for `issue`.
     private func draw(_ issue: Details) {
         clear()
-        let title = prose(issue.title, size: 18, weight: .semibold, id: "issue.title")
-        page.addArrangedSubview(title)
+        let titleRow: NSView
+        if issue.editingTitle {
+            titleRow = titleEditor
+        } else {
+            let title = prose(issue.title, size: 18, weight: .semibold, id: "issue.title")
+            title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let line = row([title, editTitle], spacing: 8)
+            line.alignment = .firstBaseline
+            titleRow = line
+        }
+        page.addArrangedSubview(titleRow)
 
         // The line under the title: each of its items a label of its own.
         let shortId = small(issue.shortId, mono: true, id: "issue.shortId")
@@ -132,57 +364,108 @@ final class IssueDetailView {
         meta.append(row([symbol("clock", size: 11), date], spacing: 4))
         let line = leading(meta, spacing: 12)
         page.addArrangedSubview(line)
-        var wide: [NSView] = [title, line]
+        var wide: [NSView] = [titleRow, line]
 
-        // The fields, each label at the trailing side of its column; one with nothing is left out.
-        var fields: [(String, String, NSView)] = []
-        if !issue.labels.isEmpty {
-            let badges = row(issue.labels.map { name in
-                let badge = Badge(name, tint: .systemGray)
-                badge.text.setAccessibilityIdentifier("issue.label:\(name)")
-                return badge
-            }, spacing: 4)
-            fields.append(("labels", GD_TEXT_labels, badges))
-        }
-        if let milestone = issue.milestone {
-            let name = NSTextField(labelWithString: milestone)
-            name.isSelectable = true
-            name.setAccessibilityIdentifier("issue.milestone")
-            fields.append(("milestone", GD_TEXT_milestone, name))
-        }
-        for (name, title, issues) in [("parent", GD_TEXT_parent_issue, issue.parent.map { [$0] } ?? []),
-                                      ("blockedBy", GD_TEXT_blocked_by, issue.blockedBy),
-                                      ("blocks", GD_TEXT_blocks, issue.blocks)] where !issues.isEmpty {
-            fields.append((name, title, column(issues.map { linkRow($0, field: name) }, spacing: 4)))
-        }
-        if !fields.isEmpty {
-            let grid = NSGridView(views: fields.map { field in
-                let label = NSTextField(labelWithString: field.1)
-                label.textColor = .secondaryLabelColor
-                label.setAccessibilityIdentifier("issue.\(field.0).label")
-                return [label, field.2]
+        // The fields, each label at the trailing side of its column, and each value followed by the
+        // menu that picks it; Blocks, which is not picked here, is left out where it names none.
+        let labels = row(issue.labels.map { name in
+            let badge = Badge(name, tint: .systemGray)
+            badge.text.setAccessibilityIdentifier("issue.label:\(name)")
+            return badge
+        }, spacing: 4)
+        var fields: [(String, String, [NSView])] = []
+        let labelPicker = picker("labels", GD_TEXT_labels, GD_ACTION_issue_labels, none: false,
+                                 picks: issue.labelPicks) { [core] picked in
+            core.send(labels: issue.labelPicks.enumerated().compactMap { place, pick in
+                (place == picked ? !pick.checked : pick.checked) ? UInt32(place) : nil
             })
-            grid.rowSpacing = 8
-            grid.columnSpacing = 12
-            grid.column(at: 0).xPlacement = .trailing
-            grid.column(at: 1).xPlacement = .leading
-            grid.rowAlignment = .firstBaseline
-            // The capsules of the labels have no baseline: their row is centered.
-            if !issue.labels.isEmpty {
-                grid.row(at: 0).rowAlignment = .none
-                grid.row(at: 0).yPlacement = .center
-            }
-            let fieldsLine = leading([grid], spacing: 0)
-            page.setCustomSpacing(16, after: line)
-            page.addArrangedSubview(fieldsLine)
-            wide.append(fieldsLine)
         }
+        fields.append(("labels", GD_TEXT_labels, [labels, labelPicker]))
+        var milestone: [NSView] = []
+        if let name = issue.milestone {
+            let label = NSTextField(labelWithString: name)
+            label.isSelectable = true
+            label.setAccessibilityIdentifier("issue.milestone")
+            milestone.append(label)
+        }
+        milestone.append(picker("milestone", GD_TEXT_milestone, GD_ACTION_issue_milestone, none: true,
+                                picks: issue.milestones) { [core] picked in
+                let id = picked.map { issue.milestones[$0].value }
+                core.send(gd_send_issue_milestone) { text in
+                    gd_IssueMilestone(has_milestone: id == nil ? 0 : 1, milestone: id.map { text($0) })
+                }
+            })
+        fields.append(("milestone", GD_TEXT_milestone, milestone))
+        let parent = issue.parent.map { [linkRow($0, field: "parent")] } ?? []
+        fields.append(("parent", GD_TEXT_parent_issue, parent + [
+            picker("parent", GD_TEXT_parent_issue, GD_ACTION_issue_parent, none: true, picks: issue.parents) {
+                [core] picked in
+                let id = picked.map { issue.parents[$0].value }
+                core.send(gd_send_issue_parent) { text in
+                    gd_IssueParent(has_parent: id == nil ? 0 : 1, parent: id.map { text($0) })
+                }
+            },
+        ]))
+        let blockedBy: [NSView] = issue.blockedBy.isEmpty ? []
+            : [column(issue.blockedBy.map { linkRow($0, field: "blockedBy") }, spacing: 4)]
+        fields.append(("blockedBy", GD_TEXT_blocked_by, blockedBy + [
+            picker("blockedBy", GD_TEXT_blocked_by, GD_ACTION_issue_blockedBy, none: false, picks: issue.blockers) {
+                [core] picked in
+                core.send(blockers: issue.blockers.enumerated().compactMap { place, pick in
+                    (place == picked ? !pick.checked : pick.checked) ? pick.value : nil
+                })
+            },
+        ]))
+        if !issue.blocks.isEmpty {
+            fields.append(("blocks", GD_TEXT_blocks, [column(issue.blocks.map { linkRow($0, field: "blocks") },
+                                                             spacing: 4)]))
+        }
+        let grid = NSGridView(views: fields.map { field in
+            let label = NSTextField(labelWithString: field.1)
+            label.textColor = .secondaryLabelColor
+            label.setAccessibilityIdentifier("issue.\(field.0).label")
+            let value = row(field.2, spacing: 6)
+            // The capsules of the labels have no baseline: their chevron stands at their middle.
+            value.alignment = field.0 == "labels" ? .centerY : .firstBaseline
+            return [label, value]
+        })
+        grid.rowSpacing = 8
+        grid.columnSpacing = 12
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .leading
+        grid.rowAlignment = .firstBaseline
+        // The capsules of the labels have no baseline: their row is centered.
+        grid.row(at: 0).rowAlignment = .none
+        grid.row(at: 0).yPlacement = .center
+        let fieldsLine = leading([grid], spacing: 0)
+        page.setCustomSpacing(16, after: line)
+        page.addArrangedSubview(fieldsLine)
+        wide.append(fieldsLine)
 
-        // The description and the comments, as they were written.
-        var texts: [NSView] = []
-        if !issue.description.isEmpty {
-            texts.append(prose(issue.description, id: "issue.description"))
+        // The description under its heading, with Edit, or edited; then the comments, as they were
+        // written, and the comment field.
+        let heading = NSTextField(labelWithString: text(gd_IssueForm_label(GD_IssueForm_description)))
+        heading.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        heading.textColor = .secondaryLabelColor
+        heading.setAccessibilityIdentifier("issue.description.heading")
+        let headingLine = leading([heading, editDescription], spacing: 8)
+        headingLine.alignment = .firstBaseline
+        var description: [NSView] = [headingLine]
+        if issue.editingDescription {
+            descriptionNoteText.stringValue = issue.descriptionChanged ?? ""
+            descriptionNote.isHidden = issue.descriptionChanged == nil
+            if issue.descriptionChanged != nil, !issue.description.isEmpty {
+                description.append(prose(issue.description, id: "issue.description"))
+            }
+            description.append(descriptionEditor)
+        } else if !issue.description.isEmpty {
+            description.append(prose(issue.description, id: "issue.description"))
         }
+        let descriptionBlock = column(description, spacing: 6)
+        for part in description {
+            part.widthAnchor.constraint(equalTo: descriptionBlock.widthAnchor).isActive = true
+        }
+        var texts: [NSView] = [descriptionBlock]
         for (index, comment) in issue.comments.enumerated() {
             let id = "issue.comment:\(index)"
             let author = small(comment.author, weight: .semibold, id: "\(id).author")
@@ -192,6 +475,7 @@ final class IssueDetailView {
             words.widthAnchor.constraint(equalTo: block.widthAnchor).isActive = true
             texts.append(block)
         }
+        texts.append(commentArea)
         for part in texts {
             let line = separator(vertical: false)
             page.addArrangedSubview(line)
@@ -201,6 +485,19 @@ final class IssueDetailView {
         for part in wide + texts {
             part.widthAnchor.constraint(equalTo: page.widthAnchor, constant: -40).isActive = true
         }
+    }
+
+    /// The menu of the field `name`, titled `title` for VoiceOver and in its help, that sends
+    /// `action` as `picked` makes it of the place of the pick, or nil for None.
+    private func picker(_ name: String, _ title: String, _ action: gd_action_id, none: Bool, picks: [Pick],
+                        picked: @escaping (Int?) -> Void) -> PickButton {
+        let button = PickButton(identifier: "issue.\(name).pick", none: none, image: "chevron.down")
+        button.setAccessibilityLabel(title)
+        button.ownHelp = title
+        button.show(picks)
+        button.picked = picked
+        pickers.append((button, action))
+        return button
     }
 
     /// `views` in a row at the leading side of the page, the rest of its width empty: as wide as
@@ -299,6 +596,14 @@ final class LinkButton: NSButton {
     }
 }
 
+/// An issue a menu offers to pick, named by its short id, sending its id, titled by its title, its
+/// mark of Open or Closed as its image.
+func issuePick(_ link: gd_IssueLink, checked: Bool) -> Pick {
+    Pick(id: text(link.shortId), value: text(link.id), title: text(link.title), checked: checked,
+         image: link.state == GD_IssueState_open ? "circle" : "checkmark.circle",
+         imageLabel: text(gd_IssueState_text(link.state)))
+}
+
 /// An issue the detail names, read out of the event.
 private struct Link: Equatable {
     let id: String
@@ -321,7 +626,8 @@ private struct Comment: Equatable {
     let text: String
 }
 
-/// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names.
+/// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names,
+/// and what the menus of its fields offer.
 private struct Details: Equatable {
     let id: String
     let shortId: String
@@ -337,6 +643,14 @@ private struct Details: Equatable {
     let blocks: [Link]
     let description: String
     let comments: [Comment]
+    let editingTitle: Bool
+    let editingDescription: Bool
+    let descriptionChanged: String?
+    /// The labels of the list, those of the issue checked, by their places.
+    let labelPicks: [Pick]
+    let milestones: [Pick]
+    let parents: [Pick]
+    let blockers: [Pick]
 
     init(_ issue: gd_IssueDetails, labels names: [String]) {
         id = text(issue.id)
@@ -346,7 +660,8 @@ private struct Details: Equatable {
         workflow = optional(issue.has_workflow, issue.workflow)
         author = text(issue.author)
         date = text(issue.date)
-        labels = list(issue.labels, issue.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+        let places = list(issue.labels, issue.labels_len).map { Int($0) }
+        labels = places.compactMap { $0 < names.count ? names[$0] : nil }
         milestone = optional(issue.has_milestone, issue.milestone)
         parent = optional(issue.has_parent, issue.parent).map(Link.init)
         blockedBy = list(issue.blockedBy, issue.blockedBy_len).map(Link.init)
@@ -354,6 +669,21 @@ private struct Details: Equatable {
         description = text(issue.description)
         comments = list(issue.comments, issue.comments_len).map {
             Comment(author: text($0.author), date: text($0.date), text: text($0.text))
+        }
+        editingTitle = issue.editingTitle != 0
+        editingDescription = issue.editingDescription != 0
+        descriptionChanged = optional(issue.has_descriptionChanged, issue.descriptionChanged)
+        labelPicks = names.enumerated().map { place, name in
+            Pick(id: name, value: String(place), title: name, checked: places.contains(place))
+        }
+        milestones = list(issue.milestones, issue.milestones_len).map {
+            Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
+        }
+        let parentId = parent?.id
+        parents = list(issue.parents, issue.parents_len).map { issuePick($0, checked: text($0.id) == parentId) }
+        let blocking = Set(blockedBy.map(\.id))
+        blockers = list(issue.blockers, issue.blockers_len).map {
+            issuePick($0, checked: blocking.contains(text($0.id)))
         }
     }
 }

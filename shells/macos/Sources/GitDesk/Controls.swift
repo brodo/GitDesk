@@ -153,9 +153,16 @@ final class FormField: NSObject, NSTextFieldDelegate {
 
     /// What the field does once it is left, or Return is pressed in it, after its last edit.
     var ended: () -> Void = {}
+    /// Takes a command of the field's editor, such as `insertNewline:` for Return or
+    /// `cancelOperation:` for Escape, before the field does: true for one it took.
+    var commands: (Selector) -> Bool = { _ in false }
 
     func controlTextDidChange(_: Notification) {
         edited(field.stringValue)
+    }
+
+    func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
+        commands(selector)
     }
 
     func controlTextDidEndEditing(_: Notification) {
@@ -222,15 +229,95 @@ final class FormTextView: NSObject, NSTextViewDelegate {
         }
     }
 
+    /// Takes a command of the text view, such as `insertNewline:` or `cancelOperation:`, before it
+    /// does, with whether Command is held, as for ⌘Return: true for one it took.
+    var commands: (Selector, Bool) -> Bool = { _, _ in false }
+
     func textDidChange(_: Notification) {
         placeholder.isHidden = !text.string.isEmpty
         edited(text.string)
+    }
+
+    func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
+        commands(selector, NSApp.currentEvent?.modifierFlags.contains(.command) == true)
     }
 
     /// Shows the value the core holds, if the event includes every edit sent.
     func show(_ value: String, current: Bool) {
         if current, value != text.string { text.string = value }
         placeholder.isHidden = !text.string.isEmpty
+    }
+}
+
+/// An item a menu of the model's offers to pick: the name of its item, what a pick of it sends, its
+/// title, whether it is in effect, and an image before its title, such as the mark of an issue's
+/// state, with what VoiceOver says of it.
+struct Pick: Equatable {
+    let id: String
+    let value: String
+    let title: String
+    let checked: Bool
+    var image: String?
+    var imageLabel: String?
+}
+
+/// A pull-down button of the picks of the model, those in effect checked
+/// (docs/ux/macos-conventions.md, "Picking the values of a field"), after None where the model
+/// may hold none of them. The button shows `title` with its chevron, or `image` alone where it has
+/// no title, borderless. A choice reports the place of its pick, or nil for None, and the next
+/// event says what is checked. Its items are named `<identifier>.none` and `<identifier>:<id>`.
+final class PickButton: NSPopUpButton {
+    var picked: (Int?) -> Void = { _ in }
+    private var offersNone = false
+    private var drawn: ([Pick], String?)?
+
+    convenience init(identifier: String, none: Bool, image: String? = nil) {
+        self.init(frame: .zero, pullsDown: true)
+        offersNone = none
+        target = self
+        action = #selector(chose)
+        setAccessibilityIdentifier(identifier)
+        let title = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        if let image {
+            title.image = NSImage(systemSymbolName: image, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+            isBordered = false
+            (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+            imagePosition = .imageOnly
+            contentTintColor = .secondaryLabelColor
+        }
+        menu?.addItem(title)
+    }
+
+    /// Lists `picks`, after None where it offers it, and shows `title` on the button where given.
+    func show(_ picks: [Pick], title: String? = nil) {
+        guard drawn.map({ $0.0 != picks || $0.1 != title }) ?? true else { return }
+        drawn = (picks, title)
+        while numberOfItems > 1 { removeItem(at: 1) }
+        if let title { item(at: 0)?.title = title }
+        let named = accessibilityIdentifier()
+        if offersNone {
+            let none = NSMenuItem(title: GD_TEXT_none, action: nil, keyEquivalent: "")
+            none.identifier = .init("\(named).none")
+            none.state = picks.contains(where: \.checked) ? .off : .on
+            menu?.addItem(none)
+        }
+        for pick in picks {
+            let item = NSMenuItem(title: pick.title, action: nil, keyEquivalent: "")
+            let id = pick.id
+            item.identifier = .init("\(named):\(id)")
+            item.state = pick.checked ? .on : .off
+            if let image = pick.image {
+                item.image = NSImage(systemSymbolName: image, accessibilityDescription: pick.imageLabel)
+            }
+            menu?.addItem(item)
+        }
+    }
+
+    @objc private func chose() {
+        let index = indexOfSelectedItem - 1 - (offersNone ? 1 : 0)
+        if offersNone, index == -1 { return picked(nil) }
+        if index >= 0 { picked(index) }
     }
 }
 

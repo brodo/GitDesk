@@ -246,6 +246,77 @@ enum FormFields {
             })
         }
 
+        /// Several of the picks the model lists, `picks`, those of the field checked: a pull-down
+        /// button titled by the names of those checked, or None. A pick checks or unchecks its
+        /// item, and `edit` sends those then checked, in the model's order, as the field's edit.
+        func several(_ name: String, _ field: Field, picks: @escaping (Shown) -> [Pick],
+                     edit: @escaping ([Pick]) -> Void) -> Row {
+            let button = PickButton(identifier: "field:\(name)", none: false)
+            button.controlSize = .large
+            // The pickers of a form one width, whatever they show: a long title is cut.
+            button.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            var shown: [Pick] = []
+            button.picked = { index in
+                guard let index, index < shown.count else { return }
+                edit(shown.indices.filter { $0 == index ? !shown[$0].checked : shown[$0].checked }.map { shown[$0] })
+            }
+            return row(name, field, control: button, show: { given, _ in
+                shown = picks(given)
+                let names = shown.filter(\.checked).map(\.title)
+                button.show(shown, title: names.isEmpty ? GD_TEXT_none : names.joined(separator: ", "))
+            })
+        }
+
+        /// One of the picks the model lists, `picks`, or none: a popup of None and the picks, the
+        /// one checked shown. `edit` sends the one picked, or nil for None.
+        func one(_ name: String, _ field: Field, picks: @escaping (Shown) -> [Pick],
+                 edit: @escaping (Pick?) -> Void) -> Row {
+            let popup = PopupButton(titles: [], identifier: "field:\(name)")
+            popup.controlSize = .large
+            popup.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            var drawn: [Pick] = []
+            popup.picked = { index in
+                guard index >= 0, index <= drawn.count else { return }
+                edit(index == 0 ? nil : drawn[index - 1])
+            }
+            return row(name, field, control: popup, show: { shown, current in
+                let given = picks(shown)
+                if given != drawn || popup.numberOfItems == 0 {
+                    drawn = given
+                    popup.removeAllItems()
+                    // Items made one by one: a popup given titles keeps one item of a title.
+                    let none = NSMenuItem(title: GD_TEXT_none, action: nil, keyEquivalent: "")
+                    none.identifier = .init("field:\(name).none")
+                    popup.menu?.addItem(none)
+                    for pick in given {
+                        let item = NSMenuItem(title: pick.title, action: nil, keyEquivalent: "")
+                        let id = pick.id
+                        item.identifier = .init("field:\(name):\(id)")
+                        if let image = pick.image {
+                            item.image = NSImage(systemSymbolName: image, accessibilityDescription: pick.imageLabel)
+                        }
+                        popup.menu?.addItem(item)
+                    }
+                }
+                guard current else { return }
+                popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)
+            })
+        }
+
+        /// Names typed into a token field, a token at a comma or Return, each sent as the field's
+        /// edit as it changes; the field shows the names the core holds while it isn't typed into.
+        func tokens(_ name: String, _ field: Field, value: @escaping (Fields) -> [String],
+                    edit: @escaping ([String]) -> Void) -> Row {
+            let tokens = FormTokens(identifier: "field:\(name)", edited: edit)
+            tokens.field.controlSize = .large
+            tokens.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+            return row(name, field, control: tokens.field, show: { shown, current in
+                tokens.show(self.fields(shown.window).map { value($0.pointee) } ?? [], current: current)
+            })
+        }
+
         /// A program to open things with, of the choices the model lists, `items`: a popup of
         /// their names, with the mark of one the shell didn't find under its name, and the one
         /// the model says is chosen selected. Picking one sends its choice as an edit.
@@ -456,6 +527,50 @@ enum FormFields {
                 f.lines("description", GD_SquashDialog_description, has: \.has_description, value: \.description,
                         monospaced: false, edit: gd_edit_SquashDialog_description),
             ]
+        case GD_FORM_NewIssueDialog:
+            // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels,
+            // the milestones, the parents and the blockers its model lists, picked by their places
+            // and ids, and new labels by their names.
+            let f = Form(id: form, core: core, label: gd_NewIssueDialog_label, error: gd_NewIssueDialog_error,
+                         hint: gd_NewIssueDialog_hint, fields: gd_form_NewIssueDialog)
+            let model: (Shown) -> gd_NewIssueModel? = { gd_model_as_NewIssueModel($0.top)?.pointee }
+            let fields: (Shown) -> gd_NewIssueFields? = { gd_form_NewIssueDialog($0.window)?.pointee }
+            return [
+                f.text("title", GD_NewIssueDialog_title, has: \.has_title, value: \.title,
+                       edit: gd_edit_NewIssueDialog_title),
+                f.lines("description", GD_NewIssueDialog_description, has: \.has_description, value: \.description,
+                        monospaced: false, edit: gd_edit_NewIssueDialog_description),
+                f.several("labels", GD_NewIssueDialog_labels, picks: { shown in
+                    list(model(shown)?.labels, model(shown)?.labels_len ?? 0).enumerated().map { place, label in
+                        Pick(id: text(label.name), value: String(place), title: text(label.name),
+                             checked: label.selected != 0)
+                    }
+                }, edit: { picked in
+                    core.edit(form, numbers: picked.compactMap { UInt32($0.value) }, gd_edit_NewIssueDialog_labels)
+                }),
+                f.tokens("newLabels", GD_NewIssueDialog_newLabels, value: { fields in
+                    fields.has_newLabels != 0 ? list(fields.newLabels, fields.newLabels_len).map { text($0) } : []
+                }, edit: { core.edit(form, texts: $0, gd_edit_NewIssueDialog_newLabels) }),
+                f.one("milestone", GD_NewIssueDialog_milestone, picks: { shown in
+                    list(model(shown)?.milestones, model(shown)?.milestones_len ?? 0).map {
+                        Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
+                    }
+                }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_milestone) }),
+                f.one("parent", GD_NewIssueDialog_parent, picks: { shown in
+                    let parent = fields(shown).flatMap { optional($0.has_parent, $0.parent) }
+                    return list(model(shown)?.parents, model(shown)?.parents_len ?? 0).map {
+                        issuePick($0, checked: text($0.id) == parent)
+                    }
+                }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_parent) }),
+                f.several("blockedBy", GD_NewIssueDialog_blockedBy, picks: { shown in
+                    let blockers = fields(shown).map {
+                        $0.has_blockedBy != 0 ? list($0.blockedBy, $0.blockedBy_len).map { text($0) } : []
+                    } ?? []
+                    return list(model(shown)?.blockers, model(shown)?.blockers_len ?? 0).map {
+                        issuePick($0, checked: blockers.contains(text($0.id)))
+                    }
+                }, edit: { core.edit(form, texts: $0.map(\.value), gd_edit_NewIssueDialog_blockedBy) }),
+            ]
         default:
             return []
         }
@@ -578,6 +693,46 @@ final class FormCombo: NSObject, NSComboBoxDelegate {
     func show(_ value: String, current: Bool) {
         guard current, value != box.stringValue else { return }
         box.stringValue = value
+    }
+}
+
+/// A token field of a form the core holds: what is typed turns into a token at a comma, as a token
+/// field does by itself, and at Return. Each change sends the names it holds, the one being typed
+/// among them, as an edit, and it shows the names of the core as a `FormField` does.
+@MainActor
+final class FormTokens: NSObject, NSTokenFieldDelegate {
+    let field = NSTokenField()
+    private let edited: ([String]) -> Void
+
+    init(identifier: String, edited: @escaping ([String]) -> Void) {
+        self.edited = edited
+        super.init()
+        field.tokenizingCharacterSet = CharacterSet(charactersIn: ",\n")
+        field.tokenStyle = .rounded
+        field.setAccessibilityIdentifier(identifier)
+        field.delegate = self
+    }
+
+    /// The names the field holds, each once, in its order.
+    private var names: [String] {
+        let tokens = (field.objectValue as? [Any] ?? []).compactMap { $0 as? String }
+        let typed = tokens.isEmpty && !field.stringValue.isEmpty ? [field.stringValue] : tokens
+        return typed.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    func controlTextDidChange(_: Notification) {
+        edited(names)
+    }
+
+    func controlTextDidEndEditing(_: Notification) {
+        edited(names)
+    }
+
+    /// Shows the names the core holds, if the event includes every edit sent and the field is not
+    /// being typed into.
+    func show(_ value: [String], current: Bool) {
+        guard current, field.currentEditor() == nil, value != names else { return }
+        field.objectValue = value
     }
 }
 

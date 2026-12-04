@@ -80,6 +80,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         state.segmentCount = Self.states.count
         for (segment, case_) in Self.states.enumerated() {
             state.setLabel(text(gd_IssueState_text(case_)), forSegment: segment)
+            state.setToolTip(text(gd_IssueState_help(case_)), forSegment: segment)
         }
         state.trackingMode = .selectOne
         state.segmentDistribution = .fillEqually

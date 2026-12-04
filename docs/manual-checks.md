@@ -88,6 +88,10 @@ in dark mode. What was done once says so.
 - [ ] The comparison's list picked with the mouse and with the keys: the counts of each row end
   inside the list as the sidebar narrows and widens, and the field takes the name alone
 - [ ] A program picked in the pane Integrations of the settings
+- [ ] The menus of an issue's fields opened by a real click on their chevrons, in the detail and
+  in the sheet New Issue: each opens under its button, the items checked are those in effect,
+  and a pick closes it and writes at once; the smoke test opens and picks them through the
+  buttons' own click and action
 - [ ] The settings' panes by real clicks on the toolbar: each fits a 13-inch display at its
   default resolution, the window grows and shrinks to the pane from its top, the button of the
   pane shown is marked, and VoiceOver reads the buttons; a text field of the Git pane left by Tab,
@@ -144,6 +148,12 @@ keyboard.
   checkmark while checked out; a dialog's field its label; the toolbar's diff settings and the
   remote's menu their names; and Space in the list of the changes includes or leaves out the
   file selected, with Full Keyboard Access on too. The smoke test reads the labels as text alone
+- [ ] The keys of an issue's detail, which the smoke test drives by clicks: Return saves the title
+  and Escape cancels its edit, ⌘Return saves the description while Return breaks its line, and
+  ⌘Return writes the comment; in the sheet New Issue, a comma and Return turn a new label into a
+  token
+- [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
+  their menus an issue's state before its title
 - [ ] Cancel of a clone or a push, disabled from the click until the call ends: too brief for the
   smoke test to see, where git ends at once on its signal
 

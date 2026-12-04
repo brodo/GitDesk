@@ -12,23 +12,7 @@ const M = @import("gitdesk_machine").M;
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
 const todos = [_]report.Todo{
-    // What the area Issues writes (docs/adr/0286-issues-are-an-area-of-the-window.md): New Issue
-    // and its sheet.
-    .{ .name = "issue.new.open", .issue = "aebe360" },
-    .{ .name = "NewIssueDialog", .issue = "aebe360" },
-    // The detail's texts edited in place, and its fields changed as they are picked.
-    .{ .name = "issue.text.edit", .issue = "aebe360" },
-    .{ .name = "issue.text.save", .issue = "aebe360" },
-    .{ .name = "issue.text.cancel", .issue = "aebe360" },
-    .{ .name = "issue.labels", .issue = "aebe360" },
-    .{ .name = "issue.milestone", .issue = "aebe360" },
-    .{ .name = "issue.parent", .issue = "aebe360" },
-    .{ .name = "issue.blockedBy", .issue = "aebe360" },
-    // Comment, Close Issue and Reopen Issue.
-    .{ .name = "issue.comment", .issue = "aebe360" },
-    .{ .name = "issue.close", .issue = "aebe360" },
-    .{ .name = "issue.reopen", .issue = "aebe360" },
-    // The toolbar's Sync Issues.
+    // The toolbar's Sync Issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{ .name = "issues.sync", .issue = "aebe360" },
 };
 

@@ -477,6 +477,49 @@ extension Core {
         }
     }
 
+    /// `issue.labels`: the labels the issue selected is to have, by their places in the model's
+    /// labels.
+    func send(labels places: [UInt32]) {
+        guard case let (window, revision)? = shown else { return }
+        places.withUnsafeBufferPointer { buffer in
+            var payload = gd_IssueLabels(labels: buffer.baseAddress, labels_len: buffer.count, newLabels: nil,
+                                         newLabels_len: 0)
+            _ = gd_send_issue_labels(core, window, revision, &payload)
+        }
+    }
+
+    /// `issue.blockedBy`: the issues that are to block the issue selected, by their ids.
+    func send(blockers ids: [String]) {
+        guard case let (window, revision)? = shown else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = ids.map { text($0) }
+            pointers.withUnsafeBufferPointer { buffer in
+                var payload = gd_IssueBlockers(blockedBy: buffer.baseAddress, blockedBy_len: buffer.count)
+                _ = gd_send_issue_blockedBy(core, window, revision, &payload)
+            }
+        }
+    }
+
+    /// An edit of a field of `form` that is a list of numbers, such as places in a list of the
+    /// model, with `edit`.
+    func edit(_ form: gd_form_id, numbers: [UInt32],
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<UInt32>?, Int) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        numbers.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
+    }
+
+    /// An edit of a field of `form` that is a list of texts, such as names or ids, with `edit`.
+    func edit(_ form: gd_form_id, texts: [String],
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<UnsafePointer<CChar>?>?, Int) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = texts.map { text($0) }
+            pointers.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
+        }
+    }
+
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String,
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) {
