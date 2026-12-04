@@ -12,15 +12,8 @@ const M = @import("gitdesk_machine").M;
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
 const todos = [_]report.Todo{
-    // The area Issues: its list and detail, and the sidebar's milestones
-    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-    .{ .name = "IssuesView", .issue = "aebe360" },
-    .{ .name = "milestone.select", .issue = "aebe360" },
-    .{ .name = "issue.select", .issue = "aebe360" },
-    .{ .name = "issues.search", .issue = "aebe360" },
-    .{ .name = "issues.state", .issue = "aebe360" },
-    .{ .name = "issues.label", .issue = "aebe360" },
-    // The writes: New Issue and its sheet.
+    // What the area Issues writes (docs/adr/0286-issues-are-an-area-of-the-window.md): New Issue
+    // and its sheet.
     .{ .name = "issue.new.open", .issue = "aebe360" },
     .{ .name = "NewIssueDialog", .issue = "aebe360" },
     // The detail's texts edited in place, and its fields changed as they are picked.
