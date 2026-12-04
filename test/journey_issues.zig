@@ -299,6 +299,8 @@ test "Closed, a label and the search filter the list, and a sub-issue whose pare
 test "the detail shows the issue selected, and an issue it names selects it" {
     const j = try shownWith(example);
     defer j.destroy();
+    // Two hours after Grace commented, three after Ada wrote the issue.
+    try j.post(.{ .minute = .{ .milliseconds = (grace.time + 2 * std.time.s_per_hour) * std.time.ms_per_s } });
     j.send(.@"issue.select", .{ .issue = parent_id });
     const model = try issues(j);
     try expect(model.rows.?[0].selected and !model.rows.?[1].selected);
@@ -310,7 +312,7 @@ test "the detail shows the issue selected, and an issue it names selects it" {
     try expectEqualStrings("Open", parent.state.text());
     try expectEqualStrings("in-progress", parent.workflow.?);
     try expectEqualStrings("Ada Lovelace", parent.author);
-    try expectEqualStrings("2026-11-16 15:30 +0100", parent.date);
+    try expectEqualStrings("3 hours ago", parent.date);
     try expectEqualDeep(@as([]const u32, &.{1}), parent.labels);
     try expectEqualStrings("1.0", parent.milestone.?);
     try expectEqual(null, parent.parent);
@@ -319,8 +321,14 @@ test "the detail shows the issue selected, and an issue it names selects it" {
     try expectEqualStrings("Each row is an issue.", parent.description);
     try expectEqual(1, parent.comments.len);
     try expectEqualStrings("Grace Hopper", parent.comments[0].author);
-    try expectEqualStrings("2026-11-16 10:30 -0500", parent.comments[0].date);
+    try expectEqualStrings("2 hours ago", parent.comments[0].date);
     try expectEqualStrings("Seen in the second window too.", parent.comments[0].text);
+
+    // From seven days on, the date in the author's time zone, as a commit's row says it.
+    try j.post(.{ .minute = .{ .milliseconds = (grace.time + std.time.s_per_week) * std.time.ms_per_s } });
+    const later = (try issues(j)).issue.?;
+    try expectEqualStrings("2026-11-16 15:30", later.date);
+    try expectEqualStrings("2026-11-16 10:30", later.comments[0].date);
 
     // The sub-issue names its parent and its blocker, each a link.
     j.send(.@"issue.select", .{ .issue = sub_id });

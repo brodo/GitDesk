@@ -636,7 +636,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   one held are let go of. The world reads the run's id from the runtime as it posts, where the
   source has one run on, as `Clock.Minute`, a source of the app, has.
   A row
-  of the history shown says how long before the model's time its commit was written, and the
+  of the history shown says how long before the model's time its commit was written, the detail
+  of an issue when the issue and each of its comments were, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a
   minute and for a time after it, the whole minutes, hours or days below seven days, a date from
   then on and while the model has no time, and "Never fetched" without `FETCH_HEAD`

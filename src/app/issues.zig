@@ -652,7 +652,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
     const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
     for (comments, issue.comments) |*item, comment| item.* = .{
         .author = comment.author.name,
-        .date = texts.date(a, comment.author, true),
+        .date = texts.when(a, comment.author, app.shared.now),
         .text = comment.text,
     };
     const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
@@ -665,7 +665,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .state = issue.state,
         .workflow = if (issue.workflow) |place| read.workflowStates[place] else null,
         .author = issue.author.name,
-        .date = texts.date(a, issue.author, true),
+        .date = texts.when(a, issue.author, app.shared.now),
         .labels = issue.labels,
         .milestone = milestone,
         .parent = if (issue.parent) |id| if (index.get(id)) |place| linkOf(read.issues[place]) else null else null,

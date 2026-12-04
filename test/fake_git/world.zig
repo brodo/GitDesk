@@ -1751,7 +1751,7 @@ pub const World = struct {
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from. An app that
         // has finished shows what it showed before its last call ended, and the model went on.
-        if (!ending) for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
+        if (!ending) for (shown.stack) |*open| try checkTimes(open.view_model, app, problems);
         try checkRepositoryName(app, &shown.stack[0], ending, problems);
         // The commit form says it amends while amend mode is on, and only then, but in a window that
         // is going, which shows what it showed before its last call ended.
@@ -2742,9 +2742,12 @@ fn checkRepositoryName(
 /// A time is worded by how long before the model's time it was
 /// (docs/adr/index.md#0152,
 /// docs/adr/index.md#0158): each row of the history
-/// shown says how long ago its commit was written, and the remote's button when `status` was last
-/// fetched, as of `now`, in milliseconds. `view_model` is that of an open view.
-fn checkTimes(view_model: M.ViewModel, status: t.Status, now: i64, problems: *uim.sim.Problems) !void {
+/// shown says how long ago its commit was written, the detail of an issue when the issue and each
+/// comment were, and the remote's button when the status was last fetched, as of the model's time.
+/// `view_model` is that of an open view of `app`.
+fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Problems) !void {
+    const status = app.st();
+    const now = app.shared.now;
     switch (view_model) {
         inline else => |model| {
             const Model = @TypeOf(model);
@@ -2770,6 +2773,24 @@ fn checkTimes(view_model: M.ViewModel, status: t.Status, now: i64, problems: *ui
                     if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
                         try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
                             commit.sha, byline, who.time, now,
+                        });
+                }
+            }
+            if (comptime Model == t.IssuesModel) {
+                const detail = model.issue orelse return;
+                const issue = app.issueOf(detail.id) orelse return;
+                if (!agesAgree(detail.date, issue.author.time, now))
+                    try problems.add("issue {s} says {s}, written at {d} s, at {d} ms", .{
+                        detail.shortId, detail.date, issue.author.time, now,
+                    });
+                if (detail.comments.len != issue.comments.len)
+                    return problems.add("issue {s} shows {d} comments of {d}", .{
+                        detail.shortId, detail.comments.len, issue.comments.len,
+                    });
+                for (detail.comments, issue.comments) |shown_comment, comment| {
+                    if (!agesAgree(shown_comment.date, comment.author.time, now))
+                        try problems.add("a comment on {s} says {s}, written at {d} s, at {d} ms", .{
+                            detail.shortId, shown_comment.date, comment.author.time, now,
                         });
                 }
             }

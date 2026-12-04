@@ -794,7 +794,8 @@ meanwhile, and a read that fails says so in the notice.
 - `IssueStateLine`
   - Kind: text
   - Notes: The short id, Open or Closed, the workflow state ("in-progress"; none for an issue
-    that is done), the author and the date in the author's time zone
+    that is done), the author and when the issue was written, as a commit's row says it: "3
+    hours ago", and from seven days on the date in the author's time zone
 - `IssueFields`
   - Kind: form of labels and values
   - Notes: Labels, Milestone, Parent, Blocked by and Blocks (`GD_TEXT_labels`,
@@ -826,7 +827,7 @@ meanwhile, and a read that fails says so in the notice.
 - `IssueDescription`, `IssueComment`
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
-    its author and date
+    its author and when it was written, worded as the issue's is
 - `IssueCommentField`, `IssueCommentButton`, `IssueStateButton`
   - Kind: text view, push buttons
   - Notes: The field "Add a comment" is the form `IssueForm`'s `comment` (its placeholder

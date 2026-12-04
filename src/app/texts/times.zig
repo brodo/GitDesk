@@ -85,9 +85,9 @@ fn ago(a: Allocator, at: i64, now: i64) ?[]const u8 {
     };
 }
 
-/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on the date in
-/// their time zone: "3 hours ago", "2026-11-17 14:03".
-fn when(a: Allocator, author: t.Author, now: i64) []const u8 {
+/// When `author` wrote a commit, an issue or a comment, as of `now`: how long ago, and from seven
+/// days on the date in their time zone: "3 hours ago", "2026-11-17 14:03".
+pub fn when(a: Allocator, author: t.Author, now: i64) []const u8 {
     return ago(a, author.time, now) orelse date(a, author, false);
 }
 

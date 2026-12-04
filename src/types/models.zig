@@ -547,7 +547,8 @@ pub const IssueLink = struct {
 /// A comment on an issue, as the detail shows it, oldest first.
 pub const IssueCommentItem = struct {
     author: []const u8,
-    /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
+    /// When it was written, as the history words a commit's time as of the model's time: "3 hours
+    /// ago", and from seven days on the date in the author's time zone: "2026-11-17 14:03".
     date: []const u8,
     /// As it was written: Markdown is shown as text.
     text: []const u8,
@@ -564,7 +565,8 @@ pub const IssueDetails = struct {
     /// Its workflow state, as git's config or the issue names it: "in-progress"; null for one that
     /// is done.
     workflow: ?[]const u8 = null,
-    /// Who wrote it, and when, in their time zone: "2026-11-17 14:03 +0100".
+    /// Who wrote it, and when, as the history words a commit's time as of the model's time: "3
+    /// hours ago", and from seven days on the date in their time zone: "2026-11-17 14:03".
     author: []const u8,
     date: []const u8,
     /// Its labels, by their places in `IssuesModel.labels`.
