@@ -14,7 +14,8 @@ The simulator is the library's (`uim/src/sim.zig`). What it needs to know about 
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
 its repositories (`repository.zig`), the text of their files and the diff of two texts
 (`text.zig`), the issues a repository keeps, which git-native-issuez's repository in memory,
-`GitSim`, holds and the library reads as the executor reads a real one, with the ids and the
+`GitSim`, holds and the module `gitdesk_issues` (`src/issues.zig`) reads with the function the
+executor reads a real one with, with the ids and the
 time of the seed, one repository in two keeping some (`issues.zig`), its commands
 (`commands.zig`), what changes outside (`outside.zig`), the causes that
 last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell

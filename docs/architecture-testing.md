@@ -18,8 +18,11 @@ The levels are the library's. GitDesk's tests at each level:
     that a path through `uim` is followed into it) from a copy of their `.zig` files when it
     runs, fails on a file of `src/` with no layer, follows a path through `uim`,
     `gitdesk_machine`, `gitdesk_app`, `gitdesk_options` (the build's options, the file the
-    build writes), `gitdesk_layers` and `nightwatch` (the file watcher in `third_party/`, of
-    the layer `watcher`, which may do any IO) into their root files, as the library's check
+    build writes), `gitdesk_layers`, `nightwatch` (the file watcher in `third_party/`, of
+    the layer `watcher`, which may do any IO), `issuez` (git-native-issuez's module, of the layer
+    `issues`, which may do any IO) and `gitdesk_issues` (`src/issues.zig`, of the layer
+    `issue_types`, which turns the library's issues into the machine's types for the executors
+    and the fake git, and does no IO) into their root files, as the library's check
     asks of every module a layer that refuses anything imports, and checks by type what the public
     declarations of the machine hold, take and return, knowing the library's types by path. The
     app core checks its own files by type from its test: `src/app.zig` imports
@@ -263,7 +266,10 @@ The levels are the library's. GitDesk's tests at each level:
     difference the fake keeps is named in the test with why, holds only where the two part as it
     says, and ends its sequence; one not named fails it with the seed, the sequence and the step,
     and the steps that still part the two, written as a case. What it compares of neither side
-    is named at its top, with why
+    is named at its top, with why. The issues a repository keeps are read on both sides by one
+    function, of the module `gitdesk_issues` (`src/issues.zig`), over git-native-issuez's
+    `GitProcess` and its `GitSim`, and a test compares a repository with none and one with the
+    fake's example, written into both, so it holds the library's two backends alike
 
 - What git and ssh ask
   - What: With `GIT_TERMINAL_PROMPT=0`, git asks the credential helpers first and the program

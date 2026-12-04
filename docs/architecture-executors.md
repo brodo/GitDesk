@@ -113,7 +113,8 @@ How an executor works:
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
-    `remote.zig`; `issues.zig` alone imports git-native-issuez;
+    `remote.zig`; `issues.zig` alone imports git-native-issuez, and the module `gitdesk_issues`
+    (`src/issues.zig`), which turns the library's issues into the machine's types;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 
   Within a file the map names cycles that are accepted: a command that may ask points at the
@@ -754,7 +755,11 @@ How an executor works:
   job is cancelled, whose flag it is handed; the read is killed when told to stop. The library
   reads the settings of git's config (`issue.workflowStates`, `issue.doneStates`), loads every
   issue and milestone, and projects them as its front ends do; the executor answers that in the
-  machine's types, `Issues`, and nothing of the library's leaves its file. An issue deleted is
+  machine's types, `Issues`, and nothing of the library's leaves its file. What opens, loads and
+  projects them over a backend of the library, and turns the projection and the milestones into
+  `Issues`, is the module `gitdesk_issues` (`src/issues.zig`), of the layer `issue_types`: it
+  imports `issuez` and the machine's types and does no IO of its own, and the executor reads
+  through it over `GitProcess` as the fake git does over `GitSim`. An issue deleted is
   left out. An issue is `open`, or `closed` where it is done: closed, or in a state the config
   counts as done. Its labels and its workflow state are places in the lists of the result, the
   labels by their names and the states in the config's order, then those only an issue names;

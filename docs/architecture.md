@@ -54,6 +54,9 @@ Beside these documents:
   and the request builders, the steps of each operation, view models and forms
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
+- [src/issues.zig](../src/issues.zig): The issues git-native-issuez reads, in the machine's
+  types, for the executor of the issues and the fake git
+  ([architecture-executors.md](architecture-executors.md))
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers

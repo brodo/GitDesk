@@ -75,6 +75,7 @@ pub fn build(b: *std.Build) void {
     const layers = modules.layers;
     const app = modules.app;
     const issuez = modules.issuez;
+    const issues = modules.issues;
     const machine_file = b.path("src/machine.zig");
 
     // The C header of the core's ABI, for the shells. It isn't checked in.
@@ -203,6 +204,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
                 .{ .name = "issuez", .module = issuez },
+                .{ .name = "gitdesk_issues", .module = issues },
                 .{ .name = "probe_options", .module = probe_options.createModule() },
             },
         }),
@@ -305,6 +307,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_app", .module = app },
             .{ .name = "nightwatch", .module = nightwatch },
             .{ .name = "issuez", .module = issuez },
+            .{ .name = "gitdesk_issues", .module = issues },
             .{ .name = "gitdesk_askpass", .module = askpass_module },
             .{ .name = "gitdesk_build", .module = build_name },
         },
@@ -525,6 +528,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_app", .module = app },
                 .{ .name = "gitdesk_core", .module = core },
                 .{ .name = "issuez", .module = issuez },
+                .{ .name = "gitdesk_issues", .module = issues },
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
@@ -540,7 +544,8 @@ pub fn build(b: *std.Build) void {
         .dependOn(&run_core_tests.step);
 }
 
-/// The library, git-native-issuez's `issuez`, GitDesk's machine, its layers and its app core, for
+/// The library, git-native-issuez's `issuez`, GitDesk's machine, what turns the issues of the one
+/// into the types of the other, its layers and its app core, for
 /// `target`, built `optimize`, and the build they are made from.
 const Modules = struct {
     target: std.Build.ResolvedTarget,
@@ -548,6 +553,7 @@ const Modules = struct {
     uim: *std.Build.Module,
     issuez_dep: *std.Build.Dependency,
     issuez: *std.Build.Module,
+    issues: *std.Build.Module,
     machine: *std.Build.Module,
     layers: *std.Build.Module,
     app: *std.Build.Module,
@@ -583,6 +589,19 @@ fn addModules(
     });
     for (machine_imports) |import| machine.addImport(import.name, import.module);
 
+    // Between the library's issues and the machine's types, which the executors and the fake git
+    // read issues with.
+    const issues = b.createModule(.{
+        .root_source_file = b.path("src/issues.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .imports = &.{
+            .{ .name = "issuez", .module = issuez },
+            .{ .name = "gitdesk_machine", .module = machine },
+        },
+    });
+
     // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
     const layers = b.createModule(.{
         .root_source_file = b.path("tools/layers.zig"),
@@ -611,6 +630,7 @@ fn addModules(
         .uim = uim,
         .issuez_dep = issuez_dep,
         .issuez = issuez,
+        .issues = issues,
         .machine = machine,
         .layers = layers,
         .app = app,
@@ -640,6 +660,7 @@ fn addSimulationTest(
                 .{ .name = "gitdesk_app", .module = modules.app },
                 .{ .name = "gitdesk_build", .module = modules.build_name },
                 .{ .name = "issuez", .module = modules.issuez },
+                .{ .name = "gitdesk_issues", .module = modules.issues },
                 .{ .name = "simulation_options", .module = simulation_options },
             },
         }),

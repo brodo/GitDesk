@@ -19,6 +19,9 @@ pub const Layer = enum {
     checks,
     /// The executors, which run git.
     executors,
+    /// Between git-native-issuez's issues and the machine's types, which the executors and the
+    /// fake git read issues with: it turns the one into the other and does no IO of its own.
+    issue_types,
     /// The core as the shells link it.
     core,
     /// The askpass helper, a program of its own that git and ssh start: it reads its process,
@@ -80,10 +83,16 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
         .imports = &.{.executors},
         // The file watcher (docs/adr/index.md#0136), what the askpass helper and the executors
         // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), and the
-        // library of issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass", "issuez" },
+        // library of issues and what turns them into the machine's types
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass", "issuez", "gitdesk_issues" },
         .io = .any,
         .refused = &outside_executors,
+    },
+    .issue_types = .{
+        .imports = &.{.issue_types},
+        .modules = &.{ "gitdesk_machine", "issuez" },
+        .io = .none,
     },
     .core = .{
         .imports = &.{.executors},

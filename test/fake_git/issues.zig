@@ -1,20 +1,19 @@
 //! The issues a repository of the fake git keeps: git-native-issuez's own repository in memory,
-//! `GitSim`, under the library's `Repo`, which reads them as the executor of `Git.Issues` reads
-//! a real one through `GitProcess` (docs/adr/0286-issues-are-an-area-of-the-window.md). Its time
-//! and the ids it makes come from the world's seed. The issues of a repository the fake makes are
-//! those of `writeExample`, which a test against git writes into a real one too.
+//! `GitSim`, which the module `gitdesk_issues` reads as the executor of `Git.Issues` reads a real
+//! one through `GitProcess`, with the same function
+//! (docs/adr/0286-issues-are-an-area-of-the-window.md). Its time and the ids it makes come from
+//! the world's seed. The issues of a repository the fake makes are those of `writeExample`, which
+//! a test against git writes into a real one too.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const issuez = @import("issuez");
 const gitdesk_app = @import("gitdesk_app");
+const gitdesk_issues = @import("gitdesk_issues");
 const repo_file = @import("repository.zig");
 const t = gitdesk_app.t;
 
 const GitSim = issuez.GitSim;
-const Projection = issuez.projection.Projection;
-const LibraryIssue = issuez.Issue;
-const LibraryMilestone = issuez.milestone.Milestone;
 
 /// What a repository keeps of its issues: the one clone of a world of `GitSim`'s.
 pub const Store = GitSim.World;
@@ -40,11 +39,7 @@ pub fn open(a: Allocator, store: *Store) !GitSim {
 /// The issues and milestones of `store`, as the executor of `Git.Issues` answers them.
 pub fn read(a: Allocator, store: *Store) !t.Issues {
     var sim = try open(a, store);
-    const h = try issuez.open(GitSim, a, &sim);
-    const all = try h.repo.loadAll(a);
-    const milestones = try h.milestones().list(a);
-    const projection = try h.milestones().project(a, all, .{ .milestones = milestones });
-    return issuesOf(a, &projection, milestones);
+    return gitdesk_issues.read(GitSim, a, &sim);
 }
 
 // ---- the issues of a repository the fake makes ----
@@ -112,99 +107,4 @@ pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
 
 fn signature(who: t.Author) issuez.Signature {
     return .{ .name = who.name, .email = who.email, .time = who.time, .tz_offset_minutes = who.offset };
-}
-
-// ---- what the executor answers of them, as src/exec/issues.zig makes it ----
-
-fn issuesOf(a: Allocator, projection: *const Projection, milestones: []const LibraryMilestone) !t.Issues {
-    const all = projection.issues;
-    var kept: std.ArrayList(u32) = .empty;
-    for (all, 0..) |issue, i| if (!issue.deleted) try kept.append(a, @intCast(i));
-
-    var labels: std.ArrayList([]const u8) = .empty;
-    for (kept.items) |i| for (all[i].labels) |label| if (placeOf(labels.items, label) == null) {
-        try labels.append(a, label);
-    };
-    std.mem.sort([]const u8, labels.items, {}, lessThan);
-
-    var states: std.ArrayList([]const u8) = .empty;
-    for (projection.options.workflow) |state| if (placeOf(states.items, state) == null) try states.append(a, state);
-    const configured = states.items.len;
-    for (kept.items) |i| if (projection.workflow(i)) |state| if (placeOf(states.items, state) == null) {
-        try states.append(a, state);
-    };
-    std.mem.sort([]const u8, states.items[configured..], {}, lessThan);
-
-    const issues = try a.alloc(t.Issue, kept.items.len);
-    for (issues, kept.items) |*out, i| {
-        const issue = all[i];
-        const own = try a.alloc(u32, issue.labels.len);
-        for (own, issue.labels) |*place, label| place.* = placeOf(labels.items, label).?;
-        std.mem.sort(u32, own, {}, std.sort.asc(u32));
-        var blockers: std.ArrayList([]const u8) = .empty;
-        for (projection.blockers[i]) |b| if (!all[b].deleted) try blockers.append(a, all[b].id);
-        var comments: std.ArrayList(t.IssueComment) = .empty;
-        for (issue.comments) |c| if (c.kind == .comment and !c.deleted and !c.is_merge) {
-            const rest = try std.mem.join(a, "\n", c.body);
-            const text = if (std.mem.trim(u8, rest, " \n").len == 0)
-                c.head
-            else
-                std.mem.trimEnd(u8, try std.mem.concat(a, u8, &.{ c.head, "\n\n", rest }), "\n");
-            try comments.append(a, .{ .author = authorOf(c.author), .text = text });
-        };
-        const p = projection.parent[i];
-        out.* = .{
-            .id = issue.id,
-            .title = issue.title,
-            .state = if (projection.isDone(i)) .closed else .open,
-            .labels = own,
-            .milestone = projection.milestone[i],
-            .parent = if (p < all.len and !all[p].deleted) all[p].id else null,
-            .blockedBy = blockers.items,
-            .workflow = if (projection.workflow(i)) |state| placeOf(states.items, state).? else null,
-            .author = authorOf(issue.author),
-            .description = issue.description,
-            .comments = comments.items,
-        };
-    }
-
-    const sorted = try a.dupe(LibraryMilestone, milestones);
-    std.mem.sort(LibraryMilestone, sorted, {}, milestoneLess);
-    const out_milestones = try a.alloc(t.Milestone, sorted.len);
-    for (out_milestones, sorted) |*out, m| {
-        const progress = try projection.milestoneProgress(a, m.id);
-        out.* = .{
-            .id = m.id,
-            .name = m.name,
-            .status = switch (m.status) {
-                .open => .open,
-                .completed => .completed,
-                .retired => .retired,
-            },
-            .done = progress.closed,
-            .total = progress.total,
-        };
-    }
-    return .{ .issues = issues, .milestones = out_milestones, .labels = labels.items, .workflowStates = states.items };
-}
-
-fn placeOf(names: []const []const u8, name: []const u8) ?u32 {
-    for (names, 0..) |each, i| if (std.mem.eql(u8, each, name)) return @intCast(i);
-    return null;
-}
-
-fn lessThan(_: void, x: []const u8, y: []const u8) bool {
-    return std.mem.lessThan(u8, x, y);
-}
-
-fn milestoneLess(_: void, x: LibraryMilestone, y: LibraryMilestone) bool {
-    return switch (std.mem.order(u8, x.name, y.name)) {
-        .lt => true,
-        .gt => false,
-        .eq => std.mem.lessThan(u8, x.id, y.id),
-    };
-}
-
-fn authorOf(who: issuez.Signature) t.Author {
-    return .{ .name = who.name, .email = who.email, .time = who.time, .offset = who.tz_offset_minutes };
 }
