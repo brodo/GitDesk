@@ -3,6 +3,7 @@
 #
 #   a suite or the smoke test outside tools/slot.sh
 #   a suite in a smoke slot, the smoke test in a test slot
+#   a run that holds a simulation while the machine is on battery
 #   an edit of a file by sed, perl, ruby, awk or python
 #   a shell loop that waits for a command
 #
@@ -85,6 +86,22 @@ in_smoke="slot\\.sh +smoke +[^;&|]*(${zig}${tests}${ends}|mutants-run\\.sh)"
 if printf '%s' "$slotted" | grep -Eq -e "$in_test|$in_smoke"; then
     deny "A suite takes a test slot and the smoke test a smoke slot: tools/slot.sh test zig build \
 test, tools/slot.sh smoke zig build smoke."
+fi
+
+# A run that holds a simulation takes four cores for minutes, and twice as long on battery: the
+# suites, the simulation, the run of the day and the probe. `test-fast` and `test-git` are none.
+# GITDESK_POWER stands in for the first line of `pmset -g batt`, for the hook's test.
+simulates="(${start}|slot\\.sh +test +)${zig}(test|test-sim|test-sim-daily|probe)${ends}"
+if printf '%s' "$slotted" | grep -Eq -e "$simulates"; then
+    power=${GITDESK_POWER-$(pmset -g batt 2>/dev/null | head -1 || true)}
+    case $power in
+    *"Battery Power"*)
+        deny "The machine is on battery, and a run that holds a simulation (zig build test, \
+test-sim, test-sim-daily, probe) is not started there. Don't work around it: tell the user that \
+the run waits for the charger, go on with what needs no such run, and stop there if nothing is \
+left. zig build test-fast runs on battery."
+        ;;
+    esac
 fi
 
 # An option that edits in place, wherever it stands among the arguments: `-i`, `-Ei`, `-i.bak`,

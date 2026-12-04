@@ -5,6 +5,8 @@ set -eu
 
 hook=$(dirname "$0")/guard-bash.sh
 wrong=0
+# The machine's power as the hook reads it: on the charger, but where a case says otherwise.
+export GITDESK_POWER="Now drawing from 'AC Power'"
 
 decided() {
     jq -n --arg command "$1" '{tool_input: {command: $command}}' | "$hook" | grep -q '"deny"' && echo refused ||
@@ -130,6 +132,20 @@ expect passed 'for f in a b; do echo "$f"; done'
 expect passed 'grep -n "until .* sleep" .claude/hooks/guard-bash.sh'
 expect passed 'git commit -m "No loop waits: until a line comes, no sleep"'
 expect passed 'while read -r line; do echo "$line"; done < file'
+
+# A run that holds a simulation, on battery.
+GITDESK_POWER="Now drawing from 'Battery Power'"
+expect refused 'tools/slot.sh test zig build test'
+expect refused 'tools/slot.sh test zig build test-sim'
+expect refused 'tools/slot.sh test zig build test-sim -Doptimize=ReleaseSafe > sim.log 2>&1; echo "exit $?"'
+expect refused 'cd uim && ../tools/slot.sh test zig build test --summary all'
+expect refused 'tools/slot.sh test zig build test-sim-daily -Dseeds=7,12'
+expect refused 'tools/slot.sh test zig build probe -Dprobe-messages=40'
+expect passed 'zig build test-fast'
+expect passed 'tools/slot.sh test zig build test-git -Dtest-filter=stash'
+expect passed 'tools/slot.sh smoke zig build smoke -- test'
+expect passed 'git commit -m "The suite: tools/slot.sh test zig build test"'
+expect passed 'zig build'
 
 [ "$wrong" -eq 0 ] || exit 1
 echo "the hook decides every command as expected"

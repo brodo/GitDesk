@@ -135,7 +135,8 @@ zam uim --only src -o zig-out/map/uim.html --tangle-report=zig-out/map/uim-tangl
 ```
 
 The hooks of `.claude/settings.json` hold some of this: a suite or the smoke test outside a
-slot or in a slot of the other kind, an edit by `sed`, `perl`, `ruby`, `awk` or python, and a
+slot or in a slot of the other kind, a run that holds a simulation while the machine is on
+battery, which waits for the charger, an edit by `sed`, `perl`, `ruby`, `awk` or python, and a
 shell loop that waits are refused, and a line over 120 characters that can be broken is named
 after an edit.
 `.claude/hooks/guard-bash.test.sh` holds what the first hook refuses and lets through, and is run
