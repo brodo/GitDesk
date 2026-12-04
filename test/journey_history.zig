@@ -2714,6 +2714,50 @@ test "the branch asked for last is shown, and the checked-out one shows HEAD's h
     try j.expectView(.ErrorDialog);
 }
 
+/// The history the window `id` of the last event shows on top.
+fn historyIn(j: *const Journey, id: u64) !t.HistoryModel {
+    for (j.windows()) |w| if (w.id == id) return w.stack[w.stack.len - 1].view_model.HistoryView;
+    return error.TestExpectedWindow;
+}
+
+test "a refresh of another window leaves a window's refresh to its end, which shows the branch it read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    // /r/other opens in a window of its own; the first window shows feature-x.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    const second = j.window.?;
+    j.sendIn(first, .@"repositoryList.toggle", {});
+    j.sendIn(first, .@"branch.show", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "f2", "b2" }), .total = 70 } });
+    try expectEqualStrings("f2", (try historyIn(j, first)).commits.?.items[0].sha);
+    // The person comes back: the first window's refresh has read the status, and waits for the
+    // first page of feature-x.
+    j.sendIn(first, .@"app.activated", {});
+    const refresh = try j.idOf(.@"Op.RefreshStatus");
+    j.resolve(refresh, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expectEqual(.@"Git.Log", j.rt.request(refresh).?.waitsFor().?);
+    // The second window refreshes meanwhile: a call of another repository, which ends the first
+    // window's in no way.
+    j.sendIn(second, .@"app.activated", {});
+    const other = try j.idOf(.@"Op.RefreshStatus");
+    try expect(other != refresh);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).worktree);
+    try expect(j.rt.request(refresh) != null);
+    // The first window's page arrives, and the first window shows it.
+    const page: t.HistoryResult = .{ .commits = listOf(j, &.{ "f3", "f2", "b2" }), .total = 71 };
+    j.resolve(refresh, .{ .result = .{ .@"Git.Log" = page } });
+    try expectEqual(null, j.rt.request(refresh));
+    const shown = try historyIn(j, first);
+    try expectEqualStrings("f3", shown.commits.?.items[0].sha);
+    try expectEqualStrings("71 commits", shown.commitsLabel);
+    // The second window's refresh goes on to its end.
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try expectEqual(0, j.unresolved());
+}
+
 test "a commit of a branch not checked out offers what leaves the current branch as it is" {
     const j = try Journey.start(.{});
     defer j.destroy();

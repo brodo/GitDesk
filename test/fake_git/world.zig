@@ -287,7 +287,8 @@ pub const World = struct {
     /// and its answer, null where it failed; and every answer given, oldest first (`heard`).
     reads: std.AutoHashMapUnmanaged(u64, std.ArrayList(Read)) = .empty,
     answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
-    /// The calls a newer call of their operation replaced while their effect was in flight, as the
+    /// The calls a newer call of their operation and their working tree replaced while their effect
+    /// was in flight (docs/adr/0286-latest-wins-of-one-subject.md), as the
     /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
     /// (`replaced`, `handCalls`).
     superseded: std.AutoHashMapUnmanaged(u64, void) = .empty,
@@ -1307,14 +1308,14 @@ pub const World = struct {
         return &.{};
     }
 
-    /// A newer call of its operation replaced the call `call` while an effect of it was in flight:
-    /// the runtime hands the outcome of that effect to nobody.
+    /// A newer call of its operation and its working tree replaced the call `call` while an effect
+    /// of it was in flight: the runtime hands the outcome of that effect to nobody.
     pub fn replaced(world: *World, call: u64) !void {
         try world.superseded.put(world.w(), call, {});
     }
 
     /// Whether the app core may get what the call `call` read: not where a newer call of its
-    /// operation replaced it while the read was in flight (`replaced`).
+    /// operation and its working tree replaced it while the read was in flight (`replaced`).
     fn reaches(world: *const World, call: u64) bool {
         return !world.superseded.contains(call);
     }

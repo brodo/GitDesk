@@ -593,8 +593,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   simulator (`heard`), and keeps each with the call it was of and every answer given: the history
   of a branch not checked out starts with the first page git gave it last and counts its commits,
   and the comparison shown, both sides, is the one git gave last of the branch compared (ADR 0215).
-  A read of a call that a newer call of its operation replaced, a refresh of another window among
-  them, reaches nobody, and counts for neither (`replaced`, from the calls handed to the world).
+  A read of a call that a newer call of its operation and its working tree replaced, the window's
+  own refresh among them, reaches nobody, and counts for neither (`replaced`, from the calls
+  handed to the world); a refresh of another window replaces none
+  ([ADR 0286](adr/0286-latest-wins-of-one-subject.md)).
   The commits loaded after that first page are git's log from its newest, in its order. Properties
   of a step hold what a read that fails leaves as it was, from the picture the check before saw to
   this one (`checkStep`, [ADR 0285](adr/0285-a-world-may-hold-a-property-of-a-step.md)), in a

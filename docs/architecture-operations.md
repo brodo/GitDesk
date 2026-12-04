@@ -13,10 +13,15 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   that need no IO
 
 - **One slot** means two git operations that change the repository never run at once.
-- **Latest wins.** Selecting three files in a row makes three diff calls, and only the last
-  takes its steps. A diff only reads the repository, so the newest starts at once, beside the
-  replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
-  repository holds it until its effect ends. Clearing a comparison is a call of `Op.LoadCompare`
+- **Latest wins, of one subject.** Selecting three files in a row makes three diff calls, and
+  only the last takes its steps. A call replaces only the older call of its operation and its
+  subject, the working tree open when it was made: a repository is open in one window at most, so
+  a refresh, a diff, a comparison or a page of the history of one window ends none of another's
+  ([ADR 0286](adr/0286-latest-wins-of-one-subject.md)). A reading of a working tree the window
+  has left since runs to its end, and what it brings is dropped. A diff only reads the
+  repository, so the newest starts at once, beside the replaced call's effect in flight, whose
+  outcome no step takes. A replaced call that changes the repository holds it until its effect
+  ends. Clearing a comparison is a call of `Op.LoadCompare`
   too, so a comparison still loading is replaced, and never opens again
   ([ADR 0084](adr/index.md#0084)). Picking
   its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a

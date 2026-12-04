@@ -283,9 +283,10 @@ test "every script takes its steps against the fake git" {
     if (failed) return error.TestUnexpectedViolation;
 }
 
-// Of the world alone. A newer call of an operation replaces one in flight, a refresh of one window
-// that of another among them, and the outcome of the effect the replaced call waits for reaches
-// nobody: a view may show what the newest read of the others answered, as the core got it.
+// Of the world alone. A newer call of an operation replaces one in flight of its working tree, a
+// window's refresh its older one among them, and the outcome of the effect the replaced call waits
+// for reaches nobody: a view may show what the newest read of the others answered, as the core got
+// it.
 test "a read of a call another replaced is shown nowhere, and the read before it may be" {
     const gpa = std.testing.allocator;
     const app = gitdesk_app.App.create(gpa, .every(world.started));
