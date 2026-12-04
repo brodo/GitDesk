@@ -459,11 +459,14 @@ wait the.app.did.not.end.at.the.quit
 SCRIPT
 GITDESK_RECORD="$out/session.log" session
 
-# The session was recorded, a line as each message was done: the machine, then `start`. Quit
-# from the menu bar while a dialog was open, which the core took, ended it: the shell sent it to
-# the app, with no window, and the core saved the windows open before it ended.
+# The session was recorded, a line as each message was done: the machine and the build it was
+# recorded on, the commit's short hash with `+changes` where the checkout had changes
+# (docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md), then `start`. Quit from the menu
+# bar while a dialog was open, which the core took, ended it: the shell sent it to the app, with
+# no window, and the core saved the windows open before it ended.
 test -s "$out/session.log"
-head -1 "$out/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
+head -1 "$out/session.log" |
+    grep -q '^{"machine":"[0-9a-f]\{16\}","build":"[0-9a-f]\{7,\}\(+changes\)\{0,1\}","settings":{'
 sed -n 2p "$out/session.log" | grep -q '^{"message":{"start":{}},"check":{'
 grep -q '^{"message":{"send":{"window":null,"action":"app.quit"' "$out/session.log"
 tail -1 "$out/session.log" | grep -q '"result":{"State.Windows":{}}'
