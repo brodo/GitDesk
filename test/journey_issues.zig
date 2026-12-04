@@ -249,6 +249,9 @@ test "a milestone shows its issues alone, and Issues every one" {
 test "Closed, a label and the search filter the list, and a sub-issue whose parent is hidden stands at the top" {
     const j = try shownWith(example);
     defer j.destroy();
+    // Each of Open and Closed has its words and its help.
+    try expectEqualStrings("Show the open issues", t.IssueState.open.help());
+    try expectEqualStrings("Show the closed issues", t.IssueState.closed.help());
     j.send(.@"issues.state", .{ .state = .closed });
     try expectEqual(.closed, (try issues(j)).state);
     try expectRows(j, &.{ done_sub_id, closed_id });

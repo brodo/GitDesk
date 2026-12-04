@@ -766,7 +766,8 @@ meanwhile, and a read that fails says so in the notice.
   - Actions: `issues.search`
 - `IssueStateControl`
   - Kind: segmented control
-  - Notes: Open and Closed (`IssueState.text`), the one shown `IssuesModel.state`
+  - Notes: Open and Closed (`IssueState.text`), each with its help, "Show the open issues",
+    "Show the closed issues" (`IssueState.help`), the one shown `IssuesModel.state`
   - Actions: `issues.state`
 - `IssueLabelMenu`
   - Kind: pop-up menu

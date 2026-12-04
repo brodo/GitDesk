@@ -35,6 +35,14 @@ pub const IssueState = enum {
             .closed => texts.issue_closed,
         };
     }
+
+    /// The help of its choice over the list: "Show the open issues".
+    pub fn help(state: IssueState) []const u8 {
+        return switch (state) {
+            .open => texts.issue_open_help,
+            .closed => texts.issue_closed_help,
+        };
+    }
 };
 
 pub const Issue = struct {

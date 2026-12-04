@@ -1150,8 +1150,8 @@ answered.
 GitDesk: the sidebar's rows move between the areas of a repository, not a segmented control
 ([ADR 0213](../adr/index.md#0213)). The one segmented control, Open and Closed over the issues,
 selects which issues the list shows and switches no view (see
-[A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)); its
-segments have no tooltip, as the core words none.
+[A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)); the core
+words each segment's tooltip (`IssueState.help`).
 
 ## Accessibility
 

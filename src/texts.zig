@@ -85,9 +85,9 @@ pub const stash_help = "Show the changes stashed on the current branch";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
 // its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
 // of the list's search field (`issues.search`), the menu of its labels and its item of every label
-// (`issues.label`), Open and Closed (`IssueState.text`), the mark of a row an open issue blocks
-// (`IssueRow.blocked`), the titles of the detail's fields, and what the detail says while no issue
-// is selected (`IssuesModel.placeholder`).
+// (`issues.label`), Open and Closed (`IssueState.text`) and their help (`IssueState.help`), the
+// mark of a row an open issue blocks (`IssueRow.blocked`), the titles of the detail's fields, and
+// what the detail says while no issue is selected (`IssuesModel.placeholder`).
 pub const issues = "Issues";
 pub const issues_help = "Show the issues the repository keeps";
 pub const milestones = "Milestones";
@@ -96,6 +96,8 @@ pub const label = "Label";
 pub const all_labels = "All Labels";
 pub const issue_open = "Open";
 pub const issue_closed = "Closed";
+pub const issue_open_help = "Show the open issues";
+pub const issue_closed_help = "Show the closed issues";
 pub const blocked = "Blocked";
 pub const labels = "Labels";
 pub const milestone = "Milestone";
