@@ -219,6 +219,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ShowIssues" => return app.issuesShowable(call),
         .@"Op.SelectIssue" => return app.issueSelectable(call),
         .@"Op.FilterIssues" => return app.issuesFilterable(call),
+        .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.IgnorePath" => ignore: {
             const file: t.Path = .{ .path = p.path };
             break :ignore .{ .pattern = switch (call.action) {

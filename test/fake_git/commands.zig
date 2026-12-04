@@ -917,7 +917,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
-        .@"Git.Issues" => true,
+        // The issues are kept apart from the working tree, the index and the refs a status reads.
+        .@"Git.Issues", .@"Git.CreateIssue" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
@@ -1256,6 +1257,13 @@ pub fn leaveWork(
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.Issues" => {},
+        // The library writes an issue in one transaction of its refs: none, or all of it.
+        .@"Git.CreateIssue" => if (random.boolean()) {
+            _ = world.run(a, effect, request, subject) catch |e| switch (e) {
+                error.Failed, error.Rejected => {},
+                else => |other| return other,
+            };
+        },
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
@@ -1432,6 +1440,15 @@ pub fn forgetOpenWorktree(world: *World, repository: []const u8) void {
 pub fn waitsToPush(world: *const World, repository: []const u8, tag: []const u8) bool {
     for (world.tags_to_push.items) |held| if (eql(held.repository, repository)) return has(held.tags, tag);
     return false;
+}
+
+/// What `repo` keeps of its issues, which its worktrees share: an empty store where it keeps none
+/// yet, which a write fills.
+pub fn issuesOf(world: *World, repo: *Repo) !*issues_file.Store {
+    if (repo.git.issues) |store| return store;
+    const store = try issues_file.empty(world.w(), world.seed);
+    repo.git.issues = store;
+    return store;
 }
 
 /// The repository of the call's subject, which must be on disk.
@@ -1651,13 +1668,31 @@ pub fn run(
         .@"Git.Issues" => {
             const repo = try world.subjectRepo(subject);
             const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
-            return issues_file.read(a, store) catch |e| switch (e) {
-                error.OutOfMemory => error.OutOfMemory,
-                else => world.fail("the issues of {s} can't be read: {s}", .{
+            const read = issues_file.read(a, store) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return world.fail("the issues of {s} can't be read: {s}", .{
                     repo.path,
                     @import("issuez").errors.describe(e) orelse @errorName(e),
                 }),
             };
+            const before = &repo.git.issues_answered;
+            const known = for (before.items) |was| {
+                if (uim.typed.eql(was, read)) break true;
+            } else false;
+            if (!known) try before.append(world.w(), uim.typed.clone(world.w(), read));
+            return read;
+        },
+        // A new issue of the repository, by whom git's identity names: where it names no one, git
+        // says so, as for a commit.
+        .@"Git.CreateIssue" => {
+            const repo = try world.subjectRepo(subject);
+            try world.identified(repo);
+            const store = try world.issuesOf(repo);
+            const made = issues_file.create(world.w(), store, request, world.madeBy(repo)) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+            };
+            return .{ .id = try a.dupe(u8, made.id) };
         },
         .@"Git.SetLocalConfig" => {
             const repo = mainOf(try world.subjectRepo(subject));

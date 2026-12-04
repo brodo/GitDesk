@@ -718,9 +718,15 @@ fn issuesAgain(comptime op: M.Operation) ?M.Next(op) {
 }
 
 /// Whether a call of `op` reads the issues again after its status. Reading them as a window
-/// opens, and showing them, read their own.
+/// opens, and showing them, read their own, and so does a write of them, which reads no status.
 fn readsIssuesAgain(comptime op: M.Operation) bool {
-    return op != .@"Op.ReadIssues" and op != .@"Op.ShowIssues" and @hasField(M.Next(op), "Git.Issues");
+    return op != .@"Op.ReadIssues" and op != .@"Op.ShowIssues" and !writesIssues(op) and
+        @hasField(M.Next(op), "Git.Issues");
+}
+
+/// Whether `op` writes the issues the repository keeps, and reads them after its write.
+fn writesIssues(comptime op: M.Operation) bool {
+    return @hasField(M.Next(op), "Git.CreateIssue");
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can
@@ -884,6 +890,17 @@ fn stepFailed(
             (effect == .@"Git.Issues" and readsIssuesAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
+    }
+    // A write of the issues that failed reads them again, as they are now, which another may have
+    // changed, and the call fails with its error; a read after a write that failed fails with the
+    // write's, and one after a write that ended ends the call, which keeps what was read
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    if (comptime writesIssues(op)) {
+        if (effect != .@"Git.Issues") {
+            kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+            return .@"Git.Issues";
+        }
+        return if (kept.failure) |failure| .{ .fail = failure } else .done;
     }
     // A removal whose folder stays, or that the saved state didn't take, changed nothing to read
     // (docs/adr/index.md#0122).

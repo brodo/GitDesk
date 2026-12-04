@@ -808,8 +808,11 @@ meanwhile, and a read that fails says so in the notice.
 
 `IssuesModel.issue` is the `IssueDetails` of the issue selected. While none is, the detail says
 `placeholder`: "No issues yet" (`GD_TEXT_no_issues_yet`) in a repository with none, else "No
-issue selected" (`GD_TEXT_no_issue_selected`). The detail shows its fields and changes none of
-them, and the area offers no New Issue, Sync Issues, Comment or Close Issue.
+issue selected" (`GD_TEXT_no_issue_selected`). New Issue (`GD_TEXT_new_issue`) in the toolbar
+while the area is shown, and the button of "No issues yet", send `issue.new.open`, which opens the
+sheet `NewIssueDialog` (8.6); the issue it writes is selected once the issues are read again. The
+detail shows its fields and changes none of them, and the area offers no Sync Issues, Comment or
+Close Issue.
 
 The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
 milestone's row with a signpost and its `progress` as its badge, the one the model selects
@@ -1257,6 +1260,20 @@ username the URL names is not asked for), `PassphraseDialog` ("Enter the passphr
 ~/.ssh/id_ed25519", *Passphrase*, *Cancel* and *Unlock*), `TrustHostDialog` ("Trust
 example.com?", the key's type and fingerprint as ssh prints them, *Cancel* and *Trust*) and
 `GitQuestionDialog` (any other question, git's words, one field, *Cancel* and *OK*).
+
+`NewIssueDialog` is the sheet New Issue of the area Issues
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)): its `NewIssueModel` words the
+title, "New Issue", and the primary button, *Create Issue* (`GD_TEXT_create_issue`), and lists
+what its menus pick from: the labels the issues have, by their names (`labels`), the open
+milestones (`milestones`, each a `MilestoneOption`), the issues it can be a sub-issue of, the open
+ones under none that is done (`parents`), and those that can block it, every one (`blockers`).
+Its form, `NewIssueFields`, has *Title*, which is needed and one line, *Description*, *Labels*,
+those the issues have by their places in `labels`, which a read of the issues while the sheet is
+open keeps on their labels, *New Labels* by their names, with no comma or line break, *Milestone*
+and *Parent* by their ids, empty for none, and *Blocked by*. *Create Issue* writes it as git's
+identity names, then reads the issues again, whether the write failed or not, and selects the
+issue made; a failure shows in `ErrorDialog` over the sheet, which keeps what was typed, and where
+git names no one it says so in git's words, as a commit's does.
 
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
 finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) and *Quit*

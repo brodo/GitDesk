@@ -16,7 +16,8 @@ its repositories (`repository.zig`), the text of their files and the diff of two
 (`text.zig`), the issues a repository keeps, which git-native-issuez's repository in memory,
 `GitSim`, holds and the module `gitdesk_issues` (`src/issues.zig`) reads with the function the
 executor reads a real one with, with the ids and the
-time of the seed, one repository in two keeping some (`issues.zig`), its commands
+time of the seed, one repository in two keeping some, and writes them as the executors do,
+by the world's identity at its time (`issues.zig`), its commands
 (`commands.zig`), what changes outside (`outside.zig`), the causes that
 last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
@@ -577,8 +578,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   remote has it; the details of the commit selected, the one selected, its sha, summary,
   description, author and date as the core words them, and, of a commit of HEAD's history, its
   tags as git has them;
-  the stash view the files of the stash; the area Issues the issues the repository keeps, which
-  nothing in the world changes, as the core read them, a row for each issue its filter shows,
+  the stash view the files of the stash; the area Issues the issues the repository keeps as the
+  core read them, now or as a read answered them before a write, which a window keeps until it
+  reads them again, a row for each issue its filter shows,
   once, a sub-issue under its parent where the list shows that and at the top where not, and the
   detail of the issue selected. What HEAD is on and the branch checked out, whether
   there is a remote, the history's title, its commits after the first page, the details of a
@@ -662,9 +664,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   check held may be the rows that changed in them and 16 more, as many as a dialog shows of its
   own (`Core.workOf`). The views whose models hold more, built again with each event though
   nothing in them changed, are left out, each with the issue that says why (`Core.unbound`):
-  the history, the changes and the stash, and the dialogs that pick a branch, which list every
-  branch. The view models built are not held to those that changed: the runtime builds every
-  view model of every window with each event.
+  the history, the changes and the stash, the dialogs that pick a branch, which list every
+  branch, and the area Issues and the sheet New Issue, which list every issue. The view models
+  built are not held to those that changed: the runtime builds every view model of every window
+  with each event.
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an

@@ -305,7 +305,12 @@ none crosses as JSON text.
   issues read hold none of fails it in `prepare` with `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
   Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
-  the issues read have none of in the same way
+  the issues read have none of in the same way. `Op.CreateIssue`, the submit of the sheet New
+  Issue, blocks the window: its request is the issue the sheet holds, its labels by their names,
+  and it writes it (`Git.CreateIssue`), selects the issue made, and reads the issues again
+  (`Git.Issues`), which ends it. A write that fails reads them too, as another may have changed
+  them, and the call fails with the write's error; a read after a write that ended that fails ends
+  the call, which keeps what was read
   ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one

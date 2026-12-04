@@ -119,6 +119,10 @@ pub const GitDir = struct {
     hook_refuses: ?[]const u8 = null,
     /// The issues it keeps under `refs/issues/`, where it has any (`issues.zig`).
     issues: ?*@import("issuez").GitSim.World = null,
+    /// What a read of its issues answered, each once, the newest last: a window keeps what it read
+    /// last, which a write of another window, or a read after a write that failed, leaves older
+    /// than what it keeps now.
+    issues_answered: std.ArrayList(t.Issues) = .empty,
 };
 
 /// Whether the `prepare-commit-msg` hook of `repo` refuses a commit of `summary` and

@@ -262,7 +262,10 @@ The library's rule, applied to GitDesk:
     hold none of filters nothing. A sub-issue's row follows its parent's where the list shows
     the parent; which parents are open, as folders, the shell keeps, as it keeps the sidebar's
     folders. The issue selected is held by its id, the filter showing it or not, so a link of
-    the detail selects an issue the list hides
+    the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
+    before the issues are read again. The sheet's form names a label the issues have by its
+    place in their labels: a read while it is open moves each to the place of its name, and one
+    no issue has any more becomes a new label of the form, by its name
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved

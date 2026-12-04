@@ -5708,6 +5708,59 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     _ = try s.expectError(.@"Git.Issues", .@"Repository.Missing", try s.path("plain"), {});
 }
 
+test "a new issue is written by git's identity, with its labels, milestone, parent and blockers" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const before = try s.call(.@"Git.Issues", repo, {});
+    const next = before.milestones[1];
+    const made = try s.call(.@"Git.CreateIssue", repo, .{
+        .title = "Rows show their labels",
+        .description = "As tokens.",
+        .labels = &.{ "design", "ui" },
+        .milestone = next.id,
+        .parent = ids[0],
+        .blockedBy = &.{ids[3]},
+    });
+    const read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(before.issues.len + 1, read.issues.len);
+    // The newest, first: the example's were written in 2026, and this now.
+    const issue = read.issues[0];
+    try expectEqualStrings(made.id, issue.id);
+    try expectEqualStrings(made.id[0..7], issue.shortId);
+    try expectEqualStrings("Rows show their labels", issue.title);
+    try expectEqualStrings("As tokens.", issue.description);
+    try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
+    try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
+    try expectEqualStrings(next.id, issue.milestone.?);
+    try expectEqualStrings(ids[0], issue.parent.?);
+    try expectStrings(&.{ids[3]}, issue.blockedBy);
+    try expectEqualStrings("Ada Lovelace", issue.author.name);
+    try expectEqual(.{ 0, 3 }, .{ read.milestones[1].done, read.milestones[1].total });
+
+    // With no more than a title, in no milestone but its parent's.
+    const plain = try s.call(.@"Git.CreateIssue", repo, .{ .title = "Plain" });
+    const again = try s.call(.@"Git.Issues", repo, {});
+    const plain_read = for (again.issues) |each| {
+        if (std.mem.eql(u8, each.id, plain.id)) break each;
+    } else return error.TestExpectedIssue;
+    try expectEqual(null, plain_read.milestone);
+    try expectEqual(0, plain_read.labels.len);
+
+    // What the library refuses it words: a milestone that is done takes no issue.
+    const done = before.milestones[0].id;
+    const refused = try s.expectFailure(.@"Git.CreateIssue", repo, .{ .title = "Late", .milestone = done });
+    try expectEqualStrings("the milestone is completed; reopen it first", refused);
+    // Where git names no one, it says so, as for a commit, and nothing is written.
+    _ = try s.git("work", &.{ "config", "--unset", "user.name" });
+    _ = try s.git("work", &.{ "config", "--unset", "user.email" });
+    const unknown = try s.expectFailure(.@"Git.CreateIssue", repo, .{ .title = "By no one" });
+    try expect(std.mem.startsWith(u8, unknown, "Author identity unknown"));
+    try expectEqual(again.issues.len, (try s.call(.@"Git.Issues", repo, {})).issues.len);
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);

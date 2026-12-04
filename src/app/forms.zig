@@ -47,6 +47,8 @@ pub const Facts = struct {
     settings: t.StateSettings = .{},
     /// The local branches the status counted against HEAD (`Status.branchCounts`).
     counts: []const t.BranchCount = &.{},
+    /// The issues and milestones of the working tree open, as they were read last; none before.
+    issues: t.Issues = .{},
 };
 
 /// The commits HEAD and the local branch `branch` each have that the other hasn't, as the status
@@ -327,6 +329,7 @@ fn check(
             errors.email = emailError(v.email);
         },
         .CreateAliasDialog => errors.alias = required(v.alias),
+        .NewIssueDialog => newIssue(a, facts.issues, v, errors),
         .AddWorktreeDialog => {
             errors.name = required(v.name);
             errors.path = folderError(facts.home, v.path);
@@ -537,6 +540,109 @@ fn requiredSecret(secret: ?uim.Secret) ?[]const u8 {
 pub fn contains(list: []const []const u8, item: []const u8) bool {
     for (list) |x| if (std.mem.eql(u8, x, item)) return true;
     return false;
+}
+
+// ---- the rules of an issue (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
+// What git-native-issuez refuses to write, as the issues read say it would: a title of more than
+// one line, a label with a comma or a line break, a milestone that is not open, a parent that
+// would make a loop or put an open issue under one that is done, and a blocker that would block
+// itself, or one that blocks it.
+
+/// What the fields of the sheet New Issue say of `v`, of the issues `read`.
+fn newIssue(a: Allocator, read: t.Issues, v: t.NewIssueFields, errors: anytype) void {
+    errors.title = titleError(v.title);
+    for (v.labels orelse &.{}) |place| if (place >= read.labels.len) {
+        errors.labels = no_such_label;
+        break;
+    };
+    for (v.newLabels orelse &.{}) |name| if (labelError(name)) |why| {
+        errors.newLabels = why;
+        break;
+    };
+    if (idOf(v.milestone)) |id| if (openMilestone(read, id) == null) {
+        errors.milestone = not_open_milestone;
+    };
+    if (idOf(v.parent)) |id| errors.parent = parentError(read, null, id);
+    for (v.blockedBy orelse &.{}) |id| if (blockerError(a, read, null, id)) |why| {
+        errors.blockedBy = why;
+        break;
+    };
+}
+
+pub const no_such_label = "No such label";
+pub const not_open_milestone = "Not an open milestone";
+pub const no_such_issue = "No such issue";
+
+/// The error of the title of an issue: it is required, and one line.
+pub fn titleError(text: ?[]const u8) ?[]const u8 {
+    if (required(text)) |why| return why;
+    return if (std.mem.findAny(u8, trimmed(text), "\r\n") != null) "Write the title on one line" else null;
+}
+
+/// The error of the name of a new label, which the library refuses with a comma or a line break in
+/// it. One of white space alone is none, and left out.
+pub fn labelError(name: []const u8) ?[]const u8 {
+    return if (std.mem.findAny(u8, name, ",\r\n") != null) "A label has no comma or line break" else null;
+}
+
+/// The id a field of a milestone or of a parent holds, without the white space around it; null for
+/// none.
+pub fn idOf(text: ?[]const u8) ?[]const u8 {
+    const id = trimmed(text);
+    return if (id.len == 0) null else id;
+}
+
+/// The open milestone `id` of `read`.
+pub fn openMilestone(read: t.Issues, id: []const u8) ?t.Milestone {
+    for (read.milestones) |m| if (std.mem.eql(u8, m.id, id) and m.status == .open) return m;
+    return null;
+}
+
+/// The place of the issue `id` in `read`.
+pub fn issueIndex(read: t.Issues, id: []const u8) ?usize {
+    for (read.issues, 0..) |issue, i| if (std.mem.eql(u8, issue.id, id)) return i;
+    return null;
+}
+
+/// Why the issue `id` of `read` can't be the parent of the issue `of`, a new one for null, which is
+/// open: it is not there, it is `of` or under it, or `of` is open and it is done or under an issue
+/// that is.
+pub fn parentError(read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
+    const place = issueIndex(read, id) orelse return no_such_issue;
+    const open = if (of) |own| if (issueIndex(read, own)) |i| read.issues[i].state == .open else true else true;
+    // Up from it: not `of`, and none done where `of` is open. A loop someone else made ends.
+    var up: ?usize = place;
+    var steps: usize = 0;
+    while (up) |i| : (steps += 1) {
+        if (steps > read.issues.len) break;
+        const issue = read.issues[i];
+        if (of) |own| if (std.mem.eql(u8, issue.id, own)) return "Can't be under itself";
+        if (open and issue.state == .closed) return "An open issue can't be under a closed one";
+        up = if (issue.parent) |p| issueIndex(read, p) else null;
+    }
+    return null;
+}
+
+/// Why the issue `id` of `read` can't block the issue `of`, a new one for null: it is not there, it
+/// is `of`, or `of` blocks it, itself or through others.
+pub fn blockerError(a: Allocator, read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
+    const place = issueIndex(read, id) orelse return no_such_issue;
+    const own = of orelse return null;
+    if (std.mem.eql(u8, id, own)) return "Can't block itself";
+    // What blocks it, and what blocks those, each once.
+    const seen = must(a.alloc(bool, read.issues.len));
+    @memset(seen, false);
+    var stack: std.ArrayList(usize) = .empty;
+    must(stack.append(a, place));
+    while (stack.pop()) |i| {
+        if (seen[i]) continue;
+        seen[i] = true;
+        for (read.issues[i].blockedBy) |b| {
+            if (std.mem.eql(u8, b, own)) return "It waits for this issue";
+            if (issueIndex(read, b)) |next| if (!seen[next]) must(stack.append(a, next));
+        }
+    }
+    return null;
 }
 
 const no_facts: Facts = .{

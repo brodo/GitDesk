@@ -588,6 +588,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .CloneRepositoryDialog, .type = t.CloneFields },
         .{ .name = .RepositorySettingsDialog, .type = t.RemoteFields },
         .{ .name = .CreateAliasDialog, .type = t.AliasFields },
+        .{ .name = .NewIssueDialog, .type = t.NewIssueFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
@@ -1122,6 +1123,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
         // ---- the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
         .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
+        // Each write is by whom git's identity names, and the issues are read again after it.
+        .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.RemoveRemote" },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },

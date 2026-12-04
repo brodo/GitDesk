@@ -9,6 +9,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
+const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -82,9 +83,101 @@ pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Pre
     return .{ .request = {} };
 }
 
-/// The issue `id` is selected: the row of the list, or an issue the detail named.
+/// The issue `id` is selected: the row of the list, an issue the detail named, or the one the
+/// sheet New Issue made.
 pub fn selectIssue(app: *Window, id: []const u8) void {
     app.issues_area.selected.set(app.gpa, id);
+}
+
+/// The issues read of the working tree open take the place of those read before. The labels the
+/// sheet New Issue has picked stay picked, by their names: the field names each by its place in the
+/// labels read, which a read moves, and one no issue has any more is a new label of the sheet.
+pub fn takeIssues(app: *Window, read: t.Issues) void {
+    if (app.forms.get(.NewIssueDialog)) |v| if (app.issues.get()) |before| {
+        var arena: std.heap.ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        var places: std.ArrayList(u32) = .empty;
+        var named: std.ArrayList([]const u8) = .empty;
+        must(named.appendSlice(a, v.newLabels orelse &.{}));
+        for (v.labels orelse &.{}) |place| {
+            if (place >= before.labels.len) continue;
+            const name = before.labels[place];
+            const now = for (read.labels, 0..) |label, i| {
+                if (eql(label, name)) break i;
+            } else null;
+            if (now) |i| must(places.append(a, @intCast(i))) else must(named.append(a, name));
+        }
+        app.forms.edit(.NewIssueDialog, .{ .labels = places.items, .newLabels = named.items });
+    };
+    app.issues.set(app.gpa, read);
+}
+
+// ---- the sheet New Issue ----
+
+/// The request of `Op.CreateIssue`: the issue the sheet New Issue holds, whose form `prepare`
+/// checked, its labels by their names, each once and in the order of the names, and the issues
+/// that block it each once, all in `a`.
+pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
+    const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
+    const read = app.issues.get() orelse t.Issues{};
+    var labels: Names = .empty;
+    for (v.labels orelse &.{}) |place| if (place < read.labels.len) must(labels.put(a, read.labels[place], {}));
+    for (v.newLabels orelse &.{}) |name| {
+        const label = forms.trimmed(name);
+        if (label.len != 0) must(labels.put(a, label, {}));
+    }
+    std.mem.sort([]const u8, labels.keys(), {}, lessThan);
+    var blockers: Names = .empty;
+    for (v.blockedBy orelse &.{}) |id| must(blockers.put(a, forms.trimmed(id), {}));
+    return uim.typed.clone(a, t.NewIssue{
+        .title = forms.trimmed(v.title),
+        .description = v.description orelse "",
+        .labels = labels.keys(),
+        .milestone = forms.idOf(v.milestone),
+        .parent = forms.idOf(v.parent),
+        .blockedBy = blockers.keys(),
+    });
+}
+
+/// The view model of the sheet New Issue: what its menus offer, of the issues read, and what its
+/// form picked of them.
+pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
+    const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
+    const read = app.issues.get() orelse t.Issues{};
+    const labels = must(a.alloc(t.LabelItem, read.labels.len));
+    for (labels, read.labels, 0..) |*item, name, place| item.* = .{
+        .name = name,
+        .selected = std.mem.findScalar(u32, v.labels orelse &.{}, @intCast(place)) != null,
+    };
+    const milestone = forms.idOf(v.milestone);
+    var milestones: std.ArrayList(t.MilestoneOption) = .empty;
+    for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
+        .id = m.id,
+        .name = m.name,
+        .selected = core.optionalEql(milestone, m.id),
+    }));
+    var parents: std.ArrayList(t.IssueLink) = .empty;
+    for (read.issues) |issue| {
+        if (forms.parentError(read, null, issue.id) == null) must(parents.append(a, linkOf(issue)));
+    }
+    const blockers = must(a.alloc(t.IssueLink, read.issues.len));
+    for (blockers, read.issues) |*link, issue| link.* = linkOf(issue);
+    return .{
+        .title = M.texts.new_issue,
+        .primary = M.texts.create_issue,
+        .labels = labels,
+        .milestones = milestones.items,
+        .parents = parents.items,
+        .blockers = blockers,
+    };
+}
+
+/// Names, each once, in the order they were put.
+const Names = std.StringArrayHashMapUnmanaged(void);
+
+fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+    return std.mem.lessThan(u8, x, y);
 }
 
 /// The search text, which issues the list shows, or the label, as `action` sets it.

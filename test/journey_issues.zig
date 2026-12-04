@@ -442,3 +442,185 @@ test "another repository forgets the issues read, the filter and the issue selec
     try expectEqual(null, model.issue);
     try expectRows(j, &.{blocker_id});
 }
+
+// ---- writing the issues ----
+
+const new_id = "a6000000-0000-4000-8000-000000000006";
+
+/// `read` with `issue` first, the newest.
+fn withNew(j: *Journey, read: t.Issues, issue: t.Issue) !t.Issues {
+    const all = try j.arena.allocator().alloc(t.Issue, read.issues.len + 1);
+    all[0] = issue;
+    @memcpy(all[1..], read.issues);
+    var out = read;
+    out.issues = all;
+    return out;
+}
+
+/// The ids of `links`.
+fn linkIds(j: *Journey, links: []const t.IssueLink) ![]const []const u8 {
+    const ids = try j.arena.allocator().alloc([]const u8, links.len);
+    for (ids, links) |*id, link| id.* = link.id;
+    return ids;
+}
+
+test "New Issue opens a sheet whose title is needed, and the issue it writes is read again and selected" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"issue.new.open", {});
+    try j.expectStack(&.{ .IssuesView, .NewIssueDialog });
+    const sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqualStrings("New Issue", sheet.title);
+    try expectEqualStrings("Create Issue", sheet.primary);
+    try expectEqual(2, sheet.labels.len);
+    try expect(!sheet.labels[0].selected and !sheet.labels[1].selected);
+    // The open milestones; the open issues under none that is done can be its parent, and every
+    // issue can block it.
+    try expectEqual(1, sheet.milestones.len);
+    try expectEqualStrings("1.0", sheet.milestones[0].name);
+    try expectEqualDeep(@as([]const []const u8, &.{ parent_id, sub_id, blocker_id }), try linkIds(j, sheet.parents));
+    try expectEqual(example.issues.len, sheet.blockers.len);
+
+    // The title is needed: quiet while it was never typed, said once it was.
+    var form = try j.form(.NewIssueDialog);
+    try expect(!form.valid());
+    try expectEqual(null, form.errors.title);
+    j.edit(.{ .NewIssueDialog = .{ .title = "  " } });
+    try expectEqualStrings("Required", (try j.form(.NewIssueDialog)).errors.title.?);
+    j.edit(.{ .NewIssueDialog = .{ .title = "One\nTwo" } });
+    try expectEqualStrings("Write the title on one line", (try j.form(.NewIssueDialog)).errors.title.?);
+    // A new label has no comma; a milestone is an open one; a parent is no closed issue.
+    j.edit(.{ .NewIssueDialog = .{
+        .title = "  Rows show their labels ",
+        .description = "As tokens.",
+        .newLabels = &.{"a,b"},
+        .milestone = old_id,
+        .parent = closed_id,
+        .blockedBy = &.{"gone"},
+    } });
+    form = try j.form(.NewIssueDialog);
+    try expectEqualStrings("A label has no comma or line break", form.errors.newLabels.?);
+    try expectEqualStrings("Not an open milestone", form.errors.milestone.?);
+    try expectEqualStrings("An open issue can't be under a closed one", form.errors.parent.?);
+    try expectEqualStrings("No such issue", form.errors.blockedBy.?);
+    j.edit(.{ .NewIssueDialog = .{
+        .labels = &.{1},
+        .newLabels = &.{ "design", " ", "ui" },
+        .milestone = next_id,
+        .parent = parent_id,
+        .blockedBy = &.{ blocker_id, blocker_id },
+    } });
+    try expect((try j.form(.NewIssueDialog)).valid());
+    const picked = try j.modelOf(.NewIssueDialog);
+    try expect(!picked.labels[0].selected and picked.labels[1].selected);
+    try expect(picked.milestones[0].selected);
+
+    // The labels by their names, each once; a blank one is none.
+    j.send(.@"dialog.submit", {});
+    const request = (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue";
+    try expectEqualStrings("Rows show their labels", request.title);
+    try expectEqualStrings("As tokens.", request.description);
+    try expectEqualDeep(@as([]const []const u8, &.{ "design", "ui" }), request.labels);
+    try expectEqualStrings(next_id, request.milestone.?);
+    try expectEqualStrings(parent_id, request.parent.?);
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), request.blockedBy);
+    try expectEqualStrings("Creating the issue\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.CreateIssue", .{ .@"Git.CreateIssue" = .{ .id = new_id } });
+    // The issues are read again, and the issue made is selected.
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.busy()).?);
+    try j.expectStack(&.{ .IssuesView, .NewIssueDialog });
+    const made: t.Issue = .{
+        .id = new_id,
+        .shortId = "a600000",
+        .title = "Rows show their labels",
+        .state = .open,
+        .labels = &.{1},
+        .milestone = next_id,
+        .parent = parent_id,
+        .blockedBy = &.{blocker_id},
+        .author = ada,
+        .description = "As tokens.",
+    };
+    try j.answer(.@"Op.CreateIssue", .{ .@"Git.Issues" = try withNew(j, example, made) });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.IssuesView});
+    const model = try issues(j);
+    try expectEqualStrings(new_id, model.issue.?.id);
+    try expectEqualStrings("4", issuesRow(model.chrome.sidebar).badge.?);
+    try expectRows(j, &.{ parent_id, new_id, sub_id, blocker_id });
+
+    // Cancel closes the sheet, which writes nothing.
+    j.send(.@"issue.new.open", {});
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.IssuesView});
+    try expectEqual(0, j.unresolved());
+}
+
+test "a write that fails reads the issues again, and says why; with no identity, as git says it" {
+    const j = try shownWith(.{ .workflowStates = &.{"backlog"} });
+    defer j.destroy();
+    // The detail's button of "No issues yet" opens the sheet as the toolbar's does.
+    try expectEqualStrings("No issues yet", (try issues(j)).placeholder.?);
+    j.send(.@"issue.new.open", {});
+    j.edit(.{ .NewIssueDialog = .{ .title = "The first issue" } });
+    j.send(.@"dialog.submit", {});
+    const unknown = "Author identity unknown\n\n*** Please tell me who you are.";
+    try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = unknown });
+    // Another may have written one meanwhile: the issues are read again, and the call fails then.
+    _ = try j.step(.@"Op.CreateIssue", .@"Git.Issues");
+    try j.answer(.@"Op.CreateIssue", .{ .@"Git.Issues" = example });
+    try j.expectStack(&.{ .IssuesView, .NewIssueDialog, .ErrorDialog });
+    const shown = try j.modelOf(.ErrorDialog);
+    try expectEqualStrings("Couldn't Create the Issue", shown.title);
+    try expectEqualStrings(unknown, shown.message);
+    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+    // The sheet keeps what was typed.
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .IssuesView, .NewIssueDialog });
+    try expectEqualStrings("The first issue", (try j.form(.NewIssueDialog)).fields.title.?);
+
+    // A read after a write that failed fails with the write's error.
+    j.send(.@"dialog.submit", {});
+    try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = "the referenced issue doesn't exist" });
+    try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    try expectEqualStrings("the referenced issue doesn't exist", (try j.modelOf(.ErrorDialog)).message);
+    j.send(.@"dialog.cancel", {});
+    // A read after a write that ended that fails ends the call: the sheet closes, and the issues
+    // read stay.
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateIssue", .{ .@"Git.CreateIssue" = .{ .id = new_id } });
+    try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.IssuesView});
+    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+}
+
+test "a read while the sheet is open keeps its labels by their names" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"issue.new.open", {});
+    j.edit(.{ .NewIssueDialog = .{ .title = "Labels move", .labels = &.{ 0, 1 } } });
+    // `git issue` gave an issue the label `api`, before the others, and took `bug` off every one.
+    var changed = example.issues[0..].*;
+    changed[0].labels = &.{ 0, 1 };
+    changed[1].labels = &.{};
+    const moved: t.Issues = .{
+        .issues = &changed,
+        .milestones = example.milestones,
+        .labels = &.{ "api", "ui" },
+        .workflowStates = example.workflowStates,
+    };
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = moved });
+    const form = (try j.form(.NewIssueDialog)).fields;
+    try expectEqualDeep(@as([]const u32, &.{1}), form.labels.?);
+    try expectEqualDeep(@as([]const []const u8, &.{"bug"}), form.newLabels.?);
+    const sheet = try j.modelOf(.NewIssueDialog);
+    try expect(!sheet.labels[0].selected and sheet.labels[1].selected);
+    j.send(.@"dialog.submit", {});
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ "bug", "ui" }),
+        (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".labels,
+    );
+}

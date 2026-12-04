@@ -469,6 +469,7 @@ pub const World = struct {
     pub const forgetOpenWorktree = commands_file.forgetOpenWorktree;
     pub const waitsToPush = commands_file.waitsToPush;
     pub const subjectRepo = commands_file.subjectRepo;
+    pub const issuesOf = commands_file.issuesOf;
     pub const branchFor = commands_file.branchFor;
     pub const run = commands_file.run;
     pub const switchTo = commands_file.switchTo;
@@ -1114,17 +1115,31 @@ pub const World = struct {
         // in capitals, and the start of an id, with a `#` before it
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         if (eql(field, "search")) return .{ .bytes = &.{ "", "no issue holds this", "ROWS", "#a000" } };
-        // An issue and a milestone are of those the window read, and one of none.
-        if (eql(field, "issue") or eql(field, "milestone")) {
-            const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
+        // An issue and a milestone are of those the window read, and one of none; the milestone,
+        // the parent and the blockers of an issue too, and a field of a form that names none.
+        const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
+        const issues_read = (if (reading) |picked| picked.issues.get() else null) orelse t.Issues{};
+        const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy");
+        if (names_issue or eql(field, "milestone")) {
             var ids: std.ArrayList([]const u8) = .empty;
-            const read = (if (reading) |picked| picked.issues.get() else null) orelse t.Issues{};
-            if (eql(field, "issue")) {
-                for (read.issues) |issue| try ids.append(a, issue.id);
-            } else for (read.milestones) |milestone| try ids.append(a, milestone.id);
+            if (names_issue) {
+                for (issues_read.issues) |issue| try ids.append(a, issue.id);
+            } else for (issues_read.milestones) |milestone| try ids.append(a, milestone.id);
             try ids.append(a, "no-such-id");
+            if (place == .form and !eql(field, "blockedBy")) try ids.append(a, "");
             return .{ .bytes = ids.items };
         }
+        // A label is one of those the window read, by its place, or a place past them; a new one
+        // is named, or has a comma, which the library refuses.
+        if (eql(field, "labels")) {
+            var places: std.ArrayList(i64) = .empty;
+            for (0..issues_read.labels.len + 1) |place_of| try places.append(a, @intCast(place_of));
+            return .{ .int = places.items };
+        }
+        if (eql(field, "newLabels")) return .{ .bytes = &.{ "design", "ui", "a,b", " " } };
+        // The title of an issue: none, one of one character, or more.
+        if (place == .form and place.form == .NewIssueDialog and eql(field, "title"))
+            return .{ .bytes = &.{ "", "A", "Rows show their labels" } };
         const repo = shown orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
@@ -2187,10 +2202,10 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
 }
 
 /// The area Issues shows what the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md):
-/// the issues the core read are those the library reads of `repo` now, which nothing in the world
-/// changes; the list has a row for each issue its filter shows, once, a sub-issue under the row
-/// of its parent where that is listed and at the top where it isn't; and the detail is of the
-/// issue selected.
+/// the issues the core read are those the library reads of `repo` now, or ones a read of them
+/// answered before a write, which a window keeps until it reads them again; the list has a row for
+/// each issue its filter shows, once, a sub-issue under the row of its parent where that is listed
+/// and at the top where it isn't; and the detail is of the issue selected.
 fn checkIssuesView(
     world: *const World,
     app: *const Window,
@@ -2205,8 +2220,11 @@ fn checkIssuesView(
     const a = problems.arena;
     const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
     const kept = try issues_file.read(a, store);
-    if (!uim.typed.eql(read, kept))
-        try problems.add("the issues the core read differ from those {s} keeps", .{repo.path});
+    const answered = for (repo.git.issues_answered.items) |was| {
+        if (uim.typed.eql(read, was)) break true;
+    } else false;
+    if (!uim.typed.eql(read, kept) and !answered)
+        try problems.add("the issues the core read differ from those {s} keeps, now and before", .{repo.path});
     const rows = model.rows orelse return problems.add("the issues were read, and the list has no rows", .{});
     var shown: usize = 0;
     for (read.issues) |issue| shown += @intFromBool(app.showsIssue(issue));

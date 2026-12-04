@@ -90,6 +90,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
         t.StashModel => stash(a, app, running),
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
+        t.NewIssueModel => Window.newIssueModel(a, app),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),

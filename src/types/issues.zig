@@ -74,6 +74,25 @@ pub const IssueComment = struct {
     text: []const u8,
 };
 
+/// An issue `Git.CreateIssue` writes, by whom git's identity names, now: its labels by their names,
+/// the milestone, the parent and the issues that block it by their ids.
+pub const NewIssue = struct {
+    title: []const u8,
+    /// The text under the title; empty for none.
+    description: []const u8 = "",
+    labels: []const []const u8 = &.{},
+    /// An open milestone of `Issues.milestones`; null for none, and its parent's for a sub-issue.
+    milestone: ?[]const u8 = null,
+    parent: ?[]const u8 = null,
+    blockedBy: []const []const u8 = &.{},
+};
+
+/// The issue `Git.CreateIssue` made.
+pub const CreatedIssue = struct {
+    /// The id git-native-issuez gave it, whole.
+    id: []const u8,
+};
+
 /// Whether a milestone is worked on, done, or given up.
 pub const MilestoneStatus = enum { open, completed, retired };
 

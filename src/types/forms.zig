@@ -125,6 +125,43 @@ pub const AliasFields = struct {
     }
 };
 
+/// The fields of the sheet that writes a new issue
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md). A label the issues read have is its place
+/// in `NewIssueModel.labels`, which a read of the issues while the sheet is open keeps on its
+/// label; a new one is its name. The milestone, the parent and the issues that block it are their
+/// ids; an empty milestone or parent is none.
+pub const NewIssueFields = struct {
+    title: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+    labels: ?[]const u32 = null,
+    newLabels: ?[]const []const u8 = null,
+    milestone: ?[]const u8 = null,
+    parent: ?[]const u8 = null,
+    blockedBy: ?[]const []const u8 = null,
+
+    pub const initial: NewIssueFields = .{
+        .title = "",
+        .description = "",
+        .labels = &.{},
+        .newLabels = &.{},
+        .milestone = "",
+        .parent = "",
+        .blockedBy = &.{},
+    };
+
+    pub fn label(field: std.meta.FieldEnum(NewIssueFields)) []const u8 {
+        return switch (field) {
+            .title => "Title",
+            .description => "Description",
+            .labels => "Labels",
+            .newLabels => "New Labels",
+            .milestone => "Milestone",
+            .parent => "Parent",
+            .blockedBy => "Blocked by",
+        };
+    }
+};
+
 /// The fields of the dialog that signs in to a remote over HTTPS for git: the username, filled in
 /// where the URL names it, and the password, a secret
 /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).

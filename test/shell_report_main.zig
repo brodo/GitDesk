@@ -20,6 +20,9 @@ const todos = [_]report.Todo{
     .{ .name = "issues.search", .issue = "aebe360" },
     .{ .name = "issues.state", .issue = "aebe360" },
     .{ .name = "issues.label", .issue = "aebe360" },
+    // The writes: New Issue and its sheet.
+    .{ .name = "issue.new.open", .issue = "aebe360" },
+    .{ .name = "NewIssueDialog", .issue = "aebe360" },
 };
 
 /// The file of the shell that is no part of what it draws.

@@ -36,6 +36,7 @@ fn facts(app: *const Window) forms.Facts {
         .programs = app.shared.programs.get() orelse t.Programs{},
         .settings = app.shared.settings,
         .counts = s.branchCounts,
+        .issues = app.issues.get() orelse .{},
     };
 }
 

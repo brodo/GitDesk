@@ -580,6 +580,34 @@ pub const IssueDetails = struct {
     comments: []const IssueCommentItem = &.{},
 };
 
+/// A milestone an issue can be put in, as a menu of milestones offers it: an open one.
+pub const MilestoneOption = struct {
+    id: []const u8,
+    name: []const u8,
+    /// The issue is in it: the item is checked.
+    selected: bool = false,
+};
+
+/// The sheet New Issue, which `NewIssueFields` fills and `dialog.submit` writes
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md): what its menus offer to pick from.
+pub const NewIssueModel = struct {
+    notice: ?Notice = null,
+    /// "New Issue".
+    title: []const u8,
+    /// The button that writes it: "Create Issue".
+    primary: []const u8,
+    /// The labels the issues have, by their names, those of the field `labels` checked; the field
+    /// names them by their places here.
+    labels: []const LabelItem = &.{},
+    /// The open milestones, by their names, the one of the field `milestone` checked.
+    milestones: []const MilestoneOption = &.{},
+    /// The issues it can be a sub-issue of: the open ones under no issue that is done, which an
+    /// open issue can't be under.
+    parents: []const IssueLink = &.{},
+    /// The issues that can block it: every one.
+    blockers: []const IssueLink = &.{},
+};
+
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias
 /// or the last part of its path, as `Chrome.repository` names the one open.
 pub const RepositoryItem = struct {

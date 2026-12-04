@@ -42,6 +42,23 @@ pub fn read(a: Allocator, store: *Store) !t.Issues {
     return gitdesk_issues.read(GitSim, a, &sim);
 }
 
+/// Writes `request` as a new issue of `store`, by `who` at its time, as the executor of
+/// `Git.CreateIssue` writes one through `GitProcess`, with the same function. `a` holds what the
+/// store keeps, and must outlive it.
+pub fn create(a: Allocator, store: *Store, request: t.NewIssue, who: t.Author) !t.CreatedIssue {
+    var sim = try writer(a, store, who);
+    const made = try gitdesk_issues.create(GitSim, a, &sim, request);
+    try sim.commit();
+    return made;
+}
+
+/// The library over `store`, writing as `who` at its time.
+fn writer(a: Allocator, store: *Store, who: t.Author) !GitSim {
+    store.identity = .{ .name = who.name, .email = who.email };
+    store.clock = .{ .now = who.time, .tz_offset_minutes = @intCast(who.offset) };
+    return open(a, store);
+}
+
 // ---- the issues of a repository the fake makes ----
 
 /// The ids `writeExample` gives its issues.

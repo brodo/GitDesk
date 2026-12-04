@@ -334,6 +334,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
+            // The toolbar's New Issue, and the button of "No issues yet".
+            .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
         },
     },
 };

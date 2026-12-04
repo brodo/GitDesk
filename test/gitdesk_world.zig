@@ -140,6 +140,11 @@ pub const Core = struct {
         .RebaseDialog,
         .CherryPickDialog,
         .AddWorktreeDialog,
+        // 3c445a8 "The area Issues and the sheet New Issue build every issue with each event": a
+        // row of every issue the filter shows, and every label, milestone and issue the sheet can
+        // pick, with no range.
+        .IssuesView,
+        .NewIssueDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the

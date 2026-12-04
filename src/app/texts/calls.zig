@@ -96,6 +96,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ContinueOperation" => "Couldn't Continue",
         .@"Op.CopyToClipboard" => "Couldn't Copy",
         .@"Op.CreateBranch" => "Couldn't Create the Branch",
+        .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.CreateRepository" => "Couldn't Create the Repository",
         .@"Op.CreateTag" => "Couldn't Create the Tag",
         .@"Op.DeleteBranch" => "Couldn't Delete the Branch",
@@ -426,6 +427,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
         .@"Op.ReadIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
+        // Each write reads the issues again after it.
+        .@"Op.CreateIssue" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Creating the issue\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else

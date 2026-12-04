@@ -104,6 +104,10 @@ pub const blocked_by = "Blocked by";
 pub const blocks = "Blocks";
 pub const no_issues_yet = "No issues yet";
 pub const no_issue_selected = "No issue selected";
+// The toolbar's button and the one of "No issues yet" that open the sheet New Issue
+// (`issue.new.open`), and the sheet's title and its button that writes it.
+pub const new_issue = "New Issue";
+pub const create_issue = "Create Issue";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/index.md#0215).

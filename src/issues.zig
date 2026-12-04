@@ -1,7 +1,8 @@
 //! Between git-native-issuez's issues and the machine's types: the module `gitdesk_issues`, which
-//! the executor of `Git.Issues` reads a repository's issues with over `GitProcess`, and the fake
-//! git over `GitSim` (docs/adr/0286-issues-are-an-area-of-the-window.md). It does no IO of its
-//! own: the backend it is handed does.
+//! the executors of the issues read and write a repository's issues with over `GitProcess`, and
+//! the fake git over `GitSim` (docs/adr/0286-issues-are-an-area-of-the-window.md). A request of a
+//! write becomes the library's spec here alone. It does no IO of its own: the backend it is handed
+//! does.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -19,6 +20,21 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B) !t.Issues {
     const milestones = try h.milestones().list(arena);
     const projection = try h.milestones().project(arena, all, .{ .milestones = milestones });
     return issuesOf(arena, &projection, milestones);
+}
+
+/// Writes `request` as a new issue of the repository `backend` writes to, by whom git's identity
+/// names, now: `error.IdentityUnknown` where git names no one.
+pub fn create(comptime B: type, arena: Allocator, backend: *B, request: t.NewIssue) !t.CreatedIssue {
+    const h = try issuez.open(B, arena, backend);
+    const made = try h.repo.create(arena, .{
+        .title = request.title,
+        .body = request.description,
+        .labels = request.labels,
+        .milestone = if (request.milestone) |id| issuez.MilestoneEdit.linked(id) else null,
+        .parent = request.parent,
+        .blocked_by = request.blockedBy,
+    }, .{});
+    return .{ .id = made.id };
 }
 
 /// What `projection` holds of the issues that are not deleted, and of `milestones`, in the machine's

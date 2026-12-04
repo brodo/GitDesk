@@ -1,5 +1,5 @@
 //! The operations on what the views show: the diff, the status, the comparison and the filter,
-//! the issues, and the options of the diff, the next commit and the merge.
+//! the issues and what writes them, and the options of the diff, the next commit and the merge.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -71,6 +71,18 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
+    },
+    // Write the issue of the sheet New Issue, and read the issues again, whether the write failed
+    // or not; the issue made is selected. The sheet stays open where its form is not valid, and
+    // shows why.
+    .{
+        .name = .@"Op.CreateIssue",
+        .then = .back,
+        .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+        .request = t.NewIssue,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues" },
     },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.

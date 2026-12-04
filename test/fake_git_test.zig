@@ -883,6 +883,107 @@ test "the issues a repository keeps read the same, none and the example, but for
     try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
 }
 
+/// Both repositories keep the issues of the fake's example, the fake's own with its ids drawn from
+/// `seed`.
+fn bothWithIssues(s: *Sandbox, f: *Fake, repo: []const u8) !void {
+    const fake_issues = @import("fake_git/issues.zig");
+    try s.writeIssues(repo);
+    const store = try fake_issues.empty(f.arena(), 0x286);
+    var sim = try fake_issues.open(f.arena(), store);
+    try fake_issues.writeExample(@import("issuez").GitSim, f.arena(), &sim);
+    try sim.commit();
+    f.repo.git.issues = store;
+}
+
+/// The id of the milestone `name` of `read`.
+fn milestoneNamed(read: t.Issues, name: []const u8) []const u8 {
+    for (read.milestones) |m| if (std.mem.eql(u8, m.name, name)) return m.id;
+    unreachable;
+}
+
+/// `read` without the issue `id`, and that issue.
+fn without(a: Allocator, read: t.Issues, id: []const u8) !struct { t.Issues, t.Issue } {
+    var rest: std.ArrayList(t.Issue) = .empty;
+    var found: ?t.Issue = null;
+    for (read.issues) |issue| {
+        if (std.mem.eql(u8, issue.id, id)) found = issue else try rest.append(a, issue);
+    }
+    var out = read;
+    out.issues = rest.items;
+    return .{ out, found.? };
+}
+
+test "a new issue is written the same, but for its id and when, and with no identity fails" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    try bothWithIssues(s, f, repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const before_real = try s.call(.@"Git.Issues", repo, {});
+    const before_fake = try f.call(.@"Git.Issues", {});
+    var request: t.NewIssue = .{
+        .title = "Rows show their labels",
+        .description = "As tokens.\n\nOne per label.",
+        .labels = &.{ "design", "ui" },
+        .milestone = milestoneNamed(before_real, "1.0"),
+        .parent = ids[0],
+        .blockedBy = &.{ids[3]},
+    };
+    const real_made = try s.call(.@"Git.CreateIssue", repo, request);
+    request.milestone = milestoneNamed(before_fake, "1.0");
+    const fake_made = try f.call(.@"Git.CreateIssue", request);
+    const real_rest, const real_new = try without(f.arena(), try s.call(.@"Git.Issues", repo, {}), real_made.id);
+    const fake_rest, const fake_new = try without(f.arena(), try f.call(.@"Git.Issues", {}), fake_made.id);
+    // The others read the same, with the new label among the labels and the issue in 1.0.
+    try expectSameIssues(real_rest, fake_rest);
+    try expectEqual(.{ 0, 3 }, .{ real_rest.milestones[1].done, real_rest.milestones[1].total });
+    inline for (.{ real_new, fake_new }) |made| {
+        try std.testing.expectEqualStrings("Rows show their labels", made.title);
+        try std.testing.expectEqualStrings("As tokens.\n\nOne per label.", made.description);
+        try std.testing.expectEqual(.open, made.state);
+        try std.testing.expectEqualStrings(ids[0], made.parent.?);
+        try std.testing.expectEqual(1, made.blockedBy.len);
+        try std.testing.expectEqualStrings(ids[3], made.blockedBy[0]);
+        try std.testing.expectEqualStrings("Ada Lovelace", made.author.name);
+        try std.testing.expectEqualStrings("ada@example.com", made.author.email);
+        try std.testing.expectEqual(0, made.comments.len);
+    }
+    try expectEqualDeepLabels(real_new.labels, fake_new.labels);
+    const real_now = try s.call(.@"Git.Issues", repo, {});
+    const fake_now = try f.call(.@"Git.Issues", {});
+    try expectSameStrings(&.{ "bug", "design", "ui" }, real_now.labels);
+    try std.testing.expectEqualStrings("1.0", milestoneName(real_now, real_new.milestone.?));
+    try std.testing.expectEqualStrings("1.0", milestoneName(fake_now, fake_new.milestone.?));
+
+    // Where git names no one, the write fails, as a commit does, and writes nothing.
+    _ = try s.git("work", &.{ "config", "--unset", "user.name" });
+    _ = try s.git("work", &.{ "config", "--unset", "user.email" });
+    repo_file.mainOf(f.repo).local_identity = null;
+    f.world.identity = null;
+    const said = try s.expectFailure(.@"Git.CreateIssue", repo, .{ .title = "By no one" });
+    try expect(std.mem.startsWith(u8, said, "Author identity unknown"));
+    try f.fails(.@"Git.CreateIssue", .{ .title = "By no one" });
+    try expectEqual(real_now.issues.len, (try s.call(.@"Git.Issues", repo, {})).issues.len);
+    try expectEqual(fake_now.issues.len, (try f.call(.@"Git.Issues", {})).issues.len);
+}
+
+fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
+    try std.testing.expectEqualSlices(u32, x, y);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);
+}
+
+fn expectSameStrings(x: []const []const u8, y: []const []const u8) !void {
+    try expectEqual(x.len, y.len);
+    for (x, y) |a, b| try std.testing.expectEqualStrings(a, b);
+}
+
+fn milestoneName(read: t.Issues, id: []const u8) []const u8 {
+    for (read.milestones) |m| if (std.mem.eql(u8, m.id, id)) return m.name;
+    return "(not there)";
+}
+
 /// `real` and `faked` are the same, but for the ids of their milestones, which git-native-issuez
 /// draws at random: a milestone is named by its name.
 fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {

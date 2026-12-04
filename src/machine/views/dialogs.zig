@@ -1,5 +1,6 @@
-//! The dialogs that act on the repository open: its alias, a worktree, its branches, a merge, a
-//! rebase, a tag, a cherry-pick, a squash, an amend, a push the remote refused, and its conflicts.
+//! The dialogs that act on the repository open: its alias, a new issue, a worktree, its branches,
+//! a merge, a rebase, a tag, a cherry-pick, a squash, an amend, a push the remote refused, and its
+//! conflicts.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -23,6 +24,20 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
+    // The sheet New Issue: a title, a description, its labels, milestone, parent and the issues
+    // that block it. The issue made is selected
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{
+        .name = .NewIssueDialog,
+        .kind = .dialog,
+        .form = .NewIssueDialog,
+        .view_model = t.NewIssueModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateIssue"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },

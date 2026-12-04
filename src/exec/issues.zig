@@ -1,8 +1,9 @@
-//! The executor of the issues a repository keeps under `refs/issues/`: git-native-issuez's module
-//! `issuez` reads them, over `GitProcess`, which runs the git of the settings with the environment
-//! of the working tree of the call's subject and stops once the call is told to
-//! (docs/adr/0286-issues-are-an-area-of-the-window.md). The module `gitdesk_issues`
-//! (src/issues.zig) turns what it read into the machine's types, and nothing of the library's
+//! The executors of the issues a repository keeps under `refs/issues/`: git-native-issuez's module
+//! `issuez` reads and writes them, over `GitProcess`, which runs the git of the settings with the
+//! environment of the working tree of the call's subject
+//! (docs/adr/0286-issues-are-an-area-of-the-window.md). A read stops once the call is told to; a
+//! write runs to its end. The module `gitdesk_issues` (src/issues.zig) turns what was read into
+//! the machine's types and a request into the library's write, and nothing of the library's
 //! leaves this file.
 
 const std = @import("std");
@@ -16,23 +17,39 @@ const GitProcess = issuez.GitProcess;
 
 /// The issues and milestones of the repository of the call's subject (`t.Issues`).
 pub fn read(work: *Work) !t.Issues {
-    try work.inSubject();
-    const tree = work.repository.?;
-    var git = GitProcess.open(work.io, work.x.git.gpa, .{
-        .path = tree,
-        .environ_map = work.run.env.?,
-        .git = work.x.git.program,
-        .cancel = &work.job.cancelled,
-    }) catch |e| return failed(work, e, "");
+    var git = try open(work, .read);
     defer git.close();
     // Open checks the flag and keeps it not: each request of git after it does.
     git.cancel = &work.job.cancelled;
-    return gitdesk_issues.read(GitProcess, work.arena, &git) catch |e| failed(work, e, git.lastStderr());
+    return gitdesk_issues.read(GitProcess, work.arena, &git) catch |e| failed(work, e, git.lastStderr(), .read);
+}
+
+/// A new issue of the repository of the call's subject, by whom git's identity names (`t.NewIssue`).
+pub fn create(work: *Work, request: t.NewIssue) !t.CreatedIssue {
+    var git = try open(work, .write);
+    defer git.close();
+    return gitdesk_issues.create(GitProcess, work.arena, &git, request) catch |e|
+        failed(work, e, git.lastStderr(), .write);
+}
+
+const Access = enum { read, write };
+
+/// The library's backend over the working tree of the call's subject; a read's stops once the call
+/// is told to.
+fn open(work: *Work, access: Access) !GitProcess {
+    try work.inSubject();
+    return GitProcess.open(work.io, work.x.git.gpa, .{
+        .path = work.repository.?,
+        .environ_map = work.run.env.?,
+        .git = work.x.git.program,
+        .cancel = if (access == .read) &work.job.cancelled else null,
+    }) catch |e| failed(work, e, "", access);
 }
 
 /// The error of the work a failure of the library is: one of git, which `Work.failure` makes the
-/// machine's by what is there after it, or one the library words.
-fn failed(work: *Work, e: anyerror, said: []const u8) anyerror {
+/// machine's by what is there after it, or one the library words. Where git names no one to write
+/// as, git said so, and that is the failure, as a commit's is.
+fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
     const r = &work.run;
     switch (e) {
         error.OutOfMemory, error.Canceled => return e,
@@ -41,7 +58,7 @@ fn failed(work: *Work, e: anyerror, said: []const u8) anyerror {
             r.git_failed = false;
             return error.GitNotFound;
         },
-        error.GitFailed => if (said.len != 0) {
+        error.GitFailed, error.IdentityUnknown => if (said.len != 0) {
             r.cause = try work.arena.dupe(u8, std.mem.trim(u8, said, " \t\r\n"));
             r.git_failed = true;
             return error.GitFailed;
@@ -49,5 +66,8 @@ fn failed(work: *Work, e: anyerror, said: []const u8) anyerror {
         else => {},
     }
     const why = issuez.errors.describe(e) orelse return e;
-    return r.fail("the issues of {s} can't be read: {s}", .{ work.repository.?, why });
+    return switch (access) {
+        .read => r.fail("the issues of {s} can't be read: {s}", .{ work.repository.?, why }),
+        .write => r.fail("{s}", .{why}),
+    };
 }
