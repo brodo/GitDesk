@@ -5770,7 +5770,7 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     const rows = ids[1];
     const edits = [_]t.IssueChange{
         .{ .title = "Every issue is a row" },
-        .{ .description = "Rows.\n\nNested." },
+        .{ .description = .{ .text = "Rows.\n\nNested.", .edits = 0 } },
         .{ .labels = .{ .add = &.{"design"} } },
         .{ .milestone = .{} },
         .{ .parent = .{} },
@@ -5792,6 +5792,19 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     try expectStrings(&.{ids[4]}, issue.blockedBy);
     // A change is no comment.
     try expectEqual(0, issue.comments.len);
+    // An edit of the description counts; one that expects another count fails as
+    // `Issue.Changed`, and writes nothing.
+    try expectEqual(1, issue.descriptionEdits);
+    const stale: t.IssueEdit = .{ .issue = rows, .change = .{ .description = .{ .text = "Mine.", .edits = 0 } } };
+    const changed = try s.expectError(.@"Git.EditIssue", .@"Issue.Changed", repo, stale);
+    try expectEqualStrings("the issue changed since it was read", changed);
+    const fresh: t.IssueEdit = .{ .issue = rows, .change = .{ .description = .{ .text = "Mine.", .edits = 1 } } };
+    try s.call(.@"Git.EditIssue", repo, fresh);
+    const after = try s.call(.@"Git.Issues", repo, {});
+    for (after.issues) |each| if (std.mem.eql(u8, each.id, rows)) {
+        try expectEqualStrings("Mine.", each.description);
+        try expectEqual(2, each.descriptionEdits);
+    };
     // The library refuses an issue under one of its own sub-issues, in its words.
     const itself: t.IssueEdit = .{ .issue = ids[0], .change = .{ .parent = .{ .id = ids[0] } } };
     const cycle = try s.expectFailure(.@"Git.EditIssue", repo, itself);

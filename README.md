@@ -198,7 +198,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the issues that block it, which the core checks; the issue it writes, as git's identity names,
   is selected once the issues are read again; the detail's title and description are edited in
   place, its labels, milestone, parent and blockers changed as they are picked, a comment written
-  and the issue closed or reopened, where git-native-issuez would, each written and read again
+  and the issue closed or reopened, where git-native-issuez would, each written and read again;
+  a description another edited since the edit began is not written over, and the detail shows it
+  as it is now while the field keeps the text typed
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list

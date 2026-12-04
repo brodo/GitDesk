@@ -113,6 +113,7 @@ pub const loading = history.loading;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
 pub const progress = issues.progress;
+pub const description_changed = issues.description_changed;
 pub const commitCount = history.commitCount;
 pub const descriptionToggle = history.descriptionToggle;
 pub const select_branch_to_compare = history.select_branch_to_compare;

@@ -816,7 +816,12 @@ meanwhile, and a read that fails says so in the notice.
     `IssueForm` holds the text as it is (`IssueDetails.editingTitle`, `editingDescription`),
     `issue.text.save` writes what it holds, and `issue.text.cancel` ends the edit unwritten.
     The title is needed and one line, which its field says, and a save of one that is not
-    writes nothing; another issue selected ends an edit
+    writes nothing; another issue selected ends an edit. A description another edited since the
+    edit began is not written over: the save fails ("The description changed since you began
+    editing it…", in `ErrorDialog` and in `IssueDetails.descriptionChanged` over the field), the
+    detail shows the description as it is now and the field keeps the text typed, and a save
+    after that writes it over what is shown. A change of the labels, the milestone, the parent,
+    the blockers or the state applies as it is
   - Actions: `issue.text.edit`, `issue.text.save`, `issue.text.cancel`
 - `IssueDescription`, `IssueComment`
   - Kind: text

@@ -67,6 +67,12 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
             r.git_failed = false;
             return error.GitNotFound;
         },
+        // A description edited since it was read (`expect_edits`).
+        error.VersionMismatch => {
+            r.cause = issuez.errors.describe(e).?;
+            r.git_failed = false;
+            return error.IssueChanged;
+        },
         error.GitFailed, error.IdentityUnknown => if (said.len != 0) {
             r.cause = try work.arena.dupe(u8, std.mem.trim(u8, said, " \t\r\n"));
             r.git_failed = true;

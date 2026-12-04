@@ -63,6 +63,9 @@ pub const Issue = struct {
     author: Author,
     /// The text under the title; empty for none.
     description: []const u8 = "",
+    /// How many times its description was edited after it was written, as git-native-issuez
+    /// counts them: an edit of it fails where it was edited since (`DescriptionEdit.edits`).
+    descriptionEdits: u32 = 0,
     /// What was written on it, oldest first: no change of a field or of its state alone, and no
     /// comment deleted.
     comments: []const IssueComment = &.{},
@@ -105,8 +108,8 @@ pub const IssueEdit = struct {
 pub const IssueChange = union(enum) {
     /// Its title, one line.
     title: []const u8,
-    /// The text under its title; empty for none.
-    description: []const u8,
+    /// The text under its title, which fails where it was edited since it was read.
+    description: DescriptionEdit,
     /// Labels, by their names.
     labels: Additions,
     /// An open milestone; none for none, not even its parent's.
@@ -119,6 +122,15 @@ pub const IssueChange = union(enum) {
     comment: []const u8,
     /// Closed, or open again.
     state: IssueState,
+};
+
+/// A new description of an issue, written where it was edited as many times as `edits` says, as
+/// the person read it; else `Git.EditIssue` fails with `Issue.Changed`, and writes nothing
+/// (git-native-issuez's `expect_edits`).
+pub const DescriptionEdit = struct {
+    /// Empty for none.
+    text: []const u8,
+    edits: u32,
 };
 
 /// An issue or a milestone a change names, by its id; null for none.

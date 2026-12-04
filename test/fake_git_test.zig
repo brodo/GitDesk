@@ -981,7 +981,7 @@ test "a change of an issue is written the same: its title, description, labels, 
     const fake_next = milestoneNamed(try f.call(.@"Git.Issues", {}), "1.0");
     const changes = [_]t.IssueChange{
         .{ .title = "Every issue is a row" },
-        .{ .description = "Rows.\n\nNested." },
+        .{ .description = .{ .text = "Rows.\n\nNested.", .edits = 0 } },
         .{ .labels = .{ .add = &.{"design"}, .remove = &.{"bug"} } },
         .{ .milestone = .{} },
         .{ .parent = .{ .id = ids[3] } },
@@ -1005,6 +1005,13 @@ test "a change of an issue is written the same: its title, description, labels, 
     const loop: t.IssueEdit = .{ .issue = ids[1], .change = .{ .blockedBy = .{ .add = &.{ids[1]} } } };
     _ = try s.expectFailure(.@"Git.EditIssue", repo, loop);
     try f.fails(.@"Git.EditIssue", loop);
+    // The description was edited once: one that expects none fails as `Issue.Changed` on both
+    // sides, and both count the edit.
+    for (real.issues) |issue| if (std.mem.eql(u8, issue.id, ids[1])) try expectEqual(1, issue.descriptionEdits);
+    const stale: t.IssueEdit = .{ .issue = ids[1], .change = .{ .description = .{ .text = "Mine.", .edits = 0 } } };
+    _ = try s.expectError(.@"Git.EditIssue", .@"Issue.Changed", repo, stale);
+    try f.failsWith(.@"Git.EditIssue", .@"Issue.Changed", stale);
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
 }
 
 test "a comment, a close and a reopen are written the same, and a close of a parent with an open sub-issue fails" {

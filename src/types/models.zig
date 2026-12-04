@@ -582,6 +582,11 @@ pub const IssueDetails = struct {
     /// typed, `issue.text.save` writes it and `issue.text.cancel` ends the edit.
     editingTitle: bool = false,
     editingDescription: bool = false,
+    /// While the description is edited, after a write of it failed as another edited it since it
+    /// was read: what the detail says over it, "The description changed since you began…".
+    /// `description` is the text as it is now, and the field keeps the text typed; a save writes
+    /// that over the text shown.
+    descriptionChanged: ?[]const u8 = null,
     /// What the menus of its fields offer, each of which writes as it is picked: the open
     /// milestones, its own checked (`issue.milestone`); the issues it can be a sub-issue of, none
     /// under it, and none that is done or under one that is where it is open (`issue.parent`);

@@ -897,7 +897,10 @@ fn stepFailed(
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     if (comptime writesIssues(op)) {
         if (effect != .@"Git.Issues") {
-            kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+            // A description edited since it was read is worded for the person, who sees it next.
+            const changed = err.name == .@"Issue.Changed";
+            const cause = if (changed) texts.description_changed else keep(op, call, err.cause);
+            kept.failure = .{ .name = err.name, .cause = cause };
             return .@"Git.Issues";
         }
         return if (kept.failure) |failure| .{ .fail = failure } else .done;

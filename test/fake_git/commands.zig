@@ -1700,6 +1700,9 @@ pub fn run(
             const store = try world.issuesOf(repo);
             issues_file.edit(world.w(), store, request, world.madeBy(repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
+                error.VersionMismatch => return world.failAs(.@"Issue.Changed", "{s}", .{
+                    @import("issuez").errors.describe(e).?,
+                }),
                 else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
         },

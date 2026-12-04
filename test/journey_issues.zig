@@ -13,6 +13,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
+const gitdesk_texts = @import("gitdesk_app").texts;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794843000, .offset = -300 };
@@ -696,7 +697,7 @@ test "the title and the description are edited in place, and the title is needed
     j.send(.@"issue.text.edit", .{ .issueText = .description });
     j.edit(.{ .IssueForm = .{ .description = "Under its parent." } });
     j.send(.@"issue.text.save", .{ .issueText = .description });
-    try expectEqualStrings("Under its parent.", (try change(j)).description);
+    try expectEqualStrings("Under its parent.", (try change(j)).description.text);
 }
 
 test "the labels, the milestone, the parent and the blockers are changed as they are picked" {
@@ -745,6 +746,62 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     j.send(.@"issue.select", .{ .issue = blocker_id });
     j.send(.@"issue.blockedBy", .{ .blockedBy = &.{sub_id} });
     try expectEqual(0, j.unresolved());
+}
+
+test "a description another edited since it was read is not written over, and the field keeps mine" {
+    var edited_once = example.issues[0..].*;
+    edited_once[0].descriptionEdits = 1;
+    const j = try shownWith(.{
+        .issues = &edited_once,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    });
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    // Another edits it meanwhile, which a refresh reads: the edit expects it as it was begun.
+    var edited_twice = edited_once;
+    edited_twice[0].description = "Theirs.";
+    edited_twice[0].descriptionEdits = 2;
+    const theirs: t.Issues = .{
+        .issues = &edited_twice,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    };
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = theirs });
+    j.edit(.{ .IssueForm = .{ .description = "Mine." } });
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqual(1, (try change(j)).description.edits);
+    try j.fail(.@"Op.EditIssue", .{ .name = .@"Issue.Changed", .cause = "the issue changed since it was read" });
+    // The issues are read again, and the call fails then, worded for the person.
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
+    const said = try j.modelOf(.ErrorDialog);
+    try expectEqualStrings("Couldn't Change the Issue", said.title);
+    try expectEqualStrings(gitdesk_texts.description_changed, said.message);
+    j.send(.@"dialog.cancel", {});
+    // The detail shows their text, says why, and the field keeps mine.
+    const detail = (try issues(j)).issue.?;
+    try expect(detail.editingDescription);
+    try expectEqualStrings("Theirs.", detail.description);
+    try expectEqualStrings(gitdesk_texts.description_changed, detail.descriptionChanged.?);
+    try expectEqualStrings("Mine.", (try j.form(.IssueForm)).fields.description.?);
+    // Saved again, it writes mine over theirs, which the person has seen.
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqual(2, (try change(j)).description.edits);
+    try expectEqualStrings("Mine.", (try change(j)).description.text);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
+    const done = (try issues(j)).issue.?;
+    try expect(!done.editingDescription);
+    try expectEqual(null, done.descriptionChanged);
+
+    // A change of the labels applies as it is, whatever changed meanwhile: it expects nothing.
+    j.send(.@"issue.labels", .{ .labels = &.{ 0, 1 } });
+    try expectEqualDeep(@as([]const []const u8, &.{"bug"}), (try change(j)).labels.add);
 }
 
 test "Comment writes the comment typed, which is needed, and the field is empty again" {

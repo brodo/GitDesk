@@ -36,6 +36,11 @@ pub const IssuesArea = struct {
     /// The texts of the issue selected the detail edits in place, whose text typed the form
     /// `IssueForm` holds. Another issue selected, or none, ends them.
     editing: std.EnumSet(t.IssueText) = .empty,
+    /// While the description is edited: how many times it was edited as the person read it,
+    /// which a write of it expects, and whether a write failed as it was edited since, after
+    /// which the detail shows it as it is now and this counts its edits then.
+    description_edits: u32 = 0,
+    description_changed: bool = false,
 
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
@@ -44,6 +49,7 @@ pub const IssuesArea = struct {
         area.milestone.clear();
         area.selected.clear();
         area.editing = .empty;
+        area.description_changed = false;
     }
 };
 
@@ -117,7 +123,11 @@ pub fn editIssueText(app: *Window, action: M.CallAction(.@"Op.EditIssueText")) v
             var fields: t.IssueFields = .{};
             switch (choice.issueText) {
                 .title => fields.title = issue.title,
-                .description => fields.description = issue.description,
+                .description => {
+                    fields.description = issue.description;
+                    app.issues_area.description_edits = issue.descriptionEdits;
+                    app.issues_area.description_changed = false;
+                },
             }
             app.forms.edit(.IssueForm, fields);
         },
@@ -128,6 +138,7 @@ pub fn editIssueText(app: *Window, action: M.CallAction(.@"Op.EditIssueText")) v
 /// The edit of `text` ends: its field of the form holds nothing again.
 pub fn endIssueEdit(app: *Window, text: t.IssueText) void {
     app.issues_area.editing.remove(text);
+    if (text == .description) app.issues_area.description_changed = false;
     var values = app.forms.get(.IssueForm) orelse return;
     switch (text) {
         .title => values.title = null,
@@ -169,7 +180,10 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
                     } };
                     break :title .{ .title = forms.trimmed(values.title) };
                 },
-                .description => .{ .description = values.description orelse "" },
+                .description => .{ .description = .{
+                    .text = values.description orelse "",
+                    .edits = app.issues_area.description_edits,
+                } },
             };
         },
         .@"issue.labels" => |picked| labels: {
@@ -285,6 +299,16 @@ fn additions(a: Allocator, had: []const []const u8, wanted: []const []const u8) 
     for (wanted) |x| if (!forms.contains(had, x)) must(add.append(a, x));
     for (had) |x| if (!forms.contains(wanted, x)) must(remove.append(a, x));
     return .{ .add = add.items, .remove = remove.items };
+}
+
+/// A write of the description failed as it was edited since it was read, and the issues were read
+/// again: the detail shows it as it is now, the field keeps the text typed, and a write of it
+/// expects it as it is now.
+pub fn descriptionReread(app: *Window) void {
+    if (!app.issues_area.editing.contains(.description)) return;
+    const issue = selectedIssue(app) orelse return;
+    app.issues_area.description_edits = issue.descriptionEdits;
+    app.issues_area.description_changed = true;
 }
 
 /// A call of `Op.EditIssue` is done: the text it wrote is edited no more.
@@ -651,6 +675,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .comments = comments,
         .editingTitle = app.issues_area.editing.contains(.title),
         .editingDescription = app.issues_area.editing.contains(.description),
+        .descriptionChanged = if (app.issues_area.description_changed) texts.description_changed else null,
         .milestones = milestones.items,
         .parents = parents.items,
         .blockers = blockers.items,

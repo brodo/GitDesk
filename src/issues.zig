@@ -48,7 +48,7 @@ pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdi
 fn editOf(change: t.IssueChange) issuez.EditSpec {
     return switch (change) {
         .title => |title| .{ .title = title },
-        .description => |text| .{ .description = text },
+        .description => |edit_of| .{ .description = edit_of.text, .expect_edits = edit_of.edits },
         .labels => |labels| .{ .add_labels = labels.add, .remove_labels = labels.remove },
         .milestone => |milestone| .{ .milestone = if (milestone.id) |id|
             issuez.MilestoneEdit.linked(id)
@@ -105,6 +105,7 @@ fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const
             .workflow = if (projection.workflow(i)) |state| @intCast(states.getIndex(state).?) else null,
             .author = authorOf(issue.author),
             .description = issue.description,
+            .descriptionEdits = editsOf(issue.description_history),
             .comments = try commentsOf(arena, issue),
         };
     }
@@ -171,6 +172,13 @@ fn parentOf(projection: *const Projection, i: u32) ?[]const u8 {
     if (p >= projection.issues.len) return null;
     const parent = projection.issues[p];
     return if (parent.deleted) null else parent.id;
+}
+
+/// How many of `revisions` are edits, as the library counts them for `expect_edits`.
+fn editsOf(revisions: []const issuez.model.issue.Revision) u32 {
+    var edits: u32 = 0;
+    for (revisions) |r| edits += @intFromBool(r.kind == .edit);
+    return edits;
 }
 
 fn authorOf(who: issuez.Signature) t.Author {

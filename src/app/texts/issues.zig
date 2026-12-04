@@ -29,6 +29,11 @@ pub fn noneShown(state: t.IssueState, filtered: bool) []const u8 {
     };
 }
 
+/// Why a write of the description failed, which another edited since the person began, and what
+/// the detail says over it then.
+pub const description_changed = "The description changed since you began editing it. " ++
+    "It is shown as it is now, and your text stays in the field: save it to write it over that.";
+
 /// How many of some issues are done, of how many: "3/9".
 pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));

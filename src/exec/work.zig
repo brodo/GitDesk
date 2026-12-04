@@ -93,6 +93,7 @@ pub const Work = struct {
             error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
             error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
+            error.IssueChanged => .{ .name = .@"Issue.Changed", .cause = work.run.cause },
             // A write of the saved state the disk refused fails as `run` fails any other error, with
             // `Internal`, and says which file and why in words (`store.whyNotWritten`).
             else => if (comptime writesState(effect)) written: {

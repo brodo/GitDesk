@@ -268,7 +268,9 @@ The library's rule, applied to GitDesk:
     no issue has any more becomes a new label of the form, by its name. Which texts of the issue
     selected are edited in place is the core's (`IssuesArea.editing`), and the text typed is the
     form `IssueForm`'s, its field null while it is not edited; another issue selected, the issue
-    gone from a read, or the area shown again ends the edits. The comment typed is the form's
+    gone from a read, or the area shown again ends the edits. While the description is edited,
+    the core keeps the count of its edits the person read (`IssuesArea.description_edits`),
+    which a save expects, and whether a save failed as another edited it since. The comment typed is the form's
     `comment`, which another issue selected empties. What Close Issue and Reopen Issue read of the
     issue selected, its state, an open issue under it and a closed one above it, is the window's
     live state (`WindowState.issues`, `issues.live`)

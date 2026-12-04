@@ -276,6 +276,7 @@ pub const IssueEdit = issues.IssueEdit;
 pub const IssueChange = issues.IssueChange;
 pub const Additions = issues.Additions;
 pub const MaybeId = issues.MaybeId;
+pub const DescriptionEdit = issues.DescriptionEdit;
 pub const IssueText = issues.IssueText;
 pub const MilestoneStatus = issues.MilestoneStatus;
 pub const Milestone = issues.Milestone;

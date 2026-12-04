@@ -93,7 +93,11 @@ pub fn fold(
             app.recountTagsWaiting(saved.repository);
         },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
-        .@"Git.Issues" => app.takeIssues(result),
+        .@"Git.Issues" => {
+            app.takeIssues(result);
+            // Read after a write of the description that another's edit refused.
+            if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
+        },
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),

@@ -313,7 +313,11 @@ none crosses as JSON text.
   `Op.EditIssueText`, reading nothing, begins and ends, or a field the detail picked; `prepare`
   turns labels and blockers into what is given and taken away, and fails a title that is not
   valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, or
-  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends.
+  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. A
+  description is written with the count of its edits the person read as the edit began; where
+  another edited it since, the write fails as `Issue.Changed`, worded for the person, and the
+  read after it makes the edit expect the description as it is now, which the detail shows, the
+  field keeping the text typed.
   `Op.CommentOnIssue` writes the comment the form holds, which it needs, and empties the field
   once done; `Op.CloseIssue` and `Op.ReopenIssue` write the state, each offered where the
   library would write it (`canCloseIssue`, `canReopenIssue`, reading `WindowState.issues`). A

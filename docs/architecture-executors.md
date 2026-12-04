@@ -778,7 +778,9 @@ How an executor works:
   names, its milestone, parent and blockers by their ids, and answers the id the library gave it
   (`gitdesk_issues.create`, which turns the request into the library's spec, once, for the
   executor and the fake git); `Git.EditIssue` writes an `IssueEdit`, one change of an issue:
-  its title, its description, the labels and the blockers it gives and takes away, its
+  its title, its description, which the library writes only where it was edited as many times
+  as the request says (`expect_edits`, each issue read with `Issue.descriptionEdits`) and else
+  fails as `Issue.Changed`, the labels and the blockers it gives and takes away, its
   milestone and parent, none for none, a milestone of none not even the parent's, a comment, or
   its state, closed or open again
   (`gitdesk_issues.edit`, the library's `Repo.update`). A write runs to its end when told to

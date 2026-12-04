@@ -122,7 +122,8 @@ pub const machine: uim.Machine = .{
     // `Shell.Unsupported`, the shell doesn't run the effect; `Path.Missing`, what it is to open or
     // show is not there; `Shell.Refused`, the platform was asked and didn't do it;
     // `Program.Missing`, the editor or the terminal a request names is not there
-    // (docs/adr/index.md#0207).
+    // (docs/adr/index.md#0207). `Issue.Changed`: an edit of an issue's description failed, as it
+    // was edited since it was read (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -133,6 +134,7 @@ pub const machine: uim.Machine = .{
         .@"Path.Missing",
         .@"Shell.Refused",
         .@"Program.Missing",
+        .@"Issue.Changed",
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
