@@ -59,7 +59,11 @@ entry there that does what its button does. The window's title is not shown in t
 the repository's button names it. A main view of no repository shows none of the items. Each
 button has the toolbar's height and one line: the repository's button is a pull-down button
 (below) with the name of the repository open and a chevron, no symbol before it, and "Current
-Repository" as its accessibility label.
+Repository" as its accessibility label. While the area Issues is shown, New Issue stands before
+the repository's button: the symbol `square.and.pencil`, as Mail's and Notes' items that write
+something new have it, with the core's "New Issue" as its label, help and accessibility label; it
+is Repository › New Issue… in the menu bar too, with no key, as it is no command of every minute
+and ⌘N, ⇧⌘N and ⌥⌘N are taken.
 
 ## Sidebars and split views
 
@@ -350,12 +354,106 @@ commit's details have theirs; then its fields in a grid, each label at the trail
 column in secondary text, its value beside it: Labels as capsules, the milestone's name, and
 Parent, Blocked by and Blocks, an issue each to a line, its short id and its title, the title a
 link: a borderless button drawn in the system's link color, which sends `issue.select`, with a
-mark of Open or Closed before it whose label and help are `IssueState.text`. A field with
-nothing to show is left out. Under a separator the description, then each comment under its
-author and date, after a separator, all in labels that wrap and can be selected, the text as it
-was written. The detail writes nothing. While no issue is selected, the pane shows a symbol and
+mark of Open or Closed before it whose label and help are `IssueState.text`. A field that is
+changed there shows while it is empty too, with its picker ([below](#picking-the-values-of-a-field));
+Blocks, which is not, is left out where it names none. Under a separator the description, then
+each comment under its author and date, after a separator, all in labels that wrap and can be
+selected, the text as it was written. The title and the description are edited in place
+([below](#a-text-edited-in-place)), and the comment field closes the page
+([below](#a-comment-field-under-a-text)). While no issue is selected, the pane shows a symbol and
 the core's sentence in the middle, as the diff does where it has no rows: "No issues yet" or "No
-issue selected".
+issue selected", with New Issue… under the first.
+
+## A text edited in place
+
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+
+- **A short text is a text field, a long one a text view;** a field is about as wide as what it
+  takes, and a text view of any height scrolls what it can't show.
+- **Text people edit is checked when it makes sense:** a value that must be one thing before
+  people move on is checked at once.
+- **The primary button is the one most likely chosen, and answers Return;** in a temporary view,
+  a sheet, an *editable view* or an alert, it ends that view as Return presses it. A destructive
+  action is never primary.
+- **A push button that opens another view ends with an ellipsis;** one that acts where it is has
+  none.
+- The pages don't say how an edit begins in a view that shows text, nor where its buttons go.
+  Contacts shows a card read only, with Edit; editing turns its values into fields in place, and
+  Done ends it. Reminders and Notes edit at a click, with no buttons.
+
+GitDesk: the title and the description of an issue are each edited apart, as the core holds an
+edit of each. Beside the title, at its trailing end, and beside the heading "Description" over the
+description, a small borderless Edit button begins the edit (`issue.text.edit`), offered as the
+core offers it; an issue with no description shows the heading and Edit alone. While it is edited,
+the title is a text field in the title's font, as wide as the page, and the description a text
+view in a box drawn as a text field's, in the system font, at least five lines tall and growing
+with its text to twenty, then scrolling, so a long one doesn't grow the page past sight. Under the
+field, at its trailing end, Cancel then Save: Save is the primary button, Return presses it in the
+title and ⌘Return in the description, where Return breaks a line; Escape presses Cancel in either.
+The field takes the focus as the edit begins, its text selected for the title, the cursor at its
+end for the description. The title's error, "Required" or "Write the title on one line", stands
+under it in red, as a form's field has its error, and Save is dimmed while the form says so. Where
+another changed the description since the edit began, the core's sentence stands over the field,
+in secondary text after a yellow warning symbol, as a choice of a confirmation warns, and the
+description shown under it is the text as it is now; the field keeps what the person typed.
+Clicking elsewhere ends no edit: the edit stays until Save or Cancel, or until another issue is
+selected, as the core holds it.
+
+## Picking the values of a field
+
+[Pull-down buttons](https://developer.apple.com/design/human-interface-guidelines/pull-down-buttons),
+[Pop-up buttons](https://developer.apple.com/design/human-interface-guidelines/pop-up-buttons),
+[Menus](https://developer.apple.com/design/human-interface-guidelines/menus),
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields)
+
+- **A pop-up button is for a flat list of exclusive choices,** shows the one chosen, and has a
+  useful default; one that lets people pick several, or offers commands, is a pull-down button.
+- **A pull-down button's menu needs no title** where the button and its items say what it is
+  for, and an image button can open one.
+- **A checkmark marks in a menu what is in effect,** so people find it by scanning; a menu may
+  offer an item that removes what is in effect at once.
+- **A token field turns what is typed into tokens,** at a comma by default and at Return where
+  the app adds it, and may suggest what to type.
+- The pages don't say whether a pick in a detail is written at once. GitHub's page of an issue
+  writes each pick of its sidebar's menus of labels, milestone and assignees as it is made.
+
+GitDesk: in the detail, Labels, Milestone, Parent and Blocked by each have, at the trailing end of
+their value, a small borderless image button (`chevron.down`), whose accessibility label and help
+are the field's title, opening a menu of what the core lists, in its order: Labels and Blocked by
+check those in effect, and a pick adds or takes away that one; Milestone and Parent start with
+None, then their choices, the one in effect checked, and a pick sets it. Each pick is written at
+once, as GitHub's page does, and the field shows what the core then holds; a pick the core
+withholds is dimmed. A parent or a blocker is an item of its short id and its title, its mark of
+Open or Closed as the item's image. In the sheet New Issue, the fields are a form's
+([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)):
+Labels a pull-down button over the labels the issues have, titled by those checked or None; New
+Labels a token field, a token at a comma or Return, each a label of its own; Milestone and Parent
+pop-up buttons, None by default; Blocked by a pull-down button as Labels is. Each pick is an edit
+of the form, which the core checks as it checks a typed field, its error under the field.
+
+## A comment field under a text
+
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields)
+
+- **A placeholder says what a field is for,** and disappears as people type.
+- **A long text is a text view;** a field's size says how much it takes.
+- **The most likely action has the prominent style, one or two per view.**
+- The pages don't say where a reply goes under what it answers. Mail and Messages put the field
+  at the end of the conversation, the newest last, and GitHub's page of an issue its comment box
+  under the last comment, with Comment and Close issue beside each other under it.
+
+GitDesk: under the last comment, after a separator, the comment field: a text view in a box drawn
+as a text field's, three lines tall and growing with its text to ten, then scrolling, with the
+core's placeholder "Add a comment"; under it, at the trailing end, Close Issue (or Reopen Issue on
+a closed issue), then Comment, the prominent one, which ⌘Return presses while the field has the
+focus. Comment is dimmed while the field holds nothing to write, and Close Issue and Reopen Issue
+while the core withholds them, its reason as their help, as every dimmed control of the window
+shows it. The field shows the core's text while it is not typed into, so it empties once the
+comment is written.
 
 ## Icons
 
