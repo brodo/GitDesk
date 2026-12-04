@@ -128,12 +128,12 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Open another worktree of the current repository in its place
-    // (docs/adr/index.md#0115).
+    // Open another worktree of the current repository in its place, and read its issues after it
+    // (docs/adr/index.md#0115, docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.SwitchWorktree",
         .effects = &.{ .@"State.Open", .@"Git.Status" },
-        .then = .to(.ChangesView),
+        .then = .to(.@"Op.ReadIssues"),
         .params = t.Worktree,
         .request = t.OpenRepository,
         .keeps_of = kept.Of,

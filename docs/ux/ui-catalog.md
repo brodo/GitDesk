@@ -742,17 +742,19 @@ The issues a repository keeps under `refs/issues/`, as `git issue`
 ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)) writes them, are the area
 Issues, `IssuesView`, with an `IssuesModel`
 ([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). GitHub Desktop has no such area.
-Its row of the sidebar, the third (`Area.issues`), counts the open issues once they were read
-(`AreaItem.badge`), and has no count before and in a repository with none. `sidebar.milestones`
-is the group Milestones (`GD_TEXT_milestones`) under the areas: the open milestones by their
-names, each a `MilestoneItem` with how many of its issues are done, "2/4" (`progress`). A click
-on the row Issues sends `area.select` with `issues`, which shows every milestone's issues; one on
-a milestone `milestone.select` with its id, which shows its issues alone, titled by its name
-(`IssuesModel.title`), the milestone's row selected in place of the area's. Either reads the
-issues as the area shows: the list says "Loading…" (`rowsLabel`) and has no rows meanwhile, and
-a read that fails says so in the notice. Once they were read in the working tree open, a refresh
-reads them again after its status, so a change `git issue` makes from outside shows in every
-area; another working tree forgets them, with the filter and the issue selected.
+The issues are read as a window opens a working tree, once its changes show, and again by every
+refresh, last, so a change `git issue` makes from outside shows in every area; another working
+tree forgets them, with the filter and the issue selected, and reads its own. Its row of the
+sidebar, the third (`Area.issues`), counts the open issues from the start (`AreaItem.badge`), and
+has no count while none were read and in a repository with none. `sidebar.milestones` is the
+group Milestones (`GD_TEXT_milestones`) under the areas: the open milestones by their names, each
+a `MilestoneItem` with how many of its issues are done, "2/4" (`progress`). A click on the row
+Issues sends `area.select` with `issues`, which shows every milestone's issues; one on a
+milestone `milestone.select` with its id, which shows its issues alone, titled by its name
+(`IssuesModel.title`), the milestone's row selected in place of the area's. Either shows the
+issues read at once. A read as the window opens that fails says nothing; where none were read,
+the area reads them as it shows: the list says "Loading…" (`rowsLabel`) and has no rows
+meanwhile, and a read that fails says so in the notice.
 
 ### 7.1 `IssueList`
 

@@ -1,8 +1,8 @@
 //! Journeys: the area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md). Its row of the
-//! sidebar counts the open issues once they were read, its milestones show their issues alone,
-//! the list nests a sub-issue under its parent and is filtered, and the detail shows the issue
-//! selected, whose links select the issues they name. The issues are read as the area is shown,
-//! and again by a refresh once they were.
+//! sidebar counts the open issues, its milestones show their issues alone, the list nests a
+//! sub-issue under its parent and is filtered, and the detail shows the issue selected, whose
+//! links select the issues they name. The issues are read as a window opens a working tree, after
+//! its status, and again by every refresh, last; the area reads them only where none were read.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -105,12 +105,24 @@ fn expectRows(j: *Journey, ids: []const []const u8) !void {
     try expectEqualDeep(ids, try rowIds(j));
 }
 
-/// A session with the area Issues shown, its issues `read`.
+/// A session whose window opened `demo`, which keeps `read`, with the area Issues shown.
 fn shownWith(read: t.Issues) !*Journey {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
     j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = read });
+    return j;
+}
+
+/// A session whose window read the status of `demo` as it opened, and waits for its issues.
+fn opening() !*Journey {
+    const j = try Journey.begin();
+    errdefer j.destroy();
+    const options: journey.Options = .{};
+    try j.gitFound(options.git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
+    const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     return j;
 }
 
@@ -120,24 +132,46 @@ fn issuesRow(sidebar: t.Sidebar) t.AreaItem {
     unreachable;
 }
 
-test "Issues is a row of the sidebar, and shows the issues read once it is shown" {
-    const j = try Journey.start(.{});
+test "a window reads the issues after its status, and the row Issues counts them from the start" {
+    const j = try opening();
     defer j.destroy();
+    // The changes show once the status is read; the issues are read after it, beside them.
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"Git.Issues" });
+    try j.expectView(.ChangesView);
+    try j.expectRunning(&.{.@"Op.ReadIssues"});
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.shown()).running[0].doing);
     // Before they were read, the row has no count and no milestone is listed.
     const before = (try j.modelOf(.ChangesView)).chrome.sidebar;
     try expectEqual(null, issuesRow(before).badge);
     try expectEqual(0, before.milestones.len);
     try expectEqualStrings("Issues", t.Area.issues.text());
     try expectEqualStrings("Show the issues the repository keeps", t.Area.issues.help());
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
 
-    // The area shows at once, and reads them.
+    // The row counts the open issues, and the open milestones are listed under it, with no click.
+    const sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
+    try expectEqualStrings("3", issuesRow(sidebar).badge.?);
+    try expect(!issuesRow(sidebar).selected);
+    try expectEqual(1, sidebar.milestones.len);
+    try expectEqualStrings("1.0", sidebar.milestones[0].name);
+    try expectEqualStrings("2/4", sidebar.milestones[0].progress);
+    try expect(!sidebar.milestones[0].selected);
+    // A milestone shows its issues without reading them again.
+    j.send(.@"milestone.select", .{ .milestone = next_id });
+    try j.expectView(.IssuesView);
+    try expectEqual(0, j.unresolved());
+    try expectRows(j, &.{ parent_id, sub_id });
+}
+
+test "Issues shows the issues read at once, and reads none again" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    j.asked.clearRetainingCapacity();
     j.send(.@"area.select", .{ .area = .issues });
     try j.expectView(.IssuesView);
-    try j.expectRunning(&.{.@"Op.ShowIssues"});
-    try expectEqual(null, (try issues(j)).rows);
-    try expectEqualStrings("Loading\u{2026}", (try issues(j)).rowsLabel);
-    try expectEqual(null, (try issues(j)).placeholder);
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    try j.expectSteps(&.{});
 
     const model = try issues(j);
     try expectEqualStrings("Issues", model.title);
@@ -186,7 +220,6 @@ test "a milestone shows its issues alone, and Issues every one" {
     const j = try shownWith(example);
     defer j.destroy();
     j.send(.@"milestone.select", .{ .milestone = next_id });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
     try expectEqualStrings("1.0", (try issues(j)).title);
     try expectRows(j, &.{ parent_id, sub_id });
     const sidebar = (try issues(j)).chrome.sidebar;
@@ -195,7 +228,6 @@ test "a milestone shows its issues alone, and Issues every one" {
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"milestone.select", .{ .milestone = next_id });
     try j.expectView(.IssuesView);
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
     try expectRows(j, &.{ parent_id, sub_id });
 
     // A milestone the issues read have none of shows nothing, and says nothing.
@@ -204,9 +236,9 @@ test "a milestone shows its issues alone, and Issues every one" {
     try expectEqual(0, j.unresolved());
     try expectEqualStrings("1.0", (try issues(j)).title);
 
-    // Issues shows every milestone's, and reads them again.
+    // Issues shows every milestone's.
     j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
     try expectEqualStrings("Issues", (try issues(j)).title);
     try expectRows(j, &.{ parent_id, sub_id, blocker_id });
     const all = (try issues(j)).chrome.sidebar;
@@ -254,10 +286,11 @@ test "Closed, a label and the search filter the list, and a sub-issue whose pare
     try expectEqual(0, j.unresolved());
     try expectRows(j, &.{ parent_id, sub_id, blocker_id });
 
-    // With no closed issue in the milestone, the list says that none is closed.
+    // With no closed issue, which a refresh read, the list says that none is closed.
     const open_only: t.Issues = .{ .issues = example.issues[0..2], .milestones = example.milestones };
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = open_only });
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = open_only });
     j.send(.@"issues.state", .{ .state = .closed });
     try expectEqualStrings("No closed issues", (try issues(j)).empty.?);
 }
@@ -314,11 +347,8 @@ test "the detail shows the issue selected, and an issue it names selects it" {
 }
 
 test "a repository with no issues shows the row without a count, an empty list and how to start" {
-    const j = try Journey.start(.{});
+    const j = try shownWith(.{ .workflowStates = &.{ "backlog", "in-progress" } });
     defer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    const none: t.Issues = .{ .workflowStates = &.{ "backlog", "in-progress" } };
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = none });
     const model = try issues(j);
     try expectEqual(0, model.rows.?.len);
     try expectEqual(null, model.empty);
@@ -328,33 +358,45 @@ test "a repository with no issues shows the row without a count, an empty list a
     try expectEqual(0, model.chrome.sidebar.milestones.len);
 }
 
-test "a refresh reads the issues again once they were read, and a read that fails says so" {
-    const j = try Journey.start(.{});
+test "a read as the window opens that fails says nothing, and the area says why once it is shown" {
+    const j = try opening();
     defer j.destroy();
-    // Before the area was shown, a refresh reads none.
-    j.send(.@"app.activated", {});
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.fail(.@"Op.ReadIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.modelOf(.ChangesView)).notice);
+    try expectEqual(null, issuesRow((try j.modelOf(.ChangesView)).chrome.sidebar).badge);
 
-    // The read fails: the notice says so, and the list is not loading.
+    // None were read: the area reads them as it shows, and a read that fails says so there; the list
+    // is not loading.
     j.send(.@"area.select", .{ .area = .issues });
+    try j.expectRunning(&.{.@"Op.ShowIssues"});
+    try expectEqual(null, (try issues(j)).rows);
+    try expectEqualStrings("Loading\u{2026}", (try issues(j)).rowsLabel);
+    try expectEqual(null, (try issues(j)).placeholder);
     try j.fail(.@"Op.ShowIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try expectEqualStrings("Couldn't read the issues: git issue said no", (try issues(j)).notice.?.text);
     try expectEqual(null, (try issues(j)).rows);
     try expectEqualStrings("", (try issues(j)).rowsLabel);
-    // Not read, a refresh still reads none.
+
+    // A refresh reads them still, last, and the list shows them.
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
+    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+}
 
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
-    try expectEqual(null, (try issues(j)).notice);
-    // Once read, a refresh reads them again, last, in every area: `git issue` closed the blocker.
-    j.send(.@"area.select", .{ .area = .changes });
+test "every refresh reads the issues again, last, and a read that fails keeps what was read" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    // A refresh reads them again, last, in every area, the area Issues shown or not: `git issue`
+    // closed the blocker.
+    j.asked.clearRetainingCapacity();
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     _ = try j.step(.@"Op.RefreshStatus", .@"Git.Issues");
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Issues" });
     try expectEqualStrings("Reading the issues\u{2026}", (try j.shown()).running[0].doing);
     var closed = example;
     var changed = example.issues[0..].*;
@@ -373,21 +415,30 @@ test "a refresh reads the issues again once they were read, and a read that fail
     try expectEqualStrings("2", issuesRow((try j.modelOf(.ChangesView)).chrome.sidebar).badge.?);
 }
 
-test "another repository forgets the issues read, the filter and the issue selected" {
+test "another repository forgets the issues read, the filter and the issue selected, and reads its own" {
     const j = try shownWith(example);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
     j.send(.@"issues.state", .{ .state = .closed });
     j.send(.@"milestone.select", .{ .milestone = next_id });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
-    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = "/r/other" });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try j.expectView(.ChangesView);
     const sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
     try expectEqual(null, issuesRow(sidebar).badge);
     try expectEqual(0, sidebar.milestones.len);
+    // The window reads the issues of the repository it opened.
+    try expectEqualStrings("/r/other", (try j.request(.@"Op.ReadIssues")).subject.?.repository.?);
+    const own: t.Issues = .{ .issues = example.issues[3..4] };
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = own });
+    try expectEqualStrings("1", issuesRow((try j.modelOf(.ChangesView)).chrome.sidebar).badge.?);
     j.send(.@"area.select", .{ .area = .issues });
+    try expectEqual(0, j.unresolved());
     const model = try issues(j);
     try expectEqualStrings("Issues", model.title);
     try expectEqual(.open, model.state);
     try expectEqual(null, model.issue);
+    try expectRows(j, &.{blocker_id});
 }

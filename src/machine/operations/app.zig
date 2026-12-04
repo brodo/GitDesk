@@ -27,10 +27,12 @@ pub const operations: []const uim.def.Operation = &.{
     // Open the repository of a window as it opens: the worktree it had open, else its own
     // folder; one whose folder is gone leaves the window with none, and opens once it is back.
     // A repository a call of another window read for it opens with what that call read
-    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md). Its issues are
+    // read after it, beside what the window does
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.OpenWindow",
-        .then = .to(.@"App.Route"),
+        .then = .to(.@"Op.ReadIssues"),
         .errors = &.{.{ .name = .any, .do = .to(.@"App.Route") }},
         .params = t.RepositoryWindow,
         .keeps_of = kept.Of,

@@ -99,6 +99,9 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
+    // Then the issues are read, of the worktree open (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    try expectEqualStrings(review, (try j.request(.@"Op.ReadIssues")).subject.?.repository.?);
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     const switched = (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees;
     try expect(!switched[0].current and switched[1].current);
     // The sidebar names the repository by its path in the list, whichever worktree is open: the
@@ -118,6 +121,7 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try expectEqual(null, back.worktree);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqualStrings(journey.demo, j.app.workTree().?);
 }
 
@@ -291,6 +295,7 @@ test "a read of the worktree left behind is dropped" {
     const id = try j.idOf(.@"Op.LoadDiff");
     j.send(.@"worktree.select", .{ .worktree = review });
     try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     j.resolve(id, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js" } } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) } });
     try expectEqual(null, j.app.selection.file.get());

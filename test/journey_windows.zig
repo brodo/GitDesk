@@ -63,6 +63,7 @@ test "a repository open in another window comes to the front, and is not opened 
     const second = j.window.?;
     try expect(second != first);
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try j.expectStack(&.{.ChangesView});
     // The first window's list is still open there; demo, picked in the second, brings it forward.
     j.send(.@"repositoryList.toggle", {});
@@ -87,6 +88,7 @@ test "Remove of a repository not found that another window opened since brings t
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     const second = j.window.?;
     // The first window picks one whose folder is gone, and asks whether to remove it.
     j.sendIn(first, .@"repository.select", .{ .repository = "/r/gone" });
@@ -97,6 +99,7 @@ test "Remove of a repository not found that another window opened since brings t
     j.sendIn(second, .@"repositoryList.toggle", {});
     j.sendIn(second, .@"repository.openInNewWindow", .{ .repository = "/r/gone" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/gone" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(3, j.windows().len);
     const third = j.window.?;
     const known = j.core.none.repositoryList().len;
@@ -117,6 +120,7 @@ test "a window that opens a repository while its removal runs opens it after, an
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     const second = j.window.?;
     // The first window removes one whose folder is gone, and its removal runs.
     j.sendIn(first, .@"repository.select", .{ .repository = "/r/gone" });
@@ -138,6 +142,7 @@ test "a window that opens a repository while its removal runs opens it after, an
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/gone" }) });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"State.Open")).repository);
     try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(0, j.unresolved());
     try expect(listed(j, "/r/gone"));
     try expectEqualStrings("/r/gone", j.core.ofId(third).current.get().?);
@@ -150,36 +155,40 @@ test "a window that opens a repository while its removal runs opens it after, an
 // status the call read, as a repository picked from the list does: the window of no repository,
 // and one that showed another repository.
 
-/// Clones engine.git into /r from the window the journey follows: git, its status, the saved state.
+/// Clones engine.git into /r from the window the journey follows: git, its status, the saved state,
+/// and the issues the window reads as it opens it.
 fn cloned(j: *Journey) !void {
     j.send(.@"repository.clone.open", {});
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
 }
 
 /// Creates /r/notes from the window the journey follows: git init, the first commit, its status,
-/// the saved state.
+/// the saved state, and the issues the window reads as it opens it.
 fn created(j: *Journey) !void {
     j.send(.@"repository.create.open", {});
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
     try j.finishWith(.@"Op.CreateRepository", j.status(.{ .repository = "/r/notes", .changes = &.{} }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
 }
 
 /// Adds /r/other from a folder in it, from the window the journey follows: git's top of the
-/// working tree, its status, the saved state.
+/// working tree, its status, the saved state, and the issues the window reads as it opens it.
 fn added(j: *Journey) !void {
     j.send(.@"repository.addLocal.open", {});
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other/src" } });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
     try j.finishWith(.@"Op.AddLocalRepository", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
 }
 
 /// The one window, `id`, took `path` for its own and shows its changes with the status the call
-/// read: nothing more is read, and GitDesk lists it beside `before`.
+/// read: nothing more is read than its issues, and GitDesk lists it beside `before`.
 fn tookMade(j: *Journey, id: u64, path: []const u8, before: usize) !void {
     try expectEqual(0, j.unresolved());
     try expectEqual(1, j.windows().len);
@@ -259,7 +268,8 @@ test "a repository GitDesk knows, added in the window that shows it, opens there
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{}) });
     // It is recorded already: nothing is saved, and the window reads it anew.
     try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Status" });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(1, j.windows().len);
     try expectEqual(id, j.window.?);
     try expectEqualStrings(demo, repositoryOf(j, id).?);
@@ -431,6 +441,7 @@ test "a close while a call of the window runs waits for it, and the other window
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     const second = j.window.?;
     j.send(.@"remote.fetch", {});
     _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
@@ -779,6 +790,7 @@ test "a message another window's commit emptied under the confirmation shows its
     j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
     j.send(.@"worktree.select", .{ .worktree = review });
     try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Reviewed" } });
     j.send(.@"changes.filter", .{ .filter = "app" });
     j.send(.@"commit.submit", {});

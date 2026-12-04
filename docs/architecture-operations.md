@@ -290,14 +290,19 @@ none crosses as JSON text.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
   first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
   `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
-  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.ShowIssues`,
-  which `area.select` of Issues and `milestone.select` start beside the window's other calls,
-  shows the area Issues at once, of every milestone or of the one selected, and keeps the issues
-  and milestones it read for the working tree open (`Window.issues`), until another opens; a
-  milestone the issues read hold none of fails it in `prepare` with `Input.Invalid`, whose route
-  is quiet. Once they were read, `Op.RefreshStatus` reads them again, last, after its status
-  (`issuesAgain` in `src/app/steps.zig`), as it reads the first page of the branch the history
-  shows: a read again that fails keeps them, and the call ends as its status did.
+  with it, and against which `prepare` finds what a save changes (ADR 0121). The issues and
+  milestones of the working tree open are read as the window opens it: `Op.ReadIssues`, a
+  concurrent read that `Op.OpenWindow` and `Op.SwitchWorktree` reach as their `then`, and whose
+  own `then` is `App.Route`, so the window shows its changes once the status is read, and the
+  issues come beside them. A window that opened none reads none, and a read that fails ends
+  quietly, its notice unset. `Op.RefreshStatus` reads them again, last, after its other reads
+  (`issuesAgain` in `src/app/steps.zig`): a read again that fails keeps what was read, and the
+  call ends as its status did. The model keeps what was read for the working tree open
+  (`Window.issues`), until another opens. `Op.ShowIssues`, which `area.select` of Issues and
+  `milestone.select` start beside the window's other calls, shows the area Issues at once, of
+  every milestone or of the one selected; it reads the issues only where none were read in the
+  working tree open, so that a read that fails is said in the area's notice. A milestone the
+  issues read hold none of fails it in `prepare` with `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
   Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
   the issues read have none of in the same way

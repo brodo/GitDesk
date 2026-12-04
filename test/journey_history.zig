@@ -620,7 +620,9 @@ test "the branches to compare with carry their counts, which a read counts again
         .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
         .{ .branch = "topic", .tip = "t1", .counts = .{ .ahead = 0, .behind = 4 } },
     };
-    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .branches = branches, .branchCounts = answered }));
+    const read_counts = j.status(.{ .branches = branches, .branchCounts = answered });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = read_counts });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("2\u{2193} 1\u{2191}", compare.branches[0].badge.?);
     try expectEqualStrings("4\u{2193} 0\u{2191}", compare.branches[1].badge.?);
@@ -658,11 +660,13 @@ test "a read carries the counts of its own working tree only, across a switch of
     });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = in_review });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     j.send(.@"app.activated", {});
     const again = try j.step(.@"Op.RefreshStatus", .@"Git.Status");
     try expectEqualStrings(review, again.worktree);
     try expectEqual(t.AheadBehind{ .ahead = 0, .behind = 5 }, again.counted.tips[0].counts);
-    try j.finishWith(.@"Op.RefreshStatus", in_review);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = in_review });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
 
     // Back in the repository's own folder, nothing of review's is carried.
     j.send(.@"worktree.select", .{ .worktree = journey.demo });
@@ -782,9 +786,12 @@ test "a commit and a refresh read the comparison again, and a call without one r
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .history });
-    // No comparison is asked for: a refresh ends with its status.
+    // No comparison is asked for: a refresh reads its status, then the issues.
+    j.asked.clearRetainingCapacity();
     j.send(.@"app.activated", {});
-    try j.finishWith(.@"Op.RefreshStatus", j.status(.{}));
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Issues" });
     try j.expectRunning(&.{});
 
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
@@ -811,6 +818,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
     try expectEqualStrings("feature-x", (try j.step(.@"Op.RefreshStatus", .@"Git.Compare")).branch);
     const outside: t.Compared = .{ .ahead = &.{}, .behind = &.{} };
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Compare" = outside });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
     try expectEqual(0, j.app.history.ahead.get().?.len);
     try expectEqual(0, j.app.history.behind.get().?.len);
@@ -2728,6 +2736,7 @@ test "a refresh of another window leaves a window's refresh to its end, which sh
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     const second = j.window.?;
     j.sendIn(first, .@"repositoryList.toggle", {});
     j.sendIn(first, .@"branch.show", .{ .branch = "feature-x" });
@@ -2749,12 +2758,15 @@ test "a refresh of another window leaves a window's refresh to its end, which sh
     // The first window's page arrives, and the first window shows it.
     const page: t.HistoryResult = .{ .commits = listOf(j, &.{ "f3", "f2", "b2" }), .total = 71 };
     j.resolve(refresh, .{ .result = .{ .@"Git.Log" = page } });
-    try expectEqual(null, j.rt.request(refresh));
     const shown = try historyIn(j, first);
     try expectEqualStrings("f3", shown.commits.?.items[0].sha);
     try expectEqualStrings("71 commits", shown.commitsLabel);
+    // Its issues last.
+    j.resolve(refresh, .{ .result = .{ .@"Git.Issues" = .{} } });
+    try expectEqual(null, j.rt.request(refresh));
     // The second window's refresh goes on to its end.
-    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other", .changes = &.{} }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try expectEqual(0, j.unresolved());
 }
 

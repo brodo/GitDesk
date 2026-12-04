@@ -187,11 +187,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0225](docs/adr/index.md#0225));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)).
-  The area Issues reads the issues and milestones a repository keeps as it shows, and a refresh
-  reads them again once it did: its row counts the open ones, the open milestones are listed
-  under the areas with how many of their issues are done, and one shows its issues alone; its
-  list has a search, Open or Closed and a label, nests a sub-issue under its parent with how many
-  of a parent's sub-issues are done, and marks an issue an open one blocks; and its detail shows
+  The issues and milestones a repository keeps are read as a window opens it, after its changes,
+  and again by every refresh: the row Issues counts the open ones from the start, the open
+  milestones are listed under the areas with how many of their issues are done, and one shows
+  its issues alone; the list of the area Issues has a search, Open or Closed and a label, nests a
+  sub-issue under its parent with how many of a parent's sub-issues are done, and marks an issue
+  an open one blocks; and its detail shows
   the issue selected, its fields, description and comments, each issue it names a link that
   selects it
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).

@@ -173,8 +173,8 @@ pub const Window = struct {
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
-    /// The issues and milestones of the working tree open, as `Op.ShowIssues` or a refresh last read
-    /// them: none until the area Issues was shown in it
+    /// The issues and milestones of the working tree open, as the window's open, a refresh or
+    /// `Op.ShowIssues` last read them: none until a read of them succeeded in it
     /// (docs/adr/0286-issues-are-an-area-of-the-window.md).
     issues: Held(t.Issues) = .{},
     /// What the list of the area Issues shows, and the issue selected.

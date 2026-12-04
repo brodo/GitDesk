@@ -251,8 +251,12 @@ The library's rule, applied to GitDesk:
     opens
   - Why: The sidebar counts the open issues and lists the open milestones from them, and the list
     and the detail are the core's ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)).
-    None are held until the area Issues is shown in the working tree open: its row has no count
-    and no milestone is listed before. The list shows the issues in the state Open or Closed,
+    They are read as a window opens a working tree, after its status, and again by every
+    refresh, last, the area shown or not (`Op.ReadIssues`, `Op.RefreshStatus`): the row counts
+    them and the milestones are listed from the start. None are held until a read of them
+    succeeded in the working tree open: its row has no count and no milestone is listed before,
+    and the area reads them as it is shown. A read that fails keeps what was read before. The
+    list shows the issues in the state Open or Closed,
     of the milestone the sidebar selected, with the label picked, by its name, which a read that
     moves its place keeps, and holding the search text; a milestone or a label the issues read
     hold none of filters nothing. A sub-issue's row follows its parent's where the list shows
@@ -308,9 +312,10 @@ The library's rule, applied to GitDesk:
     issues read. `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes, under a sheet too, which stays. Issues reads the issues each
-    time, of every milestone: `Op.ShowIssues`, whose `then` shows `IssuesView` as the call is
-    made ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). Under the branches,
+    without one shows the changes, under a sheet too, which stays. Issues shows every
+    milestone's: `Op.ShowIssues`, whose `then` shows `IssuesView` as the call is made, and which
+    reads the issues only where none were read
+    ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). Under the branches,
     `chrome.sidebar.worktrees` lists the worktrees of the repository open, as `WorktreeItem`s in
     the status's order, while it has more than the one it was opened in; `worktree.select`, a
     double click, switches to one through `Worktree.Route`, which stays on the one open, and

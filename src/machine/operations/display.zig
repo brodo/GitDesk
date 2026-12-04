@@ -19,8 +19,8 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Diff", .@"Git.Status" },
     },
-    // Read the status of the repository again, the diff that is shown, and the issues once they
-    // were read in the working tree open (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // Read the status of the repository again, the diff that is shown, and last the issues
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.RefreshStatus",
         .then = .stay,
@@ -30,9 +30,22 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Issues" },
     },
-    // Show the area Issues, of every milestone or of the one the sidebar selected, and read the
-    // issues and milestones the repository keeps. A milestone the issues read hold none of shows
-    // nothing, and says nothing (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // Read the issues and milestones the repository keeps, as a window opens a working tree, once
+    // the status shows: the window shows its views at once, and a read that fails says nothing
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{
+        .name = .@"Op.ReadIssues",
+        .then = .to(.@"App.Route"),
+        .mode = .concurrent,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Issues"},
+    },
+    // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
+    // were read in the working tree open, read them, and say why where that fails. A milestone the
+    // issues read hold none of shows nothing, and says nothing
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ShowIssues",
         .then = .to(.IssuesView),

@@ -110,7 +110,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
-        .@"Op.ShowIssues" => &.{.@"Git.Issues"},
+        .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         // What changed, then the branch published to the remote just set
         // (docs/adr/index.md#0121).
         .@"Op.SaveRepositorySettings" => &.{

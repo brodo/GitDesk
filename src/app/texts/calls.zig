@@ -112,7 +112,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.LoadDiff" => "Couldn't Load the Diff",
         .@"Op.LoadHistory", .@"Op.ShowHistory" => "Couldn't Load the History",
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
-        .@"Op.ShowIssues", .@"Op.SelectIssue", .@"Op.FilterIssues" => "Couldn't Read the Issues",
+        .@"Op.ReadIssues", .@"Op.ShowIssues", .@"Op.SelectIssue", .@"Op.FilterIssues" => "Couldn't Read the Issues",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.SwitchRepository" => "Couldn't Open the Repository",
@@ -425,7 +425,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
-        .@"Op.ShowIssues" => "Reading the issues\u{2026}",
+        .@"Op.ReadIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else

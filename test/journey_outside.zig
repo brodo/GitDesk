@@ -42,16 +42,20 @@ test "a change from outside is read as a refresh reads it" {
     try j.expectSteps(&.{});
     try j.expectRunning(&.{.@"Op.RefreshStatus"});
 
-    // The read that ran may have begun before the change: as it ends, the task reads once more.
+    // The read that ran may have begun before the change: as it ends, after the issues it reads
+    // last, the task reads once more.
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
     try expectEqual(.ahead, j.state().repo.remoteStatus);
     try j.expectView(.ChangesView);
+    try j.expectSteps(&.{.@"Git.Issues"});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try j.expectSteps(&.{.@"Git.Status"});
     const again = try j.request(.@"Op.RefreshStatus");
     try expectEqual(.ReadChanges, again.call.task.?);
     try expect(again.call.id > first);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .ahead = 3 }) });
-    try j.expectSteps(&.{});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+    try j.expectSteps(&.{.@"Git.Issues"});
     try j.expectRunning(&.{});
 }
 
@@ -74,6 +78,7 @@ test "a change from outside reads the diff that is shown again" {
     };
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
     try expect(j.state().selection.diffCanExpand);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
 }
 
@@ -124,6 +129,7 @@ test "a read that began before the one that failed leaves its notice" {
     try expect(j.app.notice.get() != null);
     // The read that began sooner read the index as it was, and says nothing of how it is.
     j.resolve(first, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    j.resolve(first, .{ .result = .{ .@"Git.Issues" = .{} } });
     try j.expectRunning(&.{});
     try expectEqualStrings("Couldn't read the changes: index file corrupt", j.app.notice.get().?.text);
 }
@@ -209,7 +215,8 @@ test "a status that fails twice after a command is said, with a way to read it a
 
     j.send(.@"status.readAgain", {});
     try j.expectStack(&.{.ChangesView});
-    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .changes = &.{}, .stash = true }));
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stash = true }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try expect(!j.state().repo.statusUnread and j.state().repo.hasStash);
     try expectEqual(null, j.app.notice.get());
 }

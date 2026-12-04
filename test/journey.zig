@@ -73,6 +73,8 @@ pub const Options = struct {
     blank: bool = false,
     /// The status of `demo`; `Journey.status(.{})` if null.
     status: ?t.Status = null,
+    /// The issues `demo` keeps, which its window reads after its status.
+    issues: t.Issues = .{},
     /// The settings the saved state holds.
     settings: t.StateSettings = .{},
     /// How the saved state says diffs are shown.
@@ -460,9 +462,10 @@ pub const Journey = struct {
             .identity = identity,
             .defaultBranch = options.new_repository_branch,
         } });
-        // The window a quit saved opens, and reads its repository.
+        // The window a quit saved opens, and reads its repository, then its issues.
         if (!options.blank) {
             try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
+            try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = options.issues });
         }
     }
 
@@ -626,12 +629,13 @@ pub const Journey = struct {
         try j.switchToFromList(path, snapshot);
     }
 
-    /// Picks the repository `path` from the list open, whose status is `snapshot`: it opens in the
-    /// window, in place of the one it shows.
+    /// Picks the repository `path` from the list open, whose status is `snapshot` and which keeps
+    /// no issues: it opens in the window, in place of the one it shows, and its issues are read.
     pub fn switchToFromList(j: *Journey, path: []const u8, snapshot: t.Status) !void {
         j.send(.@"repository.select", .{ .repository = path });
         try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = snapshot });
         try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+        try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     }
 
     // ---- calls and their steps ----

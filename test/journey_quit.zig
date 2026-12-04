@@ -61,6 +61,7 @@ test "a quit saves the windows open, the one acted in last last, and none once e
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(2, j.windows().len);
     // The first window is acted in last: it is saved last, as the one in front.
     j.sendIn(first, .@"repositoryList.toggle", {});
@@ -147,6 +148,7 @@ test "a quit during the removal of the current repository forgets it once its fo
     const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqualStrings("/r/other", j.app.current.get().?);
     j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});

@@ -23,12 +23,14 @@ fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
 }
 
-/// The newest Op.RefreshStatus reads `status`, then `diff` if it asks for the diff that is shown.
+/// The newest Op.RefreshStatus reads `status`, then `diff` if it asks for the diff that is shown,
+/// then the issues, of which `demo` keeps none.
 fn refreshWith(j: *Journey, status: t.Status, diff: ?t.LoadedDiff) !void {
     const id = try j.idOf(.@"Op.RefreshStatus");
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = status });
     const asks = if (j.rt.request(id)) |r| r.waitsFor() == .@"Git.Diff" else false;
     if (asks) try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = diff orelse return error.TestDiffAskedFor });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
 }
 
 test "selecting a file highlights it at once and asks for its diff" {
@@ -353,7 +355,7 @@ test "the app became active: the status is read again, and the diff that is show
         .{ .path = "todo.md", .kind = .untracked },
     };
     try refreshWith(j, j.status(.{ .changes = more }), null);
-    try j.expectSteps(&.{.@"Git.Status"});
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Issues" });
     try j.expectView(.ChangesView);
     try expectEqual(3, (try j.shown()).top().view_model.ChangesView.files.?.len);
 
@@ -365,7 +367,8 @@ test "the app became active: the status is read again, and the diff that is show
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = more }) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).extent.plain.working.path);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = two_hunks });
-    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Status", .@"Git.Diff" });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
@@ -431,7 +434,7 @@ test "an expansion asked for while a refresh runs starts beside it, and the refr
     // The refresh's diff was asked for before it: it is dropped.
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = first });
     try expect((try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total > 9);
-    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Diff", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Diff", .@"Git.Status", .@"Git.Issues" });
 }
 
 test "a refresh made while an expansion loads asks for the diff as it is expanded" {
@@ -1687,7 +1690,9 @@ test "amend mode stays while a status names the commit it amends as HEAD" {
     // A file changed outside, and a refresh: HEAD is the same commit.
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1 }) });
     j.send(.@"app.activated", {});
-    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1 }));
+    const same = j.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1 });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = same });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try expect(j.state().repo.amending);
     try expectEqualStrings("Amending: Add notes", (try j.modelOf(.ChangesView)).amending.?);
     try expectEqualStrings("c3", j.core.shared.draftOf(journey.demo).?.amends.?);
@@ -1977,6 +1982,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", j.app.st().branch);
     // The toolbar names it.
@@ -2032,6 +2038,8 @@ test "a status read before the user switches away and back is older than the swi
     try j.switchTo(journey.demo, j.status(.{}));
     j.resolve(refresh, .{ .result = .{ .@"Git.Status" = early } });
     try expectEqualStrings("main", j.app.st().branch);
+    // The working tree it was made for is open again: it reads its issues.
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
 }
 

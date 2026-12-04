@@ -183,7 +183,7 @@ test "a clone that blocks asks over its dialog, lets the dialog's actions throug
     try expectEqualStrings("Cloning\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.CloneRepository", .{ .@"Git.Answer" = .{} });
     try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
-    try j.expectSteps(&.{ .@"Git.Clone", .@"Git.Answer", .@"Git.Status", .@"State.Open" });
+    try j.expectSteps(&.{ .@"Git.Clone", .@"Git.Answer", .@"Git.Status", .@"State.Open", .@"Git.Issues" });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/engine", j.app.current.get().?);
 }

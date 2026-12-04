@@ -83,11 +83,11 @@ test "a form that is not valid can't be submitted, and says why" {
     try expectEqual(null, j.app.forms.get(.WelcomeConfigureGit)); // a closed form is forgotten
 }
 
-test "starting reads git's version, the saved state, the identity, and the status of the last repository" {
+test "starting reads git's version, the saved state, the identity, and the status and issues of the last repository" {
     const j = try Journey.begin();
     defer j.destroy();
     try j.load(.{});
-    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"Git.Issues" });
     try j.expectView(.ChangesView);
     const state = j.state();
     try expect(state.app.hasRepositories and state.repo.hasChanges and state.repo.hasIncludedChanges);
@@ -213,7 +213,7 @@ test "a git older than GitDesk runs with ends the start, which says so, and star
     // Trying again asks for the version again, and takes the git updated since.
     j.send(.@"start.retry", {});
     try j.load(.{});
-    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"Git.Issues" });
     try j.expectView(.ChangesView);
     try expectEqualStrings(demo, j.app.current.get().?);
 }
@@ -276,6 +276,8 @@ test "a status that fails as a repository locked as its window opens leaves it w
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     // The call of the window opened first is the one before.
     j.resolve(of_demo - 1, .{ .failure = .{ .name = .@"Repository.Locked", .cause = "index.lock" } });
+    // The window that opened reads its issues; the one with none reads none.
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(0, j.unresolved());
     try expectEqual(2, j.windows().len);
     try expectEqual(null, j.core.ofId(j.windows()[0].id).current.get());
@@ -409,15 +411,17 @@ test "creating the first repository opens its changes" {
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Status" = created });
     try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
+    // The window opens it with that status, and reads its issues after it.
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try j.expectSteps(&.{
-        .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"Git.Status", .@"State.Open",
+        .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"Git.Status", .@"State.Open", .@"Git.Issues",
     });
 
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     // It opened in the window of none it was made in, which keeps its id and takes it for its own,
-    // with the status read: nothing more is read
+    // with the status read: nothing more is read than its issues
     // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
     try expectEqual(0, j.unresolved());
     try expectEqual(1, j.windows().len);
@@ -620,8 +624,9 @@ test "removing the repository of a window leaves it with none, and the other win
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
-    // It opens in the window it was added in, with the status read
+    // It opens in the window it was added in, with the status read, and its issues are read
     // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(2, j.windows().len);
     try expectEqual(second, j.window.?);
     try expectEqualStrings("/r/other", j.app.current.get().?);
@@ -666,6 +671,7 @@ test "a removal of the repository of a window saves its window with none" {
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
 
     j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});
@@ -802,6 +808,7 @@ test "a repository whose folder is gone is kept by Cancel, and the one open stay
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try j.expectStack(&.{.ChangesView});
     j.send(.@"repositoryList.toggle", {});
     try pickGone(j, "/r/gone");

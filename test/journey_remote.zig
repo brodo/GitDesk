@@ -758,8 +758,9 @@ test "a cancelled clone leaves the dialog open with its input" {
 
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
+    // The window opens it, and reads its issues after it.
     try j.expectSteps(&.{
-        .@"Git.Clone", .@"Git.Status", .@"Git.Clone", .@"Git.Status", .@"State.Open",
+        .@"Git.Clone", .@"Git.Status", .@"Git.Clone", .@"Git.Status", .@"State.Open", .@"Git.Issues",
     });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/engine", j.app.current.get().?);
