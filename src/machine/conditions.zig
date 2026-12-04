@@ -30,6 +30,8 @@ pub fn Of(comptime M: type) type {
                 .changes => .ChangesView,
                 .history => .HistoryView,
                 .stash => .StashView,
+                // Issues reads them again, and shows every milestone's.
+                .issues => return false,
             });
         }
 
@@ -43,6 +45,10 @@ pub fn Of(comptime M: type) type {
 
         pub fn areaIsStash(payload: Payload) bool {
             return areaOf(payload) == .stash;
+        }
+
+        pub fn areaIsIssues(payload: Payload) bool {
+            return areaOf(payload) == .issues;
         }
 
         // A condition with reasons of a global action gives `noRepository` in the list of repositories

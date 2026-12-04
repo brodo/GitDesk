@@ -3,13 +3,15 @@
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md).
 
 const status = @import("status.zig");
+const texts = @import("../texts.zig");
 const Author = status.Author;
 
 /// The issues and milestones of the repository of the call's subject, and the labels and workflow
 /// states they name. An issue names another, and a milestone, by its id; a label and a workflow
 /// state by its place in the lists here.
 pub const Issues = struct {
-    /// Every issue that is not deleted, by its id.
+    /// Every issue that is not deleted, newest first, and by its id where two were made in the
+    /// same second, as `git issue ls` lists them.
     issues: []const Issue = &.{},
     /// Every milestone, by its name.
     milestones: []const Milestone = &.{},
@@ -22,11 +24,25 @@ pub const Issues = struct {
 
 /// An issue is open work, or done: closed, or in a state git's config counts as done
 /// (`issue.doneStates`, `wontfix` and `duplicate` where it names none).
-pub const IssueState = enum { open, closed };
+pub const IssueState = enum {
+    open,
+    closed,
+
+    /// Its words: "Open", "Closed", the list's choice of what it shows and the detail's state.
+    pub fn text(state: IssueState) []const u8 {
+        return switch (state) {
+            .open => texts.issue_open,
+            .closed => texts.issue_closed,
+        };
+    }
+};
 
 pub const Issue = struct {
     /// The id git-native-issuez gave it, whole: a UUID.
     id: []const u8,
+    /// Its id as git-native-issuez shortens it, which `git issue` takes in its place: the first
+    /// characters.
+    shortId: []const u8,
     title: []const u8,
     state: IssueState,
     /// Its labels, each by its place in `Issues.labels`, in the order of the names.

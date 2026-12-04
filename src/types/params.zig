@@ -5,7 +5,9 @@
 const std = @import("std");
 const texts = @import("../texts.zig");
 const forms = @import("forms.zig");
+const issues = @import("issues.zig");
 const MergeOrSquash = forms.MergeOrSquash;
+const IssueState = issues.IssueState;
 
 pub const Path = struct {
     path: []const u8,
@@ -128,11 +130,13 @@ pub const FilterParams = struct {
     filterOption: ?FilterOption = null,
 };
 
-/// An area of the repository open, a row of the sidebar. Its title is `text`
-/// (docs/adr/index.md#0213).
+/// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
+/// third, which is always there, and the stash's comes and goes under it. Its title is `text`
+/// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md).
 pub const Area = enum {
     changes,
     history,
+    issues,
     stash,
 
     /// The title of its row and of its item of the View menu.
@@ -141,6 +145,7 @@ pub const Area = enum {
             .changes => texts.changes,
             .history => texts.history,
             .stash => texts.stashed_changes,
+            .issues => texts.issues,
         };
     }
 
@@ -150,6 +155,7 @@ pub const Area = enum {
             .changes => texts.changes_help,
             .history => texts.history_help,
             .stash => texts.stash_help,
+            .issues => texts.issues_help,
         };
     }
 };
@@ -157,6 +163,33 @@ pub const Area = enum {
 /// The area `area.select` goes to.
 pub const AreaChoice = struct {
     area: Area,
+};
+
+/// An issue, by its id: the row of the list, or an issue the detail names, that `issue.select`
+/// selects (docs/adr/0286-issues-are-an-area-of-the-window.md).
+pub const IssueChoice = struct {
+    issue: []const u8,
+};
+
+/// A milestone of the sidebar, by its id, whose issues `milestone.select` shows.
+pub const MilestoneChoice = struct {
+    milestone: []const u8,
+};
+
+/// The text of the issues' search field, which `issues.search` sets; empty for none.
+pub const IssueSearch = struct {
+    search: []const u8,
+};
+
+/// What the list of issues shows: the open ones or the closed ones (`issues.state`).
+pub const IssueStateChoice = struct {
+    state: IssueState,
+};
+
+/// The label the list of issues is filtered by (`issues.label`): its place in the repository's
+/// labels, as `IssuesModel.labels` lists them; null for every label.
+pub const LabelChoice = struct {
+    label: ?u32 = null,
 };
 
 /// A tag of a commit, by its name.

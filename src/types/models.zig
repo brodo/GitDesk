@@ -6,6 +6,8 @@ const diff = @import("diff.zig");
 const params = @import("params.zig");
 const settings = @import("settings.zig");
 const state = @import("state.zig");
+const issues = @import("issues.zig");
+const IssueState = issues.IssueState;
 const CommitInfo = status.CommitInfo;
 const ChangeKind = status.ChangeKind;
 const Inclusion = diff.Inclusion;
@@ -164,12 +166,30 @@ pub const Sidebar = struct {
     /// repository has only the one it was opened in, and while none is open
     /// (docs/adr/index.md#0225).
     worktrees: []const WorktreeItem = &.{},
+    /// The group Milestones (`texts.milestones`) under the areas: the open milestones of the
+    /// repository open, by their names, once its issues were read; empty before, and while none is
+    /// open (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    milestones: []const MilestoneItem = &.{},
     /// What the rows are, as a number: the same in two events of a window only where the
     /// repository, each area and its badge, and every field of the rows of `branches`,
-    /// `remoteBranches` and `worktrees` are the same, so a shell that holds the rows reads them
-    /// again only where it differs. Which area is selected is not in it: a shell reads the areas,
-    /// which are few, in every event (`view_models.sidebarKey`).
+    /// `remoteBranches`, `worktrees` and `milestones` but which is selected are the same, so a
+    /// shell that holds the rows reads them again only where it differs. Which area or milestone
+    /// is selected is not in it: a shell reads the areas and the milestones, which are few, in
+    /// every event (`view_models.sidebarKey`).
     rowsKey: u64,
+};
+
+/// A milestone as a row of the sidebar shows it: a click sends `milestone.select` with its id.
+pub const MilestoneItem = struct {
+    id: []const u8,
+    name: []const u8,
+    /// How many of its issues are done, of how many, as `Milestone.done` and `Milestone.total`
+    /// count them, and in words: "3/9".
+    done: u32,
+    total: u32,
+    progress: []const u8,
+    /// The list of issues shows this milestone's alone.
+    selected: bool,
 };
 
 pub const BranchRowKind = enum { remote, folder, branch };
@@ -442,6 +462,122 @@ pub const StashModel = struct {
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.
     diff: DiffArea,
+};
+
+/// The area Issues: the list of the issues the filter shows, and the issue selected
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md). The list's controls send `issues.search`,
+/// `issues.state` and `issues.label`, a row and an issue the detail names `issue.select`.
+pub const IssuesModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// What the list lists: "Issues" (`texts.issues`), or the name of the milestone the sidebar
+    /// selected.
+    title: []const u8,
+    /// The text of the search field: a row shows an issue whose title holds it, whatever the case
+    /// of its letters, or whose id starts with it, with a `#` before it or not.
+    search: []const u8 = "",
+    /// Which issues the list shows, Open or Closed (`IssueState.text`).
+    state: IssueState = .open,
+    /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
+    /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
+    /// `issues.label` with none, and is checked while no label is.
+    labels: []const LabelItem = &.{},
+    /// The issues the filter shows, a sub-issue under its parent where the filter shows that, and
+    /// at the top where it doesn't; null until the issues of the working tree open were read.
+    rows: ?[]const IssueRow = null,
+    /// How many issues the list shows, in words: "3 open issues"; "Loading…" while the first read
+    /// runs, and empty where it failed, which the notice says.
+    rowsLabel: []const u8,
+    /// What the list says while it shows no row, though the repository has issues: "No open
+    /// issues", "No issue matches the filter"; null while it shows some, and while it has none.
+    empty: ?[]const u8 = null,
+    /// The issue selected, while the issues that were read hold it.
+    issue: ?IssueDetails = null,
+    /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)
+    /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
+    /// while one is, and while the issues are not read.
+    placeholder: ?[]const u8 = null,
+};
+
+/// A label as the menu Label lists it.
+pub const LabelItem = struct {
+    name: []const u8,
+    /// The list shows the issues with this label alone: the item is checked.
+    selected: bool,
+};
+
+/// An issue as a row of the list shows it, in the order the rows show, a parent before its
+/// sub-issues. A shell draws the rows under a parent as a folder of branches draws its own, and
+/// keeps which are open as it keeps those (`Sidebar.repository`).
+pub const IssueRow = struct {
+    /// What `issue.select` names it by.
+    id: []const u8,
+    /// Its short id, which the row shows under its title: "a1b2c3d".
+    shortId: []const u8,
+    title: []const u8,
+    state: IssueState,
+    /// Its labels, by their places in `IssuesModel.labels`.
+    labels: []const u32 = &.{},
+    /// The row of its parent, by its place in the rows; null for a row at the top.
+    parent: ?u32 = null,
+    /// How many rows it is under: 0 at the top.
+    depth: u32 = 0,
+    /// Rows of its sub-issues follow it: it opens and closes as a folder.
+    folder: bool = false,
+    /// How many of its sub-issues are done, of how many, the filter showing them or not, and in
+    /// words: "1/3"; null where it has none.
+    subIssuesDone: u32 = 0,
+    subIssuesTotal: u32 = 0,
+    progress: ?[]const u8 = null,
+    /// An open issue blocks it: the row is marked "Blocked" (`texts.blocked`).
+    blocked: bool = false,
+    /// It is the issue selected.
+    selected: bool = false,
+};
+
+/// An issue the detail names, as Parent, Blocked by and Blocks list it: a link that sends
+/// `issue.select` with its id.
+pub const IssueLink = struct {
+    id: []const u8,
+    shortId: []const u8,
+    title: []const u8,
+    state: IssueState,
+};
+
+/// A comment on an issue, as the detail shows it, oldest first.
+pub const IssueCommentItem = struct {
+    author: []const u8,
+    /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
+    date: []const u8,
+    /// As it was written: Markdown is shown as text.
+    text: []const u8,
+};
+
+/// The issue selected, as the detail shows it. The titles of its fields are the machine's texts:
+/// `labels`, `milestone`, `parent_issue`, `blocked_by` and `blocks`.
+pub const IssueDetails = struct {
+    id: []const u8,
+    shortId: []const u8,
+    title: []const u8,
+    /// Open or Closed (`IssueState.text`).
+    state: IssueState,
+    /// Its workflow state, as git's config or the issue names it: "in-progress"; null for one that
+    /// is done.
+    workflow: ?[]const u8 = null,
+    /// Who wrote it, and when, in their time zone: "2026-11-17 14:03 +0100".
+    author: []const u8,
+    date: []const u8,
+    /// Its labels, by their places in `IssuesModel.labels`.
+    labels: []const u32 = &.{},
+    /// The name of its milestone; null for none.
+    milestone: ?[]const u8 = null,
+    parent: ?IssueLink = null,
+    /// The issues that block it, and those it blocks, in the list's order.
+    blockedBy: []const IssueLink = &.{},
+    blocks: []const IssueLink = &.{},
+    /// The text under its title, as it was written; empty for none.
+    description: []const u8 = "",
+    comments: []const IssueCommentItem = &.{},
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias

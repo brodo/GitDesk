@@ -215,6 +215,10 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.StopReorder" => app.endMove(),
         // docs/adr/index.md#0222
         .@"Op.ShowHistory" => app.showHistory(),
+        // `prepare` refused an issue or a label the issues read don't have, in the same message
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .@"Op.SelectIssue" => app.selectIssue(call.action.@"issue.select".issue),
+        .@"Op.FilterIssues" => app.filterIssues(call.action),
         else => {},
     }
 }

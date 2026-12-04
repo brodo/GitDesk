@@ -64,6 +64,7 @@ const shared_state = @import("app/shared.zig");
 pub const Shared = shared_state.Shared;
 const Handoff = shared_state.Handoff;
 const commit_history = @import("app/history.zig");
+const area_issues = @import("app/issues.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -172,9 +173,12 @@ pub const Window = struct {
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
-    /// The issues and milestones of the working tree open, as `Op.LoadIssues` last read them
+    /// The issues and milestones of the working tree open, as `Op.ShowIssues` or a refresh last read
+    /// them: none until the area Issues was shown in it
     /// (docs/adr/0286-issues-are-an-area-of-the-window.md).
     issues: Held(t.Issues) = .{},
+    /// What the list of the area Issues shows, and the issue selected.
+    issues_area: area_issues.IssuesArea = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -329,6 +333,7 @@ pub const Window = struct {
         app.worktree.clear();
         app.repository_settings.clear();
         app.issues.clear();
+        app.issues_area.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -391,6 +396,22 @@ pub const Window = struct {
     pub const rewritableCount = commit_history.rewritableCount;
     pub const rewritable = commit_history.rewritable;
     pub const clearComparison = commit_history.clearComparison;
+
+    // ---- the area Issues (app/issues.zig) ----
+    // docs/adr/0286-issues-are-an-area-of-the-window.md
+
+    pub const showIssues = area_issues.showIssues;
+    pub const issuesShowable = area_issues.showable;
+    pub const issueSelectable = area_issues.selectable;
+    pub const issuesFilterable = area_issues.filterable;
+    pub const selectIssue = area_issues.selectIssue;
+    pub const filterIssues = area_issues.filterIssues;
+    pub const issueOf = area_issues.issueOf;
+    pub const shownMilestone = area_issues.shownMilestone;
+    pub const showsIssue = area_issues.showsIssue;
+    pub const openIssues = area_issues.openIssues;
+    pub const milestoneItems = area_issues.milestoneItems;
+    pub const issuesModel = area_issues.model;
 
     // ---- the branch the sidebar selected (app/history.zig) ----
     // docs/adr/index.md#0215
@@ -926,6 +947,7 @@ pub const Window = struct {
         app.selection.description = .{};
         app.repository_settings.clear();
         app.issues.clear();
+        app.issues_area.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();

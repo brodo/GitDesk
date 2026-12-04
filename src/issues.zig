@@ -27,6 +27,7 @@ fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const
     const all = projection.issues;
     var kept: std.ArrayList(u32) = .empty;
     for (all, 0..) |issue, i| if (!issue.deleted) try kept.append(arena, @intCast(i));
+    std.mem.sort(u32, kept.items, all, newestFirst);
 
     var named: Names = .empty;
     for (kept.items) |i| for (all[i].labels) |label| try named.put(arena, label, {});
@@ -51,6 +52,7 @@ fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const
         for (projection.blockers[i]) |b| if (!all[b].deleted) try blockers.append(arena, all[b].id);
         out.* = .{
             .id = issue.id,
+            .shortId = issuez.shortId(issue.id),
             .title = issue.title,
             .state = if (projection.isDone(i)) .closed else .open,
             .labels = own,
@@ -101,6 +103,13 @@ fn placesOf(arena: Allocator, names: []const []const u8) Allocator.Error!Names {
 
 fn lessThan(_: void, a: []const u8, b: []const u8) bool {
     return std.mem.lessThan(u8, a, b);
+}
+
+/// The order `git issue ls` lists issues in by default (`query.Order`): the newest made first, and
+/// by id where two were made in the same second. `a` and `b` are places in `all`.
+fn newestFirst(all: []const LibraryIssue, a: u32, b: u32) bool {
+    if (all[a].created != all[b].created) return all[a].created > all[b].created;
+    return std.mem.lessThan(u8, all[a].id, all[b].id);
 }
 
 /// By name, and by id where two have the same.

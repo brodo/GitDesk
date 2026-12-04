@@ -760,7 +760,9 @@ How an executor works:
   `Issues`, is the module `gitdesk_issues` (`src/issues.zig`), of the layer `issue_types`: it
   imports `issuez` and the machine's types and does no IO of its own, and the executor reads
   through it over `GitProcess` as the fake git does over `GitSim`. An issue deleted is
-  left out. An issue is `open`, or `closed` where it is done: closed, or in a state the config
+  left out, and the others are in the order `git issue ls` lists them, the newest made first,
+  each with its short id as the library shortens it (`issuez.shortId`), which `git issue` takes
+  in place of the id. An issue is `open`, or `closed` where it is done: closed, or in a state the config
   counts as done. Its labels and its workflow state are places in the lists of the result, the
   labels by their names and the states in the config's order, then those only an issue names;
   its milestone, its parent and its blockers are ids: the milestone its own or its parent's, the

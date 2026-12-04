@@ -907,8 +907,8 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.issues.len, faked.issues.len);
     for (real.issues, faked.issues) |x, y| {
         try std.testing.expectEqualDeep(
-            .{ x.id, x.title, x.state, x.labels, x.parent, x.blockedBy, x.workflow, x.description },
-            .{ y.id, y.title, y.state, y.labels, y.parent, y.blockedBy, y.workflow, y.description },
+            .{ x.id, x.shortId, x.title, x.state, x.labels, x.parent, x.blockedBy, x.workflow, x.description },
+            .{ y.id, y.shortId, y.title, y.state, y.labels, y.parent, y.blockedBy, y.workflow, y.description },
         );
         try std.testing.expectEqualDeep(x.author, y.author);
         try std.testing.expectEqualDeep(x.comments, y.comments);

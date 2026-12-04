@@ -14,6 +14,7 @@ const questions = @import("texts/questions.zig");
 const form_dialogs = @import("texts/form_dialogs.zig");
 const repositories = @import("texts/repositories.zig");
 const history = @import("texts/history.zig");
+const issues = @import("texts/issues.zig");
 const times = @import("texts/times.zig");
 const remote = @import("texts/remote.zig");
 const calls = @import("texts/calls.zig");
@@ -107,6 +108,9 @@ pub const checkedOut = repositories.checkedOut;
 pub const areaBadge = repositories.areaBadge;
 
 pub const loading = history.loading;
+pub const issueCount = issues.issueCount;
+pub const noneShown = issues.noneShown;
+pub const progress = issues.progress;
 pub const commitCount = history.commitCount;
 pub const descriptionToggle = history.descriptionToggle;
 pub const select_branch_to_compare = history.select_branch_to_compare;
@@ -163,6 +167,7 @@ test {
     _ = form_dialogs;
     _ = repositories;
     _ = history;
+    _ = issues;
     _ = times;
     _ = remote;
     _ = calls;

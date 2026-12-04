@@ -197,6 +197,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
+        .{ .name = .areaIsIssues, .reads = &.{.payload} },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -623,9 +624,6 @@ pub const machine: uim.Machine = .{
             .do = .to(.@"Op.LoadRepositorySettings"),
             .when = .repositoryOpen,
         },
-        // Read the issues and milestones the repository keeps
-        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .{ .name = .@"issues.load", .do = .to(.@"Op.LoadIssues"), .when = .repositoryOpen },
         // Repository › Edit Alias… and Remove Alias, for the repository open
         // (docs/adr/index.md#0172).
         .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
@@ -633,6 +631,14 @@ pub const machine: uim.Machine = .{
         // A row of the sidebar, or its item of the View menu: the area it names
         // (docs/adr/index.md#0213).
         .{ .name = .@"area.select", .do = .to(.@"Area.Route"), .when = .repositoryOpen, .payload = t.AreaChoice },
+        // A milestone of the sidebar: its issues alone, in the area Issues
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .{
+            .name = .@"milestone.select",
+            .do = .to(.@"Op.ShowIssues"),
+            .when = .repositoryOpen,
+            .payload = t.MilestoneChoice,
+        },
         // The comparison is of the history of the branch checked out, which it shows (ADR 0222).
         .{ .name = .@"branch.compare", .do = .to(.@"Op.ShowHistory"), .when = .repositoryOpen },
         // A row of the sidebar's branches: a click shows its history, and touches nothing of the
@@ -777,12 +783,14 @@ pub const machine: uim.Machine = .{
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).
         // History while a branch is shown goes back to the history of the branch checked out
-        // (docs/adr/index.md#0222).
+        // (docs/adr/index.md#0222). Issues reads the issues, and shows every milestone's
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .{ .name = .@"Area.Route", .cases = &.{
             .{ .when = .areaShown, .do = .stay },
             .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
             .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
             .{ .when = .areaIsStash, .do = .to(.StashView) },
+            .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{

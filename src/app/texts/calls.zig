@@ -46,7 +46,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.LoadHistory" => "Couldn't load the history",
         .@"Op.ShowBranch" => "Couldn't show the branch",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
-        .@"Op.LoadIssues" => "Couldn't read the issues",
+        .@"Op.ShowIssues" => "Couldn't read the issues",
         .@"Op.Fetch" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
@@ -112,7 +112,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.LoadDiff" => "Couldn't Load the Diff",
         .@"Op.LoadHistory", .@"Op.ShowHistory" => "Couldn't Load the History",
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
-        .@"Op.LoadIssues" => "Couldn't Read the Issues",
+        .@"Op.ShowIssues", .@"Op.SelectIssue", .@"Op.FilterIssues" => "Couldn't Read the Issues",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.SwitchRepository" => "Couldn't Open the Repository",
@@ -382,7 +382,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.SwitchWorktree" => "Opening the worktree\u{2026}",
         .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
         .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
-        .@"Op.RefreshStatus" => "Reading the changes\u{2026}",
+        .@"Op.RefreshStatus" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Reading the changes\u{2026}",
         .@"Op.LoadDiff" => "Loading the diff\u{2026}",
         .@"Op.ShowBranch" => "Loading the history\u{2026}",
         .@"Op.Fetch" => "Fetching\u{2026}",
@@ -422,7 +425,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
-        .@"Op.LoadIssues" => "Reading the issues\u{2026}",
+        .@"Op.ShowIssues" => "Reading the issues\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else
@@ -470,6 +473,8 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.MoveReorderPlace",
         .@"Op.StopReorder",
         .@"Op.ShowHistory",
+        .@"Op.SelectIssue",
+        .@"Op.FilterIssues",
         => unreachable,
     };
 }

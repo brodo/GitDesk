@@ -565,7 +565,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   by a command of another worktree or from outside, ask nothing of it. Then the main view draws
   what the repository holds, under a dialog, a menu or a popover as on top: the toolbar the
   branch checked out and the remote's ahead and behind; the sidebar an area for the changes,
-  counting them, one for the history and one for the stash while there is one, a row for each
+  counting them, one for the history, one for the issues, counting the open ones the core read,
+  with their open milestones under it, and one for the stash while there is one, a row for each
   local branch, marked current, default and published as git says, one for each branch of a
   remote the last fetch saw, and the worktrees while there are more than one; the changes view
   the changes git sees that the filter shows, in git's order and of git's kind, with a banner of
@@ -576,7 +577,10 @@ from the calls the simulator hands it. GitDesk's part of it:
   remote has it; the details of the commit selected, the one selected, its sha, summary,
   description, author and date as the core words them, and, of a commit of HEAD's history, its
   tags as git has them;
-  the stash view the files of the stash. What HEAD is on and the branch checked out, whether
+  the stash view the files of the stash; the area Issues the issues the repository keeps, which
+  nothing in the world changes, as the core read them, a row for each issue its filter shows,
+  once, a sub-issue under its parent where the list shows that and at the top where not, and the
+  detail of the issue selected. What HEAD is on and the branch checked out, whether
   there is a remote, the history's title, its commits after the first page, the details of a
   commit and which commits a branch of a remote reaches are held to the repository itself; the
   rest is held to its status, which the core's equals by then, and so holds the view models to

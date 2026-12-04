@@ -12,8 +12,14 @@ const M = @import("gitdesk_machine").M;
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
 const todos = [_]report.Todo{
-    // The area of issues reads them when it is shown (docs/adr/0286-issues-are-an-area-of-the-window.md).
-    .{ .name = "issues.load", .issue = "03f78db" },
+    // The area Issues: its list and detail, and the sidebar's milestones
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{ .name = "IssuesView", .issue = "aebe360" },
+    .{ .name = "milestone.select", .issue = "aebe360" },
+    .{ .name = "issue.select", .issue = "aebe360" },
+    .{ .name = "issues.search", .issue = "aebe360" },
+    .{ .name = "issues.state", .issue = "aebe360" },
+    .{ .name = "issues.label", .issue = "aebe360" },
 };
 
 /// The file of the shell that is no part of what it draws.

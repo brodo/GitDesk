@@ -1598,17 +1598,19 @@ fn expectAreas(sidebar: t.Sidebar, areas: []const t.Area, selected: t.Area) !voi
 test "the sidebar lists the areas of the repository open, the one shown selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, &.{ .changes, .history }, .changes);
+    const all: []const t.Area = &.{ .changes, .history, .issues };
+    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, all, .changes);
     j.send(.@"area.select", .{ .area = .history });
-    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, &.{ .changes, .history }, .history);
+    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, all, .history);
 
-    // Stashed Changes is listed while the current branch has a stash.
+    // Stashed Changes is listed while the current branch has a stash, under Issues.
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, &.{ .changes, .history, .stash }, .history);
+    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash };
+    try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, stashed, .history);
     j.send(.@"area.select", .{ .area = .stash });
-    try expectAreas((try j.modelOf(.StashView)).chrome.sidebar, &.{ .changes, .history, .stash }, .stash);
+    try expectAreas((try j.modelOf(.StashView)).chrome.sidebar, stashed, .stash);
     j.send(.@"area.select", .{ .area = .changes });
-    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, &.{ .changes, .history, .stash }, .changes);
+    try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, stashed, .changes);
 
     // Each row is worded by the core.
     try expectEqualStrings("Stashed Changes", t.Area.stash.text());
@@ -1625,7 +1627,7 @@ test "the sidebar's row of the changes counts the changed files, in every area" 
     try expectEqualStrings("2", (try j.modelOf(.HistoryView)).chrome.sidebar.areas[0].badge.?);
     j.send(.@"area.select", .{ .area = .stash });
     try expectEqualStrings("2", (try j.modelOf(.StashView)).chrome.sidebar.areas[0].badge.?);
-    try expectEqual(null, (try j.modelOf(.StashView)).chrome.sidebar.areas[2].badge);
+    try expectEqual(null, (try j.modelOf(.StashView)).chrome.sidebar.areas[3].badge);
     // Without a changed file, the row has no count.
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true }) });
     try expectEqual(null, (try j.modelOf(.StashView)).chrome.sidebar.areas[0].badge);

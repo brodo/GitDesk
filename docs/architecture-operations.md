@@ -290,9 +290,17 @@ none crosses as JSON text.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
   first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
   `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
-  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.LoadIssues`,
-  which `issues.load` starts beside the window's other calls, keeps the issues and milestones it
-  read for the working tree open (`Window.issues`), until another opens
+  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.ShowIssues`,
+  which `area.select` of Issues and `milestone.select` start beside the window's other calls,
+  shows the area Issues at once, of every milestone or of the one selected, and keeps the issues
+  and milestones it read for the working tree open (`Window.issues`), until another opens; a
+  milestone the issues read hold none of fails it in `prepare` with `Input.Invalid`, whose route
+  is quiet. Once they were read, `Op.RefreshStatus` reads them again, last, after its status
+  (`issuesAgain` in `src/app/steps.zig`), as it reads the first page of the branch the history
+  shows: a read again that fails keeps them, and the call ends as its status did.
+  `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
+  Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
+  the issues read have none of in the same way
   ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one

@@ -82,6 +82,28 @@ pub const history = "History";
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
 pub const stash_help = "Show the changes stashed on the current branch";
+// The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
+// its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
+// of the list's search field (`issues.search`), the menu of its labels and its item of every label
+// (`issues.label`), Open and Closed (`IssueState.text`), the mark of a row an open issue blocks
+// (`IssueRow.blocked`), the titles of the detail's fields, and what the detail says while no issue
+// is selected (`IssuesModel.placeholder`).
+pub const issues = "Issues";
+pub const issues_help = "Show the issues the repository keeps";
+pub const milestones = "Milestones";
+pub const search_issues = "Search";
+pub const label = "Label";
+pub const all_labels = "All Labels";
+pub const issue_open = "Open";
+pub const issue_closed = "Closed";
+pub const blocked = "Blocked";
+pub const labels = "Labels";
+pub const milestone = "Milestone";
+pub const parent_issue = "Parent";
+pub const blocked_by = "Blocked by";
+pub const blocks = "Blocks";
+pub const no_issues_yet = "No issues yet";
+pub const no_issue_selected = "No issue selected";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/index.md#0215).

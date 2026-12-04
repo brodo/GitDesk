@@ -17,9 +17,10 @@ with a mistake doesn't compile; after every edit, check it:
 zig build test
 ```
 
-Section 10 lists the GitDesk-specific conventions the machine follows. GitDesk is a client for
+Section 11 lists the GitDesk-specific conventions the machine follows. GitDesk is a client for
 plain git ([ADR 0041](../adr/index.md#0041)): the catalog names the
-parts GitDesk has, and section 11 lists what it leaves out of GitHub Desktop.
+parts GitDesk has, and section 12 lists what it leaves out of GitHub Desktop. Section 7, the
+area Issues, is GitDesk's own: GitHub Desktop has none.
 
 ## 1. Naming conventions
 
@@ -73,11 +74,12 @@ MainWindow                      (titled by the repository open; the toolbar does
 │  └─ one section beside it ([ADR 0219](../adr/index.md#0219)):
 │     flexible space, RepositoryButton, DiffSettingsButton, RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
-│  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)
+│  ├─ Changes (count badge) | History | Issues (count badge) | Stashed Changes (while there is a stash)
+│  ├─ Milestones                (a group: the open milestones, once the issues were read)
 │  ├─ Branches                  (a group: the local branches, folders split at each `/`)
 │  └─ Worktrees                 (a group, with "+": the worktrees, while there is more than one)
-├─ List                         (ChangesSidebar | HistorySidebar | the stash's files)
-└─ Detail                       (the diff | CommitDetailsView over the files and the diff)
+├─ List                         (ChangesSidebar | HistorySidebar | the stash's files | IssueList)
+└─ Detail                       (the diff | CommitDetailsView over the files and the diff | IssueDetail)
 ```
 
 A row of the sidebar sends `area.select` with its area. The sidebar collapses in a window
@@ -274,7 +276,7 @@ Repository menu's. *Show Repository List* of the View menu opens it too
 A row has no menu
 ([ADR 0223](../adr/index.md#0223)): what is done to a
 repository is done to the one open, from the Repository menu. A row whose folder is gone, or holds
-no repository, picked, opens `RemoveMissingRepositoryDialog` (section 7.1).
+no repository, picked, opens `RemoveMissingRepositoryDialog` (section 8.1).
 
 ### 4.2 `BranchListFoldout`
 
@@ -734,7 +736,80 @@ the commits after `title`, the name of the branch whose history is listed.
 
 `CompareEmptyView`: illustration with "No commit selected".
 
-## 7. Dialogs
+## 7. Issues
+
+The issues a repository keeps under `refs/issues/`, as `git issue`
+([git-native-issuez](https://github.com/EuroZig/git-native-issuez)) writes them, are the area
+Issues, `IssuesView`, with an `IssuesModel`
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). GitHub Desktop has no such area.
+Its row of the sidebar, the third (`Area.issues`), counts the open issues once they were read
+(`AreaItem.badge`), and has no count before and in a repository with none. `sidebar.milestones`
+is the group Milestones (`GD_TEXT_milestones`) under the areas: the open milestones by their
+names, each a `MilestoneItem` with how many of its issues are done, "2/4" (`progress`). A click
+on the row Issues sends `area.select` with `issues`, which shows every milestone's issues; one on
+a milestone `milestone.select` with its id, which shows its issues alone, titled by its name
+(`IssuesModel.title`), the milestone's row selected in place of the area's. Either reads the
+issues as the area shows: the list says "Loading…" (`rowsLabel`) and has no rows meanwhile, and
+a read that fails says so in the notice. Once they were read in the working tree open, a refresh
+reads them again after its status, so a change `git issue` makes from outside shows in every
+area; another working tree forgets them, with the filter and the issue selected.
+
+### 7.1 `IssueList`
+
+- `IssueSearchField`
+  - Kind: search field
+  - Notes: Placeholder `GD_TEXT_search_issues`; its text is `IssuesModel.search`. A row shows an
+    issue whose title holds it, whatever the case of its letters, or whose id starts with it,
+    with a `#` before it or not
+  - Actions: `issues.search`
+- `IssueStateControl`
+  - Kind: segmented control
+  - Notes: Open and Closed (`IssueState.text`), the one shown `IssuesModel.state`
+  - Actions: `issues.state`
+- `IssueLabelMenu`
+  - Kind: pop-up menu
+  - Notes: Titled `GD_TEXT_label`; its first item `GD_TEXT_all_labels`, then the labels the
+    issues have (`IssuesModel.labels`), the one the list is filtered by checked. A label is named
+    by its place in that list
+  - Actions: `issues.label` (with none for every label)
+- `IssueRow`
+  - Kind: row of an outline
+  - Notes: The title, and under it the short id (`shortId`), the labels by their places and
+    "Blocked" (`GD_TEXT_blocked`) where an open issue blocks it. A sub-issue's row is under its
+    parent's (`parent`, `depth`) where the filter shows the parent, and at the top where it
+    doesn't. A parent's row (`folder`) opens and closes as a folder of branches does, the shell
+    keeping which are open, and says how many of its sub-issues are done, "1/3" (`progress`),
+    whichever the filter shows. The rows are in the order `git issue ls` lists the issues,
+    newest first, those under a parent too. The header counts them, "3 open issues"
+    (`rowsLabel`); with none shown, though the repository has some, the list says why
+    (`IssuesModel.empty`): "No open issues", "No closed issues", "No issue matches the filter"
+  - Actions: `issue.select`
+
+### 7.2 `IssueDetail`
+
+- `IssueTitle`
+  - Kind: heading
+- `IssueStateLine`
+  - Kind: text
+  - Notes: The short id, Open or Closed, the workflow state ("in-progress"; none for an issue
+    that is done), the author and the date in the author's time zone
+- `IssueFields`
+  - Kind: form of labels and values
+  - Notes: Labels, Milestone, Parent, Blocked by and Blocks (`GD_TEXT_labels`,
+    `GD_TEXT_milestone`, `GD_TEXT_parent_issue`, `GD_TEXT_blocked_by`, `GD_TEXT_blocks`). An
+    issue named there is an `IssueLink`, whose click selects it, the filter showing it or not
+  - Actions: `issue.select`
+- `IssueDescription`, `IssueComment`
+  - Kind: text
+  - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
+    its author and date
+
+`IssuesModel.issue` is the `IssueDetails` of the issue selected. While none is, the detail says
+`placeholder`: "No issues yet" (`GD_TEXT_no_issues_yet`) in a repository with none, else "No
+issue selected" (`GD_TEXT_no_issue_selected`). The detail shows its fields and changes none of
+them, and the area offers no New Issue, Sync Issues, Comment or Close Issue.
+
+## 8. Dialogs
 
 Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a footer with Cancel
 (`dialog.cancel`) and a primary button (`dialog.submit`, which carries nothing). The primary
@@ -760,9 +835,9 @@ commit, the merge and the rebase dialogs' forms are not valid, with nothing said
 the status line, so their primary button is off, as GitHub Desktop's is. The label of a field is declared by
 the form's fields type ([ADR 0076](../adr/index.md#0076)):
 `gd_CloneRepositoryDialog_label(GD_CloneRepositoryDialog_source)` is "URL". A confirmation has
-the model section 7.4 names.
+the model section 8.4 names.
 
-### 7.1 Repository
+### 8.1 Repository
 
 - `CreateRepositoryDialog`
   - Title: Create a New Repository
@@ -784,7 +859,7 @@ the model section 7.4 names.
     `FormDialogModel.licenseNamesYear` says; hidden, it keeps what was typed
     ([ADR 0193](../adr/index.md#0193))
   - *Open Repository* beside Cancel while the folder it names holds a repository GitDesk knows
-    (section 7.7)
+    (section 8.7)
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo
@@ -846,7 +921,7 @@ the model section 7.4 names.
     out in /r/demo-review")
   - Primary: Create Worktree
 
-### 7.2 Branch, merge and rebase
+### 8.2 Branch, merge and rebase
 
 - `CreateBranchDialog`
   - Title: Create a Branch
@@ -994,7 +1069,7 @@ the model section 7.4 names.
   - Title: Abort Merge
   - Primary: Abort Merge
 
-### 7.3 Commits and tags
+### 8.3 Commits and tags
 
 - `CreateTagDialog`
   - Title: Create a Tag
@@ -1024,7 +1099,7 @@ the model section 7.4 names.
   - Opened by Amend Commit… where a remote holds HEAD: its upstream, or a remote's branch where
     it has none, and Settings › Prompts › Force pushing is on
 
-### 7.4 Confirmation prompts
+### 8.4 Confirmation prompts
 
 These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show this message again". No
 button of a destructive one is the default, so Return confirms nothing; Cancel never is.
@@ -1073,7 +1148,7 @@ kept with its saved state
 Others: `ConfirmDeleteTagDialog`†, `ConfirmResetToCommitDialog`†, `ConfirmDiscardAllChangesDialog`
 (Branch › Discard All Changes…).
 
-### 7.5 `AppSettingsDialog` (⌘,)
+### 8.5 `AppSettingsDialog` (⌘,)
 
 The dialog has side tabs; Save writes all of them at once.
 
@@ -1085,7 +1160,7 @@ The dialog has side tabs; Save writes all of them at once.
   Format, ☐ Prefer absolute dates over relative. Miscellaneous: Diff Tab Size, ☐ Always show
   worktree list
 - Notifications: ☑ Enable notifications, *grant permission* link
-- Prompts: Confirmation checkboxes (section 7.4). "If I have changes and I switch branches…" ◉ Ask
+- Prompts: Confirmation checkboxes (section 8.4). "If I have changes and I switch branches…" ◉ Ask
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
@@ -1103,7 +1178,7 @@ saved
 [ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
 The form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
 email, `defaultBranch` ("Default branch name for new repositories"), a box per setting key of
-section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
+section 8.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps.
 `defaultBranch` opens with the branch `init.defaultBranch` of git's global config names, which
 `Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
@@ -1131,7 +1206,7 @@ other tabs have no pane of GitDesk's yet.
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
 - Accessibility: ☑ Underline links, ☑ Show check marks in the diff
 
-### 7.6 Other†
+### 8.6 Other†
 
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
@@ -1171,7 +1246,7 @@ finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) an
 (`app.quit`)
 ([ADR 0162](../adr/index.md#0162)).
 
-### 7.7 Dialog-specific actions
+### 8.7 Dialog-specific actions
 
 These are in addition to `dialog.submit` (or the primary action named in 7.1 and 7.2) and
 `dialog.cancel`.
@@ -1192,7 +1267,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `ErrorDialog`†: `error.openInTerminal`
 - `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`
 
-## 8. Banners and in-progress states
+## 9. Banners and in-progress states
 
 - `MergeConflictsBanner`
   - Text: "⚠ Resolve 2 conflicted files to continue the merge", "All conflicts are resolved:
@@ -1224,7 +1299,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   - Text: See section 5.1
   - Actions: `amend.stop`
 
-## 9. Application menu bar (macOS)
+## 10. Application menu bar (macOS)
 
 - GitHub Desktop: About (`app.about.open`), Settings… ⌘, (`app.settings.open`), Hide / Quit
   (`app.quit`). It has no Install Command Line Tool…: GitDesk ships no command-line tool
@@ -1316,7 +1391,7 @@ by the platform ([ADR 0098](../adr/index.md#0098)). *Update from
 {default}* names a branch: the main views' models carry it as `chrome.updateFromDefault`, "Update from
 main" ([ADR 0123](../adr/index.md#0123)).
 
-## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))
+## 11. State machine conventions ([src/machine.zig](../../src/machine.zig))
 
 The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
 specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
@@ -1408,7 +1483,7 @@ conventions on top of it:
   foldout's filter and tab selection inside a foldout stay inside the view. They are not actions.
   The filter of the changed files is the core's (ADR 0153).
 
-## 11. What GitDesk leaves out of GitHub Desktop
+## 12. What GitDesk leaves out of GitHub Desktop
 
 GitDesk has no account and nothing that needs a hosting service
 ([ADR 0041](../adr/index.md#0041)). These parts of GitHub Desktop have

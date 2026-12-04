@@ -24,8 +24,9 @@
 //!   which tags are gone and counts no branch again (`status`);
 //! - the reads after the status read again what the window shows then: the diff, as the selection
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
-//!   (`comparedAgain`, ADR 0149) and the first page of the branch the history shows
-//!   (`branchAgain`, ADR 0215). A call that only reads the repository runs beside one that
+//!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
+//!   (`branchAgain`, ADR 0215) and the issues once the area Issues read them (`issuesAgain`,
+//!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository runs beside one that
 //!   changes it, and what it read may be a state between two commands of that one;
 //! - a failure is worded with the names the model holds: the remote of the branch shown and the
 //!   editor or terminal the settings name (`shownRemote`, `programName`).
@@ -188,6 +189,8 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
                 forms.contains(app.st().branches, shown.branch));
             app.showBranch(shown);
         },
+        // The milestone shown is the one asked for, before the issues arrive.
+        .@"Op.ShowIssues" => app.showIssues(call.action),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -690,8 +693,27 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
     if (comptime after == .@"Git.Status" or after == .@"Git.Diff") if (comparedAgain(op, call, app)) |next_read| {
         return next_read;
     };
-    if (comptime after != .@"Git.Log") if (branchAgain(op, call, app)) |next_read| return next_read;
+    if (comptime after != .@"Git.Log" and after != .@"Git.Issues") if (branchAgain(op, call, app)) |next_read| {
+        return next_read;
+    };
+    if (comptime after != .@"Git.Issues") if (issuesAgain(op, app)) |next_read| return next_read;
     return end(op, call);
+}
+
+/// The issues read again, last, after the status of a refresh, whether something before failed
+/// or not: once the area Issues read them in the working tree open, a change from outside, as
+/// `git issue` makes, shows there and in the count of the sidebar
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md). Null for another operation, and before
+/// they were read.
+fn issuesAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
+    if (comptime !readsIssuesAgain(op)) return null;
+    if (app.issues.get() == null) return null;
+    return .@"Git.Issues";
+}
+
+/// Whether a call of `op` reads the issues again after its status. Showing them reads their own.
+fn readsIssuesAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowIssues" and @hasField(M.Next(op), "Git.Issues");
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can
@@ -851,7 +873,8 @@ fn stepFailed(
         // they did.
         const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
             (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
-            (effect == .@"Git.Log" and readsBranchAgain(op));
+            (effect == .@"Git.Log" and readsBranchAgain(op)) or
+            (effect == .@"Git.Issues" and readsIssuesAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
     }
@@ -960,9 +983,9 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison and the history.
+/// diff shown, the comparison, the history and the issues.
 fn readsOnly(comptime name: []const u8) bool {
-    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare" }) |read| {
+    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Issues" }) |read| {
         if (std.mem.eql(u8, name, read)) return true;
     }
     return false;

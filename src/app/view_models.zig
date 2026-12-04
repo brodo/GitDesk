@@ -89,6 +89,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
         t.StashModel => stash(a, app, running),
+        t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),
@@ -136,12 +137,13 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 }
 
 /// The rows of the sidebar, which a main view's `Chrome` carries, `shown` the area of that view:
-/// Changes, with the count of the changed files, and History while a repository is open, and
+/// Changes, with the count of the changed files, and History while a repository is open,
 /// Stashed Changes while the current branch has a stash
-/// (docs/adr/index.md#0213); then the local
-/// branches, and the worktrees (docs/adr/index.md#0225). The row selected
-/// is the area shown, or of the history the branch it shows, never both
-/// (docs/adr/index.md#0215).
+/// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
+/// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md); then
+/// the local branches, and the worktrees (docs/adr/index.md#0225). The row selected is the area
+/// shown, or of the history the branch it shows, or of the issues the milestone they show, never
+/// two of them (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     var rows = sidebarRows(a, app, shown);
     rows.rowsKey = sidebarKey(rows);
@@ -156,6 +158,8 @@ fn sidebarKey(rows: t.Sidebar) u64 {
     uim.typed.hash(&h, rows.areas.len);
     for (rows.areas) |item| uim.typed.hash(&h, .{ item.area, item.badge });
     uim.typed.hash(&h, .{ rows.repository, rows.branches, rows.remoteBranches, rows.worktrees });
+    uim.typed.hash(&h, rows.milestones.len);
+    for (rows.milestones) |item| uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total });
     return h.final();
 }
 
@@ -164,13 +168,18 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{}, .rowsKey = undefined };
     const s = app.st();
     const branch_shown: ?core.BranchOf = if (shown == .history) app.shownBranch() else null;
+    const milestone_shown = shown == .issues and app.shownMilestone() != null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
         if (area == .stash and !s.stash) continue;
         must(areas.append(a, .{
             .area = area,
-            .selected = area == shown and branch_shown == null,
-            .badge = if (area == .changes) texts.areaBadge(a, s.changes.len) else null,
+            .selected = area == shown and branch_shown == null and !milestone_shown,
+            .badge = switch (area) {
+                .changes => texts.areaBadge(a, s.changes.len),
+                .issues => texts.areaBadge(a, app.openIssues()),
+                .history, .stash => null,
+            },
         }));
     }
     // The worktrees, while the repository has more than the one it was opened in (ADR 0225).
@@ -181,6 +190,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
+        .milestones = Window.milestoneItems(a, app, shown == .issues),
         .rowsKey = undefined,
     };
 }

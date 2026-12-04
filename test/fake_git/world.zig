@@ -1110,6 +1110,21 @@ pub const World = struct {
             }
             return .{ .bytes = texts.items };
         }
+        // The search of the issues: none, a text no issue holds, a word of a title of the example's,
+        // in capitals, and the start of an id, with a `#` before it
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        if (eql(field, "search")) return .{ .bytes = &.{ "", "no issue holds this", "ROWS", "#a000" } };
+        // An issue and a milestone are of those the window read, and one of none.
+        if (eql(field, "issue") or eql(field, "milestone")) {
+            const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
+            var ids: std.ArrayList([]const u8) = .empty;
+            const read = (if (reading) |picked| picked.issues.get() else null) orelse t.Issues{};
+            if (eql(field, "issue")) {
+                for (read.issues) |issue| try ids.append(a, issue.id);
+            } else for (read.milestones) |milestone| try ids.append(a, milestone.id);
+            try ids.append(a, "no-such-id");
+            return .{ .bytes = ids.items };
+        }
         const repo = shown orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
@@ -1853,7 +1868,7 @@ fn checkViews(
     const app = world.app;
     const fresh = seen.status;
     switch (shown.stack[0].view_model) {
-        inline .ChangesView, .HistoryView, .StashView => |model, view| {
+        inline .ChangesView, .HistoryView, .StashView, .IssuesView => |model, view| {
             // What HEAD is on, the branch it names, and the remote's button.
             const tip = repo_file.tipStateOf(seen.repo);
             if (fresh.tip != tip)
@@ -1883,6 +1898,7 @@ fn checkViews(
                             row.path, row.kind, file.path, file.kind,
                         });
                 },
+                .IssuesView => try checkIssuesView(world, app, model, seen.repo, problems),
                 else => comptime unreachable,
             }
         },
@@ -2094,9 +2110,29 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     var expected: std.EnumArray(t.Area, usize) = .initFill(0);
     expected.set(.changes, 1);
     expected.set(.history, 1);
+    expected.set(.issues, 1);
     if (fresh.stash) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
+
+    // The row Issues counts the open issues the core read, and the group Milestones lists the open
+    // milestones of them, by their names (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    const read = app.issues.get() orelse t.Issues{};
+    var open_issues: usize = 0;
+    for (read.issues) |issue| open_issues += @intFromBool(issue.state == .open);
+    for (sidebar.areas) |row| if (row.area == .issues) {
+        const count = if (row.badge) |badge| std.fmt.parseInt(usize, badge, 10) catch null else 0;
+        if (count != open_issues)
+            try problems.add("the issues' area counts {?s}, and {d} issues are open", .{ row.badge, open_issues });
+    };
+    var milestones: usize = 0;
+    for (read.milestones) |milestone| if (milestone.status == .open) {
+        if (milestones >= sidebar.milestones.len or !eql(sidebar.milestones[milestones].id, milestone.id))
+            try problems.add("the sidebar doesn't list the milestone {s} in its place", .{milestone.name});
+        milestones += 1;
+    };
+    if (sidebar.milestones.len != milestones)
+        try problems.add("the sidebar lists {d} milestones, and {d} are open", .{ sidebar.milestones.len, milestones });
 
     // The rows of the local branches are git's branches, each once.
     for (fresh.branches) |name| {
@@ -2148,6 +2184,56 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         if (!eql(row.path, worktree.path) or row.current != eql(worktree.path, open))
             try problems.add("the sidebar lists the worktree {s}, and git {s}", .{ row.path, worktree.path });
     }
+}
+
+/// The area Issues shows what the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md):
+/// the issues the core read are those the library reads of `repo` now, which nothing in the world
+/// changes; the list has a row for each issue its filter shows, once, a sub-issue under the row
+/// of its parent where that is listed and at the top where it isn't; and the detail is of the
+/// issue selected.
+fn checkIssuesView(
+    world: *const World,
+    app: *const Window,
+    model: t.IssuesModel,
+    repo: *const Repo,
+    problems: *uim.sim.Problems,
+) !void {
+    const read = app.issues.get() orelse {
+        if (model.rows != null) try problems.add("the list of issues has rows, and no issues were read", .{});
+        return;
+    };
+    const a = problems.arena;
+    const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
+    const kept = try issues_file.read(a, store);
+    if (!uim.typed.eql(read, kept))
+        try problems.add("the issues the core read differ from those {s} keeps", .{repo.path});
+    const rows = model.rows orelse return problems.add("the issues were read, and the list has no rows", .{});
+    var shown: usize = 0;
+    for (read.issues) |issue| shown += @intFromBool(app.showsIssue(issue));
+    if (rows.len != shown) try problems.add("the list has {d} rows, and the filter shows {d} issues", .{
+        rows.len, shown,
+    });
+    for (rows, 0..) |row, i| {
+        const issue = app.issueOf(row.id) orelse {
+            try problems.add("the list has a row of {s}, which the issues read hold none of", .{row.shortId});
+            continue;
+        };
+        if (!app.showsIssue(issue)) try problems.add("the list shows {s}, which the filter hides", .{row.shortId});
+        for (rows[0..i]) |before| if (eql(before.id, row.id))
+            try problems.add("the list shows {s} twice", .{row.shortId});
+        const parent_row = if (row.parent) |p| (if (p < i) rows[p] else null) else null;
+        if (row.parent != null and parent_row == null)
+            try problems.add("the row of {s} is under no row before it", .{row.shortId});
+        // A sub-issue is under its parent where the list shows that, and at the top where not.
+        const parent_listed = if (issue.parent) |id| for (rows) |other| {
+            if (eql(other.id, id)) break true;
+        } else false else false;
+        if (parent_listed != (parent_row != null) or
+            (if (parent_row) |p| !eql(p.id, issue.parent.?) or row.depth != p.depth + 1 else row.depth != 0))
+            try problems.add("the row of {s} is not where its parent is listed", .{row.shortId});
+    }
+    if (model.issue) |detail| if (!eql(detail.id, app.issues_area.selected.get() orelse ""))
+        try problems.add("the detail shows {s}, which is not the issue selected", .{detail.shortId});
 }
 
 /// The kind a row of the changes view says of git's change `change` of the status `s`: resolved

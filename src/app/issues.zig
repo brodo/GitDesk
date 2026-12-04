@@ -1,0 +1,342 @@
+//! The area Issues of a window: the issues and milestones read of the working tree open
+//! (`Window.issues`), the filter of the list and the issue selected (`IssuesArea`), and what the
+//! list, its detail and the sidebar's milestones show of them
+//! (docs/adr/0286-issues-are-an-area-of-the-window.md). The functions are the window's
+//! (`core.Window`), which names each.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../app.zig");
+const texts = @import("texts.zig");
+const Held = @import("held.zig").Held;
+const M = core.M;
+const t = core.t;
+const Rt = core.Rt;
+const must = uim.must;
+const eql = core.eql;
+/// The model of the window whose issues they are.
+const Window = core.Window;
+
+/// What the list of issues shows, and the issue selected. It is not saved, and starts again when
+/// another working tree opens.
+pub const IssuesArea = struct {
+    /// The text of the search field, without the white space around it; none while it is empty.
+    search: Held([]const u8) = .{},
+    state: t.IssueState = .open,
+    /// The label the list is filtered by, by its name: a read that moves its place in the labels
+    /// keeps it. One the issues read have none of filters nothing.
+    label: Held([]const u8) = .{},
+    /// The milestone the sidebar selected, by its id, whose issues alone the list shows; none for
+    /// every milestone's. One the issues read have none of selects nothing.
+    milestone: Held([]const u8) = .{},
+    /// The issue selected, by its id. One the issues read have none of shows no detail.
+    selected: Held([]const u8) = .{},
+
+    pub fn clear(area: *IssuesArea) void {
+        area.search.clear();
+        area.state = .open;
+        area.label.clear();
+        area.milestone.clear();
+        area.selected.clear();
+    }
+};
+
+// ---- what changes them ----
+
+/// The area is shown, by `area.select` of every milestone's issues or by `milestone.select` of
+/// that milestone's alone.
+pub fn showIssues(app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
+    switch (action) {
+        .@"area.select" => app.issues_area.milestone.clear(),
+        .@"milestone.select" => |choice| app.issues_area.milestone.set(app.gpa, choice.milestone),
+    }
+}
+
+/// `prepare` of `Op.ShowIssues`: a milestone is one the issues read hold.
+pub fn showable(app: *const Window, call: Rt.Call(.@"Op.ShowIssues")) Rt.Prepared(.@"Op.ShowIssues") {
+    switch (call.action) {
+        .@"area.select" => {},
+        .@"milestone.select" => |choice| if (milestoneOf(app, choice.milestone) == null)
+            return invalid(.@"Op.ShowIssues", "the repository has no such milestone"),
+    }
+    return .{ .request = {} };
+}
+
+/// `prepare` of `Op.SelectIssue`: the issue is one the issues read hold.
+pub fn selectable(app: *const Window, call: Rt.Call(.@"Op.SelectIssue")) Rt.Prepared(.@"Op.SelectIssue") {
+    if (issueOf(app, call.action.@"issue.select".issue) == null)
+        return invalid(.@"Op.SelectIssue", "the repository has no such issue");
+    return .{ .request = {} };
+}
+
+/// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have.
+pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Prepared(.@"Op.FilterIssues") {
+    switch (call.action) {
+        .@"issues.label" => |choice| if (choice.label) |place| {
+            const read = app.issues.get() orelse t.Issues{};
+            if (place >= read.labels.len) return invalid(.@"Op.FilterIssues", "the issues have no such label");
+        },
+        .@"issues.search", .@"issues.state" => {},
+    }
+    return .{ .request = {} };
+}
+
+/// The issue `id` is selected: the row of the list, or an issue the detail named.
+pub fn selectIssue(app: *Window, id: []const u8) void {
+    app.issues_area.selected.set(app.gpa, id);
+}
+
+/// The search text, which issues the list shows, or the label, as `action` sets it.
+pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
+    const area = &app.issues_area;
+    switch (action) {
+        .@"issues.search" => |typed| {
+            const text = std.mem.trim(u8, typed.search, " \t\n");
+            if (text.len == 0) area.search.clear() else area.search.set(app.gpa, text);
+        },
+        .@"issues.state" => |choice| area.state = choice.state,
+        .@"issues.label" => |choice| if (choice.label) |place| {
+            // `prepare` refused a place the labels read don't have, in the same message.
+            area.label.set(app.gpa, app.issues.get().?.labels[place]);
+        } else area.label.clear(),
+    }
+}
+
+fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
+    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
+}
+
+// ---- what is read of them ----
+
+/// The issue `id` of the issues read, if they hold it.
+pub fn issueOf(app: *const Window, id: []const u8) ?t.Issue {
+    const read = app.issues.get() orelse return null;
+    for (read.issues) |issue| if (eql(issue.id, id)) return issue;
+    return null;
+}
+
+/// The milestone `id` of the issues read, if they hold it.
+fn milestoneOf(app: *const Window, id: []const u8) ?t.Milestone {
+    const read = app.issues.get() orelse return null;
+    for (read.milestones) |milestone| if (eql(milestone.id, id)) return milestone;
+    return null;
+}
+
+/// The milestone whose issues alone the list shows: the one the sidebar selected, where the issues
+/// read hold it.
+pub fn shownMilestone(app: *const Window) ?t.Milestone {
+    return milestoneOf(app, app.issues_area.milestone.get() orelse return null);
+}
+
+/// The label the list is filtered by, by its place in the labels read, where they have it.
+fn shownLabel(app: *const Window) ?u32 {
+    const name = app.issues_area.label.get() orelse return null;
+    const read = app.issues.get() orelse return null;
+    for (read.labels, 0..) |label, place| if (eql(label, name)) return @intCast(place);
+    return null;
+}
+
+/// How many of the issues read are open: the count beside the row Issues.
+pub fn openIssues(app: *const Window) usize {
+    const read = app.issues.get() orelse return 0;
+    var count: usize = 0;
+    for (read.issues) |issue| count += @intFromBool(issue.state == .open);
+    return count;
+}
+
+/// Whether the list shows `issue`, of the issues read: it is in the state the list shows and in
+/// the milestone shown, has the label the list is filtered by, and holds the search text.
+pub fn showsIssue(app: *const Window, issue: t.Issue) bool {
+    const area = &app.issues_area;
+    if (issue.state != area.state) return false;
+    if (shownMilestone(app)) |milestone| if (!core.optionalEql(issue.milestone, milestone.id)) return false;
+    if (shownLabel(app)) |label| if (std.mem.findScalar(u32, issue.labels, label) == null) return false;
+    if (area.search.get()) |text| if (!matches(issue, text)) return false;
+    return true;
+}
+
+/// Whether `issue` holds the search text `text`: its title holds it, whatever the case of its
+/// letters, or its id starts with it, with a `#` before it or not.
+fn matches(issue: t.Issue, text: []const u8) bool {
+    if (std.ascii.findIgnoreCase(issue.title, text) != null) return true;
+    const id = if (text[0] == '#') text[1..] else text;
+    return id.len != 0 and std.ascii.startsWithIgnoreCase(issue.id, id);
+}
+
+/// Whether an open issue of `read` blocks `issue`.
+fn blocked(read: t.Issues, index: *const Index, issue: t.Issue) bool {
+    for (issue.blockedBy) |id| if (index.get(id)) |place| if (read.issues[place].state == .open) return true;
+    return false;
+}
+
+/// The places of the issues read by their ids.
+const Index = std.StringHashMapUnmanaged(u32);
+
+fn indexOf(a: Allocator, read: t.Issues) Index {
+    var index: Index = .empty;
+    must(index.ensureTotalCapacity(a, @intCast(read.issues.len)));
+    for (read.issues, 0..) |issue, place| index.putAssumeCapacity(issue.id, @intCast(place));
+    return index;
+}
+
+// ---- the view models ----
+
+/// The open milestones of the issues read as the sidebar's group Milestones lists them, by their
+/// names, the one whose issues the area shows selected where `shown`, the area being the main
+/// view shown.
+pub fn milestoneItems(a: Allocator, app: *const Window, shown: bool) []const t.MilestoneItem {
+    const read = app.issues.get() orelse return &.{};
+    const selected: ?[]const u8 = if (!shown) null else if (shownMilestone(app)) |m| m.id else null;
+    var items: std.ArrayList(t.MilestoneItem) = .empty;
+    for (read.milestones) |milestone| {
+        if (milestone.status != .open) continue;
+        must(items.append(a, .{
+            .id = milestone.id,
+            .name = milestone.name,
+            .done = milestone.done,
+            .total = milestone.total,
+            .progress = texts.progress(a, milestone.done, milestone.total),
+            .selected = core.optionalEql(selected, milestone.id),
+        }));
+    }
+    return items.items;
+}
+
+/// The view model of the area, framed by `chrome`.
+pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []const core.Running) t.IssuesModel {
+    const area = &app.issues_area;
+    const label = shownLabel(app);
+    var out: t.IssuesModel = .{
+        .chrome = chrome,
+        .title = if (shownMilestone(app)) |milestone| milestone.name else M.texts.issues,
+        .search = area.search.get() orelse "",
+        .state = area.state,
+        .rowsLabel = "",
+    };
+    const read = app.issues.get() orelse {
+        for (running) |*r| if (r.call(.@"Op.ShowIssues") != null) {
+            out.rowsLabel = texts.loading;
+        };
+        return out;
+    };
+    const labels = must(a.alloc(t.LabelItem, read.labels.len));
+    for (labels, read.labels, 0..) |*item, name, place| item.* = .{
+        .name = name,
+        .selected = if (label) |shown| shown == place else false,
+    };
+    out.labels = labels;
+    const index = indexOf(a, read);
+    const rows = issueRows(a, app, read, &index);
+    out.rows = rows;
+    out.rowsLabel = texts.issueCount(a, area.state, rows.len);
+    if (rows.len == 0 and read.issues.len != 0) {
+        out.empty = texts.noneShown(area.state, area.search.get() != null or label != null);
+    }
+    const selected = if (area.selected.get()) |id| index.get(id) else null;
+    if (selected) |place| {
+        out.issue = details(a, read, &index, read.issues[place]);
+    } else out.placeholder = if (read.issues.len == 0) M.texts.no_issues_yet else M.texts.no_issue_selected;
+    return out;
+}
+
+/// The rows of the issues the list shows, of `read`: each issue at the top in the order read, and
+/// after it the rows of its sub-issues the list shows, in that order too, a level deeper. An issue
+/// whose parent the list doesn't show is at the top.
+fn issueRows(a: Allocator, app: *const Window, read: t.Issues, index: *const Index) []const t.IssueRow {
+    const count = read.issues.len;
+    const shown = must(a.alloc(bool, count));
+    for (shown, read.issues) |*s, issue| s.* = showsIssue(app, issue);
+    // Of each issue, its sub-issues, and how many of them are done, whether the list shows them or
+    // not; and of those the list shows, which follow its row.
+    const done = must(a.alloc(u32, count));
+    const total = must(a.alloc(u32, count));
+    @memset(done, 0);
+    @memset(total, 0);
+    const under = must(a.alloc(std.ArrayList(u32), count));
+    @memset(under, .empty);
+    var top: std.ArrayList(u32) = .empty;
+    for (read.issues, 0..) |issue, i| {
+        const parent = if (issue.parent) |id| index.get(id) else null;
+        if (parent) |p| {
+            total[p] += 1;
+            done[p] += @intFromBool(issue.state == .closed);
+        }
+        if (!shown[i]) continue;
+        const listed_under = if (parent) |p| (if (shown[p]) p else null) else null;
+        if (listed_under) |p| must(under[p].append(a, @intCast(i))) else must(top.append(a, @intCast(i)));
+    }
+    // Depth first, each issue once, which a parent that is no ancestor of itself keeps so.
+    const Visit = struct { place: u32, parent: ?u32, depth: u32 };
+    var stack: std.ArrayList(Visit) = .empty;
+    var it = std.mem.reverseIterator(top.items);
+    while (it.next()) |place| must(stack.append(a, .{ .place = place, .parent = null, .depth = 0 }));
+    const seen = must(a.alloc(bool, count));
+    @memset(seen, false);
+    var rows: std.ArrayList(t.IssueRow) = .empty;
+    const selected = app.issues_area.selected.get();
+    while (stack.pop()) |visit| {
+        if (seen[visit.place]) continue;
+        seen[visit.place] = true;
+        const issue = read.issues[visit.place];
+        const row: u32 = @intCast(rows.items.len);
+        must(rows.append(a, .{
+            .id = issue.id,
+            .shortId = issue.shortId,
+            .title = issue.title,
+            .state = issue.state,
+            .labels = issue.labels,
+            .parent = visit.parent,
+            .depth = visit.depth,
+            .folder = under[visit.place].items.len != 0,
+            .subIssuesDone = done[visit.place],
+            .subIssuesTotal = total[visit.place],
+            .progress = if (total[visit.place] != 0) texts.progress(a, done[visit.place], total[visit.place]) else null,
+            .blocked = blocked(read, index, issue),
+            .selected = core.optionalEql(selected, issue.id),
+        }));
+        var sub = std.mem.reverseIterator(under[visit.place].items);
+        while (sub.next()) |place| must(stack.append(a, .{ .place = place, .parent = row, .depth = visit.depth + 1 }));
+    }
+    return rows.items;
+}
+
+/// The detail of `issue`, of `read`.
+fn details(a: Allocator, read: t.Issues, index: *const Index, issue: t.Issue) t.IssueDetails {
+    var blocks: std.ArrayList(t.IssueLink) = .empty;
+    for (read.issues) |other| for (other.blockedBy) |id| if (eql(id, issue.id)) {
+        must(blocks.append(a, linkOf(other)));
+        break;
+    };
+    var blocked_by: std.ArrayList(t.IssueLink) = .empty;
+    for (issue.blockedBy) |id| if (index.get(id)) |place| must(blocked_by.append(a, linkOf(read.issues[place])));
+    const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
+    for (comments, issue.comments) |*item, comment| item.* = .{
+        .author = comment.author.name,
+        .date = texts.date(a, comment.author, true),
+        .text = comment.text,
+    };
+    const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
+        if (eql(m.id, id)) break m.name;
+    } else null else null;
+    return .{
+        .id = issue.id,
+        .shortId = issue.shortId,
+        .title = issue.title,
+        .state = issue.state,
+        .workflow = if (issue.workflow) |place| read.workflowStates[place] else null,
+        .author = issue.author.name,
+        .date = texts.date(a, issue.author, true),
+        .labels = issue.labels,
+        .milestone = milestone,
+        .parent = if (issue.parent) |id| if (index.get(id)) |place| linkOf(read.issues[place]) else null else null,
+        .blockedBy = blocked_by.items,
+        .blocks = blocks.items,
+        .description = issue.description,
+        .comments = comments,
+    };
+}
+
+fn linkOf(issue: t.Issue) t.IssueLink {
+    return .{ .id = issue.id, .shortId = issue.shortId, .title = issue.title, .state = issue.state };
+}

@@ -214,6 +214,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
         .@"Op.SelectDiffText" => return textSelected(app, call),
+        // What names an issue, a milestone or a label is one of the issues read
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .@"Op.ShowIssues" => return app.issuesShowable(call),
+        .@"Op.SelectIssue" => return app.issueSelectable(call),
+        .@"Op.FilterIssues" => return app.issuesFilterable(call),
         .@"Op.IgnorePath" => ignore: {
             const file: t.Path = .{ .path = p.path };
             break :ignore .{ .pattern = switch (call.action) {

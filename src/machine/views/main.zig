@@ -1,4 +1,4 @@
-//! The main views of a repository open: its changes, its history and its stash.
+//! The main views of a repository open: its changes, its history, its stash and its issues.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -318,6 +318,22 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
             .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
+        },
+    },
+    // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under
+    // their parents, and the issue selected (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{
+        .name = .IssuesView,
+        .kind = .main,
+        .global = true,
+        .requires = of_repository,
+        .view_model = t.IssuesModel,
+        .actions = &.{
+            // A row, or an issue the detail names.
+            .{ .name = .@"issue.select", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
+            .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
+            .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
+            .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
         },
     },
 };

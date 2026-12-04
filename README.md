@@ -187,6 +187,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0225](docs/adr/index.md#0225));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)).
+  The area Issues reads the issues and milestones a repository keeps as it shows, and a refresh
+  reads them again once it did: its row counts the open ones, the open milestones are listed
+  under the areas with how many of their issues are done, and one shows its issues alone; its
+  list has a search, Open or Closed and a label, nests a sub-issue under its parent with how many
+  of a parent's sub-issues are done, and marks an issue an open one blocks; and its detail shows
+  the issue selected, its fields, description and comments, each issue it names a link that
+  selects it
+  ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)).
@@ -299,8 +307,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   [ADR 0157](docs/adr/index.md#0157)).
   They read the issues a repository keeps under `refs/issues/`, as `git issue` writes them, and
   its milestones, with
-  [git-native-issuez](https://github.com/EuroZig/git-native-issuez), whose answer the window
-  holds and no view shows
+  [git-native-issuez](https://github.com/EuroZig/git-native-issuez), newest first, as
+  `git issue ls` lists them, each with the short id the library gives it
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A status names why files are conflicted
   ([ADR 0071](docs/adr/index.md#0071)) and what each side
@@ -485,8 +493,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 Not there yet:
 
 - **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
-  of the machine and sends every action but `issues.load`, which reads the issues no view shows
-  yet, as `zig build shell-report` counts them.
+  of the machine and sends every action but those of the area Issues, whose row it shows with
+  the changes' symbol and whose view it doesn't draw, as `zig build shell-report` counts them.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
 known and no task ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)),

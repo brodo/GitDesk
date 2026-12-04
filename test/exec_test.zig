@@ -5640,8 +5640,14 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try s.writeIssues(repo);
     const read = try s.call(.@"Git.Issues", repo, {});
     const ids = @import("fake_git/issues.zig").example_ids;
-    try expectEqual(ids.len, read.issues.len);
-    for (ids, read.issues) |id, issue| try expectEqualStrings(id, issue.id);
+    // As `git issue ls` lists them: the newest first, Ada's, then Grace's, and by id where two
+    // were made in the same second; each with the short id the library gives it.
+    const order = [_][]const u8{ ids[0], ids[2], ids[4], ids[1], ids[3] };
+    try expectEqual(order.len, read.issues.len);
+    for (order, read.issues) |id, issue| {
+        try expectEqualStrings(id, issue.id);
+        try expectEqualStrings(id[0..7], issue.shortId);
+    }
     try expectStrings(&.{ "bug", "ui" }, read.labels);
     // The states git's config names, then the one only an issue is in.
     try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
@@ -5672,7 +5678,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqualStrings("Grace Hopper", list.comments[0].author.name);
     try expectEqualStrings("Seen in the second window too.\n\nAnd in the first.", list.comments[0].text);
 
-    const rows = read.issues[1];
+    const rows = read.issues[3];
     try expectEqualStrings(ids[0], rows.parent.?);
     try expectStrings(&.{ids[2]}, rows.blockedBy);
     try expectEqualSlices(u32, &.{1}, rows.labels);
@@ -5681,13 +5687,13 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqualStrings("backlog", read.workflowStates[rows.workflow.?]);
     try expectEqual(0, rows.comments.len);
     // A change of the state alone is no comment.
-    const library = read.issues[2];
+    const library = read.issues[1];
     try expectEqual(.closed, library.state);
     try expectEqual(null, library.workflow);
     try expectEqual(0, library.comments.len);
-    try expectEqualStrings("review", read.workflowStates[read.issues[3].workflow.?]);
+    try expectEqualStrings("review", read.workflowStates[read.issues[4].workflow.?]);
     // Done in a state of its own, which git's config counts as done.
-    try expectEqual(.closed, read.issues[4].state);
+    try expectEqual(.closed, read.issues[2].state);
 
     // A linked worktree reads the issues of its repository.
     _ = try s.git("work", &.{ "worktree", "add", "--quiet", "--detach", try s.path("linked") });

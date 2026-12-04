@@ -1,5 +1,5 @@
 //! The operations on what the views show: the diff, the status, the comparison and the filter,
-//! and the options of the diff, the next commit and the merge.
+//! the issues, and the options of the diff, the next commit and the merge.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -19,7 +19,8 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Diff", .@"Git.Status" },
     },
-    // Read the status of the repository again, and the diff that is shown.
+    // Read the status of the repository again, the diff that is shown, and the issues once they
+    // were read in the working tree open (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.RefreshStatus",
         .then = .stay,
@@ -27,18 +28,36 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
-        .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
+        .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Issues" },
     },
-    // Read the issues and milestones the repository keeps
-    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // Show the area Issues, of every milestone or of the one the sidebar selected, and read the
+    // issues and milestones the repository keeps. A milestone the issues read hold none of shows
+    // nothing, and says nothing (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
-        .name = .@"Op.LoadIssues",
-        .then = .stay,
+        .name = .@"Op.ShowIssues",
+        .then = .to(.IssuesView),
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Issues"},
+    },
+    // Select an issue, of the list or one the detail names; one the issues read hold none of
+    // selects nothing, and says nothing.
+    .{
+        .name = .@"Op.SelectIssue",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+    },
+    // Set the search text of the issues, which of them the list shows, Open or Closed, or the
+    // label they have; a label the issues read have none of filters nothing, and says nothing.
+    .{
+        .name = .@"Op.FilterIssues",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
     },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.

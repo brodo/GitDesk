@@ -244,6 +244,21 @@ The library's rule, applied to GitDesk:
     turns an option on or off and leaves `ChangesFilterPopover` open, whose model counts the files
     each option holds for without the filter; `changes.filter.clear` empties both, offered while
     the filter hides every file and, in the popover, while an option is on
+- The issues and milestones of the working tree open, what the list of the area Issues shows of
+  them and the issue selected
+  - Owner: core (`Window.issues`, a `t.Issues` as `Git.Issues` read it, and
+    `Window.issues_area`, `src/app/issues.zig`), not saved, and gone when another working tree
+    opens
+  - Why: The sidebar counts the open issues and lists the open milestones from them, and the list
+    and the detail are the core's ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)).
+    None are held until the area Issues is shown in the working tree open: its row has no count
+    and no milestone is listed before. The list shows the issues in the state Open or Closed,
+    of the milestone the sidebar selected, with the label picked, by its name, which a read that
+    moves its place keeps, and holding the search text; a milestone or a label the issues read
+    hold none of filters nothing. A sub-issue's row follows its parent's where the list shows
+    the parent; which parents are open, as folders, the shell keeps, as it keeps the sidebar's
+    folders. The issue selected is held by its id, the filter showing it or not, so a link of
+    the detail selects an issue the list hides
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved
@@ -280,19 +295,22 @@ The library's rule, applied to GitDesk:
     reset made outside GitDesk ends it, one made while the draft waited once its working tree is
     open again, and the message stays as it was. Begun while a conflict waits, it fills the
     message and doesn't start
-- The area of the repository shown: the changes, the history or the stash
-  - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
-    `StashView`
-  - Why: The sidebar lists the areas, and the model of each of the three main views carries its
+- The area of the repository shown: the changes, the history, the issues or the stash
+  - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
+    `IssuesView` or `StashView`
+  - Why: The sidebar lists the areas, and the model of each of the four main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
-    `chrome.sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
-    the current branch has a stash (`repo.hasStash`), none while no repository is open, each an
-    `Area` worded by `Area.text`, the one shown `selected`, and Changes with the count of the
-    changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
+    `chrome.sidebar.areas`, Changes, History and Issues while a repository is open and Stashed
+    Changes under them while the current branch has a stash (`repo.hasStash`), none while no
+    repository is open, each an `Area` worded by `Area.text`, the one shown `selected`, Changes
+    with the count of the changed files as its `badge` and Issues with the count of the open
+    issues read. `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes, under a sheet too, which stays. Under the branches,
+    without one shows the changes, under a sheet too, which stays. Issues reads the issues each
+    time, of every milestone: `Op.ShowIssues`, whose `then` shows `IssuesView` as the call is
+    made ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). Under the branches,
     `chrome.sidebar.worktrees` lists the worktrees of the repository open, as `WorktreeItem`s in
     the status's order, while it has more than the one it was opened in; `worktree.select`, a
     double click, switches to one through `Worktree.Route`, which stays on the one open, and
