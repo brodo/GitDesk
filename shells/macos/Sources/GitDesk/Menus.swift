@@ -553,9 +553,9 @@ enum MainMenu {
         sidebar.keyEquivalentModifierMask = [.control, .command]
         sidebar.identifier = NSUserInterfaceItemIdentifier("menubar.view.sidebar")
         view.addItem(.separator())
-        // The areas of the repository, as the sidebar lists them.
+        // The areas of the repository, as the sidebar lists them, each its number as its key.
         for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
-                                  (GD_Area_stash, "stash", "3")] {
+                                  (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4")] {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
         }
         view.addItem(.separator())

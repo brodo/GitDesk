@@ -152,7 +152,7 @@ final class Shown {
 }
 
 /// What every main view of a repository carries in its model beside its own, the `chrome` of
-/// `ChangesModel`, `HistoryModel` and `StashModel`: the sidebar, the repository open, the remote's
+/// `ChangesModel`, `HistoryModel`, `StashModel` and `IssuesModel`: the sidebar, the repository open, the remote's
 /// button and the items of the Branch menu the model words. It points into the event it is read
 /// from, and is read for as long as the `Shown` that keeps the event.
 struct RepositoryModel {
@@ -167,6 +167,7 @@ struct RepositoryModel {
         guard let chrome = gd_model_ChangesView(entry)?.pointee.chrome
             ?? gd_model_HistoryView(entry)?.pointee.chrome
             ?? gd_model_StashView(entry)?.pointee.chrome
+            ?? gd_model_IssuesView(entry)?.pointee.chrome
         else { return nil }
         sidebar = chrome.sidebar
         repository = optional(chrome.has_repository, chrome.repository)

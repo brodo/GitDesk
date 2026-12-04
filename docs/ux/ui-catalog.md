@@ -811,6 +811,21 @@ meanwhile, and a read that fails says so in the notice.
 issue selected" (`GD_TEXT_no_issue_selected`). The detail shows its fields and changes none of
 them, and the area offers no New Issue, Sync Issues, Comment or Close Issue.
 
+The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
+milestone's row with a signpost and its `progress` as its badge, the one the model selects
+selected in place of the row Issues. Over the list, the search field, then Open and Closed as a
+segmented control and the labels as a pop-up button whose first item is "All Labels"; the
+header names the list (`title`) and counts it (`rowsLabel`), and `empty` stands under it in
+secondary text. A row is two lines: the title, and the short id, the labels on gray capsules
+and "Blocked" on an orange one; a parent's row has its triangle and `progress` at its trailing
+end, starts closed, and opens where it holds the issue selected. The detail is a page that
+scrolls: the title, the line of the short id, Open or Closed on a green or purple capsule, the
+workflow state, the author and the date, the fields in a grid of labels and values, a field with
+nothing left out, each issue named a line of its mark of Open or Closed, its short id and its
+title as a link; then the description and the comments, each under its author and date, apart
+by separators; the placeholder in the middle of the pane while no issue is selected
+([conventions](macos-conventions.md#a-detail-of-labelled-fields)).
+
 ## 8. Dialogs
 
 Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a footer with Cancel
@@ -1372,10 +1387,10 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`
 ([ADR 0164](../adr/index.md#0164)).
 The macOS shell's View menu is: Show Sidebar or Hide Sidebar ⌃⌘S, the platform's item, as the
-sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2 and Stashed Changes ⌘3,
-worded by `gd_Area_text`, each sending `area.select` with its area, enabled while the event
-offers `area.select` and the main view's `sidebar` lists its area, the stash's while there is
-one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
+sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2, Issues ⌘3 and Stashed
+Changes ⌘4, as the sidebar lists them, worded by `gd_Area_text`, each sending `area.select` with
+its area, enabled while the event offers `area.select` and the main view's `sidebar` lists its
+area, the stash's while there is one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
 `GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts…
 ([ADR 0213](../adr/index.md#0213)). No
 item lists the branches or the worktrees, which are the sidebar's

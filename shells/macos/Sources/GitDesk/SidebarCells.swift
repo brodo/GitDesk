@@ -7,7 +7,7 @@ import CGitDesk
 /// The icon of a row of the sidebar: GitDesk's own, a template image drawn from
 /// `sidebar-<name>.svg` of the bundle's resources, 16 points square, or for a folder the system's.
 enum SidebarIcon: String {
-    case branch, remote, worktree, changes, history, stash, folder
+    case branch, remote, worktree, changes, history, issues, stash, milestone, folder
 
     /// The image for a row of the sidebar's size `style`, which people choose in the system's
     /// settings: one of GitDesk's own is 14, 16 or 18 points square, as tall beside the row's text
@@ -39,7 +39,8 @@ class IconCell: NSTableCellView {
     }
 }
 
-/// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge.
+/// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge; or a
+/// milestone's, with how many of its issues are done as its badge.
 final class AreaCell: IconCell {
     static let id = NSUserInterfaceItemIdentifier("area")
     private let badge = NSTextField(labelWithString: "")

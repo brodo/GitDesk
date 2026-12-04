@@ -56,10 +56,14 @@
 //   focused <id>         until the text field with this identifier has the keyboard focus
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
-//   choose <id> <text>   picks the item with this text from the list of a combo box or a popup
+//   choose <id> <text>   picks the item with this text from the list of a combo box or a popup, or
+//                        the segment with this label of a segmented control, as a click on it
 //   option <id> <text>   until the list of a combo box or a popup offers an item with this text, or
-//                        a row that says it: a name and what the list shows after it, a space between
-//   options <id> <count>  until the list of a combo box or a popup has this many items
+//                        a row that says it: a name and what the list shows after it, a space
+//                        between; or a segmented control a segment with this label
+//   options <id> <count>  until the list of a combo box or a popup has this many items, or a
+//                        segmented control this many segments
+//   segment <id> <text>  until the segmented control shows the segment with this label selected
 //   expand <id>          opens the list of a combo box, as VoiceOver or its button opens it, for its
 //                        snapshot
 //   collapse <id>        closes it
@@ -834,16 +838,29 @@ final class UIScript {
         return .done
     }
 
-    /// The list of a combo box or a popup: what it offers, a pick of it, and its opening.
+    /// The labels of the segments of `control`, in their order.
+    private func segmentLabels(_ control: NSSegmentedControl) -> [String] {
+        (0 ..< control.segmentCount).map { control.label(forSegment: $0) ?? "" }
+    }
+
+    /// The list of a combo box or a popup, or the segments of a segmented control: what it offers,
+    /// a pick of it, the segment selected, and the list's opening.
     private func listCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
+        case "segment":
+            guard let control = find(argument) as? NSSegmentedControl else {
+                return retry("no segmented control \(argument)")
+            }
+            let picked = control.selectedSegment >= 0 ? segmentLabels(control)[control.selectedSegment] : "none"
+            if picked != rest { return retry("\(argument) has \(picked) selected, not \(rest)") }
         case "choose", "option", "options":
             let view = find(argument)
             let box = view as? NSComboBox
             let popup = view as? NSPopUpButton
+            let segments = view as? NSSegmentedControl
             // A row of a combo box is the name it offers, and what its list shows after a tab.
-            guard let rows = box.map(comboRows) ?? popup?.itemTitles else {
-                return retry("no combo box or popup \(argument)")
+            guard let rows = box.map(comboRows) ?? popup?.itemTitles ?? segments.map(segmentLabels) else {
+                return retry("no combo box, popup or segmented control \(argument)")
             }
             let items = rows.map { String($0.split(separator: "\t", maxSplits: 1).first ?? "") }
             if command[0] == "options" {
@@ -859,6 +876,11 @@ final class UIScript {
                         // As a choice from its menu: the popup selects the item and sends its action.
                         popup.selectItem(at: index)
                         NSApp.sendAction(action, to: popup.target, from: popup)
+                    }
+                    if let segments, let action = segments.action {
+                        // As a click on the segment: the control selects it and sends its action.
+                        segments.selectedSegment = index
+                        NSApp.sendAction(action, to: segments.target, from: segments)
                     }
                 }
             } else {

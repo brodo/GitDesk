@@ -131,7 +131,7 @@ in dark mode. What was done once says so.
 The smoke test presses shortcuts as keys the UI script posts, made from their codes on a US
 keyboard.
 
-- [ ] ⇧⌘E and ⇧⌘N. Pressed once: ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
+- [ ] ⇧⌘E and ⇧⌘N. Pressed once: ⌘1, ⌘2, ⌘3, ⌘4, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
 - [ ] ⌘⌫ while a text is edited, which is the text's: tried once; the smoke test holds it by
   the dialog that doesn't open, not by the text deleted
 - [ ] Commits moved by the keyboard in the history, with increased contrast turned on: the line

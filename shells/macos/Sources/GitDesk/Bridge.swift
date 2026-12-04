@@ -134,6 +134,9 @@ extension gd_Tag: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(t
 extension gd_Worktree: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(worktree: text) } }
 extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(sha: text) } }
 extension gd_ChangesFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
+extension gd_IssueChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(issue: text) } }
+extension gd_IssueSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
+extension gd_MilestoneChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(milestone: text) } }
 
 extension gd_DiffTextSide {
     /// `side`, or every line for nil.

@@ -40,6 +40,11 @@
 #                        menu, ⇧⌘K and the Branch menu
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
+#   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
+#                        list with a parent closed and opened, a blocked sub-issue and the links of
+#                        its detail, light and dark, the parent's fields, description and comment,
+#                        a label, a milestone, the closed ones, a search that matches nothing,
+#                        View › Issues by its key, and a repository with none, light and dark
 #   sidebar-size         the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
@@ -145,8 +150,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find history
-branches worktrees sidebar-size compare settings new-repository repository-settings tags reorder squash patches dialogs
-conflict-marks remote remote-branches copying open-with help shortcuts about notices clone-cancel accessibility
+branches worktrees issues sidebar-size compare settings new-repository repository-settings tags reorder squash patches
+dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices clone-cancel accessibility
 repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -1365,6 +1370,153 @@ test ! -e "$spare"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
 git branch -q -D review spare
+}
+
+# ---- the issues ----
+part_issues() {
+begin issues
+numbers_repo
+# Issues written by `git issue`: two milestones; in the first a parent in progress with a
+# description, a comment and three sub-issues, one closed and one blocked by another; in the
+# second an issue of its own. The newest is listed first.
+git issue milestone create "1 Reading" > /dev/null
+git issue milestone create "2 Writing" > /dev/null
+created() { sed -n 's/^Created issue //p'; }
+parent="$(git issue create -l todo -l core --milestone-id "1 Reading" --workflow in-progress \
+    -m "The area Issues reads what the repository keeps." -m "It writes nothing yet." \
+    "Read the issues" | created)"
+git issue comment "$parent" -m "The list comes first." > /dev/null
+sidebar="$(git issue create -l todo --parent "$parent" "Draw the sidebar's milestones" | created)"
+list="$(git issue create -l todo --parent "$parent" "Draw the list" | created)"
+detail="$(git issue create -l todo -l core --parent "$parent" --blocked-by "$list" "Draw the detail" | created)"
+git issue close "$sidebar" > /dev/null
+writing="$(git issue create -l gap --milestone-id "2 Writing" "Write an issue from the app" | created)"
+# A milestone's row is named by its whole id.
+milestone_id() { git issue milestone show "$1" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p'; }
+reading_id="$(milestone_id "1 Reading")"
+writing_id="$(milestone_id "2 Writing")"
+test -n "$reading_id" && test -n "$writing_id"
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+# The row Issues counts the open issues; the group Milestones lists the open milestones, each with
+# how many of its issues are done.
+help sidebar.issues Show the issues the repository keeps
+is sidebar.issues.badge 4
+expect sidebar.milestones Milestones
+is sidebar.milestone:$reading_id.badge 1/3
+is sidebar.milestone:$writing_id.badge 0/1
+select sidebar.issues
+rowselected sidebar.issues
+is issues.title Issues
+expect issues.count 4 open issues
+segment issues.state Open
+is issues.label All Labels
+options issues.label 4
+expect issue.placeholder No issue selected
+# A parent starts closed, with how many of its sub-issues are done; its triangle opens it.
+rows issues.list 2
+is issue:$parent.progress 1/3
+gone issue:$list
+disclose issue:$parent
+rows issues.list 4
+wait issue:$list
+gone issue:$sidebar
+# A sub-issue blocked by an open one is marked; its detail names the issue that blocks it as a
+# link, which selects it.
+expect issue:$detail.blocked Blocked
+expect issue:$detail.label:core core
+select issue:$detail
+rowselected issue:$detail
+expect issue.title Draw the detail
+expect issue.state Open
+expect issue.workflow backlog
+expect issue.author Ada Lovelace
+expect issue.parent:$parent Read the issues
+expect issue.blockedBy:$list Draw the list
+$(light_and_dark $out/issues-1-selected $out/issues-1-selected-dark)
+click issue.blockedBy:$list
+rowselected issue:$list
+expect issue.title Draw the list
+expect issue.blocks:$detail Draw the detail
+# The parent: its fields, its description and its comment.
+click issue.parent:$parent
+rowselected issue:$parent
+expect issue.title Read the issues
+expect issue.workflow in-progress
+expect issue.milestone 1 Reading
+expect issue.label:todo todo
+expect issue.description The area Issues reads what the repository keeps.
+expect issue.comment:0.author Ada Lovelace
+expect issue.comment:0.text The list comes first.
+snapshot $out/issues-2-parent-open
+disclose issue:$parent
+rows issues.list 2
+snapshot $out/issues-3-parent-closed
+disclose issue:$parent
+rows issues.list 4
+# The label's menu: the issues with a label alone, then every label.
+choose issues.label gap
+rows issues.list 1
+wait issue:$writing
+choose issues.label All Labels
+is issues.label All Labels
+# The parent stays open.
+rows issues.list 4
+# A milestone shows its issues alone, its row selected in place of the area's.
+select sidebar.milestone:$writing_id
+rowselected sidebar.milestone:$writing_id
+rowunselected sidebar.issues
+is issues.title 2 Writing
+rows issues.list 1
+snapshot $out/issues-4-milestone
+select sidebar.issues
+is issues.title Issues
+rows issues.list 4
+# Closed: the issues that are done, a sub-issue whose parent is open at the top.
+choose issues.state Closed
+segment issues.state Closed
+rows issues.list 1
+wait issue:$sidebar
+expect issues.count 1 closed issue
+snapshot $out/issues-5-closed
+choose issues.state Open
+rows issues.list 4
+# A search that matches nothing says so; Escape clears it.
+type issues.search nothing holds this
+rows issues.list 0
+expect issues.empty No issue matches the filter
+snapshot $out/issues-6-search-none
+type issues.search detail
+rows issues.list 1
+wait issue:$detail
+click issues.search
+key escape
+rows issues.list 4
+# View › Issues by its key, beside Changes, History and Stashed Changes.
+menubar menubar.area.select.changes
+rows changes.files 1
+menubarkey menubar.area.select.issues cmd+3
+key cmd+3
+is issues.title Issues
+quit
+SCRIPT
+session
+# A repository with no issues: no count, no milestones, an empty list, and "No issues yet".
+for ref in $(git for-each-ref --format='%(refname)' refs/issues refs/milestones); do git update-ref -d "$ref"; done
+test -z "$(git for-each-ref refs/issues refs/milestones)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+is issues.title Issues
+expect issue.placeholder No issues yet
+rows issues.list 0
+gone sidebar.issues.badge
+gone sidebar.milestones
+$(light_and_dark $out/issues-7-none $out/issues-7-none-dark)
+quit
+SCRIPT
+session
 }
 
 # ---- the sidebar's size ----
@@ -2891,7 +3043,7 @@ rows changes.files 0
 gone sidebar.changes.badge
 wait sidebar.stash
 help sidebar.stash Show the changes stashed on the current branch
-key cmd+3
+key cmd+4
 expect stash.title Stashed Changes
 select sidebar.changes
 rows changes.files 0

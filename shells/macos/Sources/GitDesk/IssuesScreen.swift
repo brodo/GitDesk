@@ -1,0 +1,451 @@
+// `IssuesView`: the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
+// The list: a search field, Open and Closed, the pop-up of the labels, and under a header that
+// names what it lists and counts it, the issues as an outline, a sub-issue under its parent; beside
+// it the issue selected (`IssueDetailView`). Everything shown is of the last event; a click or a
+// keystroke sends an action and changes nothing here, but which parents are open, which the shell
+// keeps as the sidebar keeps its folders.
+
+import AppKit
+import CGitDesk
+
+@MainActor
+final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
+    private let listPane = NSView()
+    private let core: Core
+    /// The last event: what the list shows and which actions are offered.
+    private var shown: Shown?
+    /// The text of the search, which each keystroke sends.
+    private let search = NSSearchField()
+    /// The text of the search sent last, or the model's.
+    private var searchSent = ""
+    /// Open and Closed, in the order of their segments.
+    private static let states = [GD_IssueState_open, GD_IssueState_closed]
+    private let state = NSSegmentedControl()
+    /// All Labels, then the labels the issues have.
+    private let labelMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    /// The names of the labels the pop-up lists after All Labels, as the model lists them.
+    private var labelNames: [String] = []
+    /// What the list lists, and how many issues it shows.
+    private let title: NSTextField = {
+        let title = headerLabel("issues.title")
+        title.textColor = .labelColor
+        return title
+    }()
+    private let count: NSTextField = {
+        let count = headerLabel("issues.count")
+        count.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return count
+    }()
+    /// Why the list shows no issue, while the model says.
+    private let empty = label(size: NSFont.smallSystemFontSize)
+    private let scroll = NSScrollView()
+    private let outline = NSOutlineView()
+    private let detail: IssueDetailView
+    /// The rows drawn, as the model lists them, a parent before its sub-issues.
+    private var rows: [IssueEntry] = []
+    /// The rows each row holds, by its index in `rows`, and those at the top under nil.
+    private var held: [Int?: [Int]] = [:]
+    /// A row's item, one object per issue by its id, kept between events as an outline view needs.
+    private var nodes: [String: Node] = [:]
+    /// The repository whose issues are drawn, by its path, which keeps the parents open across
+    /// launches, as the sidebar keeps its folders.
+    private var repository: String?
+    /// The parents that are open, by their ids.
+    private var expanded: Set<String> = []
+    /// The issue selected when it was last drawn: the parents of one newly selected open.
+    private var marked: String?
+    /// The selection or the parents open are being set from an event, not by the user.
+    private var applying = false
+
+    /// The row of an issue: its id, which the core names it by.
+    private final class Node {
+        let id: String
+        init(_ id: String) {
+            self.id = id
+        }
+    }
+
+    init(core: Core) {
+        self.core = core
+        detail = IssueDetailView(core: core)
+        super.init()
+        search.placeholderString = GD_TEXT_search_issues
+        search.sendsSearchStringImmediately = true
+        search.delegate = self
+        search.target = self
+        search.action = #selector(searchAction)
+        search.setAccessibilityIdentifier("issues.search")
+        search.setAccessibilityLabel(GD_TEXT_search_issues)
+        search.setContentHuggingPriority(.init(1), for: .horizontal)
+        state.segmentCount = Self.states.count
+        for (segment, case_) in Self.states.enumerated() {
+            state.setLabel(text(gd_IssueState_text(case_)), forSegment: segment)
+        }
+        state.trackingMode = .selectOne
+        state.segmentDistribution = .fillEqually
+        state.target = self
+        state.action = #selector(stateChosen)
+        state.setAccessibilityIdentifier("issues.state")
+        labelMenu.target = self
+        labelMenu.action = #selector(labelChosen)
+        labelMenu.setAccessibilityIdentifier("issues.label")
+        labelMenu.setAccessibilityLabel(GD_TEXT_label)
+        labelMenu.toolTip = GD_TEXT_label
+        labelMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        empty.textColor = .secondaryLabelColor
+        empty.alignment = .center
+        empty.setAccessibilityIdentifier("issues.empty")
+
+        setUpList(outline, in: scroll, column: "issue")
+        outline.outlineTableColumn = outline.tableColumns.first
+        outline.tableColumns[0].resizingMask = .autoresizingMask
+        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        outline.autoresizesOutlineColumn = false
+        outline.rowHeight = 44
+        outline.indentationPerLevel = 16
+        outline.allowsEmptySelection = true
+        outline.dataSource = self
+        outline.delegate = self
+        outline.setAccessibilityIdentifier("issues.list")
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
+
+        // The list: the search over the filter, over the header and the issues.
+        let searchBar = row([search], spacing: 6)
+        searchBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        let filterBar = row([state, NSView(), labelMenu], spacing: 8)
+        filterBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        let header = paneHeader([title, count])
+        let left = listPane
+        let stack = column([searchBar, filterBar, header, scroll], spacing: 8)
+        stack.setCustomSpacing(4, after: filterBar)
+        stack.setCustomSpacing(0, after: header)
+        for part in stack.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        scroll.setContentHuggingPriority(.init(1), for: .vertical)
+        for part in [stack, empty] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            left.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+            empty.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 24),
+            empty.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 24),
+            empty.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -24),
+        ])
+    }
+
+    var content: ScreenContent {
+        .panes(list: listPane, detail: detail.view)
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_shown_IssuesView(shown.window)?.pointee else { return }
+        self.shown = shown
+        title.stringValue = text(model.title)
+        count.stringValue = text(model.rowsLabel)
+        // The text the core holds, unless the field is being typed into: the core has each keystroke.
+        if search.currentEditor() == nil, search.stringValue != text(model.search) {
+            search.stringValue = text(model.search)
+        }
+        searchSent = text(model.search)
+        search.enable(GD_ACTION_issues_search, in: shown)
+        state.selectedSegment = Self.states.firstIndex(of: model.state) ?? 0
+        state.enable(GD_ACTION_issues_state, in: shown)
+        let labels = list(model.labels, model.labels_len)
+        showLabels(labels.map { text($0.name) }, picked: labels.firstIndex { $0.selected != 0 })
+        labelMenu.enable(GD_ACTION_issues_label, in: shown)
+        let none = optional(model.has_empty, model.empty)
+        empty.stringValue = none ?? ""
+        empty.isHidden = none == nil
+
+        let given = model.has_rows != 0
+            ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labelNames) } : []
+        let givenRepository = RepositoryModel(shown.main).flatMap {
+            optional($0.sidebar.has_repository, $0.sidebar.repository)
+        }
+        applying = true
+        if givenRepository != repository {
+            repository = givenRepository
+            expanded = KeptRows.read(Self.key(repository))
+            marked = nil
+            rows = []
+        }
+        if given != rows {
+            rows = given
+            held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+            outline.reloadData()
+            open()
+        }
+        select()
+        applying = false
+        outline.isEnabled = shown.can(GD_ACTION_issue_select)
+        detail.render(model, of: shown)
+    }
+
+    /// The pop-up lists All Labels and `names`, the one at `picked` shown, All Labels for none.
+    private func showLabels(_ names: [String], picked: Int?) {
+        if names != labelNames || labelMenu.numberOfItems == 0 {
+            labelNames = names
+            // Items made one by one: a pop-up given titles keeps one item of a title.
+            labelMenu.removeAllItems()
+            for (index, name) in ([GD_TEXT_all_labels] + names).enumerated() {
+                let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                item.identifier = .init(index == 0 ? "issues.label.all" : "issues.label:\(name)")
+                labelMenu.menu?.addItem(item)
+            }
+        }
+        labelMenu.selectItem(at: picked.map { $0 + 1 } ?? 0)
+    }
+
+    /// Opens the parents the user left open, and those that hold the issue selected where it is
+    /// newly selected, a parent before what it holds.
+    private func open() {
+        let selected = rows.first(where: \.selected)
+        if let selected, selected.id != marked {
+            var parent = selected.parent
+            while let index = parent {
+                expanded.insert(rows[index].id)
+                parent = rows[index].parent
+            }
+        }
+        marked = selected?.id
+        for row in rows where row.folder && expanded.contains(row.id) {
+            if let parent = row.parent, !outline.isItemExpanded(node(rows[parent].id)) { continue }
+            outline.expandItem(node(row.id))
+        }
+    }
+
+    /// Selects the row of the issue selected, as the model says.
+    private func select() {
+        guard let selected = rows.first(where: \.selected) else {
+            outline.deselectAll(nil)
+            return
+        }
+        if selected.id != marked { open() }
+        let row = outline.row(forItem: node(selected.id))
+        if row >= 0 {
+            outline.selectRowIndexes([row], byExtendingSelection: false)
+            outline.scrollRowToVisible(row)
+        } else {
+            outline.deselectAll(nil)
+        }
+    }
+
+    private func node(_ id: String) -> Node {
+        if let node = nodes[id] { return node }
+        let node = Node(id)
+        nodes[id] = node
+        return node
+    }
+
+    private func entry(of item: Any?) -> IssueEntry? {
+        guard let node = item as? Node else { return nil }
+        return rows.first { $0.id == node.id }
+    }
+
+    /// Where the user defaults keep the parents open of the repository `repository`; none while a
+    /// UI script drives the app, whose sessions start with every parent closed.
+    private static func key(_ repository: String?) -> String? {
+        guard let repository, !UIScript.drives else { return nil }
+        return "issues.folders." + repository
+    }
+
+    private func keep() {
+        KeptRows.write(expanded, Self.key(repository))
+    }
+
+    // ---- the outline ----
+
+    func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        under(item).count
+    }
+
+    func outlineView(_: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        node(rows[under(item)[index]].id)
+    }
+
+    /// The rows under `item`, by their indexes in `rows`, and those at the top under nil.
+    private func under(_ item: Any?) -> [Int] {
+        guard let item else { return held[nil] ?? [] }
+        guard let node = item as? Node, let index = rows.firstIndex(where: { $0.id == node.id }) else { return [] }
+        return held[index] ?? []
+    }
+
+    func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        entry(of: item)?.folder == true
+    }
+
+    func outlineView(_ outline: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
+        guard let entry = entry(of: item) else { return nil }
+        let cell = outline.makeView(withIdentifier: IssueCell.id, owner: nil) as? IssueCell ?? IssueCell()
+        cell.show(entry)
+        return cell
+    }
+
+    func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
+        entry(of: item)?.title
+    }
+
+    func outlineViewSelectionDidChange(_: Notification) {
+        guard !applying else { return }
+        if let picked = entry(of: outline.item(atRow: outline.selectedRow)), !picked.selected,
+           shown?.can(GD_ACTION_issue_select) == true {
+            core.send(picked.id, gd_send_issue_select)
+        } else {
+            // The issue selected stays selected until an event says otherwise.
+            applying = true
+            select()
+            applying = false
+        }
+    }
+
+    func outlineViewItemDidExpand(_ notification: Notification) {
+        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
+        expanded.insert(node.id)
+        keep()
+    }
+
+    func outlineViewItemDidCollapse(_ notification: Notification) {
+        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
+        expanded.remove(node.id)
+        keep()
+    }
+
+    // ---- the search and the filter ----
+
+    func controlTextDidChange(_: Notification) {
+        sendSearch()
+    }
+
+    /// The field's action: the clear button and Escape empty the field and send it, which a
+    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
+    @objc private func searchAction() {
+        sendSearch()
+    }
+
+    /// Sends the text of the field, unless it was sent last or is the model's.
+    private func sendSearch() {
+        guard let shown, shown.can(GD_ACTION_issues_search), search.stringValue != searchSent else { return }
+        searchSent = search.stringValue
+        core.send(search.stringValue, gd_send_issues_search)
+    }
+
+    @objc private func stateChosen() {
+        let segment = state.selectedSegment
+        guard segment >= 0, segment < Self.states.count, shown?.can(GD_ACTION_issues_state) == true else { return }
+        core.send(gd_IssueStateChoice(state: Self.states[segment]), gd_send_issues_state)
+    }
+
+    /// All Labels sends none, a label its place in the model's labels.
+    @objc private func labelChosen() {
+        let index = labelMenu.indexOfSelectedItem
+        guard index >= 0, shown?.can(GD_ACTION_issues_label) == true else { return }
+        let choice = index == 0 ? gd_LabelChoice(has_label: 0, label: 0)
+            : gd_LabelChoice(has_label: 1, label: UInt32(index - 1))
+        core.send(choice, gd_send_issues_label)
+    }
+}
+
+/// A row of `gd_IssueRow`, read out of the event, its labels by their names.
+struct IssueEntry: Equatable {
+    let id: String
+    let shortId: String
+    let title: String
+    let labels: [String]
+    let parent: Int?
+    let folder: Bool
+    let progress: String?
+    let blocked: Bool
+    let selected: Bool
+
+    init(_ row: gd_IssueRow, labels names: [String]) {
+        id = text(row.id)
+        shortId = text(row.shortId)
+        title = text(row.title)
+        labels = list(row.labels, row.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+        parent = optional(row.has_parent, row.parent).map(Int.init)
+        folder = row.folder != 0
+        progress = optional(row.has_progress, row.progress)
+        blocked = row.blocked != 0
+        selected = row.selected != 0
+    }
+}
+
+/// A row of the issues: its title, and under it its short id, its labels and "Blocked" where an
+/// open issue blocks it; at its trailing end how many of its sub-issues are done, for a parent.
+final class IssueCell: NSTableCellView {
+    static let id = NSUserInterfaceItemIdentifier("issue")
+    private let title = NSTextField(labelWithString: "")
+    private let shortId = NSTextField(labelWithString: "")
+    private let marks = row([], spacing: 4)
+    private let progress = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = IssueCell.id
+        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        shortId.textColor = .secondaryLabelColor
+        shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
+        marks.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        progress.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        progress.textColor = .secondaryLabelColor
+        progress.setContentHuggingPriority(.required, for: .horizontal)
+        progress.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let byline = row([shortId, marks], spacing: 6)
+        let lines = column([title, byline], spacing: 3)
+        title.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+        byline.clipsToBounds = true
+        lines.setContentHuggingPriority(.init(1), for: .horizontal)
+        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = row([lines, progress], spacing: 6)
+        // The lines take the width the count leaves, which stands at the trailing end.
+        stack.distribution = .fill
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 6)
+        stack.pin(to: self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// The labels on the background of a selection that has the focus turn white, as its text does.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            for case let badge as Badge in marks.arrangedSubviews { badge.emphasize(backgroundStyle == .emphasized) }
+        }
+    }
+
+    func show(_ issue: IssueEntry) {
+        let named = issue.shortId
+        let id = "issue:\(named)"
+        setAccessibilityIdentifier(id)
+        title.stringValue = issue.title
+        title.setAccessibilityIdentifier("\(id).title")
+        shortId.stringValue = issue.shortId
+        progress.stringValue = issue.progress ?? ""
+        progress.isHidden = issue.progress == nil
+        progress.setAccessibilityIdentifier("\(id).progress")
+        marks.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for name in issue.labels {
+            let badge = Badge(name, tint: .systemGray)
+            badge.text.setAccessibilityIdentifier("\(id).label:\(name)")
+            marks.addArrangedSubview(badge)
+        }
+        if issue.blocked {
+            let badge = Badge(GD_TEXT_blocked, tint: .systemOrange)
+            badge.text.setAccessibilityIdentifier("\(id).blocked")
+            marks.addArrangedSubview(badge)
+        }
+        for case let badge as Badge in marks.arrangedSubviews { badge.emphasize(backgroundStyle == .emphasized) }
+    }
+}

@@ -400,11 +400,19 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the app carries in `Contents/Helpers`, over a clone's progress as over a fetch's
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
-  changed files, History and Stashed Changes while the branch has a stash, which collapses in a narrow
+  changed files, History, Issues with the count of the open issues and Stashed Changes while the
+  branch has a stash, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, and whose
-  areas, branches, remotes and worktrees have icons of GitDesk's own, the list and
+  areas, milestones, branches, remotes and worktrees have icons of GitDesk's own, the list and
   the detail
   ([ADR 0213](docs/adr/index.md#0213));
+  the area Issues: under the areas the open milestones with how many of their issues are done,
+  one showing its issues alone; a list under a search field, Open and Closed and the pop-up of
+  the labels, each issue with its short id, its labels and "Blocked", a sub-issue under its
+  parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
+  issue selected, its fields, the issues it names as links that select them, its description
+  and its comments, as text that can be selected
+  ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them
@@ -494,8 +502,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 Not there yet:
 
 - **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
-  of the machine and sends every action but those of the area Issues, whose row it shows with
-  the changes' symbol and whose view it doesn't draw, as `zig build shell-report` counts them.
+  of the machine and sends every action, as `zig build shell-report` counts them. The area
+  Issues writes nothing: it has no New Issue, Comment, Close Issue or Sync Issues.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
 known and no task ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)),

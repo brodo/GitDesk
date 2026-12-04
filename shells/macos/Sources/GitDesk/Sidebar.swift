@@ -5,7 +5,10 @@ import AppKit
 import CGitDesk
 
 /// The sidebar: a row for each area of the repository the model of the main view lists, with its
-/// symbol, its title and its badge; then the group Branches, the local branches as the core's
+/// symbol, its title and its badge; then the group Milestones while the model lists milestones,
+/// each with how many of its issues are done, a click sending `milestone.select`, the one whose
+/// issues are shown selected (docs/adr/0286-issues-are-an-area-of-the-window.md); then the group
+/// Branches, the local branches as the core's
 /// tree, its folders with disclosure triangles; then the group Remote Branches, a row for each
 /// remote holding its branches as the same tree; then the group Worktrees while the model lists
 /// worktrees. The area shown or the branch shown is selected. Selecting an area's row sends
@@ -34,17 +37,22 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var remoteBranches = Tree()
     /// The rows of the group Worktrees, as the model lists them.
     private var worktrees: [WorktreeEntry] = []
+    /// The rows of the group Milestones, as the model lists them.
+    private var milestones: [MilestoneEntry] = []
     /// A row's item, one object per area, per remote, branch or folder by its id, per worktree by
-    /// its folder, and one for each group, kept between events as an outline view needs.
+    /// its folder, per milestone by its id, and one for each group, kept between events as an
+    /// outline view needs.
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
     private var worktreeNodes: [String: WorktreeNode] = [:]
+    private var milestoneNodes: [String: MilestoneNode] = [:]
     /// The rows under each item, by the item, and the top's under nil, as `rowsUnder` made them
     /// for the rows drawn; emptied as rows are given.
     private var under: [ObjectIdentifier?: [Any]] = [:]
     private let group = Group("branches")
     private let remoteGroup = Group("remoteBranches")
     private let worktreeGroup = Group("worktrees")
+    private let milestoneGroup = Group("milestones")
     /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
     /// and its groups closed across launches (docs/adr/index.md#0215).
     private var repository: String?
@@ -81,6 +89,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let path: String
         init(_ path: String) {
             self.path = path
+        }
+    }
+
+    /// The row of a milestone: its id, which the core names it by.
+    private final class MilestoneNode {
+        let id: String
+        init(_ id: String) {
+            self.id = id
         }
     }
 
@@ -121,6 +137,21 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             current = item.current != 0
             locked = item.locked != 0
             prunable = item.prunable != 0
+        }
+    }
+
+    /// A row of `gd_MilestoneItem`, read out of the event.
+    private struct MilestoneEntry {
+        let id: String
+        let name: String
+        let progress: String
+        let selected: Bool
+
+        init(_ item: gd_MilestoneItem) {
+            id = text(item.id)
+            name = text(item.name)
+            progress = text(item.progress)
+            selected = item.selected != 0
         }
     }
 
@@ -236,6 +267,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     static func name(_ area: gd_Area) -> String {
         switch area {
         case GD_Area_history: "history"
+        case GD_Area_issues: "issues"
         case GD_Area_stash: "stash"
         default: "changes"
         }
@@ -244,6 +276,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private static func symbol(_ area: gd_Area) -> SidebarIcon {
         switch area {
         case GD_Area_history: .history
+        case GD_Area_issues: .issues
         case GD_Area_stash: .stash
         default: .changes
         }
@@ -255,16 +288,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func render(_ main: Shown) {
         shown = main
         let sidebar = RepositoryModel(main.main)?.sidebar
-        // The areas, which are few, are read in every event: the one selected is not in the key.
+        // The areas and the milestones, which are few, are read in every event: the one selected is
+        // not in the key.
         areas = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []
+        milestones = sidebar.map { list($0.milestones, $0.milestones_len).map(MilestoneEntry.init) } ?? []
         // Another repository: its folders open are those it had.
         let givenRepository: String? = sidebar.flatMap { optional($0.has_repository, $0.repository) }
         let sameRepository = givenRepository == repository
         if !sameRepository {
             repository = givenRepository
-            expanded = Set(Self.key(repository).flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? [])
-            closed = Set(Self.key(repository, of: "groups").flatMap { UserDefaults.standard.stringArray(forKey: $0) }
-                ?? [])
+            expanded = KeptRows.read(Self.key(repository))
+            closed = KeptRows.read(Self.key(repository, of: "groups"))
             marked = []
         }
         // The rows are read and drawn again only where the core says they may differ: an area or its
@@ -286,6 +320,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         select()
         applying = false
         outline.isEnabled = main.can(GD_ACTION_area_select) || main.can(GD_ACTION_branch_show)
+            || main.can(GD_ACTION_milestone_select)
         // The button of the group Worktrees, whose header is drawn again only when its rows change.
         let header = outline.row(forItem: worktreeGroup)
         if header >= 0, let cell = outline.view(atColumn: 0, row: header, makeIfNecessary: false) as? GroupCell {
@@ -295,7 +330,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     /// Opens the groups the user didn't close, the remotes and folders the user left open, and
     /// those that hold the branch checked out or the one selected where it is new in the tree; the
-    /// group of the branch selected opens too, as a selection stays in sight.
+    /// group of the branch or the milestone selected opens too, as a selection stays in sight.
     private func open() {
         let trees = [branches, remoteBranches]
         for (header, tree) in zip([group, remoteGroup], trees) {
@@ -304,8 +339,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 if row.selected { closed.remove(header.name) }
             }
         }
-        for (header, rows) in [(worktreeGroup, worktrees.count), (group, branches.rows.count),
-                               (remoteGroup, remoteBranches.rows.count)] where rows > 0 {
+        if milestones.contains(where: \.selected) { closed.remove(milestoneGroup.name) }
+        let groups = [(milestoneGroup, milestones.count), (worktreeGroup, worktrees.count),
+                      (group, branches.rows.count), (remoteGroup, remoteBranches.rows.count)]
+        for (header, rows) in groups where rows > 0 {
             if closed.contains(header.name) {
                 outline.collapseItem(header)
             } else {
@@ -325,11 +362,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// Selects the row of the area shown or of the branch shown, as the model says.
+    /// Selects the row of the area shown, of the milestone shown or of the branch shown, as the
+    /// model says.
     private func select() {
         let branch = branches.rows.first(where: \.selected) ?? remoteBranches.rows.first(where: \.selected)
+        let milestone = milestones.first(where: \.selected).flatMap { milestoneNodes[$0.id] }
         if let area = areas.first(where: \.selected), let row = rows[area.area.rawValue] {
             outline.selectRowIndexes([outline.row(forItem: row)], byExtendingSelection: false)
+        } else if let milestone, outline.row(forItem: milestone) >= 0 {
+            outline.selectRowIndexes([outline.row(forItem: milestone)], byExtendingSelection: false)
         } else if let branch, let node = nodes[branch.id], outline.row(forItem: node) >= 0 {
             outline.selectRowIndexes([outline.row(forItem: node)], byExtendingSelection: false)
         } else {
@@ -362,6 +403,18 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return worktrees.first { $0.path == node.path }
     }
 
+    private func milestoneNode(_ id: String) -> MilestoneNode {
+        if let node = milestoneNodes[id] { return node }
+        let node = MilestoneNode(id)
+        milestoneNodes[id] = node
+        return node
+    }
+
+    private func milestone(of item: Any?) -> MilestoneEntry? {
+        guard let node = item as? MilestoneNode else { return nil }
+        return milestones.first { $0.id == node.id }
+    }
+
     /// The rows under `item`, made once per item for the rows drawn: the outline asks for each
     /// child by its index.
     private func rowsUnder(_ item: Any?) -> [Any] {
@@ -372,8 +425,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return made
     }
 
-    /// The rows under `item`: the areas and the groups at the top, the rows at the top of a group
-    /// of branches, a remote's or a folder's own, and the worktrees.
+    /// The rows under `item`: the areas and the groups at the top, the milestones, the rows at the
+    /// top of a group of branches, a remote's or a folder's own, and the worktrees.
     private func makeRowsUnder(_ item: Any?) -> [Any] {
         if item == nil {
             let areaRows: [Any] = areas.map { area in
@@ -382,11 +435,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 rows[area.area.rawValue] = row
                 return row
             }
-            return areaRows + (branches.rows.isEmpty ? [] : [group])
+            return areaRows + (milestones.isEmpty ? [] : [milestoneGroup]) + (branches.rows.isEmpty ? [] : [group])
                 + (remoteBranches.rows.isEmpty ? [] : [remoteGroup]) + (worktrees.isEmpty ? [] : [worktreeGroup])
         }
         if (item as? Group) === worktreeGroup {
             return worktrees.map { worktreeNode($0.path) }
+        }
+        if (item as? Group) === milestoneGroup {
+            return milestones.map { milestoneNode($0.id) }
         }
         for (header, tree) in [(group, branches), (remoteGroup, remoteBranches)] {
             let under: [Int]?
@@ -439,13 +495,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return rowView.subviews.first { view in view.identifier.map(keys.contains) == true } as? NSButton
     }
 
-    /// An area and a branch are selected; a group, a remote, a folder and a worktree are not.
+    /// An area, a milestone and a branch are selected; a group, a remote, a folder and a worktree
+    /// are not.
     func outlineView(_: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        item is Row || entry(of: item)?.kind == GD_BranchRowKind_branch
+        item is Row || item is MilestoneNode || entry(of: item)?.kind == GD_BranchRowKind_branch
     }
 
     func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
         if let row = item as? Row { return text(gd_Area_text(row.area)) }
+        if let milestone = milestone(of: item) { return milestone.name }
         guard let entry = entry(of: item), entry.kind == GD_BranchRowKind_branch else { return nil }
         return entry.name
     }
@@ -455,9 +513,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
                 ?? GroupCell(core: core)
             let title = header === worktreeGroup ? GD_TEXT_worktrees
+                : header === milestoneGroup ? GD_TEXT_milestones
                 : header === remoteGroup ? GD_TEXT_remote_branches : GD_TEXT_branches
             cell.show(title, identifier: "sidebar.\(header.name)", adds: header === worktreeGroup)
             if let shown { cell.enable(shown) }
+            return cell
+        }
+        if let entry = milestone(of: item) {
+            // Its name, and how many of its issues are done as its badge.
+            let cell = outline.makeView(withIdentifier: AreaCell.id, owner: nil) as? AreaCell ?? AreaCell()
+            cell.show(title: entry.name, badge: entry.progress, symbol: .milestone, help: entry.name,
+                      identifier: "sidebar.milestone:\(entry.id)")
             return cell
         }
         if let entry = worktree(of: item) {
@@ -501,6 +567,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let row = item as? Row, let picked = areas.first(where: { $0.area == row.area }), !picked.selected,
            shown?.can(GD_ACTION_area_select) == true {
             core.send(gd_AreaChoice(area: picked.area), gd_send_area_select)
+        } else if let picked = milestone(of: item), !picked.selected, shown?.can(GD_ACTION_milestone_select) == true {
+            core.send(picked.id, gd_send_milestone_select)
         } else if let picked = entry(of: item), let branch = picked.branch, !picked.selected,
                   shown?.can(picked.remote == nil ? GD_ACTION_branch_show : GD_ACTION_remoteBranch_show) == true {
             if let remote = picked.remote {
@@ -542,10 +610,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     /// Writes the folders open and the groups closed of the repository drawn.
     private func keep() {
-        if let key = Self.key(repository) { UserDefaults.standard.set(Array(expanded).sorted(), forKey: key) }
-        if let key = Self.key(repository, of: "groups") {
-            UserDefaults.standard.set(Array(closed).sorted(), forKey: key)
-        }
+        KeptRows.write(expanded, Self.key(repository))
+        KeptRows.write(closed, Self.key(repository, of: "groups"))
     }
 
     /// A click on a remote's or a folder's row, not on its triangle, which opens or closes it by
@@ -630,5 +696,19 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         guard let branch = dropBranch(info, on: item, child: index), let shas, !shas.isEmpty else { return false }
         core.drag(commits: shas, onto: branch)
         return true
+    }
+}
+
+/// The rows of an outline a person opened or closed, by their ids, kept in the user defaults under
+/// a key of the outline's, as an outline view's autosave of its expanded items keeps them: the
+/// sidebar's folders and groups, and the parents of the issues. None is kept or read without a
+/// key, as while a UI script drives the app.
+enum KeptRows {
+    static func read(_ key: String?) -> Set<String> {
+        Set(key.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? [])
+    }
+
+    static func write(_ rows: Set<String>, _ key: String?) {
+        if let key { UserDefaults.standard.set(Array(rows).sorted(), forKey: key) }
     }
 }

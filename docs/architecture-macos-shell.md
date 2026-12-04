@@ -56,7 +56,8 @@ Why: [ADR 0045](adr/index.md#0045).
   - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a
     repository that can't be found), `ChangesScreen.swift`, `HistoryScreen.swift` with
     `CommitCell.swift`, `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
-    `StashScreen.swift`, and `CommittedFiles.swift`, the files of a commit or of the stash
+    `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
+    `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read) and `DiffGutter.swift`
@@ -156,7 +157,22 @@ Why: [ADR 0045](adr/index.md#0045).
   restores it as it reloads, beside the remotes and folders the sidebar opens itself for the
   branch checked out or selected. The groups the user closed by their headers' disclosure
   control are the sidebar's too, kept so in `sidebar.groups.<path>` by the group's name; the
-  core lists a group's rows whether it is open or not. The view is drawn
+  core lists a group's rows whether it is open or not. The group Milestones, under the areas,
+  draws the rows of `Sidebar.milestones`, which it reads in every event as it reads the areas,
+  each with the milestone's `progress` as its badge; a click on one sends `milestone.select`
+  with its id, and the one the model marks `selected` is selected in place of the row Issues.
+  The area Issues (`IssuesScreen.swift`, `IssueDetail.swift`,
+  [ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)) draws the `IssuesModel`: its search
+  field sends `issues.search` as the changes' filter sends its text, Open and Closed, a segmented
+  control of `IssueState.text`, `issues.state`, and the pop-up of the labels, "All Labels"
+  (`GD_TEXT_all_labels`) then the model's `labels`, `issues.label` with the place of the label
+  picked, or none. Its rows are an outline built from each row's `parent`, a row that is a
+  `folder` expandable, and are drawn again only where what they show differs from the rows drawn,
+  as the shell compares them; the parents open are the shell's, kept by the issue's id in
+  `issues.folders.<path>` as the sidebar keeps its folders, and the parents of the issue selected
+  open as it is newly selected. The detail draws `IssuesModel.issue`, laid out again only where
+  it differs, so a selection of its text stays, its links sending `issue.select`, and the
+  model's `placeholder` while none is selected. The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
   ([ADR 0169](adr/index.md#0169)), its controls enabled and their help by what its own entry
@@ -422,7 +438,8 @@ Why: [ADR 0045](adr/index.md#0045).
   is one of the platform's words it lists, no text is built, and only `Bridge.swift`,
   `Effects.swift` and `UIScript.swift` do IO; `UIScript.swift` alone reads whether a script
   drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
-  the sidebar and its folders in the user defaults ([section 5](architecture-testing.md)).
+  the sidebar, its folders and the issues' parents open in the user defaults
+  ([section 5](architecture-testing.md)).
   What the platform's controls do by themselves stays the shell's: the history's combo box of
   the branch to compare with completes a name typed with the first branch of the model's list
   that starts with it, as an `NSComboBox` that `completes` does from a list of its own, which one

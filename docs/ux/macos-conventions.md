@@ -131,9 +131,14 @@ GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
 [ADR 0213](../adr/index.md#0213)): the
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
-repository, Changes, History and Stashed Changes while there is a stash, each row with a symbol
-in the accent color, its title, and the count of the changed files beside Changes; the row of the
+repository, Changes, History, Issues and Stashed Changes while there is a stash, each row with a
+symbol in the accent color, its title, and its count beside it, of the changed files or of the
+open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
+"Milestones" lists the open milestones of the repository's issues, each with a signpost, its
+name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
+alone, its row selected in place of Issues
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Under it, the group
 "Branches" lists the local branches as a tree, a name split at each `/` into folders, as
 deep as the names go: a departure from the two levels, since a branch is a place the list shows
 the commits of and its folders are the user's own hierarchy, which disclosure triangles group
@@ -214,7 +219,8 @@ right click on a row asks the core for the row's menu. Space includes or leaves 
 file selected, as its checkbox does (see [Accessibility](#accessibility)). The sidebar is an outline view in the
 sidebar style (`Sidebar.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
 areas, then the groups Branches, Remote Branches and Worktrees, whose headers have the sidebar's
-disclosure control and whose remotes and folders have disclosure triangles. A remote or a folder
+disclosure control and whose remotes and folders have disclosure triangles; the group
+Milestones has the same header. A remote or a folder
 starts closed; one that holds the branch checked out or the
 branch shown opens as that row shows. A click on its triangle or on its row opens or closes it,
 and Option opens or closes everything under it; a remote or a folder is never selected and has
@@ -390,15 +396,17 @@ issue selected".
   folder, the remote's with a cloud on it, History as a clock with an arrow around it, Stashes
   as a clipboard, and a worktree as a folder's outline with a row of marks in it.
 
-GitDesk: six icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
+GitDesk: eight icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
 each an SVG of `shells/macos/Icons`, on a grid of 16 with one stroke of 1.2 and round ends,
 which the bundle holds among its resources and the shell draws by its name as a template image,
 in the accent color, 14, 16 or 18 points square by the sidebar's size people chose in the
 system's settings, small, medium or large, and drawn again where that changes (`IconCell`). A
 branch is three nodes joined by a line and a curve, as GitHub Desktop's and Tower's is;
 a remote a cloud with a node under it; a worktree a folder with a small branch on it; Changes
-a sheet with a plus and a minus; History three commits on a line beside a clock;
-Stashed Changes a sheet in a tray. A folder of branches has the symbol `folder` and the row
+a sheet with a plus and a minus; History three commits on a line beside a clock; Issues a
+circle with a dot in it, as GitHub marks an open issue; a milestone a signpost, as GitHub's is;
+Stashed Changes a sheet in a tray. The placeholder of the detail of the issues shows the icon
+of Issues, 44 points square, in tertiary color. A folder of branches has the symbol `folder` and the row
 checked out or open `checkmark`, and every other icon of the app is a symbol of SF Symbols,
 loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
 
@@ -726,8 +734,9 @@ Editor, Open File with Default Program, Reveal File in Finder; Copy File Path, C
 File Path), Edit (Undo,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
-⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Stashed Changes
-⌘3; Show Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
+⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
+Stashed Changes ⌘4, in the order of the sidebar's rows, each its place as its key; Show
+Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
 Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
 Reorder Commit, Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag), Window
@@ -1138,9 +1147,11 @@ answered.
   labels are nouns in title case, of about the same width, five to seven at most.
 - **Each segment has a tooltip** where the app has tooltips.
 
-GitDesk: the shell has no segmented control. The sidebar's rows move between the areas of a
-repository
-([ADR 0213](../adr/index.md#0213)).
+GitDesk: the sidebar's rows move between the areas of a repository, not a segmented control
+([ADR 0213](../adr/index.md#0213)). The one segmented control, Open and Closed over the issues,
+selects which issues the list shows and switches no view (see
+[A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)); its
+segments have no tooltip, as the core words none.
 
 ## Accessibility
 
@@ -1246,7 +1257,7 @@ says that the click was taken.
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
-Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘⌫,
+Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘⌫,
 ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A and ⌃⌘S. The table has no key with K or R.
 
