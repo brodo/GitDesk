@@ -17,7 +17,7 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   only the last takes its steps. A call replaces only the older call of its operation and its
   subject, the working tree open when it was made: a repository is open in one window at most, so
   a refresh, a diff, a comparison or a page of the history of one window ends none of another's
-  ([ADR 0286](adr/0286-latest-wins-of-one-subject.md)). A reading of a working tree the window
+  ([ADR 0287](adr/0287-latest-wins-of-one-subject.md)). A reading of a working tree the window
   has left since runs to its end, and what it brings is dropped. A diff only reads the
   repository, so the newest starts at once, beside the replaced call's effect in flight, whose
   outcome no step takes. A replaced call that changes the repository holds it until its effect

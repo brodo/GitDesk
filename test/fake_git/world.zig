@@ -288,7 +288,7 @@ pub const World = struct {
     reads: std.AutoHashMapUnmanaged(u64, std.ArrayList(Read)) = .empty,
     answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
     /// The calls a newer call of their operation and their working tree replaced while their effect
-    /// was in flight (docs/adr/0286-latest-wins-of-one-subject.md), as the
+    /// was in flight (docs/adr/0287-latest-wins-of-one-subject.md), as the
     /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
     /// (`replaced`, `handCalls`).
     superseded: std.AutoHashMapUnmanaged(u64, void) = .empty,
