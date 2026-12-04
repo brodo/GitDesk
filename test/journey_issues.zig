@@ -635,8 +635,13 @@ fn selected(id: []const u8) !*Journey {
 
 /// The change the newest call of `Op.EditIssue` writes.
 fn change(j: *Journey) !t.IssueChange {
-    const r = (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue";
-    return r.change;
+    return changeOf(j, .@"Op.EditIssue");
+}
+
+/// The change the newest call of `op`, which writes one, writes.
+fn changeOf(j: *Journey, comptime op: M.Operation) !t.IssueChange {
+    const r = (try j.request(op)).request;
+    return @field(r, @tagName(op)).change;
 }
 
 test "the title and the description are edited in place, and the title is needed" {
@@ -740,4 +745,103 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     j.send(.@"issue.select", .{ .issue = blocker_id });
     j.send(.@"issue.blockedBy", .{ .blockedBy = &.{sub_id} });
     try expectEqual(0, j.unresolved());
+}
+
+test "Comment writes the comment typed, which is needed, and the field is empty again" {
+    const j = try selected(blocker_id);
+    defer j.destroy();
+    // An empty field says nothing, and Comment is not offered.
+    try expect(!(try j.can(.@"issue.comment")));
+    try expectEqual(null, (try j.form(.IssueForm)).fields.comment);
+    j.edit(.{ .IssueForm = .{ .comment = "  " } });
+    try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.comment.?);
+    try expect(!(try j.can(.@"issue.comment")));
+    j.edit(.{ .IssueForm = .{ .comment = " Seen here too.\n" } });
+    try expect(try j.can(.@"issue.comment"));
+    j.send(.@"issue.comment", {});
+    try expectEqualStrings("Seen here too.", (try changeOf(j, .@"Op.CommentOnIssue")).comment);
+    try expectEqualStrings("Commenting\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.CommentOnIssue", .{ .@"Git.EditIssue" = {} });
+    var commented = example.issues[0..].*;
+    commented[3].comments = &.{.{ .author = ada, .text = "Seen here too." }};
+    try j.answer(.@"Op.CommentOnIssue", .{ .@"Git.Issues" = .{
+        .issues = &commented,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    } });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(1, (try issues(j)).issue.?.comments.len);
+    // Written, the field is empty again, and says nothing.
+    const form = try j.form(.IssueForm);
+    try expectEqual(null, form.fields.comment);
+    try expect(!(try j.can(.@"issue.comment")));
+
+    // A comment that fails stays in its field; one typed for another issue goes with it.
+    j.edit(.{ .IssueForm = .{ .comment = "Again." } });
+    j.send(.@"issue.comment", {});
+    try j.fail(.@"Op.CommentOnIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    try j.answer(.@"Op.CommentOnIssue", .{ .@"Git.Issues" = example });
+    try expectEqualStrings("Couldn't Comment", (try j.modelOf(.ErrorDialog)).title);
+    j.send(.@"dialog.cancel", {});
+    try expectEqualStrings("Again.", (try j.form(.IssueForm)).fields.comment.?);
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try expectEqual(null, (try j.form(.IssueForm)).fields.comment);
+}
+
+test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue one under no closed issue" {
+    const j = try selected(blocker_id);
+    defer j.destroy();
+    // An open issue: Close, and no Reopen.
+    try expect(try j.can(.@"issue.close"));
+    try expectEqualStrings("The issue is open", (try j.withheld(.@"issue.reopen")).?.why);
+    j.send(.@"issue.close", {});
+    try expectEqual(.closed, (try changeOf(j, .@"Op.CloseIssue")).state);
+    try expectEqualStrings("Closing the issue\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.EditIssue" = {} });
+    var closed = example.issues[0..].*;
+    closed[3].state = .closed;
+    closed[3].workflow = null;
+    const after: t.Issues = .{
+        .issues = &closed,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    };
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = after });
+    try expectEqual(0, j.unresolved());
+    // The list and the count follow: the issue is closed, and the area shows the open ones.
+    try expectEqual(.closed, (try issues(j)).issue.?.state);
+    try expectEqualStrings("2", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+    try expectRows(j, &.{ parent_id, sub_id });
+    try expectEqualStrings("The issue is closed", (try j.withheld(.@"issue.close")).?.why);
+    j.send(.@"issue.reopen", {});
+    try expectEqual(.open, (try changeOf(j, .@"Op.ReopenIssue")).state);
+    try expectEqualStrings("Reopening the issue\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.ReopenIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.ReopenIssue", .{ .@"Git.Issues" = example });
+
+    // A parent with an open sub-issue is not closed; a sub-issue under a closed one not reopened.
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try expectEqualStrings(
+        "A sub-issue is open: close the sub-issues first",
+        (try j.withheld(.@"issue.close")).?.why,
+    );
+    var under_closed = example.issues[0..].*;
+    under_closed[0].state = .closed;
+    under_closed[1].state = .closed;
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{
+        .issues = &under_closed,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    } });
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try expectEqualStrings(
+        "Its parent is closed: reopen the parent first",
+        (try j.withheld(.@"issue.reopen")).?.why,
+    );
+    try expect(try j.can(.@"issue.reopen") == false);
 }

@@ -101,6 +101,28 @@ pub fn createBranchWithheld(reason: t.CreateBranchWithheld) []const u8 {
     };
 }
 
+/// Why Close Issue is not offered (docs/adr/0286-issues-are-an-area-of-the-window.md). The detail
+/// shows it for an open issue alone.
+pub fn closeIssueWithheld(reason: t.CloseIssueWithheld) []const u8 {
+    return switch (reason) {
+        .noIssue => no_issue,
+        .closed => "The issue is closed",
+        .openSubIssues => "A sub-issue is open: close the sub-issues first",
+    };
+}
+
+/// Why Reopen Issue is not offered. The detail shows it for a closed issue alone.
+pub fn reopenIssueWithheld(reason: t.ReopenIssueWithheld) []const u8 {
+    return switch (reason) {
+        .noIssue => no_issue,
+        .open => "The issue is open",
+        .closedAbove => "Its parent is closed: reopen the parent first",
+    };
+}
+
+/// Shown nowhere: the detail of an issue shows only while one is selected.
+const no_issue = "No issue is selected";
+
 /// Why Rename… of the current branch is not offered.
 pub fn renameBranchWithheld(reason: t.RenameBranchWithheld) []const u8 {
     return switch (reason) {

@@ -108,6 +108,39 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
     },
+    // Write the comment "Add a comment" holds on the issue selected, and read the issues again;
+    // done, the field is empty again.
+    .{
+        .name = .@"Op.CommentOnIssue",
+        .then = .stay,
+        .errors = &.{
+            .{ .name = .@"Form.Invalid", .do = .stay },
+            .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
+        },
+        .request = t.IssueEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+    },
+    // Close the issue selected, or open it again, and read the issues again.
+    .{
+        .name = .@"Op.CloseIssue",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .request = t.IssueEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+    },
+    .{
+        .name = .@"Op.ReopenIssue",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .request = t.IssueEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+    },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.
     .{

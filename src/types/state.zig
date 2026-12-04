@@ -14,6 +14,7 @@ const MergeStrategy = params.MergeStrategy;
 const ShellCans = settings.ShellCans;
 const StateSettings = settings.StateSettings;
 const RepositoryAlias = effects.RepositoryAlias;
+const IssueState = @import("issues.zig").IssueState;
 
 /// Why continuing what waits is not offered: the reasons of the condition `canContinue`
 /// (docs/adr/index.md#0178).
@@ -165,7 +166,25 @@ pub const WindowState = struct {
     selection: Selection,
     history: History,
     filter: Filter = .{},
+    issues: IssuesLive = .{},
 };
+
+/// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md).
+pub const IssuesLive = struct {
+    /// Open or closed; null while no issue the issues read hold is selected.
+    selected: ?IssueState = null,
+    /// A sub-issue of it, or of one under it, is open: git-native-issuez closes it not.
+    openSubIssues: bool = false,
+    /// Its parent, or one above that, is closed: git-native-issuez opens it not again.
+    closedAbove: bool = false,
+};
+
+/// Why Close Issue is not offered: the condition `canCloseIssue`.
+pub const CloseIssueWithheld = enum { noIssue, closed, openSubIssues };
+
+/// Why Reopen Issue is not offered: the condition `canReopenIssue`.
+pub const ReopenIssueWithheld = enum { noIssue, open, closedAbove };
 
 /// The repositories shown under an alias, by their path, and the one open, as the conditions of
 /// removing an alias read them

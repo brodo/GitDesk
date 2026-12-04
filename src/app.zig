@@ -412,6 +412,10 @@ pub const Window = struct {
     pub const editIssueText = area_issues.editIssueText;
     pub const issueEdit = area_issues.issueEdit;
     pub const issueEdited = area_issues.issueEdited;
+    pub const issuesLive = area_issues.live;
+    pub const commentRequest = area_issues.commentRequest;
+    pub const stateRequest = area_issues.stateRequest;
+    pub const commented = area_issues.commented;
     pub const filterIssues = area_issues.filterIssues;
     pub const issueOf = area_issues.issueOf;
     pub const shownMilestone = area_issues.shownMilestone;
@@ -724,6 +728,7 @@ pub const Window = struct {
                 .compareRebaseRewritesUpstream = app.compareRebaseRewritesUpstream(),
                 .moveRewritesUpstream = app.moveRewritesUpstream(),
             },
+            .issues = app.issuesLive(),
         };
     }
 
@@ -1041,6 +1046,8 @@ pub const Window = struct {
             .canPush => texts.pushWithheld(reason),
             .changesOnBranch => texts.stashWithheld(a, reason, app.st().operation, conflicted),
             .canCreateBranch => texts.createBranchWithheld(reason),
+            .canCloseIssue => texts.closeIssueWithheld(reason),
+            .canReopenIssue => texts.reopenIssueWithheld(reason),
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
             .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, reason, action, app.st().operation),

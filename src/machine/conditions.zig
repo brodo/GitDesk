@@ -585,6 +585,22 @@ pub fn Of(comptime M: type) type {
             return value;
         }
 
+        /// The issue selected is open, and no issue under it is.
+        pub fn canCloseIssue(selected: ?t.IssueState, openSubIssues: bool) uim.Holds(t.CloseIssueWithheld) {
+            const state = selected orelse return .{ .no = .noIssue };
+            if (state == .closed) return .{ .no = .closed };
+            if (openSubIssues) return .{ .no = .openSubIssues };
+            return .yes;
+        }
+
+        /// The issue selected is closed, and no issue above it is.
+        pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
+            const state = selected orelse return .{ .no = .noIssue };
+            if (state == .open) return .{ .no = .open };
+            if (closedAbove) return .{ .no = .closedAbove };
+            return .yes;
+        }
+
         /// A relation: a stash is only there while HEAD is on a branch with a commit, as git
         /// names one only there (ADR 0247).
         pub fn stashOnBranch(stash: bool, tip: t.Tip) bool {

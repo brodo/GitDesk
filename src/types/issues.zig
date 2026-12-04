@@ -115,6 +115,10 @@ pub const IssueChange = union(enum) {
     parent: MaybeId,
     /// The issues that block it, by their ids.
     blockedBy: Additions,
+    /// A comment on it, as it was written.
+    comment: []const u8,
+    /// Closed, or open again.
+    state: IssueState,
 };
 
 /// An issue or a milestone a change names, by its id; null for none.

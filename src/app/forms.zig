@@ -331,8 +331,10 @@ fn check(
         .CreateAliasDialog => errors.alias = required(v.alias),
         .NewIssueDialog => newIssue(a, facts.issues, v, errors),
         // A title is checked while it is edited, which its field holds.
-        .IssueForm => if (v.title != null) {
-            errors.title = titleError(v.title);
+        // A comment is needed of Comment, which the field is for alone.
+        .IssueForm => {
+            if (v.title != null) errors.title = titleError(v.title);
+            errors.comment = required(v.comment);
         },
         .AddWorktreeDialog => {
             errors.name = required(v.name);

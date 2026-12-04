@@ -286,6 +286,8 @@ pub const PullWithheld = state.PullWithheld;
 pub const PushWithheld = state.PushWithheld;
 pub const RemoteActionWithheld = state.RemoteActionWithheld;
 pub const StashWithheld = state.StashWithheld;
+pub const CloseIssueWithheld = state.CloseIssueWithheld;
+pub const ReopenIssueWithheld = state.ReopenIssueWithheld;
 pub const CreateBranchWithheld = state.CreateBranchWithheld;
 pub const RenameBranchWithheld = state.RenameBranchWithheld;
 pub const DeleteBranchWithheld = state.DeleteBranchWithheld;
@@ -310,6 +312,7 @@ pub const Repo = state.Repo;
 pub const Selection = state.Selection;
 pub const History = state.History;
 pub const Filter = state.Filter;
+pub const IssuesLive = state.IssuesLive;
 pub const State = state.State;
 
 pub const Notice = models.Notice;

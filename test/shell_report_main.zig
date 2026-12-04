@@ -31,6 +31,10 @@ const todos = [_]report.Todo{
     .{ .name = "issue.milestone", .issue = "aebe360" },
     .{ .name = "issue.parent", .issue = "aebe360" },
     .{ .name = "issue.blockedBy", .issue = "aebe360" },
+    // Comment, Close Issue and Reopen Issue.
+    .{ .name = "issue.comment", .issue = "aebe360" },
+    .{ .name = "issue.close", .issue = "aebe360" },
+    .{ .name = "issue.reopen", .issue = "aebe360" },
 };
 
 /// The file of the shell that is no part of what it draws.

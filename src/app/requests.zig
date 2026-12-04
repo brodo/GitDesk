@@ -222,6 +222,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),
         .@"Op.EditIssue" => return Window.issueEdit(a, app, call),
+        .@"Op.CommentOnIssue" => return Window.commentRequest(a, app),
+        .@"Op.CloseIssue" => return Window.stateRequest(a, op, app, .closed),
+        .@"Op.ReopenIssue" => return Window.stateRequest(a, op, app, .open),
         .@"Op.IgnorePath" => ignore: {
             const file: t.Path = .{ .path = p.path };
             break :ignore .{ .pattern = switch (call.action) {

@@ -113,7 +113,11 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         // The write, then the issues read again (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.CreateIssue" => &.{ .{ .@"Git.CreateIssue" = r }, .@"Git.Issues" },
-        .@"Op.EditIssue" => &.{ .{ .@"Git.EditIssue" = r }, .@"Git.Issues" },
+        .@"Op.EditIssue",
+        .@"Op.CommentOnIssue",
+        .@"Op.CloseIssue",
+        .@"Op.ReopenIssue",
+        => &.{ .{ .@"Git.EditIssue" = r }, .@"Git.Issues" },
         // What changed, then the branch published to the remote just set
         // (docs/adr/index.md#0121).
         .@"Op.SaveRepositorySettings" => &.{

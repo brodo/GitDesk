@@ -1007,6 +1007,51 @@ test "a change of an issue is written the same: its title, description, labels, 
     try f.fails(.@"Git.EditIssue", loop);
 }
 
+test "a comment, a close and a reopen are written the same, and a close of a parent with an open sub-issue fails" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    try bothWithIssues(s, f, repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const changes = [_]t.IssueChange{ .{ .comment = "Seen.\n\nTwice." }, .{ .state = .closed } };
+    for (changes) |each| {
+        try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[3], .change = each });
+        try f.call(.@"Git.EditIssue", .{ .issue = ids[3], .change = each });
+    }
+    inline for (.{ try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}) }) |read| {
+        const issue = for (read.issues) |each| {
+            if (std.mem.eql(u8, each.id, ids[3])) break each;
+        } else return error.TestExpectedIssue;
+        try expectEqual(.closed, issue.state);
+        try expectEqual(null, issue.workflow);
+        // The close is no comment.
+        try expectEqual(1, issue.comments.len);
+        try std.testing.expectEqualStrings("Seen.\n\nTwice.", issue.comments[0].text);
+        try std.testing.expectEqualStrings("Ada Lovelace", issue.comments[0].author.name);
+    }
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[3], .change = .{ .state = .open } });
+    try f.call(.@"Git.EditIssue", .{ .issue = ids[3], .change = .{ .state = .open } });
+    try expectSameStates(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+    // The list's issue has its open sub-issue: neither closes it.
+    const close: t.IssueEdit = .{ .issue = ids[0], .change = .{ .state = .closed } };
+    try std.testing.expectEqualStrings(
+        "the issue has open sub-issues; close them first",
+        try s.expectFailure(.@"Git.EditIssue", repo, close),
+    );
+    try f.fails(.@"Git.EditIssue", close);
+}
+
+/// Each issue of `real` and `faked` is in the same state, in the same order.
+fn expectSameStates(real: t.Issues, faked: t.Issues) !void {
+    try expectEqual(real.issues.len, faked.issues.len);
+    for (real.issues, faked.issues) |x, y| {
+        try std.testing.expectEqualStrings(x.id, y.id);
+        try expectEqual(x.state, y.state);
+    }
+}
+
 fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
     try std.testing.expectEqualSlices(u32, x, y);
     try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);

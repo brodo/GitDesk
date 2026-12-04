@@ -98,6 +98,9 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CreateBranch" => "Couldn't Create the Branch",
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
+        .@"Op.CommentOnIssue" => "Couldn't Comment",
+        .@"Op.CloseIssue" => "Couldn't Close the Issue",
+        .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
         .@"Op.CreateRepository" => "Couldn't Create the Repository",
         .@"Op.CreateTag" => "Couldn't Create the Tag",
         .@"Op.DeleteBranch" => "Couldn't Delete the Branch",
@@ -437,6 +440,18 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Reading the issues\u{2026}"
         else
             "Changing the issue\u{2026}",
+        .@"Op.CommentOnIssue" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Commenting\u{2026}",
+        .@"Op.CloseIssue" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Closing the issue\u{2026}",
+        .@"Op.ReopenIssue" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Reopening the issue\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else

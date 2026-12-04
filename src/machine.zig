@@ -419,6 +419,19 @@ pub const machine: uim.Machine = .{
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
+        // Close Issue and Reopen Issue, of the issue selected: git-native-issuez closes none with
+        // an open sub-issue, and opens none under a closed one
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .{
+            .name = .canCloseIssue,
+            .reads = &.{ .window(.@"issues.selected"), .window(.@"issues.openSubIssues") },
+            .why = t.CloseIssueWithheld,
+        },
+        .{
+            .name = .canReopenIssue,
+            .reads = &.{ .window(.@"issues.selected"), .window(.@"issues.closedAbove") },
+            .why = t.ReopenIssueWithheld,
+        },
         // How values of a window's state go together, named in `relations`.
         .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.hasStash"), .window(.@"repo.tip") } },
         .{ .name = .changedFileIsChange, .reads = &.{ .projection(.pathIsChanged), .window(.@"repo.hasChanges") } },

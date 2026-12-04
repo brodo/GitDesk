@@ -90,7 +90,11 @@ pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Pre
 /// The issue `id` is selected: the row of the list, an issue the detail named, or the one the
 /// sheet New Issue made.
 pub fn selectIssue(app: *Window, id: []const u8) void {
-    if (!core.optionalEql(app.issues_area.selected.get(), id)) endIssueEdits(app);
+    // A text edited or a comment typed is of the issue that was selected.
+    if (!core.optionalEql(app.issues_area.selected.get(), id)) {
+        endIssueEdits(app);
+        forgetComment(app);
+    }
     app.issues_area.selected.set(app.gpa, id);
 }
 
@@ -208,6 +212,70 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         else => {},
     }
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = change }) };
+}
+
+/// The request of `Op.CommentOnIssue`: the comment the form holds, without the white space around
+/// it, on the issue selected. The form needs a comment to be valid, which `prepare` checked.
+pub fn commentRequest(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CommentOnIssue") {
+    const op = .@"Op.CommentOnIssue";
+    const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+    const values = app.forms.get(.IssueForm) orelse t.IssueFields{};
+    const text = forms.trimmed(values.comment);
+    return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .comment = text } }) };
+}
+
+/// The request of `Op.CloseIssue` and `Op.ReopenIssue`: the issue selected, in the state `to`,
+/// which it is not in.
+pub fn stateRequest(a: Allocator, comptime op: M.Operation, app: *const Window, to: t.IssueState) Rt.Prepared(op) {
+    const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+    if (issue.state == to) return invalid(op, "the issue is in that state already");
+    return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .state = to } }) };
+}
+
+/// A comment was written: the field "Add a comment" is empty again, and says nothing.
+pub fn commented(app: *Window) void {
+    forgetComment(app);
+}
+
+/// The field "Add a comment" holds nothing, untouched.
+fn forgetComment(app: *Window) void {
+    var values = app.forms.get(.IssueForm) orelse return;
+    values.comment = null;
+    app.forms.set(.IssueForm, values);
+    app.touched.getPtr(.IssueForm).unset(@backingInt(M.FieldOf(.IssueForm).comment));
+}
+
+/// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
+/// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
+/// finds them.
+pub fn live(app: *const Window) t.IssuesLive {
+    const read = app.issues.get() orelse return .{};
+    const issue = selectedIssue(app) orelse return .{};
+    var out: t.IssuesLive = .{ .selected = issue.state };
+    // Above it: a loop someone else made ends.
+    var up = issue.parent;
+    var steps: usize = 0;
+    while (up) |id| : (steps += 1) {
+        if (steps > read.issues.len) break;
+        const above = issueOf(app, id) orelse break;
+        if (above.state == .closed) out.closedAbove = true;
+        up = above.parent;
+    }
+    // Under it: each issue whose parents lead to it.
+    for (read.issues) |other| {
+        if (other.state != .open or eql(other.id, issue.id)) continue;
+        var parent = other.parent;
+        var hops: usize = 0;
+        while (parent) |id| : (hops += 1) {
+            if (hops > read.issues.len) break;
+            if (eql(id, issue.id)) {
+                out.openSubIssues = true;
+                break;
+            }
+            parent = (issueOf(app, id) orelse break).parent;
+        }
+    }
+    return out;
 }
 
 /// What `wanted` gives that `had` lacks, and takes away of `had`.

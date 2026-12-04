@@ -223,6 +223,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.FilterIssues" => app.filterIssues(call.action),
         .@"Op.EditIssueText" => app.editIssueText(call.action),
         .@"Op.EditIssue" => app.issueEdited(call.action),
+        .@"Op.CommentOnIssue" => app.commented(),
         else => {},
     }
 }

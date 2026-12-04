@@ -822,6 +822,17 @@ meanwhile, and a read that fails says so in the notice.
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
     its author and date
+- `IssueCommentField`, `IssueCommentButton`, `IssueStateButton`
+  - Kind: text view, push buttons
+  - Notes: The field "Add a comment" is the form `IssueForm`'s `comment` (its placeholder
+    `GD_IssueForm_placeholder`); *Comment* (`GD_TEXT_comment`) writes it, offered while it holds
+    more than white space, and empties it once written; another issue selected empties it too.
+    *Close Issue* (`GD_TEXT_close_issue`) on an open issue, *Reopen Issue*
+    (`GD_TEXT_reopen_issue`) on a closed one: Close is withheld while a sub-issue, or one under
+    it, is open ("A sub-issue is open: close the sub-issues first"), and Reopen while its parent,
+    or one above it, is closed ("Its parent is closed: reopen the parent first"), as
+    git-native-issuez refuses them (`canCloseIssue`, `canReopenIssue`)
+  - Actions: `issue.comment`, `issue.close`, `issue.reopen`
 
 `IssuesModel.issue` is the `IssueDetails` of the issue selected. While none is, the detail says
 `placeholder`: "No issues yet" (`GD_TEXT_no_issues_yet`) in a repository with none, else "No
@@ -829,8 +840,8 @@ issue selected" (`GD_TEXT_no_issue_selected`). New Issue (`GD_TEXT_new_issue`) i
 while the area is shown, and the button of "No issues yet", send `issue.new.open`, which opens the
 sheet `NewIssueDialog` (8.6); the issue it writes is selected once the issues are read again.
 Each change of the detail is written by git's identity, and the issues are read again after it,
-whether it failed or not; a failure shows in `ErrorDialog`. The area offers no Sync Issues,
-Comment or Close Issue.
+whether it failed or not, so the list, the counts and the milestones' progress follow; a
+failure shows in `ErrorDialog`. The area offers no Sync Issues.
 
 The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
 milestone's row with a signpost and its `progress` as its badge, the one the model selects

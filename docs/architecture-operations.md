@@ -313,8 +313,11 @@ none crosses as JSON text.
   `Op.EditIssueText`, reading nothing, begins and ends, or a field the detail picked; `prepare`
   turns labels and blockers into what is given and taken away, and fails a title that is not
   valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, or
-  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. A write
-  that fails reads them too, as another may have changed
+  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends.
+  `Op.CommentOnIssue` writes the comment the form holds, which it needs, and empties the field
+  once done; `Op.CloseIssue` and `Op.ReopenIssue` write the state, each offered where the
+  library would write it (`canCloseIssue`, `canReopenIssue`, reading `WindowState.issues`). A
+  write that fails reads them too, as another may have changed
   them, and the call fails with the write's error; a read after a write that ended that fails ends
   the call, which keeps what was read
   ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`

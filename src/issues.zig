@@ -56,6 +56,11 @@ fn editOf(change: t.IssueChange) issuez.EditSpec {
             .{ .link = .none } },
         .parent => |parent| .{ .parent = if (parent.id) |id| .{ .set = id } else .clear },
         .blockedBy => |blockers| .{ .add_blocked_by = blockers.add, .remove_blocked_by = blockers.remove },
+        .comment => |text| .{ .comment = text },
+        .state => |state| .{ .state = switch (state) {
+            .open => .open,
+            .closed => .closed,
+        } },
     };
 }
 

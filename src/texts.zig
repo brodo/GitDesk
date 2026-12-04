@@ -108,6 +108,11 @@ pub const no_issue_selected = "No issue selected";
 // (`issue.new.open`), and the sheet's title and its button that writes it.
 pub const new_issue = "New Issue";
 pub const create_issue = "Create Issue";
+// The detail's buttons that write the comment "Add a comment" holds (`issue.comment`), close the
+// issue selected (`issue.close`) and open a closed one again (`issue.reopen`).
+pub const comment = "Comment";
+pub const close_issue = "Close Issue";
+pub const reopen_issue = "Reopen Issue";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/index.md#0215).

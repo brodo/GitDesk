@@ -5798,6 +5798,37 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     try expectEqualStrings("an issue can't be its own parent", cycle);
 }
 
+test "a comment on an issue is written as it was typed, and an issue is closed and opened again" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const milestone = ids[3];
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .comment = "Seen.\n\nTwice." } });
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .state = .closed } });
+    var read = try s.call(.@"Git.Issues", repo, {});
+    var issue = for (read.issues) |each| {
+        if (std.mem.eql(u8, each.id, milestone)) break each;
+    } else return error.TestExpectedIssue;
+    try expectEqual(.closed, issue.state);
+    try expectEqual(1, issue.comments.len);
+    try expectEqualStrings("Seen.\n\nTwice.", issue.comments[0].text);
+    try expectEqualStrings("Ada Lovelace", issue.comments[0].author.name);
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .state = .open } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    issue = for (read.issues) |each| {
+        if (std.mem.eql(u8, each.id, milestone)) break each;
+    } else return error.TestExpectedIssue;
+    try expectEqual(.open, issue.state);
+    // The sub-issue of a closed issue is not opened again.
+    const rows = ids[1];
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .state = .closed } });
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[0], .change = .{ .state = .closed } });
+    const refused = try s.expectFailure(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .state = .open } });
+    try expectEqualStrings("a parent (or one above it) is closed; reopen it first", refused);
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);
