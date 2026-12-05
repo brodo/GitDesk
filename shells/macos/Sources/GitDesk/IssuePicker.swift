@@ -101,12 +101,13 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
     private let picked: (String?) -> Void
     /// The text of the search sent last, or the core's.
     private var sent = ""
-    /// The list is being drawn from an event, not changed by the user.
-    private var applying = false
+    /// The height of the list: as tall as its rows, up to `rows` of them, or one row's for what it
+    /// says while it lists none.
+    private var listHeight: NSLayoutConstraint!
 
     private static let width: CGFloat = 380
     private static let rowHeight: CGFloat = 24
-    private static let rows: CGFloat = 8
+    private static let rows = 8
 
     init(name: String, label words: String, placeholder: String, holds: Holds,
          typed: @escaping (String) -> Void, picked: @escaping (String?) -> Void) {
@@ -138,11 +139,12 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         empty.translatesAutoresizingMaskIntoConstraints = false
         list.addSubview(empty)
         let view = column([search, list], spacing: 8, insets: 10)
+        listHeight = list.heightAnchor.constraint(equalToConstant: IssuePicker.rowHeight)
         NSLayoutConstraint.activate([
             view.widthAnchor.constraint(equalToConstant: IssuePicker.width),
             search.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -20),
             list.widthAnchor.constraint(equalTo: search.widthAnchor),
-            list.heightAnchor.constraint(equalToConstant: IssuePicker.rows * (IssuePicker.rowHeight + 4)),
+            listHeight,
             empty.centerXAnchor.constraint(equalTo: list.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: list.centerYAnchor),
             empty.widthAnchor.constraint(lessThanOrEqualTo: list.widthAnchor, constant: -20),
@@ -157,16 +159,23 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
     /// Whether the popover is open.
     var isOpen: Bool { popover.isShown }
 
-    /// Opens the popover under `anchor`, the field's button, the search field taking the focus
-    /// with its text selected, so typing replaces it; while it is open, shows it under `anchor`
-    /// again, which an event may have laid out anew. Where the button may leave the window as a
-    /// page is laid out again, which would close the popover, it is positioned on `host`, a view
-    /// that stays, at the button's place.
-    func open(under anchor: NSView, in host: NSView? = nil) {
+    /// Opens the popover below `anchor`, the field's button, the search field taking the focus
+    /// with its text selected, so typing replaces it; while it is open, shows it there again, as
+    /// an event may have laid it out anew. With `field`, the popover stands below the field's rows
+    /// rather than the button, its arrow still at the button, so a row a pick adds stays in sight.
+    /// Where the button may leave the window as a page is laid out again, which would close the
+    /// popover, it is positioned on `host`, a view that stays, at that place.
+    func open(under anchor: NSView, below field: NSView? = nil, in host: NSView? = nil) {
         guard anchor.window != nil else { return }
         let opening = !popover.isShown
         let on = host ?? anchor
-        popover.show(relativeTo: anchor.convert(anchor.bounds, to: on), of: on, preferredEdge: .minY)
+        var place = anchor.convert(anchor.bounds, to: on)
+        if let field, field.window != nil {
+            let rows = field.convert(field.bounds, to: on)
+            place = NSRect(x: place.minX, y: rows.minY, width: place.width, height: rows.height)
+        }
+        // Below, whichever way the view counts its height: a control's runs down.
+        popover.show(relativeTo: place, of: on, preferredEdge: on.isFlipped ? .maxY : .minY)
         guard opening else { return }
         IssuePicker.opened = popover
         // The popover takes the keys, so Return and Escape are its own, not the window's under it.
@@ -184,16 +193,34 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         let next = Model(picker)
         guard next != model else { return }
         model = next
-        applying = true
         table.reloadData()
         // The closest is selected, so Return picks it.
         if table.numberOfRows > 0 {
             table.selectRowIndexes([0], byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }
-        applying = false
         empty.stringValue = model.empty ?? ""
         empty.isHidden = model.empty == nil
+        fit()
+    }
+
+    /// Makes the popover as tall as its search field and its rows, up to `rows` of them, after which
+    /// the list scrolls; the one line of what it says while it lists none.
+    private func fit() {
+        let shown = min(table.numberOfRows, IssuePicker.rows)
+        let height: CGFloat
+        if shown == 0 {
+            height = IssuePicker.rowHeight
+        } else {
+            // The table's own margins over its first row and under its last, as its style lays them.
+            let first = table.rect(ofRow: 0)
+            height = table.rect(ofRow: shown - 1).maxY + first.minY
+        }
+        guard listHeight.constant != height else { return }
+        listHeight.constant = height
+        guard let view = popover.contentViewController?.view else { return }
+        view.layoutSubtreeIfNeeded()
+        popover.contentSize = view.fittingSize
     }
 
     /// The match of a row, or nil for None.

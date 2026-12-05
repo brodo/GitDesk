@@ -494,17 +494,20 @@ which takes a value of its own typed and offers a list of words, nor a token fie
 suggestions are words the field completes at once, where the core matches each keystroke and a
 row shows an issue's state, short id and title. A click on the field's button (in the sheet a
 button drawn as a pop-up button, as wide as the form's fields; in the detail the borderless
-chevron) opens a transient popover under it, 380 points wide: at its top a search field with the
-core's placeholder "Search by title or ID" and the field's title as its accessibility label,
-which takes the focus with its text selected; under it a list without a header, eight rows tall,
-that scrolls, of the core's matches, the closest first, each row a checkmark where the field holds
-the issue, at the leading side as a menu marks it, the mark of Open or Closed, the short id in
+chevron) opens a transient popover below it, its arrow at the button, 380 points wide; in the
+detail it stands below the field's last row, so a blocker a pick adds stays in sight, and moves
+down with it. AppKit opens it above where the screen has no room below. At its top a search
+field with the core's placeholder "Search by title or ID" and the field's title as its
+accessibility label, which takes the focus with its text selected; under it a list without a
+header, as tall as its rows up to eight, after which it scrolls, the popover growing and
+shrinking with it as people type, of the core's matches, the closest first, each row a checkmark
+where the field holds the issue, at the leading side as a menu marks it, the mark of Open or Closed, the short id in
 monospaced secondary text and the title, cut at its end. Parent's list starts with None while
 nothing is typed. Each keystroke is an edit of the form, and the list shows what the core then
 matched, its first row selected, so Return picks the closest; ↓ and ↑ move the selection from
 the field, and a click or Return picks a row. A pick of Parent sets it and closes the popover, as
 a pop-up button's menu closes; a pick of Blocked by adds or takes away that issue and the popover
-stays open, its checkmarks what the core then holds. While nothing matches, the list's place says
+stays open, its checkmarks what the core then holds. While nothing matches, the list is one line,
 the core's sentence in secondary text, "No issue matches". Escape and a click outside close it;
 the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
 While the core withholds the field's pick, the button is dimmed and opens nothing.

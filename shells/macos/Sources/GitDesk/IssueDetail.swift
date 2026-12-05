@@ -221,8 +221,8 @@ final class IssueDetailView {
             button.ownHelp = title
         }
         // Positioned on the pane, which stays as a pick lays the page out again.
-        parentButton.opens = { [unowned self] in parentPicker.open(under: parentButton, in: view) }
-        blockerButton.opens = { [unowned self] in blockerPicker.open(under: blockerButton, in: view) }
+        parentButton.opens = { [unowned self] in openPicker(parentPicker, parentButton) }
+        blockerButton.opens = { [unowned self] in openPicker(blockerPicker, blockerButton) }
         keys()
     }
 
@@ -363,8 +363,14 @@ final class IssueDetailView {
                            current: current)
         guard redrawn else { return }
         view.layoutSubtreeIfNeeded()
-        if parentPicker.isOpen { parentPicker.open(under: parentButton, in: view) }
-        if blockerPicker.isOpen { blockerPicker.open(under: blockerButton, in: view) }
+        if parentPicker.isOpen { openPicker(parentPicker, parentButton) }
+        if blockerPicker.isOpen { openPicker(blockerPicker, blockerButton) }
+    }
+
+    /// Opens `picker`, or shows it again, below the rows of the field whose button is `button`, its
+    /// arrow at the button.
+    private func openPicker(_ picker: IssuePicker, _ button: NSView) {
+        picker.open(under: button, below: button.superview, in: view)
     }
 
     /// Makes the text view of `editor` as tall as its text, within `lines`; past that it scrolls.

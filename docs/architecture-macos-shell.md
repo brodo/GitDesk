@@ -186,7 +186,8 @@ Why: [ADR 0045](adr/index.md#0045).
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
   pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or
   none. Parent and Blocked by end in a button (`PopoverButton`) that opens the picker that finds
-  an issue by typing (`IssuePicker`, `IssuePicker.swift`): a transient popover of a search field,
+  an issue by typing (`IssuePicker`, `IssuePicker.swift`): a transient popover below the button,
+  as tall as its rows up to eight and fitted again with each event, of a search field,
   whose text is the form's `parentSearch` or `blockedBySearch`, sent as an edit at each keystroke
   and shown as a `FormField` shows its value, over a table of the model's `parentPicker` or
   `blockerPicker`, None first where it says so, the matches each checked where `picked`, and its
@@ -194,8 +195,10 @@ Why: [ADR 0045](adr/index.md#0045).
   pick sends `issue.parent` with the one picked or none and closes the popover, or
   `issue.blockedBy` with the blockers the detail shows and the one picked added or taken away,
   and leaves it open. The two pickers and their buttons are made once and shown apart from the
-  page, so what is typed doesn't lay the page out again, and a popover open stays under its button
-  when a pick does. Under the comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
+  page, so what is typed doesn't lay the page out again. The detail's popover is positioned on
+  the pane, below the rows of its field and with its arrow at the button, and shown there again
+  after a pick lays the page out, so it stays open and moves down with a row added. Under the
+  comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
   Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
   has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… sends
   `issue.new.open` too; after it Sync Issues (`GD_TEXT_sync_issues`, its help
