@@ -183,6 +183,35 @@ test "a sync of the issues asks as a fetch does, goes on with the answer, and en
     try expectNoneWaits(s);
 }
 
+test "the answers a fetch went through with serve the sync of its call, and no other command" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
+    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+
+    _ = (try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", repo, request))).prompt.?.credentials;
+    const answered = try answer(s, try credentials(s, "ada", "secret"));
+    try expectEqual(null, (try answered.ended).prompt);
+    try expectEqualStrings(h.sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
+    // The sync that follows in the call asks the same questions, and they are answered.
+    const synced = try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request));
+    try expectEqual(null, synced.prompt);
+    try expectNoneWaits(s);
+    try expectEqual(null, s.executors.asking.?.carried);
+    // The sync carries nothing on: the next command asks.
+    _ = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?.credentials;
+    try s.call(.@"Git.GiveUp", null, {});
+
+    // A fetch given up after an answer carries nothing.
+    _ = (try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", repo, request))).prompt.?.credentials;
+    try s.call(.@"Git.GiveUp", null, {});
+    try expectEqual(null, s.executors.asking.?.carried);
+    try expectNoneWaits(s);
+}
+
 test "an answer cancelled hands nothing on, and ends git as a cancel" {
     var h: Http = undefined;
     try h.start();

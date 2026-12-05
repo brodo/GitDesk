@@ -294,13 +294,15 @@ The levels are the library's. GitDesk's tests at each level:
     HTTPS ends with `credentials` and goes on with one answer for both of git's questions; a
     credential helper that knows the answer leaves git asking nothing; a password the remote
     refuses ends as `Remote.Failed` with git's words; a fetch over ssh asks to trust the new
-    host and then for the passphrase, and asks again for a wrong one; the socket refuses a
-    helper of no command and one whose command asks already; a command whose request says its
-    call can't ask gets no helper, and fails with "terminal prompts disabled"; and a command
-    given up, an answer cancelled and executors destroyed leave no git and no command waiting,
-    and a clone no folder. Through a host, a fetch over HTTP asks in `SignInDialog`, and fetches
-    with the answer (`test/host_git_test.zig`). The `sshd` of a test is held by a shell that
-    kills it once its input ends, so none outlives the test's process, however it ends
+    host and then for the passphrase, and asks again for a wrong one; the answers a fetch went
+    through with answer the sync of the issues of its call, which carries none on; the socket
+    refuses a helper of no command and one whose command asks already; a command whose request
+    says its call can't ask gets no helper, and fails with "terminal prompts disabled"; and a
+    command given up, an answer cancelled and executors destroyed leave no git and no command
+    waiting, and a clone no folder. Through a host, a fetch over HTTP asks in `SignInDialog`
+    once, and fetches and syncs the issues with the answer (`test/host_git_test.zig`). The
+    `sshd` of a test is held by a shell that kills it once its input ends, so none outlives the
+    test's process, however it ends
     ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
   - Uses: `test/askpass_test.zig`, on the remotes of `test/remotes_that_ask.zig`, the effects of
     one call as jobs of one id. Skipped on Windows, and the tests over ssh where there is no

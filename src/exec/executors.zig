@@ -236,7 +236,7 @@ pub const Executors = struct {
         job: *Job,
         request: M.RequestOf(effect),
     ) !t.RemoteEnd {
-        const command = try asking.begin(job);
+        const command = try asking.begin(job, comptime carriesAnswers(effect));
         const copy = uim.typed.clone(command.arena(), request);
         asking.run(Asked(effect).run, .{ x, command, copy }) catch |e| command.ended(.{ .err = e });
         return asking.wait(command, job);
@@ -300,6 +300,16 @@ fn mayAsk(comptime effect: M.Effect, request: M.RequestOf(effect)) bool {
     return switch (effect) {
         .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
         else => request.mayAsk,
+    };
+}
+
+/// Whether the answers the command of `effect` goes through with serve the next command of its
+/// call: a fetch, a pull and a push, which the sync of the issues follows with the same remote
+/// (`askpass.zig`).
+fn carriesAnswers(comptime effect: M.Effect) bool {
+    return switch (effect) {
+        .@"Git.Fetch", .@"Git.Pull", .@"Git.Push" => true,
+        else => false,
     };
 }
 

@@ -153,7 +153,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0153](docs/adr/index.md#0153)). Where git asks for a username and a password, a
   passphrase, whether to trust a new host or anything else while a clone, a fetch, a pull, a
   push or a deletion on the remote runs, the call asks the person in a dialog over the window,
-  with secret fields the core validates, hands the answer to git, and gives git up on Cancel; a
+  with secret fields the core validates, hands the answer to git, and gives git up on Cancel; the
+  sync of the issues after a fetch, a pull or a push goes on with the answers they took; a
   task's call asks nothing, and its git gets no helper
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)). It holds the options of
   the next commit, which their menu's model words and marks and the commit form counts

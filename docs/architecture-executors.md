@@ -740,6 +740,13 @@ How an executor works:
     and `other` it hands the secret, to `host` "yes". The executors overwrite the request's copy
     of the secret and their own once the helper has it. A wrong password ends as `Remote.Failed`
     with git's words; a wrong passphrase ends with the question again, as ssh asks three times.
+  - **The answers a fetch, a pull or a push went through with serve the sync of the issues that
+    follows in its call,** which asks the same remote the same questions: a username, a password
+    or a passphrase asked again in the same words is answered without ending an effect, so the
+    person is asked once for the call. They are kept from the end of the command until the next
+    command that may ask begins, of any call, its call is given up, or the executors are
+    destroyed, and overwritten then. A host trusted is in ssh's known hosts already, and the
+    answer to any other question serves once.
   - **`Git.GiveUp`** refuses the question the command waits on, and every one after it, and
     waits until git ended; nothing waits where the call has no command. An answer cancelled
     refuses as a give-up does, and kills git as a cancel of the remote effect does, and the

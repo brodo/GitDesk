@@ -17,6 +17,12 @@
 //! git's second question of the same host, which it answers without ending an effect. A secret is
 //! overwritten once the helper has it. A helper that names no command waiting, or connects while
 //! its command asks nothing, is refused.
+//!
+//! The answers to a username, a password and a passphrase that a fetch, a pull or a push went
+//! through with serve the next command of its call, the sync of the issues, which asks the same
+//! remote the same questions: it answers them without ending an effect, so the person is asked
+//! once for the call. They are kept from the end of the command until the next command of any call
+//! begins, its call is given up, or the executors are destroyed, and overwritten then.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -56,6 +62,14 @@ pub const Asking = struct {
     /// Told when a command asks or ends.
     changed: Io.Condition = .init,
     commands: std.ArrayList(*Command) = .empty,
+    /// The answers a command that carries them went through with, for the next command of its
+    /// call. One call asks at a time: a concurrent call's commands ask nothing. Under `mutex`.
+    carried: ?Carried = null,
+
+    const Carried = struct {
+        call: u64,
+        answers: Answers,
+    };
 
     /// Listens on a socket of its own in `folder`. Null where the platform has no sockets of the
     /// kind, or the socket can't be made there: git then asks nothing.
@@ -98,6 +112,7 @@ pub const Asking = struct {
             a.mutex.lockUncancelable(io);
             defer a.mutex.unlock(io);
             for (a.commands.items) |command| command.stopLocked(.given_up);
+            a.dropCarried();
         }
         a.tasks.cancel(io);
         a.server.deinit(io);
@@ -109,15 +124,28 @@ pub const Asking = struct {
         a.gpa.destroy(a);
     }
 
-    /// A new command for the call of `job`. One of the call that still waits is given up first.
-    pub fn begin(a: *Asking, job: *Job) !*Command {
-        a.giveUp(job.id);
-        const command = try Command.create(a, job);
+    /// A new command for the call of `job`. One of the call that still waits is given up first. It
+    /// answers from what the call's command before it carried, and carries the answers it goes
+    /// through with where `carries`: those of a command a sync of the issues follows.
+    pub fn begin(a: *Asking, job: *Job, carries: bool) !*Command {
+        a.giveUpCommand(job.id, .keep);
+        const command = try Command.create(a, job, carries);
         errdefer command.destroy();
         a.mutex.lockUncancelable(a.io);
         defer a.mutex.unlock(a.io);
         try a.commands.append(a.gpa, command);
+        if (a.carried) |*carried| if (carried.call == job.id) {
+            command.inherited = carried.answers;
+            carried.answers = .empty;
+        };
+        a.dropCarried();
         return command;
+    }
+
+    /// Overwrites and forgets the answers carried. Under `mutex`.
+    fn dropCarried(a: *Asking) void {
+        if (a.carried) |*carried| carried.answers.forget(a.gpa);
+        a.carried = null;
     }
 
     /// Starts `function` with `args`, the work of a command, on a task of its own.
@@ -183,9 +211,15 @@ pub const Asking = struct {
     /// Refuses the question the command of the call `id` waits on, and any after it, and waits until
     /// its git ended. Nothing waits where the call has no command.
     pub fn giveUp(a: *Asking, id: u64) void {
+        a.giveUpCommand(id, .drop);
+    }
+
+    /// `giveUp`, which leaves the answers the call carries where `carried` says `.keep`.
+    fn giveUpCommand(a: *Asking, id: u64, carried: enum { keep, drop }) void {
         const io = a.io;
         a.mutex.lockUncancelable(io);
         defer a.mutex.unlock(io);
+        if (carried == .drop) if (a.carried) |kept| if (kept.call == id) a.dropCarried();
         const command = a.of(id) orelse return;
         command.stopLocked(.given_up);
         while (command.end == null) a.changed.waitTimeout(io, &a.mutex, poll) catch |e| switch (e) {
@@ -249,9 +283,16 @@ pub const Asking = struct {
         defer a.mutex.unlock(io);
         const command = a.byNumber(number) orelse return;
         if (command.end != null or command.stop != .asking or command.pending != null) return;
+        // A question the call's command before it went through with.
+        if (command.inherited.find(question)) |text| {
+            command.given.put(a.gpa, question, text) catch {};
+            reply(io, stream, text);
+            return;
+        }
         // git's second question, for the password of the username it was handed.
         if (command.kept) |password| if (readQuestion(question).password) |asked| {
             if (std.mem.eql(u8, asked.host, password.host)) {
+                command.given.put(a.gpa, question, password.text) catch {};
                 reply(io, stream, password.text);
                 command.forgetPassword();
                 return;
@@ -282,6 +323,13 @@ pub const Command = struct {
     pending: ?Pending = null,
     /// The password for git's second question. Under `mutex`.
     kept: ?Password = null,
+    /// What the call's command before it went through with, which answers the same questions.
+    /// Under `mutex`.
+    inherited: Answers = .empty,
+    /// The answers to a username, a password and a passphrase its git was handed. Under `mutex`.
+    given: Answers = .empty,
+    /// Its answers serve the next command of its call where it goes through (`Asking.begin`).
+    carries: bool,
     stop: Stop = .asking,
     /// How its work ended. Under `mutex`.
     end: ?End = null,
@@ -308,7 +356,7 @@ pub const Command = struct {
         text: []u8,
     };
 
-    fn create(a: *Asking, job: *Job) Allocator.Error!*Command {
+    fn create(a: *Asking, job: *Job, carries: bool) Allocator.Error!*Command {
         const command = try a.gpa.create(Command);
         errdefer a.gpa.destroy(command);
         var random: [16]u8 = undefined;
@@ -319,6 +367,7 @@ pub const Command = struct {
             .number = std.fmt.bytesToHex(random, .lower),
             .arena_state = .init(a.gpa),
             .proxy = undefined,
+            .carries = carries,
         };
         // The command outlives the job: what its work reads of the job is copied.
         command.proxy = .{
@@ -336,6 +385,8 @@ pub const Command = struct {
 
     fn destroy(command: *Command) void {
         command.forgetPassword();
+        command.inherited.forget(command.asking.gpa);
+        command.given.forget(command.asking.gpa);
         if (command.pending) |pending| {
             pending.stream.close(command.asking.io);
             command.asking.gpa.free(pending.question);
@@ -380,6 +431,13 @@ pub const Command = struct {
         command.end = end;
         command.refuse();
         command.forgetPassword();
+        command.inherited.forget(a.gpa);
+        // The answers it went through with wait for the next command of its call.
+        if (end == .done and command.carries and command.stop == .asking and command.given.list.items.len != 0) {
+            a.dropCarried();
+            a.carried = .{ .call = command.call, .answers = command.given };
+            command.given = .empty;
+        } else command.given.forget(a.gpa);
         a.changed.broadcast(a.io);
     }
 
@@ -414,8 +472,9 @@ pub const Command = struct {
     fn hand(command: *Command, given: t.Answer) Allocator.Error!void {
         const a = command.asking;
         const pending = command.pending.?;
+        const asked = readQuestion(pending.question);
         const text = switch (given) {
-            .credentials => |both| if (readQuestion(pending.question).username) |host| text: {
+            .credentials => |both| if (asked.username) |host| text: {
                 command.forgetPassword();
                 command.kept = .{
                     .host = try command.arena().dupe(u8, host),
@@ -426,6 +485,10 @@ pub const Command = struct {
             .secret => |secret| secret.text,
             .trust => "yes",
         };
+        // A host trusted is in ssh's known hosts after the yes, and the answer to another question,
+        // such as a code, serves once.
+        if (asked.username != null or asked.password != null or asked.passphrase != null)
+            command.given.put(a.gpa, pending.question, text) catch {};
         reply(a.io, pending.stream, text);
         pending.stream.close(a.io);
         a.gpa.free(pending.question);
@@ -476,6 +539,54 @@ pub const Command = struct {
                 job.progress(@unionInit(M.Progress, @tagName(effect), progress));
             },
         }
+    }
+};
+
+/// Answers to a username, a password and a passphrase, by the question each answered; each text a
+/// secret, overwritten when it goes.
+const Answers = struct {
+    list: std.ArrayList(Given) = .empty,
+
+    const empty: Answers = .{};
+
+    const Given = struct {
+        /// Owned.
+        question: []u8,
+        /// Owned.
+        text: []u8,
+    };
+
+    fn find(answers: *const Answers, question: []const u8) ?[]const u8 {
+        for (answers.list.items) |given| if (std.mem.eql(u8, given.question, question)) return given.text;
+        return null;
+    }
+
+    /// Keeps `text` as the answer to `question`, in place of one kept before.
+    fn put(answers: *Answers, gpa: Allocator, question: []const u8, text: []const u8) Allocator.Error!void {
+        const own_text = try gpa.dupe(u8, text);
+        errdefer forgetText(gpa, own_text);
+        for (answers.list.items) |*given| if (std.mem.eql(u8, given.question, question)) {
+            forgetText(gpa, given.text);
+            given.text = own_text;
+            return;
+        };
+        const own_question = try gpa.dupe(u8, question);
+        errdefer gpa.free(own_question);
+        try answers.list.append(gpa, .{ .question = own_question, .text = own_text });
+    }
+
+    fn forget(answers: *Answers, gpa: Allocator) void {
+        for (answers.list.items) |given| {
+            gpa.free(given.question);
+            forgetText(gpa, given.text);
+        }
+        answers.list.deinit(gpa);
+        answers.* = .empty;
+    }
+
+    fn forgetText(gpa: Allocator, text: []u8) void {
+        std.crypto.secureZero(u8, text);
+        gpa.free(text);
     }
 };
 
