@@ -11,10 +11,7 @@ const M = @import("gitdesk_machine").M;
 
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
-const todos = [_]report.Todo{
-    // The toolbar's Sync Issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
-    .{ .name = "issues.sync", .issue = "aebe360" },
-};
+const todos = [_]report.Todo{};
 
 /// The file of the shell that is no part of what it draws.
 const apart = "UIScript.swift";

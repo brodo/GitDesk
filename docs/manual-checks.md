@@ -154,6 +154,9 @@ keyboard.
   token
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
+- [ ] Sync Issues against a slow remote: the spinner in its place while it runs, the remote's
+  button busy, and Cancel in the pill of the calls; the smoke test's local remote ends too soon to
+  see the spinner
 - [ ] Cancel of a clone or a push, disabled from the click until the call ends: too brief for the
   smoke test to see, where git ends at once on its signal
 

@@ -189,7 +189,14 @@ Why: [ADR 0045](adr/index.md#0045).
   picked or none. Under the comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
   Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
   has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… sends
-  `issue.new.open` too. `NewIssueSheet` draws the `NewIssueModel` of `NewIssueDialog` with the
+  `issue.new.open` too; after it Sync Issues (`GD_TEXT_sync_issues`, its help
+  `GD_TEXT_sync_issues_help`) sends `issues.sync`, as Repository › Sync Issues does, and gives its
+  place to a spinner while a call of `Op.SyncIssues` the window made is in flight
+  (`Shown.runs`). Under the list, after a rule, the model's `notPushed` and `unmerged`, each a
+  line of small secondary text after its symbol while the model has it; with neither the list
+  reaches the pane's bottom. The notice of a sync that failed with a fetch or a push is the
+  window's notice, which the detail draws over itself. `NewIssueSheet` draws the `NewIssueModel`
+  of `NewIssueDialog` with the
   rows of its form: Labels and Blocked by a pull-down button each, titled by those picked or None,
   New Labels a token field, Milestone and Parent pop-up buttons after None, each pick an edit of
   the form, a list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`.

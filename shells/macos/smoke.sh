@@ -49,7 +49,9 @@
 #                        cancelled, a label, the milestone and a blocker picked, a comment, a
 #                        close and a reopen, the close a parent with an open sub-issue can't
 #                        have, a description another changed meanwhile, each read back with
-#                        `git issue`; and a repository with none, light and dark
+#                        `git issue`; the line of the issues not pushed to a local remote, Sync
+#                        Issues read back from a second clone, and a title changed in both that
+#                        can't be merged; and a repository with none, light and dark
 #   sidebar-size         the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
@@ -1515,6 +1517,11 @@ rows changes.files 1
 gone toolbar.newIssue
 select sidebar.issues
 rows issues.list 2
+# Sync Issues is withheld while the repository has no remote, and says why; no line of what is
+# not pushed stands under the list.
+disabled toolbar.syncIssues
+help toolbar.syncIssues The repository has no remote
+gone issues.notPushed
 click toolbar.newIssue
 expect dialog.title New Issue
 is dialog.submit Create Issue
@@ -1650,6 +1657,47 @@ for said in "Labels:.*core" "Labels:.*sheet" "Labels:.*todo" "Milestone: *1 Read
     grep -q "$said" <<< "$written" || { echo "issue $new lacks $said:"; echo "$written"; exit 1; }
 done
 git issue show "$writing" --raw --color never | grep -q "Written in the app."
+# A remote that has none of the issues: the line under the list says how many are not pushed, and
+# Sync Issues pushes them, which a second clone reads back.
+git init -q --bare "$tmp/remote.git"
+git remote add origin "$tmp/remote.git"
+git push -q -u origin main
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+expect issues.notPushed issues not pushed
+gone issues.unmerged
+wait toolbar.syncIssues
+help toolbar.syncIssues Merge the issues of the remote, and push yours to it
+$(light_and_dark $out/issues-18-not-pushed $out/issues-18-not-pushed-dark)
+click toolbar.syncIssues
+gone issues.notPushed
+wait toolbar.syncIssues
+idle
+$(light_and_dark $out/issues-19-synced $out/issues-19-synced-dark)
+quit
+SCRIPT
+session
+git clone -q "$tmp/remote.git" "$tmp/other"
+git -C "$tmp/other" issue sync origin > /dev/null
+git -C "$tmp/other" issue ls -f oneline | grep -q "Write the New Issue sheet"
+git -C "$tmp/other" issue show "$writing" --raw --color never | grep -q "Written in the app."
+# The same title changed here and in the other clone, which pushed first: the sync can't merge it
+# by itself, and the line under the list says so.
+git -C "$tmp/other" issue edit "$writing" -t "Write it from the other clone" > /dev/null
+git -C "$tmp/other" issue sync origin > /dev/null
+git issue edit "$writing" -t "Write it from here" > /dev/null
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+expect issues.notPushed issue not pushed
+menubar menubar.issues.sync
+expect issues.unmerged 1 issue could not be merged by itself: resolve it with git issue
+$(light_and_dark $out/issues-20-unmerged $out/issues-20-unmerged-dark)
+quit
+SCRIPT
+session
+git remote remove origin
 # A repository with no issues: no count, no milestones, an empty list, and "No issues yet".
 for ref in $(git for-each-ref --format='%(refname)' refs/issues refs/milestones); do git update-ref -d "$ref"; done
 test -z "$(git for-each-ref refs/issues refs/milestones)"

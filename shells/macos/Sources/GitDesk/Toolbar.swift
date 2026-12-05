@@ -1,7 +1,7 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
 // (docs/adr/index.md#0219): a flexible space, then at
-// the trailing edge New Issue while the area Issues is shown, the repository open, which opens the
+// the trailing edge New Issue and Sync Issues while the area Issues is shown, the repository open, which opens the
 // list of repositories, the diff settings,
 // and the remote's button with its menu, the primary action
 // (docs/adr/index.md#0226). The branches and the
@@ -19,8 +19,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let repository: RepositoryButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
-    /// New Issue, while the area Issues is shown.
+    /// New Issue and Sync Issues, while the area Issues is shown; a spinner in place of Sync
+    /// Issues's symbol while a sync of the issues runs.
     private let newIssue: ActionButton
+    private let syncIssues: ActionButton
+    private let syncSpinner = NSProgressIndicator()
     private var repositoryRow = NSStackView()
     private var diffSettingsRow = NSStackView()
     private var newIssueRow = NSStackView()
@@ -33,6 +36,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
     private static let newIssueItem = NSToolbarItem.Identifier("newIssue")
+    private static let syncSymbol = NSImage(systemSymbolName: "arrow.triangle.2.circlepath",
+                                            accessibilityDescription: GD_TEXT_sync_issues)
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first. The diff settings have the standard priority.
@@ -58,12 +63,24 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         newIssue.setAccessibilityLabel(GD_TEXT_new_issue)
         newIssue.imagePosition = .imageOnly
         newIssue.help = GD_TEXT_new_issue
+        syncIssues = ActionButton("", identifier: "toolbar.syncIssues", stands: GD_ACTION_issues_sync) {
+            core.send(gd_send_issues_sync)
+        }
+        syncIssues.image = Toolbar.syncSymbol
+        syncIssues.setAccessibilityLabel(GD_TEXT_sync_issues)
+        syncIssues.imagePosition = .imageOnly
+        syncIssues.help = GD_TEXT_sync_issues_help
         super.init()
         diffSettings.bezelStyle = .toolbar
         newIssue.bezelStyle = .toolbar
+        syncIssues.bezelStyle = .toolbar
+        syncSpinner.style = .spinning
+        syncSpinner.controlSize = .small
+        syncSpinner.isHidden = true
+        syncSpinner.setAccessibilityIdentifier("toolbar.syncIssues.busy")
         repositoryRow = row([repository.button])
         diffSettingsRow = row([diffSettings])
-        newIssueRow = row([newIssue])
+        newIssueRow = row([newIssue, syncSpinner, syncIssues], spacing: 2)
         newIssueRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
@@ -90,6 +107,12 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     func render(_ shown: Shown, main: Shown) {
         diffSettings.enable(shown)
         newIssue.enable(shown)
+        syncIssues.enable(shown)
+        // A sync of the issues the window runs: its spinner stands in place of the symbol.
+        let syncing = shown.runs(GD_OP_Op_SyncIssues)
+        syncIssues.isHidden = syncing
+        syncSpinner.isHidden = !syncing
+        if syncing { syncSpinner.startAnimation(nil) } else { syncSpinner.stopAnimation(nil) }
         repository.enable(shown)
         remote.enable(shown)
         // The repository open and the remote's button, as the model of the main view words them now.

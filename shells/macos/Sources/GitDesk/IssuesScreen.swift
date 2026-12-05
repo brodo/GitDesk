@@ -40,6 +40,14 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     private let empty = label(size: NSFont.smallSystemFontSize)
     private let scroll = NSScrollView()
     private let outline = NSOutlineView()
+    /// The lines under the list of what is not in step with the remote: how many issues are not
+    /// pushed, and how many could not be merged, each while the model says it
+    /// (docs/ux/macos-conventions.md, "A status line under a list").
+    private let notPushed = IssuesScreen.statusText("issues.notPushed")
+    private let unmerged = IssuesScreen.statusText("issues.unmerged")
+    private let notPushedLine: NSStackView
+    private let unmergedLine: NSStackView
+    private let status: NSStackView
     private let detail: IssueDetailView
     /// The rows drawn, as the model lists them, a parent before its sub-issues.
     private var rows: [IssueEntry] = []
@@ -68,6 +76,20 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     init(core: Core) {
         self.core = core
         detail = IssueDetailView(core: core)
+        notPushedLine = row([symbol("arrow.up.circle", size: 11), notPushed], spacing: 4)
+        unmergedLine = row([symbol("exclamationmark.triangle.fill", size: 11, color: .systemYellow), unmerged],
+                           spacing: 4)
+        for line in [notPushedLine, unmergedLine] { line.alignment = .firstBaseline }
+        let rule = separator(vertical: false)
+        status = column([rule, notPushedLine, unmergedLine], spacing: 6)
+        status.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 10, right: 0)
+        // The lines inset from the pane's edges as the header's text is, the rule across it.
+        status.alignment = .centerX
+        rule.widthAnchor.constraint(equalTo: status.widthAnchor).isActive = true
+        for line in [notPushedLine, unmergedLine] {
+            line.widthAnchor.constraint(equalTo: status.widthAnchor, constant: -2 * Metrics.inset).isActive = true
+        }
+        status.setCustomSpacing(8, after: rule)
         super.init()
         search.placeholderString = GD_TEXT_search_issues
         search.sendsSearchStringImmediately = true
@@ -118,9 +140,10 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         let header = paneHeader([title, count])
         let left = listPane
-        let stack = column([searchBar, filterBar, header, scroll], spacing: 8)
+        let stack = column([searchBar, filterBar, header, scroll, status], spacing: 8)
         stack.setCustomSpacing(4, after: filterBar)
         stack.setCustomSpacing(0, after: header)
+        stack.setCustomSpacing(0, after: scroll)
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -160,6 +183,13 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         let labels = list(model.labels, model.labels_len)
         showLabels(labels.map { text($0.name) }, picked: labels.firstIndex { $0.selected != 0 })
         labelMenu.enable(GD_ACTION_issues_label, in: shown)
+        let notPushedSaid = optional(model.has_notPushed, model.notPushed)
+        let unmergedSaid = optional(model.has_unmerged, model.unmerged)
+        notPushed.stringValue = notPushedSaid ?? ""
+        unmerged.stringValue = unmergedSaid ?? ""
+        notPushedLine.isHidden = notPushedSaid == nil
+        unmergedLine.isHidden = unmergedSaid == nil
+        status.isHidden = notPushedSaid == nil && unmergedSaid == nil
         let none = optional(model.has_empty, model.empty)
         empty.stringValue = none ?? ""
         empty.isHidden = none == nil
@@ -186,6 +216,18 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         applying = false
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
         detail.render(model, of: shown)
+    }
+
+    /// A line of the status under the list, in small secondary text that wraps at the list's width.
+    private static func statusText(_ identifier: String) -> NSTextField {
+        let text = WidthWrappedLabel(wrappingLabelWithString: "")
+        text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        text.textColor = .secondaryLabelColor
+        text.isSelectable = true
+        text.setContentHuggingPriority(.init(1), for: .horizontal)
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        text.setAccessibilityIdentifier(identifier)
+        return text
     }
 
     /// The pop-up lists All Labels and `names`, the one at `picked` shown, All Labels for none.

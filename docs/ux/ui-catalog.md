@@ -899,7 +899,11 @@ pane while no issue is selected, with *New Issue…* under "No issues yet"
 ([conventions](macos-conventions.md#a-detail-of-labelled-fields)). The title and the description
 each have Edit beside them, which turns them into a field with Cancel and Save
 ([conventions](macos-conventions.md#a-text-edited-in-place)). The toolbar's New Issue is a symbol,
-and Repository › New Issue… has no key.
+and Repository › New Issue… has no key. Sync Issues follows it in the toolbar, two arrows in a
+circle, a spinner in its place while the sync runs, and Repository › Sync Issues, with no key.
+Under the list, after a rule, the lines of what is not pushed, after an upload's symbol, and of
+what could not be merged, after a yellow warning symbol, in small secondary text
+([conventions](macos-conventions.md#a-status-line-under-a-list)).
 
 ## 8. Dialogs
 

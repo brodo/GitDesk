@@ -130,6 +130,12 @@ final class Shown {
         }
     }
 
+    /// Whether a call of the operation `op` that the window made is in flight, as a control that
+    /// stands for it shows it running.
+    func runs(_ op: gd_op_id) -> Bool {
+        list(all.running, all.running_len).contains { $0.window == c.id && $0.op == op }
+    }
+
     /// The blocking call the window waits for, if it can be cancelled, whether or not it is being
     /// cancelled; none while quitting, whose overlay has no Cancel.
     var cancellableBlocking: gd_running? {

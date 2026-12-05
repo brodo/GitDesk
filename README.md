@@ -430,7 +430,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   blockers picked from menus and new labels typed as tokens; the detail's title and description
   are edited in place with Edit, Cancel and Save, its labels, milestone, parent and blockers
   picked from a menu at each field's end, and a comment written under the comments beside Close
-  Issue or Reopen Issue
+  Issue or Reopen Issue; Sync Issues in the toolbar and the Repository menu merges the remote's
+  issues and pushes, a spinner in its place meanwhile, and lines under the list say how many
+  issues are not pushed and how many could not be merged
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
