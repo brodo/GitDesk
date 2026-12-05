@@ -1,14 +1,15 @@
 // The detail of the area Issues: the issue selected, `IssueDetails`, or what the model says while
 // none is (docs/ux/macos-conventions.md, "A detail of labelled fields", "A text edited in place",
-// "Picking the values of a field" and "A comment field under a text").
+// "Picking the values of a field", "An issue found by typing" and "A comment field under a text").
 
 import AppKit
 import CGitDesk
 
 /// The issue selected, in a view that scrolls: its title, with Edit; a line of its short id, Open
 /// or Closed, its workflow state, its author and its date; its fields in a grid, Labels, Milestone,
-/// Parent, Blocked by and Blocks, an issue named there a link that sends `issue.select`, each field
-/// but Blocks with the menu that picks its values; its description, under its heading with Edit, and
+/// Parent, Blocked by and Blocks, an issue named there a link that sends `issue.select`, Labels and
+/// Milestone with the menu that picks their values, Parent and Blocked by with the picker that finds
+/// an issue by typing (`IssuePicker`); its description, under its heading with Edit, and
 /// its comments, as they were written, each text selectable; and the comment field, with Close Issue
 /// or Reopen Issue and Comment. The title and the description are edited in place, in the form
 /// `IssueForm`, with Cancel and Save. The page is drawn again only where what it shows changed, so a
@@ -31,6 +32,28 @@ final class IssueDetailView {
     private var links: [LinkButton] = []
     /// The menus of the fields drawn, each with the action it sends.
     private var pickers: [(PickButton, gd_action_id)] = []
+    /// Parent's and Blocked by's buttons and the pickers of issues they open, made once: a pick
+    /// draws the page again, and the popover stays open under its button.
+    private let parentButton = PopoverButton(identifier: "issue.parent.pick", image: "chevron.down")
+    private let blockerButton = PopoverButton(identifier: "issue.blockedBy.pick", image: "chevron.down")
+    private lazy var parentPicker = IssuePicker(
+        name: "issue.parent", label: GD_TEXT_parent_issue,
+        placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_parentSearch)), holds: .one,
+        typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_parentSearch) },
+        picked: { [core] id in
+            core.send(gd_send_issue_parent) { text in
+                gd_IssueParent(has_parent: id == nil ? 0 : 1, parent: id.map { text($0) })
+            }
+        })
+    private lazy var blockerPicker = IssuePicker(
+        name: "issue.blockedBy", label: GD_TEXT_blocked_by,
+        placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_blockedBySearch)), holds: .several,
+        typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_blockedBySearch) },
+        picked: { [unowned self] id in
+            guard let id else { return }
+            let blockers = drawn?.blockedBy.map(\.id) ?? []
+            core.send(blockers: blockers.contains(id) ? blockers.filter { $0 != id } : blockers + [id])
+        })
 
     // The title and the description edited, and the comment: fields made once, which keep what is
     // typed into them as the page is drawn again.
@@ -193,6 +216,13 @@ final class IssueDetailView {
             placeholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        for (button, title) in [(parentButton, GD_TEXT_parent_issue), (blockerButton, GD_TEXT_blocked_by)] {
+            button.setAccessibilityLabel(title)
+            button.ownHelp = title
+        }
+        // Positioned on the pane, which stays as a pick lays the page out again.
+        parentButton.opens = { [unowned self] in parentPicker.open(under: parentButton, in: view) }
+        blockerButton.opens = { [unowned self] in blockerPicker.open(under: blockerButton, in: view) }
         keys()
     }
 
@@ -270,8 +300,11 @@ final class IssueDetailView {
         }
         for link in links { link.enable(GD_ACTION_issue_select, in: shown) }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
-        guard let details else { return }
+        parentButton.enable(GD_ACTION_issue_parent, in: shown)
+        blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
+        guard let details, let issue = optional(model.has_issue, model.issue) else { return }
         showForm(of: shown, details)
+        showPickers(issue, of: shown, redrawn: details != was)
         // The field of an edit that begins takes the focus.
         if details.editingTitle, was?.editingTitle != true || was?.id != details.id {
             view.window?.makeFirstResponder(titleField.field)
@@ -315,6 +348,23 @@ final class IssueDetailView {
             let tint: NSColor? = button.isEnabled ? .controlAccentColor : nil
             if button.bezelColor != tint { button.bezelColor = tint }
         }
+    }
+
+    /// What the pickers of Parent and Blocked by list, of `issue`, and the text of their search
+    /// fields, the form's; a picker open stays under its button where the page was `redrawn`.
+    private func showPickers(_ issue: gd_IssueDetails, of shown: Shown, redrawn: Bool) {
+        let fields = gd_form_IssueForm(shown.window)?.pointee
+        let current = shown.form.map(core.includesEdits) ?? true
+        parentPicker.show(issue.parentPicker, search: fields.flatMap { optional($0.has_parentSearch,
+                                                                                 $0.parentSearch) } ?? "",
+                          current: current)
+        blockerPicker.show(issue.blockerPicker, search: fields.flatMap { optional($0.has_blockedBySearch,
+                                                                                   $0.blockedBySearch) } ?? "",
+                           current: current)
+        guard redrawn else { return }
+        view.layoutSubtreeIfNeeded()
+        if parentPicker.isOpen { parentPicker.open(under: parentButton, in: view) }
+        if blockerPicker.isOpen { blockerPicker.open(under: blockerButton, in: view) }
     }
 
     /// Makes the text view of `editor` as tall as its text, within `lines`; past that it scrolls.
@@ -401,25 +451,11 @@ final class IssueDetailView {
             })
         fields.append(("milestone", GD_TEXT_milestone, milestone))
         let parent = issue.parent.map { [linkRow($0, field: "parent")] } ?? []
-        fields.append(("parent", GD_TEXT_parent_issue, parent + [
-            picker("parent", GD_TEXT_parent_issue, GD_ACTION_issue_parent, none: true, picks: issue.parents) {
-                [core] picked in
-                let id = picked.map { issue.parents[$0].value }
-                core.send(gd_send_issue_parent) { text in
-                    gd_IssueParent(has_parent: id == nil ? 0 : 1, parent: id.map { text($0) })
-                }
-            },
-        ]))
+        // Parent and Blocked by open the pickers that find an issue by typing.
+        fields.append(("parent", GD_TEXT_parent_issue, parent + [parentButton]))
         let blockedBy: [NSView] = issue.blockedBy.isEmpty ? []
             : [column(issue.blockedBy.map { linkRow($0, field: "blockedBy") }, spacing: 4)]
-        fields.append(("blockedBy", GD_TEXT_blocked_by, blockedBy + [
-            picker("blockedBy", GD_TEXT_blocked_by, GD_ACTION_issue_blockedBy, none: false, picks: issue.blockers) {
-                [core] picked in
-                core.send(blockers: issue.blockers.enumerated().compactMap { place, pick in
-                    (place == picked ? !pick.checked : pick.checked) ? pick.value : nil
-                })
-            },
-        ]))
+        fields.append(("blockedBy", GD_TEXT_blocked_by, blockedBy + [blockerButton]))
         if !issue.blocks.isEmpty {
             fields.append(("blocks", GD_TEXT_blocks, [column(issue.blocks.map { linkRow($0, field: "blocks") },
                                                              spacing: 4)]))
@@ -600,14 +636,6 @@ final class LinkButton: NSButton {
     }
 }
 
-/// An issue a menu offers to pick, named by its short id, sending its id, titled by its title, its
-/// mark of Open or Closed as its image.
-func issuePick(_ link: gd_IssueLink, checked: Bool) -> Pick {
-    Pick(id: text(link.shortId), value: text(link.id), title: text(link.title), checked: checked,
-         image: link.state == GD_IssueState_open ? "circle" : "checkmark.circle",
-         imageLabel: text(gd_IssueState_text(link.state)))
-}
-
 /// An issue the detail names, read out of the event.
 private struct Link: Equatable {
     let id: String
@@ -631,7 +659,8 @@ private struct Comment: Equatable {
 }
 
 /// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names,
-/// and what the menus of its fields offer.
+/// and what the menus of Labels and Milestone offer; the pickers of Parent and Blocked by are
+/// shown apart, so what is typed in them doesn't draw the page again.
 private struct Details: Equatable {
     let id: String
     let shortId: String
@@ -653,8 +682,6 @@ private struct Details: Equatable {
     /// The labels of the list, those of the issue checked, by their places.
     let labelPicks: [Pick]
     let milestones: [Pick]
-    let parents: [Pick]
-    let blockers: [Pick]
 
     init(_ issue: gd_IssueDetails, labels names: [String]) {
         id = text(issue.id)
@@ -682,12 +709,6 @@ private struct Details: Equatable {
         }
         milestones = list(issue.milestones, issue.milestones_len).map {
             Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
-        }
-        let parentId = parent?.id
-        parents = list(issue.parents, issue.parents_len).map { issuePick($0, checked: text($0.id) == parentId) }
-        let blocking = Set(blockedBy.map(\.id))
-        blockers = list(issue.blockers, issue.blockers_len).map {
-            issuePick($0, checked: blocking.contains(text($0.id)))
         }
     }
 }

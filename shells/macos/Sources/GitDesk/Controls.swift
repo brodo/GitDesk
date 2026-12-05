@@ -267,15 +267,12 @@ final class FormTextView: NSObject, NSTextViewDelegate {
 }
 
 /// An item a menu of the model's offers to pick: the name of its item, what a pick of it sends, its
-/// title, whether it is in effect, and an image before its title, such as the mark of an issue's
-/// state, with what VoiceOver says of it.
+/// title, and whether it is in effect.
 struct Pick: Equatable {
     let id: String
     let value: String
     let title: String
     let checked: Bool
-    var image: String?
-    var imageLabel: String?
 }
 
 /// A pull-down button of the picks of the model, those in effect checked
@@ -324,9 +321,6 @@ final class PickButton: NSPopUpButton {
             let id = pick.id
             item.identifier = .init("\(named):\(id)")
             item.state = pick.checked ? .on : .off
-            if let image = pick.image {
-                item.image = NSImage(systemSymbolName: image, accessibilityDescription: pick.imageLabel)
-            }
             menu?.addItem(item)
         }
     }

@@ -53,7 +53,8 @@
 //   closemenu           closes the open menu without a choice, until the view under it shows
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
-//   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
+//   closepicker          closes the open picker of issues, as a click outside it does
+//   key <keys>          presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
 //                        return, up, down, delete or space
 //   focused <id>         until the text field with this identifier has the keyboard focus
 //   send <action>        sends an action of the view shown, without a payload, by its name
@@ -322,7 +323,8 @@ final class UIScript {
     /// The commands that act: each is followed once what it caused settled (`settled`).
     private static let acting: Set<String> = [
         "click", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
-        "closemenu", "closepopover", "key", "send", "type", "choose", "scroll", "gutter", "rightgutter", "drag",
+        "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
+        "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
         "sidebarwidth", "leave", "toolbar", "activate", "chooser", "browser", "browserrefuses", "quit",
     ]
@@ -436,7 +438,8 @@ final class UIScript {
         var pictures: [String: Data] = [:]
         for window in NSApp.windows where window.isVisible && !behind(window, front: front) {
             let over = window.isSheet ? ".sheet"
-                : window === shell?.openedPopover?.contentViewController?.view.window ? ".popover"
+                : window === shell?.openedPopover?.contentViewController?.view.window
+                    || window === IssuePicker.opened?.contentViewController?.view.window ? ".popover"
                 : String(describing: type(of: window)).contains("ComboBox") ? ".list"
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? ".menu"
                 : ""
@@ -773,6 +776,12 @@ final class UIScript {
                 return retry("the menu did not close")
             }
             closing = nil
+        case "closepicker":
+            // A picker of issues is the shell's own popover: it closes with no view of the core's.
+            if let picker = IssuePicker.opened {
+                picker.performClose(nil)
+                return retry("the picker did not close")
+            }
         case "closepopover":
             if closing == nil {
                 guard let popover = shell?.openedPopover else { return retry("no popover is open") }

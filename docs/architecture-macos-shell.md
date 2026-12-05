@@ -181,12 +181,21 @@ Why: [ADR 0045](adr/index.md#0045).
   text is a field with Cancel and Save (`GD_TEXT_save`), `issue.text.cancel` and
   `issue.text.save`, Return saving the title and ⌘Return the description, Escape cancelling, the
   title's error under it, which dims Save, and `descriptionChanged` over the description's field
-  after a warning symbol; the field takes the focus as its edit begins. Labels, Milestone, Parent
-  and Blocked by end in a pull-down button of their picks (`PickButton`), the labels of the list's
-  `labels` and the detail's `milestones`, `parents` and `blockers`, those in effect checked, after
-  None (`GD_TEXT_none`) for Milestone and Parent; a pick sends `issue.labels` and
-  `issue.blockedBy` with those then checked, `issue.milestone` and `issue.parent` with the one
-  picked or none. Under the comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
+  after a warning symbol; the field takes the focus as its edit begins. Labels and Milestone end
+  in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
+  detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
+  pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or
+  none. Parent and Blocked by end in a button (`PopoverButton`) that opens the picker that finds
+  an issue by typing (`IssuePicker`, `IssuePicker.swift`): a transient popover of a search field,
+  whose text is the form's `parentSearch` or `blockedBySearch`, sent as an edit at each keystroke
+  and shown as a `FormField` shows its value, over a table of the model's `parentPicker` or
+  `blockerPicker`, None first where it says so, the matches each checked where `picked`, and its
+  `empty` in their place; ↓ and ↑ move the selection from the field, Return or a click picks, a
+  pick sends `issue.parent` with the one picked or none and closes the popover, or
+  `issue.blockedBy` with the blockers the detail shows and the one picked added or taken away,
+  and leaves it open. The two pickers and their buttons are made once and shown apart from the
+  page, so what is typed doesn't lay the page out again, and a popover open stays under its button
+  when a pick does. Under the comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
   Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
   has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… sends
   `issue.new.open` too; after it Sync Issues (`GD_TEXT_sync_issues`, its help
@@ -197,9 +206,12 @@ Why: [ADR 0045](adr/index.md#0045).
   reaches the pane's bottom. The notice of a sync that failed with a fetch or a push is the
   window's notice, which the detail draws over itself. `NewIssueSheet` draws the `NewIssueModel`
   of `NewIssueDialog` with the
-  rows of its form: Labels and Blocked by a pull-down button each, titled by those picked or None,
-  New Labels a token field, Milestone and Parent pop-up buttons after None, each pick an edit of
-  the form, a list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`.
+  rows of its form: Labels a pull-down button, titled by those picked or None, New Labels a token
+  field, Milestone a pop-up button after None, and Parent and Blocked by a `PopoverButton` each,
+  titled by the model's `parent` and `blockedBy` or None, which opens the `IssuePicker` of the
+  model's `parentPicker` and `blockerPicker` as the detail's do; each pick an edit of the form, a
+  list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`, and what is
+  typed an edit of `parentSearch` or `blockedBySearch`.
   The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too

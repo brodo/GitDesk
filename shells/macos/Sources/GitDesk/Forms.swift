@@ -301,14 +301,32 @@ enum FormFields {
                         let item = NSMenuItem(title: pick.title, action: nil, keyEquivalent: "")
                         let id = pick.id
                         item.identifier = .init("field:\(name):\(id)")
-                        if let image = pick.image {
-                            item.image = NSImage(systemSymbolName: image, accessibilityDescription: pick.imageLabel)
-                        }
                         popup.menu?.addItem(item)
                     }
                 }
                 guard current else { return }
                 popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)
+            }))
+        }
+
+        /// Issues found by typing (`IssuePicker`): a button drawn as a pop-up button, as wide as the
+        /// row and titled by `title`, which opens the popover of what `picker` lists, its search
+        /// field showing `search` of the fields and sending what is typed with `typed`, and a pick
+        /// handed to `picked`, by its id or nil for None.
+        func issues(_ name: String, _ field: Field, holds: IssuePicker.Holds, placeholder: String,
+                    search: @escaping (Fields) -> String, title: @escaping (Shown) -> String,
+                    picker: @escaping (Shown) -> gd_IssuePicker?, typed: @escaping (String) -> Void,
+                    picked: @escaping (String?) -> Void) -> Row {
+            let button = PopoverButton(identifier: "field:\(name)")
+            button.controlSize = .large
+            let issues = IssuePicker(name: "field:\(name)", label: GitDesk.text(label(field)),
+                                     placeholder: placeholder, holds: holds, typed: typed, picked: picked)
+            button.opens = { [unowned button] in issues.open(under: button) }
+            return fills(button, row(name, field, control: button, show: { shown, current in
+                button.show(title: title(shown))
+                guard let model = picker(shown) else { return }
+                let typed = self.fields(shown.window).map { search($0.pointee) } ?? ""
+                issues.show(model, search: typed, current: current)
             }))
         }
 
@@ -535,13 +553,21 @@ enum FormFields {
                         monospaced: false, edit: gd_edit_SquashDialog_description),
             ]
         case GD_FORM_NewIssueDialog:
-            // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels,
-            // the milestones, the parents and the blockers its model lists, picked by their places
-            // and ids, and new labels by their names.
+            // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels
+            // and the milestones its model lists, picked by their places and ids, new labels by
+            // their names, and the parent and the blockers found by typing.
             let f = Form(id: form, core: core, label: gd_NewIssueDialog_label, error: gd_NewIssueDialog_error,
                          hint: gd_NewIssueDialog_hint, fields: gd_form_NewIssueDialog)
             let model: (Shown) -> gd_NewIssueModel? = { gd_model_as_NewIssueModel($0.top)?.pointee }
             let fields: (Shown) -> gd_NewIssueFields? = { gd_form_NewIssueDialog($0.window)?.pointee }
+            // The blockers the form holds, as the last event drawn has them, which a pick adds to or
+            // takes away from.
+            var blockers: [String] = []
+            let held: (Shown) -> [String] = { shown in
+                fields(shown).map { $0.has_blockedBy != 0 ? list($0.blockedBy, $0.blockedBy_len).map { text($0) } : [] }
+                    ?? []
+            }
+            let placeholder = { (field: gd_NewIssueDialog_field) in text(gd_NewIssueDialog_placeholder(field)) }
             return [
                 f.text("title", GD_NewIssueDialog_title, has: \.has_title, value: \.title,
                        edit: gd_edit_NewIssueDialog_title),
@@ -563,20 +589,28 @@ enum FormFields {
                         Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
                     }
                 }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_milestone) }),
-                f.one("parent", GD_NewIssueDialog_parent, picks: { shown in
-                    let parent = fields(shown).flatMap { optional($0.has_parent, $0.parent) }
-                    return list(model(shown)?.parents, model(shown)?.parents_len ?? 0).map {
-                        issuePick($0, checked: text($0.id) == parent)
-                    }
-                }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_parent) }),
-                f.several("blockedBy", GD_NewIssueDialog_blockedBy, picks: { shown in
-                    let blockers = fields(shown).map {
-                        $0.has_blockedBy != 0 ? list($0.blockedBy, $0.blockedBy_len).map { text($0) } : []
-                    } ?? []
-                    return list(model(shown)?.blockers, model(shown)?.blockers_len ?? 0).map {
-                        issuePick($0, checked: blockers.contains(text($0.id)))
-                    }
-                }, edit: { core.edit(form, texts: $0.map(\.value), gd_edit_NewIssueDialog_blockedBy) }),
+                f.issues("parent", GD_NewIssueDialog_parent, holds: .one,
+                         placeholder: placeholder(GD_NewIssueDialog_parentSearch),
+                         search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" }, title: { shown in
+                             model(shown).flatMap { optional($0.has_parent, $0.parent) }.map { text($0.title) }
+                                 ?? GD_TEXT_none
+                         }, picker: { model($0)?.parentPicker },
+                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_parentSearch) },
+                         picked: { core.edit(form, $0 ?? "", gd_edit_NewIssueDialog_parent) }),
+                f.issues("blockedBy", GD_NewIssueDialog_blockedBy, holds: .several,
+                         placeholder: placeholder(GD_NewIssueDialog_blockedBySearch),
+                         search: { optional($0.has_blockedBySearch, $0.blockedBySearch) ?? "" }, title: { shown in
+                             blockers = held(shown)
+                             let names = list(model(shown)?.blockedBy, model(shown)?.blockedBy_len ?? 0)
+                                 .map { text($0.title) }
+                             return names.isEmpty ? GD_TEXT_none : names.joined(separator: ", ")
+                         }, picker: { model($0)?.blockerPicker },
+                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_blockedBySearch) },
+                         picked: { id in
+                             guard let id else { return }
+                             let next = blockers.contains(id) ? blockers.filter { $0 != id } : blockers + [id]
+                             core.edit(form, texts: next, gd_edit_NewIssueDialog_blockedBy)
+                         }),
             ]
         default:
             return []

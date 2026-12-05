@@ -1545,10 +1545,41 @@ is field:labels core
 type field:newLabels sheet
 choose field:milestone 2 Writing
 is field:milestone 2 Writing
-choose field:parent Read the issues
+# Parent and Blocked by are found by typing: the popover's search field takes the focus, and its
+# list holds None and the issues that can be the parent, then those that match what is typed, the
+# closest first, or says that none does.
+click field:parent
+focused field:parent.search
+rows field:parent.matches 5
+wait field:parent.match.none.checked
+type field:parent.search dra
+rows field:parent.matches 2
+wait field:parent.match:$detail
+wait field:parent.match:$list
+$(light_and_dark $out/issue-pick-1-sheet-parent $out/issue-pick-1-sheet-parent-dark)
+type field:parent.search zzz
+rows field:parent.matches 0
+expect field:parent.empty No issue matches
+$(light_and_dark $out/issue-pick-2-sheet-none $out/issue-pick-2-sheet-none-dark)
+# Characters apart in their order; Return picks the closest, and closes the popover.
+type field:parent.search rdiss
+rows field:parent.matches 1
+key return
+gone field:parent.search
 is field:parent Read the issues
-choose field:blockedBy Draw the list
+# A blocker picked is checked, and the popover stays open for another; Escape closes it, not the
+# sheet.
+click field:blockedBy
+focused field:blockedBy.search
+type field:blockedBy.search list
+rows field:blockedBy.matches 1
+click field:blockedBy.match:$list
+wait field:blockedBy.match:$list.checked
 is field:blockedBy Draw the list
+$(light_and_dark $out/issue-pick-3-sheet-blocker $out/issue-pick-3-sheet-blocker-dark)
+key escape
+gone field:blockedBy.search
+expect dialog.title New Issue
 $(light_and_dark $out/issues-10-new-filled $out/issues-10-new-filled-dark)
 click dialog.submit
 gone dialog.title
@@ -1596,8 +1627,25 @@ choose issue.labels.pick todo
 expect issue.label:todo todo
 choose issue.milestone.pick 1 Reading
 expect issue.milestone 1 Reading
-choose issue.blockedBy.pick Draw the detail
+# The parent and the blockers are found by typing, as in the sheet: the parent's picker checks the
+# one it has, and Escape closes it; a blocker picked is written, and its picker stays open.
+click issue.parent.pick
+focused issue.parent.search
+rows issue.parent.matches 5
+wait issue.parent.match:$parent.checked
+key escape
+gone issue.parent.search
+click issue.blockedBy.pick
+focused issue.blockedBy.search
+type issue.blockedBy.search detail
+rows issue.blockedBy.matches 1
+click issue.blockedBy.match:$detail
 expect issue.blockedBy:$detail Draw the detail
+wait issue.blockedBy.match:$detail.checked
+focused issue.blockedBy.search
+$(light_and_dark $out/issue-pick-4-detail-blocker $out/issue-pick-4-detail-blocker-dark)
+closepicker
+gone issue.blockedBy.search
 # A comment: the field, Comment, and the field empty again once it is written.
 disabled issue.comment
 type issue.comment.field The sheet is drawn.
