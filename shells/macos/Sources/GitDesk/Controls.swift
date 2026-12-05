@@ -187,12 +187,15 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     private let placeholder: NSTextField
     private let edited: (String) -> Void
 
-    init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
+    /// A `bezeled` one is drawn as a text field of a form is, on the text's background inside a
+    /// thin border, where the others are a filled box, as the commit's description is.
+    init(placeholder: String, identifier: String, bezeled: Bool = false, edited: @escaping (String) -> Void) {
         scroll = NSTextView.scrollableTextView()
         text = scroll.documentView as? NSTextView ?? NSTextView()
         self.placeholder = Unclickable(labelWithString: placeholder)
         self.edited = edited
         super.init()
+        view.bezeled = bezeled
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
@@ -214,11 +217,25 @@ final class FormTextView: NSObject, NSTextViewDelegate {
         scroll.pin(to: view)
     }
 
-    /// A rounded box filled as a text field is.
+    /// A rounded box filled as a text field is, or, `bezeled`, drawn as a form's text field: the
+    /// text's background inside a thin border of the separator's color.
     final class FieldBox: NSView {
+        var bezeled = false {
+            didSet { needsDisplay = true }
+        }
+
         override func draw(_: NSRect) {
-            NSColor.quaternarySystemFill.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            guard bezeled else {
+                NSColor.quaternarySystemFill.setFill()
+                NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+                return
+            }
+            let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+            NSColor.textBackgroundColor.setFill()
+            outline.fill()
+            NSColor.separatorColor.setStroke()
+            outline.lineWidth = 1
+            outline.stroke()
         }
     }
 

@@ -189,7 +189,10 @@ enum FormFields {
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
-            let input = FormTextView(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            // Drawn as the text fields of the form are, which stand over and under it.
+            let input = FormTextView(placeholder: "", identifier: "field:\(name)", bezeled: true) {
+                core.edit(id, $0, edit)
+            }
             input.text.font = monospaced
                 ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
                 : .systemFont(ofSize: NSFont.systemFontSize)
@@ -253,19 +256,25 @@ enum FormFields {
                      edit: @escaping ([Pick]) -> Void) -> Row {
             let button = PickButton(identifier: "field:\(name)", none: false)
             button.controlSize = .large
-            // The pickers of a form one width, whatever they show: a long title is cut.
-            button.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             var shown: [Pick] = []
             button.picked = { index in
                 guard let index, index < shown.count else { return }
                 edit(shown.indices.filter { $0 == index ? !shown[$0].checked : shown[$0].checked }.map { shown[$0] })
             }
-            return row(name, field, control: button, show: { given, _ in
+            return fills(button, row(name, field, control: button, show: { given, _ in
                 shown = picks(given)
                 let names = shown.filter(\.checked).map(\.title)
                 button.show(shown, title: names.isEmpty ? GD_TEXT_none : names.joined(separator: ", "))
-            })
+            }))
+        }
+
+        /// `made`, its picker `control` as wide as the row, so its edges stand with the text
+        /// fields' over and under it, whatever it shows: a long title is cut at its end.
+        private func fills(_ control: NSPopUpButton, _ made: Row) -> Row {
+            control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            (control.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
+            control.widthAnchor.constraint(equalTo: made.view.widthAnchor).isActive = true
+            return made
         }
 
         /// One of the picks the model lists, `picks`, or none: a popup of None and the picks, the
@@ -274,14 +283,12 @@ enum FormFields {
                  edit: @escaping (Pick?) -> Void) -> Row {
             let popup = PopupButton(titles: [], identifier: "field:\(name)")
             popup.controlSize = .large
-            popup.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             var drawn: [Pick] = []
             popup.picked = { index in
                 guard index >= 0, index <= drawn.count else { return }
                 edit(index == 0 ? nil : drawn[index - 1])
             }
-            return row(name, field, control: popup, show: { shown, current in
+            return fills(popup, row(name, field, control: popup, show: { shown, current in
                 let given = picks(shown)
                 if given != drawn || popup.numberOfItems == 0 {
                     drawn = given
@@ -302,7 +309,7 @@ enum FormFields {
                 }
                 guard current else { return }
                 popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)
-            })
+            }))
         }
 
         /// Names typed into a token field, a token at a comma or Return, each sent as the field's

@@ -82,7 +82,7 @@ final class IssueDetailView {
         titleEditor = column([titleField.field, titleError, IssueDetailView.buttons([cancelTitle, saveTitle])],
                              spacing: 6)
 
-        descriptionText = FormTextView(placeholder: "", identifier: "issue.description.field") {
+        descriptionText = FormTextView(placeholder: "", identifier: "issue.description.field", bezeled: true) {
             core.edit(form, $0, gd_edit_IssueForm_description)
         }
         descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_description)))
@@ -113,15 +113,13 @@ final class IssueDetailView {
         }
 
         commentText = FormTextView(placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment)),
-                                   identifier: "issue.comment.field") {
+                                   identifier: "issue.comment.field", bezeled: true) {
             core.edit(form, $0, gd_edit_IssueForm_comment)
         }
         commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_comment)))
         comment = ActionButton(GD_TEXT_comment, identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
             core.send(gd_send_issue_comment)
         }
-        // The prominent buttons, the most likely of their row, which no Return of the window presses.
-        for button in [comment, saveTitle, saveDescription] { button.bezelColor = .controlAccentColor }
         closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
         commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment])], spacing: 8)
 
@@ -311,6 +309,12 @@ final class IssueDetailView {
         closeIssue.setAccessibilityIdentifier(open ? "issue.close" : "issue.reopen")
         closeIssue.run = { [core] in core.send(open ? gd_send_issue_close : gd_send_issue_reopen) }
         closeIssue.enable(shown)
+        // The prominent buttons, the most likely of their row, which no Return of the window presses,
+        // tinted while enabled and drawn as any disabled button while not.
+        for button in [comment, saveTitle, saveDescription] {
+            let tint: NSColor? = button.isEnabled ? .controlAccentColor : nil
+            if button.bezelColor != tint { button.bezelColor = tint }
+        }
     }
 
     /// Makes the text view of `editor` as tall as its text, within `lines`; past that it scrolls.
