@@ -893,7 +893,9 @@ pub const Window = struct {
         if (asked == .done) {
             if (!app.dropped(op, call.subject)) {
                 // It worked this time: a call that began before the one that failed worked before it.
-                if (app.notice.get()) |failure| if (failure.op == op and call.id > failure.call) app.notice.clear();
+                // The notice that the issues were not synced goes with a sync that goes through.
+                if (app.notice.get()) |failure| if (failure.op == op and call.id > failure.call and !failure.issues)
+                    app.notice.clear();
                 if (op == .@"Op.Fetch") app.fetch_failed.clear();
                 folds.finished(app, op, call);
             }
@@ -930,6 +932,7 @@ pub const Window = struct {
 
     pub const noticeOf = notices.noticeOf;
     pub const issuesNotSynced = notices.issuesNotSynced;
+    pub const issuesSynced = notices.issuesSynced;
     const failed = notices.failed;
 
     // ---- the status the window holds (app/status.zig) ----

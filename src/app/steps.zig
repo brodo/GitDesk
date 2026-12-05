@@ -488,8 +488,9 @@ fn succeeded(
     // shown.
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
-    // A sync of the issues went through: one that fails after it says so again.
-    if (comptime effect == .@"Git.SyncIssues") if (!dropped) app.sync_failed.clear();
+    // A sync of the issues went through, or the answer to its question: one that fails after it
+    // says so again, and the notice that the issues were not synced goes.
+    if (!dropped and syncStep(op, call, effect)) app.issuesSynced();
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     // A command given up did not end: a stash pushed before it is restored as after one that failed
     // (`restoresAfter`).
@@ -954,7 +955,14 @@ fn stepFailed(
 /// Whether the step `effect` that ended of a call of `op` is the sync of the issues behind a fetch,
 /// a pull or a push, or the answer to its question: one whose failure leaves the call done.
 fn ofSync(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) bool {
-    if (comptime !@hasField(M.Next(op), "Git.SyncIssues") or writesIssues(op)) return false;
+    if (comptime writesIssues(op)) return false;
+    return syncStep(op, call, effect);
+}
+
+/// Whether the step `effect` that ended of a call of `op` is a sync of the issues, or the answer to
+/// its question: Sync Issues' own, or one behind a fetch, a pull or a push.
+fn syncStep(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) bool {
+    if (comptime !@hasField(M.Next(op), "Git.SyncIssues")) return false;
     return switch (effect) {
         .@"Git.SyncIssues" => true,
         .@"Git.Answer" => if (askedBy(op, call)) |command_asked| command_asked == .@"Git.SyncIssues" else false,

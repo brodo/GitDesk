@@ -30,8 +30,8 @@
 //!
 //! The fake is the folder `fake_git/`: its repositories (`repository.zig`), the text of their
 //! files (`text.zig`), its commands (`commands.zig`), what changes outside (`outside.zig`), the
-//! causes that last (`causes.zig`) and the world that holds them (`world.zig`). This file is what
-//! the simulation is given.
+//! causes that last (`causes.zig`), the syncs of the issues and the notice they leave (`syncs.zig`)
+//! and the world that holds them (`world.zig`). This file is what the simulation is given.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -44,6 +44,7 @@ const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 const commands_file = @import("fake_git/commands.zig");
 const outside_file = @import("fake_git/outside.zig");
+const syncs_file = @import("fake_git/syncs.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
 pub const started = world_file.started;
@@ -286,11 +287,22 @@ pub const Core = struct {
         const request = @field(job.request.effect.?, @tagName(effect));
         const call = job.request.call.id;
         const result = core.git.execute(a, effect, job) catch |e| {
-            if (e == error.OpFailed) try core.git.heard(effect, call, job.request.subject, request, null);
+            if (e == error.OpFailed) {
+                try core.git.heard(effect, call, job.request.subject, request, null);
+                try core.heardSync(effect, job.request, .{ .failed = job.failure.?.name });
+            }
             return e;
         };
         try core.git.heard(effect, call, job.request.subject, request, result);
+        if (comptime M.ResultOf(effect) == gitdesk_app.t.RemoteEnd)
+            try core.heardSync(effect, job.request, if (result.prompt != null) .asked else .through);
         return result;
+    }
+
+    /// A sync of the issues, or an answer that may be one's, ended so (`syncs.zig`).
+    fn heardSync(core: *Core, comptime effect: M.Effect, request: *const Rt.Request, ended: syncs_file.Ended) !void {
+        if (comptime effect != .@"Git.SyncIssues" and effect != .@"Git.Answer") return;
+        try core.git.syncs.heard(core.git.w(), .{ .call = request.call.id, .step = request.step }, ended);
     }
 
     /// The question of each kind, which a round of an exploration may aim a command that talks
@@ -316,6 +328,7 @@ pub const Core = struct {
     ) !void {
         const request = @field(job.request.effect.?, @tagName(effect));
         try core.git.heard(effect, job.request.call.id, job.request.subject, request, null);
+        try core.heardSync(effect, job.request, .{ .failed = failure.name });
         return core.git.leaveWork(a, effect, job, failure, random);
     }
 
@@ -389,24 +402,31 @@ pub const Core = struct {
             if (core.runtime.runOf(run) != null) .newest else .handled
         else
             .handled;
+        const in_turn = core.runtime.calls(problems.arena);
+        // What the last message did to the notice that the issues were not synced (`syncs.zig`).
+        try core.git.syncs.take(core.git.w(), core.app, in_turn, &core.git.superseded);
         for (shown.windows) |*window| {
             if (window.top() == null) continue;
             const state = switch (core.runtime.stateOfWindow(window.id).*) {
                 inline else => |of_kind| of_kind,
             };
+            // GitDesk's quit asks nothing, so one the app decides is never withdrawn: a call
+            // that ends meanwhile follows no target, as one the quit stops follows none.
+            const ending = window.closing or shown.quit != .none;
             try core.git.check(
                 sim.quiet(),
                 delivered,
-                // GitDesk's quit asks nothing, so one the app decides is never withdrawn: a call
-                // that ends meanwhile follows no target, as one the quit stops follows none.
-                window.closing or shown.quit != .none,
+                ending,
                 window,
                 shown.running,
                 state,
-                core.runtime.calls(problems.arena),
+                in_turn,
                 core.runtime,
                 problems,
             );
+            // A window that closes, or an app that quits, gives up a sync's question unasked.
+            if (ending) continue;
+            if (core.app.windows.get(window.id)) |model| try core.git.syncs.check(window.id, model, problems);
         }
         // The menu of a row is of a row that is there: a file of commits that a view under it
         // lists, a change the status the window holds has, a commit the history lists, or rows of

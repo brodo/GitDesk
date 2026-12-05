@@ -205,10 +205,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a description another edited since the edit began is not written over, and the detail shows it
   as it is now while the field keeps the text typed; a fetch, the background's too, a pull and a
   push sync the issues with their remote after them, and where that fails the fetch, the pull or
-  the push is done and a notice says why the issues were not synced; Sync Issues merges the issues of the remote
-  and pushes them, as `git issue sync` does, with the progress, the questions, the cancel and the
-  errors of a fetch, and the list says how many issues git-native-issuez could not merge by
-  itself, which `git issue` resolves
+  the push is done and a notice says why the issues were not synced, until a sync goes through;
+  Sync Issues merges the issues of the remote and pushes them, as `git issue sync` does, with the
+  progress, the questions, the cancel and the errors of a fetch, and the list says how many issues
+  git-native-issuez could not merge by itself, which `git issue` resolves
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list

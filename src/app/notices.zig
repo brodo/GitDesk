@@ -35,6 +35,10 @@ pub const Failure = struct {
     /// that the status couldn't be read and a dialog says why: an error dialog that holds an error
     /// of this cause says what this says.
     said: ?[]const u8 = null,
+    /// It says that the issues were not synced behind a fetch, a pull or a push that went through
+    /// (`issuesNotSynced`), which holds until a sync goes through: a call of `op` that ends well
+    /// after it ends it not.
+    issues: bool = false,
 };
 
 /// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
@@ -114,22 +118,22 @@ fn failedAgain(app: *Window, last: *core.Held(FetchedRemote), task: ?M.Task, err
 
 /// A fetch or a push of the call `call` of `op` went through, and the sync of the issues after it
 /// failed with `err`: the call counts as done, and the notice says that the issues were not synced,
-/// and why. A call of `op` that ends well after it ends the notice, as after any other. Behind a
-/// fetch GitDesk starts by itself, a sync that fails as the last one of its remote did says
-/// nothing new, as such a fetch does (`fetchFailedAgain`).
+/// and why, until a sync goes through (`issuesSynced`). Behind a fetch GitDesk starts by itself, a
+/// sync that fails as the last one of its remote did says nothing new, as such a fetch does
+/// (`fetchFailedAgain`): the notice stays as it is, and a notice of a fetch that failed goes as the
+/// fetch ends done.
 pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
-    if (failedAgain(app, &app.sync_failed, task, err)) {
-        // The notice said so already, and stays: this call, which ends done, ends it not.
-        if (app.notice.get()) |said| if (said.op == op) {
-            var kept = said;
-            kept.call = call;
-            app.notice.set(app.gpa, kept);
-        };
-        return;
-    }
+    if (failedAgain(app, &app.sync_failed, task, err)) return;
     const text = texts.issuesNotSynced(app.gpa, err.cause);
     defer app.gpa.free(text);
-    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
+}
+
+/// A sync of the issues of the working tree shown went through: one that fails after it says so
+/// again, and the notice that the issues were not synced goes.
+pub fn issuesSynced(app: *Window) void {
+    app.sync_failed.clear();
+    if (app.notice.get()) |failure| if (failure.issues) app.notice.clear();
 }
 
 fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {

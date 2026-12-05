@@ -8,6 +8,7 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const M = journey.M;
+const Rt = journey.Rt;
 const t = journey.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -1242,6 +1243,55 @@ test "a fetch whose sync of the issues fails is done, and a notice says the issu
     try expectEqual(null, (try j.shown()).@"error");
     try expect(std.mem.endsWith(u8, (try issues(j)).notice.?.text, "Git said: fatal: wrong code"));
     j.send(.@"remote.fetch", {});
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqual(null, (try issues(j)).notice);
+}
+
+test "the repository picked again opens its window anew, with no notice of a sync that failed" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Issue.Changed", .cause = "the issues changed meanwhile" });
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, "The issues were not synced: "));
+    // The window reopens on the repository it shows: its model is new, and says nothing of before.
+    try j.switchTo(journey.demo, j.status(.{}));
+    j.send(.@"area.select", .{ .area = .issues });
+    try expectEqual(null, (try issues(j)).notice);
+}
+
+test "a sync that goes through ends the notice that the issues were not synced, whatever call made it" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    const denied: Rt.OpError = .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." };
+    const not_synced = "The issues were not synced: ";
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", denied);
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    // A push whose sync goes through ends it, though the fetch made it.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    try expectEqual(null, (try issues(j)).notice);
+
+    // The background's sync fails, and then its fetch: the notice says the fetch failed.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", denied);
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    try j.startTask(.AutoFetch);
+    try j.failWith(.@"Op.Fetch", denied, j.status(.{}));
+    try expect(!std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    // A fetch that goes through ends that notice, though its sync fails as the last did, which says
+    // nothing new.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", denied);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
     try expectEqual(null, (try issues(j)).notice);
 }

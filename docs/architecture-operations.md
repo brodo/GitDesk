@@ -343,10 +343,12 @@ none crosses as JSON text.
   reads; a call that stops leaves the sync out with its reads (`stopped`). A sync that fails, the
   answer to its question, or a question of one that can't ask, which is given up, leaves the
   fetch, the pull or the push done: the call goes on to its status, and the window's notice says
-  "The issues were not synced: …" with the sync's error, which the next call of the same
-  operation that ends well ends. Behind `AutoFetch`, a sync that fails with `Remote.Failed` as the
-  last one of its remote did (`Window.sync_failed`) says nothing new, as such a fetch does; a
-  cancel ends the call as one does. `Op.ListPrograms`
+  "The issues were not synced: …" with the sync's error (`Failure.issues`), which the next sync
+  that goes through ends, of whichever call, Sync Issues' own and the answer to a sync's question
+  among them (`issuesSynced`). Behind `AutoFetch`, a sync that fails with `Remote.Failed` as the
+  last one of its remote did (`Window.sync_failed`) says nothing new, as such a fetch does: the
+  notice stays as it is, and one of a fetch that failed goes as the fetch ends done; a cancel ends
+  the call as one does. `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one
   of those, and a save keeps the program chosen with its name. Where the read failed, it keeps

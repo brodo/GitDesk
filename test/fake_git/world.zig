@@ -58,6 +58,7 @@ const GitTrouble = causes_file.GitTrouble;
 const causes = causes_file.causes;
 const outside_file = @import("outside.zig");
 const issues_file = @import("issues.zig");
+const syncs_file = @import("syncs.zig");
 
 /// The editors and the terminals of the platform, and an editor the settings may name that is no
 /// longer installed.
@@ -293,6 +294,9 @@ pub const World = struct {
     /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
     /// (`replaced`, `handCalls`).
     superseded: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    /// How each step of a sync of the issues ended, and the notice that the issues were not synced
+    /// each window says, as the world holds it from them (`syncs.zig`).
+    syncs: syncs_file.Syncs = .{},
     /// The reads of a diff the world heard of, answered or failed, counted (`heard`).
     diff_reads: u64 = 0,
     /// Each diff git gave, with what it was asked for: the working tree, whose diff and whether

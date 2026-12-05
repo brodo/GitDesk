@@ -22,7 +22,8 @@ its issues as the executor of `Git.SyncIssues` does, the two put together for th
 clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues and after a fetch,
 a pull or a push (`issues.zig`), its commands
 (`commands.zig`), what changes outside (`outside.zig`), the causes that
-last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell
+last (`causes.zig`), the syncs of the issues and the notice they leave (`syncs.zig`) and the world
+that holds them (`world.zig`). Its app core is that of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
@@ -631,7 +632,19 @@ from the calls the simulator hands it. GitDesk's part of it:
   while the repository is a rebase stopped at an `edit` step with a change of a tracked file
   and no conflicted file (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;
   the saved state knows the current repository and names the worktree open in it (ADR 0138). No
-  notice and no error view reports `Internal` or a result that was refused. Once the core got every message the session
+  notice and no error view reports `Internal` or a result that was refused. A window's notice says
+  "The issues were not synced: …" exactly where the world holds that it does, after every event
+  but in a window that closes or while the app quits (`test/fake_git/syncs.zig`): the world hears
+  how each step of a sync ended, the sync and each answer to its question, by its call and its
+  step, first heard first, and takes it once the calls the check is handed no longer wait for it,
+  of a call no newer one replaced and of the working tree its window shows, as the core drops one
+  of another. It keeps per window what the core does: whether the notice says so, which a sync
+  that fails behind a fetch, a pull or a push makes so, but by a cancel, and a sync that goes
+  through, Sync Issues' own among them, another working tree opened, or the same by another name,
+  a window reopened, which has a new model, and another notice that takes its place end;
+  and the working tree and the remote of its status whose last sync failed with
+  `Remote.Failed`, behind which the next that fails so behind the background's fetch says nothing
+  new. Once the core got every message the session
   sent (`settled`), the model's time is
   the one the world gave last where the run it was posted for is on still, as the runtime refuses
   a post only for a run that is off and turns no run on again under its id, so a core that
