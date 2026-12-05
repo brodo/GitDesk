@@ -105,6 +105,15 @@ fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
     return again and task == .AutoFetch;
 }
 
+/// A fetch or a push of the call `call` of `op` went through, and the sync of the issues after it
+/// failed with `err`: the call counts as done, and the notice says that the issues were not synced,
+/// and why. A call of `op` that ends well after it ends the notice, as after any other.
+pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
+    const text = texts.issuesNotSynced(app.gpa, err.cause);
+    defer app.gpa.free(text);
+    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+}
+
 fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     const text = texts.notice(app.gpa, op, err.cause);
     defer app.gpa.free(text);

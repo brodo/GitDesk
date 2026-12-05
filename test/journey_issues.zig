@@ -1020,6 +1020,84 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
     try j.expectStack(&.{.IssuesView});
 
     // While a fetch in the background talks to the remote, Sync Issues waits for it, and says so.
+    // That fetch syncs no issues: GitDesk pushes none by itself.
     try j.startTask(.AutoFetch);
     try expectEqualStrings("Wait for the operation with the remote to finish", (try j.withheld(.@"issues.sync")).?.why);
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
+}
+
+test "a fetch and a push of the branch sync the issues with their remote, and read them again" {
+    var unpushed = example;
+    unpushed.notPushed = 2;
+    const j = try shownWith(unpushed);
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    // Of the branch the fetch was of, whose remote it fetched; asking as the fetch does.
+    const synced = try j.step(.@"Op.Fetch", .@"Git.SyncIssues");
+    try expectEqualStrings("main", synced.branch.?);
+    try expect(synced.mayAsk);
+    try expectEqualStrings("Syncing the issues\u{2026}", (try j.shown()).running[0].doing);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = example });
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try issues(j)).notPushed);
+
+    // A push syncs them after it, once the tags that wait are taken.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
+    try expectEqualStrings("main", (try j.step(.@"Op.Push", .@"Git.SyncIssues")).branch.?);
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+
+    // A push that failed syncs nothing, and reads no issues.
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    try j.failWith(.@"Op.Push", .{ .name = .@"Remote.Failed", .cause = "fatal: no" }, j.status(.{ .ahead = 1 }));
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a fetch whose sync of the issues fails is done, and a notice says the issues were not synced" {
+    var unpushed = example;
+    unpushed.notPushed = 2;
+    const j = try shownWith(unpushed);
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." });
+    // The fetch is done: its status and the issues are read, and no dialog says anything.
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .behind = 1 }) });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = unpushed });
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.behind, j.state().repo.remoteStatus);
+    const model = try issues(j);
+    try expectEqualStrings(
+        "The issues were not synced: Syncing the issues with the remote origin failed. " ++
+            "Git said: remote: Permission denied.",
+        model.notice.?.text,
+    );
+    // What is not pushed stays said.
+    try expectEqualStrings("2 issues not pushed", model.notPushed.?);
+
+    // The answer to a question of the sync that fails leaves the fetch done the same way; one that
+    // syncs ends the notice.
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .other = .{ .text = "Code: " } } } });
+    j.edit(.{ .GitQuestionDialog = .{ .answer = .{ .text = "1234" } } });
+    j.send(.@"dialog.submit", {});
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "fatal: wrong code" });
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(std.mem.endsWith(u8, (try issues(j)).notice.?.text, "Git said: fatal: wrong code"));
+    j.send(.@"remote.fetch", {});
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqual(null, (try issues(j)).notice);
 }

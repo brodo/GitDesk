@@ -10,10 +10,15 @@ const kept = @import("../kept.zig");
 pub const operations: []const uim.def.Operation = &.{
     // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
     // first page of the branch the history shows again after their status, where it is not
-    // checked out (docs/adr/index.md#0215).
+    // checked out (docs/adr/index.md#0215). A fetch and a push of the person's that went through
+    // sync the issues with their remote, and read them again last; a sync that fails leaves the
+    // fetch or the push done, and a notice says why the issues were not synced.
     .{
         .name = .@"Op.Fetch",
-        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .effects = &.{
+            .@"Git.Fetch",  .@"Git.Answer", .@"Git.GiveUp", .@"Git.SyncIssues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
+        },
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,
@@ -70,8 +75,8 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.Push",
         .effects = &.{
-            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
-            .@"Git.Status", .@"Git.Log",
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -89,8 +94,8 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ForcePush",
         .effects = &.{
             .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
-            .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.Status",
-            .@"Git.Log",
+            .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.SyncIssues",
+            .@"Git.Status",      .@"Git.Log",          .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -105,8 +110,8 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.PublishBranch",
         .effects = &.{
-            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
-            .@"Git.Status", .@"Git.Log",
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,

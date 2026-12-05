@@ -80,7 +80,7 @@ test "a fetch that asks for a username and a password asks in a dialog over the 
     try expectEqualStrings("Fetching\u{2026}", (try j.shown()).running[0].doing);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Answer" = .{} });
     try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 1 }));
-    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(.behind, j.state().repo.remoteStatus);
     try expectEqual(null, (try j.shown()).@"error");
 }
@@ -249,7 +249,10 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     try expectEqualStrings("", (try j.step(.@"Op.PublishBranch", .@"Git.Answer")).secret.text);
     try j.answer(.@"Op.PublishBranch", .{ .@"Git.Answer" = .{} });
     try j.finishWith(.@"Op.PublishBranch", j.status(.{ .branch = "feature-y", .branches = branches }));
-    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.Answer", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.Push",       .@"Git.Answer", .@"Git.Answer",
+        .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues",
+    });
 }
 
 test "a deletion of a branch on its remote that asks goes on with a password, a passphrase, or a host trusted" {
@@ -430,7 +433,7 @@ test "a force push that asks for a username and a password goes on with them" {
     try expectEqualStrings("secret", (try j.step(.@"Op.ForcePush", .@"Git.Answer")).credentials.password.text);
     try j.answer(.@"Op.ForcePush", .{ .@"Git.Answer" = .{} });
     try j.finishWith(.@"Op.ForcePush", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Answer", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(null, (try j.shown()).@"error");
 }
 

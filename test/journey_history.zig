@@ -3069,6 +3069,7 @@ test "a branch shown is read again with every commit loaded of it, whose tags fo
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.status(.{ .remoteBranches = with_topic }));
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
     const asked = try j.step(.@"Op.Fetch", .@"Git.Log");
     try expectEqual(.{ 0, 70 }, .{ asked.offset, asked.limit });
@@ -3088,6 +3089,7 @@ test "a remote's branch shown is read again after a fetch, and pruned, History i
     try showTopic(j);
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
     try expectEqualStrings("refs/remotes/origin/topic", (try j.step(.@"Op.Fetch", .@"Git.Log")).from);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "t2", "t1", "b2" }), .total = 4 } });
@@ -3109,9 +3111,11 @@ test "a branch shown that can't be read again after a fetch leaves the fetch don
     const before = (try j.modelOf(.HistoryView)).commits.?.items.len;
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
     _ = try j.step(.@"Op.Fetch", .@"Git.Log");
     try j.fail(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(null, j.app.notice.get());

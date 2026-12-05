@@ -149,6 +149,7 @@ pub const rewrites_merge = calls.rewrites_merge;
 pub const statusUnread = calls.statusUnread;
 pub const gitTooOld = calls.gitTooOld;
 pub const notice = calls.notice;
+pub const issuesNotSynced = calls.issuesNotSynced;
 pub const appErrorTitle = calls.appErrorTitle;
 pub const errorTitle = calls.errorTitle;
 pub const byPlatform = calls.byPlatform;

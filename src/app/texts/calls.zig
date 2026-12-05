@@ -62,6 +62,13 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
+/// What the notice says where a fetch or a push went through and the sync of the issues after it
+/// failed for `cause`. The text is allocated in `a`.
+pub fn issuesNotSynced(a: Allocator, cause: []const u8) []const u8 {
+    if (cause.len == 0) return must(a.dupe(u8, "The issues were not synced"));
+    return must(a.print("The issues were not synced: {s}", .{cause}));
+}
+
 /// The title of the alert of the app's error, which no window shows: what failed, the call of
 /// `op`, one of the operations whose error can stay the app's, as `errorTitle` titles the error
 /// dialog.
@@ -375,6 +382,15 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         => {},
         else => return "Reading the changes\u{2026}",
     };
+    // A fetch and a push sync the issues after them, and read them again last.
+    switch (op) {
+        .@"Op.Fetch", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => switch (waits_for) {
+            .@"Git.SyncIssues" => return "Syncing the issues\u{2026}",
+            .@"Git.Issues" => return "Reading the issues\u{2026}",
+            else => {},
+        },
+        else => {},
+    }
     return switch (op) {
         .@"Op.Commit" => "Committing\u{2026}",
         .@"Op.AmendCommit" => "Amending the last commit\u{2026}",

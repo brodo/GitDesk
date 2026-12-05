@@ -706,16 +706,21 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
     if (comptime after != .@"Git.Log" and after != .@"Git.Issues") if (branchAgain(op, call, app)) |next_read| {
         return next_read;
     };
-    if (comptime after != .@"Git.Issues") if (issuesAgain(op)) |next_read| return next_read;
+    if (comptime after != .@"Git.Issues") if (issuesAgain(op, call)) |next_read| return next_read;
     return end(op, call);
 }
 
 /// The issues read again, last, after the status of a refresh, whether something before failed
 /// or not: a change from outside, as `git issue` makes, shows in the area Issues and in the count
 /// of the sidebar, whether the area was shown or not
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md). Null for another operation.
-fn issuesAgain(comptime op: M.Operation) ?M.Next(op) {
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md); and after the status of a fetch or a push
+/// that synced them, which the person's does once its command went through, whether the sync
+/// failed or not. Null for another operation, and for a fetch or a push that synced nothing.
+fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime !readsIssuesAgain(op)) return null;
+    if (comptime @hasField(M.Next(op), "Git.SyncIssues")) {
+        if (call.task != null or call.kept.failure != null) return null;
+    }
     return .@"Git.Issues";
 }
 
@@ -840,6 +845,21 @@ fn stepFailed(
         .name = failed.name,
         .cause = texts.lastingFailure(call.keep, failed.name, lastingOf(app, op, call), failed.cause),
     } else failed;
+    // A fetch or a push of the branch went through, and the sync of the issues after it failed, or
+    // the answer to its question: the fetch or the push counts as done, and a notice says the
+    // issues were not synced, and why (decided by the person, issue cd5e39f). A cancel ends the
+    // call as one does.
+    if (comptime @hasField(M.Next(op), "Git.SyncIssues") and !writesIssues(op)) if (err.name != .Cancelled) {
+        const of_sync = switch (effect) {
+            .@"Git.SyncIssues" => true,
+            .@"Git.Answer" => if (askedBy(op, call)) |command_asked| command_asked == .@"Git.SyncIssues" else false,
+            else => false,
+        };
+        if (of_sync) {
+            if (!app.dropped(op, call.subject)) app.issuesNotSynced(op, call.id, call.task, err);
+            return status(app, op, call) orelse end(op, call);
+        }
+    };
     // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138). The
     // status read for it is taken where it is of the working tree the window shows, as of the
     // repository open picked again: it is newer than the one the window holds.

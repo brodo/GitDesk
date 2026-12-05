@@ -925,6 +925,7 @@ pub const Window = struct {
     // ---- the notice (app/notices.zig) ----
 
     pub const noticeOf = notices.noticeOf;
+    pub const issuesNotSynced = notices.issuesNotSynced;
     const failed = notices.failed;
 
     // ---- the status the window holds (app/status.zig) ----

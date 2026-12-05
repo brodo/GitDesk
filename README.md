@@ -49,8 +49,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 65 views, 80 operations,
-  67 effects, 19 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 67 views, 94 operations,
+  71 effects, 19 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -201,7 +201,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   place, its labels, milestone, parent and blockers changed as they are picked, a comment written
   and the issue closed or reopened, where git-native-issuez would, each written and read again;
   a description another edited since the edit began is not written over, and the detail shows it
-  as it is now while the field keeps the text typed; Sync Issues merges the issues of the remote
+  as it is now while the field keeps the text typed; a fetch and a push the person starts sync the
+  issues with their remote after them, and where that fails the fetch or the push is done and a
+  notice says why the issues were not synced; Sync Issues merges the issues of the remote
   and pushes them, as `git issue sync` does, with the progress, the questions, the cancel and the
   errors of a fetch, and the list says how many issues git-native-issuez could not merge by
   itself, which `git issue` resolves

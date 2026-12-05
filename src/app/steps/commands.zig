@@ -139,7 +139,11 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
 
         // ---- the remote ----
-        .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } }},
+        // A fetch that went through syncs the issues with its remote too.
+        .@"Op.Fetch" => &.{
+            .{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } },
+            issuesSynced(op, call, may_ask),
+        },
         .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
         // The changes are stashed, the branch pulled, and the changes restored, as before a rewrite:
         // a pull that fails, or stops at a conflict, ends the commands, and the stash stays
@@ -151,9 +155,19 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         },
         // A push names the tags that wait for it, and the saved state forgets them once it is done
         // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-        .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
-        .@"Op.ForcePush" => &.{ off, pushOf(op, call, .force, may_ask), tagsSaved(op, kept) },
-        .@"Op.PublishBranch" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept) },
+        // A push that went through syncs the issues with its remote too.
+        .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept), issuesSynced(op, call, may_ask) },
+        .@"Op.ForcePush" => &.{
+            off,
+            pushOf(op, call, .force, may_ask),
+            tagsSaved(op, kept),
+            issuesSynced(op, call, may_ask),
+        },
+        .@"Op.PublishBranch" => &.{
+            pushOf(op, call, .plain, may_ask),
+            tagsSaved(op, kept),
+            issuesSynced(op, call, may_ask),
+        },
 
         // ---- branches and conflicts ----
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
@@ -297,6 +311,15 @@ fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may
         .tags = call.kept.tags_waiting,
         .mayAsk = may_ask,
     } };
+}
+
+/// The sync of the issues with the remote a fetch or a push of the call's branch used, once that
+/// went through (decided by the person, issue cd5e39f): of the person's call alone, so a fetch
+/// GitDesk starts by itself pushes no issues, nor one whose window closes or app quits; null for
+/// those.
+fn issuesSynced(comptime op: M.Operation, call: Rt.StepCall(op), may_ask: bool) ?M.Next(op) {
+    if (call.task != null or call.stopping) return null;
+    return .{ .@"Git.SyncIssues" = .{ .branch = call.request.branch, .mayAsk = may_ask } };
 }
 
 /// The pop that restores what the call's own push stashed: null where it stashed nothing.

@@ -1262,7 +1262,7 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     const forgotten = try j.step(.@"Op.Push", .@"State.TagsToPush");
     try expectEqual(0, forgotten.tags.len);
     try j.finishWith(.@"Op.Push", j.status(.{ .commits = tagged(&.{"v2"}) }));
-    try j.expectSteps(&.{ .@"Git.Push", .@"State.TagsToPush", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Push", .@"State.TagsToPush", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(0, j.app.st().unpushedTags);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
     try expect(!(try j.shown()).top().view_model.HistoryView.commits.?.items[0].unpushed);
@@ -1271,7 +1271,7 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     j.send(.@"remote.push", {});
     try expectEqual(0, (try j.step(.@"Op.Push", .@"Git.Push")).tags.len);
     try j.finishWith(.@"Op.Push", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
 }
 
 test "a tag deleted waits no more, and one deleted that doesn't wait saves nothing" {

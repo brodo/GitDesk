@@ -333,7 +333,15 @@ none crosses as JSON text.
   it failed or not, also after git was given up as it asked; the call fails with the sync's error,
   `Remote.Failed` worded as a fetch's ("Syncing the issues with the remote origin failed. Git
   said: …"). What the library can't merge by itself is counted with the issues
-  (`Issues.unmerged`), and left to `git issue`. `Op.ListPrograms`
+  (`Issues.unmerged`), and left to `git issue`. A fetch and a push of the branch, `Op.Fetch`,
+  `Op.Push`, `Op.ForcePush` and `Op.PublishBranch`, sync the issues too, once their command went
+  through, with the remote it used (`Git.SyncIssues` of the request's branch, after the tags
+  that wait are saved), and read them again after their status and the history; the call of a
+  task, `AutoFetch`'s, and one that stops sync nothing, so GitDesk pushes no issues by itself. A
+  sync that fails, or the answer to its question, leaves the fetch or the push done: the call
+  goes on to its status, and the window's notice says "The issues were not synced: …" with the
+  sync's error, which the next fetch or push of the same operation that ends well ends; a
+  cancel ends the call as one does. `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one
   of those, and a save keeps the program chosen with its name. Where the read failed, it keeps
