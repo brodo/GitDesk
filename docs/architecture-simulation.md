@@ -17,7 +17,9 @@ its repositories (`repository.zig`), the text of their files and the diff of two
 `GitSim`, holds and the module `gitdesk_issues` (`src/issues.zig`) reads with the function the
 executor reads a real one with, with the ids and the
 time of the seed, one repository in two keeping some, and writes them as the executors do,
-by the world's identity at its time (`issues.zig`), its commands
+by the world's identity at its time, and syncs them with what a remote of the world keeps of
+its issues as the executor of `Git.SyncIssues` does, the two put together for the sync as two
+clones of one world of `GitSim`'s, the remote's at `sim:hub` (`issues.zig`), its commands
 (`commands.zig`), what changes outside (`outside.zig`), the causes that
 last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
@@ -583,7 +585,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   reads them again, a row for each issue its filter shows,
   once, a sub-issue under its parent where the list shows that and at the top where not, the
   detail of the issue selected, and under the list how many of the issues read are not pushed,
-  while the status names a remote. What HEAD is on and the branch checked out, whether
+  while the status names a remote, and how many could not be merged. What HEAD is on and the branch checked out, whether
   there is a remote, the history's title, its commits after the first page, the details of a
   commit and which commits a branch of a remote reaches are held to the repository itself; the
   rest is held to its status, which the core's equals by then, and so holds the view models to

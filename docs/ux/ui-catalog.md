@@ -792,6 +792,12 @@ meanwhile, and a read that fails says so in the notice.
   - Notes: The line under the list, "3 issues not pushed" (`IssuesModel.notPushed`), as
     `git issue status` counts them against the remote a fetch of the current branch uses: while
     any are not pushed and the repository has a remote
+- `IssuesUnmerged`
+  - Kind: text
+  - Notes: The line under that, "2 issues could not be merged by themselves: resolve them with
+    git issue" (`IssuesModel.unmerged`): the issues a merge left with changes in conflict, and
+    those of the remote git-native-issuez refused to merge, while there are any. GitDesk
+    resolves neither, as ADR 0286 leaves quarantined issues to `git issue`
 
 ### 7.2 `IssueDetail`
 
@@ -853,7 +859,17 @@ while the area is shown, and the button of "No issues yet", send `issue.new.open
 sheet `NewIssueDialog` (8.6); the issue it writes is selected once the issues are read again.
 Each change of the detail is written by git's identity, and the issues are read again after it,
 whether it failed or not, so the list, the counts and the milestones' progress follow; a
-failure shows in `ErrorDialog`. The area offers no Sync Issues.
+failure shows in `ErrorDialog`.
+
+Sync Issues (`GD_TEXT_sync_issues`) in the toolbar while the area is shown sends `issues.sync`:
+it merges the issues of the remote a fetch of the current branch uses and pushes them, as
+`git issue sync` does, then reads the issues again, whether it failed or not. It is offered with
+a remote, while no call of the remote runs (`canSyncIssues`: "The repository has no remote to
+sync the issues with", "Wait for the operation with the remote to finish"), and keeps the
+remote's actions busy as a fetch does. Its progress says where it is ("Fetching issues",
+"Merging issues", "Pushing issues"), it is cancelled as a fetch is, git asks through the dialogs
+a push asks with, and a failure shows in `ErrorDialog` in a fetch's words: "Syncing the issues
+with the remote origin failed. Git said: …".
 
 The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
 milestone's row with a signpost and its `progress` as its badge, the one the model selects

@@ -559,6 +559,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         out.empty = texts.noneShown(area.state, area.search.get() != null or label != null);
     }
     if (read.notPushed != 0 and app.st().remote) out.notPushed = texts.notPushed(a, read.notPushed);
+    if (read.unmerged != 0) out.unmerged = texts.unmerged(a, read.unmerged);
     const selected = if (area.selected.get()) |id| index.get(id) else null;
     if (selected) |place| {
         out.issue = details(a, app, read, &index, read.issues[place]);

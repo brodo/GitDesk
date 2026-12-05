@@ -434,6 +434,8 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .window(.@"issues.selected"), .window(.@"issues.closedAbove") },
             .why = t.ReopenIssueWithheld,
         },
+        // Sync Issues talks to the remote, as Fetch does.
+        .{ .name = .canSyncIssues, .reads = &.{.window(.@"repo.remoteStatus")}, .why = t.SyncIssuesWithheld },
         // How values of a window's state go together, named in `relations`.
         .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.hasStash"), .window(.@"repo.tip") } },
         .{ .name = .changedFileIsChange, .reads = &.{ .projection(.pathIsChanged), .window(.@"repo.hasChanges") } },
@@ -1142,6 +1144,9 @@ pub const machine: uim.Machine = .{
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
+        // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
+        // `git issue sync` does; it asks as a fetch does.
+        .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.RemoveRemote" },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },

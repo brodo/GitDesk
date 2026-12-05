@@ -2262,6 +2262,13 @@ fn checkIssuesView(
         said,
         try a.print("{d} ", .{unpushed}),
     ))) try problems.add("the list says \"{s}\", and {d} issues are not pushed", .{ said, unpushed });
+    // And how many the library could not merge by itself.
+    const left = model.unmerged orelse "";
+    if ((read.unmerged == 0) != (left.len == 0) or (read.unmerged != 0 and !std.mem.startsWith(
+        u8,
+        left,
+        try a.print("{d} ", .{read.unmerged}),
+    ))) try problems.add("the list says \"{s}\", and {d} issues could not be merged", .{ left, read.unmerged });
 }
 
 /// The kind a row of the changes view says of git's change `change` of the status `s`: resolved

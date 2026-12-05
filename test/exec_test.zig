@@ -5713,6 +5713,66 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     _ = try s.expectError(.@"Git.Issues", .@"Repository.Missing", try s.path("plain"), {});
 }
 
+test "a sync of the issues pushes them to the remote, and merges what another clone changed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const work = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
+    const other = try s.path("other");
+    try s.writeIssues(work);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    try expectEqual(ids.len, (try s.call(.@"Git.Issues", work, {})).notPushed);
+
+    // Pushed to origin, the remote a fetch of main uses: none is left to push.
+    _ = try s.call(.@"Git.SyncIssues", work, .{ .branch = "main" });
+    const pushed = try s.call(.@"Git.Issues", work, {});
+    try expectEqual(0, pushed.notPushed);
+    try expectEqual(0, pushed.unmerged);
+    const listed = try s.git("", &.{ "ls-remote", try s.path("origin.git"), "refs/issues/*" });
+    try expectEqual(ids.len, std.mem.count(u8, listed, "refs/issues/"));
+
+    // The other clone merges them, and each changes the same issue another way: both are kept.
+    _ = try s.call(.@"Git.SyncIssues", other, .{ .branch = "main" });
+    try expectEqual(ids.len, (try s.call(.@"Git.Issues", other, {})).issues.len);
+    try s.call(.@"Git.EditIssue", work, .{ .issue = ids[0], .change = .{ .title = "Every issue is listed" } });
+    try s.call(.@"Git.EditIssue", other, .{ .issue = ids[0], .change = .{ .comment = "Agreed." } });
+    _ = try s.call(.@"Git.SyncIssues", other, .{ .branch = "main" });
+    _ = try s.call(.@"Git.SyncIssues", work, .{ .branch = "main" });
+    const merged = try s.call(.@"Git.Issues", work, {});
+    const list = for (merged.issues) |issue| {
+        if (std.mem.eql(u8, issue.id, ids[0])) break issue;
+    } else return error.TestIssueMissing;
+    try expectEqualStrings("Every issue is listed", list.title);
+    try expectEqualStrings("Agreed.", list.comments[list.comments.len - 1].text);
+    try expectEqual(0, merged.notPushed);
+    try expectEqual(0, merged.unmerged);
+
+    // Both change its title: the library keeps the later, and the issue is one it couldn't merge
+    // by itself.
+    _ = try s.call(.@"Git.SyncIssues", other, .{ .branch = "main" });
+    try s.call(.@"Git.EditIssue", work, .{ .issue = ids[0], .change = .{ .title = "Rows list the issues" } });
+    try s.call(.@"Git.EditIssue", other, .{ .issue = ids[0], .change = .{ .title = "The list lists issues" } });
+    _ = try s.call(.@"Git.SyncIssues", other, .{ .branch = "main" });
+    _ = try s.call(.@"Git.SyncIssues", work, .{ .branch = "main" });
+    try expectEqual(1, (try s.call(.@"Git.Issues", work, {})).unmerged);
+
+    // A sync whose call was cancelled fails as `Cancelled`.
+    const cancelled = s.job(.@"Git.SyncIssues", work, .{ .branch = "main" });
+    cancelled.cancel(try s.executor(.@"Git.SyncIssues"));
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"Git.SyncIssues", cancelled));
+    try expectEqual(.Cancelled, s.failure.?.name);
+
+    // A remote that is not there fails as a fetch from it does, with git's words.
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", try s.path("gone.git") });
+    const gone = try s.expectError(.@"Git.SyncIssues", .@"Remote.Failed", work, .{ .branch = "main" });
+    try expect(std.mem.find(u8, gone, "does not appear to be a git repository") != null);
+    // Without a remote, there is nothing to sync with.
+    _ = try s.git("work", &.{ "remote", "remove", "origin" });
+    try expectEqualStrings(
+        "the repository has no remote",
+        try s.expectFailure(.@"Git.SyncIssues", work, .{ .branch = "main" }),
+    );
+}
+
 test "a new issue is written by git's identity, with its labels, milestone, parent and blockers" {
     const s = try Sandbox.create();
     defer s.destroy();

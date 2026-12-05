@@ -289,6 +289,7 @@ pub const RemoteActionWithheld = state.RemoteActionWithheld;
 pub const StashWithheld = state.StashWithheld;
 pub const CloseIssueWithheld = state.CloseIssueWithheld;
 pub const ReopenIssueWithheld = state.ReopenIssueWithheld;
+pub const SyncIssuesWithheld = state.SyncIssuesWithheld;
 pub const CreateBranchWithheld = state.CreateBranchWithheld;
 pub const RenameBranchWithheld = state.RenameBranchWithheld;
 pub const DeleteBranchWithheld = state.DeleteBranchWithheld;

@@ -186,6 +186,9 @@ pub const CloseIssueWithheld = enum { noIssue, closed, openSubIssues };
 /// Why Reopen Issue is not offered: the condition `canReopenIssue`.
 pub const ReopenIssueWithheld = enum { noIssue, open, closedAbove };
 
+/// Why Sync Issues is not offered: the condition `canSyncIssues`.
+pub const SyncIssuesWithheld = enum { noRemote, busy };
+
 /// The repositories shown under an alias, by their path, and the one open, as the conditions of
 /// removing an alias read them
 /// (docs/adr/index.md#0172).

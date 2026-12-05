@@ -47,7 +47,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   `networkActionInProgress`: a call of `AutoFetch` is concurrent and keeps no action out by
   itself. It also stops `AutoFetch` from starting during a push. A save of the repository
   settings that publishes the branch is one; a deletion of a branch that deletes it on the
-  remote too is none, as in GitHub Desktop ([decisions](decisions.md)).
+  remote too is none, as in GitHub Desktop ([decisions](decisions.md)). Sync Issues is one, and is
+  withheld with `busy` while another runs.
 - **Ordering.** The executor of `Git.Status` numbers the snapshots when their read begins
   (`version`). A call that changes the repository reads its status after its commands, so its
   snapshot is newer than any read beside it by a call that only reads. The app core ignores a
@@ -129,8 +130,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   no calls
   ([ADR 0064](adr/index.md#0064)).
 - **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch,
-  saving the repository settings, which publishes the branch where a remote was set, and
-  deleting a branch, which may delete it on its remote.
+  saving the repository settings, which publishes the branch where a remote was set, deleting a
+  branch, which may delete it on its remote, and syncing the issues.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
   reports what it did; so does the local deletion of a branch.
@@ -139,7 +140,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   [ADR 0251](adr/0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The operations that
   talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.Pull`, `Op.StashAndPull`, `Op.Push`,
   `Op.ForcePush`,
-  `Op.PublishBranch`, `Op.SaveRepositorySettings` and `Op.DeleteBranch`, ask with four dialogs
+  `Op.PublishBranch`, `Op.SaveRepositorySettings`, `Op.DeleteBranch` and `Op.SyncIssues`, ask
+  with four dialogs
   (`asks`), which only their calls open, over whatever their window shows:
   - `SignInDialog` (params `CredentialsPrompt`: the host, and the username git named, which fills
     its field): "Sign in to example.com", GitHub Desktop's words on a personal access token as
@@ -324,7 +326,14 @@ none crosses as JSON text.
   write that fails reads them too, as another may have changed
   them, and the call fails with the write's error; a read after a write that ended that fails ends
   the call, which keeps what was read
-  ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.ListPrograms`
+  ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.SyncIssues`, the toolbar's
+  Sync Issues, is detached and cancellable as a fetch is, and its request is the branch a fetch's
+  is, whose remote it talks to: `Git.SyncIssues` merges the remote's issues and pushes them, as
+  `git issue sync` does, asking as a fetch asks, and the issues are read again after it, whether
+  it failed or not, also after git was given up as it asked; the call fails with the sync's error,
+  `Remote.Failed` worded as a fetch's ("Syncing the issues with the remote origin failed. Git
+  said: …"). What the library can't merge by itself is counted with the issues
+  (`Issues.unmerged`), and left to `git issue`. `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one
   of those, and a save keeps the program chosen with its name. Where the read failed, it keeps

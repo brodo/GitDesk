@@ -105,6 +105,16 @@ pub fn Of(comptime M: type) type {
             };
         }
 
+        /// Sync Issues of the area Issues, which a repository open shows: with a remote, while no
+        /// call of the remote runs.
+        pub fn canSyncIssues(remoteStatus: t.RemoteStatus) uim.Holds(t.SyncIssuesWithheld) {
+            return switch (remoteStatus) {
+                .noRemote => .{ .no = .noRemote },
+                .busy => .{ .no = .busy },
+                else => .yes,
+            };
+        }
+
         pub fn canFetch(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.FetchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             return switch (remoteStatus) {

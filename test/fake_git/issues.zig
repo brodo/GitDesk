@@ -61,6 +61,49 @@ pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author) !v
     try sim.commit();
 }
 
+/// Syncs `local`, what a repository keeps of its issues, with `remote`, what the remote it names
+/// `name` keeps, as the executor of `Git.SyncIssues` syncs a real one, with the same function. For
+/// the sync both are clones of one world of `GitSim`'s, the remote's at `sim:hub`, as the
+/// library's own example of a sync has them; each store takes its clone back after it. `a` holds
+/// what the stores keep, and must outlive them.
+pub fn sync(a: Allocator, local: *Store, remote: *Store, name: []const u8) !void {
+    return through(a, local, remote, name, .sync);
+}
+
+/// What a sync of `local` with `remote` that was killed after its merge leaves: the remote's
+/// issues merged, and none pushed.
+pub fn merge(a: Allocator, local: *Store, remote: *Store, name: []const u8) !void {
+    return through(a, local, remote, name, .merge);
+}
+
+/// `local` synced with `remote`, or the remote's issues merged alone, as `sync` describes.
+fn through(a: Allocator, local: *Store, remote: *Store, name: []const u8, how: enum { sync, merge }) !void {
+    const own = local.clones[0];
+    var config: std.ArrayList(Store.ConfigEntry) = .empty;
+    try config.appendSlice(a, own.config);
+    try config.append(a, .{ .key = try std.fmt.allocPrint(a, "remote.{s}.url", .{name}), .value = "sim:hub" });
+    var hub = remote.clones[0];
+    const hub_name = hub.name;
+    hub.name = "hub";
+    var mine = own;
+    mine.config = config.items;
+    var both: Store = local.*;
+    both.clones = try a.dupe(Store.Clone, &.{ mine, hub });
+    var sim = try GitSim.init(a, &both, 0);
+    switch (how) {
+        .sync => try gitdesk_issues.sync(GitSim, a, &sim, name, null),
+        .merge => _ = try (try issuez.open(GitSim, a, &sim)).sync().merge(a, name, .{}),
+    }
+    try sim.commit();
+    var kept = both.clones[0];
+    kept.config = own.config;
+    var theirs = both.clones[1];
+    theirs.name = hub_name;
+    local.seed = both.seed;
+    local.clones = try a.dupe(Store.Clone, &.{kept});
+    remote.clones = try a.dupe(Store.Clone, &.{theirs});
+}
+
 /// The library over `store`, writing as `who` at its time.
 fn writer(a: Allocator, store: *Store, who: t.Author) !GitSim {
     store.identity = .{ .name = who.name, .email = who.email };

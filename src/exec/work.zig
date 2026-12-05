@@ -162,13 +162,20 @@ pub const Work = struct {
 
     fn tellProgress(ctx: *anyopaque, progress: git.Progress) void {
         const job: *Job = @ptrCast(@alignCast(ctx));
+        report(job, progress.phase, progress.percent);
+    }
+
+    /// Reports `phase`, with no percentage, as the progress of the work's effect: where a library
+    /// runs git, and says where it is in its own words.
+    pub fn tellPhase(work: *Work, phase: []const u8) void {
+        report(work.job, phase, null);
+    }
+
+    fn report(job: *Job, phase: []const u8, percent: ?f64) void {
         switch (job.effect) {
             inline else => |effect| {
                 if (M.ProgressOf(effect) != t.Progress) return;
-                job.progress(@unionInit(M.Progress, @tagName(effect), .{
-                    .phase = progress.phase,
-                    .percent = progress.percent,
-                }));
+                job.progress(@unionInit(M.Progress, @tagName(effect), .{ .phase = phase, .percent = percent }));
             },
         }
     }

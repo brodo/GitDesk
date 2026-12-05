@@ -28,6 +28,8 @@ const todos = [_]report.Todo{
     .{ .name = "issue.comment", .issue = "aebe360" },
     .{ .name = "issue.close", .issue = "aebe360" },
     .{ .name = "issue.reopen", .issue = "aebe360" },
+    // The toolbar's Sync Issues.
+    .{ .name = "issues.sync", .issue = "aebe360" },
 };
 
 /// The file of the shell that is no part of what it draws.

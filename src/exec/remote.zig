@@ -25,7 +25,7 @@ pub const Error = error{
 
 /// The remote of `branch`, as the status names it (`branch_config.remoteNameOf`): the one its config
 /// names, else `origin`, else the first there is; for no branch, null, one of the last two.
-fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
+pub fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
     return try remoteNamed(work, branch) orelse work.run.fail("the repository has no remote", .{});
 }
 

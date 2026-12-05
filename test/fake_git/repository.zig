@@ -101,6 +101,8 @@ pub const Remote = struct {
     head: []const u8 = "main",
     /// A hook of it declines the deletion of a branch one time in three, by the seed.
     declines: bool = false,
+    /// The issues pushed to it, where any were (`issues.zig`).
+    issues: ?*@import("issuez").GitSim.World = null,
 };
 
 /// What git keeps of a repository in its folder `.git` but HEAD, the index and what waits: its

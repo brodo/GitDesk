@@ -892,6 +892,34 @@ test "the issues a repository keeps read the same, none and the example, with th
     try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
 }
 
+test "a sync of the issues pushes them the same, leaving none to push, and needs a remote" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    const fake_issues = @import("fake_git/issues.zig");
+    try bothWithIssues(s, f, repo);
+    const no_remote = "the repository has no remote";
+    const said = try s.expectFailure(.@"Git.SyncIssues", repo, .{ .branch = "main" });
+    try std.testing.expectEqualStrings(no_remote, said);
+    try f.fails(.@"Git.SyncIssues", .{ .branch = "main" });
+    try std.testing.expectEqualStrings(no_remote, f.world.cause);
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    _ = try s.call(.@"Git.SyncIssues", repo, .{ .branch = "main" });
+    _ = try f.call(.@"Git.SyncIssues", .{ .branch = "main" });
+    const real = try s.call(.@"Git.Issues", repo, {});
+    try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
+    try expectEqual(0, real.notPushed);
+    // The remote keeps each of them.
+    const listed = try s.git("", &.{ "ls-remote", try s.path("origin.git"), "refs/issues/*" });
+    const kept = f.world.remoteAt("/fake/origin.git").?.issues.?;
+    const remote_read = try fake_issues.read(f.arena(), kept, null);
+    try expectEqual(std.mem.count(u8, listed, "refs/issues/"), remote_read.issues.len);
+}
+
 /// Both repositories keep the issues of the fake's example, the fake's own with its ids drawn from
 /// `seed`.
 fn bothWithIssues(s: *Sandbox, f: *Fake, repo: []const u8) !void {
@@ -1100,6 +1128,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     try strings.expect(real.labels, faked.labels);
     try strings.expect(real.workflowStates, faked.workflowStates);
     try expectEqual(real.notPushed, faked.notPushed);
+    try expectEqual(real.unmerged, faked.unmerged);
     try expectEqual(real.milestones.len, faked.milestones.len);
     for (real.milestones, faked.milestones) |x, y| {
         try std.testing.expectEqualStrings(x.name, y.name);

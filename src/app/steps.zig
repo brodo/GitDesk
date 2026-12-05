@@ -486,6 +486,8 @@ fn succeeded(
     // (`restoresAfter`).
     if (effect != .@"Git.GiveUp") kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
+    // A sync of the issues given up as it asked may have merged some: they are read again.
+    if (comptime writesIssues(op) and effect == .@"Git.GiveUp") if (kept.failure != null) return .@"Git.Issues";
     // The index was set back after a command failed: the status follows.
     if (kept.failure != null) return status(app, op, call) orelse end(op, call);
     const next_command = command(op, call, kept.taken) orelse return status(app, op, call) orelse noneOpened(op, call);
@@ -724,9 +726,11 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
         @hasField(M.Next(op), "Git.Issues");
 }
 
-/// Whether `op` writes the issues the repository keeps, and reads them after its write.
+/// Whether `op` writes the issues the repository keeps, and reads them after its write: a write
+/// of one, and Sync Issues.
 fn writesIssues(comptime op: M.Operation) bool {
-    return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue");
+    return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue") or
+        op == .@"Op.SyncIssues";
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can
@@ -955,6 +959,11 @@ fn lastingOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
             .repository = of_subject,
             .command = if (deletion.deleteRemote) .deletion else null,
             .branch = deletion.branch,
+        },
+        .@"Git.SyncIssues" => |of| .{
+            .repository = of_subject,
+            .remote = shownRemote(app, op, call, of.branch),
+            .command = .syncIssues,
         },
         else => .{ .repository = of_subject },
     };

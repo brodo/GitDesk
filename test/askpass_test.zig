@@ -160,6 +160,29 @@ test "a command given up ends its git, and the clone leaves nothing" {
     try expectEqual(0, h.remote.served);
 }
 
+test "a sync of the issues asks as a fetch does, goes on with the answer, and ends its git given up" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
+    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+
+    // The library's fetch asks; with the answer it merges what the remote has, none, and pushes
+    // nothing, having none to push.
+    const asked = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?;
+    try expectEqualStrings(try h.host(), asked.credentials.host);
+    const answered = try answer(s, try credentials(s, "ada", "secret"));
+    try expectEqual(null, (try answered.ended).prompt);
+    try expectNoneWaits(s);
+
+    // Given up as it asks, its git ends, and nothing waits.
+    _ = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?.credentials;
+    try s.call(.@"Git.GiveUp", null, {});
+    try expectNoneWaits(s);
+}
+
 test "an answer cancelled hands nothing on, and ends git as a cancel" {
     var h: Http = undefined;
     try h.start();

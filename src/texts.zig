@@ -112,6 +112,9 @@ pub const no_issue_selected = "No issue selected";
 pub const new_issue = "New Issue";
 pub const new_issue_ellipsis = "New Issue\u{2026}";
 pub const create_issue = "Create Issue";
+// The toolbar's button that syncs the issues with the remote (`issues.sync`), and its help.
+pub const sync_issues = "Sync Issues";
+pub const sync_issues_help = "Merge the issues of the remote, and push yours to it";
 // The detail's button that begins the edit of the title or of the description
 // (`issue.text.edit`) and the one that writes it (`issue.text.save`), and the choice of no
 // milestone, no parent, no label and no blocker where one is picked.

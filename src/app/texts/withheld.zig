@@ -120,6 +120,14 @@ pub fn reopenIssueWithheld(reason: t.ReopenIssueWithheld) []const u8 {
     };
 }
 
+/// Why Sync Issues is not offered.
+pub fn syncIssuesWithheld(reason: t.SyncIssuesWithheld) []const u8 {
+    return switch (reason) {
+        .noRemote => "The repository has no remote to sync the issues with",
+        .busy => remote_busy,
+    };
+}
+
 /// Shown nowhere: the detail of an issue shows only while one is selected.
 const no_issue = "No issue is selected";
 

@@ -133,6 +133,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Issues",
     .@"Git.CreateIssue",
     .@"Git.EditIssue",
+    .@"Git.SyncIssues",
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
@@ -330,6 +331,8 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        // The library writes each change of its refs in one transaction, which a kill leaves whole.
+        .@"Git.SyncIssues",
         // The answer the command of a fetch, a pull, a push or a clone goes on with.
         .@"Git.Answer",
         => .killed,
@@ -401,6 +404,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Issues" => issues.read(work),
         .@"Git.CreateIssue" => issues.create(work, request),
         .@"Git.EditIssue" => issues.edit(work, request),
+        .@"Git.SyncIssues" => ended(issues.sync(work, request)),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
         .@"Git.Pull" => remote.pull(work, request),

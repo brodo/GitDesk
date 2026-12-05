@@ -1,9 +1,10 @@
 //! The operations on what the views show: the diff, the status, the comparison and the filter,
-//! the issues and what writes them, and the options of the diff, the next commit and the merge.
+//! the issues, what writes them and what syncs them, and the options of the diff, the next commit and the merge.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
+const asked_by_git = @import("../views/questions.zig").asked_by_git;
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
@@ -140,6 +141,20 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+    },
+    // Merge the issues of the remote a fetch uses, and push them, as `git issue sync` does, then read
+    // the issues again, whether the sync failed or not. It asks as a fetch does, and is cancelled
+    // as one is.
+    .{
+        .name = .@"Op.SyncIssues",
+        .effects = &.{ .@"Git.SyncIssues", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Issues" },
+        .asks = asked_by_git,
+        .then = .back,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.HeadBranch,
+        .keeps_of = kept.Of,
+        .subject = true,
     },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
     // into the field that no branch to compare with has compares nothing, and says nothing.

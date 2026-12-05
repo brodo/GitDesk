@@ -1049,6 +1049,7 @@ pub const Window = struct {
             .canCreateBranch => texts.createBranchWithheld(reason),
             .canCloseIssue => texts.closeIssueWithheld(reason),
             .canReopenIssue => texts.reopenIssueWithheld(reason),
+            .canSyncIssues => texts.syncIssuesWithheld(reason),
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
             .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, reason, action, app.st().operation),
@@ -1126,7 +1127,8 @@ pub const Window = struct {
 /// Whether the call `call` is one of the remote's: while one runs, `remoteStatus` is `busy`. A save
 /// of the repository settings is one where it publishes the branch, as GitHub Desktop's publish of
 /// a repository pushes with its button busy; a deletion of a branch that deletes it on the remote
-/// too is none, as GitHub Desktop deletes it with its button idle.
+/// too is none, as GitHub Desktop deletes it with its button idle. Sync Issues talks to the remote
+/// as a fetch and a push do, and is one.
 pub fn isRemoteCall(call: *const Running) bool {
     if (call.call(.@"Op.SaveRepositorySettings")) |save| return (save.request orelse return false).publish != null;
     return switch (call.op) {
@@ -1137,6 +1139,7 @@ pub fn isRemoteCall(call: *const Running) bool {
         .@"Op.ForcePush",
         .@"Op.PublishBranch",
         .@"Op.CloneRepository",
+        .@"Op.SyncIssues",
         => true,
         else => false,
     };

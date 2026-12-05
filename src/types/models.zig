@@ -494,6 +494,11 @@ pub const IssuesModel = struct {
     /// The line under the list of how many issues are not pushed to the remote, "3 issues not
     /// pushed"; null while all are, and where the repository has no remote.
     notPushed: ?[]const u8 = null,
+    /// The line under it of how many issues git-native-issuez could not merge by itself, which
+    /// `git issue` resolves: "2 issues could not be merged by themselves: resolve them with git
+    /// issue"; null while there are none. The toolbar's Sync Issues (`issues.sync`) merges the
+    /// remote's issues and pushes them.
+    unmerged: ?[]const u8 = null,
     /// The issue selected, while the issues that were read hold it.
     issue: ?IssueDetails = null,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)

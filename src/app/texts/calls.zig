@@ -101,6 +101,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CommentOnIssue" => "Couldn't Comment",
         .@"Op.CloseIssue" => "Couldn't Close the Issue",
         .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
+        .@"Op.SyncIssues" => "Couldn't Sync the Issues",
         .@"Op.CreateRepository" => "Couldn't Create the Repository",
         .@"Op.CreateTag" => "Couldn't Create the Tag",
         .@"Op.DeleteBranch" => "Couldn't Delete the Branch",
@@ -247,7 +248,7 @@ pub const Lasting = struct {
     pub const Remote = union(enum) { name: []const u8, url: []const u8 };
 
     /// A command that talks to a remote, which `Remote.Failed` is known by.
-    pub const RemoteCommand = enum { fetch, push, clone, deletion };
+    pub const RemoteCommand = enum { fetch, push, clone, deletion, syncIssues };
 };
 
 /// Why an effect failed with `err`, one that `lasts` names: what is wrong, what ends it, and that
@@ -337,6 +338,7 @@ fn remoteFailure(a: Allocator, about: Lasting, said: []const u8) []const u8 {
         .push => must(a.print("Pushing {s} to {s}", .{ branch, remote })),
         .clone => must(a.print("Cloning {s}", .{remote})),
         .deletion => must(a.print("Deleting {s} on its remote", .{branch})),
+        .syncIssues => must(a.print("Syncing the issues with {s}", .{remote})),
     } else must(a.print("Talking to {s}", .{remote}));
     if (said.len == 0) return must(a.print("{s} failed, and git said nothing of why.", .{what}));
     return must(a.print("{s} failed. Git said: {s}", .{ what, said }));
@@ -452,6 +454,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Reading the issues\u{2026}"
         else
             "Reopening the issue\u{2026}",
+        .@"Op.SyncIssues" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Syncing the issues\u{2026}",
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
             "Publishing the branch\u{2026}"
         else

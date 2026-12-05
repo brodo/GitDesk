@@ -1,8 +1,9 @@
 //! The executors of the issues a repository keeps under `refs/issues/`: git-native-issuez's module
 //! `issuez` reads and writes them, over `GitProcess`, which runs the git of the settings with the
 //! environment of the working tree of the call's subject
-//! (docs/adr/0286-issues-are-an-area-of-the-window.md). A read stops once the call is told to; a
-//! write runs to its end. The module `gitdesk_issues` (src/issues.zig) turns what was read into
+//! (docs/adr/0286-issues-are-an-area-of-the-window.md). A read and a sync stop once the call is
+//! told to; a write runs to its end. A sync talks to the remote as a fetch and a push do, and asks
+//! through the askpass helper as they do. The module `gitdesk_issues` (src/issues.zig) turns what was read into
 //! the machine's types and a request into the library's write, and nothing of the library's
 //! leaves this file.
 
@@ -46,17 +47,52 @@ pub fn edit(work: *Work, request: t.IssueEdit) !void {
         failed(work, e, git.lastStderr(), .write);
 }
 
-const Access = enum { read, write };
+/// Syncs the issues of the repository of the call's subject with the remote a fetch of
+/// `request.branch` uses, as `git issue sync` does: it merges what the remote has, and pushes
+/// (`t.FetchRequest`). git runs with the environment a fetch has, the askpass helper among it where
+/// the call may ask, in a session of its own, and is killed with what it started, ssh among it, once
+/// the call is told to stop. Its progress is where the library is.
+pub fn sync(work: *Work, request: t.FetchRequest) !void {
+    var git = try open(work, .sync);
+    defer git.close();
+    git.cancel = &work.job.cancelled;
+    const remote = try remote_file.remoteOf(work, request.branch);
+    try work.talksTo(remote);
+    var told: Told = .{ .work = work };
+    const progress: issuez.sync.Progress = .{ .context = &told, .phase = Told.phase };
+    return gitdesk_issues.sync(GitProcess, work.arena, &git, remote, progress) catch |e|
+        failed(work, e, git.lastStderr(), .sync);
+}
 
-/// The library's backend over the working tree of the call's subject; a read's stops once the call
-/// is told to.
+/// Where a sync is, as its progress says it.
+const Told = struct {
+    work: *Work,
+
+    fn phase(context: *anyopaque, at: issuez.sync.Phase) void {
+        const told: *Told = @ptrCast(@alignCast(context));
+        told.work.tellPhase(switch (at) {
+            .fetching => "Fetching issues",
+            .merging => "Merging issues",
+            .sending => "Sending issues",
+            .mirroring => "Mirroring issues",
+            .pushing => "Pushing issues",
+        });
+    }
+};
+
+const Access = enum { read, write, sync };
+
+/// The library's backend over the working tree of the call's subject; a read's and a sync's stop
+/// once the call is told to, and a sync's git runs in a session of its own, whose processes a kill
+/// ends with it.
 fn open(work: *Work, access: Access) !GitProcess {
     try work.inSubject();
     return GitProcess.open(work.io, work.x.git.gpa, .{
         .path = work.repository.?,
         .environ_map = work.run.env.?,
         .git = work.x.git.program,
-        .cancel = if (access == .read) &work.job.cancelled else null,
+        .cancel = if (access == .write) null else &work.job.cancelled,
+        .no_terminal = access == .sync,
     }) catch |e| failed(work, e, "", access);
 }
 
@@ -83,11 +119,22 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
             r.git_failed = true;
             return error.GitFailed;
         },
+        // A fetch or a push of the sync failed: git says why, as for a fetch of GitDesk's.
+        error.FetchFailed, error.PushFailed => {
+            r.cause = try work.arena.dupe(u8, std.mem.trim(u8, said, " \t\r\n"));
+            r.git_failed = true;
+            return error.RemoteFailed;
+        },
+        error.GitTimedOut => if (access == .sync) {
+            r.cause = issuez.errors.describe(e) orelse "git took too long, and was stopped";
+            r.git_failed = false;
+            return error.RemoteFailed;
+        },
         else => {},
     }
     const why = issuez.errors.describe(e) orelse return e;
     return switch (access) {
         .read => r.fail("the issues of {s} can't be read: {s}", .{ work.repository.?, why }),
-        .write => r.fail("{s}", .{why}),
+        .write, .sync => r.fail("{s}", .{why}),
     };
 }

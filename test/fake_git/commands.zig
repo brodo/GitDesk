@@ -1036,6 +1036,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        .@"Git.SyncIssues",
         .@"Git.Answer",
         => true,
         else => false,
@@ -1208,10 +1209,10 @@ fn drawFor(world: *const World, call: u64, answers: u8) u64 {
     return hasher.final();
 }
 
-/// A command that talks to a remote: a clone, a fetch, a pull or a push.
+/// A command that talks to a remote: a clone, a fetch, a pull, a push or a sync of the issues.
 fn transfers(effect: M.Effect) bool {
     return switch (effect) {
-        .@"Git.Clone", .@"Git.Fetch", .@"Git.Pull", .@"Git.Push" => true,
+        .@"Git.Clone", .@"Git.Fetch", .@"Git.Pull", .@"Git.Push", .@"Git.SyncIssues" => true,
         else => false,
     };
 }
@@ -1263,6 +1264,19 @@ pub fn leaveWork(
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
             };
+        },
+        // A sync that did nothing, merged the remote's issues and pushed none, or did all of it.
+        .@"Git.SyncIssues" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
+            0 => {},
+            1 => if (world.remoteOf(r.git, request.branch)) |link| if (world.remoteAt(link.url)) |remote| {
+                if (remote.issues) |theirs| {
+                    issues_file.merge(world.w(), try world.issuesOf(r), theirs, link.name) catch |e| switch (e) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => {},
+                    };
+                }
+            },
+            else => try world.allOf(a, effect, request, subject),
         },
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
@@ -1712,6 +1726,27 @@ pub fn run(
                 }),
                 else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
+        },
+        // The issues synced with the remote a fetch of the request's branch uses, as the library
+        // syncs them: the remote's merged, and the repository's pushed there.
+        .@"Git.SyncIssues" => {
+            const repo = try world.subjectRepo(subject);
+            const link = world.remoteOf(repo.git, request.branch) orelse
+                return world.fail("the repository has no remote", .{});
+            try world.reachRemote(link.url);
+            const remote = world.remoteAt(link.url) orelse return world.failAs(
+                .@"Remote.Failed",
+                "fatal: '{s}' does not appear to be a git repository",
+                .{link.url},
+            );
+            const local = try world.issuesOf(repo);
+            const theirs = remote.issues orelse try issues_file.empty(world.w(), world.seed);
+            remote.issues = theirs;
+            issues_file.sync(world.w(), local, theirs, link.name) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+            };
+            return .{};
         },
         .@"Git.SetLocalConfig" => {
             const repo = mainOf(try world.subjectRepo(subject));

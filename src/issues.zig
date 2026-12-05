@@ -1,8 +1,8 @@
 //! Between git-native-issuez's issues and the machine's types: the module `gitdesk_issues`, which
 //! the executors of the issues read and write a repository's issues with over `GitProcess`, and
 //! the fake git over `GitSim` (docs/adr/0286-issues-are-an-area-of-the-window.md). A request of a
-//! write becomes the library's spec here alone. It does no IO of its own: the backend it is handed
-//! does.
+//! write becomes the library's spec here alone, and a sync the library's sync. It does no IO of its
+//! own: the backend it is handed does.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -21,8 +21,35 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     const milestones = try h.milestones().list(arena);
     const projection = try h.milestones().project(arena, all, .{ .milestones = milestones });
     var out = try issuesOf(arena, &projection, milestones);
-    if (remote) |name| out.notPushed = @intCast((try h.sync().status(arena, name)).pending.len);
+    // Those a merge left in conflict, and, of the remote, those it refused.
+    var unmerged: Names = .empty;
+    for (projection.issues) |issue| {
+        if (!issue.deleted and issue.conflicts.len != 0) try unmerged.put(arena, issue.id, {});
+    }
+    if (remote) |name| {
+        const status = try h.sync().status(arena, name);
+        out.notPushed = @intCast(status.pending.len);
+        for (status.quarantined) |refused| {
+            if (refused.namespace == .issues and !refused.kept_local) try unmerged.put(arena, refused.id, {});
+        }
+    }
+    out.unmerged = @intCast(unmerged.count());
     return out;
+}
+
+/// Merges the issues and milestones of `remote`, by its name, into those of the repository
+/// `backend` writes to, and pushes them there, as `git issue sync` does: what both sides changed is
+/// merged, and an issue the library can't merge by itself is left as it is, which `git issue`
+/// resolves. `progress` hears where the sync is.
+pub fn sync(
+    comptime B: type,
+    arena: Allocator,
+    backend: *B,
+    remote: []const u8,
+    progress: ?issuez.sync.Progress,
+) !void {
+    const h = try issuez.open(B, arena, backend);
+    _ = try h.sync().sync(arena, remote, .{ .progress = progress });
 }
 
 /// Writes `request` as a new issue of the repository `backend` writes to, by whom git's identity

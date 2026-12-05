@@ -275,7 +275,9 @@ The library's rule, applied to GitDesk:
     issue selected, its state, an open issue under it and a closed one above it, is the window's
     live state (`WindowState.issues`, `issues.live`). How many issues are not pushed is read with
     them, against the remote a fetch of the current branch uses (`Issues.notPushed`), and the line
-    under the list says it while the status names a remote
+    under the list says it while the status names a remote; so is how many git-native-issuez
+    could not merge by itself (`Issues.unmerged`), which a line under that says while there are
+    any
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved

@@ -337,6 +337,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
             // The toolbar's New Issue, and the button of "No issues yet".
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
+            // The toolbar's Sync Issues: merges the remote's issues and pushes them.
+            .{ .name = .@"issues.sync", .do = .to(.@"Op.SyncIssues"), .when = .canSyncIssues },
             // The detail's title and description, edited in place in the form: begun, written,
             // or ended unwritten.
             .{ .name = .@"issue.text.edit", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },

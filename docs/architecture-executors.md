@@ -684,7 +684,8 @@ How an executor works:
 - **Told to stop**, by a cancel, the close of its call's window or a quit, and as it starts
   where its call asked for it while it stops
   ([ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), an
-  executor kills the git of an effect that only reads or talks to a remote, and runs one that
+  executor kills the git of an effect that only reads or talks to a remote, a sync of the issues
+  among them, whose library writes each change of its refs in one transaction, and runs one that
   writes the repository, the saved state or a file to
   its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
   rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
@@ -707,8 +708,8 @@ How an executor works:
   removes `origin`, with the branches git keeps of it.
 - **git asks through the askpass helper**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), `src/exec/askpass.zig`),
-  where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push and
-  a deletion of a branch on its remote whose request says its call can ask (`mayAsk`, which the
+  where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push, a
+  sync of the issues and a deletion of a branch on its remote whose request says its call can ask (`mayAsk`, which the
   app core sets) run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the helper,
   `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks the
   person's credential helpers and SSH agent first, and starts the helper only where none
@@ -789,6 +790,19 @@ How an executor works:
   stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is
   `Git.Failed` with its words ("the milestone is completed; reopen it first").
+  `Git.SyncIssues` syncs them with the remote a fetch of the request's branch uses, found as a
+  fetch finds it, as `git issue sync` does (`gitdesk_issues.sync`, the library's `Sync.sync`): it
+  fetches the remote's issues and milestones into the library's own refs, merges what both sides
+  changed, and pushes, never by force; an issue the library can't merge by itself is left as it
+  is, and counted by the next read (`Issues.unmerged`: those a merge left with changes in
+  conflict, and those of the remote it quarantined, unless one kept its own over them). It talks
+  to the remote as a fetch does: its `GitProcess` runs git with the environment of the working
+  tree, the askpass helper among it where the request says the call may ask, on a task of its
+  own as a fetch's command that may ask does, in a session of its own (`no_terminal`), and kills
+  git, with what it started, once the job is cancelled, whose flag it is handed. Its progress is
+  the library's phase ("Fetching issues", "Merging issues", "Pushing issues"), with no
+  percentage. A fetch or a push of it that fails is `Remote.Failed` with what git said, as a
+  fetch's is; one that runs past the library's limit, `Remote.Failed` with the library's words.
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the

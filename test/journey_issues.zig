@@ -935,3 +935,91 @@ test "the line under the list says how many issues are not pushed, while there a
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
     try expectEqual(null, (try issues(j)).notPushed);
 }
+
+test "Sync Issues syncs with the remote a fetch uses, reads the issues again, and says what it left" {
+    var unpushed = example;
+    unpushed.notPushed = 2;
+    const j = try shownWith(unpushed);
+    defer j.destroy();
+    try expect(try j.can(.@"issues.sync"));
+    j.send(.@"issues.sync", {});
+    // Of the current branch, whose remote a fetch uses; the person synced, so git may ask.
+    const asked = try j.step(.@"Op.SyncIssues", .@"Git.SyncIssues");
+    try expectEqualStrings("main", asked.branch.?);
+    try expect(asked.mayAsk);
+    try expectEqualStrings("Syncing the issues\u{2026}", (try j.shown()).running[0].doing);
+    // It talks to the remote, whose actions wait for it, and holds the window's slot as a fetch does.
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+    try expect(!try j.can(.@"issues.sync"));
+    // Where the library is, as the progress says it.
+    const id = try j.idOf(.@"Op.SyncIssues");
+    j.progress(id, .{ .@"Git.SyncIssues" = .{ .phase = "Pushing issues" } });
+    try expectEqualStrings("Pushing issues", (try j.shown()).running[0].progress.?.@"Git.SyncIssues".phase.?);
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{} });
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.shown()).running[0].doing);
+    var synced = example;
+    synced.unmerged = 2;
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = synced });
+    try j.expectSteps(&.{ .@"Git.SyncIssues", .@"Git.Issues" });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    // All pushed, and two the library couldn't merge by itself, which `git issue` resolves.
+    const model = try issues(j);
+    try expectEqual(null, model.notPushed);
+    try expectEqualStrings(
+        "2 issues could not be merged by themselves: resolve them with git issue",
+        model.unmerged.?,
+    );
+}
+
+test "Sync Issues is withheld without a remote, asks as a fetch does, and fails in a fetch's words" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
+    try expectEqualStrings(
+        "The repository has no remote to sync the issues with",
+        (try j.withheld(.@"issues.sync")).?.why,
+    );
+    j.notify(.{ .status = j.status(.{}) });
+    j.send(.@"issues.sync", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .credentials = .{
+        .host = "example.com",
+        .username = "ada",
+    } } } });
+    try j.expectStack(&.{ .IssuesView, .SignInDialog });
+    j.edit(.{ .SignInDialog = .{ .password = .{ .text = "secret" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("ada", (try j.step(.@"Op.SyncIssues", .@"Git.Answer")).credentials.username);
+    // A password the remote refuses fails the sync, in a fetch's words, once the issues are read.
+    try j.fail(.@"Op.SyncIssues", .{
+        .name = .@"Remote.Failed",
+        .cause = "fatal: Authentication failed for 'https://example.com/'",
+    });
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
+    try j.expectSteps(&.{ .@"Git.SyncIssues", .@"Git.Answer", .@"Git.Issues" });
+    const failed = (try j.shown()).@"error".?;
+    try expectEqual(.@"Remote.Failed", failed.name);
+    try expectEqualStrings(
+        "Syncing the issues with the remote origin failed. Git said: " ++
+            "fatal: Authentication failed for 'https://example.com/'",
+        failed.cause,
+    );
+
+    // Cancelled as git asks, git is given up, the issues are read again, and nothing is said.
+    j.send(.@"dialog.submit", {});
+    j.send(.@"issues.sync", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .passphrase = .{
+        .key = "/Users/ada/.ssh/id_ed25519",
+    } } } });
+    j.send(.@"dialog.cancel", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.GiveUp" = {} });
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
+    try j.expectSteps(&.{ .@"Git.SyncIssues", .@"Git.GiveUp", .@"Git.Issues" });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try j.expectStack(&.{.IssuesView});
+
+    // While a fetch in the background talks to the remote, Sync Issues waits for it, and says so.
+    try j.startTask(.AutoFetch);
+    try expectEqualStrings("Wait for the operation with the remote to finish", (try j.withheld(.@"issues.sync")).?.why);
+}

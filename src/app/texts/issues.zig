@@ -1,5 +1,5 @@
 //! The words of the area Issues: how many issues the list shows, what it says while it shows
-//! none, how many are not pushed, and how many of a milestone's issues or of an issue's
+//! none, how many are not pushed or could not be merged, and how many of a milestone's issues or of an issue's
 //! sub-issues are done
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md).
 
@@ -41,6 +41,14 @@ pub fn notPushed(a: Allocator, count: u32) []const u8 {
     return must(a.print("{d} {s} not pushed", .{ count, plural(count, "issue", "issues") }));
 }
 
+/// How many issues git-native-issuez could not merge by itself, and what resolves them, as the line
+/// under the list says it: "2 issues could not be merged by themselves: resolve them with git
+/// issue".
+pub fn unmerged(a: Allocator, count: u32) []const u8 {
+    if (count == 1) return "1 issue could not be merged by itself: resolve it with git issue";
+    return must(a.print("{d} issues could not be merged by themselves: resolve them with git issue", .{count}));
+}
+
 /// How many of some issues are done, of how many: "3/9".
 pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));
@@ -56,4 +64,8 @@ test "the list counts its issues by what it shows" {
     try std.testing.expectEqualStrings("1/3", progress(a, 1, 3));
     try std.testing.expectEqualStrings("1 issue not pushed", notPushed(a, 1));
     try std.testing.expectEqualStrings("3 issues not pushed", notPushed(a, 3));
+    try std.testing.expectEqualStrings(
+        "2 issues could not be merged by themselves: resolve them with git issue",
+        unmerged(a, 2),
+    );
 }

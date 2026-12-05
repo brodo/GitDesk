@@ -24,6 +24,10 @@ pub const Issues = struct {
     /// git-native-issuez's status counts them (`git issue status`): written or changed here since
     /// they were last pushed there, or never pushed. Zero without a remote.
     notPushed: u32 = 0,
+    /// How many issues git-native-issuez could not merge by itself, which `git issue` resolves:
+    /// those a merge left with changes in conflict, and those of the remote a fetch of the current
+    /// branch uses that it refused to merge (quarantined), unless one kept its own over them.
+    unmerged: u32 = 0,
 };
 
 /// An issue is open work, or done: closed, or in a state git's config counts as done

@@ -32,8 +32,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
     const p = call.params;
     const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made: a fetch, on no
-        // branch too.
-        .@"Op.Fetch" => .{
+        // branch too. Sync Issues talks to the remote a fetch uses.
+        .@"Op.Fetch", .@"Op.SyncIssues" => .{
             .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
         },
         .@"Op.Pull",
