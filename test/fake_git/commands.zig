@@ -930,8 +930,10 @@ pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
-        // The issues are kept apart from the working tree, the index and the refs a status reads.
-        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue" => true,
+        // The issues are kept apart from the working tree, the index and the refs a status reads. A
+        // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
+        // does: no tag, no branch of a remote and no time of a fetch changes.
+        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush" => true,
@@ -946,9 +948,12 @@ pub fn changing(world: *World, effect: M.Effect, call: u64, subject: ?M.Subject)
     if (keepsStatus(effect)) return;
     // A clone and a new repository make one where none is: in a folder that holds one, git refuses
     // them, and the repository stays as it was, its status read since with it. So does the answer
-    // to a clone's question, which the clone goes on with.
+    // to a clone's question, which the clone goes on with, and to a question of a command that
+    // changes nothing a status holds, a sync of the issues.
     if (effect == .@"Git.Clone" or effect == .@"Git.Init") return;
-    if (effect == .@"Git.Answer") if (world.waitingOf(call)) |waiting| if (waiting.request == .@"Git.Clone") return;
+    if (effect == .@"Git.Answer") if (world.commandAnswered(call)) |command| {
+        if (command == .@"Git.Clone" or keepsStatus(command)) return;
+    };
     const path = (subject orelse return).repository orelse return;
     if (world.find(path)) |repo| world.sharersChanged(repo, false);
 }
@@ -1006,12 +1011,14 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     defer world.in_flight = false;
     // Something outside may change the repository once the command started. A clone and a new
     // repository run in no repository: one their folder holds stays as it was (`changing`), and so
-    // does the answer a clone goes on with.
+    // does the answer a clone goes on with. Nor does an effect that keeps the status, the answer
+    // that goes on with one among them, which reads no status after it to see such a change.
     const makes = effect == .@"Git.Clone" or effect == .@"Git.Init";
-    const answers_clone = if (world.waitingOf(call)) |w| w.request == .@"Git.Clone" else false;
-    const in_repository = !(effect == .@"Git.Answer" and answers_clone);
+    const goes_on: ?M.Effect = if (effect == .@"Git.Answer") world.commandAnswered(call) else null;
+    const in_repository = goes_on != .@"Git.Clone";
+    const keeps = keepsStatus(effect) or if (goes_on) |command| keepsStatus(command) else false;
     const of_subject = if (job.request.subject) |s| s.repository else null;
-    if (comptime !keepsStatus(effect) and !makes) if (in_repository) if (of_subject) |path| {
+    if (!keeps and !makes) if (in_repository) if (of_subject) |path| {
         if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
     };
     const ran = if (comptime effect == .@"Git.Answer")
@@ -1204,6 +1211,11 @@ pub fn answered(world: *World, a: Allocator, request: t.Answer, call: u64, subje
 pub fn waitingOf(world: *World, call: u64) ?*Waiting {
     for (world.waiting.items) |*waiting| if (waiting.call == call) return waiting;
     return null;
+}
+
+/// The command an answer of the call `call` goes on with: the one it keeps waiting, if one does.
+pub fn commandAnswered(world: *World, call: u64) ?M.Effect {
+    return std.meta.activeTag((world.waitingOf(call) orelse return null).request);
 }
 
 /// The command the call `call` keeps waiting ends, if one does.

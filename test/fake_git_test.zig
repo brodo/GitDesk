@@ -908,8 +908,14 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
     try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    const before = try s.status(repo);
     _ = try s.call(.@"Git.SyncIssues", repo, .{ .branch = "main" });
     _ = try f.call(.@"Git.SyncIssues", .{ .branch = "main" });
+    // A sync changes nothing a status reads, no tag, no branch of a remote and no time of a fetch,
+    // as the world holds of it (`keepsStatus` of test/fake_git/commands.zig).
+    var after = try s.status(repo);
+    after.version = before.version;
+    try std.testing.expectEqualDeep(before, after);
     const real = try s.call(.@"Git.Issues", repo, {});
     try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
     try expectEqual(0, real.notPushed);

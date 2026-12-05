@@ -490,6 +490,7 @@ pub const World = struct {
     pub const question = commands_file.question;
     pub const answered = commands_file.answered;
     pub const waitingOf = commands_file.waitingOf;
+    pub const commandAnswered = commands_file.commandAnswered;
     pub const dropWaiting = commands_file.dropWaiting;
 
     // ---- the causes that last (causes.zig) ----
