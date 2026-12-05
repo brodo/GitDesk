@@ -161,10 +161,11 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     /// Opens the popover below `anchor`, the field's button, the search field taking the focus
     /// with its text selected, so typing replaces it; while it is open, shows it there again, as
-    /// an event may have laid it out anew. With `field`, the popover stands below the field's rows
-    /// rather than the button, its arrow still at the button, so a row a pick adds stays in sight.
-    /// Where the button may leave the window as a page is laid out again, which would close the
-    /// popover, it is positioned on `host`, a view that stays, at that place.
+    /// an event may have laid it out anew. In a sheet, the last field's opens above its button,
+    /// as below it would cover the sheet's buttons. With `field`, the popover stands below the
+    /// field's rows rather than the button, its arrow still at the button, so a row a pick adds
+    /// stays in sight. Where the button may leave the window as a page is laid out again, which
+    /// would close the popover, it is positioned on `host`, a view that stays, at that place.
     func open(under anchor: NSView, below field: NSView? = nil, in host: NSView? = nil) {
         guard anchor.window != nil else { return }
         let opening = !popover.isShown
@@ -174,8 +175,9 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
             let rows = field.convert(field.bounds, to: on)
             place = NSRect(x: place.minX, y: rows.minY, width: place.width, height: rows.height)
         }
-        // Below, whichever way the view counts its height: a control's runs down.
-        popover.show(relativeTo: place, of: on, preferredEdge: on.isFlipped ? .maxY : .minY)
+        let above = (anchor.window as? SheetWindow)?.isLast(anchor) ?? false
+        // Whichever way the view counts its height: a control's runs down.
+        popover.show(relativeTo: place, of: on, preferredEdge: above != on.isFlipped ? .maxY : .minY)
         guard opening else { return }
         IssuePicker.opened = popover
         // The popover takes the keys, so Return and Escape are its own, not the window's under it.

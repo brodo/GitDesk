@@ -494,9 +494,11 @@ which takes a value of its own typed and offers a list of words, nor a token fie
 suggestions are words the field completes at once, where the core matches each keystroke and a
 row shows an issue's state, short id and title. A click on the field's button (in the sheet a
 button drawn as a pop-up button, as wide as the form's fields; in the detail the borderless
-chevron) opens a transient popover below it, its arrow at the button, 380 points wide; in the
-detail it stands below the field's last row, so a blocker a pick adds stays in sight, and moves
-down with it. AppKit opens it above where the screen has no room below. At its top a search
+chevron) opens a transient popover below it, its arrow at the button, 380 points wide. In a
+sheet, the last field's opens above its button, as below it would cover the sheet's buttons and
+run past the window: in New Issue, Parent's opens below and Blocked by's above. In the detail it
+stands below the field's last row, so a blocker a pick adds stays in sight, and moves down with
+it. AppKit opens it on the other side where the screen has no room. At its top a search
 field with the core's placeholder "Search by title or ID" and the field's title as its
 accessibility label, which takes the focus with its text selected; under it a list without a
 header, as tall as its rows up to eight, after which it scrolls, the popover growing and

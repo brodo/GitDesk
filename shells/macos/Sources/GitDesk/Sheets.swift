@@ -43,6 +43,13 @@ enum Dialogs {
 /// The window of a sheet. Escape runs `cancelled`.
 final class SheetWindow: NSWindow {
     var cancelled: () -> Void = {}
+    /// What the sheet shows over its row of buttons, its fields, top to bottom.
+    var body: [NSView] = []
+
+    /// Whether `view` is in the last of `body` that shows, the one over the row of buttons.
+    func isLast(_ view: NSView) -> Bool {
+        body.last { !$0.isHidden }.map(view.isDescendant) ?? false
+    }
 
     init(width: CGFloat) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 10), styleMask: [.titled],
@@ -118,6 +125,7 @@ class DialogFrame: NSObject, Sheet {
         stack.setCustomSpacing(6, after: title)
         for part in stack.arrangedSubviews { part.widthAnchor.constraint(equalToConstant: inner).isActive = true }
         window.hold(stack, width: width)
+        window.body = body
         window.cancelled = { [unowned self] in if cancel.isEnabled { cancel.performClick(nil) } }
     }
 

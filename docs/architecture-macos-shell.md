@@ -187,7 +187,8 @@ Why: [ADR 0045](adr/index.md#0045).
   pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or
   none. Parent and Blocked by end in a button (`PopoverButton`) that opens the picker that finds
   an issue by typing (`IssuePicker`, `IssuePicker.swift`): a transient popover below the button,
-  as tall as its rows up to eight and fitted again with each event, of a search field,
+  above it for the last field of a sheet (`SheetWindow.isLast`), as tall as its rows up to
+  eight and fitted again with each event, of a search field,
   whose text is the form's `parentSearch` or `blockedBySearch`, sent as an edit at each keystroke
   and shown as a `FormField` shows its value, over a table of the model's `parentPicker` or
   `blockerPicker`, None first where it says so, the matches each checked where `picked`, and its
