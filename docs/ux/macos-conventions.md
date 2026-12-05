@@ -63,7 +63,12 @@ Repository" as its accessibility label. While the area Issues is shown, New Issu
 the repository's button: the symbol `square.and.pencil`, as Mail's and Notes' items that write
 something new have it, with the core's "New Issue" as its label, help and accessibility label; it
 is Repository › New Issue… in the menu bar too, with no key, as it is no command of every minute
-and ⌘N, ⇧⌘N and ⌥⌘N are taken.
+and ⌘N, ⇧⌘N and ⌥⌘N are taken. After it, Sync Issues: the symbol of two arrows in a circle
+(`arrow.triangle.2.circlepath`), the core's "Sync Issues" as its label and accessibility label and
+its help, "Merge the issues of the remote, and push yours to it", or why it is withheld; while a
+sync of the issues runs, a small spinner stands in place of its symbol, as the remote's button
+shows a call of the remote, and the remote's button says what runs. Repository › Sync Issues does
+what it does, with no key.
 
 ## Sidebars and split views
 
@@ -328,6 +333,31 @@ list's narrow width has no room for and which "All Labels" makes needless. The f
 search are the core's: the shell filters nothing. While the filter shows no issue, the list
 says the core's sentence why.
 
+## A status line under a list
+
+[Windows](https://developer.apple.com/design/human-interface-guidelines/windows),
+[Progress indicators](https://developer.apple.com/design/human-interface-guidelines/progress-indicators),
+[Feedback](https://developer.apple.com/design/human-interface-guidelines/feedback)
+
+- **A bottom bar holds a small amount of information about the window's content or its
+  selection,** as Finder's status bar counts the items, those selected and the space left on the
+  disk. Nothing critical goes there, nor an action, since a window moved off the screen's edge can
+  hide it; more information wants an inspector.
+- **Status goes near what it is of,** and only where it is needed.
+- **A spinner says that something runs whose length isn't known,** where a bar would say how far
+  it is; where it can be halted, people can halt it.
+- The pages don't say how a status of one pane of a split view stands under it, nor how a line
+  that asks for an action elsewhere is marked.
+
+GitDesk: under the list of issues, after a separator across the list, the core's lines of what is
+not in step with the remote, each in small secondary text, while the model has it: "3 issues not
+pushed" after the symbol of an upload (`arrow.up.circle`), and under it "2 issues could not be
+merged by themselves: resolve them with git issue" after a yellow warning symbol, as a sheet
+warns, which wraps at the list's width. Neither is a button: the toolbar's Sync Issues acts, and
+the second line says what to do outside the app. With neither, the line takes no room and the
+list reaches the window's bottom. The line is of the list's pane alone, as Finder's status bar is
+of its window, and holds no count the header has.
+
 ## A detail of labelled fields
 
 [Labels](https://developer.apple.com/design/human-interface-guidelines/labels),
@@ -430,8 +460,10 @@ Open or Closed as the item's image. In the sheet New Issue, the fields are a for
 ([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)):
 Labels a pull-down button over the labels the issues have, titled by those checked or None; New
 Labels a token field, a token at a comma or Return, each a label of its own; Milestone and Parent
-pop-up buttons, None by default; Blocked by a pull-down button as Labels is. Each pick is an edit
-of the form, which the core checks as it checks a typed field, its error under the field.
+pop-up buttons, None by default; Blocked by a pull-down button as Labels is. Each picker is as
+wide as the form's text fields, so their edges stand in one line, and a title longer than it is
+cut at its end. Each pick is an edit of the form, which the core checks as it checks a typed
+field, its error under the field.
 
 ## A comment field under a text
 
@@ -1126,8 +1158,10 @@ GitDesk: a form's field has its label over it and its error and hint under it (`
 and the list of a dialog that picks a branch has the error of the branch picked under it, in red
 as a field's, apart from what a submit does with it, in secondary text (`Sheets.swift`). A form
 has large controls, a text field at least 300 points wide; a folder's field has Choose…. A text of
-several lines is a text view in a box drawn as a text field's, monospaced for patterns of files
-and in the system font for prose, such as the squash's description. A flag is a
+several lines is a text view in a box drawn as a text field's, on the text's background in a thin
+border, monospaced for patterns of files and in the system font for prose, such as the squash's
+description; the commit's description beside the diff, which has no field over it, is a filled
+box. A flag is a
 checkbox, an enum a pop-up button or radio buttons. The core checks a field at each edit and
 says when its error shows. The commit's summary and description show their names as
 placeholders only (`ChangesScreen.swift`). The toolbar's repository button is a pull-down
