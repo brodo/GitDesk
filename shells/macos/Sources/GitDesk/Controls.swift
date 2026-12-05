@@ -673,10 +673,12 @@ class Badge: NSView {
         if let image { parts.insert(image, at: 0) }
         let stack = row(parts, spacing: 3)
         stack.edgeInsets = NSEdgeInsets(top: 1, left: 5, bottom: 1, right: 5)
+        // A badge has no size of its own: it is as wide as its stack, which keeps to its word.
+        stack.setHuggingPriority(.required, for: .horizontal)
+        text.setContentHuggingPriority(.required, for: .horizontal)
+        text.setContentCompressionResistancePriority(.required, for: .horizontal)
         fill.pin(to: self)
         stack.pin(to: self)
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
     }
 
     @available(*, unavailable)

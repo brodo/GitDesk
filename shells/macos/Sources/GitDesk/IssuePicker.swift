@@ -280,7 +280,7 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
         let match = match(at: index)
-        let id = match.map { "\(name).match:\($0.shortId)" } ?? "\(name).match.none"
+        let id = match.map(\.shortId).map { shortId in "\(name).match:\(shortId)" } ?? "\(name).match.none"
         // None is checked while the field holds no issue the list shows.
         let checked = match?.picked ?? !model.matches.contains(where: \.picked)
         let check = symbol("checkmark", size: 11, weight: .semibold, color: .labelColor)

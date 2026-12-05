@@ -437,7 +437,6 @@ final class IssueCell: NSTableCellView {
         shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         shortId.textColor = .secondaryLabelColor
         shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
-        marks.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         progress.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         progress.textColor = .secondaryLabelColor
         progress.setContentHuggingPriority(.required, for: .horizontal)
@@ -446,6 +445,10 @@ final class IssueCell: NSTableCellView {
         let lines = column([title, byline], spacing: 3)
         title.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
         byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+        // The labels follow the short id one after another, the free width after the last of
+        // them; on a row too narrow for them the byline cuts them off at its trailing end.
+        for stack in [marks, byline] { stack.setHuggingPriority(.defaultHigh, for: .horizontal) }
+        byline.setClippingResistancePriority(.defaultLow, for: .horizontal)
         byline.clipsToBounds = true
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
