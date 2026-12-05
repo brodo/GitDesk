@@ -247,7 +247,9 @@ The levels are the library's. GitDesk's tests at each level:
     sequences of the seeds 0x159, 2 and 7, 300 effects each, about a minute in all. It draws each
     effect a session asks of an open repository: the changes, commits, branches, merges and
     rebases, what waits and its conflicts, the stash, tags, worktrees, the remote, fetch, pull
-    and push, the repository's settings and git's global identity, and a new repository, a clone
+    and push, the repository's settings and git's global identity, the issues read, written,
+    changed in each way the app changes one and synced with the remote, from the fake's example
+    written into both, and a new repository, a clone
     or the top of a working tree in a folder beside the repository, in it or in a linked worktree
     of it, with now and then a cause that lasts begun or ended, a hook that refuses a message
     written or deleted, a rebase by the apply backend set or unset, a `git am` from a terminal,
@@ -255,8 +257,9 @@ The levels are the library's. GitDesk's tests at each level:
     stops at them, after which it goes on while the file is conflicted. Each
     side writes the same text to a file. It compares the result as the app reads it: a diff by
     each hunk's header and whether it grows, and each line's kind, text and numbers, a page of the
-    log and a comparison by their commits, the repository settings, the identity, and where a
-    repository was made, cloned or found with that repository's status. The status it compares
+    log and a comparison by their commits, the repository settings, the identity, the issues read
+    and those a write or a sync of them left, each by its title and every field but its id, and
+    where a repository was made, cloned or found with that repository's status. The status it compares
     is the branch and the default one, the branches, which are published, the remote, ahead and
     behind, whether a fetch was made, the remotes' branches with their HEAD and who tracks each,
     the changes by kind, the stash and its files, what waits, at an `edit` or a patch not
@@ -268,8 +271,8 @@ The levels are the library's. GitDesk's tests at each level:
     and the steps that still part the two, written as a case. What it compares of neither side
     is named at its top, with why. The issues a repository keeps are read on both sides by one
     function, of the module `gitdesk_issues` (`src/issues.zig`), over git-native-issuez's
-    `GitProcess` and its `GitSim`, and a test compares a repository with none and one with the
-    fake's example, written into both, so it holds the library's two backends alike
+    `GitProcess` and its `GitSim`, and the tests compare a repository with none and one with the
+    fake's example, written into both, so they hold the library's two backends alike
 
 - What git and ssh ask
   - What: With `GIT_TERMINAL_PROMPT=0`, git asks the credential helpers first and the program

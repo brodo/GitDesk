@@ -259,7 +259,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   cherry-pick, a revert and a stash pop that would overwrite a change of the working tree, a
   commit with nothing added that is not allowed to be empty, does not amend and ends no merge,
   and a commit, a tag or a command that writes commits while neither the repository's config
-  nor git's global one names someone (one session in six starts without an identity). Giving
+  nor git's global one names someone by a name and an email, as git with `user.useConfigOnly`
+  asks (one session in six starts without an identity). Giving
   up what waits keeps the changes that were never added and have nothing to do with it. It
   keeps git's graph: a commit names its parents and holds its files, each with a number for its
   content, whose text is what someone wrote, or what the fake makes up of the number, twenty to

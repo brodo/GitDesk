@@ -10,6 +10,13 @@
 //! an executor finds by looking is held against the fake's; or a `prepare-commit-msg` hook that
 //! refuses a message holding a word, which git runs for each commit it makes with a message.
 //!
+//! The issues a repository keeps under `refs/issues/` are drawn too: each pair starts with those
+//! of the fake's example, written into both, with its milestones; a step reads them,
+//! writes an issue or a change of one (its title, description, labels, milestone, parent,
+//! blockers, a comment, a close or a reopen), or syncs them with the remote. A write names the
+//! issues and milestones each side read before it by their places in the order of the titles and
+//! names, which are the same on both sides, and its result is the issues each side reads after it.
+//!
 //! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
 //! repositories part there, and the next starts afresh. One that is not named fails the test,
 //! which prints the seed, the sequence and the step, and the sequence shortened to the steps that
@@ -26,6 +33,10 @@
 //! - the time of the last fetch, but whether there was one: git's is the clock's as it writes
 //!   `FETCH_HEAD`, the fake's the world's;
 //! - the progress a transfer reports, which git throttles by the clock and the fake reports none of;
+//! - the ids of issues made, which git-native-issuez draws at random on git's side and from a seed
+//!   on the fake's, and so the order of the issues made in one second, which is by their ids: an
+//!   issue is compared by its title, which a sequence makes each its own, and named by it where
+//!   another names it, and a milestone by its name (`describeIssues`);
 //! - `Folder.Trash`, which moves a folder to the user's own Trash, outside the sandbox
 //!   (`fake_git_test.zig` holds the fake's); `Git.Version`, which names the git of the machine the
 //!   test runs on; and the effects of the saved state, the platform and the shell, which git has
@@ -46,6 +57,7 @@ const app_lines = gitdesk_app.lines;
 const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
 const commands = @import("fake_git/commands.zig");
+const fake_issues = @import("fake_git/issues.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -110,6 +122,11 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.TopLevel", 1 },
     .{ .@"Git.Identity", 1 },
     .{ .@"Git.SetGlobalConfig", 1 },
+    // The issues the repository keeps: read, written, and synced with its remote.
+    .{ .@"Git.Issues", 2 },
+    .{ .@"Git.CreateIssue", 2 },
+    .{ .@"Git.EditIssue", 4 },
+    .{ .@"Git.SyncIssues", 1 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -120,6 +137,9 @@ const tag_names = [_][]const u8{ "v1", "v2", "v1" };
 const missing_path = "missing.txt";
 const missing_branch = "nope";
 const missing_sha = "0123456789abcdef0123456789abcdef01234567";
+const missing_issue = "b0000000-0000-4000-8000-000000000009";
+/// The labels a sequence gives issues and takes from them, by the bits of a number.
+const label_names = [_][]const u8{ "ui", "bug", "design" };
 
 /// A cause that lasts, which a step begins where it is not on and ends where it is, on both sides
 /// (docs/adr/index.md#0165): another git holds the
@@ -205,6 +225,10 @@ const View = struct {
     url: []const u8,
     /// The diff of the change `pick` names, for a patch of lines.
     diff: ?t.LoadedDiff = null,
+    /// The issues the repository keeps, by their titles, which a sequence makes each its own, and
+    /// the milestones, by their names: read before a write of an issue names one, as the app core
+    /// read them.
+    issues: t.Issues = .{},
 
     /// A folder where a repository is made, cloned or found, by `n`: one of two beside the
     /// repository, which a step before may have made one in, the repository's own, or a linked
@@ -237,7 +261,43 @@ const View = struct {
         if (view.changes.len == 0) return null;
         return view.changes[n % view.changes.len].path;
     }
+
+    /// An issue by its place among them by title, which names the same one on both sides; one
+    /// that is not there where `step` says so.
+    fn issue(view: *const View, step: Step, n: u8) ?[]const u8 {
+        if (step.other()) return missing_issue;
+        const all = view.issues.issues;
+        if (all.len == 0) return null;
+        return all[n % all.len].id;
+    }
+
+    /// How many times the description of the issue `issue` names by `n` was edited, as the person
+    /// read it.
+    fn edits(view: *const View, step: Step, n: u8) u32 {
+        const all = view.issues.issues;
+        if (step.other() or all.len == 0) return 0;
+        return all[n % all.len].descriptionEdits;
+    }
+
+    /// A milestone by its place among them by name, or none, one time in three.
+    fn milestone(view: *const View, n: u8) ?[]const u8 {
+        const all = view.issues.milestones;
+        if (all.len == 0 or n % 3 == 0) return null;
+        return all[n % all.len].id;
+    }
 };
+
+/// The labels of `label_names` that the bits of `n` pick.
+fn labelsOf(a: Allocator, n: u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (label_names, 0..) |name, i| if (n >> @intCast(i) & 1 == 1) try out.append(a, name);
+    return out.items;
+}
+
+/// `id` alone, or none for none.
+fn onlyId(a: Allocator, id: ?[]const u8) ![]const []const u8 {
+    return a.dupe([]const u8, if (id) |one| &.{one} else &.{});
+}
 
 /// The request of `effect` that `step` makes from what `view` holds, or null where it names
 /// nothing it could.
@@ -368,7 +428,41 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             1 => .{ .key = .userEmail, .value = "grace@example.com" },
             else => .{ .key = .initDefaultBranch, .value = "trunk" },
         },
-        .@"Git.Fetch", .@"Git.Pull" => .{ .branch = if (view.status.tip == .detached) null else view.status.branch },
+        .@"Git.Fetch", .@"Git.Pull", .@"Git.SyncIssues" => .{
+            .branch = if (view.status.tip == .detached) null else view.status.branch,
+        },
+        // An issue of a title of the step's own, with labels, a milestone, a parent and a blocker
+        // now and then, each of what the repository keeps.
+        .@"Git.CreateIssue" => .{
+            .title = try a.print("Issue {d}", .{at}),
+            .description = if (s.a % 3 == 0) "" else try a.print("About {d}.\n\nAnd more.", .{at}),
+            .labels = try labelsOf(a, s.a),
+            .milestone = view.milestone(s.b),
+            .parent = if (s.b % 3 == 0) view.issue(s, s.a) else null,
+            .blockedBy = try onlyId(a, if (s.b % 4 == 1) view.issue(s, s.b / 4) else null),
+        },
+        // A change of each kind, of an issue by its place: a title of the step's own, so that the
+        // titles stay apart; a description, now and then as the person read it before it was
+        // edited, which fails as `Issue.Changed`.
+        .@"Git.EditIssue" => .{
+            .issue = view.issue(s, s.a) orelse return null,
+            .change = switch (s.b % 8) {
+                0 => .{ .title = try a.print("Renamed {d}", .{at}) },
+                1 => .{ .description = .{
+                    .text = if (s.c % 4 == 1) "" else try a.print("Text {d}.", .{at}),
+                    .edits = view.edits(s, s.a) +| @intFromBool(s.c % 5 == 1),
+                } },
+                2 => .{ .labels = .{ .add = try labelsOf(a, s.c), .remove = try labelsOf(a, s.c >> 3) } },
+                3 => .{ .milestone = .{ .id = view.milestone(s.c) } },
+                4 => .{ .parent = .{ .id = if (s.c % 3 == 0) null else view.issue(s, s.c) } },
+                5 => if (s.c % 2 == 0)
+                    .{ .blockedBy = .{ .add = try onlyId(a, view.issue(s, s.c / 2)) } }
+                else
+                    .{ .blockedBy = .{ .remove = try onlyId(a, view.issue(s, s.c / 2)) } },
+                6 => .{ .comment = try a.print("Comment {d}.\n\nOn two lines.", .{at}) },
+                else => .{ .state = if (s.c % 2 == 0) .closed else .open },
+            },
+        },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 2))) },
         .@"Git.ResetHard",
         .@"Git.ResetSoft",
@@ -381,6 +475,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.RemoveRemote",
         .@"Git.RepositorySettings",
         .@"Git.Identity",
+        .@"Git.Issues",
         => {},
         else => @compileError("not drawn: " ++ @tagName(effect)),
     };
@@ -600,11 +695,77 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
             try w.writeAll("behind:\n");
             for (result.behind) |c| try describeCommit(w, a, c);
         },
+        .@"Git.Issues" => try describeIssues(w, a, result),
         else => if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
             try w.print("git asked: {any}", .{prompt});
         },
     }
     return out.written();
+}
+
+/// The issues read, in words the two sides must agree on: the counts of those not pushed and not
+/// merged, the labels and the workflow states, the milestones by their names, and each issue by its
+/// title, in the order of the titles, which a sequence makes each its own: its state, labels,
+/// milestone by its name, parent and blockers by their titles, workflow state, author, description
+/// with how often it was edited, and its comments. No id, which git-native-issuez draws at random
+/// on git's side and from the seed on the fake's, and so not the order of the issues made in one
+/// second, which is by their ids.
+fn describeIssues(w: *std.Io.Writer, a: Allocator, read: t.Issues) !void {
+    const names = struct {
+        fn issue(of: t.Issues, id: []const u8) []const u8 {
+            for (of.issues) |each| if (std.mem.eql(u8, each.id, id)) return each.title;
+            return "(not there)";
+        }
+        fn milestone(of: t.Issues, id: ?[]const u8) ?[]const u8 {
+            const one = id orelse return null;
+            for (of.milestones) |m| if (std.mem.eql(u8, m.id, one)) return m.name;
+            return "(not there)";
+        }
+    };
+    try w.print("{d} not pushed, {d} unmerged\nlabels:", .{ read.notPushed, read.unmerged });
+    for (read.labels) |label| try w.print(" {s}", .{label});
+    try w.writeAll("\nworkflow states:");
+    for (read.workflowStates) |state| try w.print(" {s}", .{state});
+    try w.writeAll("\nmilestones:");
+    for (read.milestones) |m| try w.print(" {s} ({t}, {d} of {d}),", .{ m.name, m.status, m.done, m.total });
+    try w.writeByte('\n');
+    for ((try byTitle(a, read)).issues) |issue| {
+        try w.print("  {s}: {t}, labels", .{ issue.title, issue.state });
+        for (issue.labels) |place| try w.print(" {s}", .{read.labels[place]});
+        try w.print(", milestone {?s}, parent {?s}, blocked by", .{
+            names.milestone(read, issue.milestone),
+            if (issue.parent) |id| names.issue(read, id) else null,
+        });
+        var blockers: std.ArrayList([]const u8) = .empty;
+        for (issue.blockedBy) |id| try blockers.append(a, names.issue(read, id));
+        for (try sorted(a, blockers.items)) |title| try w.print(" {s},", .{title});
+        const who = issue.author;
+        try w.print(" workflow {?s}, by {s} <{s}> at {d} {d}, {d} edits\n    {s}\n", .{
+            if (issue.workflow) |place| read.workflowStates[place] else null,
+            who.name,
+            who.email,
+            who.time,
+            who.offset,
+            issue.descriptionEdits,
+            issue.description,
+        });
+        for (issue.comments) |c| try w.print("    by {s} <{s}> at {d} {d}: {s}\n", .{
+            c.author.name, c.author.email, c.author.time, c.author.offset, c.text,
+        });
+    }
+}
+
+/// `read` with its issues in the order of their titles.
+fn byTitle(a: Allocator, read: t.Issues) !t.Issues {
+    var out = read;
+    const issues = try a.dupe(t.Issue, read.issues);
+    std.mem.sort(t.Issue, issues, {}, issueByTitle);
+    out.issues = issues;
+    return out;
+}
+
+fn issueByTitle(_: void, x: t.Issue, y: t.Issue) bool {
+    return std.mem.lessThan(u8, x.title, y.title);
 }
 
 /// `line`, where it is git's marker after the side of a commit picked, with the commit's sha said
@@ -743,6 +904,53 @@ const Pair = struct {
         _ = try s.git("", &.{ "init", "--quiet", "--bare", remote });
         _ = try pair.world.makeRemote(fake_url);
         pair.real_url = try s.path(remote);
+        // Both keep the issues and milestones of the fake's example, with the same ids of issues,
+        // whatever steps a sequence holds, so that one shortened starts as it did. The fake's new
+        // ones have ids drawn from the pair's number.
+        const store = try fake_issues.empty(pair.world.w(), number);
+        var sim = try fake_issues.open(pair.world.w(), store);
+        try fake_issues.writeExample(@import("issuez").GitSim, pair.world.w(), &sim);
+        try sim.commit();
+        try s.writeIssues(pair.real_path);
+        repo.git.issues = store;
+    }
+
+    /// The issues of the fake's repository, as the app core read them to name one: none where the
+    /// read fails.
+    fn fakeIssues(pair: *Pair, a: Allocator) !t.Issues {
+        return pair.world.perform(a, .@"Git.Issues", pair.fake_path, {}) catch |e| switch (e) {
+            error.Failed => .{},
+            else => |other| return other,
+        };
+    }
+
+    /// The issues of git's repository, as the app core read them to name one: none where the read
+    /// fails.
+    fn realIssues(pair: *Pair) !t.Issues {
+        return pair.s.call(.@"Git.Issues", pair.real_path, {}) catch |e| switch (e) {
+            error.OpFailed => .{},
+            else => |other| return other,
+        };
+    }
+
+    /// The issues of each side in words, as `describeIssues` says them, or the error its read
+    /// failed with.
+    fn issuesSaid(pair: *Pair, a: Allocator) ![2][]const u8 {
+        var fake_out: std.Io.Writer.Allocating = .init(a);
+        if (pair.world.perform(a, .@"Git.Issues", pair.fake_path, {})) |read|
+            try describeIssues(&fake_out.writer, a, read)
+        else |e| switch (e) {
+            error.Failed => try fake_out.writer.print("the issues failed with {t}\n", .{pair.world.failed_with}),
+            else => |other| return other,
+        }
+        var real_out: std.Io.Writer.Allocating = .init(a);
+        if (pair.s.call(.@"Git.Issues", pair.real_path, {})) |read|
+            try describeIssues(&real_out.writer, a, read)
+        else |e| switch (e) {
+            error.OpFailed => try real_out.writer.print("the issues failed with {t}\n", .{pair.s.failure.?.name}),
+            else => |other| return other,
+        }
+        return .{ fake_out.written(), real_out.written() };
     }
 
     fn deinit(pair: *Pair) void {
@@ -982,6 +1190,10 @@ const Pair = struct {
                 fake_view.diff = try pair.fakeDiff(a, fake_view, step);
                 real_view.diff = try pair.realDiff(a, real_view, step);
             }
+            if (effect == .@"Git.CreateIssue" or effect == .@"Git.EditIssue") {
+                fake_view.issues = try byTitle(a, try pair.fakeIssues(a));
+                real_view.issues = try byTitle(a, try pair.realIssues());
+            }
             const fake_request = try requestOf(a, effect, fake_view, step, at) orelse return null;
             const real_request = try requestOf(a, effect, real_view, step, at) orelse return null;
             // A repository made in the folder of the sequence's while it is moved away would leave
@@ -999,6 +1211,14 @@ const Pair = struct {
                     const real_there = try (try pair.readRealAt(real_request.path)).describe(a);
                     fake_ended.result = try std.mem.concat(a, u8, &.{ fake_ended.result, "\nthere:\n", fake_there });
                     real_ended.result = try std.mem.concat(a, u8, &.{ real_ended.result, "\nthere:\n", real_there });
+                },
+                // What a write or a sync of the issues left: the issues as each side reads them.
+                .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => if (fake_ended == .result and
+                    real_ended == .result)
+                {
+                    const fake_kept, const real_kept = try pair.issuesSaid(a);
+                    fake_ended.result = try std.mem.concat(a, u8, &.{ fake_ended.result, "\nissues:\n", fake_kept });
+                    real_ended.result = try std.mem.concat(a, u8, &.{ real_ended.result, "\nissues:\n", real_kept });
                 },
                 else => {},
             }
@@ -1427,6 +1647,53 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.CheckoutDetached", .a = 85, .b = 140, .c = 164 },
         .{ .effect = .@"Git.BranchRename", .a = 40, .b = 124, .c = 204 },
         .{ .effect = .@"Git.Branch", .a = 219, .b = 58, .c = 227 },
+    },
+    // A restore of a file both sides of a merge added, conflicted: resolved as HEAD has it, its
+    // conflict kept to make again.
+    &.{
+        .{ .effect = .@"Git.Switch", .a = 189, .b = 51, .c = 129, .cause = .folder },
+        .{ .effect = .@"Git.Merge", .a = 33, .b = 19, .c = 131, .cause = .folder },
+        .{ .effect = .@"Git.CreateIssue", .a = 140, .b = 88, .c = 48, .fork = .merge },
+        .{ .effect = .@"Git.RestoreFile", .a = 196, .b = 184, .c = 44 },
+    },
+    // A sync of the issues without a remote, while another git holds the lock of the index: the
+    // executor's own words, before git is asked.
+    &.{
+        .{ .effect = .@"Git.StashPush", .a = 93, .b = 164, .c = 81, .cause = .lock },
+        .{ .effect = .@"Git.SyncIssues", .a = 21, .b = 149, .c = 42 },
+    },
+    // A new issue blocked by one that is not there, while another git holds the lock of the
+    // index: the library's words, which the executor fails with as its own.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 235, .b = 41, .c = 50, .cause = .lock },
+        .{ .effect = .@"Git.CreateIssue", .a = 125, .b = 189, .c = 48 },
+    },
+    // A rename of the branch HEAD names before its first commit, after that commit is undone.
+    &.{
+        .{ .effect = .@"Git.UndoFirstCommit", .a = 240, .b = 71, .c = 107 },
+        .{ .effect = .@"Git.BranchRename", .a = 143, .b = 239, .c = 9 },
+    },
+    // A commit where git's config names someone with no email: git refuses it.
+    &.{
+        .{ .effect = .@"Git.Issues", .a = 175, .b = 151, .c = 132, .fork = .merge },
+        .{ .effect = .@"Git.SetGlobalConfig", .a = 108, .b = 13, .c = 233 },
+        .{ .effect = .@"Git.SetLocalConfig", .a = 45, .b = 96, .c = 133 },
+        .{ .effect = .@"Git.Compare", .a = 82, .b = 230, .c = 90, .fork = .reorder },
+    },
+    // A mixed reset of a file added that `.gitignore` leaves out since: it is untracked and ignored.
+    &.{
+        .{ .effect = .@"File.Write", .a = 48, .b = 30, .c = 123 },
+        .{ .effect = .@"Git.Add", .a = 29, .b = 147, .c = 27 },
+        .{ .effect = .@"File.AppendLine", .a = 216, .b = 183, .c = 153 },
+        .{ .effect = .@"Git.ResetMixed", .a = 130, .b = 231, .c = 1 },
+    },
+    // A new issue in a milestone that is completed, where git knows no one to write as and another
+    // git holds the lock of the index: the library refuses the milestone before it asks who writes.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1, .cause = .lock },
+        .{ .effect = .@"Git.SetLocalConfig", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.CreateIssue", .a = 0, .b = 2, .c = 1 },
+        .{ .effect = .@"Git.CreateIssue", .a = 0, .b = 0, .c = 1 },
     },
 };
 

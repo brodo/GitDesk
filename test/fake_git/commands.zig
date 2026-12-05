@@ -831,11 +831,24 @@ pub fn atRestFor(world: *World, repo: *const Repo) Failed!void {
 }
 
 /// Fails where git knows no one to write a commit of `repo` as: neither the repository's own
-/// config nor git's global one names someone.
+/// config nor git's global one names someone, by a name and an email, as git asks with
+/// `user.useConfigOnly`.
 pub fn identified(world: *World, repo: *Repo) Failed!void {
     const who = mainOf(repo).local_identity orelse world.identity;
-    if (who == null or who.?.name.len == 0)
+    if (who == null or who.?.name.len == 0 or who.?.email.len == 0)
         return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
+}
+
+/// Who writes an issue of `repo`, now: whom git's identity names, or no one, with no name and no
+/// email, which the library finds when it asks for an identity, as it asks git.
+fn issueWriter(world: *World, repo: *Repo) t.Author {
+    var who = world.madeBy(repo);
+    const named = mainOf(repo).local_identity orelse world.identity;
+    if (named == null or named.?.name.len == 0 or named.?.email.len == 0) {
+        who.name = "";
+        who.email = "";
+    }
+    return who;
 }
 
 /// Fails where a `git am` waits in `repo` and git knows no one to write a commit as: each run of
@@ -1704,27 +1717,35 @@ pub fn run(
             return read;
         },
         // A new issue of the repository, by whom git's identity names: where it names no one, git
-        // says so, as for a commit.
+        // says so, as for a commit, once the library asks for it, after what it checks first.
         .@"Git.CreateIssue" => {
             const repo = try world.subjectRepo(subject);
-            try world.identified(repo);
             const store = try world.issuesOf(repo);
-            const made = issues_file.create(world.w(), store, request, world.madeBy(repo)) catch |e| switch (e) {
+            // What the library refuses is said in its words, which the executor fails with as its
+            // own, so that another git's lock of the index doesn't make it `Repository.Locked`.
+            const made = issues_file.create(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
-                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+                error.IdentityUnknown => {
+                    try world.identified(repo);
+                    unreachable;
+                },
+                else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
             return .{ .id = try a.dupe(u8, made.id) };
         },
         .@"Git.EditIssue" => {
             const repo = try world.subjectRepo(subject);
-            try world.identified(repo);
             const store = try world.issuesOf(repo);
-            issues_file.edit(world.w(), store, request, world.madeBy(repo)) catch |e| switch (e) {
+            issues_file.edit(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
+                error.IdentityUnknown => {
+                    try world.identified(repo);
+                    unreachable;
+                },
                 error.VersionMismatch => return world.failAs(.@"Issue.Changed", "{s}", .{
                     @import("issuez").errors.describe(e).?,
                 }),
-                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+                else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
         },
         // The issues synced with the remote a fetch of the request's branch uses, as the library
@@ -1732,7 +1753,7 @@ pub fn run(
         .@"Git.SyncIssues" => {
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.fail("the repository has no remote", .{});
+                return world.refuse("the repository has no remote", .{});
             try world.reachRemote(link.url);
             const remote = world.remoteAt(link.url) orelse return world.failAs(
                 .@"Remote.Failed",
@@ -1744,7 +1765,7 @@ pub fn run(
             remote.issues = theirs;
             issues_file.sync(world.w(), local, theirs, link.name) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
-                else => return world.fail("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+                else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
             return .{};
         },
@@ -1807,6 +1828,8 @@ pub fn run(
                 repo.staged.clearRetainingCapacity();
                 repo.partly.clearRetainingCapacity();
             }
+            // A file added that the index no longer holds is untracked: `.gitignore` may leave it out.
+            try world.ignore(repo, repo.ignored);
         },
         // A patch of lines: added to what the index holds of a file, or taken back out of what the
         // working tree holds, as `git apply --cached` and `git apply --reverse` apply it. git
@@ -1985,11 +2008,14 @@ pub fn run(
                 } else i += 1;
             }
         },
-        // The file as the last commit has it: one it doesn't have is refused.
+        // The file as the last commit has it: one it doesn't have is refused. A conflicted one is
+        // resolved so, and git keeps its conflict to make again, as for a side taken.
         .@"Git.RestoreFile" => {
             const repo = try world.subjectRepo(subject);
             if (!world.inHead(repo, request.path))
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
+            if (conflictAt(repo.conflicts.items, request.path)) |i|
+                try repo.resolved.append(world.w(), repo.conflicts.orderedRemove(i));
             unchange(repo, request.path);
         },
         // HEAD goes back to the first parent, and the changes of the commit are those of the
@@ -2127,7 +2153,10 @@ pub fn run(
         .@"Git.BranchRename" => {
             const repo = try world.subjectRepo(subject);
             const from = request.branch;
-            const tip = refIn(repo.git.branches.items, from) orelse
+            // The branch HEAD names before its first commit has no ref, and is renamed too, as
+            // git's `copy_or_rename_branch` does.
+            const tip = refIn(repo.git.branches.items, from);
+            if (tip == null and !eql(repo.branch, from))
                 return world.fail("there is no branch named {s}", .{from});
             if (world.rebasedAt(mainOf(repo), from)) |at_|
                 return world.fail("fatal: branch refs/heads/{s} is being rebased at {s}", .{ from, at_ });
@@ -2136,8 +2165,8 @@ pub fn run(
             if (refIn(repo.git.branches.items, request.name) != null)
                 return world.fail("a branch named {s} already exists", .{request.name});
             const to = try world.keep(request.name);
-            for (repo.git.branches.items) |*ref| if (eql(ref.name, from)) {
-                ref.* = .{ .name = to, .sha = tip };
+            if (tip) |sha| for (repo.git.branches.items) |*ref| if (eql(ref.name, from)) {
+                ref.* = .{ .name = to, .sha = sha };
             };
             // The worktree that has it checked out, this one or another, has it under its new name.
             const main = mainOf(repo);
@@ -2533,6 +2562,8 @@ pub fn run(
             for (was_conflicted.items) |file| try takeFile(world, repo, file.path, file.text, false);
             try repo.resolved.appendSlice(world.w(), kept.items);
             try repo.stages.appendSlice(world.w(), stages);
+            // A file added that the index no longer holds is untracked: `.gitignore` may leave it out.
+            try world.ignore(repo, repo.ignored);
         },
         // `git switch` refuses while an operation waits, as for a branch.
         .@"Git.CheckoutDetached" => {
