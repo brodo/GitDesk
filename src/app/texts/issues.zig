@@ -1,6 +1,6 @@
 //! The words of the area Issues: how many issues the list shows, what it says while it shows
-//! none, how many are not pushed or could not be merged, and how many of a milestone's issues or of an issue's
-//! sub-issues are done
+//! none, what a field that finds an issue says while it lists none, how many are not pushed or
+//! could not be merged, and how many of a milestone's issues or of an issue's sub-issues are done
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md).
 
 const std = @import("std");
@@ -28,6 +28,12 @@ pub fn noneShown(state: t.IssueState, filtered: bool) []const u8 {
         .open => "No open issues",
         .closed => "No closed issues",
     };
+}
+
+/// What the list of a field that finds an issue says while it lists none: that none matches what
+/// is `typed`, else that the field can take none.
+pub fn nonePickable(typed: bool) []const u8 {
+    return if (typed) "No issue matches" else "No issue can be picked";
 }
 
 /// Why a write of the description failed, which another edited since the person began, and what

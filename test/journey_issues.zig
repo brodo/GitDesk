@@ -469,11 +469,18 @@ fn withNew(j: *Journey, read: t.Issues, issue: t.Issue) !t.Issues {
     return out;
 }
 
-/// The ids of `links`.
-fn linkIds(j: *Journey, links: []const t.IssueLink) ![]const []const u8 {
+/// The ids of `links`, the issues of the detail's fields or the matches of a picker.
+fn linkIds(j: *Journey, links: anytype) ![]const []const u8 {
     const ids = try j.arena.allocator().alloc([]const u8, links.len);
     for (ids, links) |*id, link| id.* = link.id;
     return ids;
+}
+
+/// The ids of the matches of `picker` the field holds.
+fn pickedIds(j: *Journey, picker: t.IssuePicker) ![]const []const u8 {
+    var ids: std.ArrayList([]const u8) = .empty;
+    for (picker.matches) |match| if (match.picked) try ids.append(j.arena.allocator(), match.id);
+    return ids.items;
 }
 
 test "New Issue opens a sheet whose title is needed, and the issue it writes is read again and selected" {
@@ -490,8 +497,11 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     // issue can block it.
     try expectEqual(1, sheet.milestones.len);
     try expectEqualStrings("1.0", sheet.milestones[0].name);
-    try expectEqualDeep(@as([]const []const u8, &.{ parent_id, sub_id, blocker_id }), try linkIds(j, sheet.parents));
-    try expectEqual(example.issues.len, sheet.blockers.len);
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ parent_id, sub_id, blocker_id }),
+        try linkIds(j, sheet.parentPicker.matches),
+    );
+    try expectEqual(example.issues.len, sheet.blockerPicker.matches.len);
 
     // The title is needed: quiet while it was never typed, said once it was.
     var form = try j.form(.NewIssueDialog);
@@ -566,6 +576,66 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.IssuesView});
     try expectEqual(0, j.unresolved());
+}
+
+test "a parent and a blocker are found by typing some of a title or of an id, the closest first" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"issue.new.open", {});
+    // Nothing typed: every issue the field can take, in the list's order, Parent's after None.
+    var sheet = try j.modelOf(.NewIssueDialog);
+    try expect(sheet.parentPicker.none and !sheet.blockerPicker.none);
+    try expectEqual(null, sheet.parentPicker.empty);
+    try expectEqual(null, sheet.parent);
+    // The characters of a title in their order: one that starts with them, then one that holds them
+    // where a word starts, earlier, then later, then one that holds them apart.
+    j.edit(.{ .NewIssueDialog = .{ .parentSearch = " rows " } });
+    sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqualDeep(@as([]const []const u8, &.{sub_id}), try linkIds(j, sheet.parentPicker.matches));
+    try expect(!sheet.parentPicker.none);
+    j.edit(.{ .NewIssueDialog = .{ .parentSearch = "IS" } });
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ parent_id, blocker_id, sub_id }),
+        try linkIds(j, (try j.modelOf(.NewIssueDialog)).parentPicker.matches),
+    );
+    // An id that starts with them, with a `#` or not; nothing that matches says so.
+    j.edit(.{ .NewIssueDialog = .{ .blockedBySearch = "#A5" } });
+    sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqualDeep(@as([]const []const u8, &.{closed_id}), try linkIds(j, sheet.blockerPicker.matches));
+    j.edit(.{ .NewIssueDialog = .{ .parentSearch = "zzz" } });
+    sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqual(0, sheet.parentPicker.matches.len);
+    try expectEqualStrings("No issue matches", sheet.parentPicker.empty.?);
+    // What the fields hold is checked, and named for the buttons that open the pickers.
+    j.edit(.{ .NewIssueDialog = .{
+        .parentSearch = "",
+        .blockedBySearch = "",
+        .parent = sub_id,
+        .blockedBy = &.{ blocker_id, "gone" },
+    } });
+    sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqualDeep(@as([]const []const u8, &.{sub_id}), try pickedIds(j, sheet.parentPicker));
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try pickedIds(j, sheet.blockerPicker));
+    try expectEqualStrings(sub_id, sheet.parent.?.id);
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try linkIds(j, sheet.blockedBy));
+    j.send(.@"dialog.cancel", {});
+
+    // The detail finds them the same way, of what it can take, and another issue selected
+    // empties its search fields.
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    j.edit(.{ .IssueForm = .{ .parentSearch = "lib", .blockedBySearch = "done" } });
+    var detail = (try issues(j)).issue.?;
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try linkIds(j, detail.parentPicker.matches));
+    try expectEqualDeep(@as([]const []const u8, &.{done_sub_id}), try linkIds(j, detail.blockerPicker.matches));
+    // It can't be its own parent, nor that of what is under it.
+    j.edit(.{ .IssueForm = .{ .parentSearch = "rows" } });
+    detail = (try issues(j)).issue.?;
+    try expectEqual(0, detail.parentPicker.matches.len);
+    try expectEqualStrings("No issue matches", detail.parentPicker.empty.?);
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    const form = (try j.form(.IssueForm)).fields;
+    try expectEqual(null, form.parentSearch);
+    try expectEqual(null, form.blockedBySearch);
 }
 
 test "a write that fails reads the issues again, and says why; with no identity, as git says it" {
@@ -718,11 +788,16 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     const detail = (try issues(j)).issue.?;
     try expectEqual(1, detail.milestones.len);
     try expect(detail.milestones[0].selected);
-    try expectEqualDeep(@as([]const []const u8, &.{ parent_id, blocker_id }), try linkIds(j, detail.parents));
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ parent_id, blocker_id }),
+        try linkIds(j, detail.parentPicker.matches),
+    );
     try expectEqualDeep(
         @as([]const []const u8, &.{ parent_id, done_sub_id, blocker_id, closed_id }),
-        try linkIds(j, detail.blockers),
+        try linkIds(j, detail.blockerPicker.matches),
     );
+    try expectEqualDeep(@as([]const []const u8, &.{parent_id}), try pickedIds(j, detail.parentPicker));
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try pickedIds(j, detail.blockerPicker));
     // Labels given and taken away, by their names: `bug` off, `ui` and `design` on.
     j.send(.@"issue.labels", .{ .labels = &.{1}, .newLabels = &.{ "design", "" } });
     const labels = (try change(j)).labels;

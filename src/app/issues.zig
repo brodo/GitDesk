@@ -10,6 +10,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
 const forms = @import("forms.zig");
+const fuzzy = @import("fuzzy.zig");
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -100,6 +101,7 @@ pub fn selectIssue(app: *Window, id: []const u8) void {
     if (!core.optionalEql(app.issues_area.selected.get(), id)) {
         endIssueEdits(app);
         forgetComment(app);
+        forgetSearches(app);
     }
     app.issues_area.selected.set(app.gpa, id);
 }
@@ -259,6 +261,14 @@ fn forgetComment(app: *Window) void {
     app.touched.getPtr(.IssueForm).unset(@backingInt(M.FieldOf(.IssueForm).comment));
 }
 
+/// The search fields that find the parent and the blockers of the issue selected hold nothing.
+fn forgetSearches(app: *Window) void {
+    var values = app.forms.get(.IssueForm) orelse return;
+    values.parentSearch = null;
+    values.blockedBySearch = null;
+    app.forms.set(.IssueForm, values);
+}
+
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
 /// finds them.
@@ -372,7 +382,7 @@ pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
     });
 }
 
-/// The view model of the sheet New Issue: what its menus offer, of the issues read, and what its
+/// The view model of the sheet New Issue: what its fields offer, of the issues read, and what its
 /// form picked of them.
 pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
@@ -389,20 +399,82 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .name = m.name,
         .selected = core.optionalEql(milestone, m.id),
     }));
-    var parents: std.ArrayList(t.IssueLink) = .empty;
-    for (read.issues) |issue| {
-        if (forms.parentError(read, null, issue.id) == null) must(parents.append(a, linkOf(issue)));
+    const parent = forms.idOf(v.parent);
+    const blocked_by = v.blockedBy orelse &.{};
+    var parents: std.ArrayList(Candidate) = .empty;
+    const blockers = must(a.alloc(Candidate, read.issues.len));
+    for (read.issues, blockers) |issue, *blocker| {
+        if (forms.parentError(read, null, issue.id) == null)
+            must(parents.append(a, .{ .issue = issue, .picked = core.optionalEql(parent, issue.id) }));
+        blocker.* = .{ .issue = issue, .picked = holdsId(blocked_by, issue.id) };
     }
-    const blockers = must(a.alloc(t.IssueLink, read.issues.len));
-    for (blockers, read.issues) |*link, issue| link.* = linkOf(issue);
+    var blocked_links: std.ArrayList(t.IssueLink) = .empty;
+    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
+        must(blocked_links.append(a, linkOf(read.issues[place])));
     return .{
         .title = M.texts.new_issue,
         .primary = M.texts.create_issue,
         .labels = labels,
         .milestones = milestones.items,
-        .parents = parents.items,
-        .blockers = blockers,
+        .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
+        .blockedBy = blocked_links.items,
+        .parentPicker = picker(a, parents.items, v.parentSearch, .one),
+        .blockerPicker = picker(a, blockers, v.blockedBySearch, .several),
     };
+}
+
+/// An issue a field that finds issues can take, and whether the field holds it.
+const Candidate = struct { issue: t.Issue, picked: bool };
+
+/// How many issues a field that finds issues holds: one at most, or several.
+const Holds = enum { one, several };
+
+/// Whether the ids of a field, `ids`, hold `id`, each without the white space around it.
+fn holdsId(ids: []const []const u8, id: []const u8) bool {
+    for (ids) |x| if (eql(forms.trimmed(x), id)) return true;
+    return false;
+}
+
+/// The field that finds an issue, of `candidates`, in the list's order, by what is `typed` in its
+/// search field: those that match it, the closest first, as `t.IssuePicker.matches` says; a field
+/// of `one` issue at most starts its list with None while nothing is typed.
+fn picker(a: Allocator, candidates: []const Candidate, typed: ?[]const u8, holds: Holds) t.IssuePicker {
+    const text = forms.trimmed(typed);
+    const Ranked = struct {
+        score: fuzzy.Score,
+        candidate: Candidate,
+
+        fn closer(_: void, x: @This(), y: @This()) bool {
+            return x.score.closer(y.score);
+        }
+    };
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (candidates) |candidate| if (closeness(candidate.issue, text)) |score|
+        must(ranked.append(a, .{ .score = score, .candidate = candidate }));
+    // Stable: those as close as each other stay in the list's order.
+    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
+    const listed = must(a.alloc(t.IssueMatch, ranked.items.len));
+    for (listed, ranked.items) |*match, r| match.* = .{
+        .id = r.candidate.issue.id,
+        .shortId = r.candidate.issue.shortId,
+        .title = r.candidate.issue.title,
+        .state = r.candidate.issue.state,
+        .picked = r.candidate.picked,
+    };
+    const none = holds == .one and text.len == 0;
+    return .{
+        .matches = listed,
+        .none = none,
+        .empty = if (listed.len == 0 and !none) texts.nonePickable(text.len != 0) else null,
+    };
+}
+
+/// How close `issue` is to `typed`: its title as `fuzzy` ranks it, or an id that starts with it,
+/// with a `#` before it or not, as close as a title that does; null where neither matches.
+fn closeness(issue: t.Issue, typed: []const u8) ?fuzzy.Score {
+    const id = if (typed.len != 0 and typed[0] == '#') typed[1..] else typed;
+    if (id.len != 0 and std.ascii.startsWithIgnoreCase(issue.id, id)) return .{ .tier = .prefix };
+    return fuzzy.score(issue.title, typed);
 }
 
 /// Names, each once, in the order they were put.
@@ -636,14 +708,18 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .name = m.name,
         .selected = core.optionalEql(issue.milestone, m.id),
     }));
-    var parents: std.ArrayList(t.IssueLink) = .empty;
-    var blockers: std.ArrayList(t.IssueLink) = .empty;
+    var parents: std.ArrayList(Candidate) = .empty;
+    var blockers: std.ArrayList(Candidate) = .empty;
     for (read.issues) |other| {
-        if (forms.parentError(read, issue.id, other.id) == null) must(parents.append(a, linkOf(other)));
+        if (forms.parentError(read, issue.id, other.id) == null) must(parents.append(a, .{
+            .issue = other,
+            .picked = core.optionalEql(issue.parent, other.id),
+        }));
         const blocks_it = forms.contains(issue.blockedBy, other.id);
         if (blocks_it or forms.blockerError(a, read, issue.id, other.id) == null)
-            must(blockers.append(a, linkOf(other)));
+            must(blockers.append(a, .{ .issue = other, .picked = blocks_it }));
     }
+    const searched = app.forms.get(.IssueForm) orelse t.IssueFields{};
     var blocks: std.ArrayList(t.IssueLink) = .empty;
     for (read.issues) |other| for (other.blockedBy) |id| if (eql(id, issue.id)) {
         must(blocks.append(a, linkOf(other)));
@@ -679,8 +755,8 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .editingDescription = app.issues_area.editing.contains(.description),
         .descriptionChanged = if (app.issues_area.description_changed) texts.description_changed else null,
         .milestones = milestones.items,
-        .parents = parents.items,
-        .blockers = blockers.items,
+        .parentPicker = picker(a, parents.items, searched.parentSearch, .one),
+        .blockerPicker = picker(a, blockers.items, searched.blockedBySearch, .several),
     };
 }
 

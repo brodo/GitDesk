@@ -271,7 +271,10 @@ The library's rule, applied to GitDesk:
     gone from a read, or the area shown again ends the edits. While the description is edited,
     the core keeps the count of its edits the person read (`IssuesArea.description_edits`),
     which a save expects, and whether a save failed as another edited it since. The comment typed is the form's
-    `comment`, which another issue selected empties. What Close Issue and Reopen Issue read of the
+    `comment`, which another issue selected empties, and so is the text typed to find a parent or
+    a blocker, `parentSearch` and `blockedBySearch`, of `IssueForm` and of the sheet's form; the
+    core matches it against the issues a field can take and orders them (`IssuePicker`, the
+    fuzzy match of `src/app/fuzzy.zig`). What Close Issue and Reopen Issue read of the
     issue selected, its state, an open issue under it and a closed one above it, is the window's
     live state (`WindowState.issues`, `issues.live`). How many issues are not pushed is read with
     them, against the remote a fetch of the current branch uses (`Issues.notPushed`), and the line

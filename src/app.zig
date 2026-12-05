@@ -1323,6 +1323,7 @@ test {
     _ = forms;
     _ = diffs;
     _ = @import("app/held.zig");
+    _ = @import("app/fuzzy.zig");
     _ = @import("app/path_index.zig");
     _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");

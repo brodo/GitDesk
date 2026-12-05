@@ -198,7 +198,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   selects it. New Issue opens a sheet of a title, a description, labels, a milestone, a parent and
   the issues that block it, which the core checks; the issue it writes, as git's identity names,
   is selected once the issues are read again; the detail's title and description are edited in
-  place, its labels, milestone, parent and blockers changed as they are picked, a comment written
+  place, its labels, milestone, parent and blockers changed as they are picked, a parent and a
+  blocker found by typing some characters of a title or an id, the closest first, a comment written
   and the issue closed or reopened, where git-native-issuez would, each written and read again;
   a description another edited since the edit began is not written over, and the detail shows it
   as it is now while the field keeps the text typed; a fetch, the background's too, a pull and a

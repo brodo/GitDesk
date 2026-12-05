@@ -817,11 +817,16 @@ meanwhile, and a read that fails says so in the notice.
     the labels of `IssuesModel.labels` by their places and new ones by their names
     (`issue.labels`), which gives and takes away only what changed, so a label another gave
     meanwhile stays; an open milestone of `IssueDetails.milestones`, or none, not even the
-    parent's (`issue.milestone`); a parent of `parents`, none under the issue and, for an open
-    one, none that is done or under one that is, or none (`issue.parent`); and the blockers of
-    `blockers`, none the issue blocks itself or through others (`issue.blockedBy`), given and
-    taken away as the labels are. What the issues read hold none of, or no change, writes
-    nothing and says nothing
+    parent's (`issue.milestone`); a parent of `parentPicker`, none under the issue and, for an
+    open one, none that is done or under one that is, or none (`issue.parent`); and the blockers
+    of `blockerPicker`, none the issue blocks itself or through others (`issue.blockedBy`), given
+    and taken away as the labels are. The parent and the blockers are found by typing some
+    characters of a title or of a short id in the search field of each (`IssueForm`'s
+    `parentSearch` and `blockedBySearch`, placeholder "Search by title or ID"), an
+    `IssuePicker`: the issues the field can take that match, the closest first, as
+    `IssuePicker.matches` ranks them, those the issue has checked, None first in Parent's while
+    nothing is typed, and "No issue matches" while none does. Another issue selected empties
+    both. What the issues read hold none of, or no change, writes nothing and says nothing
   - Actions: `issue.select`, `issue.labels`, `issue.milestone`, `issue.parent`, `issue.blockedBy`
 - `IssueTitle` and `IssueDescription` edited
   - Kind: text field, text view
@@ -1340,13 +1345,16 @@ example.com?", the key's type and fingerprint as ssh prints them, *Cancel* and *
 `NewIssueDialog` is the sheet New Issue of the area Issues
 ([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)): its `NewIssueModel` words the
 title, "New Issue", and the primary button, *Create Issue* (`GD_TEXT_create_issue`), and lists
-what its menus pick from: the labels the issues have, by their names (`labels`), the open
+what its fields pick from: the labels the issues have, by their names (`labels`), the open
 milestones (`milestones`, each a `MilestoneOption`), the issues it can be a sub-issue of, the open
-ones under none that is done (`parents`), and those that can block it, every one (`blockers`).
+ones under none that is done (`parentPicker`), and those that can block it, every one
+(`blockerPicker`), each an `IssuePicker` of the issues that match what is typed in its search
+field, as the detail's are; `parent` and `blockedBy` name the issues the form holds.
 Its form, `NewIssueFields`, has *Title*, which is needed and one line, *Description*, *Labels*,
 those the issues have by their places in `labels`, which a read of the issues while the sheet is
 open keeps on their labels, *New Labels* by their names, with no comma or line break, *Milestone*
-and *Parent* by their ids, empty for none, and *Blocked by*. *Create Issue* writes it as git's
+and *Parent* by their ids, empty for none, *Blocked by*, and the text typed to find a parent and a
+blocker, `parentSearch` and `blockedBySearch`. *Create Issue* writes it as git's
 identity names, then reads the issues again, whether the write failed or not, and selects the
 issue made; a failure shows in `ErrorDialog` over the sheet, which keeps what was typed, and where
 git names no one it says so in git's words, as a commit's does.

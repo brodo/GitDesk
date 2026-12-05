@@ -113,6 +113,7 @@ pub const areaBadge = repositories.areaBadge;
 pub const loading = history.loading;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
+pub const nonePickable = issues.nonePickable;
 pub const notPushed = issues.notPushed;
 pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;

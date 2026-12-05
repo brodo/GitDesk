@@ -129,7 +129,9 @@ pub const AliasFields = struct {
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). A label the issues read have is its place
 /// in `NewIssueModel.labels`, which a read of the issues while the sheet is open keeps on its
 /// label; a new one is its name. The milestone, the parent and the issues that block it are their
-/// ids; an empty milestone or parent is none.
+/// ids; an empty milestone or parent is none. `parentSearch` and `blockedBySearch` are what is
+/// typed in the search fields that find a parent and a blocker (`NewIssueModel.parentPicker`,
+/// `blockerPicker`).
 pub const NewIssueFields = struct {
     title: ?[]const u8 = null,
     description: ?[]const u8 = null,
@@ -138,6 +140,8 @@ pub const NewIssueFields = struct {
     milestone: ?[]const u8 = null,
     parent: ?[]const u8 = null,
     blockedBy: ?[]const []const u8 = null,
+    parentSearch: ?[]const u8 = null,
+    blockedBySearch: ?[]const u8 = null,
 
     pub const initial: NewIssueFields = .{
         .title = "",
@@ -147,6 +151,8 @@ pub const NewIssueFields = struct {
         .milestone = "",
         .parent = "",
         .blockedBy = &.{},
+        .parentSearch = "",
+        .blockedBySearch = "",
     };
 
     pub fn label(field: std.meta.FieldEnum(NewIssueFields)) []const u8 {
@@ -156,33 +162,53 @@ pub const NewIssueFields = struct {
             .labels => "Labels",
             .newLabels => "New Labels",
             .milestone => "Milestone",
-            .parent => "Parent",
-            .blockedBy => "Blocked by",
+            .parent, .parentSearch => "Parent",
+            .blockedBy, .blockedBySearch => "Blocked by",
+        };
+    }
+
+    /// What a field shows while it is empty: "Search by title or ID" in the search fields.
+    pub fn placeholder(field: std.meta.FieldEnum(NewIssueFields)) []const u8 {
+        return switch (field) {
+            .parentSearch, .blockedBySearch => search_issue_placeholder,
+            else => "",
         };
     }
 };
 
+/// The placeholder of a search field that finds an issue by some characters of its title or of its
+/// short id.
+const search_issue_placeholder = "Search by title or ID";
+
 /// The fields of the detail of the issue selected, in the area Issues: its title and its
 /// description while each is edited, null while it is not (`issue.text.edit`), and the comment
 /// "Add a comment", which `issue.comment` writes and which is needed for it
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md).
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md). `parentSearch` and `blockedBySearch` are
+/// what is typed in the search fields that find its parent and its blockers
+/// (`IssueDetails.parentPicker`, `blockerPicker`); another issue selected empties them.
 pub const IssueFields = struct {
     title: ?[]const u8 = null,
     description: ?[]const u8 = null,
     comment: ?[]const u8 = null,
+    parentSearch: ?[]const u8 = null,
+    blockedBySearch: ?[]const u8 = null,
 
     pub fn label(field: std.meta.FieldEnum(IssueFields)) []const u8 {
         return switch (field) {
             .title => "Title",
             .description => "Description",
             .comment => "Comment",
+            .parentSearch => "Parent",
+            .blockedBySearch => "Blocked by",
         };
     }
 
-    /// What a field shows while it is empty: "Add a comment".
+    /// What a field shows while it is empty: "Add a comment", and "Search by title or ID" in the
+    /// search fields.
     pub fn placeholder(field: std.meta.FieldEnum(IssueFields)) []const u8 {
         return switch (field) {
             .comment => "Add a comment",
+            .parentSearch, .blockedBySearch => search_issue_placeholder,
             .title, .description => "",
         };
     }

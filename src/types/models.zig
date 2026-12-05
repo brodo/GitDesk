@@ -597,14 +597,44 @@ pub const IssueDetails = struct {
     /// `description` is the text as it is now, and the field keeps the text typed; a save writes
     /// that over the text shown.
     descriptionChanged: ?[]const u8 = null,
-    /// What the menus of its fields offer, each of which writes as it is picked: the open
-    /// milestones, its own checked (`issue.milestone`); the issues it can be a sub-issue of, none
-    /// under it, and none that is done or under one that is where it is open (`issue.parent`);
-    /// and the issues that can block it, none it blocks, itself or through others
-    /// (`issue.blockedBy`). Its labels are picked of `IssuesModel.labels` (`issue.labels`).
+    /// What its fields offer, each of which writes as it is picked: the open milestones, its own
+    /// checked (`issue.milestone`); the issues it can be a sub-issue of, none under it, and none
+    /// that is done or under one that is where it is open, that match the form's `parentSearch`
+    /// (`issue.parent`); and the issues that can block it, none it blocks, itself or through
+    /// others, that match `blockedBySearch` (`issue.blockedBy`). Its labels are picked of
+    /// `IssuesModel.labels` (`issue.labels`).
     milestones: []const MilestoneOption = &.{},
-    parents: []const IssueLink = &.{},
-    blockers: []const IssueLink = &.{},
+    parentPicker: IssuePicker,
+    blockerPicker: IssuePicker,
+};
+
+/// A field that finds an issue by some characters of its title or of its short id, typed in its
+/// search field, a field of the form of its view: the issues it can take that match what is typed,
+/// the closest first, which a pick sets or adds and takes away.
+pub const IssuePicker = struct {
+    /// The issues the field can take whose title holds the characters typed in their order, or
+    /// whose id starts with them, with a `#` before them or not, the closest first: a title or an
+    /// id that starts with them, then a title that holds them whole where a word starts, then
+    /// whole elsewhere, then apart, those nearer each other first, and in each the earlier they
+    /// start, then in the list's order; every one it can take, in the list's order, while
+    /// nothing is typed.
+    matches: []const IssueMatch = &.{},
+    /// The list starts with None (`texts.none`), which takes away the issue the field holds: the
+    /// field holds one issue at most, and nothing is typed.
+    none: bool = false,
+    /// What the list says while it lists nothing: "No issue matches" where something is typed,
+    /// else "No issue can be picked"; null while it lists one, or None.
+    empty: ?[]const u8 = null,
+};
+
+/// An issue a field that finds issues lists.
+pub const IssueMatch = struct {
+    id: []const u8,
+    shortId: []const u8,
+    title: []const u8,
+    state: IssueState,
+    /// The field holds it: the row is checked.
+    picked: bool = false,
 };
 
 /// A milestone an issue can be put in, as a menu of milestones offers it: an open one.
@@ -616,7 +646,7 @@ pub const MilestoneOption = struct {
 };
 
 /// The sheet New Issue, which `NewIssueFields` fills and `dialog.submit` writes
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md): what its menus offer to pick from.
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md): what its fields offer to pick from.
 pub const NewIssueModel = struct {
     notice: ?Notice = null,
     /// "New Issue".
@@ -628,11 +658,15 @@ pub const NewIssueModel = struct {
     labels: []const LabelItem = &.{},
     /// The open milestones, by their names, the one of the field `milestone` checked.
     milestones: []const MilestoneOption = &.{},
-    /// The issues it can be a sub-issue of: the open ones under no issue that is done, which an
-    /// open issue can't be under.
-    parents: []const IssueLink = &.{},
-    /// The issues that can block it: every one.
-    blockers: []const IssueLink = &.{},
+    /// The issue of the field `parent`, and those of `blockedBy`, in the field's order, as the
+    /// buttons that open their pickers name them; one the issues read hold none of is left out.
+    parent: ?IssueLink = null,
+    blockedBy: []const IssueLink = &.{},
+    /// The issues it can be a sub-issue of, the open ones under no issue that is done, which an
+    /// open issue can't be under, that match the field `parentSearch`; and those that can block
+    /// it, every one, that match `blockedBySearch`.
+    parentPicker: IssuePicker,
+    blockerPicker: IssuePicker,
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias
