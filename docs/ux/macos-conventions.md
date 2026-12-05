@@ -451,19 +451,63 @@ selected, as the core holds it.
 
 GitDesk: in the detail, Labels, Milestone, Parent and Blocked by each have, at the trailing end of
 their value, a small borderless image button (`chevron.down`), whose accessibility label and help
-are the field's title, opening a menu of what the core lists, in its order: Labels and Blocked by
-check those in effect, and a pick adds or takes away that one; Milestone and Parent start with
-None, then their choices, the one in effect checked, and a pick sets it. Each pick is written at
-once, as GitHub's page does, and the field shows what the core then holds; a pick the core
-withholds is dimmed. A parent or a blocker is an item of its short id and its title, its mark of
-Open or Closed as the item's image. In the sheet New Issue, the fields are a form's
+are the field's title. Labels and Milestone open a menu of what the core lists, in its order:
+Labels checks those in effect, and a pick adds or takes away that one; Milestone starts with None,
+then its choices, the one in effect checked, and a pick sets it. Parent and Blocked by open the
+popover that finds an issue by typing ([below](#an-issue-found-by-typing)). Each pick is written
+at once, as GitHub's page does, and the field shows what the core then holds; a pick the core
+withholds is dimmed. In the sheet New Issue, the fields are a form's
 ([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)):
 Labels a pull-down button over the labels the issues have, titled by those checked or None; New
-Labels a token field, a token at a comma or Return, each a label of its own; Milestone and Parent
-pop-up buttons, None by default; Blocked by a pull-down button as Labels is. Each picker is as
-wide as the form's text fields, so their edges stand in one line, and a title longer than it is
-cut at its end. Each pick is an edit of the form, which the core checks as it checks a typed
-field, its error under the field.
+Labels a token field, a token at a comma or Return, each a label of its own; Milestone a pop-up
+button, None by default; Parent and Blocked by buttons drawn as a pop-up button, titled by the
+issues picked or None, which open the popover that finds an issue. Each picker is as wide as the
+form's text fields, so their edges stand in one line, and a title longer than it is cut at its
+end. Each pick is an edit of the form, which the core checks as it checks a typed field, its
+error under the field.
+
+## An issue found by typing
+
+[Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields),
+[Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers),
+[Combo boxes](https://developer.apple.com/design/human-interface-guidelines/combo-boxes),
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields)
+
+- **A search field's placeholder says what can be searched,** and the search runs as people type,
+  the results refined with each character, the most relevant first so people scroll less.
+- **A popover is a transient view over the content, opened by a control,** for a small amount of
+  information or a few related tasks, with its arrow at the control. It closes on a click outside
+  or on a pick of an item in it, and stays open while several items can be picked; closed by
+  itself, it keeps what was done in it. One shows at a time, as small as its content.
+- **A combo box is a text field and a list,** where people type a value of their own or pick one;
+  its list offers the most likely choices, no wider than the field.
+- **A token field turns what is typed into tokens,** and may suggest as people type, a suggestion
+  picked becoming a token, as Mail's address fields do.
+- The pages don't say how a value is picked of hundreds by typing some of it, nor whether a search
+  field and a list stand in a popover. Finder's Tags button opens a popover with a field over the
+  list of tags, which narrows as people type, those in effect checked, and stays open as tags are
+  picked.
+
+GitDesk: Parent and Blocked by are picked in a popover of one make in the sheet New Issue and in
+the detail (`IssuePicker`, `IssuePicker.swift`), as Finder's Tags popover: neither a combo box,
+which takes a value of its own typed and offers a list of words, nor a token field, whose
+suggestions are words the field completes at once, where the core matches each keystroke and a
+row shows an issue's state, short id and title. A click on the field's button (in the sheet a
+button drawn as a pop-up button, as wide as the form's fields; in the detail the borderless
+chevron) opens a transient popover under it, 380 points wide: at its top a search field with the
+core's placeholder "Search by title or ID" and the field's title as its accessibility label,
+which takes the focus with its text selected; under it a list without a header, eight rows tall,
+that scrolls, of the core's matches, the closest first, each row a checkmark where the field holds
+the issue, at the leading side as a menu marks it, the mark of Open or Closed, the short id in
+monospaced secondary text and the title, cut at its end. Parent's list starts with None while
+nothing is typed. Each keystroke is an edit of the form, and the list shows what the core then
+matched, its first row selected, so Return picks the closest; ↓ and ↑ move the selection from
+the field, and a click or Return picks a row. A pick of Parent sets it and closes the popover, as
+a pop-up button's menu closes; a pick of Blocked by adds or takes away that issue and the popover
+stays open, its checkmarks what the core then holds. While nothing matches, the list's place says
+the core's sentence in secondary text, "No issue matches". Escape and a click outside close it;
+the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
+While the core withholds the field's pick, the button is dimmed and opens nothing.
 
 ## A comment field under a text
 
