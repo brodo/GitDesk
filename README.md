@@ -201,9 +201,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   place, its labels, milestone, parent and blockers changed as they are picked, a comment written
   and the issue closed or reopened, where git-native-issuez would, each written and read again;
   a description another edited since the edit began is not written over, and the detail shows it
-  as it is now while the field keeps the text typed; a fetch and a push the person starts sync the
-  issues with their remote after them, and where that fails the fetch or the push is done and a
-  notice says why the issues were not synced; Sync Issues merges the issues of the remote
+  as it is now while the field keeps the text typed; a fetch, the background's too, a pull and a
+  push sync the issues with their remote after them, and where that fails the fetch, the pull or
+  the push is done and a notice says why the issues were not synced; Sync Issues merges the issues of the remote
   and pushes them, as `git issue sync` does, with the progress, the questions, the cancel and the
   errors of a fetch, and the list says how many issues git-native-issuez could not merge by
   itself, which `git issue` resolves

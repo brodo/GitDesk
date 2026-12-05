@@ -161,7 +161,10 @@ test "a pull that rebases over changes asks to stash them, then stashes, pulls a
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
     try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
     try j.finishWith(.@"Op.StashAndPull", j.status(.{ .pullRebases = true }));
-    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.StashPush",  .@"Git.Pull",   .@"Git.StashPop",
+        .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues",
+    });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).@"error");
     try expect(!j.state().repo.hasStash);
@@ -357,7 +360,10 @@ test "a pull whose merge changes are in the way of fetches, asks to stash them, 
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
     try j.finishWith(.@"Op.StashAndPull", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.StashPush",  .@"Git.Pull",   .@"Git.StashPop",
+        .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues",
+    });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).@"error");
     try expect(j.state().repo.hasChanges);
@@ -371,7 +377,7 @@ test "a pull whose merge nothing is in the way of asks nothing; one cancelled at
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
     j.send(.@"remote.pull", {});
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
-    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    try j.finishWith(.@"Op.Pull", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(0, j.unresolved());
 

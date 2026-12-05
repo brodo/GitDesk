@@ -479,12 +479,17 @@ test "a pull that changes the file shown reads its diff again once its status is
     try showDiff(j, two_hunks);
     pull(j);
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     // The diff stays shown while it is read again, as it was asked for.
     try expectEqual(12, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
     try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).extent.plain.working.path);
     try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
-    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status", .@"Git.Diff" });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Issues" = .{} });
+    try j.expectSteps(&.{
+        .@"Git.Diff",   .@"Git.Status", .@"Git.Pull",   .@"Git.SyncIssues",
+        .@"Git.Status", .@"Git.Diff",   .@"Git.Issues",
+    });
     try j.expectRunning(&.{});
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
@@ -497,13 +502,16 @@ test "a pull reads no diff when none is shown, or its file is no change any more
     defer j.destroy();
     pull(j);
     try j.finishWith(.@"Op.Pull", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     pull(j);
     try j.finishWith(.@"Op.Pull", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }));
-    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.Diff",   .@"Git.Status", .@"Git.Pull", .@"Git.SyncIssues",
+        .@"Git.Status", .@"Git.Issues",
+    });
     try expectEqual(null, j.app.selection.file.get());
     try expectEqual(.nothingSelected, (try j.shown()).top().view_model.ChangesView.diff);
 
@@ -513,7 +521,10 @@ test "a pull reads no diff when none is shown, or its file is no change any more
     try showDiff(j, diffOf(null));
     pull(j);
     try j.finishWith(.@"Op.Pull", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.Diff",   .@"Git.Status", .@"Git.Pull", .@"Git.SyncIssues",
+        .@"Git.Status", .@"Git.Issues",
+    });
 }
 
 test "a diff read during a pull, that arrives half done, is replaced once the pull ends" {
@@ -529,8 +540,10 @@ test "a diff read during a pull, that arrives half done, is replaced once the pu
 
     // The pull ends: the diff is read again, newer than the one shown, and replaces it.
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Issues" = .{} });
     try expectEqual(9, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
     try j.expectRunning(&.{});
 }
@@ -565,6 +578,7 @@ test "a diff read during a pull that arrives after the pull's own is dropped" {
 
     // The pull ends while the diff loads: the file is read again for the pull, asked for later.
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).extent.plain.working.path);
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff); // the selection's call still reads
@@ -574,6 +588,7 @@ test "a diff read during a pull that arrives after the pull's own is dropped" {
     // The diff the selection read half way through the pull arrives last, and is dropped.
     try showDiff(j, two_hunks);
     try expectEqual(9, (try linesOf((try j.shown()).top().view_model.ChangesView)).lines.total);
+    try j.answer(.@"Op.Pull", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
 }
 

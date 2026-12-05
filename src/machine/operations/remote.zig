@@ -10,9 +10,10 @@ const kept = @import("../kept.zig");
 pub const operations: []const uim.def.Operation = &.{
     // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
     // first page of the branch the history shows again after their status, where it is not
-    // checked out (docs/adr/index.md#0215). A fetch and a push of the person's that went through
-    // sync the issues with their remote, and read them again last; a sync that fails leaves the
-    // fetch or the push done, and a notice says why the issues were not synced.
+    // checked out (docs/adr/index.md#0215). A fetch, a pull and a push that went through, the
+    // background's fetch too, sync the issues with their remote, and read them again last; a sync
+    // that fails leaves the fetch, the pull or the push done, and a notice says why the issues were
+    // not synced, as a failed fetch says why.
     .{
         .name = .@"Op.Fetch",
         .effects = &.{
@@ -33,8 +34,8 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.Pull",
         .effects = &.{
-            .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.Status",
-            .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
+            .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.SyncIssues", .@"Git.Status",
+            .@"Git.Diff", .@"Git.Compare", .@"Git.Log",    .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -60,8 +61,9 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.StashAndPull",
         .effects = &.{
-            .@"Git.StashPush", .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.StashPop",
-            .@"Git.Status",    .@"Git.Diff", .@"Git.Compare", .@"Git.Log",
+            .@"Git.StashPush",  .@"Git.Pull",   .@"Git.Answer", .@"Git.GiveUp",  .@"Git.StashPop",
+            .@"Git.SyncIssues", .@"Git.Status", .@"Git.Diff",   .@"Git.Compare", .@"Git.Log",
+            .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .home,

@@ -871,11 +871,14 @@ remote's actions busy as a fetch does. Its progress says where it is ("Fetching 
 a push asks with, and a failure shows in `ErrorDialog` in a fetch's words: "Syncing the issues
 with the remote origin failed. Git said: …".
 
-Fetch, Push, Force Push and Publish Branch sync the issues too, after the command went through,
-with the remote it used, and the busy entry says "Syncing the issues…" meanwhile; a fetch
-GitDesk starts by itself syncs none. Where the sync fails, the fetch or the push is done, no
-dialog opens, and each main view's notice says "The issues were not synced: Syncing the issues
-with the remote origin failed. Git said: …"; the line of what is not pushed stays.
+Fetch, Pull, Push, Force Push and Publish Branch sync the issues too, after the command went
+through, with the remote it used, and the busy entry says "Syncing the issues…" meanwhile; so
+does the fetch GitDesk starts by itself, whose sync asks nothing, as its fetch asks nothing. A
+call whose window closes or whose app quits syncs nothing. Where the sync fails, the fetch, the
+pull or the push is done, no dialog opens, and each main view's notice says "The issues were not
+synced: Syncing the issues with the remote origin failed. Git said: …"; the line of what is not
+pushed stays. Behind the background's fetch, a sync that fails with the remote as the last one
+did says nothing new, as that fetch does.
 
 The macOS shell draws the row Issues with an icon of its own, a circle with a dot, and each
 milestone's row with a signpost and its `progress` as its badge, the one the model selects

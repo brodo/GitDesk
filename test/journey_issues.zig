@@ -1020,11 +1020,10 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
     try j.expectStack(&.{.IssuesView});
 
     // While a fetch in the background talks to the remote, Sync Issues waits for it, and says so.
-    // That fetch syncs no issues: GitDesk pushes none by itself.
     try j.startTask(.AutoFetch);
     try expectEqualStrings("Wait for the operation with the remote to finish", (try j.withheld(.@"issues.sync")).?.why);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
 }
 
 test "a fetch and a push of the branch sync the issues with their remote, and read them again" {
@@ -1060,6 +1059,76 @@ test "a fetch and a push of the branch sync the issues with their remote, and re
     try j.failWith(.@"Op.Push", .{ .name = .@"Remote.Failed", .cause = "fatal: no" }, j.status(.{ .ahead = 1 }));
     try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
     try expectEqual(0, j.unresolved());
+}
+
+test "the background's fetch syncs the issues asking nothing, and a sync that fails says so once" {
+    var unpushed = example;
+    unpushed.notPushed = 2;
+    const j = try shownWith(unpushed);
+    defer j.destroy();
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try expect(!(try j.step(.@"Op.Fetch", .@"Git.SyncIssues")).mayAsk);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = example });
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try expectEqual(null, (try issues(j)).notPushed);
+
+    // Its sync fails as a background fetch fails: the notice says so, and no dialog.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." });
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqual(null, (try j.shown()).@"error");
+    const said = "The issues were not synced: Syncing the issues with the remote origin failed. " ++
+        "Git said: remote: Permission denied.";
+    try expectEqualStrings(said, (try issues(j)).notice.?.text);
+    // The next that fails the same way says nothing new, as the background's fetch does; the
+    // notice it said stays.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." });
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqualStrings(said, (try issues(j)).notice.?.text);
+
+    // One that syncs ends it.
+    try j.startTask(.AutoFetch);
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expectEqual(null, (try issues(j)).notice);
+
+    // A question of its sync's git is given up: the fetch is done, and the notice says what git
+    // asked.
+    try j.startTask(.AutoFetch);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .credentials = .{ .host = "example.com" } } } });
+    try j.expectStack(&.{.IssuesView});
+    _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqualStrings(
+        "The issues were not synced: Syncing the issues with the remote origin failed. Git said: it asked " ++
+            "for a username and a password for example.com, and nothing answered.",
+        (try issues(j)).notice.?.text,
+    );
+}
+
+test "a pull syncs the issues after it, and a sync that fails leaves the pull done with a notice" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    const synced = try j.step(.@"Op.Pull", .@"Git.SyncIssues");
+    try expectEqualStrings("main", synced.branch.?);
+    try expect(synced.mayAsk);
+    try j.fail(.@"Op.Pull", .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." });
+    try j.finishWith(.@"Op.Pull", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(.upToDate, j.state().repo.remoteStatus);
+    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, "The issues were not synced: "));
 }
 
 test "a fetch whose sync of the issues fails is done, and a notice says the issues were not synced" {

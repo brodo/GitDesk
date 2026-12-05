@@ -19,8 +19,8 @@ executor reads a real one with, with the ids and the
 time of the seed, one repository in two keeping some, and writes them as the executors do,
 by the world's identity at its time, and syncs them with what a remote of the world keeps of
 its issues as the executor of `Git.SyncIssues` does, the two put together for the sync as two
-clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues and after a fetch
-or a push of the person's (`issues.zig`), its commands
+clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues and after a fetch,
+a pull or a push (`issues.zig`), its commands
 (`commands.zig`), what changes outside (`outside.zig`), the causes that
 last (`causes.zig`) and the world that holds them (`world.zig`). Its app core is that of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored

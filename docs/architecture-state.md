@@ -277,8 +277,9 @@ The library's rule, applied to GitDesk:
     them, against the remote a fetch of the current branch uses (`Issues.notPushed`), and the line
     under the list says it while the status names a remote; so is how many git-native-issuez
     could not merge by itself (`Issues.unmerged`), which a line under that says while there are
-    any. A fetch or a push whose sync of the issues failed sets the window's notice
-    (`Window.notice`, `issuesNotSynced`) and ends as done
+    any. A fetch, a pull or a push whose sync of the issues failed sets the window's notice
+    (`Window.notice`, `issuesNotSynced`) and ends as done; the remote whose last sync failed with
+    `Remote.Failed` (`Window.sync_failed`) keeps the background's fetch from saying it again
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved

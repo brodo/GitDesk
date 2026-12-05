@@ -91,24 +91,42 @@ pub fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: Op
 /// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
 /// (docs/adr/index.md#0165).
 fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
+    return failedAgain(app, &app.fetch_failed, task, err);
+}
+
+/// Whether a failure `err` of a call of `task` is one GitDesk started by itself that fails as the
+/// last one kept in `last` did, of the remote of the working tree shown, with `Remote.Failed`;
+/// `last` keeps this one's remote where it is that, and none where it failed otherwise.
+fn failedAgain(app: *Window, last: *core.Held(FetchedRemote), task: ?M.Task, err: OpError) bool {
     switch (err.name) {
         .@"Remote.Failed" => {},
         .Cancelled, .Busy, .Superseded => return false,
         else => {
-            app.fetch_failed.clear();
+            last.clear();
             return false;
         },
     }
     const now: FetchedRemote = .{ .work_tree = app.workTree() orelse "", .remote = app.st().remoteName };
-    const again = if (app.fetch_failed.get()) |last| last.eql(now) else false;
-    app.fetch_failed.set(app.gpa, now);
+    const again = if (last.get()) |was| was.eql(now) else false;
+    last.set(app.gpa, now);
     return again and task == .AutoFetch;
 }
 
 /// A fetch or a push of the call `call` of `op` went through, and the sync of the issues after it
 /// failed with `err`: the call counts as done, and the notice says that the issues were not synced,
-/// and why. A call of `op` that ends well after it ends the notice, as after any other.
+/// and why. A call of `op` that ends well after it ends the notice, as after any other. Behind a
+/// fetch GitDesk starts by itself, a sync that fails as the last one of its remote did says
+/// nothing new, as such a fetch does (`fetchFailedAgain`).
 pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
+    if (failedAgain(app, &app.sync_failed, task, err)) {
+        // The notice said so already, and stays: this call, which ends done, ends it not.
+        if (app.notice.get()) |said| if (said.op == op) {
+            var kept = said;
+            kept.call = call;
+            app.notice.set(app.gpa, kept);
+        };
+        return;
+    }
     const text = texts.issuesNotSynced(app.gpa, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });

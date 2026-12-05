@@ -144,14 +144,20 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } },
             issuesSynced(op, call, may_ask),
         },
-        .@"Op.Pull" => &.{.{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } }},
+        // A pull fetches: one that went through syncs the issues too.
+        .@"Op.Pull" => &.{
+            .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },
+            issuesSynced(op, call, may_ask),
+        },
         // The changes are stashed, the branch pulled, and the changes restored, as before a rewrite:
         // a pull that fails, or stops at a conflict, ends the commands, and the stash stays
         // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
+        // Once the changes are back, the issues are synced, as after a pull of its own.
         .@"Op.StashAndPull" => &.{
             .@"Git.StashPush",
             .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },
             popped(op, kept),
+            issuesSynced(op, call, may_ask),
         },
         // A push names the tags that wait for it, and the saved state forgets them once it is done
         // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
@@ -313,12 +319,12 @@ fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may
     } };
 }
 
-/// The sync of the issues with the remote a fetch or a push of the call's branch used, once that
-/// went through (decided by the person, issue cd5e39f): of the person's call alone, so a fetch
-/// GitDesk starts by itself pushes no issues, nor one whose window closes or app quits; null for
-/// those.
-fn issuesSynced(comptime op: M.Operation, call: Rt.StepCall(op), may_ask: bool) ?M.Next(op) {
-    if (call.task != null or call.stopping) return null;
+/// The sync of the issues with the remote a fetch, a pull or a push of the call's branch used, once
+/// that went through (decided by the person, issues cd5e39f and 5686c7e): the background's fetch
+/// syncs too, asking nothing as its fetch asks nothing. A call whose window closes or app quits
+/// syncs nothing, which its steps decide (`steps.stopped`): the table stays the same as a call
+/// stops.
+fn issuesSynced(comptime op: M.Operation, call: Rt.StepCall(op), may_ask: bool) M.Next(op) {
     return .{ .@"Git.SyncIssues" = .{ .branch = call.request.branch, .mayAsk = may_ask } };
 }
 

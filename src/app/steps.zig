@@ -436,6 +436,13 @@ fn succeeded(
         if (comptime M.asks(op)) if (canAsk(op, call)) return .{ .ask = questionOf(op, call, prompt) };
         const said = texts.askedOf(call.keep, prompt, app.shared.home.get());
         const cause = texts.lastingFailure(call.keep, .@"Remote.Failed", lastingOf(app, op, call), said);
+        // The sync of the issues behind a fetch, a pull or a push that can't ask, the
+        // background's: it is given up and fails as a sync does, and the call goes on past it.
+        if (ofSync(op, call, effect)) {
+            if (!dropped) app.issuesNotSynced(op, call.id, call.task, .{ .name = .@"Remote.Failed", .cause = cause });
+            kept.taken += 1;
+            return .@"Git.GiveUp";
+        }
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
         return .@"Git.GiveUp";
     };
@@ -481,6 +488,8 @@ fn succeeded(
     // shown.
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
+    // A sync of the issues went through: one that fails after it says so again.
+    if (comptime effect == .@"Git.SyncIssues") if (!dropped) app.sync_failed.clear();
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     // A command given up did not end: a stash pushed before it is restored as after one that failed
     // (`restoresAfter`).
@@ -713,13 +722,13 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
 /// The issues read again, last, after the status of a refresh, whether something before failed
 /// or not: a change from outside, as `git issue` makes, shows in the area Issues and in the count
 /// of the sidebar, whether the area was shown or not
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md); and after the status of a fetch or a push
-/// that synced them, which the person's does once its command went through, whether the sync
-/// failed or not. Null for another operation, and for a fetch or a push that synced nothing.
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md); and after the status of a fetch, a pull or
+/// a push that synced them, which each does once its command went through, whether the sync
+/// failed or not. Null for another operation, and for one that synced nothing.
 fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime !readsIssuesAgain(op)) return null;
     if (comptime @hasField(M.Next(op), "Git.SyncIssues")) {
-        if (call.task != null or call.kept.failure != null) return null;
+        if (call.kept.failure != null) return null;
     }
     return .@"Git.Issues";
 }
@@ -849,17 +858,10 @@ fn stepFailed(
     // the answer to its question: the fetch or the push counts as done, and a notice says the
     // issues were not synced, and why (decided by the person, issue cd5e39f). A cancel ends the
     // call as one does.
-    if (comptime @hasField(M.Next(op), "Git.SyncIssues") and !writesIssues(op)) if (err.name != .Cancelled) {
-        const of_sync = switch (effect) {
-            .@"Git.SyncIssues" => true,
-            .@"Git.Answer" => if (askedBy(op, call)) |command_asked| command_asked == .@"Git.SyncIssues" else false,
-            else => false,
-        };
-        if (of_sync) {
-            if (!app.dropped(op, call.subject)) app.issuesNotSynced(op, call.id, call.task, err);
-            return status(app, op, call) orelse end(op, call);
-        }
-    };
+    if (err.name != .Cancelled and ofSync(op, call, effect)) {
+        if (!app.dropped(op, call.subject)) app.issuesNotSynced(op, call.id, call.task, err);
+        return status(app, op, call) orelse end(op, call);
+    }
     // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138). The
     // status read for it is taken where it is of the working tree the window shows, as of the
     // repository open picked again: it is newer than the one the window holds.
@@ -949,6 +951,17 @@ fn stepFailed(
     return status(app, op, call) orelse .{ .fail = kept.failure.? };
 }
 
+/// Whether the step `effect` that ended of a call of `op` is the sync of the issues behind a fetch,
+/// a pull or a push, or the answer to its question: one whose failure leaves the call done.
+fn ofSync(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) bool {
+    if (comptime !@hasField(M.Next(op), "Git.SyncIssues") or writesIssues(op)) return false;
+    return switch (effect) {
+        .@"Git.SyncIssues" => true,
+        .@"Git.Answer" => if (askedBy(op, call)) |command_asked| command_asked == .@"Git.SyncIssues" else false,
+        else => false,
+    };
+}
+
 /// What a failure whose cause lasts is about, as the call knows it (ADR 0165): the working tree the
 /// step ran in; the command that talks to a remote, with the branch a push or a deletion on the
 /// remote is of; and the remote it talked to, the URL a clone names, or the remote of the branch
@@ -1028,11 +1041,14 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// quitting (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md): no
 /// read, since the status of a working tree no window shows is read when one shows it, and in
 /// its place what records what the call did, else the end. A command it asks for runs: told to
-/// stop, the executor runs one that writes to its end, and kills one that talks to a remote.
+/// stop, the executor runs one that writes to its end, and kills one that talks to a remote. The
+/// sync of the issues behind a fetch, a pull or a push, the last of its commands, is left out too:
+/// no window waits for it.
 fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
     if (comptime @TypeOf(call.kept.*) != Kept) return asked;
     const read = switch (asked) {
-        inline else => |_, tag| comptime readsOnly(@tagName(tag)),
+        inline else => |_, tag| comptime readsOnly(@tagName(tag)) or
+            (std.mem.eql(u8, @tagName(tag), "Git.SyncIssues") and !writesIssues(op)),
     };
     if (!read) return asked;
     return recordOf(app, op, call) orelse end(op, call);

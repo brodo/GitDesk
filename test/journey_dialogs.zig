@@ -1939,7 +1939,13 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     j.resolve(fetch, .{ .result = .{ .@"Git.Fetch" = .{} } });
     try expectEqual(.begun, j.rt.turnOf(fetch).?);
     try expectEqual(.waiting, j.rt.turnOf(discard).?);
+    // The background's fetch syncs the issues, asking nothing, and still holds the turn.
+    try expect(!(try j.step(.@"Op.Fetch", .@"Git.SyncIssues")).mayAsk);
+    j.resolve(fetch, .{ .result = .{ .@"Git.SyncIssues" = .{} } });
+    try expectEqual(.waiting, j.rt.turnOf(discard).?);
     j.resolve(fetch, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    // It reads the issues it synced, last, as it reads its status: the turn is the discard's after.
+    j.resolve(fetch, .{ .result = .{ .@"Git.Issues" = .{} } });
     try expectEqual(.begun, j.rt.turnOf(discard).?);
     try expectEqual(.discardingChanges, (try j.step(.@"Op.DiscardChanges", .@"State.PromptOff")).prompt);
     try expect(j.state().settings.prompts.discardingChanges);
@@ -1947,7 +1953,8 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     try expect(!j.state().settings.prompts.discardingChanges);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     try j.expectSteps(&.{
-        .@"Git.Status", .@"State.PromptOff", .@"Git.ResetIndex", .@"Git.Clean", .@"Git.Status",
+        .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues", .@"State.PromptOff",
+        .@"Git.ResetIndex", .@"Git.Clean",  .@"Git.Status",
     });
     try j.expectStack(&.{.ChangesView});
     // The next discard asks nothing.

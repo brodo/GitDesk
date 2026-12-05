@@ -231,6 +231,9 @@ pub const Window = struct {
     /// that fails the same way says nothing new
     /// (docs/adr/index.md#0165).
     fetch_failed: Held(FetchedRemote) = .{},
+    /// The remote whose last sync of the issues ended with `Remote.Failed`: one behind a fetch
+    /// GitDesk starts by itself that fails the same way says nothing new, as that fetch does.
+    sync_failed: Held(FetchedRemote) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -362,6 +365,7 @@ pub const Window = struct {
         app.menu_remote_branch.clear();
         app.notice.clear();
         app.fetch_failed.clear();
+        app.sync_failed.clear();
         app.forms.deinit();
         const gpa = app.gpa;
         if (app.owns_shared) {

@@ -333,14 +333,19 @@ none crosses as JSON text.
   it failed or not, also after git was given up as it asked; the call fails with the sync's error,
   `Remote.Failed` worded as a fetch's ("Syncing the issues with the remote origin failed. Git
   said: …"). What the library can't merge by itself is counted with the issues
-  (`Issues.unmerged`), and left to `git issue`. A fetch and a push of the branch, `Op.Fetch`,
-  `Op.Push`, `Op.ForcePush` and `Op.PublishBranch`, sync the issues too, once their command went
-  through, with the remote it used (`Git.SyncIssues` of the request's branch, after the tags
-  that wait are saved), and read them again after their status and the history; the call of a
-  task, `AutoFetch`'s, and one that stops sync nothing, so GitDesk pushes no issues by itself. A
-  sync that fails, or the answer to its question, leaves the fetch or the push done: the call
-  goes on to its status, and the window's notice says "The issues were not synced: …" with the
-  sync's error, which the next fetch or push of the same operation that ends well ends; a
+  (`Issues.unmerged`), and left to `git issue`. A fetch, a pull and a push of the branch,
+  `Op.Fetch`, `Op.Pull`, `Op.StashAndPull`, `Op.Push`, `Op.ForcePush` and `Op.PublishBranch`,
+  sync the issues too, once their command went through, with the remote it used
+  (`Git.SyncIssues` of the request's branch, after the tags that wait are saved, and after the
+  changes a pull stashed are back), and read them again after their status and the history.
+  `AutoFetch`'s call syncs too, asking nothing, as its fetch asks nothing, and holds the turn of
+  the repository and the remote's busy state until its read of the issues, as through its own
+  reads; a call that stops leaves the sync out with its reads (`stopped`). A sync that fails, the
+  answer to its question, or a question of one that can't ask, which is given up, leaves the
+  fetch, the pull or the push done: the call goes on to its status, and the window's notice says
+  "The issues were not synced: …" with the sync's error, which the next call of the same
+  operation that ends well ends. Behind `AutoFetch`, a sync that fails with `Remote.Failed` as the
+  last one of its remote did (`Window.sync_failed`) says nothing new, as such a fetch does; a
   cancel ends the call as one does. `Op.ListPrograms`
   keeps the editors and the terminals the shell found: the settings list them after "Default",
   with a program the settings name that is not among them marked "Not found", a choice is one

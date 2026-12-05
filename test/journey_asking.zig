@@ -213,7 +213,10 @@ test "a passphrase that is wrong is asked for again, its field empty, and the ke
     try expectEqualStrings("pass phrase", (try j.step(.@"Op.Pull", .@"Git.Answer")).secret.text);
     try j.answer(.@"Op.Pull", .{ .@"Git.Answer" = .{} });
     try j.finishWith(.@"Op.Pull", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Answer", .@"Git.Answer", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.Pull",       .@"Git.Answer", .@"Git.Answer",
+        .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues",
+    });
     try expectEqual(null, (try j.shown()).@"error");
 }
 
