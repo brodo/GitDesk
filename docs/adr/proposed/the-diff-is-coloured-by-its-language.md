@@ -125,6 +125,10 @@ the simulation tests the diff without colours either way.
   file is parsed wrongly, inside a comment or a string opened above it, and GitHub Desktop parses
   the file.
 - **flow-syntax as it is, by URL and hash.** Refused: all 125 grammars are linked, about 160 MB.
+  Its `build.zig` has no option that picks the languages, only `use_tree_sitter`, which turns
+  every one of them off: the list is every declaration of `src/file_types.zig`, read at compile
+  time (`load_file_types` of `src/file_type.zig`), each naming its parser by `@extern`, and the
+  queries are listed one by one in `build.zig`.
 - **GitHub Desktop's languages, the fifty or so the parsers have.** Refused for now: about 80 MB;
   SQL alone is about 11 MB, C++, Kotlin, Objective-C and C# about 5 MB each.
 - **flow's themes, or a theme to pick for each appearance, as Tower offers.** Refused: GitHub
