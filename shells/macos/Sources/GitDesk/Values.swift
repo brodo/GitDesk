@@ -6,8 +6,8 @@
 import CGitDesk
 
 /// An event of the core. It crosses from the core thread to the main thread, and is released on
-/// whichever it goes on. Unchecked, on a rule of the C ABI (uim/docs/architecture.md, section 6.5,
-/// "Memory"; uim/docs/shells.md, section 15): an event is one allocation the core no longer
+/// whichever it goes on. Unchecked, on a rule of the C ABI (uim's docs/architecture.md, section 6.5,
+/// "Memory"; uim's docs/shells.md, section 15): an event is one allocation the core no longer
 /// touches once handed over, read only through `const` pointers here, and released once, from any
 /// thread.
 final class Event: @unchecked Sendable {
@@ -67,7 +67,7 @@ final class Shown {
     }
 
     /// This event as the view of `entry`, an entry of its stack, draws it: what it shows and its
-    /// controls, from its entry, whatever is over it (uim/docs/shells.md, section 6).
+    /// controls, from its entry, whatever is over it (uim's docs/shells.md, section 6).
     func drawing(_ entry: UnsafePointer<gd_open_view>) -> Shown {
         Shown(self, drawing: entry)
     }

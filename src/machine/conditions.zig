@@ -1,5 +1,5 @@
 //! The functions of GitDesk's conditions, which the machine declares in `conditions` with the
-//! variables each reads (src/machine.zig, uim/docs/ui-machine-format.md, section 6). Each takes
+//! variables each reads (src/machine.zig, uim's docs/ui-machine-format.md, section 6). Each takes
 //! the variables its condition reads, in their order.
 
 const std = @import("std");

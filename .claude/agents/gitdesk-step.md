@@ -30,10 +30,12 @@ hold for you; what follows is what a brief would otherwise repeat.
   Never judge whether the screen is locked yourself: `loginwindow` in front and
   `CGSSessionScreenIsLocked` are true under a screen saver too, which the slot ends. Only the
   slot's exit code 69 means the screen is locked, which is the user's to unlock: say so and stop.
-- Where the step changes `uim/`, run the library's suite in a slot, in the background:
-  in `uim/`, `../tools/slot.sh test zig build test`.
+- The library, uim, is the checkout `/Users/brodo/repos/uim` (CLAUDE.md, "The library"). Where
+  the step changes it, commit there, never push, run its suite in a slot, in the background:
+  in `/Users/brodo/repos/uim`, `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`,
+  and run GitDesk's checks against it with `--fork=/Users/brodo/repos/uim`.
 - Never wait for a command in a shell loop.
-- Don't change `uim/` to make GitDesk's code easier: record it as an issue of `git issue` with
+- Don't change uim to make GitDesk's code easier: record it as an issue of `git issue` with
   the labels `todo` and `friction`.
 
 ## What you meet on the way
@@ -52,8 +54,8 @@ hold for you; what follows is what a brief would otherwise repeat.
 - The step is done when `zig build test-fast` passes, with the tests against real git of an
   executor you changed (`test/exec_test.zig`), in a slot, in the background:
   `tools/slot.sh test zig build test-git -Dtest-filter=<words>`; the end-to-end test of a
-  feature of the shell you changed; and the library's suite where you touched `uim/`. A change of docs and comments
-  alone needs `zig build` and `zig fmt --check` only.
+  feature of the shell you changed; and the library's suite where you touched uim. A change of
+  docs and comments alone needs `zig build` and `zig fmt --check` only.
 - Run `zig fmt` on what you changed. Keep README.md and `docs/manual-checks.md` current in the
   same commit, and the issues of `git issue` after it (CLAUDE.md, "Issues").
 - Leave the workflow state of your issue and its closing to the main session.

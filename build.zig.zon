@@ -4,7 +4,12 @@
     .fingerprint = 0xd4fe4ef27986112d, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .uim = .{ .path = "uim" },
+        // The UI machine library, https://github.com/brodo/uim: a commit of its `main`. A change to
+        // it is tried here with `zig build <step> --fork=<its checkout>` before it is pushed.
+        .uim = .{
+            .url = "https://github.com/brodo/uim/archive/c1fa33b60dc5d464846aea9577fccb3e2a30e84c.tar.gz",
+            .hash = "uim-0.0.0-wFQ-ViNuPwAn9OnaPMdyFqpp9fnw71T9R-GyS_u3DTgd",
+        },
         .nightwatch = .{ .path = "third_party/nightwatch" },
         // The issues a repository keeps under refs/issues/, which the executors read through its
         // module `issuez` (docs/adr/0286-issues-are-an-area-of-the-window.md): the commit of its
@@ -22,6 +27,5 @@
         "src",
         "test",
         "third_party",
-        "uim",
     },
 }

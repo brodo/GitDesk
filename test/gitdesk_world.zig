@@ -1,4 +1,4 @@
-//! GitDesk's `World` for the simulator (uim/docs/architecture.md, section
+//! GitDesk's `World` for the simulator (uim's docs/architecture.md, section
 //! 5.1): a fake git that answers the effects the app core's steps ask for
 //! from repositories in memory, the values a user could pick right now,
 //! changes from outside the app, and the invariants that need the world.

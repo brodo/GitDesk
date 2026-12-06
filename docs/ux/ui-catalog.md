@@ -10,7 +10,7 @@ not from that exploration. Check them before relying on the details.
 The state machine that wires these names together is [src/machine.zig](../../src/machine.zig),
 with its views and operations by area in [src/machine/](../../src/machine/) and the types of
 its values in [src/types.zig](../../src/types.zig). It is written in Zig, in the format
-specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). A machine
+specified in [ui-machine-format.md](https://github.com/brodo/uim/blob/main/docs/ui-machine-format.md). A machine
 with a mistake doesn't compile; after every edit, check it:
 
 ```bash
@@ -1512,8 +1512,8 @@ main" ([ADR 0123](../adr/index.md#0123)).
 ## 11. State machine conventions ([src/machine.zig](../../src/machine.zig))
 
 The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
-specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
-conventions on top of it:
+specified in [ui-machine-format.md](https://github.com/brodo/uim/blob/main/docs/ui-machine-format.md).
+GitDesk's machine follows these conventions on top of it:
 
 * **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `NoRepositoriesView`,
   `StartErrorView` and the onboarding `WelcomeConfigureGit` are `main` views. Toolbar drop-downs are

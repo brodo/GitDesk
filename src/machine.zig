@@ -1,5 +1,5 @@
 //! GitDesk's UI machine: its views, the actions each accepts, and the routes
-//! and operations between them (uim/docs/ui-machine-format.md). The views and
+//! and operations between them (uim's docs/ui-machine-format.md). The views and
 //! the operations of each area are in a file of its own, in machine/views/ and
 //! machine/operations/, the functions of the conditions in
 //! machine/conditions.zig and what a call keeps in machine/kept.zig, each a

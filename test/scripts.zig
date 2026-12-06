@@ -1,4 +1,4 @@
-//! Scripts of sessions against the fake git (`S.Script`, uim/docs/architecture.md section 5.1):
+//! Scripts of sessions against the fake git (`S.Script`, uim's docs/architecture.md section 5.1):
 //! each brings a session, by steps named by what they are, to a place the exploration comes to
 //! by a rare conjunction of choices, and the exploration goes on from its end (the maker's
 //! `scripts`, test/gitdesk_world.zig). Each is a place, not a point: the rounds that go on from

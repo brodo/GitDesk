@@ -304,7 +304,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     /// The user closed the popover: the view is dismissed, if it is still the one shown. A click
     /// that closed it may be on a control of the view under it, which the platform lets through:
     /// its action goes as the mouse goes up, and the core takes it there, closing the popover first
-    /// (uim/docs/shells.md, section 7). So the dismiss waits until the run loop is back from
+    /// (uim's docs/shells.md, section 7). So the dismiss waits until the run loop is back from
     /// tracking the click; where the click's action closed the popover meanwhile, the core refuses
     /// it as stale.
     func popoverDidClose(_: Notification) {

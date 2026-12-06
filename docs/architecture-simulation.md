@@ -10,7 +10,7 @@ Why: [ADR 0012](adr/index.md#0012),
 [ADR 0078](adr/index.md#0078) and
 [ADR 0180](adr/index.md#0180).
 
-The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
+The simulator is the library's (uim's `src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
 its repositories (`repository.zig`), the text of their files and the diff of two texts
 (`text.zig`), the issues a repository keeps, which git-native-issuez's repository in memory,
@@ -539,10 +539,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   round and every session through the host, in the function that changes the model, before any
   invariant is: an assertion that fails ends the test's process at its line. So is what the
   library's runtime and host assert of their calls, windows, runs and mailbox
-  ([uim/docs/architecture.md](../uim/docs/architecture.md), section 1). The test's output then
+  ([uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md),
+  section 1). The test's output then
   holds Zig's panic line, which names the assertion, and its stack trace, and after them the
   session it ended in, which the simulator writes as the process aborts
-  (uim/docs/architecture.md, section 5.1, "A process
+  (uim's docs/architecture.md, section 5.1, "A process
   that ends in a session"); the tests install nothing for it. A seed of the exploration names
   its round, the places and seeds of its session's turns and its history, whose last entry is
   the message that failed, and runs again by `zig build test`, which reaches the assertion in

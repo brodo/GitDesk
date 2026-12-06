@@ -1,6 +1,6 @@
 //! GitDesk's invariants about the live state: what must hold after every
 //! message the core handles. GitDesk's simulation checks them in the `check`
-//! hook of its `World` (uim/docs/architecture.md, section 5.1).
+//! hook of its `World` (uim's docs/architecture.md, section 5.1).
 
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");

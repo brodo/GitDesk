@@ -73,7 +73,7 @@ or a gap among the issues of `git issue`.
   refused type that arrives through `anytype` and is used without a name, which is seen only
   where a project checks the instance by its type; and a private declaration whose type no
   public declaration reaches and no name in the source gives.
-  `uim/test/layers_planted_test.zig` plants each.
+  uim's `test/layers_planted_test.zig` plants each.
 - **The check of the Swift shell's layer reads tokens, and sees two things not at all.** A word
   of one letter, or a word written like a name, that a person reads where it ends up; and IO
   behind a closure or an object of another file. Whether a text is a model's and what a stored

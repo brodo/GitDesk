@@ -1,4 +1,4 @@
-//! GitDesk's layers and their rules (uim/docs/architecture.md, section 1, and
+//! GitDesk's layers and their rules (uim's docs/architecture.md, section 1, and
 //! docs/architecture.md): the machine and the app core do no IO, the
 //! executors do all of it and know no app core, and only the core as a
 //! library puts them together with the host and the C ABI. No part reads the

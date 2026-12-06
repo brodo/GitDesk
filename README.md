@@ -30,12 +30,15 @@ which run the `git` command line
 the clipboard or a folder picker are handed to the shell.
 
 The runtime, the machine format, its checks, the simulator, the core thread and the C ABI form a
-reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is its first user.
+reusable library, [uim](https://github.com/brodo/uim), a repository of its own, which GitDesk's
+`build.zig.zon` fetches by URL and hash. It has no git-specific names; GitDesk is its first user.
 
 - [docs/architecture.md](docs/architecture.md): How GitDesk uses the library, with a file for
   each area
-- [uim/docs/architecture.md](uim/docs/architecture.md): The library's architecture
-- [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine format
+- [uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md): The
+  library's architecture
+- [uim's docs/ui-machine-format.md](https://github.com/brodo/uim/blob/main/docs/ui-machine-format.md):
+  The machine format
 - [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, the names GitDesk
   gives the parts it has, and the parts it leaves out
 - [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md): What Apple's guidelines say of
@@ -561,7 +564,6 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `bench/`: What the view models cost with a long history or many changed files, and what a read
   of the status costs against git with a long history loaded
 - `results/`: The runs of the planted faults, each with a summary of those no test caught
-- `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the fake git, the executors, the host and the C ABI against
   real git, and what git and ssh ask a program for credentials, and the executors asking
@@ -580,8 +582,11 @@ use no agent, and are skipped where there is no `sshd`.
 zig build test
 ```
 
+The library's suite is run in its own checkout, and a change to it is tried against GitDesk
+before it is pushed, with the checkout in place of the fetched commit:
+
 ```bash
-cd uim; zig build test
+zig build test-fast --fork=../uim
 ```
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and

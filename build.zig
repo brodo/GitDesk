@@ -1,4 +1,4 @@
-//! Builds GitDesk's Zig side. The UI machine library is the package in `uim`.
+//! Builds GitDesk's Zig side. The UI machine library is the dependency `uim`, fetched by build.zig.zon.
 
 const std = @import("std");
 const uim_build = @import("uim");
@@ -139,7 +139,7 @@ pub fn build(b: *std.Build) void {
     // Its seeds are fixed, so that a run repeats.
     // A session or a round that ends at a violation, or at an assertion that ends the process,
     // leaves the file of its history here, which uim's `readKept` reads back and `replayHosted`
-    // replays (uim/docs/architecture.md, section 5.1).
+    // replays (uim's docs/architecture.md, section 5.1).
     const histories = b.graph.path(.install_prefix, "histories");
     const simulation_options = b.addOptions();
     simulation_options.addOptionPathUntracked("histories", histories);

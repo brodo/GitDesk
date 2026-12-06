@@ -5,7 +5,6 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 
 ## Layout
 
-- `uim/`: the UI machine library, a Zig package of its own with its own docs and tests
 - `src/machine.zig`, `src/types.zig`: GitDesk's machine and its types, by role in `src/types/`
 - `src/machine/`: the machine's conditions, and its views and operations by area
 - `src/app.zig`, `src/app/`: the pure app core
@@ -18,6 +17,22 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `tools/`: the slots, the layers' rules, the replay, the planted faults, the rented server
 - `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
+
+## The library
+
+The UI machine library, uim, is a repository of its own, https://github.com/brodo/uim, checked
+out at `~/repos/uim`, with its own docs and tests. GitDesk depends on one of its commits by URL
+and hash in `build.zig.zon`, as the dependency `uim`.
+
+- **Its suite** is run in `~/repos/uim` through GitDesk's slot script:
+  `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`.
+- **A change to it** is made in `~/repos/uim`, committed there, and tried against GitDesk
+  before it is pushed: `zig build <step> --fork=/Users/brodo/repos/uim` in GitDesk builds with
+  the checkout in place of the fetched commit, as `zig build test-fast --fork=…` does. Then it
+  is pushed, only when the user asks, and GitDesk's `build.zig.zon` takes the new commit:
+  its URL, and the hash `zig fetch <url>` prints.
+- **The fingerprint** in uim's `build.zig.zon` stays as it is: it names the package.
+- **Its issues** are GitDesk's issues of `git issue`, with the label `uim` (below).
 
 ## Issues
 
@@ -58,7 +73,7 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 
 ## Read before working
 
-- On the library: `uim/docs/architecture.md`, `uim/docs/ui-machine-format.md`
+- On the library: `docs/architecture.md` and `docs/ui-machine-format.md` in `~/repos/uim`
 - On GitDesk's core: `src/machine.zig`, `src/types.zig`, and `docs/architecture.md`, which is
   short and names the file of each area. Read the file of the area you touch, not all of them:
   - the steps of an operation and the app core: `docs/architecture-message-cycle.md`,
@@ -67,7 +82,7 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   - `src/core.zig` and the C ABI: `docs/architecture-core-abi.md`
   - `test/`: `docs/architecture-testing.md`, and for the simulation
     `docs/architecture-simulation.md`
-- On a shell: `uim/docs/architecture.md` section 6 (events and the C ABI),
+- On a shell: uim's `docs/architecture.md` section 6 (events and the C ABI),
   `docs/architecture-macos-shell.md`, and `zig-out/include/gitdesk.h` after `zig build`
 - A brief for a sub-agent names the files of its area
 - On an ADR to implement: the whole ADR, including "Considered options", which are refused
@@ -89,7 +104,8 @@ suite and no smoke test. Beside it:
   `shells/macos/smoke.sh` that drive it, not the whole script. `shells/macos/smoke.sh --list`
   names the parts ([docs/architecture-testing.md](docs/architecture-testing.md)), and a new
   feature gets a part of its own;
-- a step that changes `uim/` runs the library's suite, the one run the library has.
+- a step that changes uim runs the library's suite in `~/repos/uim`, the one run the library
+  has, and GitDesk's checks with `--fork=/Users/brodo/repos/uim` (above).
 
 **A milestone** ends with the full runs, each once, on `main` with every step of it merged:
 
@@ -98,7 +114,7 @@ zig build test
 ```
 
 ```bash
-cd uim; zig build test
+cd ~/repos/uim; zig build test
 ```
 
 ```bash
@@ -120,7 +136,8 @@ doesn't send; it fails nothing.
 library. A change that adds a file or moves a declaration between files runs it: no tangle
 between files is accepted, and a cycle within a file is one its area's doc names
 ([docs/architecture-executors.md](docs/architecture-executors.md),
-[uim/docs/architecture.md](uim/docs/architecture.md), section 1).
+[uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md),
+section 1).
 
 ```bash
 mkdir -p zig-out/map
@@ -131,7 +148,7 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
 ```
 
 ```bash
-zam uim --only src -o zig-out/map/uim.html --tangle-report=zig-out/map/uim-tangles.html
+zam ~/repos/uim --only src -o zig-out/map/uim.html --tangle-report=zig-out/map/uim-tangles.html
 ```
 
 The hooks of `.claude/settings.json` hold some of this: a suite or the smoke test outside a
@@ -160,7 +177,7 @@ after a change to it.
 - **A session that starts runs `git worktree list`** and tells the user of a worktree whose
   branch is in `main`, or that no agent works in.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
-  narrow a feature because GitDesk's machine doesn't use it. Don't change `uim/` to make
+  narrow a feature because GitDesk's machine doesn't use it. Don't change uim to make
   GitDesk's code easier: where the library gets in the way, record it as an issue with the
   label `friction`.
 - **The core is pure.** All IO goes through injected executors. The core reads nothing from its
@@ -220,7 +237,7 @@ after a change to it.
   world of the simulator implements is hard to undo. Such a proposal is put to the user by
   itself, and is built only after the user has read it and said yes to it.
 - **What an ADR relies on is tried before it is decided,** where that is what git or the
-  compiler does: a test against git, or a spike on a small machine in `uim/test/`. The ADR
+  compiler does: a test against git, or a spike on a small machine in uim's `test/`. The ADR
   links the test.
 - **A decision found while building is a new ADR.** An ADR is edited where a fact in it was
   wrong; a choice it did not make, or one that changes, is sorted as above. A sub-agent
@@ -244,13 +261,14 @@ after a change to it.
 - A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
   runs on.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
-  spike it on a small test machine in `uim/test/` first, and stop and report if it fails.
+  spike it on a small test machine in uim's `test/` first, and stop and report if it fails.
 - Never wait for a command in a shell loop (`until … do sleep`, `while pgrep …`): a loop that
   waits for a line that is never printed, or matches its own command line, runs for hours. Run
   a command that takes long in the background and wait for its notification, or in the
   foreground with a timeout.
 - Run a suite, the smoke test and an end-to-end test of one feature in a slot, never bare:
-  `tools/slot.sh test zig build test`, in `uim/` `../tools/slot.sh test zig build test`, and
+  `tools/slot.sh test zig build test`, in `~/repos/uim`
+  `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`, and
   `tools/slot.sh smoke …` for what drives the app on the display, such as
   `tools/slot.sh smoke zig build smoke -- split`. The script waits where no
   slot is free, so run it in the background and wait for its notification. For a run on the

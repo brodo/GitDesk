@@ -72,10 +72,10 @@ asked=$(printf '%s' "$bare" | sed -E \
     -e 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g' \
     -e 's/(ba|z|da)?sh +-n +[^[:space:]]*smoke\.sh//g')
 if printf '%s' "$asked" | grep -Eq -e "$suite|$smoke"; then
-    deny "Run a suite and the smoke test in a slot: tools/slot.sh test zig build test, in uim/ \
-../tools/slot.sh test zig build test, tools/slot.sh test zig build test-sim or test-git, \
-tools/slot.sh smoke zig build smoke. In the background, and wait for the notification. \
-zig build test-fast needs no slot."
+    deny "Run a suite and the smoke test in a slot: tools/slot.sh test zig build test, in \
+~/repos/uim /Users/brodo/repos/GitDesk/tools/slot.sh test zig build test, \
+tools/slot.sh test zig build test-sim or test-git, tools/slot.sh smoke zig build smoke. In the \
+background, and wait for the notification. zig build test-fast needs no slot."
 fi
 
 # A slot of the kind of its step: what drives the app on the display takes a smoke slot, a suite a

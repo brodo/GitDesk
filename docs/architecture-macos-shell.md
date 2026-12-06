@@ -111,7 +111,8 @@ Why: [ADR 0045](adr/index.md#0045).
   crosses is a `Delivery`, an `Event` or an `Effect`: the object that owns what the callback was
   handed, `Sendable` unchecked in that one place on a rule of the C ABI, that it is one
   allocation the core no longer touches, released once from any thread
-  ([uim/docs/shells.md](../uim/docs/shells.md), section 15). A `Shown`, a `ListRange` and the C
+  ([uim's docs/shells.md](https://github.com/brodo/uim/blob/main/docs/shells.md), section 15).
+  A `Shown`, a `ListRange` and the C
   pointers into them are not `Sendable`, and stay on the main thread. What runs off it is
   handed values alone: the Trash is asked on a task of its own with the folder's path, and
   `NSWorkspace` opens on its own; each effect's outcome is reported back on the main actor. A
