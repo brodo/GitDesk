@@ -3801,7 +3801,7 @@ open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
 # write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 45 items.
+# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 46 items.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 appearance light
@@ -3810,7 +3810,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 52
+rows shortcuts.list 53
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -3819,7 +3819,7 @@ expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
 expect shortcuts.keys:menubar.window.new ⌥⌘N
 expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
 $(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
-scroll shortcuts.list 51
+scroll shortcuts.list 52
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -3834,7 +3834,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 52
+rows shortcuts.list 53
 key cmd+w
 gone shortcuts.list
 quit
@@ -4381,8 +4381,9 @@ identity
 # of ada: a clone from it asks for a username and a password, answered by Return, and a fetch
 # from a URL that names ada asks for the password alone, cancelled by Escape. An ssh of the
 # script's, which git runs for the remote's URLs over ssh, asks what OpenSSH asks, through the
-# helper, and runs git's command on this machine: a host seen for the first time, trusted; the
-# passphrase of a key outside the home, whose path is longer than ssh names, typed; and a
+# helper, and runs git's command on this machine: a host seen for the first time, trusted once
+# for the fetch and the sync of the issues after it; the passphrase of a key outside the home,
+# whose path is longer than ssh names, typed once for the two; and a
 # question of its own, cancelled. The recorded log holds none of what was typed into a secure field.
 mkdir "$tmp/http" "$tmp/asking-state" "$tmp/asked" "$tmp/fakessh"
 git init -q -b main "$tmp/asked-source"
@@ -4403,19 +4404,25 @@ read -r port < "$tmp/http-port"
 cat > "$tmp/fakessh/ssh" <<'SSH'
 #!/bin/sh
 # ssh as git starts it, `[<option>…] <host> <command>`: it asks what OpenSSH asks, through
-# SSH_ASKPASS, and runs the command here.
+# SSH_ASKPASS, and runs the command here. A host trusted once is kept in known_hosts, and asked
+# for no more; a passphrase is asked at each connection.
 for word; do host="$command"; command="$word"; done
 refuse() {
     echo "$1" >&2
     exit 255
 }
+known="$HOME/.ssh/known_hosts"
 case "$host" in
 *@trust.example)
-    question="$(printf "The authenticity of host 'trust.example (127.0.0.1)' can't be established.\n\
+    if ! grep -q '^trust.example ' "$known" 2> /dev/null; then
+        question="$(printf "The authenticity of host 'trust.example (127.0.0.1)' can't be established.\n\
 ED25519 key fingerprint is: SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s\n\
 This key is not known by any other names.\n\
 Are you sure you want to continue connecting (yes/no/[fingerprint])? ")"
-    said="$("$SSH_ASKPASS" "$question")" && test "$said" = yes || refuse "Host key verification failed."
+        said="$("$SSH_ASKPASS" "$question")" && test "$said" = yes || refuse "Host key verification failed."
+        mkdir -p "$(dirname "$known")"
+        echo "trust.example ssh-ed25519 AAAA" >> "$known"
+    fi
     ;;
 *@key.example)
     key="$(dirname "$HOME")/keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-is-longer/id_ed25519"
