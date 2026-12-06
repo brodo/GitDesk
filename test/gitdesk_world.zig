@@ -554,7 +554,10 @@ pub const Maker = struct {
     /// (docs/adr/index.md#0205).
     /// A merge and a cherry-pick check their form again as their request is built, but each is
     /// made from its dialog only by a submit that needs the form valid, in the same message and on
-    /// the same model, or by an action that submits no form: no confirmation comes between.
+    /// the same model, or by an action that submits no form: no confirmation comes between. So is a
+    /// new issue, made from its sheet by a submit that needs the form valid, and a comment, written
+    /// by an action that needs it valid; a close and a reopen of an issue are offered only while the
+    /// issue selected is in the other state, which their request checks again in the same message.
     /// The identity is the last step of the start, which reads no status: its call ends with it, so
     /// no report of it comes once the call went on
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
@@ -587,6 +590,10 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .notOne } } },
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.CreateIssue", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.CommentOnIssue", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.CloseIssue", .@"error" = .@"Input.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.ReopenIssue", .@"error" = .@"Input.Invalid" } },
         .{ .stale = .@"Git.Identity" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },

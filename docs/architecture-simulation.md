@@ -111,9 +111,9 @@ the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
-the run takes about a fifth less time. The machine has 2859 points, 18 of them in the maker's
-`never`. The suite's seeds and budget reach 2799 to 2819 points a seed, 2836 together, the 5
-others held by journeys, in 199 s and 743 s of CPU. The seeds 2 to 5, 7, 8, 10, 12 and 23 at
+the run takes about a fifth less time. The machine has 3059 points, 22 of them in the maker's
+`never`. The suite's seeds and budget reach 2969 to 2992 points a seed, 3028 together, the 9
+others held by journeys, in 181 s and 672 s of CPU. The seeds 2 to 5, 7, 8, 10, 12 and 23 at
 that budget reach 2758 to 2819 a seed. A seed comes to a merge, a rebase or a pick stopped at a
 conflict only from two branches whose commits conflict, which a session's start and a change from
 outside make only with the command that stops at them; the script of the two branches that
@@ -143,8 +143,10 @@ and a file the status lists as changed is a change of the repository, so the men
 file gives no reason of no change. A new branch is withheld for a rebase that waits wherever
 HEAD is, and a branch checked out in a terminal while the rebase waits has a stash: that reason
 of Stashed Changes is a point.
-The world's maker names the 18 points no round can reach, by what the app core does: `Form.Invalid`
-of a merge and of a cherry-pick, whose forms are checked in the message that submits them; the
+The world's maker names the 22 points no round can reach, by what the app core does: `Form.Invalid`
+of a merge, a cherry-pick, a new issue and a comment, whose forms are checked in the message that
+submits them; `Input.Invalid` of a close and a reopen of an issue, whose request checks in the
+message that sends them the state of the issue their action is offered for; the
 reasons the menu of a commit would give for no commit selected and for a move; the report of the
 identity late for its call; and the close of About and Keyboard Shortcuts waiting for a call.
 Each exploration takes them as settled and ends once it reached every other point, and a round that

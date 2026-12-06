@@ -990,6 +990,26 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     try expect(try j.can(.@"issue.reopen") == false);
 }
 
+test "a report of the write of an issue that comes once the call read the issues again is refused as stale" {
+    const j = try selected(blocker_id);
+    defer j.destroy();
+    j.send(.@"issue.close", {});
+    const id = try j.idOf(.@"Op.CloseIssue");
+    _ = try j.step(.@"Op.CloseIssue", .@"Git.EditIssue");
+    const writing = j.stepOf(id);
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.EditIssue" = {} });
+    // The close reads the issues after it; a second report of the write comes late, as an
+    // executor's may, and changes nothing.
+    _ = try j.step(.@"Op.CloseIssue", .@"Git.Issues");
+    j.resolveAt(id, writing, .{ .result = .{ .@"Git.EditIssue" = {} } });
+    try j.expectRejected(.stale);
+    j.resolveAt(id, writing, .{ .failure = .{ .name = .@"Git.Failed", .cause = "late" } });
+    try j.expectRejected(.stale);
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = example });
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(0, j.unresolved());
+}
+
 test "the line under the list says how many issues are not pushed, while there are any and a remote" {
     var unpushed = example;
     unpushed.notPushed = 3;
