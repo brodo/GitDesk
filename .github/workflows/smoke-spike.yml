@@ -111,9 +111,11 @@ jobs:
       # spike is to see how the parts fail. What the wake is for, a display awake, is held by the
       # caffeinate each part runs under, and the step before says what is in front.
       # smoke.sh ends a run at the first part that fails, so each part is a run of its own, in a
-      # folder of its own: smoke.sh puts its run in `mktemp -d`, under TMPDIR. A part that hangs
-      # is ended after 15 minutes, and an app a part left is ended after it: smoke.sh starts no
-      # part while another GitDesk runs.
+      # folder of its own: smoke.sh puts its run in `mktemp -d`, which macOS makes in the user's
+      # temporary folder whatever TMPDIR says, so the run is moved from there to the part's
+      # folder, where the artifact is taken from. A part that hangs is ended after 15 minutes,
+      # and an app a part left is ended after it: smoke.sh starts no part while another GitDesk
+      # runs.
       - name: Run the smoke test, a part at a time
         env:
           PARTS: ${{ inputs.parts }}
@@ -126,15 +128,19 @@ jobs:
           printf 'part\tstatus\tseconds\n' > "$SMOKE/results.tsv"
           started=$(date +%s)
           failed=0
+          user_tmp=$(getconf DARWIN_USER_TEMP_DIR)
           for part in $chosen; do
             echo "::group::$part"
             mkdir -p "$SMOKE/$part"
             began=$(date +%s)
             set +e
-            TMPDIR="$SMOKE/$part" caffeinate -d -i -u \
+            caffeinate -d -i -u \
               gtimeout --kill-after=30 900 zig build smoke --color off -- "$part" 2>&1 | tee "$SMOKE/$part.log"
             status=${PIPESTATUS[0]}
             set -e
+            for run in "$user_tmp"tmp.*; do
+              if [ -d "$run" ]; then mv "$run" "$SMOKE/$part/"; fi
+            done
             printf '%s\t%s\t%s\n' "$part" "$status" "$(($(date +%s) - began))" >> "$SMOKE/results.tsv"
             pkill -x GitDesk && echo "a GitDesk was left running, and was ended" || true
             echo "::endgroup::"
