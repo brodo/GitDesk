@@ -12,7 +12,7 @@ line added again.
 **What GitHub Desktop and Tower do.** Neither has such a mode. GitHub Desktop marks the one part
 of a changed line that differs, as GitDesk does
 (`getModifiedRows` of `app/src/ui/diff/side-by-side-diff.tsx` in `desktop/desktop`, the row in
-[docs/decisions.md](../../decisions.md)), and has no setting for it. Tower draws each changed line
+[docs/decisions.md](../decisions.md)), and has no setting for it. Tower draws each changed line
 twice too and "highlights the exact words that changed inside it" (Help, *Inspecting Changes*,
 "Word-Level Highlighting"), with no mode that draws a changed line once. Git itself has one:
 `git diff --word-diff` prints a changed line once, with the words removed and the words added
@@ -61,7 +61,7 @@ the message that chose it.
    `unified` and `split` in `DiffSettingsModel.layouts`; `diffSettings.layout.set` takes it as it
    takes the others. The macOS shell's popover draws the radio buttons the model lists, so it
    draws the third with no change to its layout
-   ([docs/ux/macos-conventions.md](../../ux/macos-conventions.md), "Sheets, popovers and alerts").
+   ([docs/ux/macos-conventions.md](../ux/macos-conventions.md), "Sheets, popovers and alerts").
 2. **The words are compared in the app core, from the hunks held** (`t.LoadedDiff.hunks`), in
    `src/app/diffs.zig` beside `changedParts`. No executor, effect or request changes, and no world
    of the simulation. A run of changed lines, as `Run` finds it between two lines of context, is
@@ -91,11 +91,11 @@ the message that chose it.
 7. **The saved diff settings get `words: bool = false`** (`t.DiffSettings`), and the store saves
    `layout = words` as `layout: unified` with `words: true` and reads it back so. A new value of
    `layout` would fail every older GitDesk's start, as a file it can't read
-   ([ADR 0235](../0235-what-gitdesk-saves-on-disk.md): a change adds a field with a default).
+   ([ADR 0235](0235-what-gitdesk-saves-on-disk.md): a change adds a field with a default).
 8. **The macOS shell draws a row of Words** as a row of the unified layout without its sign, the
    removed words over the system's red at the opacity of a changed part and struck through, the
    added ones over the system's green; the strike is the mark that is no colour
-   ([docs/ux/macos-conventions.md](../../ux/macos-conventions.md), "A diff side by side": color is
+   ([docs/ux/macos-conventions.md](../ux/macos-conventions.md), "A diff side by side": color is
    never the only way). Its section is written there first.
 
 ## Consequences
@@ -104,7 +104,7 @@ the message that chose it.
   the list go; `t.DiffSettings.words` stays in files already written and is skipped by the reader.
   No executor, effect, world of the simulation or C settings change either way. A log that chose
   Words replays on a build without it up to that message
-  ([ADR 0281](../0281-a-log-names-the-build-it-was-recorded-on.md)).
+  ([ADR 0281](0281-a-log-names-the-build-it-was-recorded-on.md)).
 - The core compares words of the page shown, a run at a time and each side under 8 KiB, on the
   thread that makes the view models; a page of the list holds at most `diffs.range` rows.
 - What a word is, is GitDesk's and the same for every file: the `diff.wordRegex` of the person's
@@ -112,7 +112,7 @@ the message that chose it.
   read.
 - A line of Words that holds the words of two removed lines shows one old number.
 - The syntax colours of a file's lines
-  ([ADR 0288](../0288-the-diff-is-coloured-by-its-language.md), issue c53cdda) lie under the marks
+  ([ADR 0288](0288-the-diff-is-coloured-by-its-language.md), issue c53cdda) lie under the marks
   of words as they lie under the part of a line that differs.
 
 ## Choices easy to undo, as recommended
@@ -151,5 +151,5 @@ as GitHub Desktop does.
   marks the `;` too, and white space between words is never marked.
 
 Relations: issue 5491d7b; issue c53cdda (the syntax colours, whose spans lie under these marks);
-[ADR 0235](../0235-what-gitdesk-saves-on-disk.md); docs/decisions.md, the row of the part of a
+[ADR 0235](0235-what-gitdesk-saves-on-disk.md); docs/decisions.md, the row of the part of a
 changed line that differs.

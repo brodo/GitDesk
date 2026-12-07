@@ -130,9 +130,9 @@ colours either way.
    span, and nor does a symbol that is an operator, inside a string or an interpolation too. These
    are the names GitHub's own themes colour by.
 7. **A row carries its line's spans.** `t.DiffRow` gets `syntax: []const SyntaxSpan`, its line's,
-   in the unified and the split layout, and none on a hunk's header. A row of Words, where the
-   proposal [The diff compares by words](proposed/the-diff-compares-by-words.md) is built, takes the spans of
-   its removed words from their old lines and the rest from its added line, cut as its words are.
+   in the unified and the split layout, and none on a hunk's header. A row of Words
+   ([ADR 0289](0289-the-diff-compares-by-words.md)) takes the spans of its removed words from
+   their old lines and the rest from its added line, cut as its words are.
    The marks of the changed part and of words lie over them: a mark is a background and a strike,
    a span a colour of the text.
 8. **The macOS shell holds the colours.** Each `SyntaxScope` has a colour of GitHub Desktop's for
