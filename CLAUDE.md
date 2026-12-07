@@ -19,7 +19,8 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
   the grammars' converter
 - `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
-- `.github/workflows/`: the job of CI, which runs `zig build test-sim-daily` each day
+- `.github/workflows/`: the jobs of CI: `zig build test-sim-daily` each day, `zig build test`
+  on each push to `main`, and the smoke test's spike, started by hand
 
 ## The library
 
