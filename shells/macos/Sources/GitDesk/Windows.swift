@@ -166,6 +166,10 @@ final class Windows: NSObject, NSMenuItemValidation {
 
     @objc func menuBarItem(_ item: NSMenuItem) {
         guard let entry = MainMenu.entry(of: item), let core = target(of: entry) else { return }
+        if let focus = entry.focus {
+            if let shell = key as? Shell { focus(shell) }
+            return
+        }
         entry.send(core)
     }
 }

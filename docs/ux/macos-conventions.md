@@ -62,13 +62,13 @@ button has the toolbar's height and one line: the repository's button is a pull-
 Repository" as its accessibility label. While the area Issues is shown, New Issue stands before
 the repository's button: the symbol `square.and.pencil`, as Mail's and Notes' items that write
 something new have it, with the core's "New Issue" as its label, help and accessibility label; it
-is Repository › New Issue… in the menu bar too, with no key, as it is no command of every minute
-and ⌘N, ⇧⌘N and ⌥⌘N are taken. After it, Sync Issues: the symbol of two arrows in a circle
+is Repository › New Issue… ⌘I in the menu bar too (see [Keyboard shortcuts](#keyboard-shortcuts)).
+After it, Sync Issues: the symbol of two arrows in a circle
 (`arrow.triangle.2.circlepath`), the core's "Sync Issues" as its label and accessibility label and
 its help, "Merge the issues of the remote, and push yours to it", or why it is withheld; while a
 sync of the issues runs, a small spinner stands in place of its symbol, as the remote's button
-shows a call of the remote, and the remote's button says what runs. Repository › Sync Issues does
-what it does, with no key.
+shows a call of the remote, and the remote's button says what runs. Repository › Sync Issues ⌘R
+does what it does.
 
 ## Sidebars and split views
 
@@ -974,7 +974,8 @@ Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…,
 Editor, Open File with Default Program, Reveal File in Finder; Copy File Path, Copy Relative
 File Path), Edit (Undo,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
-⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J), View (Show Toolbar or Hide Toolbar
+⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
+⌥⌘F), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
 Stashed Changes ⌘4, in the order of the sidebar's rows, each its place as its key; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
@@ -989,7 +990,9 @@ gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the resp
 takes their action: Copy and Select All act on the diff while it has the focus (see
 [Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)), and Find on the
 find bar of the side of the diff that has the focus (see
-[Finding in a view of text](#finding-in-a-view-of-text)). Branch begins
+[Finding in a view of text](#finding-in-a-view-of-text)). Search Issues is GitDesk's: it gives the
+focus to the search field over the issues, its text selected, as Mail's Mailbox Search in the same
+submenu goes to Mail's, and is enabled while the area Issues is shown. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
@@ -1494,15 +1497,24 @@ says that the click was taken.
 | ⌘Z, ⇧⌘Z | Undo, Redo | text | Edit › Undo, Redo |
 | ⌘X, ⌘C, ⌘V | Cut, Copy, Paste | text | Edit › Cut, Copy, Paste |
 | ⌘F | Find window | app | Edit › Find › Find… |
+| ⌥⌘F | Jump to the search field | app | Edit › Find › Search Issues |
+| ⌘I | Italic, or an Info window | text, app | Repository › New Issue… |
 | ⌘G, ⇧⌘G | Find the next, the previous | app | Edit › Find › Find Next, Find Previous |
 | ⌘E | Use the selection to find | app | Edit › Find › Use Selection for Find |
 | ⌘J | Scroll to the selection | app | Edit › Find › Jump to Selection |
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
-Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘⌫,
-⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
+Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘R,
+⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A and ⌃⌘S. The table has no key with K or R.
+
+- **GitHub Desktop and Tower,** looked up for the keys of a list of issues or requests: GitHub
+  Desktop has no view of issues, and gives its Create Issue on GitHub ⌘I
+  (`create-issue-in-repository-on-github` in `app/src/main-process/menu/build-default-menu.ts`);
+  its ⌘R creates a pull request, which GitDesk has no command for. Tower's help, *Keyboard
+  Shortcuts*, gives the view of its pull requests ⌘4 and "Refresh / reload data" ⌘R, and no key
+  to create, search, filter, close, reopen, edit or comment on a pull request.
 
 GitDesk: a key of GitDesk's doesn't clash with a key that is live at the same time. The keys
 the system takes everywhere, such as ⌘Space, ⌘Tab and ⌘\`, are never GitDesk's, and the keys
@@ -1516,6 +1528,18 @@ key of the Finder and Mail; no other key of GitDesk's takes Control, and Open in
 none, as \` with Command is the system's. Space with no modifier, which the guidelines' table of keys
 gives no command, includes or leaves out the changed file selected
 while the list of the changes has the focus; it is no item of a menu.
+
+The area Issues has keys for what is done in it most, each enabled while the area is shown:
+Repository › New Issue… is ⌘I, GitHub Desktop's key of its issue, which Apple's table gives
+Italic and an Info window, neither of which GitDesk has, as it styles no text; ⌘N, ⇧⌘N and ⌥⌘N
+are taken. Repository › Sync Issues is ⌘R, Tower's key that brings in what the remote has; the
+table has no key with R, and GitDesk no pull request that GitHub Desktop's ⌘R would create. Edit ›
+Find › Search Issues is ⌥⌘F, the table's key that goes to the search field. The others have none,
+as neither GitHub Desktop nor Tower gives one to the like of them, and each is a control in sight
+of what it acts on: Close Issue and Reopen Issue, done once to an issue and under its comments
+beside Comment, which ⌘Return presses; Edit of the title and of the description, beside each,
+whose field Return or ⌘Return saves; and Open and Closed over the list, a choice of two in one
+click. The area itself is ⌘3, as the View menu has it.
 
 ## The list of keyboard shortcuts
 

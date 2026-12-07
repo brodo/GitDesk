@@ -209,6 +209,12 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         window.title = RepositoryModel(main.main)?.repository ?? GD_TEXT_no_repository
     }
 
+    /// Edit › Find › Search Issues: the focus goes to the search field of the issues, where they are
+    /// shown.
+    func focusSearch() {
+        (screen?.screen as? IssuesScreen)?.focusSearch()
+    }
+
     private func closeSheet() {
         guard let open = sheet else { return }
         window.endSheet(open.sheet.window)

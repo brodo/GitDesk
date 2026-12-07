@@ -114,8 +114,8 @@
 #                        a repository's window, the settings and no window
 #   shortcuts            Help › Show Keyboard Shortcuts: the window that lists the menus' items
 #                        with their keys, light and dark, closed by Escape and ⌘W, and opened with
-#                        no window
-#   about               About from the welcome: the app's name and version, the release notes and
+#                        no window; the keys of the issues, ⌘I, ⌘R and ⌥⌘F
+#   about              About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
 #   notices              the notice of a status that can't be read, between a file's path and its
 #                        diff, unified and side by side, light and dark, over the find bar, under
@@ -3909,8 +3909,22 @@ open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
 # write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 46 items.
+# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 49 items. First the
+# keys of the issues: ⌥⌘F takes the focus to their search field, ⌘I opens New Issue, ⌘R syncs.
 cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubarkey menubar.issue.new.open cmd+i
+menubarkey menubar.issues.sync cmd+r
+menubarkey menubar.issues.search alt+cmd+f
+key cmd+3
+is issues.title Issues
+key alt+cmd+f
+focused issues.search
+key cmd+i
+expect dialog.title New Issue
+click dialog.cancel
+gone dialog.title
+key cmd+1
 rows changes.files 1
 appearance light
 menubarmenu Help
@@ -3918,7 +3932,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 53
+rows shortcuts.list 56
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -3927,7 +3941,14 @@ expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
 expect shortcuts.keys:menubar.window.new ⌥⌘N
 expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
 $(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
-scroll shortcuts.list 52
+scroll shortcuts.list 23
+expect shortcuts.title:menubar.issues.search Search Issues
+expect shortcuts.keys:menubar.issues.search ⌥⌘F
+scroll shortcuts.list 41
+expect shortcuts.title:menubar.issue.new.open New Issue…
+expect shortcuts.keys:menubar.issue.new.open ⌘I
+expect shortcuts.keys:menubar.issues.sync ⌘R
+scroll shortcuts.list 55
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -3942,7 +3963,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 53
+rows shortcuts.list 56
 key cmd+w
 gone shortcuts.list
 quit

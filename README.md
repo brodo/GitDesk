@@ -437,14 +437,15 @@ core, a library with a C ABI that a shell links, is further along than the shell
   parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
   issue selected, its fields, the issues it names as links that select them, its description
   and its comments, as text that can be selected; New Issue in the toolbar, Repository › New
-  Issue… and under "No issues yet" open the sheet New Issue, its labels and milestone picked from
+  Issue… ⌘I and under "No issues yet" open the sheet New Issue, its labels and milestone picked from
   menus, its parent and blockers found by typing in a popover of a search field over the closest
   matches, and new labels typed as tokens; the detail's title and description are edited in place
   with Edit, Cancel and Save, its labels and milestone picked from a menu at each field's end, its
   parent and blockers in the same popover, and a comment written under the comments beside Close
-  Issue or Reopen Issue; Sync Issues in the toolbar and the Repository menu merges the remote's
+  Issue or Reopen Issue; Sync Issues in the toolbar and the Repository menu, ⌘R, merges the remote's
   issues and pushes, a spinner in its place meanwhile, and lines under the list say how many
-  issues are not pushed and how many could not be merged
+  issues are not pushed and how many could not be merged; Edit › Find › Search Issues ⌥⌘F goes
+  to the list's search field
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with

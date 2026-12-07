@@ -363,6 +363,9 @@ enum MainMenu {
         let send: (Core) -> Void
         /// The area `area.select` goes to: the item is enabled while the model's sidebar lists it.
         var area: gd_Area?
+        /// What the item does in the window in place of sending, where it only moves the focus: it is
+        /// enabled while the event offers `action`, which the control it focuses sends.
+        var focus: ((Shell) -> Void)?
     }
 
     /// The items that send an action, by their tag, which is the index here plus one.
@@ -534,6 +537,12 @@ enum MainMenu {
         let jump = find.addItem(withTitle: "Jump to Selection",
                                 action: #selector(NSTextView.centerSelectionInVisibleArea(_:)), keyEquivalent: "j")
         jump.identifier = NSUserInterfaceItemIdentifier("menubar.edit.jumpToSelection")
+        // The platform's key of the search field, as Mail's Mailbox Search has it: the focus goes to
+        // the issues' search field, while the event offers the search.
+        find.addItem(.separator())
+        find.addItem(add(GD_TEXT_search_issues_item,
+                         Entry(action: GD_ACTION_issues_search, send: { _ in }, focus: { $0.focusSearch() }),
+                         id: "issues.search", key: "f", modifiers: [.command, .option]))
         let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
         findItem.submenu = find
         findItem.identifier = NSUserInterfaceItemIdentifier("menubar.edit.findMenu")
@@ -604,9 +613,11 @@ enum MainMenu {
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
-        // The toolbar's New Issue while Issues is shown, with no key: ⌘N, ⇧⌘N and ⌥⌘N are taken.
-        repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open))
-        repository.addItem(item(GD_TEXT_sync_issues, GD_ACTION_issues_sync, gd_send_issues_sync))
+        // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
+        // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
+        repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,
+                                key: "i"))
+        repository.addItem(item(GD_TEXT_sync_issues, GD_ACTION_issues_sync, gd_send_issues_sync, key: "r"))
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_repository_settings_ellipsis, GD_ACTION_repository_settings_open,
                                 gd_send_repository_settings_open))

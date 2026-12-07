@@ -361,6 +361,11 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 
     // ---- the search and the filter ----
 
+    /// Edit › Find › Search Issues: the field takes the focus, its text selected.
+    func focusSearch() {
+        search.window?.makeFirstResponder(search)
+    }
+
     func controlTextDidChange(_: Notification) {
         sendSearch()
     }

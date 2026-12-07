@@ -92,6 +92,8 @@ pub const issues = "Issues";
 pub const issues_help = "Show the issues the repository keeps";
 pub const milestones = "Milestones";
 pub const search_issues = "Search";
+// The item of Edit › Find that takes the focus to the search field of the issues.
+pub const search_issues_item = "Search Issues";
 pub const label = "Label";
 pub const all_labels = "All Labels";
 pub const issue_open = "Open";

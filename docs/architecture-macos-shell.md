@@ -203,9 +203,9 @@ Why: [ADR 0045](adr/index.md#0045).
   after a pick lays the page out, so it stays open and moves down with a row added. Under the
   comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
   Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
-  has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… sends
+  has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… ⌘I sends
   `issue.new.open` too; after it Sync Issues (`GD_TEXT_sync_issues`, its help
-  `GD_TEXT_sync_issues_help`) sends `issues.sync`, as Repository › Sync Issues does, and gives its
+  `GD_TEXT_sync_issues_help`) sends `issues.sync`, as Repository › Sync Issues ⌘R does, and gives its
   place to a spinner while a call of `Op.SyncIssues` the window made is in flight
   (`Shown.runs`). Under the list, after a rule, the model's `notPushed` and `unmerged`, each a
   line of small secondary text after its symbol while the model has it; with neither the list
@@ -558,7 +558,9 @@ Why: [ADR 0045](adr/index.md#0045).
   in the order of their numbers, the windows whose `front` grew, and closes those the event
   leaves out. A close button and ⌘W send `window.close` and keep the window; the core closes it.
   The app stays with no window open. The menu bar sends to the key window, and with none to the
-  app (`Core` of the window 0). The app's error, which no window shows (a page of the help that
+  app (`Core` of the window 0); Edit › Find › Search Issues sends nothing, and gives the focus to
+  the issues' search field, enabled while the event offers `issues.search` (`Entry.focus`). The
+  app's error, which no window shows (a page of the help that
   didn't open), is an alert of `AppError.swift` drawn from the model the core words it with
   (`gd_app_error_model`): its title says what failed, "Couldn't Open the Page", and its
   informative text is the error's cause
