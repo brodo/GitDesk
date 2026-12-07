@@ -58,16 +58,24 @@ before you read, create or change an issue.
   `macos-shell`, `tui`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
   `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
   and built as recommended, `conventions` for the macOS shell against its conventions,
-  `friction` for where the library got in the way.
+  `friction` for where the library got in the way. An issue that waits for a choice of the
+  user has `needs-decision`, until the choice is made.
 - **A todo is in a milestone, and the milestones are done in the order of their numbers.** A
   gap has none.
+- **A milestone starts with its decisions:** the main session puts the issues of it that have
+  `needs-decision` to the user, all at once, before its first step.
+- **A milestone ends with a pass over the open gaps,** before its full runs: each becomes a
+  todo, is put to the user as a limit, or stays, with the reason in a comment where it is not
+  plain.
 - **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
   built as one stands.
 - **An issue says where its work stands,** in its workflow state: the main session sets
   `in-progress` when it starts on it or hands it to a sub-agent, and `review` when what was
-  built waits for the user.
+  built waits for the user, with a comment that says what the user is to look at. A session
+  that starts lists the issues in `review`, each with that comment.
 - **An issue that is done is closed after its commit,** with the commit that fixes it, and
-  its workflow state cleared. A gap that is accepted moves to `docs/limits.md`.
+  its workflow state cleared. A gap that is accepted moves to `docs/limits.md` and is closed
+  as `wontfix`.
 - Never `git issue push` or `git issue sync` unless asked.
 
 ## Read before working
@@ -173,6 +181,10 @@ after a change to it.
   minutes alone takes twenty beside five others. `tools/slot.sh` holds that for every
   worktree: a suite and the smoke test are run through it, by the main session and by every
   sub-agent, and wait there for a slot (below).
+- **What can be built side by side is started unasked.** When the main session hands a step
+  to a sub-agent, it starts the other issues of the milestone that nothing blocks, that wait
+  for no decision and that touch different parts, each in a worktree of its own, and names
+  them to the user.
 - **Commit when a step is done and its checks above pass**, without waiting to be asked. One
   commit per step, and per step of an ADR that has steps. A commit of docs and
   comments alone needs no test run: `zig build` and `zig fmt --check` where it touches a code
