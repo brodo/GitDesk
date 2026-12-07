@@ -3949,16 +3949,17 @@ const refuses_change_b = "grep -q 'Change b' \"$1\" && { echo 'the hook says no'
 
 test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not of a revert" {
     // git's sequencer commits a commit that applies cleanly without `pre-commit` and
-    // `commit-msg`; it runs `prepare-commit-msg`, which may refuse it. git then exits 128 with the
-    // commit's changes added and nothing conflicted. A cherry-pick names that commit by
-    // `CHERRY_PICK_HEAD`: the place moved on from the commit that stopped first, or from none
-    // picked after a hard reset. A revert writes no `REVERT_HEAD`: the place reads as none, which
-    // is past neither.
+    // `commit-msg`; it runs `prepare-commit-msg`, which may refuse it. git then fails with the
+    // commit's changes added and nothing conflicted: before 2.56 with 128, and from 2.56 with 1
+    // (git's commit 18f5750beb, "sequencer: never reschedule on failed commit"). A cherry-pick
+    // names that commit by `CHERRY_PICK_HEAD`: the place moved on from the commit that stopped
+    // first, or from none picked after a hard reset. A revert writes no `REVERT_HEAD`: the place
+    // reads as none, which is past neither.
     const cases = [_]struct { Series, bool, []const u8 }{
-        .{ .cherry_pick, true, "Change a on topic -> exit:128 Change b on topic unmerged:- head:Change a on topic" },
-        .{ .cherry_pick, false, "- -> exit:128 Change b on topic unmerged:- head:Change a on main" },
-        .{ .revert, true, "Change a -> exit:128 - unmerged:- head:Revert \"Change a\"" },
-        .{ .revert, false, "- -> exit:128 - unmerged:- head:Change a again" },
+        .{ .cherry_pick, true, "Change a on topic -> exit:failed Change b on topic unmerged:- head:Change a on topic" },
+        .{ .cherry_pick, false, "- -> exit:failed Change b on topic unmerged:- head:Change a on main" },
+        .{ .revert, true, "Change a -> exit:failed - unmerged:- head:Revert \"Change a\"" },
+        .{ .revert, false, "- -> exit:failed - unmerged:- head:Change a again" },
     };
     for (cases) |case| {
         const series, const resolved, const expected = case;
@@ -3969,7 +3970,11 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
         try writeHook(s, "pre-commit", refuses_change_b);
         try writeHook(s, "commit-msg", refuses_change_b);
         try writeHook(s, "prepare-commit-msg", refuses_change_b);
-        try expectEqualStrings(expected, try goOnInSeries(s, series, "--continue"));
+        var failed = try goOnInSeries(s, series, "--continue");
+        for ([_][]const u8{ " -> exit:1 ", " -> exit:128 " }) |code| {
+            failed = try std.mem.replaceOwned(u8, s.arena(), failed, code, " -> exit:failed ");
+        }
+        try expectEqualStrings(expected, failed);
         try expect(try s.exists("work/.git/sequencer"));
     }
     // Each waits with nothing conflicted and the refused commit's change added, and the banner
@@ -5174,12 +5179,14 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     const kept = "The stash entry is kept in case you need it again.\n";
 
     // Refused, as it would overwrite a change: the working tree is untouched, and git says why on
-    // stderr.
+    // stderr. git before 2.56 exits with 1 here as at a conflict, and 2.56 with 128, keeping 1 for
+    // a conflict (git's commit 786fc39046, "stash: reserve exit status 1 for conflicts"): what
+    // tells the two apart in both is what git says on stderr.
     try s.write("work/a.txt", "stashed\n");
     _ = try s.git("work", &marked_stash_push);
     try s.write("work/a.txt", "edited\n");
     const refused = try s.gitOutput("work", &pop);
-    try expectEqual(1, refused.code);
+    try expect(refused.code != 0);
     try expect(std.mem.find(u8, refused.stderr, "would be overwritten by merge") != null);
     try expectEqualStrings(kept, refused.stdout);
     try expectEqualStrings("edited\n", try s.read("work/a.txt"));
@@ -5194,7 +5201,7 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     _ = try s.git("work", &(marked_stash_push ++ .{"--include-untracked"}));
     try s.write("work/new.txt", "in the way\n");
     const in_way = try s.gitOutput("work", &pop);
-    try expectEqual(1, in_way.code);
+    try expect(in_way.code != 0);
     try expect(std.mem.find(u8, in_way.stderr, "could not restore untracked files from stash") != null);
     try expectEqualStrings("b, stashed\n", try s.read("work/b.txt"));
     try expectEqualStrings("in the way\n", try s.read("work/new.txt"));

@@ -332,7 +332,11 @@ from the calls the simulator hands it. GitDesk's part of it:
   names each worktree by the path the list has of it, and `Git.Status` reads in the folder its
   request names `worktree`.
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
-  same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`
+  same outcome, each test for a difference someone thought of. The fake does what git 2.54, the
+  version it reports, does; where a newer git does otherwise, the test compares what both do,
+  and what only one does against that one: a rebase whose pick a hook refused is continued with
+  the changes added by git 2.56, and refused by git 2.54 and the fake until they are committed.
+  `test/fake_git_random_test.zig`
   runs its fixed cases and then draws sequences of effects from three fixed seeds, three hundred
   effects each ([the fake git against git](architecture-testing.md)), as a session asks for them,
   from what the repository holds and now and then from what it doesn't, and takes a

@@ -501,6 +501,15 @@ fn hookOf(b: *Both, word: ?[]const u8) !void {
     b.f.repo.git.hook_refuses = word;
 }
 
+/// Whether the git of `s` puts the pick of a rebase whose commit a hook refused back on its list of
+/// steps, as git before 2.56 does (git's commit 18f5750beb, "sequencer: never reschedule on failed
+/// commit").
+fn reschedulesRefusedPick(s: *Sandbox) !bool {
+    const said = try s.git("work", &.{"version"});
+    const version = sandbox.exec.git.parseVersion(said) orelse return error.TestUnexpectedResult;
+    return version.order(.{ .major = 2, .minor = 56, .patch = 0 }) == .lt;
+}
+
 test "a commit a hook refuses: of a commit, a merge, a pick, a rebase and a revert, and one a continue picks" {
     // git runs `prepare-commit-msg` for each commit it makes with a message, but of `git am`. A
     // merge refused waits with what it merged added; a pick or a rebase waits at the commit with its
@@ -564,10 +573,15 @@ test "a commit a hook refuses: of a commit, a merge, a pick, a rebase and a reve
         try expect(!try b.run(.@"Git.Continue", {}));
         try b.agree();
         try hookOf(&b, null);
-        // A rebase keeps no commit to make of the changes added: they are committed first.
+        // A rebase by git before 2.56 puts the refused pick back on its list and keeps no commit to
+        // make of the changes added, as the fake does: it refuses to go on until they are
+        // committed. From 2.56 it keeps the pick, and the continue commits them. Committed first,
+        // both go on alike.
         if (case == .rebase or case == .rebase_continued) {
-            try expect(!try b.run(.@"Git.Continue", {}));
-            try b.agree();
+            if (try reschedulesRefusedPick(s)) {
+                try expect(!try b.run(.@"Git.Continue", {}));
+                try b.agree();
+            }
             try expect(try b.run(.@"Git.Commit", message("Add t")));
         }
         try expect(try b.run(.@"Git.Continue", {}));

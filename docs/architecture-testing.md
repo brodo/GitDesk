@@ -126,7 +126,10 @@ The levels are the library's. GitDesk's tests at each level:
     of the index, and leave the index and the lock as they are
   - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
     the effects of a commit one after the other as the app core asks for them
-    (`test/sandbox.zig`), and under a global config that sets every key that changes what git
+    (`test/sandbox.zig`), with the git on the `PATH` of the test process: Apple's on the
+    project's Mac, Homebrew's on the runner of CI (`.github/workflows/full-suite.yml`), which may be
+    newer. Where two gits differ in what a test reads, such as an exit code, the test says what
+    holds for both. They run under a global config that sets every key that changes what git
     prints for the executors, which read the same as without it (`test/user_config_test.zig`).
     The parsers of git's output have unit tests beside them in `src/exec/`, which need no git
     and run in `test-fast`, and so has the tokeniser of TextMate grammars in `src/syntax/`, on

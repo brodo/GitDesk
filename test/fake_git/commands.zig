@@ -268,7 +268,9 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
     // git's sequencer commits a pick with `prepare-commit-msg` alone, which may refuse it: the
     // pick waits with its changes added and nothing conflicted. A cherry-pick names it by
     // `CHERRY_PICK_HEAD`, and goes on with it once continued; a rebase refuses to go on until the
-    // changes are committed; a revert writes no `REVERT_HEAD`, and waits only where it picked one
+    // changes are committed, as git before 2.56 does, which puts the pick back on its list (from
+    // 2.56 git keeps it, and the continue commits it, as a cherry-pick's does: git's commit
+    // 18f5750beb); a revert writes no `REVERT_HEAD`, and waits only where it picked one
     // before, as a sequencer of several does: continued, it takes the commit as made
     // (`test/exec_test.zig`, "a next commit a hook refuses").
     const message = try messageOf(a, pick);
@@ -2410,7 +2412,7 @@ pub fn run(
             const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
             if (merging or staged_any) try world.identified(repo);
             // A rebase by the sequencer whose pick a hook refused keeps no commit to make of the
-            // changes added: git refuses to go on until they are committed.
+            // changes added: git before 2.56 refuses to go on until they are committed (above).
             const rebase_merge = operation == .rebase and !patches and !repo.editing;
             if (rebase_merge and repo.stopped_at == null and staged_any) return world.fail(
                 "error: you have staged changes in your working tree\nIf these changes are meant to be " ++
