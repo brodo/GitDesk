@@ -10,7 +10,8 @@
 #                        the menu bar while the clone dialog is open; the session is recorded
 #   lines                lines picked in the diff's gutter by a click, a hunk's header and a drag,
 #                        and committed; a line discarded from the gutter's menu
-#   commit-options       an empty commit allowed in the menu of the commit options, and made
+#   commit-options       an empty commit allowed in the menu of the commit options, and made; the
+#                        session is recorded
 #   split                a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
@@ -277,8 +278,42 @@ published_repo() {
 
 # A session of the app that runs the UI script $tmp/script, with the arguments given to the app.
 # The variables set before it at a call reach the app: `GITDESK_RECORD="$out/a.log" session`.
+# A session that runs longer than $hung seconds, which none does, hangs where its UI script would
+# have failed: `hung` ends it, and leaves what shows why in the part's folder.
+hung=300
 session() {
+    # This shell, the app's parent, which a part's subshell is: the parent of the sh that takes the
+    # place of the command substitution's subshell (the bash of macOS has no $BASHPID).
+    shell=$(exec sh -c 'echo $PPID')
+    hung "$shell" &
+    watch=$!
+    # A session that fails ends the part, and the watch with it.
+    trap 'kill "$watch" 2> /dev/null || true' EXIT
     GITDESK_UI_SCRIPT="$tmp/script" "$app" "$@"
+    trap - EXIT
+    kill "$watch" 2> /dev/null || true
+    wait "$watch" 2> /dev/null || true
+}
+
+# After $hung seconds, the app the shell $1 runs, if it still runs: what is in front, the app's
+# processes and those it started, as hung.log, the stacks of its threads, as hung.sample.log, and
+# the screen, as hung-screen.png, each in the part's folder; then the app is ended, with the
+# processes it started.
+hung() {
+    trap 'kill "$sleeping" 2> /dev/null; exit 0' TERM
+    sleep "$hung" &
+    sleeping=$!
+    wait "$sleeping"
+    pid="$(pgrep -P "$1" -x GitDesk)" || exit 0
+    started() { for child in $(pgrep -P "$1"); do echo "$child"; started "$child"; done; }
+    {
+        echo "in front: $(lsappinfo info -only name "$(lsappinfo front)")"
+        ps -o pid=,ppid=,stat=,etime=,command= -p "$(echo "$pid" $(started "$pid") | tr ' ' ,)"
+    } > "$tmp/hung.log" 2>&1
+    sample "$pid" 3 -file "$tmp/hung.sample.log" > /dev/null 2>&1 || true
+    screencapture -x "$tmp/hung-screen.png" || true
+    echo "smoke: $part: a session ran for $hung s, and was ended; $tmp/hung.log says what ran" >&2
+    kill -9 "$pid" $(started "$pid")
 }
 
 # A session that finishes the onboarding, from the global config, and adds the repository of
@@ -442,7 +477,9 @@ item menu.expandWholeFile Expand Whole File
 menu 4
 snapshot $out/3b-text-menu
 closemenu
-# The row after the last hunk is no text: a right click on it opens no menu (none open: -1).
+# The row after the last hunk is no text: a right click on it opens no menu (none open: -1). It is
+# the last row, which a window no taller than a display of 768 points shows only scrolled to.
+scroll diff.lines 29
 righttext diff.lines 29
 menu -1
 righttext diff.lines 6
@@ -618,7 +655,9 @@ expect commit.last Committed: Nothing changed
 is commit.options 1 option
 quit
 SCRIPT
-session
+# Recorded, so that a run where the click on new.txt's box left it on shows whether the toggle
+# reached the core.
+GITDESK_RECORD="$out/commit-options.log" session
 test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"

@@ -62,6 +62,10 @@ jobs:
           echo "in front: $(lsappinfo info -only name "$(lsappinfo front)" || echo none)"
           ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked || echo "no IOConsoleLocked"
           pmset -g | grep -E 'displaysleep|sleep' || true
+          # Where the firewall is on, a program that listens, as the remote of the part git-asks
+          # does, may bring up a question of the system.
+          section "The firewall"
+          /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getstealthmode || true
           section "The display"; system_profiler SPDisplaysDataType
           section "The appearance"
           defaults read -g AppleInterfaceStyle 2>/dev/null || echo "Light (no AppleInterfaceStyle)"

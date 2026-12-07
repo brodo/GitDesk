@@ -170,12 +170,12 @@ The levels are the library's. GitDesk's tests at each level:
     in the session's log
     ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
-    its first session and that of git's questions, run by `zig build smoke`, which hands it the
-    program of `tools/http_remote.zig`: a remote over HTTP that wants a password, which the
-    tests of what git asks answer with too (`test/remotes_that_ask.zig`); an ssh of the
-    script's asks what OpenSSH asks and runs git's command on the machine. It gives the app a
-    state and a home of its own, and `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the
-    person's or the machine's
+    its first session, that of the commit options and that of git's questions, run by
+    `zig build smoke`, which hands it the program of `tools/http_remote.zig`: a remote over
+    HTTP that wants a password, which the tests of what git asks answer with too
+    (`test/remotes_that_ask.zig`); an ssh of the script's asks what OpenSSH asks and runs git's
+    command on the machine. It gives the app a state and a home of its own, and
+    `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
     ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of
     `zig build test`: it needs an awake display and an unlocked screen, where a sheet that
     follows another shows, and leaves a folder in the user's Trash
@@ -215,7 +215,15 @@ The levels are the library's. GitDesk's tests at each level:
     check: it waits for those calls alone to end, tries again for 15 seconds and then fails. A
     snapshot is taken once two pictures in a row are the same, or after 2 seconds. A shell
     command of `run` or `holds` runs beside the main thread, which looks whether it ended every
-    20 ms and for as long as it takes, so the window answers while a slow one runs
+    20 ms and for as long as it takes, so the window answers while a slow one runs. A UI script
+    that fails says whether the app was active and which window was key, as a click on a
+    window that is not key may only make it key. A session that runs for 300 seconds, which none
+    does, hangs where no check of its UI script runs: the script leaves what is in front, the
+    app's processes and those it started (`hung.log`), the stacks of its threads
+    (`hung.sample.log`) and the screen (`hung-screen.png`) in the part's folder, and ends it
+  - Size: the parts hold on a display of 1024 by 768 points with the Dock shown, as a hosted
+    runner of GitHub has, where the window is 677 points tall: a part scrolls the diff to a row
+    near its end before it clicks it
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts

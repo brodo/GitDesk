@@ -404,6 +404,10 @@ final class UIScript {
     private func fail(_ why: String) -> Never {
         let command = commands.first?.joined(separator: " ") ?? ""
         FileHandle.standardError.write("ui script: \(command): \(why)\n".data(using: .utf8)!)
+        // Whether a click could have gone to make the window key, rather than to the view.
+        let key = NSApp.keyWindow.map { "\(type(of: $0)) \"\($0.title)\"" } ?? "none"
+        let state = "ui script: the app is \(NSApp.isActive ? "" : "not ")active, its key window \(key)\n"
+        FileHandle.standardError.write(state.data(using: .utf8)!)
         for (app, at) in activated {
             let line = "ui script: \(app) was made active at `\(at)`, which closes a popover or a menu of the app\n"
             FileHandle.standardError.write(line.data(using: .utf8)!)
