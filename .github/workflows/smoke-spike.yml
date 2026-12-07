@@ -1,0 +1,196 @@
+# A spike: the smoke test of the macOS shell, `zig build smoke`, on a macOS runner GitHub hosts,
+# started by hand alone, to learn which of its parts pass there, how long they take, and what the
+# runner has of what they rest on (docs/architecture-testing.md, the shell). It prints the
+# runner first: macOS's and git's version, the cores, the display, whether a window server
+# session is there and which app is in front, the appearance, and whether `screencapture` may
+# record the screen. Then it runs each part chosen in a `zig build smoke` of its own, so that a
+# part that fails ends no other, and keeps the log of each run and what the parts left: the
+# window's snapshots, the UI scripts and the sessions' logs, as the artifact `smoke`, whatever
+# the outcome. Its summary says each part's outcome and time, and the whole run's.
+name: Smoke test spike
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "The parts run, as split history, in that order; all, in the order of smoke.sh --list, if empty"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-spike
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # Apple silicon, with macOS 26: the app is built for Apple silicon alone, and needs macOS 26
+    # (shells/macos/build.sh).
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Say what the runner has
+        run: |
+          # Where the runs and their logs go, for the steps after this one too.
+          SMOKE="$RUNNER_TEMP/smoke"
+          echo "SMOKE=$SMOKE" >> "$GITHUB_ENV"
+          mkdir -p "$SMOKE"
+          section() { echo; echo "== $1"; }
+          section "macOS"; sw_vers; uname -m
+          section "Cores"
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.perflevel0.physicalcpu hw.perflevel1.physicalcpu || true
+          sysctl -n hw.memsize | awk '{ print $1 / 1073741824 " GiB" }'
+          section "git"; which -a git; git --version; /usr/bin/git --version || true
+          section "Xcode and Swift"; xcodebuild -version; xcrun --show-sdk-version; swift --version
+          section "The session"
+          echo "user: $(id -un), console: $(stat -f %Su /dev/console)"
+          echo "launchd's session: $(launchctl managername)"
+          pgrep -lx WindowServer || echo "no WindowServer"
+          pgrep -lx loginwindow || echo "no loginwindow"
+          pgrep -lx ScreenSaverEngine || echo "no screen saver runs"
+          echo "in front: $(lsappinfo info -only name "$(lsappinfo front)" || echo none)"
+          ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked || echo "no IOConsoleLocked"
+          pmset -g | grep -E 'displaysleep|sleep' || true
+          section "The display"; system_profiler SPDisplaysDataType
+          section "The appearance"
+          defaults read -g AppleInterfaceStyle 2>/dev/null || echo "Light (no AppleInterfaceStyle)"
+          defaults read -g AppleAccentColor 2>/dev/null || echo "the default accent colour"
+          section "Fonts"
+          echo "$(ls /System/Library/Fonts /Library/Fonts "$HOME/Library/Fonts" 2>/dev/null | wc -l) font files"
+          ls /System/Library/Fonts | grep -i -E '^SF|NewYork' || true
+          section "Screen recording"
+          # The snapshots are taken by `screencapture` from the app's process; where it may not
+          # record the screen, the views draw themselves (UIScript.swift, capture).
+          if screencapture -x "$SMOKE/runner-screen.png"; then
+            echo "screencapture from the job wrote $(stat -f %z "$SMOKE/runner-screen.png") bytes"
+          else
+            echo "screencapture from the job failed: $?"
+          fi
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "select client, auth_value from access where service = 'kTCCServiceScreenCapture'" || true
+          sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" \
+            "select client, auth_value from access where service = 'kTCCServiceScreenCapture'" || true
+          section "Timeouts"
+          # A part that hangs is ended by `gtimeout`, which the runner may lack.
+          command -v gtimeout || brew install coreutils
+
+      - name: Fetch what build.zig.zon names
+        run: zig build --fetch
+
+      # The part `issues` reads and writes issues with `git issue`, which the Mac has from its tap.
+      - name: Install git issue
+        env:
+          PARTS: ${{ inputs.parts }}
+        run: |
+          case " ${PARTS:-issues} " in *" issues "*) ;; *) exit 0 ;; esac
+          brew install eurozig/tap/git-native-issuez
+          command -v git-issue
+
+      # Built once on its own, so that its time is not a part's; each `zig build smoke` after it
+      # builds the shell again, which finds the build done.
+      - name: Build the app
+        run: |
+          started=$(date +%s)
+          zig build shell --color off 2>&1 | tee "$SMOKE/build.log"
+          echo "$(($(date +%s) - started))" > "$SMOKE/build.seconds"
+
+      # The test runs bare, not through tools/slot.sh: the slot is a lock that keeps the
+      # worktrees of one Mac from running two at once, and the runner runs this job alone; and its
+      # wake fails with 69 where the login window is in front, before a part has run, where the
+      # spike is to see how the parts fail. What the wake is for, a display awake, is held by the
+      # caffeinate each part runs under, and the step before says what is in front.
+      # smoke.sh ends a run at the first part that fails, so each part is a run of its own, in a
+      # folder of its own: smoke.sh puts its run in `mktemp -d`, under TMPDIR. A part that hangs
+      # is ended after 15 minutes, and an app a part left is ended after it: smoke.sh starts no
+      # part while another GitDesk runs.
+      - name: Run the smoke test, a part at a time
+        env:
+          PARTS: ${{ inputs.parts }}
+        run: |
+          all=$(shells/macos/smoke.sh --list)
+          chosen=${PARTS:-$all}
+          for part in $chosen; do
+            case " $(echo $all) " in *" $part "*) ;; *) echo "::error::smoke.sh has no part $part"; exit 64 ;; esac
+          done
+          printf 'part\tstatus\tseconds\n' > "$SMOKE/results.tsv"
+          started=$(date +%s)
+          failed=0
+          for part in $chosen; do
+            echo "::group::$part"
+            mkdir -p "$SMOKE/$part"
+            began=$(date +%s)
+            set +e
+            TMPDIR="$SMOKE/$part" caffeinate -d -i -u \
+              gtimeout --kill-after=30 900 zig build smoke --color off -- "$part" 2>&1 | tee "$SMOKE/$part.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            printf '%s\t%s\t%s\n' "$part" "$status" "$(($(date +%s) - began))" >> "$SMOKE/results.tsv"
+            pkill -x GitDesk && echo "a GitDesk was left running, and was ended" || true
+            echo "::endgroup::"
+            [ "$status" -eq 0 ] || { failed=$((failed + 1)); echo "::error::$part failed with $status"; }
+          done
+          echo "$(($(date +%s) - started))" > "$SMOKE/run.seconds"
+          [ "$failed" -eq 0 ]
+
+      - name: Say which parts passed
+        if: always()
+        run: |
+          {
+            echo "## The smoke test on ${{ runner.os }} ${{ runner.arch }}, $(sw_vers -productVersion)"
+            echo
+            [ ! -f "$SMOKE/build.seconds" ] || echo "The app was built in $(cat "$SMOKE/build.seconds") s."
+            if [ -f "$SMOKE/run.seconds" ]; then
+              echo "The parts ran in $(cat "$SMOKE/run.seconds") s."
+            fi
+            if [ -f "$SMOKE/results.tsv" ]; then
+              passed=$(awk -F '\t' 'NR > 1 && $2 == 0' "$SMOKE/results.tsv" | wc -l | tr -d ' ')
+              ran=$(($(wc -l < "$SMOKE/results.tsv") - 1))
+              echo "$passed of $ran parts passed."
+              echo
+              echo "| Part | Outcome | Seconds | What failed |"
+              echo "| --- | --- | --- | --- |"
+              tail -n +2 "$SMOKE/results.tsv" | while IFS="$(printf '\t')" read -r part status seconds; do
+                case $status in
+                0) outcome=passed ;;
+                124) outcome="timed out" ;;
+                *) outcome="failed ($status)" ;;
+                esac
+                # The UI script's line of the failure, and smoke.sh's, which names the command.
+                why=$(grep -E '^ui script: |^smoke: ' "$SMOKE/$part.log" 2>/dev/null |
+                  grep -v ' passed in ' | head -3 | tr '\n|' '  ' | cut -c 1-300 || true)
+                [ "$status" -ne 0 ] || why=
+                echo "| $part | $outcome | $seconds | ${why:-} |"
+              done
+            else
+              echo "No part ran: the steps before it say why."
+            fi
+            echo
+            echo "The artifact \`smoke\` holds each part's log, \`<part>.log\`, and in \`<part>/\` its" \
+              "snapshots, scripts and the sessions' logs, with \`runner-screen.png\`, the runner's screen."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs and the snapshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke
+          # The parts' repositories are left out: what is in them, the snapshots and logs are not.
+          path: |
+            ${{ runner.temp }}/smoke/*.log
+            ${{ runner.temp }}/smoke/*.tsv
+            ${{ runner.temp }}/smoke/*.png
+            ${{ runner.temp }}/smoke/**/*.png
+            ${{ runner.temp }}/smoke/**/*.log
+            ${{ runner.temp }}/smoke/**/script
+          if-no-files-found: warn
+          retention-days: 30
