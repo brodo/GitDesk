@@ -26,9 +26,10 @@ concurrency:
 
 jobs:
   smoke:
-    # Apple silicon, with macOS 26: the app is built for Apple silicon alone, and needs macOS 26
-    # (shells/macos/build.sh).
-    runs-on: macos-26
+    # Apple silicon, with Xcode 27 on macOS 27: the app is built for Apple silicon alone and runs
+    # from macOS 26 (shells/macos/build.sh), and the shell names what the SDK of macOS 27 alone
+    # declares (Controls.swift), so the Xcode 26 of the runner macos-26 does not build it.
+    runs-on: xcode-27
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
