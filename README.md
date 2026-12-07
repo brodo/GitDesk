@@ -4,12 +4,12 @@ GitDesk is a native desktop Git client for macOS, Windows and Linux, modelled on
 It is a client for plain git: it works with any remote git can reach, has no account and no
 sign-in, and uses no hosting service's API
 ([ADR 0041](docs/adr/index.md#0041)). All of its logic lives in
-one Zig core with headless view models, reached through a small message-passing C ABI. Each
-platform gets a thin native shell that only draws views and reports what the user does:
+one Zig core with headless view models, reached through a small message-passing C ABI. A thin
+shell only draws views and reports what the user does:
 
 - macOS: Swift with AppKit
-- Windows: C# with WinUI 3
-- Linux: Vala with GTK
+- Windows and Linux: one shell in Zig, drawn with [dvui](https://github.com/david-vanderson/dvui)
+  ([ADR 0290](docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md))
 
 Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issuez), a Zig library.
 
@@ -542,7 +542,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
 
 Not there yet:
 
-- **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
+- **The shells.** The dvui shell of Windows and Linux doesn't exist. The macOS shell draws every view
   of the machine and sends every action, as `zig build shell-report` counts them.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are

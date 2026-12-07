@@ -1,5 +1,8 @@
 # GitDesk is a Zig core behind a C ABI, with a native shell per platform
 
+Superseded by [ADR 0290](0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md) in the
+toolkit of Windows and of Linux
+
 What GitDesk is built from and what it runs on: the language of the core and the split between
 core and shell, the toolkit of each platform, how the macOS shell is built and which macOS it
 needs, what of git hosting GitDesk leaves out, and the oldest git it runs with.

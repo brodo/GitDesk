@@ -1,6 +1,6 @@
 # The Windows and the Linux shell are one shell, drawn with dvui
 
-Supersedes, of [ADR 0227](../0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md),
+Supersedes, of [ADR 0227](0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md),
 the toolkit of Windows and of Linux.
 
 ## What a person sees
@@ -48,13 +48,16 @@ nothing of the core, the machine or the C ABI. The dvui shell stays for the othe
   shell.
 - **It reaches the core through the C ABI, as every shell does:** `gitdesk.h` and the static
   library, not the core's Zig modules. What is the core's and what is a shell's
-  ([ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md)) holds for it unchanged, and
+  ([ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md)) holds for it unchanged, and
   the layers' rules keep it from importing `src/`.
 - **Its backend is SDL3 on both systems.** SDL3 has dvui's IME and AccessKit on Windows and on
   Linux, and X11 and Wayland behind one backend.
 - **dvui is a dependency of `build.zig.zon` by URL and hash, of one commit, and lazy,** so a
   build of the core or of the macOS shell does not fetch it. dvui's `main` needs Zig 0.17.0 and
   has no release for it.
+- **What dvui lacks may be built in dvui.** It is checked out at `~/repos/dvui`; a change to it
+  is made there, tried against GitDesk, and offered to dvui as a pull request. Until it is
+  merged, GitDesk depends on the commit that has it.
 - **Its conventions are one doc, `docs/ux/dvui-conventions.md`,** for both systems: what dvui's
   controls are used for which view, and what differs by system (shortcuts, the order of a
   dialog's buttons, where the settings and quit are). It rests on GNOME's and Windows' guidelines

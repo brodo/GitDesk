@@ -1,7 +1,7 @@
 # GitDesk architecture: pure core, injected IO, thin shells
 
-GitDesk has three layers: a Zig core with all logic, IO that is injected into it, and three thin
-native shells (AppKit, WinUI 3, GTK). The part that drives the UI is a **reusable library**, the
+GitDesk has three layers: a Zig core with all logic, IO that is injected into it, and two thin
+shells (AppKit on macOS, dvui on Windows and Linux). The part that drives the UI is a **reusable library**, the
 UI machine library [uim](https://github.com/brodo/uim), a repository of its own, which
 `build.zig.zon` fetches by URL and hash; GitDesk is its first user.
 
@@ -81,6 +81,7 @@ Why: [ADR 0001](adr/index.md#0001) (Zig core, native shells),
   ([ADR 0042](adr/index.md#0042)). GitDesk is a client for plain
   git, so there is no executor for a hosting service's API and no account
   ([ADR 0041](adr/index.md#0041))
-- Shells: AppKit, WinUI 3 and GTK. The AppKit shell exists, in `shells/macos`
-  ([ADR 0045](adr/index.md#0045))
+- Shells: AppKit on macOS, and one shell on dvui for Windows and Linux. The AppKit shell
+  exists, in `shells/macos` ([ADR 0045](adr/index.md#0045),
+  [ADR 0290](adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md))
 

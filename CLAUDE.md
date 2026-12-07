@@ -37,6 +37,14 @@ and hash in `build.zig.zon`, as the dependency `uim`.
 - **The fingerprint** in uim's `build.zig.zon` stays as it is: it names the package.
 - **Its issues** are GitDesk's issues of `git issue`, with the label `uim` (below).
 
+## dvui
+
+The shell of Windows and Linux is drawn with [dvui](https://github.com/david-vanderson/dvui)
+([ADR 0290](docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md)), checked
+out at `~/repos/dvui`. What it lacks may be built there: a change is committed in the checkout,
+tried against GitDesk, and offered to dvui as a pull request, which is opened only when the
+user asks.
+
 ## Issues
 
 What is to be done and the gaps that are known are issues of `git issue`
