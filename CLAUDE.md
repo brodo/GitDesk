@@ -42,15 +42,18 @@ What is to be done and the gaps that are known are issues of `git issue`
 ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)), kept in the repository
 under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 
-The skill `git-issue` ([.claude/skills/git-issue/SKILL.md](.claude/skills/git-issue/SKILL.md))
-holds the commands, the labels and the form of a description. Load it before you read, create
-or change an issue.
+The skill `git-issue` holds the commands and the form of a title and a description. Load it
+before you read, create or change an issue.
 
-- **An issue is a todo or a gap,** by its label, and has the label of its area.
-  `git issue ls -l todo` lists what is to be done, `git issue ls -l gap` the gaps that are
-  known and no task.
+- **An issue has `todo` or `gap`, and the label of its area:** `core`, `executors`,
+  `macos-shell`, `tui`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
+  `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
+  and built as recommended, `conventions` for the macOS shell against its conventions,
+  `friction` for where the library got in the way.
 - **A todo is in a milestone, and the milestones are done in the order of their numbers.** A
   gap has none.
+- **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
+  built as one stands.
 - **An issue says where its work stands,** in its workflow state: the main session sets
   `in-progress` when it starts on it or hands it to a sub-agent, and `review` when what was
   built waits for the user.
