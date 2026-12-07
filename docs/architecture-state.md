@@ -71,9 +71,11 @@ The library's rule, applied to GitDesk:
 - The text selected of the diff shown
   - Owner: core
   - Why: What a copy holds is the core's: the lines of one side in the split layout, without
-    their signs and numbers. The shell reports what the mouse selects, and draws the part of
-    each row the core says is selected. It is of the diff shown, and stays while a diff read
-    again has the same text, as a refresh of the same file has
+    their signs and numbers, and the rows of Words as drawn, removed words included. A
+    selection made in the layout Words names its rows, and holds only while diffs are shown so
+    ([ADR 0289](adr/0289-the-diff-compares-by-words.md)). The shell reports what the mouse
+    selects, and draws the part of each row the core says is selected. It is of the diff shown,
+    and stays while a diff read again has the same text, as a refresh of the same file has
 - What the rows of the diff shown are made of: `DiffView.rowsKey`
   - Owner: core, made in the view model of each event and kept nowhere
   - Why: A shell that holds the rows of a long diff reads them again only where they may have
@@ -81,7 +83,8 @@ The library's rule, applied to GitDesk:
     among it, which a copy of the diff copies (`Held.set`), by how many times the
     selection's `diff` changed (`Held.changes`, which only `set` and `clear` change), the kind of
     file it is of, and what the rows say of it (`diffs.Marks`: the lines the next commit picks,
-    whether lines toggle and hunks grow, the text selected). No step bumps it; a step that
+    whether lines toggle and hunks grow, the text selected, and whether diffs are shown in the
+    layout Words, whose rows it names). No step bumps it; a step that
     changes what rows are made of changes the key with them. Rows read again the same may have
     another key. The journeys hold it after every event: where a window's diff keeps its key in
     the same view, its rows read whole are the same
@@ -167,6 +170,9 @@ The library's rule, applied to GitDesk:
     apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane
     of the settings shown is `Shared.pane`, saved as `settings.pane`
     ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
+    The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
+    which a GitDesk without Words reads as the unified layout, and the store reads back as Words
+    ([ADR 0289](adr/0289-the-diff-compares-by-words.md)).
     The editor and the terminal are among them, each a program by the shell's id and its name, or
     none for the default; which programs are installed is the shell's, which lists them each time
     the settings open

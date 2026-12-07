@@ -213,7 +213,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
-        .@"Op.SelectDiffText" => return textSelected(app, call),
+        .@"Op.SelectDiffText" => return textSelected(a, app, call),
         // What names an issue, a milestone or a label is one of the issues read
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.ShowIssues" => return app.issuesShowable(call),
@@ -574,17 +574,24 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
         .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
         .@"file.copyRelativePath" => p.path orelse "",
         // The action is offered while text of the diff shown is selected.
-        .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.selection.diff_text.?),
+        .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.diffText().?, app.shared.layout == .words),
     });
 }
 
-/// A selection of the text of the diff shown holds places of its rows: one of other rows is
-/// refused (ADR 0038), and all of a diff that has none. It needs no request.
-fn textSelected(app: *const Window, call: Rt.Call(.@"Op.SelectDiffText")) Rt.Prepared(.@"Op.SelectDiffText") {
+/// A selection of the text of the diff shown holds places of its rows, of the layout Words in
+/// Words: one of other rows is refused (ADR 0038), and all of a diff that has none. It needs no
+/// request.
+fn textSelected(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.SelectDiffText"),
+) Rt.Prepared(.@"Op.SelectDiffText") {
     const op = .@"Op.SelectDiffText";
     const hunks = app.shownHunks();
+    const words = app.shared.layout == .words;
     switch (call.action) {
-        .@"diff.text.select" => |selection| if (diffs.selectionProblem(hunks, selection)) |why| return invalid(op, why),
+        .@"diff.text.select" => |selection| if (diffs.selectionProblem(a, hunks, selection, words)) |why|
+            return invalid(op, why),
         .@"diff.text.selectAll" => if (diffs.rowCount(hunks) == 0) return invalid(op, "the diff has no rows"),
     }
     return .{ .request = {} };

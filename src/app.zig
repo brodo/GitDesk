@@ -264,7 +264,7 @@ pub const Window = struct {
     /// paths left out holds no other; a filter's text is held only where it has one; and the
     /// commit message is open.
     pub fn consistent(app: *const Window) void {
-        app.selection.consistent();
+        app.selection.consistent(app.gpa);
         app.history.consistent();
         Always.at(.diff_read_was_asked_for, app.selection.diff_read <= app.diff_reads);
         if (app.current.get() == null) Always.at(.worktree_open_in_a_repository, app.worktree.get() == null);
@@ -502,6 +502,7 @@ pub const Window = struct {
 
     pub const diffRequest = selections.diffRequest;
     pub const shownHunks = selections.shownHunks;
+    pub const diffText = selections.diffText;
     pub const clearFileSelection = selections.clearFileSelection;
     pub const shownDiffOf = selections.shownDiffOf;
     pub const selectedChangedFile = selections.selectedChangedFile;
@@ -700,7 +701,7 @@ pub const Window = struct {
                     asked.extent == .wholeFile
                 else
                     false,
-                .diffTextSelected = app.diffShownOf() != null and if (app.selection.diff_text) |text|
+                .diffTextSelected = app.diffShownOf() != null and if (app.diffText()) |text|
                     !diffs.isEmpty(text)
                 else
                     false,
@@ -1111,7 +1112,7 @@ pub const Window = struct {
                 if (view != .HistoryView) return null;
                 return view_models.listed(a, app, offset, offset +| limit);
             },
-            .diffLines, .diffPairs => {
+            .diffLines, .diffPairs, .diffWords => {
                 const of: FileOf = switch (view) {
                     .ChangesView => .working,
                     .HistoryView => .commit,
@@ -1123,6 +1124,7 @@ pub const Window = struct {
                 return switch (list) {
                     .diffLines => diffs.rows(a, app.shownHunks(), offset, limit, shown),
                     .diffPairs => diffs.pairs(a, app.shownHunks(), offset, limit, shown),
+                    .diffWords => diffs.wordRows(a, app.shownHunks(), offset, limit, shown),
                     else => comptime unreachable,
                 };
             },

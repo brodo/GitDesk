@@ -162,13 +162,15 @@ pub fn includedCount(app: *const Window) usize {
 /// each line, and whether a click in the gutter toggles it. Only a change has them.
 pub fn marks(app: *const Window, a: Allocator, of: FileOf) diffs.Marks {
     // The stash view expands nothing (docs/adr/index.md#0102).
-    const selection = app.selection.diff_text;
-    if (of != .working) return .{ .grows = of != .stash, .selection = selection };
+    const selection = app.diffText();
+    const words = app.shared.layout == .words;
+    if (of != .working) return .{ .grows = of != .stash, .selection = selection, .words = words };
     return .{
         .picks = app.shownPicks(a),
         .toggles = app.selectableDiff() != null,
         .grows = true,
         .selection = selection,
+        .words = words,
     };
 }
 

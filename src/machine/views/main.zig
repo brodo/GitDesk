@@ -15,6 +15,14 @@ const commit = t.MaybeSha;
 /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
 const of_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .to(.NoRepositoriesView) };
 
+/// The lists of a diff a view shows: its rows, those of its split layout and those of its layout
+/// Words, the one a shell draws as the view model's `layout` says.
+const diff_lists = [_]uim.def.Typed{
+    .{ .name = .diffLines, .type = t.DiffRow },
+    .{ .name = .diffPairs, .type = t.DiffPair },
+    .{ .name = .diffWords, .type = t.DiffRow },
+};
+
 pub const views: []const uim.def.View = &.{
     // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
     // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
@@ -26,8 +34,9 @@ pub const views: []const uim.def.View = &.{
         .requires = of_repository,
         .form = .CommitMessageForm,
         .view_model = t.ChangesModel,
-        // The rows of the diff, and the rows of its split layout (docs/decisions.md).
-        .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
+        // The rows of the diff, and the rows of its split layout (docs/decisions.md) and of its
+        // layout Words (docs/adr/0289-the-diff-compares-by-words.md).
+        .lists = &diff_lists,
         .actions = &.{
             .{
                 .name = .@"changes.file.select",
@@ -142,11 +151,7 @@ pub const views: []const uim.def.View = &.{
         .global = true,
         .requires = of_repository,
         .view_model = t.HistoryModel,
-        .lists = &.{
-            .{ .name = .commits, .type = t.CommitInfo },
-            .{ .name = .diffLines, .type = t.DiffRow },
-            .{ .name = .diffPairs, .type = t.DiffPair },
-        },
+        .lists = &([_]uim.def.Typed{.{ .name = .commits, .type = t.CommitInfo }} ++ diff_lists),
         .actions = &.{
             // The comparison is of the current branch's history: none while another shows, nor
             // with no other branch.
@@ -299,7 +304,7 @@ pub const views: []const uim.def.View = &.{
         .kind = .main,
         .global = true,
         .view_model = t.StashModel,
-        .lists = &.{ .{ .name = .diffLines, .type = t.DiffRow }, .{ .name = .diffPairs, .type = t.DiffPair } },
+        .lists = &diff_lists,
         .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
         .actions = &.{
             .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },

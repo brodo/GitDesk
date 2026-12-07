@@ -575,6 +575,11 @@ pub const Tags = struct {
 pub const DiffSettings = struct {
     layout: Layout,
     hideWhitespace: bool,
+    /// The layout is Words, in the file the store writes alone, whose `layout` says `unified`
+    /// there: a GitDesk without Words reads it so, where a value of `layout` it doesn't know would
+    /// fail its start. The store reads it back as the layout `words`, and the app core's settings
+    /// have it false (docs/adr/0289-the-diff-compares-by-words.md).
+    words: bool = false,
 };
 
 pub const IgnoreRequest = struct {

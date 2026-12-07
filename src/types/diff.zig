@@ -58,15 +58,20 @@ pub const Inclusion = enum {
     }
 };
 
+/// How a diff is drawn: its lines one under the other, the old file's beside the new file's, or
+/// a changed line once with the words removed and added marked in it
+/// (docs/adr/0289-the-diff-compares-by-words.md).
 pub const Layout = enum {
     unified,
     split,
+    words,
 
     /// The layout as a choice of the diff settings.
     pub fn text(layout: Layout) []const u8 {
         return switch (layout) {
             .unified => "Unified",
             .split => "Split",
+            .words => "Words",
         };
     }
 };
@@ -137,7 +142,10 @@ pub const DiffHunk = struct {
 /// is binary or its patch is longer than the executor reads.
 pub const DiffContent = enum { text, binary, tooLong };
 
-pub const DiffRowKind = enum { hunk, context, added, removed };
+/// What a row of a diff is: the header of a hunk, a line of context, an added or a removed line,
+/// or in the layout Words a changed line drawn once, with the words removed and added marked in
+/// it (`DiffRow.words`).
+pub const DiffRowKind = enum { hunk, context, added, removed, changed };
 
 /// The controls a hunk's header has, which stand for the lines of the file hidden above the hunk,
 /// or the row after the last hunk, as GitHub Desktop has them (`DiffHunkExpansionType`,
@@ -193,6 +201,23 @@ pub const SyntaxSpan = struct {
     scope: SyntaxScope,
 };
 
+/// Whether words a row of Words marks were removed or added.
+pub const WordKind = enum { removed, added };
+
+/// Words of a row of Words that were removed or added: bytes of the row's text, and which. A line
+/// break that was removed is the text "⏎" among the removed words
+/// (docs/adr/0289-the-diff-compares-by-words.md).
+pub const WordMark = struct {
+    span: TextSpan,
+    kind: WordKind,
+};
+
+/// Rows `from` to `to` of the list `diffLines`, the first being 1.
+pub const RowSpan = struct {
+    from: u32,
+    to: u32,
+};
+
 /// A row of a diff as a view lists it: the header of a hunk, then its lines.
 pub const DiffRow = struct {
     kind: DiffRowKind,
@@ -208,16 +233,26 @@ pub const DiffRow = struct {
     /// control.
     above: u32 = 0,
     /// Where the row is in the list `diffLines`, the first being 1: what `diff.line.toggleInclude`
-    /// and the menu of the gutter name it by, in either layout (`LineRange`).
+    /// and the menu of the gutter name it by in the unified and the split layout (`LineRange`). A
+    /// row of `diffWords` has its place in that list, which the text selected of it names
+    /// (`DiffTextSelection`), and names rows of `diffLines` by `lines`.
     row: u32,
+    /// The rows of `diffLines` a row of `diffWords` stands for, which a click in its gutter and its
+    /// gutter's menu name (`LineRange`): those of its run of changed lines, from the first to the
+    /// last, whose lines are next to each other there; a row's own of a line of context, of the
+    /// header of a hunk, and of a run too long to compare, whose rows are those of the unified
+    /// layout. Null in `diffLines` and `diffPairs`, whose rows name their own `row`
+    /// (docs/adr/0289-the-diff-compares-by-words.md).
+    lines: ?RowSpan = null,
     oldLine: ?u32 = null,
     newLine: ?u32 = null,
     /// The header of the hunk, or the line without its sign.
     text: []const u8,
     noNewline: bool = false,
     /// How much of the row the next commit includes: of an added or a removed line `all` or
-    /// `none`, of the header of a hunk how many of its changed lines. Null for a line of context,
-    /// and in a diff that is not of a change of the working tree.
+    /// `none`, of the header of a hunk how many of its changed lines, and of a row of `diffWords`
+    /// that stands for a run how many of the run's lines. Null for a line of context, and in a
+    /// diff that is not of a change of the working tree.
     inclusion: ?Inclusion = null,
     /// A click in the gutter of the row includes or leaves out what it is: the line, with
     /// `diff.line.toggleInclude`, or the hunk, with `diff.hunk.toggleInclude`. False for a line
@@ -227,14 +262,19 @@ pub const DiffRow = struct {
     /// split layout: what is left between the two lines' common start and common end. Only where
     /// the run of changed lines it is in removes as many lines as it adds, and both lines are
     /// shorter than `diffs.intraline_limit`, as in GitHub Desktop; null where the part is empty
-    /// (docs/decisions.md).
+    /// (docs/decisions.md). Null in the layout Words, whose rows mark `words`.
     changed: ?TextSpan = null,
+    /// The words of a row of the kind `changed` that were removed and added, in the order of its
+    /// text and apart; none on another row.
+    words: []const WordMark = &.{},
     /// The part of the row's text the selection of the diff's text holds (`DiffTextSelection`):
     /// all of it where the selection runs on past the row both ways, which an empty line shows as
     /// an empty span. Null for a row the selection doesn't reach, or a line of the other side.
     selected: ?TextSpan = null,
     /// The parts of the line's text its language colours, its line's (`DiffLine.syntax`): a colour
-    /// of the text, which `changed` and `selected` lie over. None on the header of a hunk.
+    /// of the text, which `changed`, `words` and `selected` lie over. Those of a row of the kind
+    /// `changed` are its removed words' of their old lines, and the rest of its added line's. None
+    /// on the header of a hunk.
     syntax: []const SyntaxSpan,
 };
 
@@ -252,7 +292,8 @@ pub const TextPlace = struct {
 /// Text of the diff shown, selected from `start` to before `end`, the rows between whole: of
 /// every row in the unified layout, or of one side's in the split layout, as GitHub Desktop
 /// selects within the column a selection starts in (docs/decisions.md). The rows are those of
-/// `diffLines` in either layout. A match a search finds is text so too.
+/// `diffLines` in both; in the layout Words, which has no side, those of `diffWords`, their text
+/// as drawn, removed words included. A match a search finds is text so too.
 pub const DiffTextSelection = struct {
     /// The side whose lines the selection holds; null for every line.
     side: ?DiffSide = null,
@@ -266,7 +307,7 @@ pub const DiffTextSide = struct {
 };
 
 /// The rows of a diff: how many there are, and the first of them. The
-/// list `diffLines` has them all.
+/// list `diffLines` has them all, or `diffWords` those of the layout Words.
 pub const DiffRows = struct {
     total: u32,
     items: []const DiffRow,
@@ -306,12 +347,21 @@ pub const DiffView = struct {
     layout: Layout,
     /// The rows of the unified layout, which the actions on lines name in either layout.
     lines: DiffRows,
-    /// The rows of the split layout: none while the layout is unified.
+    /// The rows of the split layout: none while the layout is another.
     pairs: DiffPairs = .{ .total = 0, .items = &.{} },
-    /// The row after the last hunk, in either layout, where lines of the file below it are hidden:
+    /// The rows of the layout Words: none while the layout is another. A line of context and the
+    /// header of a hunk are a row each, as in the unified layout; a run of changed lines between
+    /// two of context that removes lines and adds some is a row of the kind `changed` for each
+    /// line it adds, the line's words with the removed words before its line break; a run that
+    /// only adds or only removes is a row of its kind for each of its lines; a run with a side of
+    /// `diffs.word_limit` bytes or more is not compared, and is the rows of the unified layout
+    /// (docs/adr/0289-the-diff-compares-by-words.md).
+    words: DiffRows = .{ .total = 0, .items = &.{} },
+    /// The row after the last hunk, in any layout, where lines of the file below it are hidden:
     /// a row of the kind `hunk` without text, whose control grows the last hunk down (`down`). It
-    /// is in neither list, and no action on lines names it. Null where the last hunk reaches the
-    /// end of the file, and where the view expands nothing.
+    /// is in no list, and no action on lines names it; its `row` is the one after the last of the
+    /// list shown. Null where the last hunk reaches the end of the file, and where the view
+    /// expands nothing.
     end: ?DiffRow = null,
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
@@ -319,12 +369,12 @@ pub const DiffView = struct {
     /// all UTF-8 (docs/adr/index.md#0112,
     /// docs/adr/index.md#0150).
     selectable: bool = false,
-    /// What the rows of `diffLines` and `diffPairs` are made of, as a number: the same in two
-    /// events of a window only where the rows of both lists are the same, so a shell that holds
-    /// the rows of the one reads none of the other. Rows that are the same may have another one,
-    /// where the diff was read again. It is made of the diff held and of what the rows say of it,
-    /// the lines the next commit picks, the text selected, and whether lines toggle and hunks
-    /// grow (`diffs.rowsKey`).
+    /// What the rows of `diffLines`, `diffPairs` and `diffWords` are made of, as a number: the
+    /// same in two events of a window only where the rows of the three lists are the same, so a
+    /// shell that holds the rows of one reads none of the others. Rows that are the same may have
+    /// another one, where the diff was read again. It is made of the diff held and of what the
+    /// rows say of it, the lines the next commit picks, the text selected and the list it names
+    /// rows of, and whether lines toggle and hunks grow (`diffs.rowsKey`).
     rowsKey: u64,
 };
 

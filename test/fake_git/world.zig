@@ -2011,6 +2011,48 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, p
     for (view.pairs.items) |pair| for ([_]?t.DiffRow{ pair.header, pair.left, pair.right }) |side| {
         if (side) |row| try checkRow(loaded.hunks, row, problems);
     };
+    for (view.words.items) |row| try checkWordRow(loaded.hunks, row, problems);
+}
+
+/// The row `row` of the layout Words a view draws of the diff of `hunks` stands for rows of the
+/// unified layout and draws one of them: the header of a hunk, or a line of its kind, text and
+/// numbers, or of a changed row an added line, its words without those removed
+/// (docs/adr/0289-the-diff-compares-by-words.md).
+fn checkWordRow(hunks: []const t.DiffHunk, row: t.DiffRow, problems: *uim.sim.Problems) !void {
+    const span = row.lines orelse return problems.add("the row {d} of Words names no rows of the diff", .{row.row});
+    if (span.from > span.to) return problems.add("the row {d} of Words names the rows {d} to {d}", .{
+        row.row, span.from, span.to,
+    });
+    if (row.kind != .changed) {
+        // The row is one of those it names, as the unified layout has it.
+        var r = span.from;
+        while (r <= span.to) : (r += 1) {
+            var own = row;
+            own.row = r;
+            var differs: uim.sim.Problems = .{ .arena = problems.arena };
+            try checkRow(hunks, own, &differs);
+            if (differs.list.items.len == 0) return;
+        }
+        return problems.add("the row {d} of Words, {t} {s}, is none of the rows {d} to {d}", .{
+            row.row, row.kind, row.text, span.from, span.to,
+        });
+    }
+    var kept: std.ArrayList(u8) = .empty;
+    var at: u32 = 0;
+    for (row.words) |mark| if (mark.kind == .removed) {
+        try kept.appendSlice(problems.arena, row.text[at..mark.span.start]);
+        at = mark.span.end;
+    };
+    try kept.appendSlice(problems.arena, row.text[at..]);
+    var r = span.from;
+    while (r <= span.to) : (r += 1) {
+        const place = gitdesk_app.lines.rowPlace(hunks, r) orelse break;
+        const line = hunks[place.hunk].lines[place.line orelse continue];
+        if (line.kind == .added and line.newLine == row.newLine and eql(line.text, kept.items)) return;
+    }
+    try problems.add("the row {d} of Words draws {s} of the new file, which none of the rows {d} to {d} adds", .{
+        row.row, kept.items, span.from, span.to,
+    });
 }
 
 /// The row `row` a view draws of the diff of `hunks` is the one git gave at its place: the header

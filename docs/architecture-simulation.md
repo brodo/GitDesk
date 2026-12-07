@@ -598,7 +598,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   the status alone. The diff a
   main view shows is one git gave of the file it names: what the fake answers now for what the
   core asked for last, or one the fake gave before, as a diff a read that failed after a command
-  leaves as it was; its rows, in either layout, are the header of each of its hunks and its
+  leaves as it was; its rows, in any layout, are the header of each of its hunks and its
   lines, each of the kind, the text and the numbers git gave it, and where it has none the view
   says why; the history shows none while it doesn't list every commit selected. The diff shown
   was asked for of what the view marks selected: the file of its row, of the working tree in the

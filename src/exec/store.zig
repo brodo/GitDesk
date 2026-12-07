@@ -136,6 +136,7 @@ pub const Store = struct {
         // GitDesk writes a repository once; a file edited by hand may name one twice, which is
         // the one it names first.
         saved.repositories = try withoutDoubles(arena, saved.repositories);
+        saved.diff = shown(saved.diff);
         return saved;
     }
 
@@ -144,6 +145,7 @@ pub const Store = struct {
         var written = saved;
         written.windows = saved.windowsToOpen();
         written.current = null;
+        written.diff = onDisk(saved.diff);
         const options: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
         const text = try std.json.Stringify.valueAlloc(store.gpa, written, options);
         errdefer store.gpa.free(text);
@@ -164,6 +166,24 @@ pub const Store = struct {
         store.text = text;
     }
 };
+
+/// The diff settings `settings` as the file holds them: the layout Words as `unified` with
+/// `words`, which a GitDesk without Words reads as the unified layout
+/// (docs/adr/0289-the-diff-compares-by-words.md).
+fn onDisk(settings: t.DiffSettings) t.DiffSettings {
+    var written = settings;
+    written.words = settings.layout == .words;
+    if (written.words) written.layout = .unified;
+    return written;
+}
+
+/// The diff settings `settings` of the file as the app core has them: `words` is the layout.
+fn shown(settings: t.DiffSettings) t.DiffSettings {
+    var read = settings;
+    if (settings.words) read.layout = .words;
+    read.words = false;
+    return read;
+}
 
 /// `paths` in their order, each where it is named first.
 fn withoutDoubles(arena: Allocator, paths: []const []const u8) Allocator.Error![]const []const u8 {
@@ -416,4 +436,31 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expect(!saved.settings.prompts.removingWorktrees and saved.settings.prompts.undoCommit);
     try saveSettings(&saved, arena, .{ .branchSwitchBehavior = .bring });
     try expect(saved.settings.prompts.removingWorktrees);
+}
+
+test "the layout Words is saved as the unified layout with a field of its own, and read back" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const words: t.DiffSettings = .{ .layout = .words, .hideWhitespace = true };
+    const written = try std.json.Stringify.valueAlloc(arena, Saved{ .diff = onDisk(words) }, .{});
+    try expect(std.mem.find(u8, written, "\"layout\":\"unified\"") != null);
+    try expect(std.mem.find(u8, written, "\"words\":true") != null);
+    // This GitDesk reads it back as Words.
+    const back = shown((try std.json.parseFromSliceLeaky(Saved, arena, written, read_options)).diff);
+    try expectEqual(t.DiffSettings{ .layout = .words, .hideWhitespace = true }, back);
+    // A GitDesk without Words reads the unified layout, and skips the field.
+    const Older = struct {
+        diff: struct { layout: enum { unified, split }, hideWhitespace: bool },
+    };
+    const older = try std.json.parseFromSliceLeaky(Older, arena, written, read_options);
+    try expectEqual(.unified, older.diff.layout);
+    try expect(older.diff.hideWhitespace);
+    // A file without the field, as such a GitDesk writes it, reads as it says, and is written so.
+    const before = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"diff":{"layout":"split","hideWhitespace":false}}
+    , read_options);
+    const split = shown(before.diff);
+    try expectEqual(t.DiffSettings{ .layout = .split, .hideWhitespace = false }, split);
+    try expectEqual(split, onDisk(split));
 }

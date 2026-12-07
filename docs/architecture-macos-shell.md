@@ -270,10 +270,12 @@ Why: [ADR 0045](adr/index.md#0045).
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down
-  together. A side's text has a line per row, each as tall as a row, laid out by TextKit as it
-  scrolls into view. The rows are read only where the view model's `rowsKey` differs from that of
-  the rows shown, which it does where they may have changed: a selection, a line toggled, the
-  diff read again, not a keystroke elsewhere in the window. The event carries the first rows,
+  together. The layout Words is drawn as the unified one, of the rows `lines`; the shell reads
+  none of the rows of Words (`words`, `diffWords`). A side's text has a line per row, each as
+  tall as a row, laid out by TextKit as it scrolls into view. The rows are read only where the
+  view model's `rowsKey` differs from that of the rows shown, which it does where they may have
+  changed: a selection, a line toggled, the diff read again, not a keystroke elsewhere in the
+  window. The event carries the first rows,
   and the others are read with `gd_slice` at once; the shell keeps of them a copy of their text
   and of what it draws and sends, and lets the range go. A side's text is laid out anew only
   where its lines changed. In the split layout

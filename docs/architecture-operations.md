@@ -514,9 +514,25 @@ none crosses as JSON text.
   nothing, as GitHub Desktop pairs them ([decisions](decisions.md)). A side is a `DiffRow`,
   which carries its `row` in `diffLines`: the actions on lines name the unified rows in either
   layout. A changed line paired in a run as long on both sides carries the part that differs
-  from its pair, `changed`, between their common start and common end. Every line's row carries
-  its line's colours, `syntax`, the spans the executor gave it, in either layout; a hunk's header
-  has none ([ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)).
+  from its pair, `changed`, between their common start and common end. In the layout Words
+  `diff.words` carries the first 200 rows of that layout, `DiffRow`s, and the list `diffWords`
+  has them all ([ADR 0289](adr/0289-the-diff-compares-by-words.md)): the header of a hunk and a
+  line of context a row each, and a run of changed lines between two of context that removes and
+  adds a row of the kind `changed` for each line it adds, the line's words with the removed words
+  before its line break, the words removed and added marked (`words`), a removed line break as
+  "⏎". The app core compares the words of the hunks held, beside `changedParts`: the run's
+  removed lines joined by their line breaks against its added lines, each cut into words (a run
+  of letters, digits and `_`, bytes from 0x80 counting as letters; a run of white space; any
+  other character alone; a line break), by Myers' algorithm in linear space, which gives up past
+  1024 edits each way and marks the words it compares all removed and all added. A run that
+  only removes or only adds is a row of its kind for each line, and one with a side of 8 KiB or
+  more (`word_limit`) is not compared and has the rows of the unified layout. The rows are
+  counted without comparing, and only the runs of the page asked for are compared. A row of
+  Words carries its place in `diffWords` as `row`, and the rows of `diffLines` it stands for as
+  `lines`. Every line's row carries
+  its line's colours, `syntax`, the spans the executor gave it, in any layout, a row of Words
+  those of its removed words' old lines and of its added line, cut as its words are; a hunk's
+  header has none ([ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)).
 - **Picking lines.** Why: [ADR 0112](adr/index.md#0112).
   The next commit includes a file whole, none of it, or some of its changed lines, which
   `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row
@@ -524,7 +540,11 @@ none crosses as JSON text.
   part with the hunks of their diff as read last and whether each line is picked
   (`Window.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
   included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed
-  lines) and whether its gutter toggles it (`toggles`). `diff.line.toggleInclude` names rows of
+  lines) and whether its gutter toggles it (`toggles`); a row of Words of a run stands for the
+  run, how many of its lines are included, and names its rows of `diffLines` by `lines`, from the
+  run's first to its last, which are next to each other there, so a click toggles them all and
+  lines picked in one layout are the same in another
+  ([ADR 0289](adr/0289-the-diff-compares-by-words.md)). `diff.line.toggleInclude` names rows of
   `diffLines`, the first being 1, and toggles their changed lines as the first of them says;
   `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
   view, in the diff of a new or modified file that is not conflicted, while no operation waits
@@ -573,17 +593,20 @@ none crosses as JSON text.
   shown (`Selection.diff_text`, a `DiffTextSelection`): from a place in the text of a row of
   `diffLines` to a place in another, a row and a byte of its text, of every line or of one
   side's in the split layout, as GitHub Desktop keeps a selection in the column it starts in
-  ([decisions](decisions.md)). `diff.text.select` sets it, and one of places the diff shown
-  doesn't have, or inside a character, is refused, quietly; `diff.text.selectAll` selects every
-  row of the side its payload names. Each row says the part of its text selected (`selected`),
+  ([decisions](decisions.md)). In the layout Words it names rows of `diffWords`, with no side,
+  their text as drawn, removed words included (`Selection.diff_text_words`); it holds while
+  diffs are shown in the layout it was made in, and is none in another, whose rows show none of
+  it ([ADR 0289](adr/0289-the-diff-compares-by-words.md)). `diff.text.select` sets it, and one
+  of places the diff shown doesn't have, or inside a character, is refused, quietly;
+  `diff.text.selectAll` selects every row of the side its payload names. Each row says the part
+  of its text selected (`selected`),
   and a line of context on the other side's half of a pair none. `diff.copy` is offered while
   text is selected (`diffTextSelected`) and copies `diffs.selectedText`: the part of each row
   of its side, without the signs and the numbers, a line break between two. A diff read again
   keeps the selection where its hunks have the same text, and drops it otherwise, as after an
   expansion. `diff.text.contextMenu` opens `DiffTextContextMenu` with the side clicked; Copy and
   Select All are global, so Edit's items send them too. The stash's diff is selected and copied
-  as the others are. The row after the last hunk (`end`) is in neither list: no selection
-  reaches it.
+  as the others are. The row after the last hunk (`end`) is in no list: no selection reaches it.
 - A diff followed by a status in which its file is no change any more is not shown.
 
 ## 7.5 Times worded by how long ago

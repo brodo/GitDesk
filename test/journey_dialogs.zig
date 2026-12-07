@@ -507,10 +507,12 @@ test "the diff settings change how the diff is shown" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     var model = (try j.shown()).top().view_model.DiffSettingsPopover;
-    try expectEqual(2, model.layouts.len); // every layout, the one shown selected
+    try expectEqual(3, model.layouts.len); // every layout, the one shown selected
     try expectEqual(t.LayoutChoice{ .layout = .unified, .selected = true }, model.layouts[0]);
     try expectEqual(t.LayoutChoice{ .layout = .split, .selected = false }, model.layouts[1]);
+    try expectEqual(t.LayoutChoice{ .layout = .words, .selected = false }, model.layouts[2]);
     try expectEqualStrings("Split", t.Layout.text(model.layouts[1].layout));
+    try expectEqualStrings("Words", t.Layout.text(model.layouts[2].layout));
     try expect(!model.hideWhitespace);
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";

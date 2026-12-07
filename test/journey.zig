@@ -183,6 +183,7 @@ pub const Journey = struct {
         key: u64,
         lines: []const M.Item,
         pairs: []const M.Item,
+        words: []const M.Item,
     };
 
     /// The rows of the list `commits` a window's history showed, every one loaded, and their
@@ -318,6 +319,7 @@ pub const Journey = struct {
             const all = std.math.maxInt(u32);
             const lines = uim.typed.clone(a, j.rt.slice(a, w.id, .diffLines, 0, all, w.revision) orelse &.{});
             const pairs = uim.typed.clone(a, j.rt.slice(a, w.id, .diffPairs, 0, all, w.revision) orelse &.{});
+            const words = uim.typed.clone(a, j.rt.slice(a, w.id, .diffWords, 0, all, w.revision) orelse &.{});
             // The arena moves into what is kept once nothing more is made in it.
             const next: RowsShown = .{
                 .arena = arena,
@@ -325,12 +327,15 @@ pub const Journey = struct {
                 .key = diff.rowsKey,
                 .lines = lines,
                 .pairs = pairs,
+                .words = words,
             };
             const entry = must(j.rows_shown.getOrPut(j.gpa, w.id));
             if (entry.found_existing) {
                 const before = entry.value_ptr;
                 if (before.view == view and before.key == diff.rowsKey) {
-                    if (!uim.typed.eql(before.lines, next.lines) or !uim.typed.eql(before.pairs, next.pairs)) {
+                    if (!uim.typed.eql(before.lines, next.lines) or !uim.typed.eql(before.pairs, next.pairs) or
+                        !uim.typed.eql(before.words, next.words))
+                    {
                         std.debug.panic("the rows of the diff of {t} changed, and its rowsKey did not", .{view});
                     }
                 }

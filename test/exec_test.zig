@@ -4256,6 +4256,15 @@ test "the repositories, the windows a quit saved, aliases, diff settings and tag
     try expectEqual(1, loaded.tagsToPush.len);
     try expectEqualStrings("v2", loaded.tagsToPush[0].tags[1]);
 
+    // The layout Words is written as the unified layout with a field of its own, and read back
+    // (docs/adr/0289-the-diff-compares-by-words.md).
+    try s.call(.@"State.ShowDiffs", null, .{ .layout = .words, .hideWhitespace = false });
+    try s.restart();
+    try expectEqual(.words, (try s.call(.@"State.Read", null, {})).diff.layout);
+    const file = try s.read("state/state.json");
+    try expect(std.mem.find(u8, file, "\"layout\": \"unified\"") != null);
+    try expect(std.mem.find(u8, file, "\"words\": true") != null);
+
     // Forgetting a repository forgets its alias and its tags.
     try s.call(.@"State.Forget", null, .{ .repository = one });
     try s.restart();

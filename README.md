@@ -161,7 +161,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   task's call asks nothing, and its git gets no helper
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)). It holds the options of
   the next commit, which their menu's model words and marks and the commit form counts
-  ([ADR 0171](docs/adr/index.md#0171)). The commit form, its message, options and amend mode,
+  ([ADR 0171](docs/adr/index.md#0171)). A diff has three layouts, Unified, Split and Words; in
+  Words a changed line is a row once, as the new file has it, with the words removed and added
+  marked in it, a removed line break as "⏎", which the core compares from the hunks it holds, a
+  word a run of letters, digits and `_`, a run of white space or any other character alone; a
+  row's gutter picks its run of changed lines whole, and its text is copied as drawn
+  ([ADR 0289](docs/adr/0289-the-diff-compares-by-words.md)). The commit form, its message, options and amend mode,
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows
   on one working tree show one. Amend mode ends once a status names another HEAD than the commit
@@ -536,7 +541,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 Not there yet:
 
 - **The shells.** The Windows and the Linux shell don't exist. The macOS shell draws every view
-  of the machine and sends every action, as `zig build shell-report` counts them. The area
+  of the machine and sends every action, as `zig build shell-report` counts them, but draws the
+  layout Words as the unified layout, and reads none of its rows (`diffWords`). The area
   Issues writes nothing: it has no New Issue, Comment, Close Issue or Sync Issues.
 
 `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are

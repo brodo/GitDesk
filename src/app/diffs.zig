@@ -51,17 +51,25 @@ pub const Marks = struct {
     grows: bool = false,
     /// The text selected, which each row it reaches says the part of.
     selection: ?t.DiffTextSelection = null,
+    /// Diffs are shown in the layout Words, whose rows (`wordRows`) the selection names: the rows
+    /// of the other layouts show none of it, and the rows of Words none of a selection otherwise.
+    words: bool = false,
 };
 
 /// What the rows of a diff are made of, as a number (`t.DiffView.rowsKey`): the hunks, by how
 /// many times `held`, the diff of the window, changed (`Held.changes`), the kind of file it is of,
-/// and all of `marks`, which `rows` and `pairs` make the rows of them with. Rows made of the same
-/// have the same number; another number may still mean the same rows, where the same diff was
-/// read again. Different rows have the same number only by a collision of a 64-bit hash.
+/// and all of `marks`, which `rows`, `pairs` and `wordRows` make the rows of them with. Rows made
+/// of the same have the same number; another number may still mean the same rows, where the same
+/// diff was read again. Different rows have the same number only by a collision of a 64-bit hash.
 pub fn rowsKey(held: u64, of: core.FileOf, marks: Marks) u64 {
     var h: std.hash.Wyhash = .init(0);
     h.update(std.mem.asBytes(&held));
-    const flags = [_]u8{ @backingInt(of), @intFromBool(marks.toggles), @intFromBool(marks.grows) };
+    const flags = [_]u8{
+        @backingInt(of),
+        @intFromBool(marks.toggles),
+        @intFromBool(marks.grows),
+        @intFromBool(marks.words),
+    };
     h.update(&flags);
     if (marks.picks) |picks| {
         h.update(&.{1});
@@ -213,7 +221,8 @@ const Kept = struct {
 
 /// The row after the last of `hunks`, where the view grows them and lines of the file below the
 /// last one are hidden: its control grows that hunk down (`t.DiffView.end`). It comes after the
-/// rows of the unified layout, and names the place after them.
+/// rows of the unified layout, or of the layout Words where diffs are shown so, and names the
+/// place after them.
 pub fn endRow(hunks: []const t.DiffHunk, marks: Marks) ?t.DiffRow {
     if (!marks.grows or hunks.len == 0 or !hunks[hunks.len - 1].growsDown) return null;
     const last: u32 = @intCast(hunks.len - 1);
@@ -222,7 +231,7 @@ pub fn endRow(hunks: []const t.DiffHunk, marks: Marks) ?t.DiffRow {
         .hunk = last,
         .expansion = .down,
         .above = last,
-        .row = rowCount(hunks) + 1,
+        .row = (if (marks.words) wordCount(hunks) else rowCount(hunks)) + 1,
         .text = "",
         .syntax = &.{},
     };
@@ -269,8 +278,39 @@ const HunkRows = struct {
             .picks = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null,
             .toggles = marks.toggles,
             .expansion = if (marks.grows) expansionOf(hunks, index) else .none,
-            .selection = marks.selection,
+            // A selection of the layout Words is of other rows.
+            .selection = if (marks.words) null else marks.selection,
         };
+    }
+
+    /// The rows of `diffLines` the header of the hunk is, or its line `i`.
+    fn own(h: HunkRows, i: ?usize) t.RowSpan {
+        const row: u32 = @intCast(if (i) |index| h.at + 2 + index else h.at + 1);
+        return .{ .from = row, .to = row };
+    }
+
+    /// How much of the lines of the run `run` the next commit includes, where the rows say so.
+    fn runInclusion(h: HunkRows, run: RunCount) ?t.Inclusion {
+        const p = h.picks orelse return null;
+        return lines.inclusionOf(h.hunk.lines[run.start..run.end], p[run.start..run.end]);
+    }
+
+    /// `shown` as the row at the index `place` of `diffWords`, a row of the run `run`, which its
+    /// gutter stands for: how much of the run's lines the next commit includes, `inclusion`, and
+    /// a click that toggles them all (docs/adr/0289-the-diff-compares-by-words.md).
+    fn ofRun(
+        h: HunkRows,
+        shown: t.DiffRow,
+        run: RunCount,
+        inclusion: ?t.Inclusion,
+        place: usize,
+        selection: ?t.DiffTextSelection,
+    ) t.DiffRow {
+        const span: t.RowSpan = .{ .from = @intCast(h.at + 2 + run.start), .to = @intCast(h.at + 1 + run.end) };
+        var row = worded(shown, place, span, selection);
+        row.inclusion = inclusion;
+        row.toggles = h.toggles;
+        return row;
     }
 
     fn header(h: HunkRows) t.DiffRow {
@@ -312,6 +352,16 @@ const HunkRows = struct {
     }
 };
 
+/// `shown`, a row as `diffLines` has it, as the row at the index `place` of `diffWords`, which
+/// stands for the rows `lines_of` of `diffLines` and shows what `selection` holds of it.
+fn worded(shown: t.DiffRow, place: usize, lines_of: t.RowSpan, selection: ?t.DiffTextSelection) t.DiffRow {
+    var row = shown;
+    row.row = @intCast(place + 1);
+    row.lines = lines_of;
+    row.selected = selectedOf(selection, row.row, row.kind, row.text);
+    return row;
+}
+
 fn rowKind(kind: t.DiffLineKind) t.DiffRowKind {
     return switch (kind) {
         .context => .context,
@@ -322,12 +372,12 @@ fn rowKind(kind: t.DiffLineKind) t.DiffRowKind {
 
 // ---- the text of a diff, and what of it is selected ----
 
-/// Whether a row of `kind` is of `side`, or of every side for null: the header of a hunk and a
-/// line of context are of both.
+/// Whether a row of `kind` is of `side`, or of every side for null: the header of a hunk, a line
+/// of context and a changed line of the layout Words are of both.
 fn ofSide(kind: t.DiffRowKind, side: ?t.DiffSide) bool {
     const of = side orelse return true;
     return switch (kind) {
-        .hunk, .context => true,
+        .hunk, .context, .changed => true,
         .removed => of == .old,
         .added => of == .new,
     };
@@ -345,22 +395,38 @@ fn selectedOf(selection: ?t.DiffTextSelection, row: u32, kind: t.DiffRowKind, te
     return .{ .start = start, .end = @max(start, end) };
 }
 
-/// The row `row` of `hunks` as `rows` counts them, the first being 1: its kind and its text, the
-/// header of its hunk or a line without its sign. Null past the last.
-pub fn rowAt(hunks: []const t.DiffHunk, row: u32) ?struct { kind: t.DiffRowKind, text: []const u8 } {
+/// A row of a diff as its text has it: its kind and its text, the header of its hunk, a line
+/// without its sign, or a row of Words as it is drawn.
+const RowText = struct { kind: t.DiffRowKind, text: []const u8 };
+
+/// The row `row` of `hunks` as `rows` counts them, the first being 1, or as `wordRows` counts
+/// them where `words`. Null past the last.
+fn rowAt(a: Allocator, hunks: []const t.DiffHunk, row: u32, words: bool) ?RowText {
+    if (words) {
+        if (row == 0) return null;
+        const one = wordRows(a, hunks, row - 1, 1, .{});
+        if (one.len == 0) return null;
+        return .{ .kind = one[0].kind, .text = one[0].text };
+    }
     const place = lines.rowPlace(hunks, row) orelse return null;
     const hunk = hunks[place.hunk];
     const line = hunk.lines[place.line orelse return .{ .kind = .hunk, .text = hunk.header }];
     return .{ .kind = rowKind(line.kind), .text = line.text };
 }
 
-/// What is wrong with `selection` of the text of `hunks`; null if nothing is: each place is at
-/// the start of a character of a row there is, or right after its text, and the start is not
-/// after the end.
-pub fn selectionProblem(hunks: []const t.DiffHunk, selection: t.DiffTextSelection) ?[]const u8 {
+/// What is wrong with `selection` of the text of `hunks`, of the rows of the layout Words where
+/// `words`; null if nothing is: each place is at the start of a character of a row there is, or
+/// right after its text, the start is not after the end, and a selection of Words is of no side.
+pub fn selectionProblem(
+    a: Allocator,
+    hunks: []const t.DiffHunk,
+    selection: t.DiffTextSelection,
+    words: bool,
+) ?[]const u8 {
+    if (words and selection.side != null) return "a row of Words has no side";
     const places = [_]t.TextPlace{ selection.start, selection.end };
     for (places) |place| {
-        const row = rowAt(hunks, place.row) orelse return "the diff has no such row";
+        const row = rowAt(a, hunks, place.row, words) orelse return "the diff has no such row";
         if (place.offset > row.text.len) return "the row's text is not as long";
         if (place.offset < row.text.len and row.text[place.offset] & 0xC0 == 0x80)
             return "the place is inside a character";
@@ -376,27 +442,36 @@ pub fn isEmpty(selection: t.DiffTextSelection) bool {
     return selection.start.row == selection.end.row and selection.start.offset == selection.end.offset;
 }
 
-/// Every row of `hunks` selected, the lines of `side` or all of them: from the start of the first
-/// row to the end of the last.
-pub fn selectAll(hunks: []const t.DiffHunk, side: ?t.DiffSide) t.DiffTextSelection {
-    const last = rowCount(hunks);
+/// Every row of `hunks` selected, the lines of `side` or all of them, or every row of the layout
+/// Words where `words`, which has no side: from the start of the first row to the end of the last.
+pub fn selectAll(a: Allocator, hunks: []const t.DiffHunk, side: ?t.DiffSide, words: bool) t.DiffTextSelection {
+    const last = if (words) wordCount(hunks) else rowCount(hunks);
     Always.at(.diff_selected_whole_has_rows, last != 0);
     return .{
-        .side = side,
+        .side = if (words) null else side,
         .start = .{ .row = 1, .offset = 0 },
-        .end = .{ .row = last, .offset = @intCast(rowAt(hunks, last).?.text.len) },
+        .end = .{ .row = last, .offset = @intCast(rowAt(a, hunks, last, words).?.text.len) },
     };
 }
 
-/// The text `selection` holds of `hunks`: the part of each row it reaches, of its side, a line
-/// break between two, without the signs and the line numbers, as GitHub Desktop copies it
-/// (docs/decisions.md).
-pub fn selectedText(a: Allocator, hunks: []const t.DiffHunk, selection: t.DiffTextSelection) []const u8 {
+/// The text `selection` holds of `hunks`, of the rows of the layout Words where `words`: the part
+/// of each row it reaches, of its side, a line break between two, without the signs and the line
+/// numbers, as GitHub Desktop copies it (docs/decisions.md); a row of Words as it is drawn.
+pub fn selectedText(a: Allocator, hunks: []const t.DiffHunk, selection: t.DiffTextSelection, words: bool) []const u8 {
     var out: std.ArrayList(u8) = .empty;
     var first = true;
+    // The rows of Words are made at once, comparing each run once.
+    const made = if (words)
+        wordRows(a, hunks, selection.start.row -| 1, selection.end.row + 1 -| selection.start.row, .{})
+    else
+        &.{};
     var row = selection.start.row;
     while (row <= selection.end.row) : (row += 1) {
-        const at = rowAt(hunks, row) orelse break;
+        const at: RowText = if (words) at: {
+            const index = row - selection.start.row;
+            if (index >= made.len) break;
+            break :at .{ .kind = made[index].kind, .text = made[index].text };
+        } else rowAt(a, hunks, row, false) orelse break;
         const part = selectedOf(selection, row, at.kind, at.text) orelse continue;
         if (!first) must(out.append(a, '\n'));
         first = false;
@@ -488,6 +563,27 @@ const RunCount = struct {
         return run.removed == run.added;
     }
 
+    /// Whether the layout Words compares the run's words: it removes lines and adds some, and
+    /// neither its removed nor its added lines, joined by their line breaks, are as long as
+    /// `word_limit`.
+    fn comparesWords(run: RunCount, hunk_lines: []const t.DiffLine) bool {
+        if (run.removed == 0 or run.added == 0) return false;
+        // Each side's bytes and a line break after each line, one more than it joins with.
+        var removed: usize = 0;
+        var added: usize = 0;
+        for (hunk_lines[run.start..run.end]) |line| {
+            const side = if (line.kind == .removed) &removed else &added;
+            side.* += line.text.len + 1;
+        }
+        return removed - 1 < word_limit and added - 1 < word_limit;
+    }
+
+    /// How many rows of the layout Words the run is: a row for each line it adds where it is
+    /// compared, else one for each of its lines.
+    fn wordRowCount(run: RunCount, hunk_lines: []const t.DiffLine) usize {
+        return if (run.comparesWords(hunk_lines)) run.added else run.end - run.start;
+    }
+
     /// The lines of the pairs `from` to `to` of the run, as indexes into `hunk_lines`: those it
     /// removes and those it adds, each from the pair `from` on, while it has them.
     fn sides(run: RunCount, a: Allocator, hunk_lines: []const t.DiffLine, from: usize, to: usize) struct {
@@ -545,6 +641,500 @@ pub fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
     }.of;
     return .{ span(prefix, old.len - suffix), span(prefix, new.len - suffix) };
 }
+
+// ---- the layout Words ----
+
+/// The longest side of a run the layout Words compares, in bytes: a run whose removed or whose
+/// added lines, joined by their line breaks, are as long has the rows of the unified layout
+/// (docs/adr/0289-the-diff-compares-by-words.md).
+pub const word_limit = 8 * 1024;
+
+/// The most edits each half of a comparison of words looks for its middle with, as git's diff
+/// gives up on a comparison that costs too much: past them the words compared are all removed and
+/// all added, as a run that shares none.
+const edit_limit = 1024;
+
+/// What a line break that was removed is drawn as, among the removed words of a row of Words.
+pub const removed_line_break = "\u{23CE}";
+
+/// How many rows of the layout Words `hunks` are, counted without comparing: a header and a line
+/// of context each one, and a run of changed lines as many as `RunCount.wordRowCount` says.
+pub fn wordCount(hunks: []const t.DiffHunk) u32 {
+    var n: usize = 0;
+    for (hunks) |hunk| n += hunkWordCount(hunk.lines);
+    return @intCast(n);
+}
+
+/// How many rows of the layout Words a hunk of `hunk_lines` is, its header counted.
+fn hunkWordCount(hunk_lines: []const t.DiffLine) usize {
+    var n: usize = 1;
+    var i: usize = 0;
+    while (i < hunk_lines.len) {
+        if (!lines.isChange(hunk_lines[i])) {
+            n += 1;
+            i += 1;
+            continue;
+        }
+        const run: RunCount = .at(hunk_lines, i);
+        n += run.wordRowCount(hunk_lines);
+        i = run.end;
+    }
+    return n;
+}
+
+/// The rows `offset` to `offset + limit` of the layout Words of `hunks`, or those there are, with
+/// what `marks` says of them (`t.DiffView.words`). Only the runs of changed lines these rows are of
+/// are compared. A row of a run stands for the run in its gutter, but where the run is too long to
+/// compare and its rows are those of the unified layout, each its own line.
+pub fn wordRows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize, marks: Marks) []const t.DiffRow {
+    var out: std.ArrayList(t.DiffRow) = .empty;
+    const selection = if (marks.words) marks.selection else null;
+    // The hunk's header among the rows of Words and among those of the unified layout, and its
+    // first line among the lines of all hunks.
+    var at: usize = 0;
+    var row: usize = 0;
+    var first_line: usize = 0;
+    for (hunks, 0..) |hunk, index| {
+        if (out.items.len == limit) break;
+        const count = hunkWordCount(hunk.lines);
+        defer at += count;
+        defer row += 1 + hunk.lines.len;
+        defer first_line += hunk.lines.len;
+        if (at + count <= offset) continue;
+        const of: HunkRows = .of(hunks, index, row, first_line, marks);
+        // The index of the next row among the rows of Words.
+        var next = at;
+        if (next >= offset) must(out.append(a, worded(of.header(), next, of.own(null), selection)));
+        next += 1;
+        var i: usize = 0;
+        while (i < hunk.lines.len and out.items.len < limit) {
+            if (!lines.isChange(hunk.lines[i])) {
+                if (next >= offset) must(out.append(a, worded(of.line(i, null), next, of.own(i), selection)));
+                next += 1;
+                i += 1;
+                continue;
+            }
+            const run: RunCount = .at(hunk.lines, i);
+            i = run.end;
+            const n = run.wordRowCount(hunk.lines);
+            // The rows of a run before `offset` are counted, and none is made.
+            const skip = @min(offset -| next, n);
+            next += skip;
+            const take = @min(n - skip, limit - out.items.len);
+            if (take == 0) continue;
+            const inclusion = of.runInclusion(run);
+            if (run.comparesWords(hunk.lines)) {
+                for (runWords(a, hunk.lines, run, skip, skip + take)) |words| {
+                    const added = hunk.lines[words.added];
+                    const changed: t.DiffRow = .{
+                        .kind = .changed,
+                        .hunk = of.index,
+                        .row = 0,
+                        .oldLine = words.oldLine,
+                        .newLine = added.newLine,
+                        .text = words.text,
+                        .noNewline = added.noNewline,
+                        .words = words.marks,
+                        .syntax = words.syntax,
+                    };
+                    must(out.append(a, of.ofRun(changed, run, inclusion, next, selection)));
+                    next += 1;
+                }
+            } else if (run.removed == 0 or run.added == 0) {
+                // Lines that are all added or all removed: each a row of its kind, which stands
+                // for the run.
+                for (run.start + skip..run.start + skip + take) |line| {
+                    must(out.append(a, of.ofRun(of.line(line, null), run, inclusion, next, selection)));
+                    next += 1;
+                }
+            } else {
+                const whole: Run = .at(a, hunk.lines, run.start);
+                for (run.start + skip..run.start + skip + take) |line| {
+                    const shown = of.line(line, whole.changedOf(hunk.lines, line));
+                    must(out.append(a, worded(shown, next, of.own(line), selection)));
+                    next += 1;
+                }
+            }
+        }
+    }
+    return out.items;
+}
+
+/// The length of the word `text` starts with: a run of letters, digits and `_`, bytes from 0x80
+/// counting as letters so that a word of UTF-8 stays whole; a run of white space but line breaks;
+/// or any other character alone, a line break too. 0 for an empty text.
+pub fn wordLength(text: []const u8) usize {
+    if (text.len == 0) return 0;
+    const class: *const fn (u8) bool = if (isWordByte(text[0]))
+        &isWordByte
+    else if (isSpace(text[0]))
+        &isSpace
+    else
+        return 1;
+    var n: usize = 1;
+    while (n < text.len and class(text[n])) n += 1;
+    return n;
+}
+
+fn isWordByte(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_' or c >= 0x80;
+}
+
+/// White space within a line.
+fn isSpace(c: u8) bool {
+    return switch (c) {
+        ' ', '\t', '\r', 0x0B, 0x0C => true,
+        else => false,
+    };
+}
+
+/// A word of a side of a run: bytes of one of its lines, or the line break after a line.
+const Word = struct {
+    /// The index of its line among the side's lines.
+    line: u32,
+    start: u32,
+    end: u32,
+    /// The word is the line break after the line `line`.
+    line_break: bool = false,
+
+    fn text(word: Word, side: []const t.DiffLine) []const u8 {
+        return if (word.line_break) "\n" else side[word.line].text[word.start..word.end];
+    }
+};
+
+/// The words of the lines `side` joined by their line breaks: the words of each line, and a line
+/// break between two lines.
+fn cutWords(a: Allocator, side: []const t.DiffLine) []const Word {
+    var out: std.ArrayList(Word) = .empty;
+    for (side, 0..) |line, i| {
+        if (i > 0) {
+            const end: u32 = @intCast(side[i - 1].text.len);
+            must(out.append(a, .{ .line = @intCast(i - 1), .start = end, .end = end, .line_break = true }));
+        }
+        var at: usize = 0;
+        while (at < line.text.len) {
+            const n = wordLength(line.text[at..]);
+            must(out.append(a, .{ .line = @intCast(i), .start = @intCast(at), .end = @intCast(at + n) }));
+            at += n;
+        }
+    }
+    return out.items;
+}
+
+/// What an edit of a comparison of words does: keeps a word of the old side as a word of the new
+/// side, removes a word of the old, or adds one of the new.
+const Edit = struct {
+    change: enum { same, removed, added },
+    /// The index of its word among the old side's, of a word kept or removed.
+    old: usize = 0,
+    /// The index of its word among the new side's, of a word kept or added.
+    new: usize = 0,
+};
+
+/// The edits that make the words `new` of the lines `new_side` of the words `old` of the lines
+/// `old_side`, a shortest list as Myers' algorithm finds it in linear space, in the order of both
+/// texts; between two words kept the words removed come before those added.
+fn compareWords(
+    a: Allocator,
+    old: []const Word,
+    old_side: []const t.DiffLine,
+    new: []const Word,
+    new_side: []const t.DiffLine,
+) []const Edit {
+    var comparison: Comparison = .{ .a = a, .old = old, .old_side = old_side, .new = new, .new_side = new_side };
+    comparison.compare(0, old.len, 0, new.len);
+    const edits = comparison.edits.items;
+    var out: std.ArrayList(Edit) = must(std.ArrayList(Edit).initCapacity(a, edits.len));
+    var i: usize = 0;
+    while (i < edits.len) {
+        if (edits[i].change == .same) {
+            out.appendAssumeCapacity(edits[i]);
+            i += 1;
+            continue;
+        }
+        var end = i;
+        while (end < edits.len and edits[end].change != .same) end += 1;
+        for (edits[i..end]) |edit| if (edit.change == .removed) out.appendAssumeCapacity(edit);
+        for (edits[i..end]) |edit| if (edit.change == .added) out.appendAssumeCapacity(edit);
+        i = end;
+    }
+    return out.items;
+}
+
+/// A comparison of the words of two sides of a run, which gathers its edits in their order.
+const Comparison = struct {
+    a: Allocator,
+    old: []const Word,
+    old_side: []const t.DiffLine,
+    new: []const Word,
+    new_side: []const t.DiffLine,
+    edits: std.ArrayList(Edit) = .empty,
+
+    fn same(c: *const Comparison, old: usize, new: usize) bool {
+        return std.mem.eql(u8, c.old[old].text(c.old_side), c.new[new].text(c.new_side));
+    }
+
+    fn add(c: *Comparison, edit: Edit) void {
+        must(c.edits.append(c.a, edit));
+    }
+
+    /// Adds the edits that make the new words `n0` to before `n1` of the old words `o0` to before
+    /// `o1`: the words both start and end with kept, the rest split where a shortest edit crosses
+    /// its middle, and each half compared so.
+    fn compare(c: *Comparison, o0: usize, o1: usize, n0: usize, n1: usize) void {
+        var old_from = o0;
+        var new_from = n0;
+        while (old_from < o1 and new_from < n1 and c.same(old_from, new_from)) {
+            c.add(.{ .change = .same, .old = old_from, .new = new_from });
+            old_from += 1;
+            new_from += 1;
+        }
+        var old_to = o1;
+        var new_to = n1;
+        while (old_to > old_from and new_to > new_from and c.same(old_to - 1, new_to - 1)) {
+            old_to -= 1;
+            new_to -= 1;
+        }
+        const split = if (old_from == old_to or new_from == new_to)
+            null
+        else
+            c.middle(old_from, old_to, new_from, new_to);
+        // A split at either end would compare the same words again.
+        const inside = if (split) |at|
+            (at.old != old_from or at.new != new_from) and (at.old != old_to or at.new != new_to)
+        else
+            false;
+        if (inside) {
+            c.compare(old_from, split.?.old, new_from, split.?.new);
+            c.compare(split.?.old, old_to, split.?.new, new_to);
+        } else c.apart(old_from, old_to, new_from, new_to);
+        for (old_to..o1, new_to..n1) |old, new| c.add(.{ .change = .same, .old = old, .new = new });
+    }
+
+    /// Adds the old words `o0` to before `o1` as removed, and the new words `n0` to before `n1` as
+    /// added.
+    fn apart(c: *Comparison, o0: usize, o1: usize, n0: usize, n1: usize) void {
+        for (o0..o1) |old| c.add(.{ .change = .removed, .old = old });
+        for (n0..n1) |new| c.add(.{ .change = .added, .new = new });
+    }
+
+    /// Where a shortest edit of the old words `o0` to before `o1` into the new words `n0` to
+    /// before `n1` crosses its middle, as Myers' algorithm finds it from both ends at once; null
+    /// where it takes more than `edit_limit` edits from each end. The words at both ends differ.
+    fn middle(c: *const Comparison, o0: usize, o1: usize, n0: usize, n1: usize) ?struct { old: usize, new: usize } {
+        const n: isize = @intCast(o1 - o0);
+        const m: isize = @intCast(n1 - n0);
+        const most = @min(@divFloor(n + m + 1, 2), edit_limit);
+        // The furthest old word each diagonal `k` reached, forwards and backwards, at `offset + k`.
+        const offset = most + 1;
+        const len = 2 * most + 3;
+        const forward = must(c.a.alloc(isize, @intCast(len)));
+        defer c.a.free(forward);
+        const backward = must(c.a.alloc(isize, @intCast(len)));
+        defer c.a.free(backward);
+        @memset(forward, -1);
+        @memset(backward, -1);
+        forward[@intCast(offset + 1)] = 0;
+        backward[@intCast(offset + 1)] = 0;
+        const delta = n - m;
+        // Which of the two paths meets the other: the forward one where the sides' lengths differ
+        // by an odd number.
+        const front = @mod(delta, 2) != 0;
+        var k1_start: isize = 0;
+        var k1_end: isize = 0;
+        var k2_start: isize = 0;
+        var k2_end: isize = 0;
+        var d: isize = 0;
+        while (d < most) : (d += 1) {
+            var k1 = -d + k1_start;
+            while (k1 <= d - k1_end) : (k1 += 2) {
+                const at: usize = @intCast(offset + k1);
+                var x = if (k1 == -d or (k1 != d and forward[at - 1] < forward[at + 1]))
+                    forward[at + 1]
+                else
+                    forward[at - 1] + 1;
+                var y = x - k1;
+                while (x < n and y < m and c.same(o0 + @as(usize, @intCast(x)), n0 + @as(usize, @intCast(y)))) {
+                    x += 1;
+                    y += 1;
+                }
+                forward[at] = x;
+                if (x > n) {
+                    k1_end += 2;
+                } else if (y > m) {
+                    k1_start += 2;
+                } else if (front) {
+                    const other = offset + delta - k1;
+                    if (other >= 0 and other < len and backward[@intCast(other)] != -1) {
+                        if (x >= n - backward[@intCast(other)])
+                            return .{ .old = o0 + @as(usize, @intCast(x)), .new = n0 + @as(usize, @intCast(y)) };
+                    }
+                }
+            }
+            var k2 = -d + k2_start;
+            while (k2 <= d - k2_end) : (k2 += 2) {
+                const at: usize = @intCast(offset + k2);
+                var x = if (k2 == -d or (k2 != d and backward[at - 1] < backward[at + 1]))
+                    backward[at + 1]
+                else
+                    backward[at - 1] + 1;
+                var y = x - k2;
+                while (x < n and y < m and c.same(
+                    o0 + @as(usize, @intCast(n - x - 1)),
+                    n0 + @as(usize, @intCast(m - y - 1)),
+                )) {
+                    x += 1;
+                    y += 1;
+                }
+                backward[at] = x;
+                if (x > n) {
+                    k2_end += 2;
+                } else if (y > m) {
+                    k2_start += 2;
+                } else if (!front) {
+                    const other = offset + delta - k2;
+                    if (other >= 0 and other < len and forward[@intCast(other)] != -1) {
+                        const fx = forward[@intCast(other)];
+                        const fy = fx - (other - offset);
+                        if (fx >= n - x)
+                            return .{ .old = o0 + @as(usize, @intCast(fx)), .new = n0 + @as(usize, @intCast(fy)) };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+};
+
+/// A row of Words of a run, as `runWords` makes it.
+const WordRow = struct {
+    /// The row's text as it is drawn: its added line's words, with the removed words among them.
+    text: []const u8,
+    marks: []const t.WordMark,
+    syntax: []const t.SyntaxSpan,
+    /// The number of the old line the row's first word is of, where that word is not added.
+    oldLine: ?u32,
+    /// The index of the row's added line among the lines of its hunk.
+    added: usize,
+};
+
+/// The rows `from` to before `to` of the run `run` of `hunk_lines`, which the layout Words
+/// compares: a row for each line it adds, its words with the removed words that come before its
+/// line break, the removed words after the last line break in the last row. A removed line break
+/// is `removed_line_break`. The syntax colours of a removed word are its old line's, of the rest
+/// its added line's (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+fn runWords(a: Allocator, hunk_lines: []const t.DiffLine, run: RunCount, from: usize, to: usize) []const WordRow {
+    var old_side: std.ArrayList(t.DiffLine) = .empty;
+    var new_side: std.ArrayList(t.DiffLine) = .empty;
+    // Where each added line is among the hunk's lines.
+    var added_at: std.ArrayList(usize) = .empty;
+    for (hunk_lines[run.start..run.end], run.start..) |line, i| if (line.kind == .removed) {
+        must(old_side.append(a, line));
+    } else {
+        must(new_side.append(a, line));
+        must(added_at.append(a, i));
+    };
+    const old = cutWords(a, old_side.items);
+    const new = cutWords(a, new_side.items);
+    const edits = compareWords(a, old, old_side.items, new, new_side.items);
+    var out: std.ArrayList(WordRow) = .empty;
+    // The added line whose row the edits make.
+    var row: usize = 0;
+    var made: WordRowMaker = .{};
+    for (edits) |edit| {
+        const shown = row >= from and row < to;
+        switch (edit.change) {
+            .same, .added => {
+                const word = new[edit.new];
+                made.begin(if (edit.change == .same) old_side.items[old[edit.old].line].oldLine else null);
+                if (word.line_break) {
+                    if (shown) must(out.append(a, made.done(added_at.items[row])));
+                    row += 1;
+                    made = .{};
+                    continue;
+                }
+                if (shown) {
+                    const kind: ?t.WordKind = if (edit.change == .added) .added else null;
+                    made.add(a, word.text(new_side.items), new_side.items[word.line].syntax, word.start, kind);
+                }
+            },
+            .removed => {
+                const word = old[edit.old];
+                made.begin(old_side.items[word.line].oldLine);
+                if (!shown) continue;
+                if (word.line_break)
+                    made.add(a, removed_line_break, &.{}, 0, .removed)
+                else
+                    made.add(a, word.text(old_side.items), old_side.items[word.line].syntax, word.start, .removed);
+            },
+        }
+    }
+    // Every line break of the new side ends a row, and the last row ends with the words.
+    Always.at(.a_row_of_words_for_each_added_line, row + 1 == new_side.items.len);
+    if (row >= from and row < to) must(out.append(a, made.done(added_at.items[row])));
+    return out.items;
+}
+
+/// A row of Words as `runWords` makes it, a word at a time.
+const WordRowMaker = struct {
+    text: std.ArrayList(u8) = .empty,
+    marks: std.ArrayList(t.WordMark) = .empty,
+    syntax: std.ArrayList(t.SyntaxSpan) = .empty,
+    /// The row has its first word, of the old line `old_line` where that word is not added.
+    started: bool = false,
+    old_line: ?u32 = null,
+
+    /// The row has a word, of the old line `old_line`, or of none where it is added.
+    fn begin(made: *WordRowMaker, old_line: ?u32) void {
+        if (made.started) return;
+        made.started = true;
+        made.old_line = old_line;
+    }
+
+    /// Adds the word `text`, which was `kind` or neither, and which starts at the byte `from` of
+    /// the line whose colours are `syntax`.
+    fn add(
+        made: *WordRowMaker,
+        a: Allocator,
+        text: []const u8,
+        syntax: []const t.SyntaxSpan,
+        from: u32,
+        kind: ?t.WordKind,
+    ) void {
+        const at: u32 = @intCast(made.text.items.len);
+        const len: u32 = @intCast(text.len);
+        must(made.text.appendSlice(a, text));
+        if (kind) |changed| {
+            const last = if (made.marks.items.len == 0) null else &made.marks.items[made.marks.items.len - 1];
+            if (last != null and last.?.kind == changed and last.?.span.end == at)
+                last.?.span.end = at + len
+            else
+                must(made.marks.append(a, .{ .span = .{ .start = at, .end = at + len }, .kind = changed }));
+        }
+        for (syntax) |coloured| {
+            if (coloured.span.end <= from) continue;
+            if (coloured.span.start >= from + len) break;
+            const start = @max(coloured.span.start, from) - from + at;
+            const end = @min(coloured.span.end, from + len) - from + at;
+            const last = if (made.syntax.items.len == 0) null else &made.syntax.items[made.syntax.items.len - 1];
+            if (last != null and last.?.scope == coloured.scope and last.?.span.end == start)
+                last.?.span.end = end
+            else
+                must(made.syntax.append(a, .{ .span = .{ .start = start, .end = end }, .scope = coloured.scope }));
+        }
+    }
+
+    /// The row, of the added line at `added` of its hunk.
+    fn done(made: *const WordRowMaker, added: usize) WordRow {
+        return .{
+            .text = made.text.items,
+            .marks = made.marks.items,
+            .syntax = made.syntax.items,
+            .oldLine = made.old_line,
+            .added = added,
+        };
+    }
+};
 
 /// The lines of the new file that `hunks` show, one span per hunk that
 /// holds any, with the hunk `grown` names grown by `expand_step` lines in its direction, up to
@@ -930,15 +1520,15 @@ test "a selection of a diff's text holds parts of its rows, of one side or of bo
             .{ .kind = .context, .oldLine = 9, .newLine = 9, .text = "caf\u{e9}" },
         } },
     };
-    try expectEqualStrings("two", rowAt(hunks, 3).?.text);
-    try expectEqual(.hunk, rowAt(hunks, 5).?.kind);
-    try expectEqual(null, rowAt(hunks, 7));
-    try expectEqual(null, rowAt(hunks, 0));
+    try expectEqualStrings("two", rowAt(a, hunks, 3, false).?.text);
+    try expectEqual(.hunk, rowAt(a, hunks, 5, false).?.kind);
+    try expectEqual(null, rowAt(a, hunks, 7, false));
+    try expectEqual(null, rowAt(a, hunks, 0, false));
 
     // From the middle of "one" to the middle of "café", every line: the rows between whole.
     const unified: t.DiffTextSelection = .{ .start = .{ .row = 2, .offset = 1 }, .end = .{ .row = 6, .offset = 3 } };
-    try expectEqual(null, selectionProblem(hunks, unified));
-    try expectEqualStrings("ne\ntwo\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, unified));
+    try expectEqual(null, selectionProblem(a, hunks, unified, false));
+    try expectEqualStrings("ne\ntwo\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, unified, false));
     const marked = rows(a, hunks, 0, 100, .{ .selection = unified });
     try expectEqual(null, marked[0].selected);
     try expectEqual(t.TextSpan{ .start = 1, .end = 3 }, marked[1].selected.?);
@@ -948,7 +1538,7 @@ test "a selection of a diff's text holds parts of its rows, of one side or of bo
     // The old side alone: the added line is left out, and a line of context shows it on its side.
     var old = unified;
     old.side = .old;
-    try expectEqualStrings("ne\ntwo\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, old));
+    try expectEqualStrings("ne\ntwo\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, old, false));
     try expectEqual(null, rows(a, hunks, 0, 100, .{ .selection = old })[3].selected);
     const paired = pairs(a, hunks, 0, 100, .{ .selection = old });
     try expectEqual(t.TextSpan{ .start = 1, .end = 3 }, paired[1].left.?.selected.?);
@@ -957,29 +1547,29 @@ test "a selection of a diff's text holds parts of its rows, of one side or of bo
     try expectEqual(t.TextSpan{ .start = 0, .end = 3 }, paired[2].left.?.selected.?);
     var new = unified;
     new.side = .new;
-    try expectEqualStrings("ne\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, new));
+    try expectEqualStrings("ne\n2\n@@ -9 +9 @@\ncaf", selectedText(a, hunks, new, false));
 
     // All of it, of one side.
-    const all = selectAll(hunks, .new);
+    const all = selectAll(a, hunks, .new, false);
     try expectEqual(t.TextPlace{ .row = 6, .offset = 5 }, all.end);
-    try expectEqualStrings("@@ -1,2 +1,2 @@\none\n2\n@@ -9 +9 @@\ncaf\u{e9}", selectedText(a, hunks, all));
+    try expectEqualStrings("@@ -1,2 +1,2 @@\none\n2\n@@ -9 +9 @@\ncaf\u{e9}", selectedText(a, hunks, all, false));
     try std.testing.expect(!isEmpty(all));
 
     // The insertion point of a text view, between two characters: a selection of nothing.
     const caret: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 1 }, .end = .{ .row = 3, .offset = 1 } };
-    try expectEqual(null, selectionProblem(hunks, caret));
+    try expectEqual(null, selectionProblem(a, hunks, caret, false));
     try std.testing.expect(isEmpty(caret));
-    try expectEqualStrings("", selectedText(a, hunks, caret));
+    try expectEqualStrings("", selectedText(a, hunks, caret, false));
 
     // A selection the diff can't hold.
     const past: t.DiffTextSelection = .{ .start = .{ .row = 1, .offset = 0 }, .end = .{ .row = 7, .offset = 0 } };
-    try expectEqualStrings("the diff has no such row", selectionProblem(hunks, past).?);
+    try expectEqualStrings("the diff has no such row", selectionProblem(a, hunks, past, false).?);
     const long: t.DiffTextSelection = .{ .start = .{ .row = 2, .offset = 4 }, .end = .{ .row = 2, .offset = 4 } };
-    try expectEqualStrings("the row's text is not as long", selectionProblem(hunks, long).?);
+    try expectEqualStrings("the row's text is not as long", selectionProblem(a, hunks, long, false).?);
     const inside: t.DiffTextSelection = .{ .start = .{ .row = 6, .offset = 4 }, .end = .{ .row = 6, .offset = 5 } };
-    try expectEqualStrings("the place is inside a character", selectionProblem(hunks, inside).?);
+    try expectEqualStrings("the place is inside a character", selectionProblem(a, hunks, inside, false).?);
     const backwards: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 0 }, .end = .{ .row = 2, .offset = 0 } };
-    try expectEqualStrings("the start is after the end", selectionProblem(hunks, backwards).?);
+    try expectEqualStrings("the start is after the end", selectionProblem(a, hunks, backwards, false).?);
 
     // The same rows read again, and others.
     try std.testing.expect(sameText(hunks, hunks));
@@ -1020,4 +1610,278 @@ test "a run of a file rewritten in place pairs its lines in one pass" {
     // Each line knows its place in its kind: the last added line is the last of the added.
     const run: Run = .at(a, run_lines, 2 * n - 1);
     try expectEqual(n - 1, run.place[2 * n - 1 - run.start]);
+}
+
+/// The diff of one hunk of `hunk_lines`, from the first line of each file.
+fn wordsHunk(hunk_lines: []const t.DiffLine) []const t.DiffHunk {
+    var old: u32 = 0;
+    var new: u32 = 0;
+    for (hunk_lines) |line| {
+        old += @intFromBool(line.kind != .added);
+        new += @intFromBool(line.kind != .removed);
+    }
+    const hunk: t.DiffHunk = .{
+        .header = "@@",
+        .oldStart = 1,
+        .oldLines = old,
+        .newStart = 1,
+        .newLines = new,
+        .lines = hunk_lines,
+    };
+    return std.testing.allocator.dupe(t.DiffHunk, &.{hunk}) catch @panic("out of memory");
+}
+
+/// The row of Words that the run `removed` to `added` is, one line each.
+fn wordsOf(a: Allocator, removed: []const u8, added: []const u8) t.DiffRow {
+    const hunks = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = removed },
+        .{ .kind = .added, .newLine = 1, .text = added },
+    });
+    defer std.testing.allocator.free(hunks);
+    const all = wordRows(a, hunks, 0, 100, .{});
+    std.debug.assert(all.len == 2);
+    return all[1];
+}
+
+test "a word is a run of letters, digits and _, a run of white space, or any other character alone" {
+    const expectEqual = std.testing.expectEqual;
+    try expectEqual(5, wordLength("count;"));
+    try expectEqual(1, wordLength(";"));
+    try expectEqual(8, wordLength("a_b2_c3d+"));
+    // A character of UTF-8 is a letter: the word stays whole.
+    try expectEqual(5, wordLength("caf\u{e9}!"));
+    try expectEqual(3, wordLength(" \t x"));
+    try expectEqual(1, wordLength("->"));
+    // A line break is a word of its own, and ends white space.
+    try expectEqual(1, wordLength("\n\n"));
+    try expectEqual(2, wordLength("  \nx"));
+    try expectEqual(0, wordLength(""));
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const side: []const t.DiffLine = &.{
+        .{ .kind = .removed, .text = "alpha  beta" },
+        .{ .kind = .removed, .text = "x;" },
+    };
+    const words = cutWords(arena.allocator(), side);
+    try expectEqual(6, words.len);
+    try std.testing.expectEqualStrings("  ", words[1].text(side));
+    try std.testing.expect(words[3].line_break);
+    try std.testing.expectEqualStrings("\n", words[3].text(side));
+    try std.testing.expectEqualStrings(";", words[5].text(side));
+}
+
+test "the layout Words marks the words removed and added, a removed line break as one" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqualSlices = std.testing.expectEqualSlices;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // `count` and `amount` differ, and the `;` does not.
+    const counted = wordsOf(a, "count;", "amount;");
+    try expectEqual(.changed, counted.kind);
+    try expectEqualStrings("countamount;", counted.text);
+    try expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 0, .end = 5 }, .kind = .removed },
+        .{ .span = .{ .start = 5, .end = 11 }, .kind = .added },
+    }, counted.words);
+    try expectEqual(null, counted.changed);
+
+    // A change of white space alone is marked.
+    const spaced = wordsOf(a, "alpha beta", "alpha  beta");
+    try expectEqualStrings("alpha   beta", spaced.text);
+    try expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 5, .end = 6 }, .kind = .removed },
+        .{ .span = .{ .start = 6, .end = 8 }, .kind = .added },
+    }, spaced.words);
+
+    // Two lines joined: the removed line break shows among the removed words.
+    const joined = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 4, .text = "one" },
+        .{ .kind = .removed, .oldLine = 5, .text = "two" },
+        .{ .kind = .added, .newLine = 4, .text = "one two" },
+    });
+    defer std.testing.allocator.free(joined);
+    try expectEqual(2, wordCount(joined));
+    const one = wordRows(a, joined, 0, 10, .{});
+    try expectEqualStrings("one" ++ removed_line_break ++ " two", one[1].text);
+    try expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 3, .end = 6 }, .kind = .removed },
+        .{ .span = .{ .start = 6, .end = 7 }, .kind = .added },
+    }, one[1].words);
+    // Its first word is of the old line 4, and it is the new line 4.
+    try expectEqual(.{ 4, 4 }, .{ one[1].oldLine.?, one[1].newLine.? });
+    // Copied as drawn, the removed words too.
+    const all = selectAll(a, joined, null, true);
+    try expectEqualStrings("@@\none" ++ removed_line_break ++ " two", selectedText(a, joined, all, true));
+
+    // A paragraph rewrapped: a row for each new line, each with the words its line has.
+    const rewrapped = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = "the quick brown fox" },
+        .{ .kind = .removed, .oldLine = 2, .text = "jumps over" },
+        .{ .kind = .added, .newLine = 1, .text = "the quick" },
+        .{ .kind = .added, .newLine = 2, .text = "brown fox jumps over" },
+    });
+    defer std.testing.allocator.free(rewrapped);
+    const wrapped = wordRows(a, rewrapped, 0, 10, .{});
+    try expectEqual(3, wrapped.len);
+    try expectEqualStrings("the quick ", wrapped[1].text);
+    try expectEqualSlices(t.WordMark, &.{.{ .span = .{ .start = 9, .end = 10 }, .kind = .removed }}, wrapped[1].words);
+    try expectEqualStrings("brown fox" ++ removed_line_break ++ " jumps over", wrapped[2].text);
+    try expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 9, .end = 12 }, .kind = .removed },
+        .{ .span = .{ .start = 12, .end = 13 }, .kind = .added },
+    }, wrapped[2].words);
+    // "brown" was of the old line 1.
+    try expectEqual(.{ 1, 2 }, .{ wrapped[2].oldLine.?, wrapped[2].newLine.? });
+    // A row that starts with an added word names no old line.
+    try expectEqual(null, wordsOf(a, "b", "a b").oldLine);
+
+    // A side of 8 KiB is not compared: the run has the rows of the unified layout.
+    const long: [word_limit]u8 = @splat('x');
+    const too_long = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = &long },
+        .{ .kind = .added, .newLine = 1, .text = "y" },
+    });
+    defer std.testing.allocator.free(too_long);
+    try expectEqual(3, wordCount(too_long));
+    const unified = wordRows(a, too_long, 0, 10, .{});
+    try expectEqual(.{ .removed, .added }, .{ unified[1].kind, unified[2].kind });
+    try expectEqual(0, unified[2].words.len);
+    // One byte less is compared.
+    const short = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = long[1..] },
+        .{ .kind = .added, .newLine = 1, .text = "y" },
+    });
+    defer std.testing.allocator.free(short);
+    try expectEqual(2, wordCount(short));
+    try expectEqual(.changed, wordRows(a, short, 1, 1, .{})[0].kind);
+}
+
+test "the rows of Words follow the new file's lines, each run's gutter standing for the run" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks = wordsHunk(&.{
+        .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" }, // row 2 of the unified rows
+        // A run of two removed lines and one added: one row, which stands for rows 3 to 5.
+        .{ .kind = .removed, .oldLine = 2, .text = "b c" },
+        .{ .kind = .added, .newLine = 2, .text = "b d" },
+        .{ .kind = .removed, .oldLine = 3, .text = "e" },
+        .{ .kind = .context, .oldLine = 4, .newLine = 3, .text = "f" },
+        // Two lines removed alone: a removed row each, which stand for rows 7 and 8.
+        .{ .kind = .removed, .oldLine = 5, .text = "g" },
+        .{ .kind = .removed, .oldLine = 6, .text = "h" },
+        .{ .kind = .context, .oldLine = 7, .newLine = 4, .text = "i" },
+    });
+    defer std.testing.allocator.free(hunks);
+    try expectEqual(7, wordCount(hunks));
+    // The second line of the run is picked, the rest not.
+    const picks: []const bool = &.{ false, false, true, false, false, false, false, false };
+    const marks: Marks = .{ .picks = picks, .toggles = true, .words = true };
+    const all = wordRows(a, hunks, 0, 100, marks);
+    try expectEqual(7, all.len);
+    for (all, 1..) |row, place| try expectEqual(place, row.row);
+    try expectEqual(.{ .hunk, t.RowSpan{ .from = 1, .to = 1 } }, .{ all[0].kind, all[0].lines.? });
+    try expectEqual(.{ .context, t.RowSpan{ .from = 2, .to = 2 } }, .{ all[1].kind, all[1].lines.? });
+    const run = all[2];
+    try expectEqual(.changed, run.kind);
+    // The words removed come before those added, the removed line's "e" among them.
+    try expectEqualStrings("b c" ++ removed_line_break ++ "ed", run.text);
+    try expectEqual(t.RowSpan{ .from = 3, .to = 5 }, run.lines.?);
+    try expectEqual(.{ .some, true }, .{ run.inclusion.?, run.toggles });
+    try expectEqual(.{ 2, 2 }, .{ run.oldLine.?, run.newLine.? });
+    try expectEqual(.{ .context, t.RowSpan{ .from = 6, .to = 6 } }, .{ all[3].kind, all[3].lines.? });
+    try expectEqual(.{ null, false }, .{ all[3].inclusion, all[3].toggles });
+    for (all[4..6]) |removed| {
+        try expectEqual(.removed, removed.kind);
+        try expectEqual(t.RowSpan{ .from = 7, .to = 8 }, removed.lines.?);
+        try expectEqual(.{ .none, true }, .{ removed.inclusion.?, removed.toggles });
+    }
+    try expectEqual(.some, all[0].inclusion.?);
+    // A page of them is the rows of the whole list from its first.
+    for (0..all.len) |offset| {
+        const page = wordRows(a, hunks, offset, 2, marks);
+        for (page, all[offset..][0..page.len]) |made, whole| {
+            try expectEqual(whole.row, made.row);
+            try expectEqualStrings(whole.text, made.text);
+        }
+    }
+    // The row after the last hunk comes after them.
+    var grows = hunks[0];
+    grows.growsDown = true;
+    try expectEqual(8, endRow(&.{grows}, .{ .grows = true, .words = true }).?.row);
+    try expectEqual(10, endRow(&.{grows}, .{ .grows = true }).?.row);
+
+    // The text selected in Words shows on its rows, and on no row of the other layouts.
+    const selection: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 2 }, .end = .{ .row = 4, .offset = 1 } };
+    try expectEqual(null, selectionProblem(a, hunks, selection, true));
+    const selected = wordRows(a, hunks, 2, 2, .{ .selection = selection, .words = true });
+    try expectEqual(t.TextSpan{ .start = 2, .end = @intCast(run.text.len) }, selected[0].selected.?);
+    try expectEqual(t.TextSpan{ .start = 0, .end = 1 }, selected[1].selected.?);
+    try expectEqual(null, rows(a, hunks, 0, 100, .{ .selection = selection, .words = true })[2].selected);
+    try expectEqualStrings("c" ++ removed_line_break ++ "ed\nf", selectedText(a, hunks, selection, true));
+    // A row of Words has no side, nor a place past its text as drawn.
+    var sided = selection;
+    sided.side = .old;
+    try expectEqualStrings("a row of Words has no side", selectionProblem(a, hunks, sided, true).?);
+    const past: t.DiffTextSelection = .{ .start = .{ .row = 3, .offset = 9 }, .end = .{ .row = 3, .offset = 9 } };
+    try expectEqualStrings("the row's text is not as long", selectionProblem(a, hunks, past, true).?);
+    try expectEqualStrings("the diff has no such row", selectionProblem(a, hunks, .{
+        .start = .{ .row = 1, .offset = 0 },
+        .end = .{ .row = 8, .offset = 0 },
+    }, true).?);
+}
+
+test "a row of Words takes the colours of its removed words from their old lines, the rest from its line" {
+    const expectEqualSlices = std.testing.expectEqualSlices;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks = wordsHunk(&.{
+        .{ .kind = .removed, .oldLine = 1, .text = "var x", .syntax = &.{
+            .{ .span = .{ .start = 0, .end = 3 }, .scope = .keyword },
+        } },
+        .{ .kind = .added, .newLine = 1, .text = "let x = \"s\"", .syntax = &.{
+            .{ .span = .{ .start = 0, .end = 3 }, .scope = .keyword },
+            .{ .span = .{ .start = 8, .end = 11 }, .scope = .string },
+        } },
+    });
+    defer std.testing.allocator.free(hunks);
+    const row = wordRows(a, hunks, 1, 1, .{})[0];
+    // "varlet x = \"s\"": `var` of the old line, `let` and the string of the new one, the string's
+    // quotes and its word each a word and one span.
+    try std.testing.expectEqualStrings("varlet x = \"s\"", row.text);
+    try expectEqualSlices(t.SyntaxSpan, &.{
+        .{ .span = .{ .start = 0, .end = 6 }, .scope = .keyword },
+        .{ .span = .{ .start = 11, .end = 14 }, .scope = .string },
+    }, row.syntax);
+}
+
+test "a comparison of words that costs too much marks them all removed and added" {
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Two lines under 8 KiB of 1,300 words and their spaces, which share the spaces alone: more
+    // than twice `edit_limit` edits.
+    const n = 1300;
+    var old: std.ArrayList(u8) = .empty;
+    var new: std.ArrayList(u8) = .empty;
+    for (0..n) |i| {
+        const space = if (i == 0) "" else " ";
+        try old.print(a, "{s}a{d}", .{ space, i });
+        try new.print(a, "{s}b{d}", .{ space, i });
+    }
+    try std.testing.expect(old.items.len < word_limit);
+    const row = wordsOf(a, old.items, new.items);
+    // Each side is marked whole, its spaces too.
+    try std.testing.expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 0, .end = @intCast(old.items.len) }, .kind = .removed },
+        .{ .span = .{ .start = @intCast(old.items.len), .end = @intCast(row.text.len) }, .kind = .added },
+    }, row.words);
+    try expectEqual(old.items.len + new.items.len, row.text.len);
 }

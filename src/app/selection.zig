@@ -31,6 +31,9 @@ pub const Selection = struct {
     asked: Held(t.DiffRequest) = .{},
     /// The text of the diff shown that is selected, which `diff.copy` copies.
     diff_text: ?t.DiffTextSelection = null,
+    /// The text selected names rows of the layout Words, which it was selected in: it holds while
+    /// diffs are shown so, and none of it holds in another layout (`Window.diffText`).
+    diff_text_words: bool = false,
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
@@ -46,14 +49,18 @@ pub const Selection = struct {
     /// selected is of the working tree: the kind of a file selected before says nothing of the
     /// commits selected after it, whose diff a stash that goes would clear. The files of commits
     /// are those of the commits selected. Text selected is of the diff shown.
-    pub fn consistent(selection: *const Selection) void {
+    pub fn consistent(selection: *const Selection, gpa: std.mem.Allocator) void {
         const diff = selection.diff.get();
         Always.at(.diff_shown_with_its_hunks, selection.diff_shown == (diff != null));
         if (diff) |shown| {
             Always.at(.diff_shown_with_the_number_of_its_read, selection.diff_read != 0);
             Always.at(.diff_expands_as_its_hunks_say, selection.diff_can_expand == shown.canExpand());
             if (selection.diff_text) |text| {
-                Always.at(.text_selected_of_the_diff_shown, diffs.selectionProblem(shown.hunks, text) == null);
+                // The rows of Words are made to be read.
+                var arena: std.heap.ArenaAllocator = .init(gpa);
+                defer arena.deinit();
+                const problem = diffs.selectionProblem(arena.allocator(), shown.hunks, text, selection.diff_text_words);
+                Always.at(.text_selected_of_the_diff_shown, problem == null);
             }
         } else {
             Always.at(.no_diff_shown_none_read_or_expanded, selection.diff_read == 0);
@@ -132,7 +139,14 @@ pub fn clearFileSelection(app: *Window) void {
     app.selection.diff_hid_whitespace = false;
     app.selection.diff_read = 0;
     app.selection.asked.clear();
-    app.selection.consistent();
+    app.selection.consistent(app.gpa);
+}
+
+/// The text selected of the diff shown, where it names rows of the layout diffs are shown in: of
+/// Words in Words, and of the unified rows in the others (`Selection.diff_text_words`).
+pub fn diffText(app: *const Window) ?t.DiffTextSelection {
+    const text = app.selection.diff_text orelse return null;
+    return if (app.selection.diff_text_words == (app.shared.layout == .words)) text else null;
 }
 
 /// The diff that is shown, if it is of a file of `of`: the view of that

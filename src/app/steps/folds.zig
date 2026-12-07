@@ -134,14 +134,18 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
-        // without rows.
+        // without rows. The text of the layout Words names its rows.
         .@"Op.SelectDiffText" => {
             const hunks = app.shownHunks();
+            const words = app.shared.layout == .words;
+            var arena: std.heap.ArenaAllocator = .init(app.gpa);
+            defer arena.deinit();
             app.selection.diff_text = switch (call.action) {
                 .@"diff.text.select" => |selection| selection,
-                .@"diff.text.selectAll" => |of| diffs.selectAll(hunks, of.side),
+                .@"diff.text.selectAll" => |of| diffs.selectAll(arena.allocator(), hunks, of.side, words),
             };
-            app.selection.consistent();
+            app.selection.diff_text_words = words;
+            app.selection.consistent(app.gpa);
         },
         // The text, an option, or nothing (docs/adr/index.md#0153).
         .@"Op.FilterChanges" => switch (call.action) {
@@ -400,7 +404,7 @@ fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void
     // The read was numbered when it was asked for, and no diff asked for after it is shown.
     Always.at(.diff_read_was_asked_for, read != 0 and read <= app.diff_reads);
     Always.at(.diff_shown_no_older_than_before, read >= selection.diff_read);
-    defer selection.consistent();
+    defer selection.consistent(app.gpa);
     // Text selected stays so while the rows it is of read the same.
     if (selection.diff.get()) |before| {
         if (!diffs.sameText(before.hunks, diff.hunks)) selection.diff_text = null;

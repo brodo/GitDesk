@@ -405,8 +405,12 @@ fn diffArea(
             .items = diffs.rows(a, hunks, 0, diffs.range, marks),
         },
         .pairs = switch (app.shared.layout) {
-            .unified => .{ .total = 0, .items = &.{} },
+            .unified, .words => .{ .total = 0, .items = &.{} },
             .split => .{ .total = diffs.pairCount(hunks), .items = diffs.pairs(a, hunks, 0, diffs.range, marks) },
+        },
+        .words = switch (app.shared.layout) {
+            .unified, .split => .{ .total = 0, .items = &.{} },
+            .words => .{ .total = diffs.wordCount(hunks), .items = diffs.wordRows(a, hunks, 0, diffs.range, marks) },
         },
         .end = diffs.endRow(hunks, marks),
         .selectable = kind == .working and app.selectableDiff() != null,
