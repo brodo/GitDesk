@@ -542,22 +542,30 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, `src/exec/` its executors, and `src/syntax/` the tokeniser of
-  TextMate grammars, on Oniguruma, which only the executors import
-  ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md))
+  TextMate grammars, on Oniguruma, which only the executors import, with the grammars the build
+  ships ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md))
 - `askpass/`: The askpass helper, the program git and ssh start to ask the person through the
   executors ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - `shells/macos/`: The macOS shell, a Swift package
 - `third_party/`: nightwatch, with two patches
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
-  git-native-issuez and Oniguruma are packages `build.zig.zon` names by their URL and hash, and
-  no copy. `THIRD_PARTY_NOTICES.md` names the three with their licenses, beside Zig's standard
-  library and compiler-rt and what they ported from musl and LLVM, which the app holds too; the
+  git-native-issuez, Oniguruma, the grammars of languages (the package tm-grammars, Visual
+  Studio Code's grammar of YAML and taplo's of TOML) and GitHub's linguist are packages
+  `build.zig.zon` names by their URL and hash, and no copy. `THIRD_PARTY_NOTICES.md` names them
+  with their licenses, the 204 grammars of tm-grammars each with the notice it carries, which
+  `zig build notices` writes, and vscode-textmate, whose design the tokeniser follows, beside
+  Zig's standard library and compiler-rt and what they ported from musl and LLVM, which the app
+  holds too; the
   macOS app carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`,
   an entry for each version, both of which the build hands the core
 - `RELEASE_NOTES.md`: What each version brought, which About shows
 - `tools/`: The replay of a recorded session, the program that asks git for the build a log
-  names (`tools/build_name.zig`), the rules of GitDesk's layers, which the app
+  names (`tools/build_name.zig`), the program that converts and packs the grammars the app
+  ships, with the list of them and their sources, makes the table of the languages of files and
+  writes the grammars' notices (`tools/grammars.zig`), and what runs vscode-textmate in node for
+  the test of the tokeniser (`tools/syntax_reference.js`), the rules of GitDesk's layers, which
+  the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a
@@ -593,9 +601,11 @@ zig build test-fast --fork=../uim
 ```
 
 `zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and
-the macOS shell's layer, the parsers of git's output beside the executors, the scripts of the
-simulation, and the exploration with two seeds and a small budget held to the invariants alone,
-in half a minute and with no git. `zig build test-sim` runs the
+the macOS shell's layer, the parsers of git's output beside the executors, the tokeniser of
+grammars and `zig build test-syntax`, which compares it on the grammars the app ships with the
+tokens of vscode-textmate in `test/syntax/`, the check that `THIRD_PARTY_NOTICES.md` holds the
+grammars' notices, the scripts of the simulation, and the exploration with two seeds and a small
+budget held to the invariants alone, in half a minute and with no git and no node. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
 first and `-Dseeds=…` runs again; a job of GitHub Actions runs it each day
@@ -681,6 +691,12 @@ Other build steps:
   `zig build -p <folder>` installs them there instead, and `zig build shell -p <folder>` builds
   the macOS shell on the core there
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
+- `zig build notices`: Writes the notices of the grammars the app ships, the last section of
+  `THIRD_PARTY_NOTICES.md`, from those their packages carry
+- `zig build syntax-reference -Dvscode-textmate`: Fetches vscode-textmate and vscode-oniguruma
+  and runs them in node on the files of `test/syntax/`, whose tokens it writes beside them, for
+  `zig build test-syntax` to compare the tokeniser with; it needs node, and is run after a
+  change to the grammars or to the files
 - `zig build bench`: Measures what the view models of the history, a commit's menu and the
   changes view cost with a long history or many changed files, and what a `shown` event costs
   with one window of a repository and with three (`bench/view_models_bench.zig`);

@@ -298,6 +298,11 @@ pub fn build(b: *std.Build) void {
     // tests run on grammars of their own, and need no grammar the build fetches.
     const syntax = addSyntax(b, target, optimize, sanitize_thread, machine);
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = syntax })).step);
+    // The grammars the app ships, converted and packed by `tools/grammars.zig`, and the table of
+    // the languages of files, as the module `gitdesk_grammars` the executors embed; the notices
+    // of the grammars in `THIRD_PARTY_NOTICES.md`; and the test of the tokeniser against
+    // vscode-textmate on them.
+    const grammars = addGrammars(b, target, optimize, machine_imports, build_name, syntax, fast_step);
 
     // The core as the shells link it: the machine, the app core, the executors and the C ABI.
     const core = b.createModule(.{
@@ -316,6 +321,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_askpass", .module = askpass_module },
             .{ .name = "gitdesk_build", .module = build_name },
             .{ .name = "gitdesk_syntax", .module = syntax },
+            .{ .name = "gitdesk_grammars", .module = grammars },
         },
     });
     // The installed static library, with the header: what the macOS shell links and reads.
@@ -710,6 +716,141 @@ fn addSyntax(
         .flags = &.{ "-std=c99", "-DONIG_STATIC", "-fno-sanitize=undefined" },
     });
     return module;
+}
+
+/// The files the tokeniser is compared with vscode-textmate on, in `test/syntax/`, each with the
+/// scope name of its grammar: languages of code, of text, code inside another language, which
+/// includes the other's grammar by its scope name (a block of code in Markdown, the script and
+/// the style of a page of HTML), and the grammars of YAML and TOML that are not tm-grammars'.
+const syntax_samples = [_]struct { []const u8, []const u8 }{
+    .{ "sample.ts", "source.ts" },
+    .{ "sample.cpp", "source.cpp" },
+    .{ "sample.md", "text.html.markdown" },
+    .{ "sample.html", "text.html.basic" },
+    .{ "sample.yaml", "source.yaml" },
+    .{ "sample.toml", "source.toml" },
+};
+
+/// The grammars the app ships, as `tools/grammars.zig` converts and packs them, the module
+/// `gitdesk_grammars` (docs/adr/0288-the-diff-is-coloured-by-its-language.md, decision 4). And
+/// beside it: `zig build notices`, which writes their notices into `THIRD_PARTY_NOTICES.md`,
+/// whose check `test-fast` runs; `test-syntax`, the tokeniser on them, compared with the tokens
+/// of vscode-textmate in `test/syntax/`, which `test-fast` runs too; and
+/// `zig build syntax-reference -Dvscode-textmate`, which writes those tokens with node.
+fn addGrammars(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    machine_imports: []const std.Build.Module.Import,
+    build_name: *std.Build.Module,
+    syntax: *std.Build.Module,
+    fast_step: *std.Build.Step,
+) *std.Build.Module {
+    // The program runs where the build does, on a tokeniser built for it, which checks the
+    // grammars' regexes on Oniguruma.
+    const host = b.graph.host;
+    const host_machine = addModules(b, host, .fast, null, machine_imports, build_name).machine;
+    const tool = b.addExecutable(.{
+        .name = "gitdesk-grammars",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/grammars.zig"),
+            .target = host,
+            .optimize = .fast,
+            .imports = &.{.{ .name = "gitdesk_syntax", .module = addSyntax(b, host, .fast, null, host_machine) }},
+        }),
+    });
+    // The packages' archives hold their folders.
+    const packages = [_]std.Build.LazyPath{
+        b.dependency("tm_grammars", .{}).path("package"),
+        b.dependency("yaml_grammar", .{}).path("YAML-Syntax-Highlighter-53d38bbc66b704803de54ffce5b251bf97211c60"),
+        b.dependency("taplo", .{}).path("taplo-08f343be02ce1b20296470396a42f0fa47820449"),
+        b.dependency("linguist", .{}).path("linguist-9.8.1"),
+    };
+
+    const convert = b.addRunArtifact(tool);
+    convert.addArg("grammars");
+    for (packages) |p| convert.addDirectoryArg(p);
+    const out = convert.addOutputDirectoryArg("grammars");
+    const grammars = b.createModule(.{
+        .root_source_file = out.path(b, "grammars.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "gitdesk_syntax", .module = syntax }},
+    });
+
+    const notices = b.path("THIRD_PARTY_NOTICES.md");
+    const write_notices = b.addRunArtifact(tool);
+    write_notices.addArg("notices");
+    for (packages) |p| write_notices.addDirectoryArg(p);
+    write_notices.addFileArg(notices);
+    const written = write_notices.addOutputFileArg("THIRD_PARTY_NOTICES.md");
+    const update_notices = b.addUpdateSourceFiles();
+    update_notices.addCopyFileToSource(written, "THIRD_PARTY_NOTICES.md");
+    b.step("notices", "Write the notices of the grammars the app ships into THIRD_PARTY_NOTICES.md")
+        .dependOn(&update_notices.step);
+    const check_notices = b.addRunArtifact(tool);
+    check_notices.addArg("notices");
+    for (packages) |p| check_notices.addDirectoryArg(p);
+    check_notices.addFileArg(notices);
+    check_notices.addArg("--check");
+    fast_step.dependOn(&check_notices.step);
+
+    const samples = b.addOptions();
+    var names: [syntax_samples.len][]const u8 = undefined;
+    for (syntax_samples, &names) |s, *name| name.* = s[0];
+    samples.addOption([]const []const u8, "samples", &names);
+    const syntax_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/syntax_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "gitdesk_syntax", .module = syntax },
+                .{ .name = "gitdesk_grammars", .module = grammars },
+                .{ .name = "syntax_samples", .module = samples.createModule() },
+            },
+        }),
+    });
+    const syntax_step = b.step("test-syntax", "Compare the tokeniser on the grammars shipped with vscode-textmate");
+    syntax_step.dependOn(&b.addRunArtifact(syntax_tests).step);
+    fast_step.dependOn(syntax_step);
+
+    // Only this build fetches vscode-textmate and vscode-oniguruma.
+    const reference_step = b.step(
+        "syntax-reference",
+        "With -Dvscode-textmate: write test/syntax/'s tokens by vscode-textmate, in node",
+    );
+    const fetch_reference = b.option(
+        bool,
+        "vscode-textmate",
+        "Fetch vscode-textmate and vscode-oniguruma, which syntax-reference runs",
+    ) orelse false;
+    if (!fetch_reference) {
+        reference_step.dependOn(&b.addFail("syntax-reference fetches vscode-textmate with -Dvscode-textmate").step);
+        return grammars;
+    }
+    const textmate = b.lazyDependency("vscode_textmate", .{}) orelse return grammars;
+    const oniguruma = b.lazyDependency("vscode_oniguruma", .{}) orelse return grammars;
+    const list = b.addRunArtifact(tool);
+    list.addArg("list");
+    for (packages) |p| list.addDirectoryArg(p);
+    const node = b.addSystemCommand(&.{"node"});
+    node.addFileArg(b.path("tools/syntax_reference.js"));
+    node.addFileArg(textmate.path("package/release/main.js"));
+    node.addDirectoryArg(oniguruma.path("package/release"));
+    node.addFileArg(list.captureStdOut(.{ .basename = "grammars.txt" }));
+    const tokens = node.addOutputDirectoryArg("tokens");
+    const update_tokens = b.addUpdateSourceFiles();
+    for (syntax_samples) |s| {
+        node.addFileArg(b.path(b.fmt("test/syntax/{s}", .{s[0]})));
+        node.addArg(s[1]);
+        update_tokens.addCopyFileToSource(
+            tokens.path(b, b.fmt("{s}.tokens", .{s[0]})),
+            b.fmt("test/syntax/{s}.tokens", .{s[0]}),
+        );
+    }
+    reference_step.dependOn(&update_tokens.step);
+    return grammars;
 }
 
 /// The test of the simulation in the file `path`, built `optimize` on `modules`, which reads

@@ -126,6 +126,22 @@ pub const Source = struct {
     }
 };
 
+/// Whether Oniguruma compiles a rule's regex as a scanner does, `\A` and `\G` allowed. Readies
+/// Oniguruma.
+pub fn compiles(arena: Allocator, raw: []const u8) !bool {
+    onig.initialize();
+    const s: Source = try .init(arena, raw, .end);
+    var einfo: onig.ErrorInfo = .{};
+    var regex: ?*onig.Regex = null;
+    const p: [*]const u8 = if (s.source.len == 0) "" else s.source.ptr;
+    const options = onig.option_capture_group;
+    if (onig.onig_new(&regex, p, p + s.source.len, options, onig.utf8(), onig.defaultSyntax(), &einfo) != onig.normal) {
+        return false;
+    }
+    onig.onig_free(regex.?);
+    return true;
+}
+
 fn captureText(line: []const u8, capture: Capture) []const u8 {
     if (capture.start < 0 or capture.end <= capture.start) return "";
     return line[@intCast(capture.start)..@intCast(capture.end)];
@@ -365,4 +381,6 @@ test "a scanner finds the match that starts first, the regex listed first at a t
     var bad: SourceList = .{};
     try bad.push(a, try Source.init(a, "(", .{ .rule = 1, .part = 0 }));
     try std.testing.expectError(error.BadRegex, bad.compile(std.testing.allocator, false, false));
+    try std.testing.expect(!try compiles(a, "("));
+    try std.testing.expect(try compiles(a, "\\G(a)\\z"));
 }

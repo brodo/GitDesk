@@ -835,18 +835,25 @@ How an executor works:
   - `convert.zig`: a grammar's JSON made a block, its rules compiled once each where the
     grammar's patterns first reach them, as `RuleFactory` compiles them, each include within the
     grammar resolved to its rule; an include of `$base` and one of another grammar by its scope
-    name, with or without an entry of its repository, stay rules of their own;
+    name, with or without an entry of its repository, stay rules of their own. A key given twice
+    is its last, as JavaScript reads it;
+  - `files.zig`: `Table`, a file's language as its grammar's scope name: by the file's whole
+    name, else by the longest end of its name from a dot, else by its first line, `<?xml` or a
+    `#!` whose interpreter it reads as linguist does, case aside, as GitHub Desktop knows a
+    language by name and extension and then by the first line;
   - `regex.zig`: a rule's regex with `\z` rewritten and its variants where `\A` and `\G` may not
     match, an end's back-references filled in by its begin's groups, and the scanner of a list of
     them, searched as Oniguruma's set below 1000 bytes of line and by each regex alone, with its
     last result kept for the text, above;
-  - `grammar.zig`: `Languages`, the blocks by scope name, read where first needed (`Blocks`),
-    and the grammars made of them, each a language's block and the blocks its includes reach,
-    one thread's at a time (`acquire`, `release`) and kept with their scanners while the app
-    runs. A rule's patterns leave out an include the tokeniser has nothing for, and a rule whose
-    patterns are all such, as vscode-textmate leaves them out; the root of another grammar is
-    taken to be there where its scope is known, so that its block is read only when a line
-    reaches it. A rule reached again while its patterns are collected adds nothing more;
+  - `grammar.zig`: `Languages`, the blocks by scope name, read, and unpacked from raw flate
+    where packed, where first needed (`Blocks`), and the grammars made of them, each a
+    language's block and the blocks its includes reach, one thread's at a time (`acquire`, or
+    `acquireFile` with a file's path and first line by the table, and `release`) and kept with
+    their scanners while the app runs; and `badRegex`, the first regex of a block Oniguruma
+    doesn't compile. A rule's patterns leave out an include the tokeniser has nothing for, and
+    a rule whose patterns are all such, as vscode-textmate leaves them out; the root of another
+    grammar is taken to be there where its scope is known, so that its block is read only when
+    a line reaches it. A rule reached again while its patterns are collected adds nothing more;
   - `tokenizer.zig`: `Lines`, a file's lines tokenised in order, the stack of the rules open
     kept from one to the next, each line's tokens made its spans, `start`, `end` and a
     `SyntaxScope`, joined where two of a case meet; past its deadline a line fails as
@@ -854,3 +861,29 @@ How an executor works:
 
   Its tests, in `test-fast`, run on grammars of their own (`tests.zig`), and need no grammar
   the build fetches.
+- **The grammars the app ships,** the module `gitdesk_grammars`, which the executors alone
+  import beside `gitdesk_syntax`: `entries`, each grammar's scope name and its block packed as
+  raw flate, embedded, with its length unpacked, and `table`, the `Table` of the languages of
+  files. An executor tokenises a file so:
+
+      const grammars = @import("gitdesk_grammars");
+      var languages: Languages = .init(gpa, io, &grammars.entries, grammars.table);
+      const grammar = try languages.acquireFile(path, first_line) orelse return; // no colours
+      defer languages.release(grammar);
+
+  `tools/grammars.zig`, a program of the build, writes the module from the packages
+  `build.zig.zon` names ([ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md),
+  decisions 4 and 5). Its list `shipped` names each grammar by its package and file, with the
+  licence tm-grammars' `NOTICE` gives it, which the program checks: 204 of tm-grammars (those
+  whose licence is named and lets them be shipped, with `cpp-macro`, which the grammar of C++
+  includes), the five files of Visual Studio Code's YAML and taplo's TOML. It converts each to
+  its block, checks that `Block` reads it and that Oniguruma compiles each regex but an end with
+  back-references (`badRegex`), and packs it at the best compression of the standard library's
+  flate; a grammar that fails fails the build. The table is linguist's `languages.yml`: each
+  file name, extension and interpreter of a language, in lower case, with the scope name of its
+  grammar, the one the list names the language for or else the one its `tm_scope` names. A name
+  linguist gives languages of more than one grammar is the grammar's whose first extension it
+  is, else the one the list `preferred` gives it, as GitHub Desktop does, else none's. Its other
+  mode writes the notices the grammars carry into `THIRD_PARTY_NOTICES.md`, each text once with
+  the files and links of the grammars it holds for (`zig build notices`), or checks that the
+  file holds them, in `test-fast`.

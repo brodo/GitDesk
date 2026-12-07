@@ -58,7 +58,9 @@ Beside these documents:
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
 - [src/syntax/](../src/syntax/): The tokeniser of TextMate grammars, on Oniguruma, which the
-  executors alone import ([architecture-executors.md](architecture-executors.md))
+  executors alone import, with the grammars the app ships, which
+  [tools/grammars.zig](../tools/grammars.zig) converts and packs as the module
+  `gitdesk_grammars` ([architecture-executors.md](architecture-executors.md))
 - [src/issues.zig](../src/issues.zig): The issues git-native-issuez reads, in the machine's
   types, for the executor of the issues and the fake git
   ([architecture-executors.md](architecture-executors.md))

@@ -46,7 +46,8 @@ in dark mode. What was done once says so.
 - [ ] Several windows: each a little below and right of the one before, titled by its repository
   or "No Repository", the Window menu listing them; the settings and About in windows of their
   own, dimmed minimize and zoom, closed by their buttons, ⌘W and Escape; About's release notes
-  and third-party notices scrolled to their end and read by VoiceOver; the app with no window
+  and third-party notices scrolled to their end and read by VoiceOver, the notices, some 330 KB
+  with those of the grammars, shown at once; the app with no window
   after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
   at the next start, the one used last in front
 - [ ] A logout of macOS, and a restart, while a push runs: GitDesk shows "Quitting…" with the

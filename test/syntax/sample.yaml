@@ -1,0 +1,39 @@
+%YAML 1.2
+---
+# The settings of a workflow, written for the test of the tokeniser.
+name: Tests
+on:
+  push:
+    branches: [main, "release/*"]
+  pull_request: {}
+env:
+  ZIG_VERSION: 0.17.1
+  RETRIES: 3
+  RATIO: 0.75
+  ENABLED: true
+  NOTHING: null
+  EMPTY: ~
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          zig build test-fast
+          echo "done" # not a comment of YAML
+      - name: Folded
+        run: >-
+          zig build
+          --summary all
+    anchors:
+      base: &base
+        retries: 2
+      merged:
+        <<: *base
+        extra: 'single ''quoted'' text'
+dates: [2026-12-07, 2026-12-07T10:00:00Z]
+binary: !!binary |
+  R0lGODlhDAAMAIQAAP//9/X17unp5WZmZgAAAOfn515eXvPz7Y6OjuDg4J+fn5
+...

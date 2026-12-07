@@ -1,0 +1,37 @@
+# The manifest of a package, written for the test of the tokeniser.
+[package]
+name = "tasks"
+version = "1.0.0"
+edition = '2024'
+authors = ["A. Person <a@example.com>"]
+description = """
+A store of tasks,
+over more than one line."""
+license-file = 'LICENSE'
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"], optional = true }
+log = "0.4"
+
+[dev-dependencies.tempfile]
+version = "3"
+
+[profile.release]
+lto = true
+opt-level = 3
+debug = false
+ratio = 0.5
+big = 1_000_000
+hex = 0xDEAD_BEEF
+inf = +inf
+date = 1979-05-27T07:32:00-08:00
+local = 07:32:00
+
+[[bin]]
+name = "tasks"
+path = "src/main.rs"
+
+[[bin]]
+name = "tasks-cli"
+"quoted key" = 'literal \n string'
+dotted.key.name = "value"

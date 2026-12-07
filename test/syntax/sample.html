@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tasks &amp; more</title>
+  <link rel="stylesheet" href="tasks.css">
+  <!-- The style of the page, in CSS. -->
+  <style>
+    :root { --accent: #0366d6; }
+    body {
+      font: 14px/1.5 -apple-system, "Helvetica Neue", sans-serif;
+      margin: 0 auto;
+      max-width: 40em;
+    }
+    .task.done > span::after { content: " \2713"; color: var(--accent); }
+    @media (prefers-color-scheme: dark) {
+      body { background: rgb(13 17 23); color: #c9d1d9 !important; }
+    }
+  </style>
+  <script type="module">
+    import { Store } from "./tasks.js";
+    const store = new Store("page");
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const task of store) {
+        const li = document.createElement("li");
+        li.textContent = `${task.title} (${task.tags.join(", ")})`;
+        document.querySelector("#tasks")?.append(li);
+      }
+    });
+  </script>
+</head>
+<body class="tasks" data-count='3'>
+  <h1 id="title">Tasks</h1>
+  <ul id="tasks"></ul>
+  <form action="/tasks" method="post" onsubmit="return confirm('Add?')">
+    <label for="title-field">Title</label>
+    <input id="title-field" name="title" type="text" required placeholder="A task">
+    <button type="submit" style="color: red; font-weight: bold">Add</button>
+  </form>
+  <p>Text with <a href="https://example.com/?a=1&amp;b=2">a link</a>, <code>code</code> &lt;and&gt; &#169;.</p>
+  <script>
+    // A classic script.
+    var count = 3;
+    if (count > 2 && window.localStorage) {
+      localStorage.setItem("count", String(count));
+    }
+  </script>
+</body>
+</html>

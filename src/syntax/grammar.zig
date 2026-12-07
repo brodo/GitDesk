@@ -14,20 +14,29 @@ const scopes = @import("scopes.zig");
 const Block = block.Block;
 const Ref = regex.Ref;
 const SyntaxScope = scopes.SyntaxScope;
+const Table = @import("files.zig").Table;
 
-/// A grammar the tokeniser has: its scope name and its block.
-pub const Entry = struct { scope: []const u8, block: []const u8 };
+/// A grammar the tokeniser has: its scope name and its block, as it is or packed.
+pub const Entry = struct {
+    scope: []const u8,
+    /// The block, or where `unpacked_len` is given its raw flate stream, which unpacks to that
+    /// many bytes: the build packs the grammars it embeds (`tools/grammars.zig`).
+    block: []const u8,
+    unpacked_len: ?u32 = null,
+};
 
-/// The grammars the tokeniser has, by their scope names, each block read where it is first
-/// needed. The threads that tokenise share it.
+/// The grammars the tokeniser has, by their scope names, each block read, and unpacked, where it
+/// is first needed. The threads that tokenise share it.
 pub const Blocks = struct {
     gpa: Allocator,
     io: Io,
     entries: []const Entry,
-    /// Holds `read`.
+    /// Holds `read` and `unpacked`.
     mutex: Io.Mutex = .init,
     /// The blocks read, by scope name.
     read: std.StringHashMapUnmanaged(Block) = .empty,
+    /// The blocks unpacked, which `read` points into.
+    unpacked: std.ArrayList([]u8) = .empty,
 
     /// Whether the tokeniser has a grammar of `scope`.
     pub fn knows(bs: *const Blocks, scope: []const u8) bool {
@@ -45,27 +54,95 @@ pub const Blocks = struct {
         defer bs.mutex.unlock(bs.io);
         if (bs.read.get(scope)) |b| return b;
         const entry = bs.entryOf(scope) orelse return null;
-        const b = try Block.init(entry.block);
-        try bs.read.put(bs.gpa, entry.scope, b);
+        try bs.read.ensureUnusedCapacity(bs.gpa, 1);
+        const bytes = if (entry.unpacked_len) |len| bytes: {
+            try bs.unpacked.ensureUnusedCapacity(bs.gpa, 1);
+            const bytes = try unpack(bs.gpa, entry.block, len);
+            bs.unpacked.appendAssumeCapacity(bytes);
+            break :bytes bytes;
+        } else entry.block;
+        const b = try Block.init(bytes);
+        bs.read.putAssumeCapacity(entry.scope, b);
         return b;
     }
+
+    fn deinit(bs: *Blocks) void {
+        for (bs.unpacked.items) |bytes| bs.gpa.free(bytes);
+        bs.unpacked.deinit(bs.gpa);
+        bs.read.deinit(bs.gpa);
+    }
 };
+
+/// The first regex of a grammar's block that Oniguruma doesn't compile, or null: what the build
+/// checks of each grammar it ships. An end or a while with back-references is not tried, as the
+/// groups of its begin fill them in.
+pub fn badRegex(arena: Allocator, b: Block) !?[]const u8 {
+    var i: u32 = 0;
+    while (i < b.rules) : (i += 1) {
+        const view: block.View = .of(b, i);
+        switch (view.kind) {
+            .match, .begin_end, .begin_while => {},
+            else => continue,
+        }
+        if (!try regex.compiles(arena, view.begin())) return view.begin();
+        if (view.kind == .match) continue;
+        const end: regex.Source = try .init(arena, view.end(), .end);
+        if (!end.has_back_references and !try regex.compiles(arena, view.end())) return view.end();
+    }
+    return null;
+}
+
+/// A raw flate stream unpacked to the `len` bytes it holds. Fails as `BadGrammar` where it holds
+/// other than `len` bytes.
+pub fn unpack(gpa: Allocator, packed_bytes: []const u8, len: u32) ![]u8 {
+    const out = try gpa.alloc(u8, len);
+    errdefer gpa.free(out);
+    var in: Io.Reader = .fixed(packed_bytes);
+    var decompress: std.compress.flate.Decompress = .init(&in, .raw, &.{});
+    var w: Io.Writer = .fixed(out);
+    _ = decompress.reader.streamRemaining(&w) catch |err| switch (err) {
+        // More than `len` bytes.
+        error.WriteFailed => return error.BadGrammar,
+        error.ReadFailed => return decompress.err orelse error.BadGrammar,
+    };
+    if (w.end != len) return error.BadGrammar;
+    return out;
+}
+
+test "a packed block is unpacked to the length it names" {
+    const gpa = std.testing.allocator;
+    const text = "GDTM" ++ "a block, a block, a block, a block";
+    var packed_buf: [256]u8 = undefined;
+    var out: Io.Writer = .fixed(&packed_buf);
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var compress: std.compress.flate.Compress = try .init(&out, &window, .raw, .best);
+    try compress.writer.writeAll(text);
+    try compress.finish();
+    const unpacked = try unpack(gpa, out.buffered(), text.len);
+    defer gpa.free(unpacked);
+    try std.testing.expectEqualStrings(text, unpacked);
+    try std.testing.expectError(error.BadGrammar, unpack(gpa, out.buffered(), text.len - 1));
+    try std.testing.expectError(error.BadGrammar, unpack(gpa, out.buffered(), text.len + 1));
+}
 
 /// The grammars the tokeniser has, and the grammars of each language made to tokenise its
 /// files, kept while the app runs. A grammar is used by one thread at a time: two files of one
 /// language tokenised at once take two. Its grammars point into it, so it stays where it is.
 pub const Languages = struct {
     blocks: Blocks,
+    /// A file's language by its name and first line.
+    table: Table,
     /// Holds what follows, which the threads that tokenise share.
     mutex: Io.Mutex = .init,
     /// The grammars no file is tokenised by, by the scope name of their language.
     idle: std.StringHashMapUnmanaged(std.ArrayList(*Grammar)) = .empty,
     grammars: std.ArrayList(*Grammar) = .empty,
 
-    /// The grammars of `entries`, which outlive it. Readies Oniguruma.
-    pub fn init(gpa: Allocator, io: Io, entries: []const Entry) Languages {
+    /// The grammars of `entries`, and the languages of files by `table`, which outlive it.
+    /// Readies Oniguruma.
+    pub fn init(gpa: Allocator, io: Io, entries: []const Entry, table: Table) Languages {
         onig.initialize();
-        return .{ .blocks = .{ .gpa = gpa, .io = io, .entries = entries } };
+        return .{ .blocks = .{ .gpa = gpa, .io = io, .entries = entries }, .table = table };
     }
 
     pub fn deinit(l: *Languages) void {
@@ -75,7 +152,14 @@ pub const Languages = struct {
         var it = l.idle.valueIterator();
         while (it.next()) |list| list.deinit(gpa);
         l.idle.deinit(gpa);
-        l.blocks.read.deinit(gpa);
+        l.blocks.deinit();
+    }
+
+    /// A grammar of the language of the file at `path`, whose first line, without its line
+    /// break, is `first_line`, for that file's lines; null where the tokeniser knows no language
+    /// of it or has no grammar of the language. It is the caller's until `release`.
+    pub fn acquireFile(l: *Languages, path: []const u8, first_line: []const u8) !?*Grammar {
+        return l.acquire(l.table.scopeOf(path, first_line) orelse return null);
     }
 
     /// A grammar of the language of `scope` for one file's lines, or null where the tokeniser

@@ -62,7 +62,9 @@ const Fixture = struct {
             .{ .scope = "source.t", .block = f.blocks[0] },
             .{ .scope = "text.q", .block = f.blocks[1] },
         };
-        f.languages = .init(gpa, std.testing.io, &f.entries);
+        f.languages = .init(gpa, std.testing.io, &f.entries, .{
+            .extensions = &.{ .{ ".q", "text.q" }, .{ ".t", "source.t" }, .{ ".z", "source.z" } },
+        });
     }
 
     fn deinit(f: *Fixture, gpa: Allocator) void {
@@ -218,6 +220,33 @@ test "a language is had once for each file tokenised at once, and kept" {
     try std.testing.expectEqual(a, (try f.languages.acquire("source.t")).?);
     f.languages.release(a);
     f.languages.release(b);
+}
+
+test "a file's grammar is its language's, by its name, or none" {
+    const gpa = std.testing.allocator;
+    var f: Fixture = undefined;
+    try f.init(gpa);
+    defer f.deinit(gpa);
+    const g = (try f.languages.acquireFile("a/b.t", "")).?;
+    defer f.languages.release(g);
+    try std.testing.expectEqualStrings("source.t", g.scope);
+    // A language the table names whose grammar the tokeniser has not, and a file of none.
+    try std.testing.expectEqual(@as(?*grammar.Grammar, null), try f.languages.acquireFile("a.z", ""));
+    try std.testing.expectEqual(@as(?*grammar.Grammar, null), try f.languages.acquireFile("a.txt", ""));
+}
+
+test "a regex Oniguruma doesn't compile is found, and an end with back-references is not tried" {
+    const gpa = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const good = try convert.blockOf(arena, code_json);
+    try std.testing.expectEqual(@as(?[]const u8, null), try grammar.badRegex(arena, try .init(good)));
+    const bad = try convert.blockOf(arena,
+        \\{ "scopeName": "source.bad", "patterns": [
+        \\    { "begin": "<<(\\w+)", "end": "^\\1$" }, { "match": "a(b" } ] }
+    );
+    try std.testing.expectEqualStrings("a(b", (try grammar.badRegex(arena, try .init(bad))).?);
 }
 
 test "a long line is searched by each regex alone, and what one file found is not another's" {

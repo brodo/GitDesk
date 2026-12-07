@@ -88,10 +88,11 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
         // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), and the
         // library of issues and what turns them into the machine's types
         // (docs/adr/0286-issues-are-an-area-of-the-window.md), and the tokeniser of a diff's
-        // colours (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+        // colours with the grammars the build ships
+        // (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
         .modules = &.{
             "uim",    "gitdesk_machine", "nightwatch",     "gitdesk_askpass",
-            "issuez", "gitdesk_issues",  "gitdesk_syntax",
+            "issuez", "gitdesk_issues",  "gitdesk_syntax", "gitdesk_grammars",
         },
         .io = .any,
         .refused = &outside_executors,

@@ -29,8 +29,9 @@ separate one for the light and the dark appearance, of its own and the person's 
 **What is recommended.** GitDesk colours a diff as GitHub Desktop does: always, in every diff and
 both layouts, with GitHub's colours, one set for the light and one for the dark appearance, and no
 setting; the tint of what was added and removed, and of the part of a line that differs, stays
-the background. It colours 205 languages, those Visual Studio Code colours and some 150 more, by
-the same grammars and with the same result as Visual Studio Code. Code inside another language is
+the background. It carries the grammars of 205 languages, those Visual Studio Code colours and
+some 150 more, and colours the 178 of them a file is known as by its name or first line, by the
+same grammars and with the same result as Visual Studio Code. Code inside another language is
 coloured as its own: a code block of a Markdown file, the script and the style of an HTML file.
 
 The colours come with the diff, not after it: a diff is shown coloured at once. A long file
@@ -46,10 +47,10 @@ whose lines are not all UTF-8 are drawn as now.
 
 **Why.** The grammars are those of TextMate, which Visual Studio Code, GitHub's linguist and the
 highlighter Shiki use: a grammar is a file of data, some tens of kilobytes, so 205 languages add
-about 1.6 MB to an app of 11 MB, and a language more is a file more. They are slow: a grammar is
-some thousand regular expressions tried line by line, about 1.2 s for 1 MiB of TypeScript, which
-is why the colouring has a limit of time. The parsers of tree-sitter are ten times as fast and
-each a table of up to several megabytes: 25 languages add about 23 MB.
+about 1.9 MB to an app of 11 MB, and their notices 0.32 MB, and a language more is a file more.
+They are slow: a grammar is some thousand regular expressions tried line by line, about 1.2 s
+for 1 MiB of TypeScript, which is why the colouring has a limit of time. The parsers of
+tree-sitter are ten times as fast and each a table of up to several megabytes: 25 languages add about 23 MB.
 
 **What it costs to undo.** The colours are a part of the diff the core hands the shell: undoing
 them takes them out of the core's reading of a diff, out of what the shell is handed and draws,
@@ -138,8 +139,13 @@ colours either way.
   C header, the spans from `src/exec/changes.zig`, the colours from the macOS shell,
   `src/syntax/`, `tools/grammars.zig`, Oniguruma and the grammars from the build, and their
   notices. No saved file, effect, world of the simulation or setting changes either way.
-- The app grows by about 1.6 MB: the tokeniser and Oniguruma about 0.63 MB, the blocks of the
-  grammars about 0.9 MB, their unpacking about 85 KB.
+- The app grows by about 1.9 MB: the tokeniser and Oniguruma about 0.63 MB, the blocks of the
+  grammars about 1.15 MB, their unpacking about 85 KB; and by the grammars' notices in
+  `THIRD_PARTY_NOTICES.md`, which the app embeds, about 0.32 MB.
+- 27 of the 205 languages are known by no file's name, extension or interpreter in linguist's
+  `languages.yml`, or by one another language has too, among them Vue's and Angular's
+  templates, JSX, LaTeX's `tex`, systemd and V: their grammars colour code inside another
+  language alone.
 - A diff read costs the two files' read and their tokenising, on two threads of the executor's
   job: about 70 µs a line of TypeScript, 33 µs of C++ and 3 µs of Markdown, to the last line a
   hunk shows and 150 ms at most. A diff read again, after a change of the tree or to grow a hunk,
@@ -155,7 +161,7 @@ colours either way.
   process: the core still reads no environment
   ([ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md)).
 - A build fetches the grammars and Oniguruma once, compiles Oniguruma's C, and converts 205
-  grammars: about 4 s after a change to one of them.
+  grammars, 210 files, in about 1 s, after its program is compiled once, about 85 s.
 - The grammars of Vue and Angular colour less than Visual Studio Code does: what their
   injection grammars add, the directives and the expressions in a template, is drawn in one
   colour.
@@ -180,7 +186,8 @@ grammars as the blocks of decision 4, compressed by zstd.
   Oniguruma; `vscode-textmate` in node takes 1.53 s, 290 ms and 51 ms.
 - **The size.** The tokeniser and Oniguruma add 629 KB to a binary. The 260 grammars of
   `tm-grammars`, 11.8 MB of JSON, are 4.2 MB as blocks and 1.08 MB compressed each by itself,
-  and add 1.03 MB; the 221 with a licence that lets them be shipped add 0.89 MB. Embedded as ZON,
+  and add 1.03 MB, compressed by zstd. The 205 shipped, 210 files of 3.9 MB as blocks, are
+  1.15 MB compressed by the standard library's flate at its best level. Embedded as ZON,
   the 260 add about 13 MB, the pointers of their structs.
 - **The spans by scope** are the same from a block as from the JSON, on the three files.
 

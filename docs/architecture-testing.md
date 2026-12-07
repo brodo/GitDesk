@@ -130,7 +130,17 @@ The levels are the library's. GitDesk's tests at each level:
     prints for the executors, which read the same as without it (`test/user_config_test.zig`).
     The parsers of git's output have unit tests beside them in `src/exec/`, which need no git
     and run in `test-fast`, and so has the tokeniser of TextMate grammars in `src/syntax/`, on
-    grammars written for its tests (`src/syntax/tests.zig`).
+    grammars written for its tests (`src/syntax/tests.zig`). `zig build test-syntax`, in
+    `test-fast` too, runs it on the grammars the app ships (`test/syntax_test.zig`): each file of
+    `test/syntax/` (TypeScript, C++, Markdown with blocks of code in other languages, HTML with
+    its script and its style, YAML and TOML) is known by its name and tokenised, and each line's
+    spans are those the tokens of vscode-textmate 9.4.1 on vscode-oniguruma make, kept beside it
+    as `<file>.tokens`; the cases of the scopes are compared, since a block drops the scopes
+    that map to none, and injections are applied by neither. Every grammar shipped is
+    unpacked and read, and the table names the languages of common files.
+    `zig build syntax-reference -Dvscode-textmate` writes the tokens in node
+    (`tools/syntax_reference.js`), with only the grammars the app ships: it is run after a
+    change to them or to the files, and only that build fetches vscode-textmate.
     `zig build test-git` runs the tests of `test/core_test.zig`, those against git and the fake
     git without the simulation, and `-Dtest-filter=<words>`, which may be given more than once,
     keeps those whose names hold the words: the tests of an executor a step changed, in a slot,
@@ -374,7 +384,8 @@ script that a change of the machine or of the fake git left behind fails the tes
 scripts, which names the step it can't take and what was shown instead, as a journey fails.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys, the layers, the executors' parsers, the tokeniser and the scripts: seeds 2 and 3,
+journeys, the layers, the executors' parsers, the tokeniser and its comparison with
+vscode-textmate, the check of the grammars' notices and the scripts: seeds 2 and 3,
 25000 messages each, in Debug, held to the invariants alone, and each script once, with the
 tests of `test/simulation_test.zig` that explore nothing: the seeds of a day, a change from
 outside beside a switch, and a fetch told to stop. It takes seconds and needs no slot. The tests
