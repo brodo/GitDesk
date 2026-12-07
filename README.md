@@ -592,7 +592,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   real git, and what git and ssh ask a program for credentials, and the executors asking
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
-- `.github/workflows/`: The job of GitHub Actions that runs the daily simulation
+- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the full suite on
+  each push to `main`
 
 ## Building and testing
 
@@ -606,7 +607,9 @@ use no agent, and are skipped where there is no `sshd`.
 zig build test
 ```
 
-The library's suite is run in its own checkout, and a change to it is tried against GitDesk
+A job of GitHub Actions runs it on each push to `main` (`.github/workflows/full-suite.yml`), on
+a Mac GitHub hosts. The library's suite is run in its own checkout, a job of its repository runs
+it on each push to its `main`, and a change to it is tried against GitDesk
 before it is pushed, with the checkout in place of the fetched commit:
 
 ```bash

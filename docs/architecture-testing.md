@@ -366,6 +366,16 @@ a checkout's root, holds `zig-out/histories/` with the history of the round that
 the run's log. The day is run again in a checkout of the commit the summary names, with
 `-Dseeds`. The job files no issue.
 
+The job `.github/workflows/full-suite.yml` runs `zig build test` on each push to `main`, and by
+hand from the Actions page, on a macOS runner GitHub hosts, on Apple silicon: the tests against
+git run the runner's git, and those of what ssh asks its `sshd`. A newer push cancels the run of
+the same branch that is still going. It runs no slot: a hosted runner runs the job alone on a
+machine of its own. The failed job's summary names the seeds of the simulation that failed,
+with what each said, and `tools/slot.sh test zig build test-sim`, which runs them again, as
+they are fixed; where no seed failed, it points to the log. Its artifact `histories` holds
+`zig-out/histories/` and the run's log, as the daily job's does. uim's repository runs its
+suite so too, in its own job.
+
 The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
 runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which
 counts the points it reaches as the simulator counts those of a session, from the same messages:
