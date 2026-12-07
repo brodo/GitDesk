@@ -5,17 +5,21 @@ import AppKit
 import CGitDesk
 
 /// What the lines of a side's text are made of: their bytes, a line break after each, the kind,
-/// the changed part and the parts its language colours of each, and whether the row after the last
-/// hunk follows them.
+/// the changed part, the parts its language colours and the words it marks of each, and whether
+/// the row after the last hunk follows them.
 /// The bytes and the parts are the shell's own copy of the core's: the lines of a side point into
 /// them.
 struct DiffText {
     private var stored: [UInt8] = []
-    /// For each line its kind and changed part, then how many parts its language colours.
+    /// For each line its kind and changed part, then how many parts its language colours and how
+    /// many words it marks.
     private var kinds: [UInt64] = []
     /// The parts each line's language colours, three numbers a part: its first byte, the byte after
     /// it and its scope (`gd_SyntaxScope`).
     private var syntax: [UInt32] = []
+    /// The words each row of the layout Words marks, three numbers a word: its first byte, the byte
+    /// after it and whether it was removed or added (`gd_WordKind`).
+    private var words: [UInt32] = []
     private var end = false
 
     init() {}
@@ -41,8 +45,15 @@ struct DiffText {
             for part in list(row?.syntax, row?.syntax_len ?? 0) {
                 made.syntax.append(contentsOf: [part.span.start, part.span.end, part.scope.rawValue])
             }
-            made.kinds.append(UInt64(made.syntax.count - first))
-            lines.append(row.map { Line($0, at: start, length: length, syntax: first ..< made.syntax.count) })
+            let firstWord = made.words.count
+            for word in list(row?.words, row?.words_len ?? 0) {
+                made.words.append(contentsOf: [word.span.start, word.span.end, word.kind.rawValue])
+            }
+            made.kinds.append(UInt64(made.syntax.count - first) << 32 | UInt64(made.words.count - firstWord))
+            lines.append(row.map {
+                Line($0, at: start, length: length, syntax: first ..< made.syntax.count,
+                     words: firstWord ..< made.words.count)
+            })
         }
         return (made, lines)
     }
@@ -56,24 +67,36 @@ struct DiffText {
 
     /// Whether `other` has the same text: what a text view shows of it is the same.
     func sameText(_ other: DiffText) -> Bool {
-        end == other.end && kinds == other.kinds && syntax == other.syntax && stored == other.stored
+        end == other.end && kinds == other.kinds && syntax == other.syntax && words == other.words
+            && stored == other.stored
     }
 
     /// The parts of the text of `line` its language colours, as UTF-16 offsets of its text, each
     /// with its scope: the bytes of the core's parts walked once, as the text view shows them.
     func syntax(_ line: Line) -> [(units: Range<Int>, scope: gd_SyntaxScope)] {
-        guard !line.syntax.isEmpty else { return [] }
-        var parts: [(units: Range<Int>, scope: gd_SyntaxScope)] = []
-        parts.reserveCapacity(line.syntax.count / 3)
-        var index = line.syntax.lowerBound
+        spans(line, of: syntax, line.syntax).map { ($0.units, gd_SyntaxScope(rawValue: $0.what)) }
+    }
+
+    /// The words `line` marks, as UTF-16 offsets of its text, each removed or added.
+    func words(_ line: Line) -> [(units: Range<Int>, kind: gd_WordKind)] {
+        spans(line, of: words, line.words).map { ($0.units, gd_WordKind(rawValue: $0.what)) }
+    }
+
+    /// The parts of `all` in `range`, three numbers each, of the text of `line` (its first byte, the
+    /// byte after it and what it is), as UTF-16 offsets of its text: the bytes walked once.
+    private func spans(_ line: Line, of all: [UInt32], _ range: Range<Int>) -> [(units: Range<Int>, what: UInt32)] {
+        guard !range.isEmpty else { return [] }
+        var parts: [(units: Range<Int>, what: UInt32)] = []
+        parts.reserveCapacity(range.count / 3)
+        var index = range.lowerBound
         var from: Int?
         // The offsets of the bytes asked for rise: the start of a part, its end, the next one's start.
         _ = walk(line) { bytes, units in
-            while index < line.syntax.upperBound {
-                let target = from == nil ? syntax[index] : syntax[index + 1]
+            while index < range.upperBound {
+                let target = from == nil ? all[index] : all[index + 1]
                 guard bytes >= target else { return false }
                 if let start = from {
-                    parts.append((start ..< units, gd_SyntaxScope(rawValue: syntax[index + 2])))
+                    parts.append((start ..< units, all[index + 2]))
                     from = nil
                     index += 3
                 } else {
@@ -83,9 +106,9 @@ struct DiffText {
             return true
         }
         // A part that runs to the end of the text ends there.
-        if let start = from, index < line.syntax.upperBound {
+        if let start = from, index < range.upperBound {
             let units = walk(line) { _, _ in false }.units
-            parts.append((start ..< units, gd_SyntaxScope(rawValue: syntax[index + 2])))
+            parts.append((start ..< units, all[index + 2]))
         }
         return parts
     }
@@ -141,7 +164,11 @@ struct Line {
     let hunk: UInt32
     let expansion: gd_HunkExpansion
     let above: UInt32
+    /// Its place in the list of rows shown: `diffLines`, of the split layout too, or `diffWords`.
     let row: UInt32
+    /// The rows of `diffLines` it stands for, which the gestures of its gutter name: its own `row`,
+    /// or of a row of `diffWords` its `lines`.
+    let span: ClosedRange<UInt32>
     let oldLine: UInt32?
     let newLine: UInt32?
     let noNewline: Bool
@@ -152,15 +179,18 @@ struct Line {
     /// The first byte of its text and how many it has.
     let start: UInt32
     let length: UInt32
-    /// Where the parts its language colours are in the side's (`DiffText.syntax`).
+    /// Where the parts its language colours and the words it marks are in the side's
+    /// (`DiffText.syntax`, `DiffText.words`).
     let syntax: Range<Int>
+    let words: Range<Int>
 
-    init(_ row: gd_DiffRow, at start: Int, length: Int, syntax: Range<Int> = 0 ..< 0) {
+    init(_ row: gd_DiffRow, at start: Int, length: Int, syntax: Range<Int> = 0 ..< 0, words: Range<Int> = 0 ..< 0) {
         kind = row.kind
         hunk = row.hunk
         expansion = row.expansion
         above = row.above
         self.row = row.row
+        span = optional(row.has_lines, row.lines).map { $0.from ... max($0.from, $0.to) } ?? row.row ... row.row
         oldLine = optional(row.has_oldLine, row.oldLine)
         newLine = optional(row.has_newLine, row.newLine)
         noNewline = row.noNewline == 1
@@ -171,5 +201,6 @@ struct Line {
         self.start = UInt32(start)
         self.length = UInt32(length)
         self.syntax = syntax
+        self.words = words
     }
 }

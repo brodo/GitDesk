@@ -518,11 +518,16 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     list `diffLines` holds them. Unchecked lines are shown grey. A mark's help is
     `Inclusion.text` of its case, what it says and what a click does (ADR 0141). Offered while the diff's
     `selectable` is set: a new or modified file, not conflicted, no operation waiting, white
-    space shown ([ADR 0112](../adr/index.md#0112))
+    space shown ([ADR 0112](../adr/index.md#0112)). In the layout Words a row's mark stands for
+    its whole change, the rows of `diffLines` its `lines` names, which a click and the menu send
+    ([ADR 0289](../adr/0289-the-diff-compares-by-words.md))
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`
   - Kind: code row
-  - Notes: `+` green, `-` red, context white; syntax highlighted. Each side is a text view: a drag
+  - Notes: `+` green, `-` red, context white; syntax highlighted. In the layout Words, the rows of
+    the list `diffWords`: a changed line once, without its sign, its removed words struck through
+    over red and its added words over green
+    ([conventions](macos-conventions.md#a-diff-by-words)). Each side is a text view: a drag
     selects characters, from part of a line to many lines, a double click a word, of the side it
     starts in in the split layout, tinted as the platform tints a selection. Edit › Find opens the
     platform's find bar over the side that has the focus, whose match is a selection
@@ -558,7 +563,7 @@ this repository. Here are some friendly suggestions for what to do next." It hol
 
 `DiffSettingsPopover`: section *Whitespace* with `HideWhitespaceCheckbox` (help text: "Interacting
 with individual lines or hunks will be disabled while hiding whitespace"), and section *Diff display*
-with `DiffDisplayRadio` (Unified | Split). The view model lists the layouts, each with whether it is
+with `DiffDisplayRadio` (Unified | Split | Words). The view model lists the layouts, each with whether it is
 selected, and whether white space is hidden. Turned on or off, white space hidden reads the diff
 shown again, and a file of white space alone says "Only whitespace changes found" in place of its
 rows. Actions: `diffSettings.hideWhitespace.toggle`,

@@ -35,7 +35,11 @@
 #                        comments on removed, added and context lines, and the part of a line that
 #                        differs in the text's colour, unified and side by side, light and dark,
 #                        and in the history
-#   history             the history's pages, a merge marked, a selected commit and the way back;
+#   words                a diff by words, chosen in the diff settings: the words removed and added
+#                        in a changed line and a removed line break, light and dark, text selected
+#                        and copied as drawn, the gutter's menu and a click that leave out a whole
+#                        change, committed, and Unified chosen again
+#   history            the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
@@ -161,8 +165,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find
-diff-colors history branches worktrees issues sidebar-size compare settings new-repository repository-settings tags
-reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices
+diff-colors words history branches worktrees issues sidebar-size compare settings new-repository repository-settings
+tags reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices
 clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -1091,6 +1095,92 @@ quit
 SCRIPT
 session
 test "$(git status --porcelain)" = " M greet.py"
+}
+
+# ---- a diff by words ----
+part_words() {
+begin words
+identity
+git init -q -b main .
+printf 'the quick brown fox\njumps\nalpha beta\ngamma delta\none\n' > words.txt
+git add words.txt
+git commit -qm "Add words"
+printf 'the slow brown fox\njumps\nalpha beta gamma delta\none\n' > words.txt
+open_repo
+# Words, chosen in the diff settings. Its rows from 0: the header; "the quickslow brown fox", quick
+# removed and slow added; jumps; "alpha beta⏎ gamma delta", the line break removed and a space
+# added, which stands for the three lines of its change; and one.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click file:words.txt
+rows diff.lines 8
+click diff.settings
+wait layout:2
+click layout:2
+closepopover
+gone layout:2
+rows diff.lines 5
+textmark diff.lines 1:0 none
+textmark diff.lines 1:4 removed
+textmark diff.lines 1:8 removed
+textmark diff.lines 1:9 added
+textmark diff.lines 1:12 added
+textmark diff.lines 1:13 none
+textcolor diff.lines 1:4 text
+textmark diff.lines 2:0 none
+textmark diff.lines 3:9 none
+textmark diff.lines 3:10 removed
+textmark diff.lines 3:11 added
+textmark diff.lines 3:12 none
+mark diff.lines 0 on
+mark diff.lines 1 on
+mark diff.lines 2 none
+mark diff.lines 3 on
+$(light_and_dark $out/42a-words-light $out/42b-words-dark)
+# A drag over part of a row selects its text as drawn, the removed words too, and ⌘C copies it.
+textdrag diff.lines 1:4 1:13
+textselection quickslow
+textselected diff.lines 1
+textunselected diff.lines 2
+run printf nothing | pbcopy
+key cmd+c
+pasteboard quickslow
+# From one row to another, the rows between whole.
+textdrag diff.lines 1:14 3:5
+textselected diff.lines 2
+run printf nothing | pbcopy
+menubar menubar.edit.copy
+pasteboard brown fox\njumps\nalpha
+# The gutter's menu of the joined line names the three lines of its change.
+rightgutter diff.lines 3
+item menu.discardLines Discard 3 Lines
+closemenu
+# A click in its gutter leaves its whole change out: the file is included in part.
+gutter diff.lines 3
+mark diff.lines 3 off
+mark diff.lines 1 on
+mark diff.lines 0 mixed
+state include:words.txt mixed
+snapshot $out/42c-words-left-out
+type commit.summary Take the fox
+click commit.submit
+expect commit.last Committed: Take the fox
+click file:words.txt
+rows diff.lines 5
+# Unified again: the change left out is two lines removed and one added.
+click diff.settings
+wait layout:0
+click layout:0
+closepopover
+gone layout:0
+rows diff.lines 7
+quit
+SCRIPT
+session
+# The commit holds the first change, and none of the lines of the second.
+test "$(git show HEAD:words.txt)" = "$(printf 'the slow brown fox\njumps\nalpha beta\ngamma delta\none')"
+test "$(git status --porcelain)" = " M words.txt"
+grep -q '"unified"' "$tmp/state/state.json"
 }
 
 # ---- the history ----

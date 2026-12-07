@@ -130,6 +130,8 @@
 //                        drawn, in the appearance shown, in the colour of a scope of its language,
 //                        keyword, string, comment, type, function, constant, property, attribute,
 //                        tag, link, heading or quote, in the text's, text, or in #rrggbb
+//   textmark <id> <row>:<n> <mark>  until the character n of the row of the diff's text is marked
+//                        as a word removed (struck through over red), added (over green), or none
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
@@ -1186,6 +1188,18 @@ final class UIScript {
             let drawn = UIScript.hex(color, in: appearance)
             let meant = wanted.map { UIScript.hex($0, in: appearance) } ?? parts[1].lowercased()
             if drawn != meant { return retry("\(parts[0]) of \(argument) is drawn in \(drawn), not \(meant)") }
+        case "textmark":
+            let parts = rest.split(separator: " ").map(String.init)
+            guard parts.count == 2, let (row, side, column) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("textmark needs a row with its character and a mark")
+            }
+            guard ["removed", "added", "none"].contains(parts[1]) else {
+                fail("the mark is removed, added or none, not \(parts[1])")
+            }
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount,
+                  let mark = lines.textMark(row: row, side: side, column: column)
+            else { return retry("\(argument) shows no character \(parts[0])") }
+            if mark != parts[1] { return retry("\(parts[0]) of \(argument) is marked \(mark), not \(parts[1])") }
         default:
             return nil
         }

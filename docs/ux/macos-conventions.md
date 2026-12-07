@@ -627,6 +627,41 @@ they follow the appearance, and run to the trailing edge of the side however far
 A click in a side's gutter toggles that side's line, a drag goes over the rows between where it
 starts and the side the pointer is on, and a right click opens the menu of that side's line.
 
+## A diff by words
+
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[Typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+
+- **Color is never the only way to convey what matters;** a shape, a glyph or a style of the text
+  goes with it, for people who see colors differently or not at all, and with Differentiate
+  Without Color.
+- **A system color is used for what it means throughout the app:** the green and the red of a
+  diff mark what was added and what was removed in each of its layouts.
+- **A style of text carries meaning only where it is the platform's own:** a strikethrough is the
+  system's mark of text that is deleted or no longer holds, as the text system draws it
+  (`NSAttributedString.Key.strikethroughStyle`), in the color of the text it crosses.
+- The pages have no component for a comparison of two texts by word. Xcode and FileMerge tint the
+  characters that changed within a line on both sides; `git diff --word-diff --color` prints a
+  changed line once, the removed words in red and the added words in green, and in plain text
+  between `[-…-]` and `{+…+}`. GitHub Desktop has no such layout.
+
+GitDesk: in the layout Words a diff is one text, as the unified layout has it (`DiffLines.swift`):
+a line of context, the header of a hunk, and a run that only adds or only removes lines are drawn
+as there, with their signs and tints. A changed line is drawn once, as the new file has it, with
+no sign and no tint of the line: its words that were removed stand in place, tinted with the red
+of the part of a line that differs and struck through, and its words that were added tinted with
+that green; the strike is the mark that is no color, and the added words are those not struck
+through between the tinted ones. A removed line break is "⏎" among the removed words. A marked
+word is drawn in the label color over its tint, as the part of a line that differs is, and the
+rest of the line in the colors of its language. Its gutter has both line numbers, the old one
+where its first word is of an old line, in the secondary label color as a changed line's, and
+is grey where the next commit leaves its change out. Its mark in the check column stands for its
+whole change, the lines removed and added between two lines of context: a click on it includes
+or leaves out all of them, the rows of the change are highlighted together under the pointer,
+and a right click opens the menu of the change's lines. Selection, Copy, Select All and Find are
+over the text as it is drawn, the removed words included.
+
 ## The colours of a diff's text
 
 [Color](https://developer.apple.com/design/human-interface-guidelines/color),

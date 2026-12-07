@@ -270,8 +270,8 @@ Why: [ADR 0045](adr/index.md#0045).
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down
-  together. The layout Words is drawn as the unified one, of the rows `lines`; the shell reads
-  none of the rows of Words (`words`, `diffWords`). A side's text has a line per row, each as
+  together, and the layout Words one, of the rows `words`, the list `diffWords`. A side's text
+  has a line per row, each as
   tall as a row, laid out by TextKit as it scrolls into view. The rows are read only where the
   view model's `rowsKey` differs from that of the rows shown, which it does where they may have
   changed: a selection, a line toggled, the diff read again, not a keystroke elsewhere in the
@@ -285,7 +285,13 @@ Why: [ADR 0045](adr/index.md#0045).
   the ruler of its scroll view, which stays as the text scrolls sideways: the tints, the signs,
   the line numbers and the check column. A gesture in a side's gutter names that side's row of
   the unified rows, which the pair carries; the shell pairs nothing itself. The part of a line
-  that changed, `changed`, is tinted more in either layout. A row's `syntax`, the parts its
+  that changed, `changed`, is tinted more in either layout. A row of Words of the kind `changed`
+  has no sign and no tint of its line: its `words`, each a span of bytes of its text removed or
+  added, are kept with its text as its `syntax` is, a removed one struck through over the
+  stronger red and an added one over the stronger green, in the label colour; its gutter's
+  gestures and menus name the rows of `diffLines` its `lines` holds, its whole change
+  ([conventions](ux/macos-conventions.md#a-diff-by-words),
+  [ADR 0289](adr/0289-the-diff-compares-by-words.md)). A row's `syntax`, the parts its
   language colours, each a span of bytes of its text and a `SyntaxScope`, is kept with its text
   (`DiffText`), turned into UTF-16 offsets in one walk of the line, and drawn as the foreground
   colour of its scope (`DiffSyntax.swift`): a colour of GitHub Desktop's for the light and the
@@ -299,7 +305,8 @@ Why: [ADR 0045](adr/index.md#0045).
   the row after the last hunk, which a side's text has after the rows as an empty line drawn as
   a header, with the control that grows the last hunk down. A text view selects characters as
   the platform's do, and sends what it selects as `diff.text.select`: its UTF-16 offsets as
-  places of the unified rows, a row and a byte of its text, of its side in the split layout; it
+  places of the unified rows, a row and a byte of its text, of its side in the split layout, and
+  places of the rows of `diffWords` in Words; it
   shows the selection the rows say they hold, `selected`, and tints it itself. A text view takes
   Edit › Copy and Select All (`copy:`, `selectAll:`) while it has the focus, enabled as the event
   offers `diff.copy` and `diff.text.selectAll`, and a right click on the text sends

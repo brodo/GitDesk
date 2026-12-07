@@ -16,7 +16,10 @@ import CGitDesk
 /// missing line break, and in each side's gutter, the scroll view's ruler, its line numbers, its
 /// check column and the controls of a hunk's header. A line's text is coloured by the parts its
 /// language colours, each the colour of its scope (`DiffSyntax`); the part of a line that differs
-/// is the text's colour over a stronger tint.
+/// is the text's colour over a stronger tint. The layout Words is one side, as the unified layout,
+/// whose rows are those of `diffWords`: a changed line once, without its sign and its tint, its
+/// removed words struck through over the stronger red and its added words over the stronger green,
+/// in the text's colour (docs/ux/macos-conventions.md, "A diff by words").
 ///
 /// The rows are read whole where the event's `rowsKey` differs from that of the rows shown, and
 /// not at all where it is the same: the event carries the first, and `gd_slice` the others. The
@@ -25,10 +28,11 @@ import CGitDesk
 ///
 /// The selection is the core's: a selection of a text view is sent as `diff.text.select`, its
 /// UTF-16 offsets as places of the unified rows, a row and a byte of its text, of the side it is
-/// on in the split layout; the text view shows the selection the rows say they hold, `selected`,
-/// and tints it itself as the platform does. Edit › Copy and Select All, ⌘C and ⌘A, send
-/// `diff.copy` and `diff.text.selectAll` of the side that has the focus, and a right click on the
-/// text `diff.text.contextMenu`, each while the event offers it. Edit › Find is the platform's
+/// on in the split layout, or of the rows of `diffWords` in the layout Words; the text view shows
+/// the selection the rows say they hold, `selected`, and tints it itself as the platform does.
+/// Edit › Copy and Select All, ⌘C and ⌘A, send `diff.copy` and `diff.text.selectAll` of the side
+/// that has the focus, and a right click on the text `diff.text.contextMenu`, each while the
+/// event offers it. Edit › Find is the platform's
 /// find bar of the side that has the focus, over that side alone, which selects the match it
 /// marked as it closes, as the mouse selects; in the split layout the other side's text starts
 /// as far down, so the rows stay level.
@@ -38,7 +42,8 @@ import CGitDesk
 /// rows sends `diff.line.toggleInclude` with the rows, a click on a hunk's header
 /// `diff.hunk.toggleInclude`, and a right click `diff.gutter.contextMenu`. Each line names its
 /// own row of the unified rows, so a click in a side's gutter of a pair names that side's line,
-/// and a drag the rows from where it starts to the line of the side the pointer is over. The
+/// and a drag the rows from where it starts to the line of the side the pointer is over; a row of
+/// the layout Words names the rows of its change (`lines`). The
 /// lines under the pointer or the drag are highlighted. Over the diff of a commit's file, a right
 /// click in the gutter of a line sends `commitDiff.gutter.contextMenu` with the commit and its
 /// row, while the event offers it.
@@ -71,6 +76,14 @@ final class DiffLines: NSView {
     private static let highlightFill = NSColor.controlAccentColor.withAlphaComponent(0.18)
     private static let checkImage = DiffLines.image("checkmark")
     private static let someImage = DiffLines.image("minus")
+    /// The attributes of a word a row of the layout Words marks removed, and of one it marks added.
+    private static let removedWord: [NSAttributedString.Key: Any] = [
+        .backgroundColor: removedPart, .foregroundColor: NSColor.labelColor,
+        .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+    ]
+    private static let addedWord: [NSAttributedString.Key: Any] = [
+        .backgroundColor: addedPart, .foregroundColor: NSColor.labelColor,
+    ]
     /// The attributes of the text: its font, its colour and a line as tall as a row.
     static let attributes: [NSAttributedString.Key: Any] = {
         let style = NSMutableParagraphStyle()
@@ -90,9 +103,9 @@ final class DiffLines: NSView {
     /// The rows of the core read for the event being rendered, until their lines are made.
     private var oldRows: [gd_DiffRow?] = []
     private var newRows: [gd_DiffRow?] = []
-    /// What the rows shown were made of (`DiffView.rowsKey`), and whether they were pairs: an event
-    /// that says the same has the same rows, which are not read again.
-    private var rowsShown: (rows: UInt64, split: Bool)?
+    /// What the rows shown were made of (`DiffView.rowsKey`), and their layout: an event that says
+    /// the same has the same rows, which are not read again.
+    private var rowsShown: (rows: UInt64, layout: gd_Layout)?
     /// Where each line of a side's text starts, as UTF-16 offsets, and after the last where the
     /// text would go on; and what the lines were made of, which says whether they changed.
     private var oldStarts: [Int] = [0]
@@ -105,7 +118,11 @@ final class DiffLines: NSView {
     private var lineCount: UInt32 = 0
     /// Whether the event offers to grow a hunk; each header says which controls it has.
     private var canExpand = false
-    private var split = false
+    /// The layout shown: unified, split, or Words, whose rows are those of `diffWords`.
+    private var shownLayout = GD_Layout_unified
+    private var split: Bool {
+        shownLayout == GD_Layout_split
+    }
     /// Whether the rows show the check column of the next commit's lines.
     private var selectable = false
     /// The file of the diff: another file, or another layout, starts at the top and the left.
@@ -113,9 +130,16 @@ final class DiffLines: NSView {
     /// The commit the diff is of, in the history.
     private var commit: String?
     /// The side of a row whose gutter is under the pointer, and the first and the last row of a
-    /// drag in the gutter, as the unified rows number them.
+    /// drag in the gutter, as the unified rows number them: the rows each stands for (`Line.span`).
     private var hover: Place?
-    private var drag: (start: UInt32, end: UInt32)?
+    private var drag: (start: ClosedRange<UInt32>, end: ClosedRange<UInt32>)?
+
+    /// The rows of `diffLines` the drag in the gutter runs over, from those of the line it starts
+    /// at to those of the line it reaches.
+    private var dragRows: ClosedRange<UInt32>? {
+        drag.map { min($0.start.lowerBound, $0.end.lowerBound) ... max($0.start.upperBound, $0.end.upperBound) }
+    }
+
     /// The header of a hunk pressed in its gutter, whose click sends when the mouse goes up on it.
     private var pressedHunk: Int?
     /// The side of the text selected, clicked or whose menu opened last: the one that shows a
@@ -197,17 +221,17 @@ final class DiffLines: NSView {
     func render(_ diff: gd_DiffView?, of shown: Shown, path shownPath: String?, commit: String?) {
         self.shown = shown
         self.commit = commit
-        let split = diff?.layout == GD_Layout_split
+        let layout = diff?.layout ?? GD_Layout_unified
         let selectable = diff?.selectable == 1
-        let restart = shownPath != path || split != self.split || selectable != self.selectable
+        let restart = shownPath != path || layout != shownLayout || selectable != self.selectable
         end = diff.flatMap { optional($0.has_end, $0.end) }.map { Line($0, at: 0, length: 0) }
         lineCount = diff?.lines.total ?? 0
         canExpand = shown.can(GD_ACTION_diff_expand)
-        self.split = split
+        shownLayout = layout
         // Rows made of the same as those shown are the same: they are read again only where the
         // core says they may differ.
-        let key = diff.map { (rows: $0.rowsKey, split: split) }
-        let same = !restart && key != nil && key?.rows == rowsShown?.rows && key?.split == rowsShown?.split
+        let key = diff.map { (rows: $0.rowsKey, layout: layout) }
+        let same = !restart && key != nil && key?.rows == rowsShown?.rows && key?.layout == rowsShown?.layout
         rowsShown = key
         guard !same else { return redraw() }
         readRows(diff)
@@ -272,11 +296,16 @@ final class DiffLines: NSView {
                 newRows.append(header ?? optional(pair.has_right, pair.right))
             }
         } else {
-            var rows = list(diff.lines.items, diff.lines.items_len)
-            let total = Int(diff.lines.total)
-            if rows.count < total, let range = core?.diffRows(offset: 0, limit: total) {
+            // The unified rows, or those of the layout Words.
+            let words = shownLayout == GD_Layout_words
+            let first = words ? diff.words : diff.lines
+            var rows = list(first.items, first.items_len)
+            let total = Int(first.total)
+            if rows.count < total,
+               let range = words ? core?.diffWords(offset: 0, limit: total) : core?.diffRows(offset: 0, limit: total) {
                 read = range
-                rows = list(gd_items_diffLines(range.c), range.c.pointee.items_len)
+                rows = list(words ? gd_items_diffWords(range.c) : gd_items_diffLines(range.c),
+                            range.c.pointee.items_len)
             }
             if rows.count < total { rowsShown = nil }
             oldRows = rows.map { $0 }
@@ -349,6 +378,13 @@ final class DiffLines: NSView {
                 // The part that differs is the text's colour over its tint, as GitHub Desktop draws it.
                 styled.addAttributes([.backgroundColor: tint, .foregroundColor: NSColor.labelColor],
                                      range: NSRange(location: starts[index] + from, length: to - from))
+            }
+            // A word removed is struck through over the red of a part that differs, one added over its
+            // green, each in the text's colour, as the part that differs is.
+            for word in next.words(shownLine) {
+                let range = NSRange(location: starts[index] + word.units.lowerBound, length: word.units.count)
+                styled.addAttributes(word.kind == GD_WordKind_removed ? DiffLines.removedWord : DiffLines.addedWord,
+                                     range: range)
             }
         }
         side.text.applying = true
@@ -585,15 +621,23 @@ final class DiffLines: NSView {
         return first <= last ? first ... last : nil
     }
 
-    /// The tint of the gutter of `shownLine`: of its kind, or grey where the next commit leaves it
-    /// out.
+    /// Whether `shownLine` is of a change: a line added or removed, or a row of the layout Words
+    /// that marks the words of a change.
+    private static func changes(_ shownLine: Line) -> Bool {
+        [GD_DiffRowKind_added, GD_DiffRowKind_removed, GD_DiffRowKind_changed].contains(shownLine.kind)
+    }
+
+    /// The tint of the gutter of `shownLine`: of its kind, none for a row of the layout Words that
+    /// marks words, or grey where the next commit leaves it out.
     private static func gutterTint(_ shownLine: Line) -> NSColor? {
-        let added = shownLine.kind == GD_DiffRowKind_added
-        let removed = shownLine.kind == GD_DiffRowKind_removed
-        if (added || removed) && shownLine.inclusion == GD_Inclusion_none {
+        if changes(shownLine) && shownLine.inclusion == GD_Inclusion_none {
             return excludedGutter
         }
-        return added ? addedGutter : removed ? removedGutter : nil
+        return switch shownLine.kind {
+        case GD_DiffRowKind_added: addedGutter
+        case GD_DiffRowKind_removed: removedGutter
+        default: nil
+        }
     }
 
     /// The line whose mark the check column of `side` shows in the row at `index`: where the diff
@@ -644,8 +688,7 @@ final class DiffLines: NSView {
                 NSRect(x: 0, y: top, width: width, height: height).fill(using: .sourceOver)
             }
             guard shownLine.kind != GD_DiffRowKind_hunk else { continue }
-            let changed = shownLine.kind == GD_DiffRowKind_added || shownLine.kind == GD_DiffRowKind_removed
-            let color: NSColor = changed ? .secondaryLabelColor : .tertiaryLabelColor
+            let color: NSColor = DiffLines.changes(shownLine) ? .secondaryLabelColor : .tertiaryLabelColor
             let numbers: [(UInt32?, CGFloat)] = split
                 ? [(side == .old ? shownLine.oldLine : shownLine.newLine, check)]
                 : [(shownLine.oldLine, check), (shownLine.newLine, check + DiffLines.number)]
@@ -783,10 +826,10 @@ final class DiffLines: NSView {
     /// under the pointer, or of the hunk whose header is under the pointer.
     private func highlighted(_ index: Int, _ side: DiffSide) -> Bool {
         guard let shownLine = line(index, side) else { return false }
-        if let drag { return (min(drag.start, drag.end) ... max(drag.start, drag.end)).contains(shownLine.row) }
+        if let dragRows { return dragRows.overlaps(shownLine.span) }
         guard let hover, let hovered = line(hover.index, hover.side) else { return false }
         if hovered.kind == GD_DiffRowKind_hunk { return shownLine.hunk == hovered.hunk }
-        return shownLine.row == hovered.row
+        return shownLine.span == hovered.span
     }
 
     /// The action a click in the gutter of `shownLine` sends: the hunk's or the line's.
@@ -842,7 +885,7 @@ final class DiffLines: NSView {
         if shownLine.kind == GD_DiffRowKind_hunk {
             pressedHunk = place.index
         } else {
-            drag = (shownLine.row, shownLine.row)
+            drag = (shownLine.span, shownLine.span)
             for side in sides { side.gutter.needsDisplay = true }
         }
         return true
@@ -861,13 +904,13 @@ final class DiffLines: NSView {
         let place = row(at: point)
         view(place.side).text.autoscroll(with: event)
         if place.index < 0 {
-            current.end = 1
+            current.end = 1 ... 1
         } else if place.index >= lines(place.side).count {
-            current.end = lineCount
+            current.end = lineCount ... lineCount
         } else {
             let other: DiffSide = place.side == .old ? .new : .old
             guard let reached = line(place.index, place.side) ?? line(place.index, other) else { return }
-            current.end = reached.row
+            current.end = reached.span
         }
         guard current.end != drag?.end else { return }
         drag = current
@@ -876,10 +919,11 @@ final class DiffLines: NSView {
 
     /// The end of a click or a drag in the gutter, at `point` of the window.
     func released(_ point: NSPoint) {
-        if let current = drag, let path {
+        if let rows = dragRows, let path {
             drag = nil
-            let (from, to) = (min(current.start, current.end), max(current.start, current.end))
-            core?.send(gd_send_diff_line_toggleInclude) { gd_LineRange(path: $0(path), from: from, to: to) }
+            core?.send(gd_send_diff_line_toggleInclude) {
+                gd_LineRange(path: $0(path), from: rows.lowerBound, to: rows.upperBound)
+            }
             for side in sides { side.gutter.needsDisplay = true }
         }
         if let index = pressedHunk, let path {
@@ -900,15 +944,18 @@ final class DiffLines: NSView {
                   let clicked = line(place.index, place.side) ?? line(place.index, place.side == .old ? .new : .old)
             else { return false }
             core?.send(gd_send_commitDiff_gutter_contextMenu) {
-                gd_CommitLines(sha: $0(commit), path: $0(path), from: clicked.row, to: clicked.row)
+                gd_CommitLines(sha: $0(commit), path: $0(path), from: clicked.span.lowerBound,
+                               to: clicked.span.upperBound)
             }
             return true
         }
         guard let (_, clicked) = gutterLine(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
             return false
         }
-        let rows = drag.map { (min($0.start, $0.end), max($0.start, $0.end)) } ?? (clicked.row, clicked.row)
-        core?.send(gd_send_diff_gutter_contextMenu) { gd_LineRange(path: $0(path), from: rows.0, to: rows.1) }
+        let rows = dragRows ?? clicked.span
+        core?.send(gd_send_diff_gutter_contextMenu) {
+            gd_LineRange(path: $0(path), from: rows.lowerBound, to: rows.upperBound)
+        }
         return true
     }
 
@@ -998,6 +1045,21 @@ final class DiffLines: NSView {
                                             effectiveRange: nil) as? NSColor
         else { return nil }
         return (color, text.effectiveAppearance)
+    }
+
+    /// The mark of a word the text of `side` draws at the UTF-16 offset `column` of the line in the
+    /// row at `index`: removed, struck through over the red of a part that differs, added, over its
+    /// green, or none; nil where the line has no such character.
+    func textMark(row index: Int, side: DiffSide, column: Int) -> String? {
+        guard line(index, side) != nil, let storage = view(side).text.textStorage else { return nil }
+        let shownStarts = starts(side)
+        guard column >= 0, column < shownStarts[index + 1] - shownStarts[index] - 1 else { return nil }
+        let at = storage.attributes(at: shownStarts[index] + column, effectiveRange: nil)
+        let struck = (at[.strikethroughStyle] as? Int ?? 0) != 0
+        let tint = at[.backgroundColor] as? NSColor
+        if struck && tint == DiffLines.removedPart { return "removed" }
+        if !struck && tint == DiffLines.addedPart { return "added" }
+        return struck || tint != nil ? "other" : "none"
     }
 
     /// Whether the core says the selection reaches the line of `side` in the row at `index`.
