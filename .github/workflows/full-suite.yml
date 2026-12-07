@@ -27,10 +27,9 @@ concurrency:
 jobs:
   test:
     runs-on: macos-26
-    # The suite takes 30 to 35 minutes alone on a Mac of the project's with eight cores; the
-    # runner has three to the simulation's four threads, and builds from a cold cache. To be set
-    # from the time its first runs take.
-    timeout-minutes: 300
+    # The suite takes 85 minutes on the runner, which has three cores to the simulation's four
+    # threads and builds from a cold cache.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
