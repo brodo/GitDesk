@@ -13,12 +13,13 @@ const Grammar = @import("grammar.zig").Grammar;
 const Ref = regex.Ref;
 const Capture = scopes.Capture;
 const SyntaxScope = scopes.SyntaxScope;
+const Case = scopes.Case;
 
 /// Bytes of a line, `start` to before `end`, whose scopes map to `scope`.
 pub const Span = struct { start: u32, end: u32, scope: SyntaxScope };
 
-/// A rule open, and those under it. Of its scopes only the innermost that maps to a
-/// `SyntaxScope` is kept, which is the case of what it holds.
+/// A rule open, and those under it. Of its scopes only the innermost that maps to a `Case` is
+/// kept, which is the case of what it holds.
 const State = struct {
     parent: ?*State,
     rule: Ref,
@@ -28,8 +29,8 @@ const State = struct {
     /// The end of a begin_end, or the while of a begin_while, with its back-references filled in.
     end_rule: ?[]const u8,
     /// The case of its name, and of its content's.
-    name_scope: ?SyntaxScope,
-    content_scope: ?SyntaxScope,
+    name_scope: ?Case,
+    content_scope: ?Case,
 
     fn push(
         s: *State,
@@ -39,8 +40,8 @@ const State = struct {
         anchor_pos: i32,
         eol: bool,
         end_rule: ?[]const u8,
-        name_scope: ?SyntaxScope,
-        content_scope: ?SyntaxScope,
+        name_scope: ?Case,
+        content_scope: ?Case,
     ) !*State {
         const n = try arena.create(State);
         n.* = .{
@@ -56,7 +57,7 @@ const State = struct {
         return n;
     }
 
-    fn withContentScope(s: *State, arena: Allocator, scope: ?SyntaxScope) !*State {
+    fn withContentScope(s: *State, arena: Allocator, scope: ?Case) !*State {
         if (s.content_scope == scope) return s;
         const n = try arena.create(State);
         n.* = s.*;
@@ -95,11 +96,11 @@ const State = struct {
 };
 
 /// A scope pushed on another: its own case where it has one, the other's where not.
-fn pushed(under: ?SyntaxScope, scope: ?SyntaxScope) ?SyntaxScope {
+fn pushed(under: ?Case, scope: ?Case) ?Case {
     return scope orelse under;
 }
 
-const Token = struct { end: u32, scope: ?SyntaxScope };
+const Token = struct { end: u32, scope: ?Case };
 
 /// When the tokenising of a file is to stop, by the clock of `io`.
 pub const Deadline = struct { io: Io, at: Io.Clock.Timestamp };
@@ -164,7 +165,7 @@ pub const Lines = struct {
         l.tokens.clearRetainingCapacity();
         l.last_end = 0;
         l.stack = try l.tokenizeString(text, is_first, 0, start, true);
-        try l.spansOf(line.len, spans);
+        try l.spansOf(line, spans);
     }
 
     fn initialState(l: *Lines) !*State {
@@ -185,15 +186,18 @@ pub const Lines = struct {
         return s;
     }
 
-    /// The tokens of the line as spans: those of a case, within the line, joined where they meet.
-    fn spansOf(l: *Lines, len: usize, spans: *std.ArrayList(Span)) !void {
+    /// The tokens of the line as spans: those whose case and text make one, within the line,
+    /// joined where they meet.
+    fn spansOf(l: *Lines, line: []const u8, spans: *std.ArrayList(Span)) !void {
         const first = spans.items.len;
+        const len = line.len;
         var start: u32 = 0;
         for (l.tokens.items) |token| {
             const end: u32 = @min(token.end, @as(u32, @intCast(len)));
             defer start = token.end;
             if (end <= start) continue;
-            const scope = token.scope orelse continue;
+            const case = token.scope orelse continue;
+            const scope = case.spanOf(line[start..end]) orelse continue;
             if (spans.items.len > first) {
                 const last = &spans.items[spans.items.len - 1];
                 if (last.end == start and last.scope == scope) {
@@ -204,13 +208,14 @@ pub const Lines = struct {
             try spans.append(l.gpa, .{ .start = start, .end = end, .scope = scope });
         }
         // The line holds the scope of the stack where no token was produced.
-        if (l.tokens.items.len == 0 and len > 0) if (l.stack.?.content_scope) |scope| {
+        if (l.tokens.items.len == 0 and len > 0) if (l.stack.?.content_scope) |case| {
+            const scope = case.spanOf(line) orelse return;
             try spans.append(l.gpa, .{ .start = 0, .end = @intCast(len), .scope = scope });
         };
     }
 
     /// The case a rule's name gives, its captures filled in by a match.
-    fn nameOf(l: *Lines, name: block.Name, line: []const u8, captures: []const Capture) !?SyntaxScope {
+    fn nameOf(l: *Lines, name: block.Name, line: []const u8, captures: []const Capture) !?Case {
         return switch (name) {
             .none => null,
             .scope => |case| case,
@@ -221,7 +226,7 @@ pub const Lines = struct {
         };
     }
 
-    fn produce(l: *Lines, scope: ?SyntaxScope, end: i32) !void {
+    fn produce(l: *Lines, scope: ?Case, end: i32) !void {
         const e: u32 = @intCast(end);
         if (l.last_end >= e) return;
         try l.tokens.append(l.gpa, .{ .end = e, .scope = scope });
@@ -389,7 +394,7 @@ pub const Lines = struct {
         return .{ .stack = stack, .pos = pos, .anchor = anchor, .is_first = is_first };
     }
 
-    const Local = struct { scope: ?SyntaxScope, end: i32 };
+    const Local = struct { scope: ?Case, end: i32 };
 
     /// `handleCaptures`: the tokens of a match's groups, each with its capture's name over those
     /// around it, and a group tokenised again by its capture's patterns.

@@ -11,7 +11,7 @@
 //!     name, content name, f2, f3, f4, f5, f6,
 //!   the words, each W bytes: the lists, each its length and then its items.
 //!
-//! A name is 0 for none, 1 + a `SyntaxScope`, or `text_names` + a string: a name with captures,
+//! A name is 0 for none, 1 + a `Case` of `scopes.zig`, or `text_names` + a string: a name with captures,
 //! which a match fills in. A list is 0 when empty, else 1 + where it starts among the words. A
 //! list of patterns holds rules; one of captures, by the number of the group, 0 for none or 1 + a
 //! rule. The repository's list holds pairs of a string and a rule: the entries of the grammar's
@@ -30,14 +30,14 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const SyntaxScope = @import("scopes.zig").SyntaxScope;
+const Case = @import("scopes.zig").Case;
 
 const magic = "GDTM";
-const version = 1;
+const version = 2;
 const header_len = 8 + 7 * 4;
 const fields = 7;
-/// The first name that is a string: those below are none and the cases of `SyntaxScope`.
-const text_names: u32 = 1 + @typeInfo(SyntaxScope).@"enum".field_names.len;
+/// The first name that is a string: those below are none and the cases of `Case`.
+const text_names: u32 = 1 + @typeInfo(Case).@"enum".field_names.len;
 
 pub const Kind = enum(u8) { include_only, match, begin_end, begin_while, capture, base, external };
 
@@ -50,7 +50,7 @@ pub const Flags = packed struct(u8) {
 /// A scope name as a block holds it: none, the case it maps to, or one with captures.
 pub const Name = union(enum) {
     none,
-    scope: SyntaxScope,
+    scope: Case,
     captures: []const u8,
 };
 
@@ -414,7 +414,7 @@ test "a block reads back what was written" {
                 .has_missing = true,
             } },
         },
-        .{ .name = .{ .scope = .keyword }, .kind = .{ .capture = .{ .retokenize = 0 } } },
+        .{ .name = .{ .scope = .operator }, .kind = .{ .capture = .{ .retokenize = 0 } } },
         .{ .kind = .base },
         .{ .kind = .{ .external = .{ .scope = "source.js", .entry = "expression" } } },
     };
@@ -439,16 +439,17 @@ test "a block reads back what was written" {
 
     const comment = View.of(b, 1);
     try std.testing.expectEqualStrings("//.*", comment.begin());
-    try std.testing.expectEqual(SyntaxScope.comment, comment.name.scope);
+    try std.testing.expectEqual(Case.comment, comment.name.scope);
     try std.testing.expectEqual(@as(u32, 0), comment.beginCaptures().get(0));
     try std.testing.expectEqual(@as(u32, 4), comment.beginCaptures().get(1));
 
     const string = View.of(b, 2);
     try std.testing.expect(string.flags.apply_end_last and string.flags.has_missing);
-    try std.testing.expectEqual(SyntaxScope.quote, string.content_name.scope);
+    try std.testing.expectEqual(Case.quote, string.content_name.scope);
     try std.testing.expectEqual(@as(u32, 0), string.endCaptures().len);
 
     try std.testing.expectEqual(@as(?u32, 0), View.of(b, 3).retokenize());
+    try std.testing.expectEqual(Case.operator, View.of(b, 3).name.scope);
     try std.testing.expectEqual(Kind.base, View.of(b, 4).kind);
     try std.testing.expectEqualStrings("source.js", View.of(b, 5).externalScope());
     try std.testing.expectEqualStrings("expression", View.of(b, 5).externalEntry().?);

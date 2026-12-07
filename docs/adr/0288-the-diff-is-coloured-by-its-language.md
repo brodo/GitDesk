@@ -109,15 +109,23 @@ colours either way.
 6. **A span names a scope, not a colour.** `t.SyntaxScope` has a case for each colour GitHub
    Desktop gives: `keyword`, `string`, `comment`, `type`, `function`, `constant`, `property`,
    `attribute`, `tag`, `link`, `heading`, `quote`. A token's case is that of the innermost of its
-   scopes that begins with a name of the table: `comment` is `comment`; `keyword`,
-   `storage.type` and `storage.modifier` are `keyword`; `string` is `string`;
+   scopes that begins with a name of the table: `comment` is `comment`; `keyword.operator`, and
+   `storage.type.function.arrow`, JavaScript's and TypeScript's `=>`, are an operator, which is
+   `keyword` where the token's text is a word (it begins with a letter: `new`, `typeof`, `and`,
+   `not`) and none where it is a symbol (`+`, `=`, `=>`), as GitHub Desktop's CodeMirror colours
+   a word that is an operator as a keyword and gives `cm-operator` no colour, and as grammars
+   name a word's scope in too many ways (`keyword.operator.new`,
+   `keyword.operator.expression.typeof`, `keyword.operator.logical.python`,
+   `keyword.operator.wordlike`) to tell it by the scope alone; the other scopes under `keyword`,
+   and `storage.type` and `storage.modifier`, are `keyword`; `string` is `string`;
    `entity.name.function` and `support.function` are `function`; `entity.name.type`,
    `entity.name.class`, `support.type` and `support.class` are `type`; `constant`,
    `variable.language` and `variable.other.constant` are `constant`; `variable.other.property`
    and `meta.object-literal.key` are `property`; `entity.other.attribute-name` is `attribute`;
    `entity.name.tag` is `tag`; `markup.underline.link` is `link`; `markup.heading` is `heading`;
-   `markup.quote` is `quote`. A token of none, such as a variable, an operator and punctuation,
-   makes no span. These are the names GitHub's own themes colour by.
+   `markup.quote` is `quote`. A token of none, such as a variable and punctuation, makes no
+   span, and nor does a symbol that is an operator, inside a string or an interpolation too. These
+   are the names GitHub's own themes colour by.
 7. **A row carries its line's spans.** `t.DiffRow` gets `syntax: []const SyntaxSpan`, its line's,
    in the unified and the split layout, and none on a hunk's header. A row of Words, where the
    proposal [The diff compares by words](proposed/the-diff-compares-by-words.md) is built, takes the spans of

@@ -1,18 +1,58 @@
-//! A grammar's scope names: the `SyntaxScope` each maps to, and the names a match's captures
-//! fill in. The converter maps each name that has no capture in it once, so a block holds the
-//! case; a name with captures is filled in and mapped as a line is tokenised
-//! (docs/adr/0288-the-diff-is-coloured-by-its-language.md, decision 6).
+//! A grammar's scope names: the `Case` each maps to, and the names a match's captures fill in.
+//! The converter maps each name that has no capture in it once, so a block holds the case; a
+//! name with captures is filled in and mapped as a line is tokenised. A token's case gives its
+//! span's `SyntaxScope` by its text (docs/adr/0288-the-diff-is-coloured-by-its-language.md,
+//! decision 6).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 pub const SyntaxScope = @import("gitdesk_machine").types.SyntaxScope;
 
+/// The case of a scope as a block and the tokeniser keep it: a `SyntaxScope`, or an operator,
+/// which is a keyword where its text is a word, `new` and `typeof`, `and` and `not`, and makes no
+/// span where it is a symbol, `+` and `=>`. Its text alone tells them apart: grammars name a
+/// word's scope in too many ways, `keyword.operator.new`, `keyword.operator.expression.typeof`,
+/// `keyword.operator.logical.python`, `keyword.operator.wordlike`.
+pub const Case = enum {
+    keyword,
+    string,
+    comment,
+    type,
+    function,
+    constant,
+    property,
+    attribute,
+    tag,
+    link,
+    heading,
+    quote,
+    operator,
+
+    comptime {
+        const names = @typeInfo(SyntaxScope).@"enum".field_names;
+        for (names, @typeInfo(Case).@"enum".field_names[0..names.len]) |a, b| {
+            if (!std.mem.eql(u8, a, b)) @compileError("Case lists SyntaxScope's cases in its order");
+        }
+    }
+
+    /// The case of a span of `text`, the bytes of one token, or null where it makes none.
+    pub fn spanOf(case: Case, text: []const u8) ?SyntaxScope {
+        if (case == .operator) {
+            return if (text.len > 0 and std.ascii.isAlphabetic(text[0])) .keyword else null;
+        }
+        return @fromBackingInt(@backingInt(case));
+    }
+};
+
 /// The names GitHub's themes colour by, and the case of each. A scope begins with a name where
 /// its parts, split at the dots, begin with the name's: `constant.numeric` with `constant`, and
-/// `constants` not.
-pub const table = [_]struct { []const u8, SyntaxScope }{
+/// `constants` not. The first name a scope begins with gives its case.
+pub const table = [_]struct { []const u8, Case }{
     .{ "comment", .comment },
+    .{ "keyword.operator", .operator },
     .{ "keyword", .keyword },
+    // JavaScript's and TypeScript's `=>`.
+    .{ "storage.type.function.arrow", .operator },
     .{ "storage.type", .keyword },
     .{ "storage.modifier", .keyword },
     .{ "string", .string },
@@ -35,7 +75,7 @@ pub const table = [_]struct { []const u8, SyntaxScope }{
 };
 
 /// The case of one scope, or null where it begins with no name of the table.
-pub fn of(scope: []const u8) ?SyntaxScope {
+pub fn of(scope: []const u8) ?Case {
     for (table) |entry| {
         const name = entry[0];
         if (!std.mem.startsWith(u8, scope, name)) continue;
@@ -46,8 +86,8 @@ pub fn of(scope: []const u8) ?SyntaxScope {
 
 /// The case of a rule's name, which may name several scopes apart by spaces, the innermost last:
 /// that of the innermost that has one.
-pub fn ofNames(names: []const u8) ?SyntaxScope {
-    var found: ?SyntaxScope = null;
+pub fn ofNames(names: []const u8) ?Case {
+    var found: ?Case = null;
     var it = std.mem.tokenizeScalar(u8, names, ' ');
     while (it.next()) |scope| {
         if (of(scope)) |case| found = case;
@@ -131,19 +171,32 @@ fn trimDots(s: []const u8) []const u8 {
 }
 
 test "a scope maps by the parts its name begins with" {
-    try std.testing.expectEqual(SyntaxScope.constant, of("constant.numeric.decimal.ts").?);
-    try std.testing.expectEqual(SyntaxScope.keyword, of("storage.type.function.ts").?);
-    try std.testing.expectEqual(SyntaxScope.type, of("support.type.primitive").?);
-    try std.testing.expectEqual(SyntaxScope.property, of("meta.object-literal.key").?);
-    try std.testing.expectEqual(@as(?SyntaxScope, null), of("constants"));
-    try std.testing.expectEqual(@as(?SyntaxScope, null), of("storage.typed"));
-    try std.testing.expectEqual(@as(?SyntaxScope, null), of("variable.other.readwrite"));
-    try std.testing.expectEqual(@as(?SyntaxScope, null), of("punctuation.definition.string.begin"));
+    try std.testing.expectEqual(Case.constant, of("constant.numeric.decimal.ts").?);
+    try std.testing.expectEqual(Case.keyword, of("storage.type.function.ts").?);
+    try std.testing.expectEqual(Case.type, of("support.type.primitive").?);
+    try std.testing.expectEqual(Case.property, of("meta.object-literal.key").?);
+    try std.testing.expectEqual(Case.keyword, of("keyword.control.flow.ts").?);
+    try std.testing.expectEqual(Case.operator, of("keyword.operator.arithmetic.python").?);
+    try std.testing.expectEqual(Case.keyword, of("keyword.operators").?);
+    try std.testing.expectEqual(Case.operator, of("storage.type.function.arrow.ts").?);
+    try std.testing.expectEqual(@as(?Case, null), of("constants"));
+    try std.testing.expectEqual(@as(?Case, null), of("storage.typed"));
+    try std.testing.expectEqual(@as(?Case, null), of("variable.other.readwrite"));
+    try std.testing.expectEqual(@as(?Case, null), of("punctuation.definition.string.begin"));
 }
 
 test "of names apart by spaces, the innermost that maps gives the case" {
-    try std.testing.expectEqual(SyntaxScope.string, ofNames("comment.block string.quoted meta.embedded").?);
-    try std.testing.expectEqual(@as(?SyntaxScope, null), ofNames("meta.block source.js"));
+    try std.testing.expectEqual(Case.string, ofNames("comment.block string.quoted meta.embedded").?);
+    try std.testing.expectEqual(Case.operator, ofNames("string.quoted keyword.operator.quantifier").?);
+    try std.testing.expectEqual(@as(?Case, null), ofNames("meta.block source.js"));
+}
+
+test "an operator is a keyword where it is a word, and no span where it is a symbol" {
+    try std.testing.expectEqual(SyntaxScope.keyword, Case.operator.spanOf("typeof").?);
+    try std.testing.expectEqual(SyntaxScope.keyword, Case.operator.spanOf("not").?);
+    try std.testing.expectEqual(@as(?SyntaxScope, null), Case.operator.spanOf("+"));
+    try std.testing.expectEqual(@as(?SyntaxScope, null), Case.operator.spanOf("=>"));
+    try std.testing.expectEqual(SyntaxScope.string, Case.string.spanOf("+").?);
 }
 
 test "a name's captures are filled in by its groups' text" {

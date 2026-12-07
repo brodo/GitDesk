@@ -843,9 +843,10 @@ How an executor works:
   - `onig.zig`: the declarations of `oniguruma.h` it calls, and `initialize`, which readies
     UTF-8 and sets the limit of a search's retries (`onig_set_retry_limit_in_search`), past which
     a search finds nothing;
-  - `scopes.zig`: the `SyntaxScope` of the machine's types a scope name maps to, by the table of
-    the ADR's decision 6, the innermost scope that begins with a name of it, and the captures a
-    match fills into a name;
+  - `scopes.zig`: the `Case` a scope name maps to, by the table of the ADR's decision 6, the
+    innermost scope that begins with a name of it: a case of the machine's types' `SyntaxScope`,
+    or `operator`, which a span makes `keyword` where the token's text begins with a letter and
+    leaves out where it is a symbol; and the captures a match fills into a name;
   - `block.zig`: a grammar as one block of bytes without pointers, `write` and `Block`, which
     reads it where it lies: its strings in one run addressed by offset, its rules records of
     packed indices, its lists of patterns and captures runs of them, each name that holds no

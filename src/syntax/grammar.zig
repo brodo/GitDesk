@@ -10,10 +10,8 @@ const Io = std.Io;
 const onig = @import("onig.zig");
 const block = @import("block.zig");
 const regex = @import("regex.zig");
-const scopes = @import("scopes.zig");
 const Block = block.Block;
 const Ref = regex.Ref;
-const SyntaxScope = scopes.SyntaxScope;
 const Table = @import("files.zig").Table;
 
 /// A grammar the tokeniser has: its scope name and its block, as it is or packed.

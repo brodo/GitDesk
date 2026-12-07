@@ -3,8 +3,8 @@
 //! tokenised by the grammar of its language, which its name gives, and each line's spans are
 //! those the tokens vscode-textmate gave it make, kept beside the file as `<file>.tokens`, which
 //! `zig build syntax-reference -Dvscode-textmate` writes with node. A token's case is that of the
-//! innermost of its scopes that has one, as a span's is; the scopes that map to none are not
-//! compared, since a block drops them.
+//! innermost of its scopes that has one, as a span's is, and an operator's by its text; the
+//! scopes that map to none are not compared, since a block drops them.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -55,7 +55,7 @@ fn expectSameSpans(
         got.clearRetainingCapacity();
         expected.clearRetainingCapacity();
         try lines.next(line, &got);
-        try spansOf(gpa, reference.next() orelse "", &expected);
+        try spansOf(gpa, line, reference.next() orelse "", &expected);
         if (sameSpans(got.items, expected.items)) continue;
         differing += 1;
         if (differing <= 5) {
@@ -73,15 +73,16 @@ fn expectSameSpans(
 }
 
 /// The spans of vscode-textmate's tokens of a line: `start-end:scope scope ...`, apart by tabs.
-fn spansOf(gpa: Allocator, tokens: []const u8, spans: *std.ArrayList(Span)) !void {
+fn spansOf(gpa: Allocator, line: []const u8, tokens: []const u8, spans: *std.ArrayList(Span)) !void {
     var it = std.mem.tokenizeScalar(u8, tokens, '\t');
     while (it.next()) |token| {
         const colon = std.mem.findScalar(u8, token, ':').?;
         const dash = std.mem.findScalar(u8, token[0..colon], '-').?;
         const start = try std.fmt.parseInt(u32, token[0..dash], 10);
-        const end = try std.fmt.parseInt(u32, token[dash + 1 .. colon], 10);
+        const end = @min(try std.fmt.parseInt(u32, token[dash + 1 .. colon], 10), @as(u32, @intCast(line.len)));
         if (end <= start) continue;
-        const scope = syntax.scopes.ofNames(token[colon + 1 ..]) orelse continue;
+        const case = syntax.scopes.ofNames(token[colon + 1 ..]) orelse continue;
+        const scope = case.spanOf(line[start..end]) orelse continue;
         if (spans.items.len > 0) {
             const last = &spans.items[spans.items.len - 1];
             if (last.end == start and last.scope == scope) {
@@ -101,6 +102,47 @@ fn sameSpans(a: []const Span, b: []const Span) bool {
 
 fn printSpans(spans: []const Span) void {
     for (spans) |s| std.debug.print("{t} {d}-{d} ", .{ s.scope, s.start, s.end });
+}
+
+test "an operator that is a word is a keyword, and one that is a symbol makes no span" {
+    const gpa = std.testing.allocator;
+    var languages: syntax.Languages = .init(gpa, std.testing.io, &grammars.entries, grammars.table);
+    defer languages.deinit();
+    const cases = [_]struct { []const u8, []const u8, []const []const u8, []const []const u8 }{
+        .{
+            "source.ts",
+            "let f = (a) => typeof a + new Date(a);",
+            &.{ "typeof", "new" },
+            &.{ "=", "=>", "+" },
+        },
+        .{ "source.python", "x = a + 1 and not b", &.{ "and", "not" }, &.{ "=", "+" } },
+    };
+    for (cases) |c| {
+        const g = (try languages.acquire(c[0])).?;
+        defer languages.release(g);
+        var lines: syntax.Lines = .init(gpa, g, null);
+        defer lines.deinit();
+        var spans: std.ArrayList(Span) = .empty;
+        defer spans.deinit(gpa);
+        const line = c[1];
+        try lines.next(line, &spans);
+        for (c[2]) |word| {
+            const at: u32 = @intCast(std.mem.find(u8, line, word).?);
+            const span = for (spans.items) |s| {
+                if (s.start <= at and at < s.end) break s;
+            } else return error.TestUnexpectedResult;
+            try std.testing.expectEqual(syntax.SyntaxScope.keyword, span.scope);
+        }
+        for (c[3]) |symbol| {
+            var from: usize = 0;
+            while (std.mem.findPos(u8, line, from, symbol)) |at| : (from = at + symbol.len) {
+                for (spans.items) |s| if (s.start < at + symbol.len and at < s.end) {
+                    std.debug.print("{s}: {s} at {d} in a {t} span\n", .{ c[0], symbol, at, s.scope });
+                    return error.TestUnexpectedResult;
+                };
+            }
+        }
+    }
 }
 
 test "each grammar shipped unpacks to a block the tokeniser reads" {

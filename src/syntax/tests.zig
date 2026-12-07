@@ -1,6 +1,6 @@
 //! The tokeniser on small grammars written for it: each kind of rule, the anchors, the
 //! back-references, the includes of the repository, of `$self`, of `$base` and of another
-//! grammar, and the spans a line gets.
+//! grammar, and the spans a line gets, an operator's by its text.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -9,7 +9,8 @@ const grammar = @import("grammar.zig");
 const tokenizer = @import("tokenizer.zig");
 
 /// A language of code: comments, strings, numbers, a heredoc whose end is its begin's word,
-/// braces that hold the language that includes it, and names its matches fill in.
+/// braces that hold the language that includes it, names its matches fill in, and operators, of
+/// symbols and of words, in its code and in its strings.
 const code_json =
     \\{ "scopeName": "source.t",
     \\  "patterns": [
@@ -25,14 +26,20 @@ const code_json =
     \\    { "match": "^let (.*)$",
     \\      "captures": { "1": { "name": "meta.let",
     \\        "patterns": [ { "match": "\\d+", "name": "constant.numeric" } ] } } },
-    \\    { "match": "@(\\w+)", "name": "$1.t" }
+    \\    { "match": "@(\\w+)", "name": "$1.t" },
+    \\    { "include": "#operator" }
     \\  ],
     \\  "repository": {
     \\    "comment": { "begin": "/\\*", "end": "\\*/", "name": "comment.block" },
     \\    "string": { "begin": "\"", "end": "\"", "name": "string.quoted.double",
-    \\      "patterns": [ { "match": "\\\\.", "name": "constant.character.escape" } ] },
+    \\      "patterns": [ { "match": "\\\\.", "name": "constant.character.escape" },
+    \\        { "match": "%", "name": "keyword.operator.format" },
+    \\        { "begin": "#\\{", "end": "\\}", "name": "meta.interpolation",
+    \\          "patterns": [ { "include": "$self" } ] } ] },
     \\    "heredoc": { "begin": "<<(\\w+)", "end": "^\\1$", "contentName": "string.unquoted.heredoc",
-    \\      "beginCaptures": { "0": { "name": "keyword.operator.heredoc" } } }
+    \\      "beginCaptures": { "0": { "name": "keyword.other.heredoc" } } },
+    \\    "operator": { "patterns": [ { "match": "=>|\\+|=", "name": "keyword.operator.t" },
+    \\      { "match": "\\b(new|not)\\b", "name": "keyword.operator.$1.t" } ] }
     \\  } }
 ;
 
@@ -132,6 +139,17 @@ test "an end with a back-reference ends where its begin's word is" {
         \\string 0-4
         \\
         \\keyword 0-2 function 3-4
+        \\
+    );
+}
+
+test "an operator that is a word is a keyword, and one that is a symbol makes no span, in a string too" {
+    try expectSpans("source.t",
+        \\new a => b + c = not d
+        \\"a % b #{x + 1}"
+    ,
+        \\keyword 0-3 keyword 17-20
+        \\string 0-3 string 4-11 string 12-13 constant 13-14 string 14-16
         \\
     );
 }
