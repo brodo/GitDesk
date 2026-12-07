@@ -1021,8 +1021,8 @@ const WordRow = struct {
 /// The rows `from` to before `to` of the run `run` of `hunk_lines`, which the layout Words
 /// compares: a row for each line it adds, its words with the removed words that come before its
 /// line break, the removed words after the last line break in the last row. A removed line break
-/// is `removed_line_break`. The syntax colours of a removed word are its old line's, of the rest
-/// its added line's (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+/// is `removed_line_break`, marked `removedLineBreak`. The syntax colours of a removed word are
+/// its old line's, of the rest its added line's (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
 fn runWords(a: Allocator, hunk_lines: []const t.DiffLine, run: RunCount, from: usize, to: usize) []const WordRow {
     var old_side: std.ArrayList(t.DiffLine) = .empty;
     var new_side: std.ArrayList(t.DiffLine) = .empty;
@@ -1063,7 +1063,7 @@ fn runWords(a: Allocator, hunk_lines: []const t.DiffLine, run: RunCount, from: u
                 made.begin(old_side.items[word.line].oldLine);
                 if (!shown) continue;
                 if (word.line_break)
-                    made.add(a, removed_line_break, &.{}, 0, .removed)
+                    made.add(a, removed_line_break, &.{}, 0, .removedLineBreak)
                 else
                     made.add(a, word.text(old_side.items), old_side.items[word.line].syntax, word.start, .removed);
             },
@@ -1707,7 +1707,7 @@ test "the layout Words marks the words removed and added, a removed line break a
     const one = wordRows(a, joined, 0, 10, .{});
     try expectEqualStrings("one" ++ removed_line_break ++ " two", one[1].text);
     try expectEqualSlices(t.WordMark, &.{
-        .{ .span = .{ .start = 3, .end = 6 }, .kind = .removed },
+        .{ .span = .{ .start = 3, .end = 6 }, .kind = .removedLineBreak },
         .{ .span = .{ .start = 6, .end = 7 }, .kind = .added },
     }, one[1].words);
     // Its first word is of the old line 4, and it is the new line 4.
@@ -1730,7 +1730,7 @@ test "the layout Words marks the words removed and added, a removed line break a
     try expectEqualSlices(t.WordMark, &.{.{ .span = .{ .start = 9, .end = 10 }, .kind = .removed }}, wrapped[1].words);
     try expectEqualStrings("brown fox" ++ removed_line_break ++ " jumps over", wrapped[2].text);
     try expectEqualSlices(t.WordMark, &.{
-        .{ .span = .{ .start = 9, .end = 12 }, .kind = .removed },
+        .{ .span = .{ .start = 9, .end = 12 }, .kind = .removedLineBreak },
         .{ .span = .{ .start = 12, .end = 13 }, .kind = .added },
     }, wrapped[2].words);
     // "brown" was of the old line 1.
@@ -1791,6 +1791,13 @@ test "the rows of Words follow the new file's lines, each run's gutter standing 
     try expectEqual(.changed, run.kind);
     // The words removed come before those added, the removed line's "e" among them.
     try expectEqualStrings("b c" ++ removed_line_break ++ "ed", run.text);
+    // The line break is a mark of its own between the removed words around it.
+    try std.testing.expectEqualSlices(t.WordMark, &.{
+        .{ .span = .{ .start = 2, .end = 3 }, .kind = .removed },
+        .{ .span = .{ .start = 3, .end = 6 }, .kind = .removedLineBreak },
+        .{ .span = .{ .start = 6, .end = 7 }, .kind = .removed },
+        .{ .span = .{ .start = 7, .end = 8 }, .kind = .added },
+    }, run.words);
     try expectEqual(t.RowSpan{ .from = 3, .to = 5 }, run.lines.?);
     try expectEqual(.{ .some, true }, .{ run.inclusion.?, run.toggles });
     try expectEqual(.{ 2, 2 }, .{ run.oldLine.?, run.newLine.? });

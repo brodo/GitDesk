@@ -164,7 +164,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0171](docs/adr/index.md#0171)). A diff has three layouts, Unified, Split and Words; in
   Words a changed line is a row once, as the new file has it, with the words removed and added
   marked in it, the removed words struck through over red and the added ones over green, a
-  removed line break as "⏎", which the core compares from the hunks it holds, a
+  removed line break as "⏎" over red, not struck through, which the core compares from the hunks it holds, a
   word a run of letters, digits and `_`, a run of white space or any other character alone; a
   row's gutter picks its run of changed lines whole, and its text is selected, found and copied
   as drawn

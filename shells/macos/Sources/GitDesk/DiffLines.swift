@@ -76,10 +76,14 @@ final class DiffLines: NSView {
     private static let highlightFill = NSColor.controlAccentColor.withAlphaComponent(0.18)
     private static let checkImage = DiffLines.image("checkmark")
     private static let someImage = DiffLines.image("minus")
-    /// The attributes of a word a row of the layout Words marks removed, and of one it marks added.
+    /// The attributes of a word a row of the layout Words marks removed, of a line break it marks
+    /// removed, and of a word it marks added.
     private static let removedWord: [NSAttributedString.Key: Any] = [
         .backgroundColor: removedPart, .foregroundColor: NSColor.labelColor,
         .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+    ]
+    private static let removedLineBreak: [NSAttributedString.Key: Any] = [
+        .backgroundColor: removedPart, .foregroundColor: NSColor.labelColor,
     ]
     private static let addedWord: [NSAttributedString.Key: Any] = [
         .backgroundColor: addedPart, .foregroundColor: NSColor.labelColor,
@@ -380,11 +384,16 @@ final class DiffLines: NSView {
                                      range: NSRange(location: starts[index] + from, length: to - from))
             }
             // A word removed is struck through over the red of a part that differs, one added over its
-            // green, each in the text's colour, as the part that differs is.
+            // green, and a removed line break over the red unstruck, a strike hiding its glyph; each in
+            // the text's colour, as the part that differs is.
             for word in next.words(shownLine) {
                 let range = NSRange(location: starts[index] + word.units.lowerBound, length: word.units.count)
-                styled.addAttributes(word.kind == GD_WordKind_removed ? DiffLines.removedWord : DiffLines.addedWord,
-                                     range: range)
+                let attributes = switch word.kind {
+                case GD_WordKind_removed: DiffLines.removedWord
+                case GD_WordKind_removedLineBreak: DiffLines.removedLineBreak
+                default: DiffLines.addedWord
+                }
+                styled.addAttributes(attributes, range: range)
             }
         }
         side.text.applying = true
@@ -1048,8 +1057,10 @@ final class DiffLines: NSView {
     }
 
     /// The mark of a word the text of `side` draws at the UTF-16 offset `column` of the line in the
-    /// row at `index`: removed, struck through over the red of a part that differs, added, over its
-    /// green, or none; nil where the line has no such character.
+    /// row at `index`: removed, struck through over the red of a part that differs, linebreak, a
+    /// removed line break over that red unstruck, in the diff's own font, whose glyph is one
+    /// character wide as every other, added, over its green, or none; nil where the line has no
+    /// such character.
     func textMark(row index: Int, side: DiffSide, column: Int) -> String? {
         guard line(index, side) != nil, let storage = view(side).text.textStorage else { return nil }
         let shownStarts = starts(side)
@@ -1058,6 +1069,8 @@ final class DiffLines: NSView {
         let struck = (at[.strikethroughStyle] as? Int ?? 0) != 0
         let tint = at[.backgroundColor] as? NSColor
         if struck && tint == DiffLines.removedPart { return "removed" }
+        // The text system puts a font that has the glyph in place of one that lacks it.
+        if !struck && tint == DiffLines.removedPart && at[.font] as? NSFont == DiffLines.font { return "linebreak" }
         if !struck && tint == DiffLines.addedPart { return "added" }
         return struck || tint != nil ? "other" : "none"
     }

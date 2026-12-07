@@ -2039,7 +2039,7 @@ fn checkWordRow(hunks: []const t.DiffHunk, row: t.DiffRow, problems: *uim.sim.Pr
     }
     var kept: std.ArrayList(u8) = .empty;
     var at: u32 = 0;
-    for (row.words) |mark| if (mark.kind == .removed) {
+    for (row.words) |mark| if (mark.kind != .added) {
         try kept.appendSlice(problems.arena, row.text[at..mark.span.start]);
         at = mark.span.end;
     };

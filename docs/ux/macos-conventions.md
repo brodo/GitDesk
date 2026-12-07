@@ -652,7 +652,10 @@ as there, with their signs and tints. A changed line is drawn once, as the new f
 no sign and no tint of the line: its words that were removed stand in place, tinted with the red
 of the part of a line that differs and struck through, and its words that were added tinted with
 that green; the strike is the mark that is no color, and the added words are those not struck
-through between the tinted ones. A removed line break is "⏎" among the removed words. A marked
+through between the tinted ones. A removed line break is "⏎" among the removed words, over the
+red and not struck through, since a strike across an arrow hides it; the glyph is the diff's
+monospaced font's own, one character wide as every other, and its shape is the mark that is no
+color. A marked
 word is drawn in the label color over its tint, as the part of a line that differs is, and the
 rest of the line in the colors of its language. Its gutter has both line numbers, the old one
 where its first word is of an old line, in the secondary label color as a changed line's, and

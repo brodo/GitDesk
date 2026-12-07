@@ -520,7 +520,8 @@ none crosses as JSON text.
   line of context a row each, and a run of changed lines between two of context that removes and
   adds a row of the kind `changed` for each line it adds, the line's words with the removed words
   before its line break, the words removed and added marked (`words`), a removed line break as
-  "⏎". The app core compares the words of the hunks held, beside `changedParts`: the run's
+  "⏎", marked of its own kind (`removedLineBreak`).
+  The app core compares the words of the hunks held, beside `changedParts`: the run's
   removed lines joined by their line breaks against its added lines, each cut into words (a run
   of letters, digits and `_`, bytes from 0x80 counting as letters; a run of white space; any
   other character alone; a line break), by Myers' algorithm in linear space, which gives up past

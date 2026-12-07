@@ -18,7 +18,7 @@ struct DiffText {
     /// it and its scope (`gd_SyntaxScope`).
     private var syntax: [UInt32] = []
     /// The words each row of the layout Words marks, three numbers a word: its first byte, the byte
-    /// after it and whether it was removed or added (`gd_WordKind`).
+    /// after it and whether it was removed or added, or is a removed line break (`gd_WordKind`).
     private var words: [UInt32] = []
     private var end = false
 

@@ -131,7 +131,8 @@
 //                        keyword, string, comment, type, function, constant, property, attribute,
 //                        tag, link, heading or quote, in the text's, text, or in #rrggbb
 //   textmark <id> <row>:<n> <mark>  until the character n of the row of the diff's text is marked
-//                        as a word removed (struck through over red), added (over green), or none
+//                        as a word removed (struck through over red), a line break removed
+//                        (over red, unstruck, in the diff's own font), added (over green), or none
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
@@ -1193,8 +1194,8 @@ final class UIScript {
             guard parts.count == 2, let (row, side, column) = UIScript.sideOf(Substring(parts[0])) else {
                 fail("textmark needs a row with its character and a mark")
             }
-            guard ["removed", "added", "none"].contains(parts[1]) else {
-                fail("the mark is removed, added or none, not \(parts[1])")
+            guard ["removed", "linebreak", "added", "none"].contains(parts[1]) else {
+                fail("the mark is removed, linebreak, added or none, not \(parts[1])")
             }
             guard let lines = find(argument) as? DiffLines, row < lines.rowCount,
                   let mark = lines.textMark(row: row, side: side, column: column)

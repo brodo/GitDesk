@@ -36,9 +36,9 @@
 #                        differs in the text's colour, unified and side by side, light and dark,
 #                        and in the history
 #   words                a diff by words, chosen in the diff settings: the words removed and added
-#                        in a changed line and a removed line break, light and dark, text selected
-#                        and copied as drawn, the gutter's menu and a click that leave out a whole
-#                        change, committed, and Unified chosen again
+#                        in a changed line and a removed line break, unstruck, light and dark, text
+#                        selected and copied as drawn, the gutter's menu and a click that leave out
+#                        a whole change, committed, and Unified chosen again
 #   history            the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
@@ -1108,8 +1108,9 @@ git commit -qm "Add words"
 printf 'the slow brown fox\njumps\nalpha beta gamma delta\none\n' > words.txt
 open_repo
 # Words, chosen in the diff settings. Its rows from 0: the header; "the quickslow brown fox", quick
-# removed and slow added; jumps; "alpha beta⏎ gamma delta", the line break removed and a space
-# added, which stands for the three lines of its change; and one.
+# removed and slow added; jumps; "alpha beta⏎ gamma delta", the line break removed, over red
+# unstruck in the diff's own font, and a space added, which stands for the three lines of its
+# change; and one.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 click file:words.txt
@@ -1129,7 +1130,7 @@ textmark diff.lines 1:13 none
 textcolor diff.lines 1:4 text
 textmark diff.lines 2:0 none
 textmark diff.lines 3:9 none
-textmark diff.lines 3:10 removed
+textmark diff.lines 3:10 linebreak
 textmark diff.lines 3:11 added
 textmark diff.lines 3:12 none
 mark diff.lines 0 on
@@ -1151,6 +1152,11 @@ textselected diff.lines 2
 run printf nothing | pbcopy
 menubar menubar.edit.copy
 pasteboard brown fox\njumps\nalpha
+# The removed line break is copied as drawn.
+textdrag diff.lines 3:6 3:17
+run printf nothing | pbcopy
+key cmd+c
+pasteboard beta⏎ gamma
 # The gutter's menu of the joined line names the three lines of its change.
 rightgutter diff.lines 3
 item menu.discardLines Discard 3 Lines

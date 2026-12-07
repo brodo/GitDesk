@@ -201,11 +201,13 @@ pub const SyntaxSpan = struct {
     scope: SyntaxScope,
 };
 
-/// Whether words a row of Words marks were removed or added.
-pub const WordKind = enum { removed, added };
+/// Whether words a row of Words marks were removed or added, or are a line break that was removed,
+/// which the row shows as a glyph of its own (`diffs.removed_line_break`), not as words of the old
+/// line.
+pub const WordKind = enum { removed, added, removedLineBreak };
 
 /// Words of a row of Words that were removed or added: bytes of the row's text, and which. A line
-/// break that was removed is the text "⏎" among the removed words
+/// break that was removed is the text "⏎" among the removed words, marked `removedLineBreak`
 /// (docs/adr/0289-the-diff-compares-by-words.md).
 pub const WordMark = struct {
     span: TextSpan,

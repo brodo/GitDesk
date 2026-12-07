@@ -287,8 +287,9 @@ Why: [ADR 0045](adr/index.md#0045).
   the unified rows, which the pair carries; the shell pairs nothing itself. The part of a line
   that changed, `changed`, is tinted more in either layout. A row of Words of the kind `changed`
   has no sign and no tint of its line: its `words`, each a span of bytes of its text removed or
-  added, are kept with its text as its `syntax` is, a removed one struck through over the
-  stronger red and an added one over the stronger green, in the label colour; its gutter's
+  added or a removed line break, are kept with its text as its `syntax` is, a removed one struck
+  through over the stronger red, a removed line break over that red unstruck, and an added one
+  over the stronger green, in the label colour; its gutter's
   gestures and menus name the rows of `diffLines` its `lines` holds, its whole change
   ([conventions](ux/macos-conventions.md#a-diff-by-words),
   [ADR 0289](adr/0289-the-diff-compares-by-words.md)). A row's `syntax`, the parts its
