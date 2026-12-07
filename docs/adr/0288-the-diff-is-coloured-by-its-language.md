@@ -118,7 +118,7 @@ colours either way.
    makes no span. These are the names GitHub's own themes colour by.
 7. **A row carries its line's spans.** `t.DiffRow` gets `syntax: []const SyntaxSpan`, its line's,
    in the unified and the split layout, and none on a hunk's header. A row of Words, where the
-   proposal [The diff compares by words](the-diff-compares-by-words.md) is built, takes the spans of
+   proposal [The diff compares by words](proposed/the-diff-compares-by-words.md) is built, takes the spans of
    its removed words from their old lines and the rest from its added line, cut as its words are.
    The marks of the changed part and of words lie over them: a mark is a background and a strike,
    a span a colour of the text.
@@ -126,7 +126,7 @@ colours either way.
    the light and one for the dark appearance, as an `NSColor` with a dynamic provider, and with
    Increase Contrast one darker in the light appearance and lighter in the dark; a span is drawn
    as a foreground colour over the text's attributes. Its section is written in
-   [docs/ux/macos-conventions.md](../../ux/macos-conventions.md) first, beside "A diff side by
+   [docs/ux/macos-conventions.md](../ux/macos-conventions.md) first, beside "A diff side by
    side".
 9. **`THIRD_PARTY_NOTICES.md` names** Oniguruma, `vscode-textmate` (MIT), whose design the
    tokeniser follows, `tm-grammars`, linguist and each grammar that is shipped, from the notices
@@ -153,7 +153,7 @@ colours either way.
   without spans.
 - The core library links libc, which Oniguruma asks for. Oniguruma reads nothing of the
   process: the core still reads no environment
-  ([ADR 0228](../0228-the-core-is-pure-and-executors-do-its-io.md)).
+  ([ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md)).
 - A build fetches the grammars and Oniguruma once, compiles Oniguruma's C, and converts 205
   grammars: about 4 s after a change to one of them.
 - The grammars of Vue and Angular colour less than Visual Studio Code does: what their
@@ -236,10 +236,9 @@ grammars as the blocks of decision 4, compressed by zstd.
 | The colours are GitHub's, one set for the light and one for the dark appearance, with no theme to pick | GitHub Desktop | the `--syntax-*` colours of `app/styles/_variables.scss` and `app/styles/themes/_dark.scss`, and `.cm-s-default` of `app/styles/ui/_diff.scss` ("Adapted from github-syntax-light"), in `desktop/desktop`; Tower keeps a theme for each appearance (Help, *Customizing the diff view with themes*) |
 | A span's colour is its text's colour and the tint of the part of a line that differs its background, so both show | GitHub Desktop | `syntaxHighlightLine` of `app/src/ui/diff/diff-helpers.tsx`, and `.cm-diff-add-inner`, `.cm-diff-delete-inner` of `app/styles/ui/_diff.scss`, in `desktop/desktop` |
 
-GitDesk does otherwise than GitHub Desktop in one thing, which is this proposal's to decide: its
-colours come with the diff and stop after 150 ms a side, where GitHub Desktop's come after the
-diff and stop after five seconds.
+GitDesk does otherwise than GitHub Desktop in one thing: its colours come with the diff and stop
+after 150 ms a side, where GitHub Desktop's come after the diff and stop after five seconds.
 
 Relations: issue c53cdda; issue 5491d7b (Words, whose marks lie over these spans);
-[ADR 0228](../0228-the-core-is-pure-and-executors-do-its-io.md) (the core is pure, and what the
+[ADR 0228](0228-the-core-is-pure-and-executors-do-its-io.md) (the core is pure, and what the
 executors depend on); docs/ux/macos-conventions.md, "A diff side by side".

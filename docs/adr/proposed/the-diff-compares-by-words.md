@@ -111,8 +111,9 @@ the message that chose it.
   config and the `diff=<driver>` of `.gitattributes`, which `git diff --word-diff` honours, are not
   read.
 - A line of Words that holds the words of two removed lines shows one old number.
-- The syntax colours of a file's lines, where they come
-  (issue c53cdda), lie under the marks of words as they lie under the part of a line that differs.
+- The syntax colours of a file's lines
+  ([ADR 0288](../0288-the-diff-is-coloured-by-its-language.md), issue c53cdda) lie under the marks
+  of words as they lie under the part of a line that differs.
 
 ## Choices easy to undo, as recommended
 
