@@ -121,9 +121,12 @@ pub const Lines = struct {
     deadline: ?Deadline,
     /// Searches since the clock was last read.
     searches: u32 = 0,
+    /// The time the grammar's scanners had taken to compile when the file began.
+    compiled_before: i96,
 
     /// Where `deadline` is reached in a line, `next` fails as `OutOfTime`, and the lines after
-    /// it are not tokenised.
+    /// it are not tokenised. The time the grammar's scanners take to compile meanwhile, a
+    /// language's first files', moves the deadline on: it counts the tokenising alone.
     pub fn init(gpa: Allocator, grammar: *Grammar, deadline: ?Deadline) Lines {
         return .{
             .gpa = gpa,
@@ -131,6 +134,7 @@ pub const Lines = struct {
             .states = .init(gpa),
             .line_arena = .init(gpa),
             .deadline = deadline,
+            .compiled_before = grammar.compiling.nanoseconds,
         };
     }
 
@@ -229,7 +233,9 @@ pub const Lines = struct {
             l.searches += 1;
             if (l.searches >= 16) {
                 l.searches = 0;
-                if (Io.Clock.Timestamp.now(d.io, d.at.clock).compare(.gte, d.at)) return error.OutOfTime;
+                var at = d.at;
+                at.raw.nanoseconds += l.grammar.compiling.nanoseconds - l.compiled_before;
+                if (Io.Clock.Timestamp.now(d.io, d.at.clock).compare(.gte, at)) return error.OutOfTime;
             }
         }
         return scanner.findNextMatch(l.line_arena.allocator(), line, text, @intCast(pos));

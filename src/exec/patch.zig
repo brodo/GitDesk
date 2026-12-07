@@ -21,6 +21,11 @@ pub const Patch = struct {
     whole: bool = false,
     /// A line had bytes that are not UTF-8, which its text has replaced.
     not_utf8: bool = false,
+    /// The blobs of the old and the new file its `index` lines name, as long as git wrote them;
+    /// null for a side that is no file. Of a file whose type changed, the deleted one's old blob
+    /// and the added one's new blob.
+    old_blob: ?[]const u8 = null,
+    new_blob: ?[]const u8 = null,
 };
 
 /// Reads a patch `git diff` wrote. A hunk holds the lines its header counts: an empty line among
@@ -98,6 +103,13 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
             read.binary = true;
         } else if (starts(line, "new file mode ") or starts(line, "deleted file mode ")) {
             read.whole = true;
+        } else if (starts(line, "index ")) {
+            // `index <old>..<new>`, and the mode where it didn't change.
+            var words = std.mem.tokenizeScalar(u8, line["index ".len..], ' ');
+            const ids = words.next() orelse continue;
+            const dots = std.mem.find(u8, ids, "..") orelse continue;
+            if (blob(ids[0..dots])) |id| read.old_blob = id;
+            if (blob(ids[dots + 2 ..])) |id| read.new_blob = id;
         }
     }
     if (open) |*hunk| {
@@ -130,6 +142,12 @@ fn range(text: []const u8, sign: u8) ?[2]u32 {
     const start = std.fmt.parseInt(u32, text[1 .. comma orelse text.len], 10) catch return null;
     const count = if (comma) |at| std.fmt.parseInt(u32, text[at + 1 ..], 10) catch return null else 1;
     return .{ start, count };
+}
+
+/// The id of a blob an `index` line names, or null for one of zeros, which names no file.
+fn blob(id: []const u8) ?[]const u8 {
+    if (id.len == 0 or std.mem.trimStart(u8, id, "0").len == 0) return null;
+    return id;
 }
 
 fn starts(line: []const u8, prefix: []const u8) bool {
@@ -352,6 +370,25 @@ test "the headers of a patch say whether it holds a whole file, a binary one or 
     try expect(latin.not_utf8 and !two.not_utf8);
     // A header names no line of the file.
     try expect(!(try parse(a, "@@ -1 +1 @@ caf\xe9\n-a\n+b\n")).not_utf8);
+}
+
+test "the index lines of a patch name the blobs of the old and the new file" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const changed = try parse(a, "diff --git a/f b/f\nindex 1a2b..3c4d 100644\n--- a/f\n+++ b/f\n" ++
+        "@@ -1 +1 @@\n-a\n+b\n");
+    try expectEqualStrings("1a2b", changed.old_blob.?);
+    try expectEqualStrings("3c4d", changed.new_blob.?);
+    // A side of zeros is no file.
+    const added = try parse(a, "diff --git a/n b/n\nnew file mode 100644\nindex 0000000..3c4d\n--- /dev/null\n");
+    try expectEqual(null, added.old_blob);
+    try expectEqualStrings("3c4d", added.new_blob.?);
+    // A file that became a link: the file deleted is the old one, the link added the new one.
+    const retyped = try parse(a, "diff --git a/f b/f\ndeleted file mode 100644\nindex 1a2b..0000\n" ++
+        "diff --git a/f b/f\nnew file mode 120000\nindex 0000..9e8f\n");
+    try expectEqualStrings("1a2b", retyped.old_blob.?);
+    try expectEqualStrings("9e8f", retyped.new_blob.?);
 }
 
 test "an expanded diff shows the changes, their context and the lines asked for" {

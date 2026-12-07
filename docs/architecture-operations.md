@@ -514,7 +514,9 @@ none crosses as JSON text.
   nothing, as GitHub Desktop pairs them ([decisions](decisions.md)). A side is a `DiffRow`,
   which carries its `row` in `diffLines`: the actions on lines name the unified rows in either
   layout. A changed line paired in a run as long on both sides carries the part that differs
-  from its pair, `changed`, between their common start and common end.
+  from its pair, `changed`, between their common start and common end. Every line's row carries
+  its line's colours, `syntax`, the spans the executor gave it, in either layout; a hunk's header
+  has none ([ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)).
 - **Picking lines.** Why: [ADR 0112](adr/index.md#0112).
   The next commit includes a file whole, none of it, or some of its changed lines, which
   `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row

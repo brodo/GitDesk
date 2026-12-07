@@ -34,6 +34,12 @@ const files = [_]check.File{
     // The root files of the modules the build makes, so that what they re-export is followed.
     .ofModule("gitdesk_options", "modules/gitdesk_options.zig", .machine, @embedFile("modules/gitdesk_options.zig")),
     .ofModule("gitdesk_build", "modules/gitdesk_build.zig", .core, @embedFile("modules/gitdesk_build.zig")),
+    .ofModule(
+        "gitdesk_grammars",
+        "modules/gitdesk_grammars.zig",
+        .executors,
+        @embedFile("modules/gitdesk_grammars.zig"),
+    ),
     .ofModule("gitdesk_layers", "modules/gitdesk_layers.zig", .checks, @embedFile("modules/gitdesk_layers.zig")),
 };
 

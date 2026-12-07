@@ -13,6 +13,7 @@ const history_of = @import("history.zig");
 const what_waits = @import("waiting.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
+const diff_syntax = @import("diff_syntax.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -48,7 +49,8 @@ fn patch(
     what: []const []const u8,
 ) !usize {
     try args.appendSlice(a, command);
-    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color" });
+    // The blobs of its `index` line whole, which the colours read (`diff_syntax.zig`).
+    try args.appendSlice(a, &.{ "--no-ext-diff", "--no-color", "--full-index" });
     // A change of white space alone is no change (docs/decisions.md, "Hide Whitespace").
     if (options.hide_whitespace) try args.append(a, "-w");
     try args.append(a, options.lines);
@@ -155,8 +157,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         try namedShowingWhitespace(r, args.items, lines_at);
     loaded.hunks = read.hunks;
     // A file that is new or deleted is shown whole, and so is the whole file: no hunk grows.
-    if (read.whole) return loaded;
-    switch (request.extent) {
+    if (!read.whole) switch (request.extent) {
         .plain => {
             // Where the lines of the last hunk can't tell whether the file goes on after it, the
             // same patch with a line more of context can.
@@ -171,7 +172,20 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
             loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown);
         },
-    }
+    };
+    // A line that is not UTF-8 has text in place of its bytes, which no colour of its file fits.
+    if (loaded.notUtf8 or loaded.hunks.len == 0) return loaded;
+    // The new file of a change is the working tree's; any other side, the blob its patch names.
+    const new: diff_syntax.Source = switch (of) {
+        .working => .{ .tree = try std.fs.path.join(a, &.{ work.repository.?, file.? }) },
+        else => if (read.new_blob) |id| .{ .blob = id } else .none,
+    };
+    loaded.hunks = try diff_syntax.colour(r, work.x.colouring(), .{
+        .path = file.?,
+        .old = if (read.old_blob) |id| .{ .blob = id } else .none,
+        .new = new,
+        .context_of_new = request.hideWhitespace,
+    }, loaded.hunks);
     return loaded;
 }
 

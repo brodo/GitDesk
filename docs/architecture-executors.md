@@ -109,7 +109,10 @@ How an executor works:
     git's config says of the branches, what waits and where it stands, the history and its
     count), and the status snapshot, which reads the working tree, its worktrees and the stash
     and puts those together;
-  - `shared.zig`: the machine's names and `Shared`, what the executors share;
+  - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
+    tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
+  - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
+    the time a side of a diff is coloured for among it;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
@@ -324,6 +327,22 @@ How an executor works:
   space names it; an empty new file is named in either. The files of commits are listed as they
   are
   ([decisions](decisions.md), "Hide Whitespace").
+  The lines of a diff of one file carry their colours, `DiffLine.syntax`, spans of a
+  `SyntaxScope` each (`diff_syntax.zig`,
+  [ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)): every patch is read with
+  `--full-index`, and after it the old file is read by the blob its `index` line names, the new
+  one by its blob, or from the working tree in a diff of a change, each its first MiB
+  (`syntax_limit`) without the line that limit cuts, with `git cat-file blob`, which is ended once
+  it printed that much (`Run.head`). Both are tokenised at once, the old on a task of the job's
+  own, each from its first line to the last a hunk shows of it, by the grammar of the file's
+  language (`Shared.languages`, kept while the app runs), for 150 ms at most (`syntax_budget`,
+  `Shared.syntax_budget`), the compiling of the grammar's regexes left out. A removed line takes
+  the old file's spans, an added line the new file's, and a line of context the old file's, or
+  the new one's where the diff only adds or hides white space, as GitHub Desktop picks them
+  (`getLineFilters`), and only where its text is that line of the file. A side that is no file,
+  no regular file, of a language not known, or not UTF-8, a diff with a line that is not UTF-8, a
+  line past the first MiB and one past where the time ran out have none; a side that can't be
+  read or that the tokeniser gives up on fails nothing.
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses as it has commits the push lacks, which a fetch ends, is
   `Git.PushRejected`, which opens `PushRejectedDialog`

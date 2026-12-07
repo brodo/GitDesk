@@ -175,7 +175,7 @@ pub const Executors = struct {
             .watcher = .init(gpa, &x.shared),
             .routes = Host.routesOf(&routed, x),
         };
-        try x.shared.init(gpa, options.git, options.git_environment, options.state_dir);
+        try x.shared.init(gpa, io, options.git, options.git_environment, options.state_dir);
         errdefer x.shared.deinit();
         // The socket is in the temporary folder git gets, else in the folder of the app's state.
         if (options.askpass) |helper| {

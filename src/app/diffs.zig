@@ -217,7 +217,15 @@ const Kept = struct {
 pub fn endRow(hunks: []const t.DiffHunk, marks: Marks) ?t.DiffRow {
     if (!marks.grows or hunks.len == 0 or !hunks[hunks.len - 1].growsDown) return null;
     const last: u32 = @intCast(hunks.len - 1);
-    return .{ .kind = .hunk, .hunk = last, .expansion = .down, .above = last, .row = rowCount(hunks) + 1, .text = "" };
+    return .{
+        .kind = .hunk,
+        .hunk = last,
+        .expansion = .down,
+        .above = last,
+        .row = rowCount(hunks) + 1,
+        .text = "",
+        .syntax = &.{},
+    };
 }
 
 /// The controls of the header of the hunk `index` of `hunks`, as GitHub Desktop's
@@ -279,6 +287,7 @@ const HunkRows = struct {
             .inclusion = if (h.picks) |p| (if (has_change) lines.inclusionOf(h.hunk.lines, p) else null) else null,
             .toggles = h.toggles and has_change,
             .selected = selectedOf(h.selection, @intCast(h.at + 1), .hunk, h.hunk.header),
+            .syntax = &.{},
         };
     }
 
@@ -298,6 +307,7 @@ const HunkRows = struct {
             .toggles = h.toggles and change,
             .changed = changed,
             .selected = selectedOf(h.selection, @intCast(h.at + 2 + i), rowKind(source.kind), source.text),
+            .syntax = source.syntax,
         };
     }
 };
@@ -826,6 +836,43 @@ test "a line paired in a run as long on both sides marks the part that changed, 
         } },
     };
     try expectEqual(null, pairs(a, lines_long, 1, 1, .{})[0].right.?.changed);
+}
+
+test "a row carries its line's colours, in both layouts, and a hunk's header none" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualSlices = std.testing.expectEqualSlices;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const keyword: []const t.SyntaxSpan = &.{.{ .span = .{ .start = 0, .end = 6 }, .scope = .keyword }};
+    const comment: []const t.SyntaxSpan = &.{.{ .span = .{ .start = 0, .end = 4 }, .scope = .comment }};
+    const string: []const t.SyntaxSpan = &.{.{ .span = .{ .start = 4, .end = 7 }, .scope = .string }};
+    const hunks: []const t.DiffHunk = &.{
+        .{ .header = "@@ -1,2 +1,2 @@", .oldStart = 1, .oldLines = 2, .newStart = 1, .newLines = 2, .lines = &.{
+            .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "// a", .syntax = comment },
+            .{ .kind = .removed, .oldLine = 2, .text = "return a;", .syntax = keyword },
+            .{ .kind = .added, .newLine = 2, .text = "x = \"b\";", .syntax = string },
+        } },
+    };
+    const unified = rows(a, hunks, 0, 100, .{});
+    try expectEqual(0, unified[0].syntax.len);
+    try expectEqualSlices(t.SyntaxSpan, comment, unified[1].syntax);
+    try expectEqualSlices(t.SyntaxSpan, keyword, unified[2].syntax);
+    try expectEqualSlices(t.SyntaxSpan, string, unified[3].syntax);
+    // The split layout: a line of context has its colours on both sides, a pair each its own.
+    const split = pairs(a, hunks, 0, 100, .{});
+    try expectEqual(0, split[0].header.?.syntax.len);
+    try expectEqualSlices(t.SyntaxSpan, comment, split[1].left.?.syntax);
+    try expectEqualSlices(t.SyntaxSpan, comment, split[1].right.?.syntax);
+    try expectEqualSlices(t.SyntaxSpan, keyword, split[2].left.?.syntax);
+    try expectEqualSlices(t.SyntaxSpan, string, split[2].right.?.syntax);
+    // A diff held is a copy of its colours too.
+    var held: @import("held.zig").Held(t.LoadedDiff) = .{};
+    held.set(std.testing.allocator, .{ .path = "a.ts", .hunks = hunks });
+    defer held.clear();
+    const copy = held.get().?.hunks[0].lines[2].syntax;
+    try expectEqualSlices(t.SyntaxSpan, string, copy);
+    try std.testing.expect(copy.ptr != string.ptr);
 }
 
 test "an expanded hunk shows more lines in the direction asked for" {

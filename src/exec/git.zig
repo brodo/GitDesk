@@ -324,6 +324,27 @@ pub const Run = struct {
 
     /// Like `exec`, and fails as `OutputTooLong` once stdout holds more than `limit` bytes.
     pub fn execLimited(r: *Run, args: []const []const u8, limit: usize) Error!Output {
+        return r.execUpTo(args, limit, .fail);
+    }
+
+    /// The first `limit` bytes `git <args>` prints, or all it prints where that is less: git is
+    /// ended once it printed them. Fails as `out` does where git ends with an exit code other
+    /// than 0 before.
+    pub fn head(r: *Run, args: []const []const u8, limit: usize) Error![]const u8 {
+        const output = try r.execUpTo(args, limit, .cut);
+        if (output.code != 0) return r.failed(args, output);
+        return output.stdout;
+    }
+
+    /// What a command does that prints more than its limit.
+    const Over = enum {
+        /// It fails as `OutputTooLong`.
+        fail,
+        /// It is ended, and what it printed up to the limit is taken, as though it exited with 0.
+        cut,
+    };
+
+    fn execUpTo(r: *Run, args: []const []const u8, limit: usize, over: Over) Error!Output {
         const argv = try r.arena.alloc([]const u8, args.len + 1);
         argv[0] = r.git.program;
         @memcpy(argv[1..], args);
@@ -379,7 +400,10 @@ pub const Run = struct {
                 error.Timeout => continue,
                 else => |other| return other,
             };
-            if (stdout.buffered().len > limit) return error.OutputTooLong;
+            if (stdout.buffered().len > limit) switch (over) {
+                .fail => return error.OutputTooLong,
+                .cut => return .{ .stdout = (try reader.toOwnedSlice(0))[0..limit], .stderr = "", .code = 0 },
+            };
             if (r.progress) |report| reported = tellProgress(report, stderr.buffered(), reported);
         }
         if (r.progress) |report| _ = tellProgress(report, stderr.buffered(), reported);

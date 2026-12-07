@@ -77,7 +77,8 @@ The library's rule, applied to GitDesk:
 - What the rows of the diff shown are made of: `DiffView.rowsKey`
   - Owner: core, made in the view model of each event and kept nowhere
   - Why: A shell that holds the rows of a long diff reads them again only where they may have
-    changed. The key is made of what the rows are made of: the diff held, by how many times the
+    changed. The key is made of what the rows are made of: the diff held, its lines' colours
+    among it, which a copy of the diff copies (`Held.set`), by how many times the
     selection's `diff` changed (`Held.changes`, which only `set` and `clear` change), the kind of
     file it is of, and what the rows say of it (`diffs.Marks`: the lines the next commit picks,
     whether lines toggle and hunks grow, the text selected). No step bumps it; a step that

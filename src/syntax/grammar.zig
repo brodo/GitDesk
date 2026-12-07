@@ -221,6 +221,9 @@ pub const Grammar = struct {
     /// The texts its scanners searched, each line of each file and each part of one a capture
     /// holds, which names the next: a scanner keeps its last results for the text it names.
     texts: u64 = 0,
+    /// The time its scanners took to compile, by the clock `awake`, which a file's deadline
+    /// leaves out (`Lines`).
+    compiling: Io.Duration = .zero,
 
     const Part = struct { block: Block, rules: []RuleState };
 
@@ -395,7 +398,7 @@ pub const Grammar = struct {
                     try g.collect(ref, l);
                     g.state(ref).list = l;
                 }
-                return g.state(ref).list.?.compile(g.gpa, allow_a, allow_g);
+                return g.compiled(g.state(ref).list.?, allow_a, allow_g);
             },
             .begin_end => {
                 const end = try g.endSource(ref);
@@ -411,7 +414,7 @@ pub const Grammar = struct {
                     const index = if (view.flags.apply_end_last) l.items.items.len - 1 else 0;
                     try l.setSource(g.arena(), index, end_rule orelse "");
                 }
-                return l.compile(g.gpa, allow_a, allow_g);
+                return g.compiled(l, allow_a, allow_g);
             },
             .begin_while => {
                 if (g.state(ref).list == null) {
@@ -420,7 +423,7 @@ pub const Grammar = struct {
                     for (try g.patternsOf(ref)) |p| try g.collect(p, l);
                     g.state(ref).list = l;
                 }
-                return g.state(ref).list.?.compile(g.gpa, allow_a, allow_g);
+                return g.compiled(g.state(ref).list.?, allow_a, allow_g);
             },
             .capture, .base, .external => unreachable,
         }
@@ -437,6 +440,16 @@ pub const Grammar = struct {
         }
         const l = g.state(ref).while_list.?;
         if (w.has_back_references) try l.setSource(g.arena(), 0, end_rule orelse "");
+        return g.compiled(l, allow_a, allow_g);
+    }
+
+    /// The scanner of `l` where `\A` and `\G` may match or not, compiled where it is not yet,
+    /// the time that takes counted in `compiling`.
+    fn compiled(g: *Grammar, l: *regex.SourceList, allow_a: bool, allow_g: bool) !*regex.Scanner {
+        if (l.compiled(allow_a, allow_g)) |scanner| return scanner;
+        const io = g.blocks.io;
+        const start = Io.Clock.Timestamp.now(io, .awake);
+        defer g.compiling.nanoseconds += start.untilNow(io).raw.nanoseconds;
         return l.compile(g.gpa, allow_a, allow_g);
     }
 };

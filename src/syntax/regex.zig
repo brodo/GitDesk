@@ -204,6 +204,12 @@ pub const SourceList = struct {
         }
     }
 
+    /// The scanner for a search where `\A` and `\G` may match or not, where it is compiled.
+    pub fn compiled(l: *const SourceList, allow_a: bool, allow_g: bool) ?*Scanner {
+        if (!l.has_anchors) return l.plain;
+        return l.by_anchors[@as(usize, @intFromBool(allow_a)) * 2 + @intFromBool(allow_g)];
+    }
+
     /// The scanner for a search where `\A` and `\G` may match or not, compiled once.
     pub fn compile(l: *SourceList, gpa: Allocator, allow_a: bool, allow_g: bool) !*Scanner {
         if (!l.has_anchors) {

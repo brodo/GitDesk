@@ -6534,6 +6534,135 @@ test "a diff with a line that is not UTF-8 says so, and the patch of its replace
     try expect(!(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "b.txt" } }))).notUtf8);
 }
 
+// ---- the colours of a diff (docs/adr/0288-the-diff-is-coloured-by-its-language.md) ----
+
+/// Whether a span of `line` is of `scope` and holds `text` exactly.
+fn coloured(line: t.DiffLine, scope: t.SyntaxScope, text: []const u8) bool {
+    for (line.syntax) |s| {
+        if (s.scope == scope and std.mem.eql(u8, line.text[s.span.start..s.span.end], text)) return true;
+    }
+    return false;
+}
+
+const typescript = "// a comment\nconst a = \"one\";\nfunction f() {\n  return 1;\n}\n";
+
+/// Expects the lines of the diff of `typescript` changed on its second line: a comment of
+/// context, the line removed and the line added, each with its colours.
+fn expectColouredChange(diff: t.LoadedDiff) !void {
+    try expectEqual(1, diff.hunks.len);
+    const lines = diff.hunks[0].lines;
+    try expectEqual(.{ .context, .removed, .added }, .{ lines[0].kind, lines[1].kind, lines[2].kind });
+    try expect(coloured(lines[0], .comment, "// a comment"));
+    try expect(coloured(lines[1], .keyword, "const") and coloured(lines[1], .string, "\"one\""));
+    try expect(coloured(lines[2], .keyword, "let") and coloured(lines[2], .string, "\"two\""));
+    try expect(coloured(lines[3], .keyword, "function") and coloured(lines[3], .function, "f"));
+}
+
+test "syntax: a diff's lines carry their language's colours, in the working tree, a commit and the stash" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.ts", typescript, "Add a");
+    const changed = "// a comment\nlet a = \"two\";\nfunction f() {\n  return 1;\n}\n";
+    try s.write("work/a.ts", changed);
+    try expectColouredChange(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.ts" } })));
+    // The whole file, as the diff grown to it shows it.
+    try expectColouredChange(try s.call(.@"Git.Diff", repo, wholeDiff(.{ .working = .{ .path = "a.ts" } })));
+
+    // A file new in the index is added whole, with the new file's colours.
+    try s.write("work/b.zig", "const x = 1;\n");
+    _ = try s.git("work", &.{ "add", "--", "b.zig" });
+    const staged = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "b.zig" } }));
+    try expect(coloured(staged.hunks[0].lines[0], .keyword, "const"));
+    try expect(coloured(staged.hunks[0].lines[0], .constant, "1"));
+
+    // A commit's file: the old side and the new are its blobs.
+    _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Change a" });
+    const sha = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{sha}, .path = "a.ts" } };
+    try expectColouredChange(try s.call(.@"Git.Diff", repo, plainDiff(of_commit)));
+
+    // The stash's file.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", "HEAD~1" });
+    try s.write("work/a.ts", changed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expectColouredChange(try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.ts" } })));
+
+    // A diff that only adds colours its lines of context by the new file.
+    try s.write("work/a.ts", typescript ++ "// more\n");
+    const added = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.ts" } }));
+    const last = added.hunks[0].lines;
+    try expect(coloured(last[last.len - 1], .comment, "// more"));
+    try expect(coloured(last[0], .keyword, "function"));
+}
+
+test "syntax: a file of no language known, not UTF-8 or binary has no colours" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "notes.unknown", "// one\n", "Add notes");
+    try s.write("work/notes.unknown", "// two\n");
+    const unknown = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "notes.unknown" } }));
+    for (unknown.hunks[0].lines) |line| try expectEqual(0, line.syntax.len);
+    try s.commitFile("work", "latin.ts", "// caf\xe9\nconst a = 1;\n", "Add latin");
+    try s.write("work/latin.ts", "// caf\xe9\nconst a = 2;\n");
+    const latin = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "latin.ts" } }));
+    try expect(latin.notUtf8);
+    for (latin.hunks[0].lines) |line| try expectEqual(0, line.syntax.len);
+    try s.write("work/image.ts", "\x00\x01const\x00");
+    const binary = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "image.ts" } }));
+    try expectEqual(.binary, binary.content);
+    try expectEqual(0, binary.hunks.len);
+}
+
+test "syntax: a line past a file's first MiB, or past the time to colour it, has no colours" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // Twenty lines of 64 KiB, comments, and a line of code after them: past the first MiB.
+    const a = std.testing.allocator;
+    var long: std.ArrayList(u8) = .empty;
+    defer long.deinit(a);
+    for (0..20) |_| {
+        try long.appendSlice(a, "// ");
+        @memset(try long.addManyAsSlice(a, 64 * 1024), 'x');
+        try long.append(a, '\n');
+    }
+    try long.appendSlice(a, "const end = 1;\n");
+    try s.commitFile("work", "long.ts", long.items, "Add long");
+    try long.appendSlice(a, "const more = 2;\n");
+    try s.write("work/long.ts", long.items);
+    // The time is not what this part tries.
+    s.executors.shared.syntax_budget = .fromSeconds(60);
+    const past = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "long.ts" } }));
+    for (past.hunks[0].lines) |line| try expectEqual(0, line.syntax.len);
+    // A line within it has them: the first line, added in place of the first comment.
+    const rest = long.items[std.mem.findScalar(u8, long.items, '\n').? + 1 ..];
+    try s.write("work/long.ts", try std.mem.concat(s.arena(), u8, &.{ "const start = 0;\n", rest }));
+    const near = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "long.ts" } }));
+    const first = near.hunks[0].lines;
+    try expectEqual(.{ .removed, .added }, .{ first[0].kind, first[1].kind });
+    try expect(coloured(first[1], .keyword, "const"));
+    // The old line is a comment, within the old file's first MiB.
+    try expectEqual(1, first[0].syntax.len);
+
+    // Two hundred lines, the last one changed: no time leaves it without colours, the first one
+    // still has them where it was reached.
+    var many: std.ArrayList(u8) = .empty;
+    defer many.deinit(a);
+    for (0..200) |i| try many.print(a, "const a{d} = \"{d}\";\n", .{ i, i });
+    try s.commitFile("work", "many.ts", many.items, "Add many");
+    try many.appendSlice(a, "const last = 1;\n");
+    try s.write("work/many.ts", many.items);
+    s.executors.shared.syntax_budget = .zero;
+    const cut = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "many.ts" } }));
+    for (cut.hunks[0].lines) |line| try expectEqual(0, line.syntax.len);
+    s.executors.shared.syntax_budget = .fromSeconds(60);
+    const whole = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "many.ts" } }));
+    const lines = whole.hunks[0].lines;
+    try expect(coloured(lines[lines.len - 1], .keyword, "const"));
+}
+
 // ---- repositories of sha256 ----
 
 test "in a repository of sha256, a file of a branch without a commit is diffed against the empty tree" {

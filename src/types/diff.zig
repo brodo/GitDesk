@@ -106,6 +106,12 @@ pub const DiffLine = struct {
     text: []const u8,
     /// The file ends with this line, and without a line break.
     noNewline: bool = false,
+    /// The parts of its text that its language colours, in order and apart: those of the old
+    /// file for a removed line, of the new file for an added one, and for a line of context of
+    /// the old file, or of the new one where the diff only adds or hides white space. None where
+    /// its file's language is not known, or the time to colour it ran out before it
+    /// (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+    syntax: []const SyntaxSpan = &.{},
 };
 
 /// A hunk of the diff of one file: where it starts in the old and the new
@@ -180,6 +186,12 @@ pub const SyntaxScope = enum {
     quote,
 };
 
+/// A part of a line of code that its language colours: its bytes, and what it is.
+pub const SyntaxSpan = struct {
+    span: TextSpan,
+    scope: SyntaxScope,
+};
+
 /// A row of a diff as a view lists it: the header of a hunk, then its lines.
 pub const DiffRow = struct {
     kind: DiffRowKind,
@@ -220,6 +232,9 @@ pub const DiffRow = struct {
     /// all of it where the selection runs on past the row both ways, which an empty line shows as
     /// an empty span. Null for a row the selection doesn't reach, or a line of the other side.
     selected: ?TextSpan = null,
+    /// The parts of the line's text its language colours, its line's (`DiffLine.syntax`): a colour
+    /// of the text, which `changed` and `selected` lie over. None on the header of a hunk.
+    syntax: []const SyntaxSpan,
 };
 
 /// A side of a diff: the old file's, its removed lines and those of context, or the new file's,
