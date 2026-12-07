@@ -541,18 +541,20 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
-  library with the C ABI, and `src/exec/` its executors
+  library with the C ABI, `src/exec/` its executors, and `src/syntax/` the tokeniser of
+  TextMate grammars, on Oniguruma, which only the executors import
+  ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md))
 - `askpass/`: The askpass helper, the program git and ssh start to ask the person through the
   executors ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - `shells/macos/`: The macOS shell, a Swift package
 - `third_party/`: nightwatch, with two patches
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
-  git-native-issuez is a package `build.zig.zon` names by its URL and hash, and no copy.
-  `THIRD_PARTY_NOTICES.md` names both with their licenses, beside Zig's standard library and
-  compiler-rt and what they ported from musl and LLVM, which the app holds too; the macOS app
-  carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`, an entry
-  for each version, both of which the build hands the core
+  git-native-issuez and Oniguruma are packages `build.zig.zon` names by their URL and hash, and
+  no copy. `THIRD_PARTY_NOTICES.md` names the three with their licenses, beside Zig's standard
+  library and compiler-rt and what they ported from musl and LLVM, which the app holds too; the
+  macOS app carries that file among its resources, and About shows it beside `RELEASE_NOTES.md`,
+  an entry for each version, both of which the build hands the core
 - `RELEASE_NOTES.md`: What each version brought, which About shows
 - `tools/`: The replay of a recorded session, the program that asks git for the build a log
   names (`tools/build_name.zig`), the rules of GitDesk's layers, which the app

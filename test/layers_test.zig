@@ -44,6 +44,12 @@ const folders = [_]check.Folder{
     .{ .dir = "src/app", .path = "app", .layer = .app },
     .{ .dir = "src/exec", .path = "exec", .layer = .executors },
     .{
+        .dir = "src/syntax",
+        .path = "syntax",
+        .layer = .syntax,
+        .root = .{ .module = "gitdesk_syntax", .path = "syntax.zig" },
+    },
+    .{
         .dir = "askpass",
         .path = "askpass",
         .layer = .askpass,

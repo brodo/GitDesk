@@ -91,11 +91,11 @@ pub fn build(b: *std.Build) void {
     }).createModule();
 
     // `test-fast` is what a step in the making runs: the machine, the app core, its journeys, the
-    // layers, the macOS shell's layer, the executors' parsers and the exploration in brief, with
-    // no git. `test` runs it and the rest.
+    // layers, the macOS shell's layer, the executors' parsers, the tokeniser of grammars and the
+    // exploration in brief, with no git. `test` runs it and the rest.
     const fast_step = b.step(
         "test-fast",
-        "Run the machine, the app core, the layers, the executors' parsers and a brief exploration",
+        "Run the machine, the app core, the layers, the executors' parsers, the tokeniser and a brief exploration",
     );
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(fast_step);
@@ -294,6 +294,11 @@ pub fn build(b: *std.Build) void {
     });
     const http_remote = b.addExecutable(.{ .name = "http-remote", .root_module = http_remote_module });
 
+    // The tokeniser of a diff's colours, with Oniguruma's C, which the executors alone import. Its
+    // tests run on grammars of their own, and need no grammar the build fetches.
+    const syntax = addSyntax(b, target, optimize, sanitize_thread, machine);
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = syntax })).step);
+
     // The core as the shells link it: the machine, the app core, the executors and the C ABI.
     const core = b.createModule(.{
         .root_source_file = b.path("src/core.zig"),
@@ -310,6 +315,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_issues", .module = issues },
             .{ .name = "gitdesk_askpass", .module = askpass_module },
             .{ .name = "gitdesk_build", .module = build_name },
+            .{ .name = "gitdesk_syntax", .module = syntax },
         },
     });
     // The installed static library, with the header: what the macOS shell links and reads.
@@ -636,6 +642,74 @@ fn addModules(
         .app = app,
         .build_name = build_name,
     };
+}
+
+/// The C of Oniguruma the tokeniser runs, without its other encodings than UTF-8 and ASCII and
+/// without its POSIX and GNU interfaces.
+const oniguruma_sources = [_][]const u8{
+    "regparse.c",          "regcomp.c",           "regexec.c",           "regenc.c",
+    "regerror.c",          "regext.c",            "regsyntax.c",         "regtrav.c",
+    "regversion.c",        "st.c",                "unicode.c",           "unicode_unfold_key.c",
+    "unicode_fold1_key.c", "unicode_fold2_key.c", "unicode_fold3_key.c", "ascii.c",
+    "utf8.c",
+};
+
+/// The tokeniser of a diff's colours, `src/syntax/`, as the module `gitdesk_syntax`, with
+/// Oniguruma 6.9.10 compiled into it from the C of its release, which links libc
+/// (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+fn addSyntax(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    sanitize_thread: ?bool,
+    machine: *std.Build.Module,
+) *std.Build.Module {
+    // The release's archive holds its folder.
+    const src = b.dependency("oniguruma", .{}).path("onig-6.9.10/src");
+    const t = target.result;
+    const posix = t.os.tag != .windows;
+    // What `configure` would find, from the target.
+    const config = b.addConfigHeader(.{
+        .style = .{ .cmake = src.path(b, "config.h.cmake.in") },
+        .include_path = "config.h",
+    }, .{
+        .CRAY_STACKSEG_END = null,
+        .C_ALLOCA = null,
+        .HAVE_ALLOCA = 1,
+        .HAVE_ALLOCA_H = if (posix) @as(?i64, 1) else null,
+        .HAVE_STDINT_H = 1,
+        .HAVE_SYS_TIMES_H = if (posix) @as(?i64, 1) else null,
+        .HAVE_SYS_TIME_H = if (posix) @as(?i64, 1) else null,
+        .HAVE_SYS_TYPES_H = 1,
+        .HAVE_UNISTD_H = if (posix) @as(?i64, 1) else null,
+        .HAVE_INTTYPES_H = 1,
+        .PACKAGE = null,
+        .PACKAGE_VERSION = null,
+        .SIZEOF_INT = @as(i64, t.cTypeByteSize(.int).?),
+        .SIZEOF_LONG = @as(i64, t.cTypeByteSize(.long).?),
+        .SIZEOF_LONG_LONG = @as(i64, t.cTypeByteSize(.longlong).?),
+        .SIZEOF_VOIDP = @as(i64, t.ptrBitWidth() / 8),
+        .USE_CRNL_AS_LINE_TERMINATOR = null,
+        .VERSION = null,
+    });
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/syntax/syntax.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .link_libc = true,
+        .imports = &.{.{ .name = "gitdesk_machine", .module = machine }},
+    });
+    module.addConfigHeader(config);
+    module.addIncludePath(src);
+    module.addCSourceFiles(.{
+        .root = src,
+        .files = &oniguruma_sources,
+        // As its own build compiles it: without Zig's checks of undefined behaviour in C, which
+        // would end the app at a fault of the library's where its search would fail.
+        .flags = &.{ "-std=c99", "-DONIG_STATIC", "-fno-sanitize=undefined" },
+    });
+    return module;
 }
 
 /// The test of the simulation in the file `path`, built `optimize` on `modules`, which reads

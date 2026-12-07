@@ -169,6 +169,7 @@ pub const DiffContent = diff.DiffContent;
 pub const DiffRowKind = diff.DiffRowKind;
 pub const HunkExpansion = diff.HunkExpansion;
 pub const TextSpan = diff.TextSpan;
+pub const SyntaxScope = diff.SyntaxScope;
 pub const DiffRow = diff.DiffRow;
 pub const DiffSide = diff.DiffSide;
 pub const TextPlace = diff.TextPlace;

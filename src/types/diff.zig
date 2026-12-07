@@ -160,6 +160,26 @@ pub const TextSpan = struct {
     end: u32,
 };
 
+/// What a part of a line of code is, by its language: a case for each colour GitHub Desktop gives a
+/// diff's text. The executors read it from a grammar's scopes, the innermost of a token's that
+/// begins with a name of their table (`src/syntax/scopes.zig`); a token of none, such as a variable,
+/// an operator or punctuation, has no case
+/// (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+pub const SyntaxScope = enum {
+    keyword,
+    string,
+    comment,
+    type,
+    function,
+    constant,
+    property,
+    attribute,
+    tag,
+    link,
+    heading,
+    quote,
+};
+
 /// A row of a diff as a view lists it: the header of a hunk, then its lines.
 pub const DiffRow = struct {
     kind: DiffRowKind,

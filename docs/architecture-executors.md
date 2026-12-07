@@ -814,3 +814,43 @@ How an executor works:
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
   author ([ADR 0121](adr/index.md#0121)).
+- **The tokeniser of TextMate grammars,** `src/syntax/`, the module `gitdesk_syntax`, which the
+  executors alone import (the layer `syntax` of `tools/layers.zig`): it runs a grammar as
+  vscode-textmate's `src/rule.ts` and `src/grammar/tokenizeString.ts` do, on Oniguruma 6.9.10,
+  whose C `build.zig` compiles into it from the release `build.zig.zon` names, so the core
+  library links libc; the machine, the app core and the journeys build without it
+  ([ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)). Its files, in the order they
+  depend on each other:
+  - `onig.zig`: the declarations of `oniguruma.h` it calls, and `initialize`, which readies
+    UTF-8 and sets the limit of a search's retries (`onig_set_retry_limit_in_search`), past which
+    a search finds nothing;
+  - `scopes.zig`: the `SyntaxScope` of the machine's types a scope name maps to, by the table of
+    the ADR's decision 6, the innermost scope that begins with a name of it, and the captures a
+    match fills into a name;
+  - `block.zig`: a grammar as one block of bytes without pointers, `write` and `Block`, which
+    reads it where it lies: its strings in one run addressed by offset, its rules records of
+    packed indices, its lists of patterns and captures runs of them, each name that holds no
+    capture already the case it maps to, a name that maps to none dropped, and the entries of its
+    top-level repository by name, for another grammar's include;
+  - `convert.zig`: a grammar's JSON made a block, its rules compiled once each where the
+    grammar's patterns first reach them, as `RuleFactory` compiles them, each include within the
+    grammar resolved to its rule; an include of `$base` and one of another grammar by its scope
+    name, with or without an entry of its repository, stay rules of their own;
+  - `regex.zig`: a rule's regex with `\z` rewritten and its variants where `\A` and `\G` may not
+    match, an end's back-references filled in by its begin's groups, and the scanner of a list of
+    them, searched as Oniguruma's set below 1000 bytes of line and by each regex alone, with its
+    last result kept for the text, above;
+  - `grammar.zig`: `Languages`, the blocks by scope name, read where first needed (`Blocks`),
+    and the grammars made of them, each a language's block and the blocks its includes reach,
+    one thread's at a time (`acquire`, `release`) and kept with their scanners while the app
+    runs. A rule's patterns leave out an include the tokeniser has nothing for, and a rule whose
+    patterns are all such, as vscode-textmate leaves them out; the root of another grammar is
+    taken to be there where its scope is known, so that its block is read only when a line
+    reaches it. A rule reached again while its patterns are collected adds nothing more;
+  - `tokenizer.zig`: `Lines`, a file's lines tokenised in order, the stack of the rules open
+    kept from one to the next, each line's tokens made its spans, `start`, `end` and a
+    `SyntaxScope`, joined where two of a case meet; past its deadline a line fails as
+    `OutOfTime`.
+
+  Its tests, in `test-fast`, run on grammars of their own (`tests.zig`), and need no grammar
+  the build fetches.

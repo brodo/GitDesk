@@ -19,6 +19,9 @@ pub const Layer = enum {
     checks,
     /// The executors, which run git.
     executors,
+    /// The tokeniser of a diff's colours, `src/syntax/`, which only the executors import: it
+    /// calls Oniguruma's C, and does no other IO.
+    syntax,
     /// Between git-native-issuez's issues and the machine's types, which the executors and the
     /// fake git read issues with: it turns the one into the other and does no IO of its own.
     issue_types,
@@ -84,10 +87,23 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
         // The file watcher (docs/adr/index.md#0136), what the askpass helper and the executors
         // say to each other (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md), and the
         // library of issues and what turns them into the machine's types
-        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .modules = &.{ "uim", "gitdesk_machine", "nightwatch", "gitdesk_askpass", "issuez", "gitdesk_issues" },
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md), and the tokeniser of a diff's
+        // colours (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+        .modules = &.{
+            "uim",    "gitdesk_machine", "nightwatch",     "gitdesk_askpass",
+            "issuez", "gitdesk_issues",  "gitdesk_syntax",
+        },
         .io = .any,
         .refused = &outside_executors,
+    },
+    // The machine's types, for `SyntaxScope`. Oniguruma's functions are `extern`, which a layer
+    // without IO may not call, and the grammars of a language are shared by the executors'
+    // threads.
+    .syntax = .{
+        .imports = &.{.syntax},
+        .modules = &.{"gitdesk_machine"},
+        .io = .threads,
+        .refused = &.{"gitdesk_machine.M"},
     },
     .issue_types = .{
         .imports = &.{.issue_types},

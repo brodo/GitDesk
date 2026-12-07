@@ -129,7 +129,8 @@ The levels are the library's. GitDesk's tests at each level:
     (`test/sandbox.zig`), and under a global config that sets every key that changes what git
     prints for the executors, which read the same as without it (`test/user_config_test.zig`).
     The parsers of git's output have unit tests beside them in `src/exec/`, which need no git
-    and run in `test-fast`.
+    and run in `test-fast`, and so has the tokeniser of TextMate grammars in `src/syntax/`, on
+    grammars written for its tests (`src/syntax/tests.zig`).
     `zig build test-git` runs the tests of `test/core_test.zig`, those against git and the fake
     git without the simulation, and `-Dtest-filter=<words>`, which may be given more than once,
     keeps those whose names hold the words: the tests of an executor a step changed, in a slot,
@@ -373,14 +374,14 @@ script that a change of the machine or of the fake git left behind fails the tes
 scripts, which names the step it can't take and what was shown instead, as a journey fails.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys, the layers, the executors' parsers and the scripts: seeds 2 and 3, 25000 messages each, in Debug, held to the
-invariants alone, and each script once, with the tests of `test/simulation_test.zig` that explore
-nothing: the seeds of a day, a change from outside beside a switch, and a fetch told to stop. It
-takes seconds and needs no slot. The tests of the fake git alone and of the recorder run with the
-tests against git, in `zig build test` and `test-git`: their binary compiles the core with its
-executors, which would add more than half again to `test-fast`. A violation a
-change brings shows in the first messages of a seed most often; what the exploration reaches,
-and the points it misses, are the suite's to check.
+journeys, the layers, the executors' parsers, the tokeniser and the scripts: seeds 2 and 3,
+25000 messages each, in Debug, held to the invariants alone, and each script once, with the
+tests of `test/simulation_test.zig` that explore nothing: the seeds of a day, a change from
+outside beside a switch, and a fetch told to stop. It takes seconds and needs no slot. The tests
+of the fake git alone and of the recorder run with the tests against git, in `zig build test`
+and `test-git`: their binary compiles the core with its executors, which would add more than
+half again to `test-fast`. A violation a change brings shows in the first messages of a seed
+most often; what the exploration reaches, and the points it misses, are the suite's to check.
 
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the

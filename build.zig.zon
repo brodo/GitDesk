@@ -18,6 +18,13 @@
             .url = "https://github.com/EuroZig/git-native-issuez/archive/1842459e84a7b7d1f33445f157b9aea50b388c2b.tar.gz",
             .hash = "git_native_issuez-0.7.1-FYi7LEkTQwAR7PCVcAw7uHaXxGui6PtxZyq4cpJ-0hiv",
         },
+        // The library of regular expressions the grammars of a diff's colours are written for, its
+        // release 6.9.10: its C, which `build.zig` compiles into the executors
+        // (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
+        .oniguruma = .{
+            .url = "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz",
+            .hash = "N-V-__8AAACsRQA5_wFN65HDTD_gY7AJR2Mj9h_dJkgvN-Xj",
+        },
     },
     .paths = .{
         "build.zig",

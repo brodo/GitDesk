@@ -57,6 +57,8 @@ Beside these documents:
   and the request builders, the steps of each operation, view models and forms
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
+- [src/syntax/](../src/syntax/): The tokeniser of TextMate grammars, on Oniguruma, which the
+  executors alone import ([architecture-executors.md](architecture-executors.md))
 - [src/issues.zig](../src/issues.zig): The issues git-native-issuez reads, in the machine's
   types, for the executor of the issues and the fake git
   ([architecture-executors.md](architecture-executors.md))
