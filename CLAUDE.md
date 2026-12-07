@@ -15,7 +15,8 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `third_party/`: copies of what the executors depend on, each change to one in an ADR
 - `shells/macos/`: the Swift and AppKit shell
 - `test/`: journeys, the simulation, and tests against real git
-- `tools/`: the slots, the layers' rules, the replay, the planted faults, the rented server
+- `tools/`: the slots, the layers' rules, the replay, the planted faults, the rented server,
+  the grammars' converter
 - `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
 - `.github/workflows/`: the job of CI, which runs `zig build test-sim-daily` each day
@@ -121,6 +122,11 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 
 `zig build shell-report` prints the views the macOS shell doesn't draw and the actions it
 doesn't send; it fails nothing.
+
+`zig build notices` writes the grammars' section of `THIRD_PARTY_NOTICES.md`, which
+`zig build test-fast` checks; it is run after a change to the grammars that are shipped.
+`zig build syntax-reference -Dvscode-textmate` writes the tokens of `test/syntax/` the tokeniser
+is compared with, by `vscode-textmate` in node; it is run after a change to a sample there.
 
 `zam` draws the map of what depends on what, and reports the tangles, for the core and for the
 library. A change that adds a file or moves a declaration between files runs it: no tangle
