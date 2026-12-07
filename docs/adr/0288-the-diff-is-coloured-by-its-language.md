@@ -20,8 +20,11 @@ colours the lines the diff shows, and gives up after five seconds
 `workerMaxRunDuration` of `app/src/lib/highlighter/worker.ts`). It knows the language by the
 file's name and extension, else by its first line (`#!`, `<?xml`)
 (`app/src/highlighter/index.ts`), and colours nothing in a file it doesn't know. The colour of a
-word is its text's colour, and the tint of the part that differs its background, so both show
-(`syntaxHighlightLine` of `app/src/ui/diff/diff-helpers.tsx`). Tower colours diffs too, once
+word is its text's colour, over the tint of a line added or removed; the part of a line that
+differs is drawn in the diff's text colour over its stronger tint, not in its words' colours
+(`syntaxHighlightLine` of `app/src/ui/diff/diff-helpers.tsx`; `.cm-diff-add-inner` and
+`.cm-diff-delete-inner` of `app/styles/ui/_diff.scss`, "Intra line markings takes precedence over
+syntax highlighting"). Tower colours diffs too, once
 "Syntax Coloring in Diffs" is turned on (Help, *Inspecting Changes*), and offers themes, a
 separate one for the light and the dark appearance, of its own and the person's (Help,
 *Customizing the diff view with themes*).
@@ -135,7 +138,9 @@ colours either way.
 8. **The macOS shell holds the colours.** Each `SyntaxScope` has a colour of GitHub Desktop's for
    the light and one for the dark appearance, as an `NSColor` with a dynamic provider, and with
    Increase Contrast one darker in the light appearance and lighter in the dark; a span is drawn
-   as a foreground colour over the text's attributes. Its section is written in
+   as a foreground colour over the text's attributes, but in the part of a line that differs,
+   which is drawn in the text's colour over its tint, as GitHub Desktop draws it. Its section is
+   written in
    [docs/ux/macos-conventions.md](../ux/macos-conventions.md) first, beside "A diff side by
    side".
 9. **`THIRD_PARTY_NOTICES.md` names** Oniguruma, `vscode-textmate` (MIT), whose design the
@@ -250,7 +255,7 @@ grammars as the blocks of decision 4, compressed by zstd.
 | The colours are of the whole file on each side, the old as committed and the new as it is, its first 1 MiB, for the lines the diff shows; a line of context takes the old file's, or the new file's where the diff only adds | GitHub Desktop | `MaxHighlightContentLength`, `getFileContents` and `getLineFilters` of `app/src/ui/diff/syntax-highlighting/index.ts` in `desktop/desktop` |
 | A file's language is known by its name and extension, else by its first line | GitHub Desktop | `extensionModes`, `basenameModes` and `guessMimeType` of `app/src/highlighter/index.ts` in `desktop/desktop` |
 | The colours are GitHub's, one set for the light and one for the dark appearance, with no theme to pick | GitHub Desktop | the `--syntax-*` colours of `app/styles/_variables.scss` and `app/styles/themes/_dark.scss`, and `.cm-s-default` of `app/styles/ui/_diff.scss` ("Adapted from github-syntax-light"), in `desktop/desktop`; Tower keeps a theme for each appearance (Help, *Customizing the diff view with themes*) |
-| A span's colour is its text's colour and the tint of the part of a line that differs its background, so both show | GitHub Desktop | `syntaxHighlightLine` of `app/src/ui/diff/diff-helpers.tsx`, and `.cm-diff-add-inner`, `.cm-diff-delete-inner` of `app/styles/ui/_diff.scss`, in `desktop/desktop` |
+| A span's colour is its text's colour over the tint of a line added or removed; the part of a line that differs is drawn in the text's colour over its stronger tint | GitHub Desktop | `syntaxHighlightLine` of `app/src/ui/diff/diff-helpers.tsx`, and `.cm-diff-add-inner`, `.cm-diff-delete-inner` of `app/styles/ui/_diff.scss`, in `desktop/desktop` |
 
 GitDesk does otherwise than GitHub Desktop in one thing: its colours come with the diff and stop
 after 150 ms a side, where GitHub Desktop's come after the diff and stop after five seconds.

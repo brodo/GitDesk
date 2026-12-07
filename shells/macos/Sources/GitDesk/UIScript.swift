@@ -126,6 +126,10 @@
 //   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
+//   textcolor <id> <row>:<n> <colour>  until the character n of the row of the diff's text is
+//                        drawn, in the appearance shown, in the colour of a scope of its language,
+//                        keyword, string, comment, type, function, constant, property, attribute,
+//                        tag, link, heading or quote, in the text's, text, or in #rrggbb
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
@@ -564,6 +568,23 @@ final class UIScript {
     /// A row of the diff's text, its side and a character of it, as a command names them: `4` the
     /// row 4, or its old side in the split layout, `4r` the new side of the row 4, `4r:2` before
     /// the character 2 of its text, from 0.
+    /// The names of `textcolor` for the cases of `gd_SyntaxScope`, in their order.
+    private static let scopes = [
+        "keyword", "string", "comment", "type", "function", "constant", "property", "attribute", "tag", "link",
+        "heading", "quote",
+    ]
+
+    /// `color` as `appearance` draws it, as #rrggbb.
+    private static func hex(_ color: NSColor, in appearance: NSAppearance) -> String {
+        var shown = ""
+        appearance.performAsCurrentDrawingAppearance {
+            guard let srgb = color.usingColorSpace(.sRGB) else { return }
+            shown = String(format: "#%02x%02x%02x", Int((srgb.redComponent * 255).rounded()),
+                           Int((srgb.greenComponent * 255).rounded()), Int((srgb.blueComponent * 255).rounded()))
+        }
+        return shown
+    }
+
     private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
         let parts = argument.split(separator: ":", maxSplits: 1)
         guard let first = parts.first else { return nil }
@@ -1145,6 +1166,26 @@ final class UIScript {
             }
             let help = lines.markHelp(row: row, side: side) ?? ""
             if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
+        case "textcolor":
+            let parts = rest.split(separator: " ").map(String.init)
+            guard parts.count == 2, let (row, side, column) = UIScript.sideOf(Substring(parts[0])) else {
+                fail("textcolor needs a row with its character and a colour")
+            }
+            let wanted: NSColor? = if parts[1] == "text" {
+                .labelColor
+            } else if let scope = UIScript.scopes.firstIndex(of: parts[1]) {
+                DiffSyntax.color(gd_SyntaxScope(rawValue: UInt32(scope)))
+            } else if parts[1].hasPrefix("#"), parts[1].count == 7 {
+                nil
+            } else {
+                fail("the colour is #rrggbb, text or one of \(UIScript.scopes.joined(separator: " ")), not \(parts[1])")
+            }
+            guard let lines = find(argument) as? DiffLines, row < lines.rowCount,
+                  let (color, appearance) = lines.textColor(row: row, side: side, column: column)
+            else { return retry("\(argument) shows no character \(parts[0])") }
+            let drawn = UIScript.hex(color, in: appearance)
+            let meant = wanted.map { UIScript.hex($0, in: appearance) } ?? parts[1].lowercased()
+            if drawn != meant { return retry("\(parts[0]) of \(argument) is drawn in \(drawn), not \(meant)") }
         default:
             return nil
         }

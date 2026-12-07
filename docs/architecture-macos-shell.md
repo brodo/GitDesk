@@ -60,7 +60,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
-    (the rows read) and `DiffGutter.swift`
+    (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
+    `DiffGutter.swift`
   - the dialogs and menus: `Sheets.swift` (the dialogs), `Forms.swift` (the fields of a form),
     `Menus.swift` (the menus and the menu bar) and `Controls.swift` (small controls the views
     share)
@@ -282,7 +283,14 @@ Why: [ADR 0045](adr/index.md#0045).
   the ruler of its scroll view, which stays as the text scrolls sideways: the tints, the signs,
   the line numbers and the check column. A gesture in a side's gutter names that side's row of
   the unified rows, which the pair carries; the shell pairs nothing itself. The part of a line
-  that changed, `changed`, is tinted more in either layout. The
+  that changed, `changed`, is tinted more in either layout. A row's `syntax`, the parts its
+  language colours, each a span of bytes of its text and a `SyntaxScope`, is kept with its text
+  (`DiffText`), turned into UTF-16 offsets in one walk of the line, and drawn as the foreground
+  colour of its scope (`DiffSyntax.swift`): a colour of GitHub Desktop's for the light and the
+  dark appearance and one for each with Increase Contrast, by a dynamic provider; the part that
+  changed is drawn in the label colour over its tint
+  ([conventions](ux/macos-conventions.md#the-colours-of-a-diffs-text),
+  [ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)). The
   header of a hunk has the controls its row's `expansion` names, in its gutter,
   enabled while `diff.expand` is offered, in either layout: a control that grows a hunk up sends
   the row's `hunk`, and one that grows a hunk down the row's `above`. The view model's `end` is

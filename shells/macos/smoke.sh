@@ -31,6 +31,10 @@
 #                        previous match, and Escape, which selects the match as the core's
 #                        selection; side by side, over the side that has the focus alone, light
 #                        and dark
+#   diff-colors          a diff of a Python file coloured by its language: keywords, strings and
+#                        comments on removed, added and context lines, and the part of a line that
+#                        differs in the text's colour, unified and side by side, light and dark,
+#                        and in the history
 #   history             the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
@@ -156,10 +160,10 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find history
-branches worktrees issues sidebar-size compare settings new-repository repository-settings tags reorder squash patches
-dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices clone-cancel accessibility
-repositories git-asks quit-at-start"
+parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find
+diff-colors history branches worktrees issues sidebar-size compare settings new-repository repository-settings tags
+reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices
+clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -983,6 +987,110 @@ SCRIPT
 session
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- the colours of a diff's language ----
+part_diff_colors() {
+begin diff-colors
+identity
+git init -q -b main .
+# greet.py, whose third line says "Hi" in the first commit, "Hello" in the second, $said, and "Hi"
+# again in the working tree: a keyword, a string and a comment on a removed, an added and a line
+# of context, and the part that differs inside a string.
+greet() {
+    printf '# Greets a person.\ndef greet(name):\n    return "%s, " + name  # by name\n\n\n' "$1"
+    printf 'def leave(name):\n    return "Bye, " + name  # by name\n'
+}
+greet Hi > greet.py
+git add greet.py
+git commit -qm "Add greet.py"
+greet Hello > greet.py
+git commit -qam "Say hello"
+said="$(git rev-parse HEAD)"
+greet Hi > greet.py
+open_repo
+# Unified, the rows of the changes from 0: the header, the comment, "def greet", -Hello, +Hi, two
+# empty lines, "def leave", and the row after the hunk. The part that differs, "ello" of -Hello
+# and "i" of +Hi from character 13, after the "H" at 12, is the text's colour over its tint; the
+# string around it is a string's.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click file:greet.py
+rows diff.lines 9
+textcolor diff.lines 1:0 comment
+textcolor diff.lines 1:0 #6a737d
+textcolor diff.lines 2:0 keyword
+textcolor diff.lines 2:3 text
+textcolor diff.lines 2:4 function
+textcolor diff.lines 3:4 keyword
+textcolor diff.lines 3:4 #d73a49
+textcolor diff.lines 3:11 string
+textcolor diff.lines 3:12 string
+textcolor diff.lines 3:13 text
+textcolor diff.lines 3:17 string
+textcolor diff.lines 3:29 comment
+textcolor diff.lines 4:4 keyword
+textcolor diff.lines 4:11 string
+textcolor diff.lines 4:13 text
+textcolor diff.lines 4:14 string
+textcolor diff.lines 4:26 comment
+textcolor diff.lines 7:0 keyword
+snapshot $out/41a-diff-colors-unified-light
+appearance dark
+textcolor diff.lines 1:0 #959da5
+textcolor diff.lines 3:4 #f97583
+textcolor diff.lines 4:11 #ffab70
+textcolor diff.lines 4:13 text
+snapshot $out/41b-diff-colors-unified-dark
+appearance light
+# The diff of the commit that said "Hello", in the history: -Hi and +Hello.
+select sidebar.history
+click commit:$said
+click commitFile:greet.py
+rows diff.lines 9
+textcolor diff.lines 3:4 keyword
+textcolor diff.lines 3:13 text
+textcolor diff.lines 3:26 comment
+textcolor diff.lines 4:11 string
+textcolor diff.lines 4:13 text
+textcolor diff.lines 4:29 comment
+textcolor diff.lines 7:4 function
+snapshot $out/41e-diff-colors-history
+quit
+SCRIPT
+session
+
+# Side by side, the rows from 0: the header, the comment, "def greet", -Hello beside +Hi, two
+# empty lines, "def leave", and the row after the hunk.
+layout split
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click file:greet.py
+rows diff.lines 8
+wait diff.right
+textcolor diff.lines 1:0 comment
+textcolor diff.lines 1r:0 comment
+textcolor diff.lines 2r:4 function
+textcolor diff.lines 3:4 keyword
+textcolor diff.lines 3:11 string
+textcolor diff.lines 3:13 text
+textcolor diff.lines 3:29 comment
+textcolor diff.lines 3r:4 keyword
+textcolor diff.lines 3r:11 string
+textcolor diff.lines 3r:13 text
+textcolor diff.lines 3r:26 comment
+textcolor diff.lines 6:0 keyword
+textcolor diff.lines 6r:4 function
+snapshot $out/41c-diff-colors-split-light
+appearance dark
+textcolor diff.lines 3r:4 #f97583
+textcolor diff.lines 3r:26 #959da5
+snapshot $out/41d-diff-colors-split-dark
+appearance light
+quit
+SCRIPT
+session
+test "$(git status --porcelain)" = " M greet.py"
 }
 
 # ---- the history ----

@@ -386,7 +386,13 @@ core, a library with a C ABI that a shell links, is further along than the shell
   text view for each side, laid out as it scrolls, whose gutter includes and discards lines and
   hunks, unified or side by side
   with a removed line beside the added one that replaces it and the part of a line that changed
-  marked, as GitHub Desktop pairs and marks them, a hunk's header with the controls that show the
+  marked, as GitHub Desktop pairs and marks them, every text diff, in the changes, the history
+  and the stash, coloured by its file's language with GitHub Desktop's colours, light and dark
+  and with Increase Contrast, with no setting: keywords, strings, comments, types, names and the
+  like, the part of a line that changed in the text's colour over its tint; the lines of a file
+  of a language not known, past its first 1 MiB, or past what 150 ms a side colours from its
+  first line are drawn in one colour
+  ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md)), a hunk's header with the controls that show the
   lines hidden above it and a row after the last hunk that shows those below it, as GitHub
   Desktop has them, characters selected, from part of a line to many lines, and copied without
   their signs, on one side in the split layout, by Edit's Copy and Select All and the menu of the

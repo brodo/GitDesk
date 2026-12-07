@@ -27,6 +27,11 @@ in dark mode. What was done once says so.
   2×, (0, 92, 215) light, (0, 81, 197) dark, (198, 82, 24) orange in dark, one off in a channel
   at the newest end, where the edge of the scroll view tints the table's
 - [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
+- [ ] A diff coloured by its language with Increase Contrast on (System Settings › Accessibility
+  › Display), light and dark: each colour darker in the light appearance and lighter in the
+  dark than without it, readable on the tint of a line added or removed
+  (docs/ux/macos-conventions.md, "The colours of a diff's text"); the UI script draws the app
+  light or dark, and AppKit gives an app no appearance of increased contrast that it sets itself
 - [ ] The group of worktrees in the sidebar and its "+" button, which shows with the group's
   disclosure control while the pointer is over the header, just before it, and both go as the
   pointer leaves; the smoke test's snapshots show neither, as no pointer is over a header

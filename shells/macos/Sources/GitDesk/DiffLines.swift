@@ -14,7 +14,9 @@ import CGitDesk
 /// sides. TextKit lays the text out as it scrolls into view; what is not text is drawn under it,
 /// line by line: the tint of a line's kind, the sign before a changed line and the mark of a
 /// missing line break, and in each side's gutter, the scroll view's ruler, its line numbers, its
-/// check column and the controls of a hunk's header.
+/// check column and the controls of a hunk's header. A line's text is coloured by the parts its
+/// language colours, each the colour of its scope (`DiffSyntax`); the part of a line that differs
+/// is the text's colour over a stronger tint.
 ///
 /// The rows are read whole where the event's `rowsKey` differs from that of the rows shown, and
 /// not at all where it is the same: the event carries the first, and `gd_slice` the others. The
@@ -335,12 +337,18 @@ final class DiffLines: NSView {
                 styled.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                     range: NSRange(location: starts[index], length: length))
             }
+            for part in next.syntax(shownLine) {
+                styled.addAttribute(.foregroundColor, value: DiffSyntax.color(part.scope),
+                                    range: NSRange(location: starts[index] + part.units.lowerBound,
+                                                   length: part.units.count))
+            }
             if let part = shownLine.changed {
                 let from = next.units(shownLine, upTo: part.start)
                 let to = next.units(shownLine, upTo: part.end)
                 let tint = shownLine.kind == GD_DiffRowKind_added ? DiffLines.addedPart : DiffLines.removedPart
-                styled.addAttribute(.backgroundColor, value: tint,
-                                    range: NSRange(location: starts[index] + from, length: to - from))
+                // The part that differs is the text's colour over its tint, as GitHub Desktop draws it.
+                styled.addAttributes([.backgroundColor: tint, .foregroundColor: NSColor.labelColor],
+                                     range: NSRange(location: starts[index] + from, length: to - from))
             }
         }
         side.text.applying = true
@@ -977,6 +985,19 @@ final class DiffLines: NSView {
     /// The height in the window of the top of each side's text shown, the old side's first.
     var textTops: [CGFloat] {
         sides.map { $0.text.convert(NSPoint.zero, to: nil).y }
+    }
+
+    /// The colour the text of `side` is drawn in at the UTF-16 offset `column` of the line in the
+    /// row at `index`, and the appearance it is drawn in; nil where the line has no such character.
+    func textColor(row index: Int, side: DiffSide, column: Int) -> (NSColor, NSAppearance)? {
+        let text = view(side).text
+        guard line(index, side) != nil, let storage = text.textStorage else { return nil }
+        let shownStarts = starts(side)
+        guard column >= 0, column < shownStarts[index + 1] - shownStarts[index] - 1,
+              let color = storage.attribute(.foregroundColor, at: shownStarts[index] + column,
+                                            effectiveRange: nil) as? NSColor
+        else { return nil }
+        return (color, text.effectiveAppearance)
     }
 
     /// Whether the core says the selection reaches the line of `side` in the row at `index`.

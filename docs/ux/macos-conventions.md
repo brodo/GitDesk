@@ -627,6 +627,68 @@ they follow the appearance, and run to the trailing edge of the side however far
 A click in a side's gutter toggles that side's line, a drag goes over the rows between where it
 starts and the side the pointer is on, and a right click opens the menu of that side's line.
 
+## The colours of a diff's text
+
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A custom color has a variant for the light and for the dark appearance,** and one for each
+  with Increase Contrast; AppKit picks among them by the appearance a view is drawn in
+  (`NSColor(name:dynamicProvider:)`, `NSAppearance.bestMatch(from:)` with the accessibility
+  appearances).
+- **Text stands out from what is behind it:** the guidelines ask for a contrast of at least
+  4.5:1 for text of the size of body text, and for colors of one's own that are checked in both
+  appearances and with Increase Contrast, against every background the text is drawn on. They
+  set no figure for Increase Contrast; WCAG's enhanced level, 7:1, is the one GitDesk aims at
+  there.
+- **Color is never the only way to tell things apart;** it may add meaning that the content
+  already carries, as the color of a word in code adds to the word.
+- **A color means one thing throughout the app;** a color of text is not a color of a mark.
+- The pages give no colors for code. Xcode colors code by a theme picked in its settings, one for
+  each appearance. GitHub Desktop colors a diff with GitHub's colors and no choice
+  ([ADR 0288](../adr/0288-the-diff-is-coloured-by-its-language.md)): the `--syntax-*` colors of
+  `app/styles/_variables.scss` for its light theme and of `app/styles/themes/_dark.scss` for its
+  dark, which `.cm-s-default` of `app/styles/ui/_diff.scss` gives each kind of token; and the part
+  of a line that differs, `.cm-diff-add-inner` and `.cm-diff-delete-inner`, in the diff's text
+  color over its stronger tint, before the colors of its tokens. It has no colors for increased
+  contrast.
+
+GitDesk: a diff's text is drawn in the label color, and each part of a line its language colors
+in the color of its kind, in the unified and the split layout, in the changes, the history and
+the stash (`DiffSyntax.swift`): GitHub Desktop's color of that kind of token for the light and
+for the dark appearance, and with Increase Contrast the same hue darker in the light appearance
+and lighter in the dark, until it stands 7:1 against the text's background and the tint of a
+line added or removed. A color is a color of the text alone: the tint of a line added or removed
+stays its background, and the part of a line that differs is the label color over its stronger
+tint, as GitHub Desktop draws it, so the tint shows and the text on it stays readable. The
+header of a hunk keeps the secondary label color. A selection is drawn as the text view draws
+it, the selected text color over the selection color, and the find bar's marks over the text.
+
+| Kind | Light | Dark | Light, Increase Contrast | Dark, Increase Contrast |
+| --- | --- | --- | --- | --- |
+| keyword | `#d73a49` | `#f97583` | `#902731` | `#fba4ad` |
+| string | `#032f62` | `#ffab70` | `#032f62` | `#ffab70` |
+| comment | `#6a737d` | `#959da5` | `#494f56` | `#b7bcc2` |
+| type | `#d73a49` | `#f97583` | `#902731` | `#fba4ad` |
+| function | `#6f42c1` | `#b392f0` | `#5d37a2` | `#c8b1f4` |
+| constant | `#005cc5` | `#79b8ff` | `#004ba2` | `#88c0ff` |
+| property | `#005cc5` | `#79b8ff` | `#004ba2` | `#88c0ff` |
+| attribute | `#6f42c1` | `#b392f0` | `#5d37a2` | `#c8b1f4` |
+| tag | `#22863a` | `#34d058` | `#175a27` | `#4ad56a` |
+| link | `#032f62` | `#79b8ff` | `#032f62` | `#88c0ff` |
+| heading | `#0000ff` | `#f97583` | `#0000ff` | `#fba4ad` |
+| quote | `#1a7e31` | `#34d058` | `#135b23` | `#4ad56a` |
+
+A function's name has GitHub Desktop's color of a variable, which CodeMirror gives the name of a
+function it calls, and a property its color of an atom, which it gives a property of CSS. A
+color that stands 7:1 already, such as a string's in the light appearance, is the same with
+Increase Contrast. GitHub Desktop's own colors of a keyword, a type, a comment, a tag and a quote
+stand under 4.5:1 on the tint of a line added or removed in the light appearance, down to 3.9:1;
+on the stronger tint of the part that differs most of its colors do, down to 2.6:1, and all of
+its dark ones on that of a part added: that part is drawn in the label color, which stands at
+least 5.3:1 there.
+
 ## The controls of a diff's hunk header
 
 [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),

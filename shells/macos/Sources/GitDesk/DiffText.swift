@@ -4,12 +4,18 @@
 import AppKit
 import CGitDesk
 
-/// What the lines of a side's text are made of: their bytes, a line break after each, the kind and
-/// the changed part of each, and whether the row after the last hunk follows them.
-/// The bytes are the shell's own copy of the core's text: the lines of a side point into them.
+/// What the lines of a side's text are made of: their bytes, a line break after each, the kind,
+/// the changed part and the parts its language colours of each, and whether the row after the last
+/// hunk follows them.
+/// The bytes and the parts are the shell's own copy of the core's: the lines of a side point into
+/// them.
 struct DiffText {
     private var stored: [UInt8] = []
+    /// For each line its kind and changed part, then how many parts its language colours.
     private var kinds: [UInt64] = []
+    /// The parts each line's language colours, three numbers a part: its first byte, the byte after
+    /// it and its scope (`gd_SyntaxScope`).
+    private var syntax: [UInt32] = []
     private var end = false
 
     init() {}
@@ -31,7 +37,12 @@ struct DiffText {
             }
             made.stored.append(0x0A)
             made.kinds.append(DiffText.kind(row))
-            lines.append(row.map { Line($0, at: start, length: length) })
+            let first = made.syntax.count
+            for part in list(row?.syntax, row?.syntax_len ?? 0) {
+                made.syntax.append(contentsOf: [part.span.start, part.span.end, part.scope.rawValue])
+            }
+            made.kinds.append(UInt64(made.syntax.count - first))
+            lines.append(row.map { Line($0, at: start, length: length, syntax: first ..< made.syntax.count) })
         }
         return (made, lines)
     }
@@ -45,7 +56,38 @@ struct DiffText {
 
     /// Whether `other` has the same text: what a text view shows of it is the same.
     func sameText(_ other: DiffText) -> Bool {
-        end == other.end && kinds == other.kinds && stored == other.stored
+        end == other.end && kinds == other.kinds && syntax == other.syntax && stored == other.stored
+    }
+
+    /// The parts of the text of `line` its language colours, as UTF-16 offsets of its text, each
+    /// with its scope: the bytes of the core's parts walked once, as the text view shows them.
+    func syntax(_ line: Line) -> [(units: Range<Int>, scope: gd_SyntaxScope)] {
+        guard !line.syntax.isEmpty else { return [] }
+        var parts: [(units: Range<Int>, scope: gd_SyntaxScope)] = []
+        parts.reserveCapacity(line.syntax.count / 3)
+        var index = line.syntax.lowerBound
+        var from: Int?
+        // The offsets of the bytes asked for rise: the start of a part, its end, the next one's start.
+        _ = walk(line) { bytes, units in
+            while index < line.syntax.upperBound {
+                let target = from == nil ? syntax[index] : syntax[index + 1]
+                guard bytes >= target else { return false }
+                if let start = from {
+                    parts.append((start ..< units, gd_SyntaxScope(rawValue: syntax[index + 2])))
+                    from = nil
+                    index += 3
+                } else {
+                    from = units
+                }
+            }
+            return true
+        }
+        // A part that runs to the end of the text ends there.
+        if let start = from, index < line.syntax.upperBound {
+            let units = walk(line) { _, _ in false }.units
+            parts.append((start ..< units, gd_SyntaxScope(rawValue: syntax[index + 2])))
+        }
+        return parts
     }
 
     /// The text of `line`, as the text view shows it.
@@ -110,8 +152,10 @@ struct Line {
     /// The first byte of its text and how many it has.
     let start: UInt32
     let length: UInt32
+    /// Where the parts its language colours are in the side's (`DiffText.syntax`).
+    let syntax: Range<Int>
 
-    init(_ row: gd_DiffRow, at start: Int, length: Int) {
+    init(_ row: gd_DiffRow, at start: Int, length: Int, syntax: Range<Int> = 0 ..< 0) {
         kind = row.kind
         hunk = row.hunk
         expansion = row.expansion
@@ -126,5 +170,6 @@ struct Line {
         selected = optional(row.has_selected, row.selected)
         self.start = UInt32(start)
         self.length = UInt32(length)
+        self.syntax = syntax
     }
 }
