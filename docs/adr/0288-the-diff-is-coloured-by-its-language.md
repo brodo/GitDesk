@@ -50,7 +50,8 @@ highlighter Shiki use: a grammar is a file of data, some tens of kilobytes, so 2
 about 1.9 MB to an app of 11 MB, and their notices 0.32 MB, and a language more is a file more.
 They are slow: a grammar is some thousand regular expressions tried line by line, about 1.2 s
 for 1 MiB of TypeScript, which is why the colouring has a limit of time. The parsers of
-tree-sitter are ten times as fast and each a table of up to several megabytes: 25 languages add about 23 MB.
+tree-sitter are ten times as fast and each a table of up to several megabytes: 25 languages add
+about 23 MB.
 
 **What it costs to undo.** The colours are a part of the diff the core hands the shell: undoing
 them takes them out of the core's reading of a diff, out of what the shell is handed and draws,
