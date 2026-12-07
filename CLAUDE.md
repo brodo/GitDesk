@@ -42,35 +42,20 @@ What is to be done and the gaps that are known are issues of `git issue`
 ([git-native-issuez](https://github.com/EuroZig/git-native-issuez)), kept in the repository
 under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 
-- `git issue ls -l todo` lists what is to be done and `git issue ls -l gap` the gaps that are
-  known and no task; `git issue tree` shows the sub-issues and what blocks what,
-  `git issue show <id>` one issue, `git issue search <text>` finds one by its words.
-- **An issue has `todo` or `gap`, and the label of its area:** `core`, `executors`,
-  `macos-shell`, `tui`, `uim`, `tests`. A todo may have one more: `fix` for what is broken,
-  `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
-  and built as recommended, `conventions` for the macOS shell against its conventions,
-  `friction` for where the library got in the way.
-- **A new one:** `git issue create -l todo -l core -m "<what is there, and what lacks>" "<title>"`.
-  The title says what will hold once it is done, or for a gap what falls short.
-- **"a is a sub-issue of b"** is `--parent <b>` on a, for a part of b that is done by itself.
-  **"a blocks b"** is `git issue edit <b> --blocked-by <a>`, where b can't be built before a.
-- **The description ends with its relations,** a list under "Relations": `impacts` and
-  `impacted by` an issue, by its id and title, where one changes what the other has to do in
-  either order; the ADRs it rests on, and `conflict` where it can't be built as one stands;
-  the gaps it touches; `needs a decision`. A parent and a blocker are fields, and are named
-  there too with the reason.
-- **A todo is in a milestone, and the milestones are done in the order of their numbers:**
-  `git issue milestone ls`, and `git issue milestone show <name>` for its issues. A new todo
-  gets the milestone it belongs to with `--milestone-id <name>`; a sub-issue has its parent's,
-  and a gap has none.
+The skill `git-issue` ([.claude/skills/git-issue/SKILL.md](.claude/skills/git-issue/SKILL.md))
+holds the commands, the labels and the form of a description. Load it before you read, create
+or change an issue.
+
+- **An issue is a todo or a gap,** by its label, and has the label of its area.
+  `git issue ls -l todo` lists what is to be done, `git issue ls -l gap` the gaps that are
+  known and no task.
+- **A todo is in a milestone, and the milestones are done in the order of their numbers.** A
+  gap has none.
 - **An issue says where its work stands,** in its workflow state: the main session sets
-  `git issue edit <id> --workflow in-progress` when it starts on it or hands it to a
-  sub-agent, and `--workflow review` when what was built waits for the user, as the snapshots
-  of a change to the shell do. `git issue show <id>` names the state.
-- **An issue that is done is closed after its commit:**
-  `git issue state <id> --close --fixed-by <sha>`. A gap that is accepted moves to
-  `docs/limits.md` and is closed with `--reason wontfix`. Closing leaves the workflow state as
-  it was, so `git issue edit <id> --no-workflow` follows it: only what waits is in `review`.
+  `in-progress` when it starts on it or hands it to a sub-agent, and `review` when what was
+  built waits for the user.
+- **An issue that is done is closed after its commit,** with the commit that fixes it, and
+  its workflow state cleared. A gap that is accepted moves to `docs/limits.md`.
 - Never `git issue push` or `git issue sync` unless asked.
 
 ## Read before working
