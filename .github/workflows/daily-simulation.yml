@@ -1,0 +1,91 @@
+# The daily simulation: `zig build test-sim-daily`, the exploration in ReleaseSafe with the seeds
+# of the day, in UTC (docs/architecture-testing.md). It runs once a day, and by hand with a date
+# or seeds. A day that fails says its seeds in the job's summary, with the command that runs
+# them again, and keeps the history of the round that failed (zig-out/histories/) as an artifact.
+name: Daily simulation
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "The day whose seeds are explored, as 2026-11-23; today, in UTC, if empty"
+        required: false
+        default: ""
+      seeds:
+        description: "The seeds explored, as 207800,207801, in place of a day's"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-simulation
+  cancel-in-progress: false
+
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Fetch what build.zig.zon names
+        run: zig build --fetch
+
+      - name: Explore the seeds of the day
+        id: explore
+        env:
+          DATE: ${{ inputs.date }}
+          SEEDS: ${{ inputs.seeds }}
+        run: |
+          set -o pipefail
+          set -- test-sim-daily --color off
+          if [ -n "$SEEDS" ]; then
+            set -- "$@" "-Dseeds=$SEEDS"
+          elif [ -n "$DATE" ]; then
+            set -- "$@" "-Ddate=$DATE"
+          fi
+          zig build "$@" 2>&1 | tee simulation.log
+
+      - name: Say the seeds of the day that failed
+        if: failure() && steps.explore.outcome == 'failure'
+        run: |
+          pattern='the seeds (of|given)[^;]*; again by zig build test-sim-daily -Dseeds=[0-9,]+'
+          line=$(grep -m 1 -oE "$pattern" simulation.log || true)
+          {
+            echo "## The daily simulation failed"
+            echo
+            if [ -n "$line" ]; then
+              seeds=${line%%;*}
+              echo "The ${seeds#the }. Run them again in a checkout of $GITHUB_SHA:"
+              echo
+              echo '```'
+              echo "tools/slot.sh test zig build test-sim-daily -Dseeds=${line##*-Dseeds=}"
+              echo '```'
+            else
+              echo "The run failed before it said its seeds: its log is in the step before."
+            fi
+            echo
+            echo "The artifact \`histories\` holds the history of the round that failed," \
+              "\`zig-out/histories/\`, and the run's log: unpack it at the checkout's root."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the history of the round that failed
+        if: failure() && steps.explore.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: histories
+          path: |
+            zig-out/histories/
+            simulation.log
+          if-no-files-found: warn
+          retention-days: 30

@@ -17,6 +17,7 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `tools/`: the slots, the layers' rules, the replay, the planted faults, the rented server
 - `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
+- `.github/workflows/`: the job of CI, which runs `zig build test-sim-daily` each day
 
 ## The library
 

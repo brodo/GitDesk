@@ -344,6 +344,17 @@ missed. `-Dthin=N` prints the
 points fewer than N of its seeds reached. It runs in a slot, as the suite does:
 `tools/slot.sh test zig build test-sim-daily`.
 
+The job of GitHub Actions `.github/workflows/daily-simulation.yml` runs it each day at 03:17
+UTC, and by hand from the repository's Actions page, where `workflow_dispatch` takes a date or
+seeds, passed on as `-Ddate` or `-Dseeds`. It runs on GitHub's hosted Linux runner: the
+exploration needs no git, no macOS shell and no display. It installs Zig 0.17.1 and fetches
+what `build.zig.zon` names. GitHub mails a day that fails to the person who last changed the
+workflow's schedule, and a run by hand to the person who started it. The failed job's summary
+says the seeds and the command that runs them again, and its artifact `histories`, unpacked at
+a checkout's root, holds `zig-out/histories/` with the history of the round that failed, and
+the run's log. The day is run again in a checkout of the commit the summary names, with
+`-Dseeds`. The job files no issue.
+
 The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
 runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which
 counts the points it reaches as the simulator counts those of a session, from the same messages:

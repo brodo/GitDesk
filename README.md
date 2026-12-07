@@ -569,6 +569,7 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   real git, and what git and ssh ask a program for credentials, and the executors asking
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
+- `.github/workflows/`: The job of GitHub Actions that runs the daily simulation
 
 ## Building and testing
 
@@ -595,7 +596,8 @@ simulation, and the exploration with two seeds and a small budget held to the in
 in half a minute and with no git. `zig build test-sim` runs the
 simulation alone, in a slot as the suite is (`tools/slot.sh test zig build test-sim`), and
 `zig build test-sim-daily` the exploration in `ReleaseSafe` with seeds of the day, which it says
-first and `-Dseeds=…` runs again. `zig build test-git` runs the tests against git and the fake
+first and `-Dseeds=…` runs again; a job of GitHub Actions runs it each day
+(`.github/workflows/daily-simulation.yml`). `zig build test-git` runs the tests against git and the fake
 git without the simulation, and `-Dtest-filter=<words>` keeps those whose names hold the words,
 in a slot as the suite is (`tools/slot.sh test zig build test-git -Dtest-filter=…`).
 `zig build probe` explores, and runs sessions through a host, for a fault `tools/mutate.zig`
