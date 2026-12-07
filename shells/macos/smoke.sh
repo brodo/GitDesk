@@ -1018,6 +1018,7 @@ open_repo
 # and "i" of +Hi from character 13, after the "H" at 12, is the text's colour over its tint; the
 # string around it is a string's.
 cat > "$tmp/script" <<SCRIPT
+appearance light
 rows changes.files 1
 click file:greet.py
 rows diff.lines 9
