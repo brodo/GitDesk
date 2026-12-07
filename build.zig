@@ -672,7 +672,7 @@ fn addSyntax(
     machine: *std.Build.Module,
 ) *std.Build.Module {
     // The release's archive holds its folder.
-    const src = b.dependency("oniguruma", .{}).path("onig-6.9.10/src");
+    const src = b.dependency("oniguruma", .{}).path("src");
     const t = target.result;
     const posix = t.os.tag != .windows;
     // What `configure` would find, from the target.
@@ -760,12 +760,11 @@ fn addGrammars(
             .imports = &.{.{ .name = "gitdesk_syntax", .module = addSyntax(b, host, .fast, null, host_machine) }},
         }),
     });
-    // The packages' archives hold their folders.
     const packages = [_]std.Build.LazyPath{
-        b.dependency("tm_grammars", .{}).path("package"),
-        b.dependency("yaml_grammar", .{}).path("YAML-Syntax-Highlighter-53d38bbc66b704803de54ffce5b251bf97211c60"),
-        b.dependency("taplo", .{}).path("taplo-08f343be02ce1b20296470396a42f0fa47820449"),
-        b.dependency("linguist", .{}).path("linguist-9.8.1"),
+        b.dependency("tm_grammars", .{}).path(""),
+        b.dependency("yaml_grammar", .{}).path(""),
+        b.dependency("taplo", .{}).path(""),
+        b.dependency("linguist", .{}).path(""),
     };
 
     const convert = b.addRunArtifact(tool);
@@ -837,8 +836,8 @@ fn addGrammars(
     for (packages) |p| list.addDirectoryArg(p);
     const node = b.addSystemCommand(&.{"node"});
     node.addFileArg(b.path("tools/syntax_reference.js"));
-    node.addFileArg(textmate.path("package/release/main.js"));
-    node.addDirectoryArg(oniguruma.path("package/release"));
+    node.addFileArg(textmate.path("release/main.js"));
+    node.addDirectoryArg(oniguruma.path("release"));
     node.addFileArg(list.captureStdOut(.{ .basename = "grammars.txt" }));
     const tokens = node.addOutputDirectoryArg("tokens");
     const update_tokens = b.addUpdateSourceFiles();

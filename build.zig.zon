@@ -23,42 +23,42 @@
         // (docs/adr/0288-the-diff-is-coloured-by-its-language.md).
         .oniguruma = .{
             .url = "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz",
-            .hash = "N-V-__8AAACsRQA5_wFN65HDTD_gY7AJR2Mj9h_dJkgvN-Xj",
+            .hash = "N-V-__8AAACsRQAepywES-U2-QkCR-zNWAZ-8RC1ERewb1fw",
         },
         // The TextMate grammars a diff is coloured by, which `tools/grammars.zig` converts and
         // packs (docs/adr/0288-the-diff-is-coloured-by-its-language.md): the package
         // `tm-grammars` 1.32.22, the collection Shiki colours by, with the notices of each grammar;
         .tm_grammars = .{
             .url = "https://registry.npmjs.org/tm-grammars/-/tm-grammars-1.32.22.tgz",
-            .hash = "N-V-__8AAKwwwwAQ3qSdXCo_oWdOTx067Bqw2UriuHkdGM1W",
+            .hash = "N-V-__8AAKwwwwA2DIVnTqkoZPWWbQ83KfR6vtxK7sFZfNB8",
         },
         // Visual Studio Code's grammar of YAML, at the commit Visual Studio Code takes;
         .yaml_grammar = .{
             .url = "https://github.com/RedCMD/YAML-Syntax-Highlighter/archive/53d38bbc66b704803de54ffce5b251bf97211c60.tar.gz",
-            .hash = "N-V-__8AAHLUAQDarqWWZQzQRO8J_-GcwKlqsF61HF-xmukR",
+            .hash = "N-V-__8AAHLUAQB_8n4cjZPEkA0fz1zLT_XvikCG2yzy19GQ",
         },
         // taplo's grammar of TOML, at a commit of its `master`: its releases hold no grammar;
         .taplo = .{
             .url = "https://github.com/tamasfe/taplo/archive/08f343be02ce1b20296470396a42f0fa47820449.tar.gz",
-            .hash = "N-V-__8AALt5dQCFf5uE4Ht89r4u2mEXu8aPSWkDgFSlpafL",
+            .hash = "N-V-__8AALt5dQA_XMP22NpXThlAOH6Yjq12JfxwMPXIVOFA",
         },
         // and GitHub's linguist, release 9.8.1, whose `languages.yml` names each language's file
         // names, extensions and interpreters.
         .linguist = .{
             .url = "https://github.com/github-linguist/linguist/archive/refs/tags/v9.8.1.tar.gz",
-            .hash = "N-V-__8AAKM7AgJm6kTC7IlBHboRyRxcKCMM78cDBLtVbgRh",
+            .hash = "N-V-__8AAKM7AgICOEJWgIW9wsv9uKlvwMRgmWE4iY8vH2wd",
         },
         // What `zig build syntax-reference -Dvscode-textmate` runs in node to write the tokens the
         // tokeniser is compared with: vscode-textmate 9.4.1 and vscode-oniguruma 2.0.1. Only
         // that build fetches them.
         .vscode_textmate = .{
             .url = "https://registry.npmjs.org/vscode-textmate/-/vscode-textmate-9.4.1.tgz",
-            .hash = "N-V-__8AANfeDQB_40q5qkGfXm0vpuWPKCK9l1wUngxijtZd",
+            .hash = "N-V-__8AANfeDQBA2UI6T7sKS3k250HYU5ms03QOahiYAA0X",
             .lazy = true,
         },
         .vscode_oniguruma = .{
             .url = "https://registry.npmjs.org/vscode-oniguruma/-/vscode-oniguruma-2.0.1.tgz",
-            .hash = "N-V-__8AAEm-BwAOp4m4a_QiV_9785KytbPtNORKFUV58yk-",
+            .hash = "N-V-__8AAEm-BwD5a-BFcKvc94h7805qCBhVu2gUbCKp974l",
             .lazy = true,
         },
     },
