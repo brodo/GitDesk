@@ -28,7 +28,7 @@ runs:
       run: |
         prefix="zig-packages-$RUNNER_OS-$(zig version)-"
         echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-        echo "key=$prefix${{ hashFiles('build.zig.zon', 'third_party/*/build.zig.zon') }}" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${{ hashFiles('build.zig.zon', 'third_party/*/build.zig.zon') }}" >> "$GITHUB_OUTPUT"
         echo "dir=$ZIG_GLOBAL_CACHE_DIR/p" >> "$GITHUB_OUTPUT"
 
     - name: Restore the packages
