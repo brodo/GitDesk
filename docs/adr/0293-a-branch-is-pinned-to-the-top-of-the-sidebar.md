@@ -15,7 +15,7 @@ help documents no pinning of branches either: its search finds nothing for "pin"
 Branches & Tags have none, and the release notes of 18.0 and 18.5 name none. So this is GitDesk's
 own choice.
 
-**What is recommended.**
+## Decision
 
 - The menu of a local branch's row gets **Pin** for a branch that isn't pinned and **Unpin** for
   one that is, after Copy Branch Name, in the group of Rename… and Copy Branch Name: it changes
@@ -39,9 +39,9 @@ It is what Finder's and Mail's sidebars do with their Favorites, a group at the 
 person fills, in the place macOS users look for it, kept to the two levels of a sidebar by
 listing the pinned branches flat.
 
-**Where the pins are kept, and why this waits.** Nothing GitDesk saves today can hold them: what
-it keeps per repository is an alias, a worktree and the tags waiting for a push. The pins need a
-new key in GitDesk's saved state, `state.json`, which is hard to undo (below). Keeping them in
+**Where the pins are kept.** What GitDesk keeps per repository beside them is an alias, a
+worktree and the tags waiting for a push, none of which can hold them. The pins are a key of
+their own in GitDesk's saved state, `state.json`, which is hard to undo (below). Keeping them in
 the saved state, not in git's config, keeps git's config as the person wrote it, as
 [ADR 0292](../0292-gitdesk-keeps-commit-templates-of-its-own.md) keeps the commit templates.
 
