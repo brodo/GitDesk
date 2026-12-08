@@ -1,8 +1,9 @@
-// `FilesView`: the files of the last commit as a tree, its folders first, and beside it the file
-// selected, each line under its number and coloured by its language, beside the commit that last
-// changed it; or the core's sentence of why no lines show. A click on a file sends
-// `files.file.select`, a right click `files.file.contextMenu`, and a click in the gutter of a line
-// `files.blame.select` with its commit. Everything shown is of the last event.
+// `FilesView`: the files of the last commit, or of one a commit's menu named under a bar that names
+// it, as a tree, its folders first, and beside it the file selected, each line under its number and
+// coloured by its language, beside the commit that last changed it; or the core's sentence of why no
+// lines show. A click on a file sends `files.file.select`, a right click `files.file.contextMenu`, a
+// click in the gutter of a line `files.blame.select` with its commit, and the bar's button
+// `files.end`. Everything shown is of the last event.
 
 import AppKit
 import CGitDesk
@@ -26,6 +27,11 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         return count
     }()
     private let notice = NoticeBox(identifier: "files.notice")
+    /// What commit the files are of, with the button that shows HEAD's again, which shows while the
+    /// tree is of a commit a commit's menu named.
+    private let atLabel = headerLabel("files.atCommit")
+    private let atEnd: ActionButton
+    private let atBar: NSView
     /// The file's folder and name over its lines.
     private let folder = headerLabel("files.folder")
     private let name = headerLabel("files.name")
@@ -97,6 +103,17 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     init(core: Core) {
         self.core = core
         fileHeader = paneHeader([folder, name, NSView(), blameNote], spacing: 4)
+        atEnd = ActionButton(GD_TEXT_show_current_files, identifier: "files.end", stands: GD_ACTION_files_end) {
+            core.send(gd_send_files_end)
+        }
+        atEnd.controlSize = .small
+        atEnd.setContentHuggingPriority(.required, for: .horizontal)
+        atEnd.setContentCompressionResistancePriority(.required, for: .horizontal)
+        atLabel.textColor = .labelColor
+        atLabel.lineBreakMode = .byTruncatingTail
+        atLabel.setContentHuggingPriority(.init(1), for: .horizontal)
+        atBar = paneHeader([symbol("clock"), atLabel, atEnd])
+        atBar.isHidden = true
         super.init()
         setUpList(outline, in: scroll, column: "file")
         outline.outlineTableColumn = outline.tableColumns.first
@@ -113,11 +130,12 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The list: the title and the count over the tree.
+        // The list: the commit of the files where it is not HEAD, the title and the count over the
+        // tree.
         let title = headerLabel("files.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(GD_Area_files))
-        let stack = column([paneHeader([title, count]), scroll], spacing: 0)
+        let stack = column([atBar, paneHeader([title, count]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -208,6 +226,10 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         self.shown = shown
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         count.stringValue = text(model.count)
+        let atCommit = optional(model.has_atCommit, model.atCommit).map { text($0) }
+        atBar.isHidden = atCommit == nil
+        atLabel.stringValue = atCommit ?? ""
+        atEnd.enable(shown)
         let givenRepository = RepositoryModel(shown.main).flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }

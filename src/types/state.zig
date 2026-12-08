@@ -249,6 +249,8 @@ pub const WindowState = struct {
     missing: bool = false,
     /// What the window is to show for a request from outside GitDesk.
     arrival: Arrival = .none,
+    /// The area Files shows the files of a commit a commit's menu named, not HEAD's.
+    filesAtCommit: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,

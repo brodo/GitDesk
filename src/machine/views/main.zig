@@ -301,6 +301,12 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = commit },
             .{
+                .name = .@"commit.viewFiles",
+                .do = .to(.@"Op.ShowFiles"),
+                .when = .oneCommitSelected,
+                .given = commit,
+            },
+            .{
                 .name = .@"commit.exportZip",
                 .do = .to(.@"Op.ExportArchive"),
                 .when = .oneCommitSelected,
@@ -465,9 +471,10 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
         },
     },
-    // The Files of the sidebar: the files of the last commit as a tree, and the file selected with
-    // its lines, each beside the commit that last changed it, as Tower's Blame shows them
-    // (docs/decisions.md). The rows of both are long lists, which the shell reads in ranges.
+    // The Files of the sidebar: the files of the last commit, or of one a commit's menu named, as a
+    // tree, and the file selected with its lines, each beside the commit that last changed it, as
+    // Tower's Blame and Historic File Trees show them (docs/decisions.md). The rows of both are
+    // long lists, which the shell reads in ranges.
     .{
         .name = .FilesView,
         .kind = .main,
@@ -483,6 +490,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"files.file.contextMenu", .do = .to(.TreeFileContextMenu), .payload = t.Path },
             // The commit of a line's gutter: the history shows it selected.
             .{ .name = .@"files.blame.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            // The bar over the files of a commit: HEAD's files again.
+            .{ .name = .@"files.end", .do = .to(.@"Op.ShowFiles"), .when = .showsFilesAtCommit },
             // The items of the menu of a file of the tree, in the menu bar: they are given the file
             // selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
             // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).

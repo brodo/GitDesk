@@ -1,7 +1,7 @@
-//! The area Files of a window: the tree of the files of the last commit, read of the working tree
-//! open, its rows as the list shows them, and the file selected with its content and the commit
-//! that last changed each of its lines (docs/decisions.md). The functions are the window's
-//! (`core.Window`), which names each.
+//! The area Files of a window: the tree of the files of the last commit, or of one a commit's menu
+//! named, read of the working tree open, its rows as the list shows them, and the file selected
+//! with its content and the commit that last changed each of its lines (docs/decisions.md). The
+//! functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -21,7 +21,11 @@ const Window = core.Window;
 /// What the area Files holds: the tree read last and its rows, and the file selected with what was
 /// read of it.
 pub const FilesArea = struct {
-    /// The tree of the last commit, as `Op.ShowFiles` read it last; none until the area was shown.
+    /// The commit a commit's menu named, whose files the area shows, by its sha, and the words over
+    /// them; none while it shows HEAD's.
+    at: Held([]const u8) = .{},
+    at_title: Held([]const u8) = .{},
+    /// The tree of the commit shown, as `Op.ShowFiles` read it last; none until the area was shown.
     tree: Held(t.FileTree) = .{},
     /// The rows of the tree as the list shows them, made as it arrives, and what they are made of.
     rows: Held([]const t.FileTreeRow) = .{},
@@ -34,6 +38,8 @@ pub const FilesArea = struct {
     blame: Held(t.Blame) = .{},
 
     pub fn clear(area: *FilesArea) void {
+        area.at.clear();
+        area.at_title.clear();
         area.tree.clear();
         area.rows.clear();
         area.rows_key = 0;
@@ -44,10 +50,12 @@ pub const FilesArea = struct {
     }
 };
 
-/// The commit the area reads its files of: HEAD.
-pub fn filesRev(_: *const Window) []const u8 {
-    return "HEAD";
+/// The commit the area reads its files of: the one a commit's menu named, else HEAD.
+pub fn filesRev(app: *const Window) []const u8 {
+    return app.files.at.get() orelse head;
 }
+
+const head = "HEAD";
 
 /// Whether what was read of `rev` is of the tree the area shows: of the name it asked for, or of
 /// the commit the tree read named.
@@ -57,13 +65,19 @@ fn ofShown(app: *const Window, rev: []const u8) bool {
     return eql(rev, read.commit orelse return false);
 }
 
-/// `prepare` of `Op.ShowFiles`: the tree of the commit the area shows, and the file a request from
-/// outside GitDesk names, else the file selected where the tree read holds it.
-pub fn showRequest(a: Allocator, app: *const Window) t.FilesShown {
-    if (arriving(app)) |found| return uim.typed.clone(a, t.FilesShown{ .rev = app.filesRev(), .path = found.file });
+/// `prepare` of `Op.ShowFiles`: the tree of the commit a commit's menu names, of HEAD again for
+/// `files.end` and a request from outside GitDesk, else of the commit the area shows; with the
+/// file the request names, else the file selected where the tree read holds it.
+pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFiles")) t.FilesShown {
+    if (arriving(app)) |found| return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = found.file });
+    const rev = switch (call.action) {
+        .@"commit.viewFiles" => call.params.sha orelse app.filesRev(),
+        .@"files.end" => head,
+        else => app.filesRev(),
+    };
     const selected = app.files.selected.get();
     const path = if (selected != null and treeHolds(app, selected.?)) selected else null;
-    return uim.typed.clone(a, t.FilesShown{ .rev = app.filesRev(), .path = path });
+    return uim.typed.clone(a, t.FilesShown{ .rev = rev, .path = path });
 }
 
 /// What a request from outside GitDesk asks the area Files of this window to show, until it shows
@@ -73,11 +87,37 @@ fn arriving(app: *const Window) ?outside.Found {
     return if (outside.shownIn(found, app.current.get()) == .files) found else null;
 }
 
-/// A call of `Op.ShowFiles` starts: the file it reads is selected, and what a request from outside
-/// GitDesk asked is shown.
+/// A call of `Op.ShowFiles` starts: the area shows the commit it reads, the tree, the content and
+/// the blame of another shown no more, the file it reads is selected, and what a request from
+/// outside GitDesk asked is shown.
 pub fn showStarts(app: *Window, request: t.FilesShown) void {
     if (arriving(app) != null) app.shared.arrival.clear();
+    const area = &app.files;
+    if (!eql(request.rev, app.filesRev())) {
+        if (eql(request.rev, head)) {
+            area.at.clear();
+            area.at_title.clear();
+        } else {
+            var arena: std.heap.ArenaAllocator = .init(app.gpa);
+            defer arena.deinit();
+            area.at.set(app.gpa, request.rev);
+            area.at_title.set(app.gpa, texts.filesAt(arena.allocator(), request.rev, summaryOf(app, request.rev)));
+        }
+        area.tree.clear();
+        area.rows.clear();
+        area.rows_key = 0;
+        area.selected_row = null;
+        area.content.clear();
+        area.blame.clear();
+    }
     if (request.path) |path| selectTreeFile(app, path);
+}
+
+/// The summary of the commit `sha`, as the history lists or loaded it.
+fn summaryOf(app: *const Window, sha: []const u8) ?[]const u8 {
+    for (app.listedCommits()) |commit| if (eql(commit.sha, sha)) return commit.summary;
+    for (app.loadedCommits()) |commit| if (eql(commit.sha, sha)) return commit.summary;
+    return null;
 }
 
 /// `prepare` of `Op.ShowFile`: a file the tree read holds, of the commit it named. A folder, a
@@ -172,7 +212,7 @@ pub fn filesModel(
     running: []const core.Running,
 ) t.FilesModel {
     const area = &app.files;
-    var out: t.FilesModel = .{ .chrome = chrome, .count = M.texts.no_files };
+    var out: t.FilesModel = .{ .chrome = chrome, .count = M.texts.no_files, .atCommit = area.at_title.get() };
     const reading = for (running) |*r| {
         if (r.call(.@"Op.ShowFiles") != null) break true;
     } else false;

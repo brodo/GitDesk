@@ -74,6 +74,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
     .{ .shipsCommandLineTool, "a shell ships the tool in its bundle: only a run outside one has none" },
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
+    .{ .showsFilesAtCommit, "Show Current Files shows only over the files of a commit" },
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
     .{ .groupSelected, "the settings' − is dimmed while the list selects no group" },

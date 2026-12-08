@@ -83,8 +83,10 @@ enum SharedItems {
         SharedItem(title: GD_TEXT_create_tag_ellipsis, id: "createTag", action: GD_ACTION_commit_createTag,
                    send: gd_send_commit_createTag),
     ]
-    /// A commit's items that write it to a file: its files as a ZIP, and its patch.
+    /// A commit's items of its files: shown as they were at it, as a ZIP, and its patch.
     static let commitFiles = [
+        SharedItem(title: GD_TEXT_view_repository_at_commit, id: "viewFiles", action: GD_ACTION_commit_viewFiles,
+                   send: gd_send_commit_viewFiles),
         SharedItem(title: GD_TEXT_export_as_zip_ellipsis, id: "exportZip", action: GD_ACTION_commit_exportZip,
                    send: gd_send_commit_exportZip),
         SharedItem(title: GD_TEXT_save_as_patch_ellipsis, id: "savePatch", action: GD_ACTION_commit_savePatch,
@@ -510,8 +512,8 @@ enum Menus {
             }
         }
         open.separate()
-        // Its files as a ZIP and its patch, or that of the commits selected with it, then the files
-        // of each of its tags, beside copying.
+        // Its files as they were, as a ZIP and its patch, or that of the commits selected with it,
+        // then the files of each of its tags, beside copying.
         open.add(SharedItems.commitFiles, in: shown, core: core)
         for item in list(model.exportTags, model.exportTags_len) {
             let tag = text(item.tag)

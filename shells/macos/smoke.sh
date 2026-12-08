@@ -81,6 +81,9 @@
 #   blame                a file of a repository named from outside, as `gitdesk blame` names it,
 #                        shown in the area Files, and a click in its gutter, which shows the
 #                        commit selected in the history
+#   files-at-commit      View Repository at Commit from a commit's menu: its files and a file's
+#                        lines and blame as they were there, under the bar that names the commit,
+#                        light and dark, and Show Current Files, with nothing checked out
 #   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
@@ -253,7 +256,7 @@ set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
-issue-commits reflog files blame branches pinned
+issue-commits reflog files blame files-at-commit branches pinned
 review-branches worktrees issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
@@ -1996,6 +1999,44 @@ snapshot $out/blame-2-commit
 quit
 SCRIPT
 session
+}
+
+# ---- the files of a commit, with nothing checked out ----
+part_files_at_commit() {
+begin files-at-commit
+lines_repo
+added="$(git rev-parse HEAD~1)"
+short="$(git rev-parse --short=7 HEAD~1)"
+open_repo
+# A commit's menu shows the files as they were at it: lines.txt with its line 5, which the commit
+# after it removed, beside the commit of each line, under a bar that names the commit; Show
+# Current Files shows HEAD's again, the file still selected. Nothing is checked out.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.history
+wait history.count
+rightclick commit:$added
+item menu.viewFiles View Repository at Commit
+snapshot $out/files-at-commit-1-menu
+pick menu.viewFiles
+wait files.tree
+expect files.atCommit Files of $short Add lines
+expect files.end Show Current Files
+select treeFile:lines.txt
+expect line:5 5
+wait blame:1
+expect blame:2 Add lines
+$(light_and_dark $out/files-at-commit-2-file $out/files-at-commit-2a-file-dark)
+click files.end
+gone files.atCommit
+expect files.name lines.txt
+expect line:5 6
+snapshot $out/files-at-commit-3-current
+quit
+SCRIPT
+session
+test "$(git rev-parse HEAD)" != "$added"
+test "$(git symbolic-ref --short HEAD)" = main
 }
 
 # ---- the history of a file ----

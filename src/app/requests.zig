@@ -303,7 +303,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ReadIssueCommits" => return Window.issueCommitsRequest(a, app, call),
         .@"Op.ShowCommit" => return Window.commitShown(a, app, call),
         // The tree of the area Files, and a file of it the tree read holds.
-        .@"Op.ShowFiles" => Window.filesShown(a, app),
+        .@"Op.ShowFiles" => Window.filesShown(a, app, call),
         .@"Op.ShowFile" => return Window.treeFileRequest(a, app, call),
         .@"Op.FilterIssues" => return app.issuesFilterable(call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),

@@ -1,5 +1,6 @@
-//! Journeys: the area Files, the tree of the files of HEAD, a file of it selected with its lines,
-//! and the commit that last changed each line, which a click shows in the history.
+//! Journeys: the area Files, the tree of the files of HEAD or of a commit a commit's menu named, a
+//! file of it selected with its lines, and the commit that last changed each line, which a click
+//! shows in the history.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -126,6 +127,71 @@ test "a file selected shows its lines, then the commit that last changed each, w
     j.send(.@"area.select", .{ .area = .files });
     const again = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
     try expectEqualStrings("src/app.js", again.path.?);
+}
+
+test "a commit's menu shows the files as they were at it, with their blame, until Show Current Files" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const history: []const t.CommitInfo = &.{
+        .{ .sha = head_sha, .summary = "Add c", .pushed = true, .tags = &.{} },
+        .{ .sha = old_sha, .summary = "Start the app", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = history }) });
+    j.send(.@"area.select", .{ .area = .files });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
+    j.send(.@"files.file.select", .{ .path = "src/app.js" });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.FileContent" = lines });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.Blame" = blame });
+    try expect(!try j.can(.@"files.end"));
+
+    // From the history, the menu of the older commit: its tree, and the file selected of it.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = old_sha });
+    try expect(try j.can(.@"commit.viewFiles"));
+    j.send(.@"commit.viewFiles", {});
+    try j.expectStack(&.{.FilesView});
+    const asked = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    try expectEqualStrings(old_sha, asked.rev);
+    try expectEqualStrings("src/app.js", asked.path.?);
+    // Nothing of HEAD's tree shows meanwhile.
+    var model = try j.modelOf(.FilesView);
+    try expectEqualStrings("Files of a1b2c3d Start the app", model.atCommit.?);
+    try expectEqual(null, model.rows);
+    try expect(try j.can(.@"files.end"));
+
+    const old_tree: t.FileTree = .{ .rev = old_sha, .commit = old_sha, .entries = &.{.{ .path = "src/app.js" }} };
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = old_tree });
+    const old_lines: t.FileContent = .{ .rev = old_sha, .path = "src/app.js", .lines = &.{
+        .{ .text = "const a = 1;" },
+    } };
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.FileContent" = old_lines });
+    const old_blame: t.Blame = .{
+        .rev = old_sha,
+        .path = "src/app.js",
+        .commits = &.{.{ .sha = old_sha, .summary = "Start the app", .author = author }},
+        .lines = &.{0},
+    };
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Blame" = old_blame });
+    model = try j.modelOf(.FilesView);
+    try expectEqualStrings("1 file", model.count);
+    try expectEqual(1, model.file.lines.lines);
+    try expectEqual(null, model.file.lines.blameNote);
+    try expectEqual(1, model.selectedRow.?);
+
+    // The area shown again stays at the commit.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .files });
+    try expectEqualStrings(old_sha, (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".rev);
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = old_tree });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.FileContent" = old_lines });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Blame" = old_blame });
+
+    // Show Current Files reads HEAD's again, and the bar is gone.
+    j.send(.@"files.end", {});
+    try expectEqualStrings("HEAD", (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".rev);
+    model = try j.modelOf(.FilesView);
+    try expectEqual(null, model.atCommit);
+    try expect(!try j.can(.@"files.end"));
 }
 
 test "a folder, a file the tree lacks and a commit the blame doesn't name are refused, quiet" {

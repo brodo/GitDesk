@@ -25,6 +25,7 @@ const files = @import("texts/files.zig");
 pub const fileCount = files.fileCount;
 pub const blameCommit = files.blameCommit;
 pub const blameHelp = files.blameHelp;
+pub const filesAt = files.filesAt;
 
 pub const commitName = words.commitName;
 pub const shortSha = words.shortSha;

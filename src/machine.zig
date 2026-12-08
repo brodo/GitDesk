@@ -505,6 +505,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
         .{ .name = .commitFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsOfCommits) } },
         .{ .name = .treeFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.treeHolds) } },
+        .{ .name = .showsFilesAtCommit, .reads = &.{.window(.filesAtCommit)} },
         // The menu of a commit is of one the history lists, and that of a diff's gutter of rows of
         // the diff shown, as the menu of a file is of its row.
         .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },

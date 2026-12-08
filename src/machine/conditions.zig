@@ -45,6 +45,11 @@ pub fn Of(comptime M: type) type {
             return open and held;
         }
 
+        /// The area Files shows the files of a commit a commit's menu named.
+        pub fn showsFilesAtCommit(atCommit: bool) bool {
+            return atCommit;
+        }
+
         pub fn areaIsHistory(payload: Payload) bool {
             return areaOf(payload) == .history;
         }

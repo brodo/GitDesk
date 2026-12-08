@@ -837,6 +837,14 @@ core's sentence of why, in secondary text in the middle of the detail under the 
 the reflog's placeholder does. The words of a line can be selected and copied, a line at a time
 (a selection across lines is the gap of issue ab16c95).
 
+View Repository at Commit, in a commit's menu and the Commit menu, shows the area Files at that
+commit, as Tower's Historic File Trees opens a commit's tree: its tree, and a file's lines with
+the commits that last changed them as of that commit, with nothing checked out. Over the list's
+header a bar says which commit, "Files of 3e05b23 Add the app" after a clock, with Show Current
+Files at its trailing end, a small button that shows HEAD's files again, as the history's bar of
+a file's history has Show All Commits. The file selected stays selected where the other tree holds
+it. The area stays at the commit as other areas show, until Show Current Files.
+
 ## A diff side by side
 
 [Color](https://developer.apple.com/design/human-interface-guidelines/color)

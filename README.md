@@ -244,11 +244,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   selection while the reflog read again lists it; a branch made at an entry's commit starts at
   it, and a reset to an entry, as `git reset --keep` does, is refused by git where a change is in
   the way ([decisions](docs/decisions.md)).
-  The area Files reads the tree of HEAD's commit whole, as `git ls-tree -r` lists it, each time
-  it shows: what it costs is a line of each file in memory and the rows made once as it arrives,
-  which the shell reads in ranges; a file selected is read of that commit, its first 1 MiB, with
-  `git cat-file`, a binary, a larger and an empty one each saying so, and its blame after it, with
-  `git blame --porcelain`, so its lines show before their commits.
+  The area Files reads the tree of HEAD's commit, or of the commit it shows, whole, as
+  `git ls-tree -r` lists it, each time it shows: what it costs is a line of each file in memory
+  and the rows made once as it arrives, which the shell reads in ranges; a file selected is read
+  of that commit, its first 1 MiB, with `git cat-file`, a binary, a larger and an empty one each
+  saying so, and its blame after it, with `git blame --porcelain`, so its lines show before their
+  commits.
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name
@@ -534,7 +535,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the area Files, View › Files ⌘6: the files of the last commit as a tree of folders, and the
   file selected, its lines coloured by their language beside the commit that last changed each,
   who and when over its short sha and summary, a click there showing the commit in the history,
-  and a menu of a file with Show File History
+  and a menu of a file with Show File History; View Repository at Commit, in a commit's menu and
+  the Commit menu, shows the area at that commit, with nothing checked out, under a bar that names
+  it, until Show Current Files
   ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
@@ -773,7 +776,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 65 parts, each in sessions of its own on a repository and a state of its
+without a person in 66 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form completes, the branches,

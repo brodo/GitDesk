@@ -778,6 +778,7 @@ pub const Window = struct {
             else
                 false,
             .missing = app.missing,
+            .filesAtCommit = app.files.at.get() != null,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,

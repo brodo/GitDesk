@@ -147,12 +147,15 @@ pub const BlameCell = struct {
     help: []const u8,
 };
 
-/// The area Files: the tree of the files of HEAD's commit, and the file selected with its lines
-/// and the commit that last changed each (docs/decisions.md). A row of the tree sends
-/// `files.file.select` with its path, and its menu `files.file.contextMenu`.
+/// The area Files: the tree of the files of HEAD's commit, or of a commit a commit's menu named,
+/// and the file selected with its lines and the commit that last changed each (docs/decisions.md).
+/// A row of the tree sends `files.file.select` with its path, and its menu `files.file.contextMenu`.
 pub const FilesModel = struct {
     notice: ?models.Notice = null,
     chrome: models.Chrome,
+    /// The commit the files are of, over the tree: "Files of 3e05b23 Add the app", beside the
+    /// button that sends `files.end`; null while they are HEAD's.
+    atCommit: ?[]const u8 = null,
     /// How many files the tree has, in words: "128 files"; "Loading…" while the first read runs.
     count: []const u8,
     /// How many rows the list `fileTree` has, its folders among them; null until the tree was read.

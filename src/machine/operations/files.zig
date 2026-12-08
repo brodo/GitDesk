@@ -9,11 +9,13 @@ const kept = @import("../kept.zig");
 /// steps.
 pub const operations: []const uim.def.Operation = &.{
     // Show the area Files, its tree read again, and the file selected with it where one is; what was
-    // read before shows until they arrive.
+    // read before shows until they arrive, but of another commit. The params name the commit a
+    // commit's menu shows the files of.
     .{
         .name = .@"Op.ShowFiles",
         .then = .to(.FilesView),
         .mode = .concurrent,
+        .params = t.MaybeSha,
         .request = t.FilesShown,
         .keeps_of = kept.Of,
         .subject = true,

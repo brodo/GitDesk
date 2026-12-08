@@ -279,6 +279,9 @@ pub const views: []const uim.def.View = &.{
             // The files of the commit, or of one of its tags, to a ZIP; the patch of the commit, or
             // of the commits selected with it but merges, as Tower's menu of a commit offers them
             // (docs/decisions.md).
+            // The files of the repository as they were at the commit, with nothing checked out, as
+            // Tower's Historic File Trees shows them (docs/decisions.md).
+            .{ .name = .@"commit.viewFiles", .do = .to(.@"Op.ShowFiles"), .when = .oneCommitSelected },
             .{ .name = .@"commit.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .oneCommitSelected },
             .{ .name = .@"tag.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .commitHasTag, .payload = t.Tag },
             .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge },

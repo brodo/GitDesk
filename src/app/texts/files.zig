@@ -17,6 +17,13 @@ pub fn fileCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, words.plural(count, "file", "files") }));
 }
 
+/// What the bar over the tree of a commit's files says: "Files of 3e05b23 Add the app", or
+/// "Files of 3e05b23" for a commit whose summary is not known.
+pub fn filesAt(a: Allocator, sha: []const u8, summary: ?[]const u8) []const u8 {
+    const words_of = summary orelse return must(a.print("Files of {s}", .{words.shortSha(sha)}));
+    return must(a.print("Files of {s} {s}", .{ words.shortSha(sha), words_of }));
+}
+
 /// What the second line of a run of one commit in the gutter says: its short sha and summary,
 /// "4e99f16 Fix the tree".
 pub fn blameCommit(a: Allocator, commit: t.BlameCommit) []const u8 {
@@ -39,4 +46,13 @@ test "a tree counts its files" {
     try std.testing.expectEqualStrings("No files", fileCount(a, 0));
     try std.testing.expectEqualStrings("1 file", fileCount(a, 1));
     try std.testing.expectEqualStrings("128 files", fileCount(a, 128));
+}
+
+test "the bar over a commit's files names it by its short sha and summary" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sha = "3e05b23aa5c1b0e4a1f0d2c3b4a5968778695a4b";
+    try std.testing.expectEqualStrings("Files of 3e05b23 Add the app", filesAt(a, sha, "Add the app"));
+    try std.testing.expectEqualStrings("Files of 3e05b23", filesAt(a, sha, null));
 }
