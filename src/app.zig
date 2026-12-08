@@ -224,6 +224,8 @@ pub const Window = struct {
     /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
     /// act on (ADR 0215).
     menu_remote_branch: Held(t.RemoteBranch) = .{},
+    /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
+    edited_remote: Held([]const u8) = .{},
 
     /// The last failure of a task or a concurrent operation, which no dialog says: the notice.
     notice: Held(Failure) = .{},
@@ -366,6 +368,7 @@ pub const Window = struct {
         app.pull_in_the_way.clear();
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
+        app.edited_remote.clear();
         app.notice.clear();
         app.fetch_failed.clear();
         app.sync_failed.clear();

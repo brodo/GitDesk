@@ -90,13 +90,23 @@ final class AreaCell: IconCell {
     }
 }
 
-/// The header of a group, as the sidebar style draws a group's: its title, and for the group
-/// Worktrees the button that adds one, a symbol at its trailing end before the control that opens
-/// and closes the group, with the core's words as its help, which sends `worktree.new.open`. The
-/// button shows while the pointer is over the header, as the disclosure control does and as
-/// Mail's header shows Add Mailbox; it is there for VoiceOver and a click all the while.
+/// The header of a group, as the sidebar style draws a group's: its title, and for the groups
+/// Worktrees and Remote Branches the button that adds one, a symbol at its trailing end before the
+/// control that opens and closes the group, with the core's words as its help, which sends
+/// `worktree.new.open` or `remote.add.open`. The button shows while the pointer is over the header,
+/// as the disclosure control does and as Mail's header shows Add Mailbox; it is there for VoiceOver
+/// and a click all the while.
 final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
+
+    /// What the button of a group adds: its action, what sends it, and its help.
+    struct Adds {
+        let action: gd_action_id
+        let send: Send
+        let help: String
+    }
+
+    private let core: Core
     private let add: ActionButton
     /// The button at the cell's trailing end, while no disclosure control is beside it.
     private var atEnd: NSLayoutConstraint?
@@ -105,9 +115,8 @@ final class GroupCell: NSTableCellView {
     private var hover: NSTrackingArea?
 
     init(core: Core) {
-        add = ActionButton("", identifier: "", stands: GD_ACTION_worktree_new_open) {
-            core.send(gd_send_worktree_new_open)
-        }
+        self.core = core
+        add = ActionButton("", identifier: "") {}
         super.init(frame: .zero)
         identifier = GroupCell.id
         let title = NSTextField(labelWithString: "")
@@ -118,8 +127,6 @@ final class GroupCell: NSTableCellView {
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         add.imagePosition = .imageOnly
         add.contentTintColor = .secondaryLabelColor
-        add.help = GD_TEXT_new_worktree_ellipsis
-        add.setAccessibilityLabel(GD_TEXT_new_worktree_ellipsis)
         add.setContentHuggingPriority(.required, for: .horizontal)
         add.setContentCompressionResistancePriority(.required, for: .horizontal)
         add.alphaValue = 0
@@ -175,13 +182,19 @@ final class GroupCell: NSTableCellView {
         add.animator().alphaValue = 0
     }
 
-    /// Shows the title, its identifier `identifier`, and where `adds` the button, `<identifier>.new`.
-    func show(_ title: String, identifier: String, adds: Bool) {
+    /// Shows the title, its identifier `identifier`, and where it `adds` the button,
+    /// `<identifier>.new`.
+    func show(_ title: String, identifier: String, adds: Adds?) {
         textField?.stringValue = title
         textField?.setAccessibilityIdentifier(identifier)
-        add.isHidden = !adds
+        add.isHidden = adds == nil
         add.alphaValue = 0
         add.setAccessibilityIdentifier("\(identifier).new")
+        add.stands = adds?.action
+        add.help = adds?.help
+        add.setAccessibilityLabel(adds?.help)
+        let core = core
+        add.run = { if let adds { core.send(adds.send) } }
     }
 
     /// Enables the button while `shown` offers its action.

@@ -79,12 +79,13 @@ enum SharedItems {
 @MainActor
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
-    /// branch, a remote's branch, a worktree and the gutter and the text of a diff, the remote's
-    /// menu, the strategies of the merge of a comparison, the options of the next commit, and the
-    /// list of repositories.
+    /// branch, a remote, a remote's branch, a worktree and the gutter and the text of a diff, the
+    /// remote's menu, the strategies of the merge of a comparison, the options of the next commit,
+    /// and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
-         GD_VIEW_BranchContextMenu, GD_VIEW_RemoteBranchContextMenu, GD_VIEW_WorktreeContextMenu,
+         GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
+         GD_VIEW_WorktreeContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_RepositoryListFoldout].contains(view)
@@ -217,6 +218,16 @@ enum Menus {
             open.separate()
             open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
+            open.trim()
+        } else if shown.view == GD_VIEW_RemoteContextMenu {
+            // Renaming the remote and editing its URL; removing it.
+            open.add(GD_TEXT_rename_ellipsis, id: "menu.renameRemote", action: GD_ACTION_remote_rename_open,
+                     in: shown) { core.send(gd_send_remote_rename_open) }
+            open.add(GD_TEXT_edit_url_ellipsis, id: "menu.editRemoteUrl", action: GD_ACTION_remote_editUrl_open,
+                     in: shown) { core.send(gd_send_remote_editUrl_open) }
+            open.separate()
+            open.add(GD_TEXT_remove_ellipsis, id: "menu.removeRemote", action: GD_ACTION_remote_remove_open,
+                     in: shown) { core.send(gd_send_remote_remove_open) }
             open.trim()
         } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
@@ -613,6 +624,7 @@ enum MainMenu {
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
+        repository.addItem(item(GD_TEXT_add_remote_ellipsis, GD_ACTION_remote_add_open, gd_send_remote_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
         // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
         repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,

@@ -63,6 +63,21 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // Right-click on a remote's row (params: remote): rename it, edit its URL, remove it, as
+    // Tower's menu of a remote offers them (docs/decisions.md).
+    .{
+        .name = .RemoteContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Remote,
+        .actions = &.{
+            .{ .name = .@"remote.rename.open", .do = .to(.RenameRemoteDialog) },
+            .{ .name = .@"remote.editUrl.open", .do = .to(.EditRemoteUrlDialog) },
+            .{ .name = .@"remote.remove.open", .do = .to(.ConfirmRemoveRemoteDialog) },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // † Right-click on a WorktreeRow (params: worktree).
     .{
         .name = .WorktreeContextMenu,

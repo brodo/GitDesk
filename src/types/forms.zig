@@ -99,6 +99,34 @@ pub const RemoteFields = struct {
     }
 };
 
+/// The fields of the dialog that adds a remote: its name and its URL.
+pub const NewRemoteFields = struct {
+    name: ?[]const u8 = null,
+    url: ?[]const u8 = null,
+
+    pub const initial: NewRemoteFields = .{ .name = "", .url = "" };
+
+    pub fn label(field: std.meta.FieldEnum(NewRemoteFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .url => "URL",
+        };
+    }
+};
+
+/// The field of the dialog that edits the URL of a remote, which opens with the one it has.
+pub const UrlFields = struct {
+    url: ?[]const u8 = null,
+
+    pub const initial: UrlFields = .{ .url = "" };
+
+    pub fn label(field: std.meta.FieldEnum(UrlFields)) []const u8 {
+        return switch (field) {
+            .url => "URL",
+        };
+    }
+};
+
 /// Which git config names the author of a repository's commits.
 pub const GitConfigScope = enum {
     global,

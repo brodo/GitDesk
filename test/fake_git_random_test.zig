@@ -416,7 +416,8 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             else
                 view.status.worktrees[s.a % view.status.worktrees.len].path,
         },
-        .@"Git.SetRemote" => .{ .remoteUrl = view.url },
+        .@"Git.SetRemote" => .{ .remote = "origin", .remoteUrl = view.url },
+        .@"Git.RemoveRemote" => .{ .remote = "origin" },
         // The repository's own identity, or none, which leaves it none at all.
         .@"Git.SetLocalConfig" => .{
             .identity = if (s.a % 3 == 0) null else .{ .name = "Ada at work", .email = "ada@work.example.com" },
@@ -472,7 +473,6 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.StashPush",
         .@"Git.StashPop",
         .@"Git.StashDrop",
-        .@"Git.RemoveRemote",
         .@"Git.RepositorySettings",
         .@"Git.Identity",
         .@"Git.Issues",

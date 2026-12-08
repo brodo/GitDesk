@@ -86,23 +86,31 @@ fn folderOf(io: Io, path: []const u8) !Folder {
     return if (try entries.next(io) == null) .empty else .full;
 }
 
-/// Sets the URL of `origin` to `request.remoteUrl`, and adds `origin` if the
-/// repository has no remote of that name. Without a URL nothing changes.
+/// Sets the URL of the remote `request.remote` to `request.remoteUrl`, and adds the remote if the
+/// repository has none of that name. Without a URL nothing changes.
 pub fn setRemote(work: *Work, request: t.RemoteSettings) !void {
     try work.inSubject();
     const url = request.remoteUrl orelse return;
     const r = &work.run;
     var names = std.mem.tokenizeAny(u8, try r.out(&.{"remote"}), "\r\n");
     const known = while (names.next()) |name| {
-        if (std.mem.eql(u8, name, "origin")) break true;
+        if (std.mem.eql(u8, name, request.remote)) break true;
     } else false;
-    _ = try r.out(&.{ "remote", if (known) "set-url" else "add", "--", "origin", url });
+    _ = try r.out(&.{ "remote", if (known) "set-url" else "add", "--", request.remote, url });
 }
 
-/// Removes the remote `origin`, with the branches git keeps of it; a repository without one fails.
-pub fn removeRemote(work: *Work) !void {
+/// Renames the remote `request.remote` to `request.name`, with the branches git keeps of it and
+/// the upstreams of the local branches that track it; git refuses a name another remote has.
+pub fn renameRemote(work: *Work, request: t.RenameRemoteRequest) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "remote", "remove", "origin" });
+    _ = try work.run.out(&.{ "remote", "rename", "--", request.remote, request.name });
+}
+
+/// Removes the remote `request.remote`, with the branches git keeps of it and the upstreams of the
+/// local branches that track it; a repository without one fails.
+pub fn removeRemote(work: *Work, request: t.Remote) !void {
+    try work.inSubject();
+    _ = try work.run.out(&.{ "remote", "remove", "--", request.remote });
 }
 
 /// What the repository settings start with: the URL of `origin`, what `.gitignore` at the top of

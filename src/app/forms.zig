@@ -41,6 +41,10 @@ pub const Facts = struct {
     worktrees: []const t.WorktreeInfo = &.{},
     /// The URL of `origin` as the repository settings read it; null where it has none.
     remoteUrl: ?[]const u8 = null,
+    /// The remotes of the repository, as the status lists them.
+    remotes: []const t.RemoteInfo = &.{},
+    /// The remote the dialog open renames or edits the URL of; null for none.
+    editedRemote: ?[]const u8 = null,
     /// The editors and the terminals the shell found as the settings opened, and the settings the
     /// core keeps.
     programs: t.Programs = .{},
@@ -358,6 +362,12 @@ fn check(
             refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "renamed", .rename = true });
         },
         .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
+        .AddRemoteDialog => {
+            remoteName(a, facts, v.name, &errors.name, &hints.name, "added");
+            errors.url = required(v.url);
+        },
+        .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, "renamed"),
+        .EditRemoteUrlDialog => errors.url = required(v.url),
         .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch) orelse
             if (bringsNothing(facts, v.branch)) texts.upToDate(a, facts.branch, v.branch.?) else null,
         // Onto any branch but the one the history shows, any at all of a remote's (ADR 0215).
@@ -478,6 +488,35 @@ fn refName(
     } else if (!std.mem.eql(u8, clean, raw)) {
         hints.name = must(a.print("Will be {s} as {s}", .{ rule.verb, clean }));
     }
+}
+
+/// The error and the hint of the name of a remote that is added or renamed, `verb`: it is required,
+/// it is taken as git takes a branch's name, and it names no other remote; renamed, it is new.
+fn remoteName(
+    a: Allocator,
+    facts: Facts,
+    raw: ?[]const u8,
+    error_: *?[]const u8,
+    hint: *?[]const u8,
+    verb: []const u8,
+) void {
+    const typed = trimmed(raw);
+    const clean = sanitizeRef(a, typed);
+    if (clean.len == 0) {
+        error_.* = "Required";
+    } else if (if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false) {
+        error_.* = "Enter a new name";
+    } else if (remoteOf(facts.remotes, clean) != null) {
+        error_.* = must(a.print("A remote named {s} already exists", .{clean}));
+    } else if (!std.mem.eql(u8, clean, typed)) {
+        hint.* = must(a.print("Will be {s} as {s}", .{ verb, clean }));
+    }
+}
+
+/// The remote named `name` among `remotes`; null where none is.
+pub fn remoteOf(remotes: []const t.RemoteInfo, name: []const u8) ?t.RemoteInfo {
+    for (remotes) |remote| if (std.mem.eql(u8, remote.name, name)) return remote;
+    return null;
 }
 
 /// The error of a dialog's field `branch` that holds none.

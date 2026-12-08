@@ -29,8 +29,9 @@ Why: [ADR 0042](adr/index.md#0042).
     - commits of the current branch written again: `Git.Reorder`, `Git.Squash`
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
-    - the remote: `Git.SetRemote` for the URL of `origin`, `Git.RemoveRemote`, `Git.Fetch`,
-      `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
+    - the remotes: `Git.SetRemote` for the URL of a remote by its name, which adds one that is
+      not there, `Git.RenameRemote`, `Git.RemoveRemote`, `Git.Fetch`, `Git.Pull`, `Git.Push`
+      (plain, forced or publishing a branch)
     - a command that asked: `Git.Answer`, which hands the answer to git's question on, and
       `Git.GiveUp`, which refuses it
       ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))

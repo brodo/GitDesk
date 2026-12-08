@@ -123,8 +123,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // What changed, then the branch published to the remote just set
         // (docs/adr/index.md#0121).
         .@"Op.SaveRepositorySettings" => &.{
-            if (r.removeRemote) .@"Git.RemoveRemote" else null,
-            if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remoteUrl = url } } else null,
+            if (r.removeRemote) .{ .@"Git.RemoveRemote" = .{ .remote = "origin" } } else null,
+            if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remote = "origin", .remoteUrl = url } } else null,
             if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
             if (r.publish) |branch| .{ .@"Git.Push" = .{
@@ -174,6 +174,9 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             tagsSaved(op, kept),
             issuesSynced(op, call, may_ask),
         },
+        .@"Op.AddRemote", .@"Op.EditRemoteUrl" => &.{.{ .@"Git.SetRemote" = r }},
+        .@"Op.RenameRemote" => &.{.{ .@"Git.RenameRemote" = r }},
+        .@"Op.RemoveRemote" => &.{.{ .@"Git.RemoveRemote" = r }},
 
         // ---- branches and conflicts ----
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},

@@ -23,6 +23,9 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .AddWorktreeDialog => .{ "Add Worktree", "Create Worktree" },
         .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
         .RenameBranchDialog => .{ "Rename Branch", "Rename" },
+        .AddRemoteDialog => .{ "Add Remote", "Add Remote" },
+        .RenameRemoteDialog => .{ "Rename Remote", "Rename" },
+        .EditRemoteUrlDialog => .{ "Edit Remote URL", "Save" },
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
         .SquashDialog => .{ "Squash Commits", "Squash Commits" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
@@ -49,6 +52,19 @@ pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []co
 /// That renaming the published `branch` leaves the branch of the remote as it is.
 pub fn renameKeepsRemote(a: Allocator, branch: []const u8) []const u8 {
     return must(a.print("{s} is on the remote. Renaming it here doesn't rename the branch on the remote.", .{branch}));
+}
+
+/// What renaming the remote `remote` renames with it.
+pub fn renameRemote(a: Allocator, remote: []const u8) []const u8 {
+    return must(a.print(
+        "The branches of {s}, and the local branches that track them, follow it to its new name.",
+        .{remote},
+    ));
+}
+
+/// Which remote's URL the dialog edits, and what uses it.
+pub fn remoteUrlOf(a: Allocator, remote: []const u8) []const u8 {
+    return must(a.print("The URL {s} is fetched from and pushed to.", .{remote}));
 }
 
 /// Which commit a new tag is added to, by its name.

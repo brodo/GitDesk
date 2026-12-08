@@ -59,6 +59,11 @@ pub const RemoteBranch = struct {
     branch: []const u8,
 };
 
+/// A remote of the repository, by its name, as a remote's row of the sidebar names it.
+pub const Remote = struct {
+    remote: []const u8,
+};
+
 pub const Commit = struct {
     sha: []const u8,
 };

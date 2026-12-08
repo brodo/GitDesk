@@ -124,8 +124,9 @@ pub const routed = [_]M.Effect{
     // Worktrees.
     .@"Git.WorktreeAdd",
     .@"Git.WorktreeRemove",
-    // The remote, its URL, and the rest of the repository settings.
+    // The remotes, their URLs, and the rest of the repository settings.
     .@"Git.SetRemote",
+    .@"Git.RenameRemote",
     .@"Git.RemoveRemote",
     .@"Git.RepositorySettings",
     .@"Git.SetLocalConfig",
@@ -409,7 +410,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.WorktreeAdd" => worktrees.add(work, request),
         .@"Git.WorktreeRemove" => worktrees.remove(work, request),
         .@"Git.SetRemote" => remote.setRemote(work, request),
-        .@"Git.RemoveRemote" => remote.removeRemote(work),
+        .@"Git.RenameRemote" => remote.renameRemote(work, request),
+        .@"Git.RemoveRemote" => remote.removeRemote(work, request),
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.Issues" => issues.read(work),
         .@"Git.CreateIssue" => issues.create(work, request),

@@ -82,6 +82,20 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, name) };
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
+        // ---- the remotes ----
+        .@"Op.AddRemote" => added: {
+            const v = formValues(.AddRemoteDialog, app);
+            break :added .{ .remote = forms.sanitizeRef(a, v.name orelse ""), .remoteUrl = text(a, v.url) };
+        },
+        .@"Op.EditRemoteUrl" => .{
+            .remote = dupe(a, p.remote),
+            .remoteUrl = text(a, formValues(.EditRemoteUrlDialog, app).url),
+        },
+        .@"Op.RenameRemote" => .{
+            .remote = dupe(a, p.remote),
+            .name = forms.sanitizeRef(a, formValues(.RenameRemoteDialog, app).name orelse ""),
+        },
+        .@"Op.RemoveRemote" => .{ .remote = dupe(a, p.remote) },
         // The folder goes to the trash through the shell, before GitDesk forgets it
         // (docs/adr/index.md#0122). A repository
         // that couldn't be opened is the one its dialog names, and its folder is not there to move

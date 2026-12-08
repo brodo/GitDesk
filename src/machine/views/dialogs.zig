@@ -99,6 +99,44 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Add a remote: its name, proposed as origin where the repository has none, and its URL.
+    .{
+        .name = .AddRemoteDialog,
+        .kind = .dialog,
+        .form = .AddRemoteDialog,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddRemote"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
+    // Rename the remote of the menu it was opened from, with its branches and the upstreams on it.
+    .{
+        .name = .RenameRemoteDialog,
+        .kind = .dialog,
+        .form = .RenameRemoteDialog,
+        .params = t.Remote,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameRemote"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
+    // Edit the URL of the remote of the menu it was opened from, which the field opens with.
+    .{
+        .name = .EditRemoteUrlDialog,
+        .kind = .dialog,
+        .form = .EditRemoteUrlDialog,
+        .params = t.Remote,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditRemoteUrl"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Delete the branch, optionally on the remote too.
     .{
         .name = .DeleteBranchDialog,

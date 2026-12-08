@@ -132,6 +132,12 @@ pub const Over = struct {
         .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
         .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
     },
+    /// origin, which `feature-x` and `main` track.
+    remotes: []const t.RemoteInfo = &.{.{
+        .name = "origin",
+        .url = "https://example.com/ada/demo.git",
+        .trackedBy = &.{ "feature-x", "main" },
+    }},
     branchCounts: []const t.BranchCount = &.{},
     commitTemplate: ?[]const u8 = null,
 };

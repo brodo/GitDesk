@@ -629,24 +629,10 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             const at_ = random.uintLessThan(usize, repo.git.remotes.items.len);
             const link = &repo.git.remotes.items[at_];
             switch (random.uintLessThan(u8, 3)) {
-                0 => {
-                    const name = link.name;
-                    var i: usize = 0;
-                    while (i < repo.git.upstreams.items.len) {
-                        if (eql(repo.git.upstreams.items[i].remote, name))
-                            _ = repo.git.upstreams.orderedRemove(i)
-                        else
-                            i += 1;
-                    }
-                    _ = repo.git.remotes.orderedRemove(at_);
-                },
+                0 => _ = repo_file.removeLink(repo.git, link.name),
                 1 => {
                     world.made_outside += 1;
-                    const was = link.name;
-                    link.name = try w_.print("remote-{d}", .{world.made_outside});
-                    for (repo.git.upstreams.items) |*up| if (eql(up.remote, was)) {
-                        up.remote = link.name;
-                    };
+                    repo_file.renameLink(repo.git, link, try w_.print("remote-{d}", .{world.made_outside}));
                 },
                 else => {
                     const url = if (eql(link.url, demo_url)) "https://example.com/ada/moved.git" else demo_url;

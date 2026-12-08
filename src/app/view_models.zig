@@ -225,14 +225,23 @@ fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
     return rows.items;
 }
 
-/// The branches of the remotes as rows of trees: a row for each remote with a branch known,
-/// titled by its whole name, then its branches split at each `/` into folders, as `branchTree`
-/// splits the local ones, all following the remote's row. The remotes are in the order of their
-/// refs, and so are the branches of each. A branch is marked "Default" where the remote's HEAD
-/// names it, and says which local branch tracks it
+/// The branches of the remotes as rows of trees: a row for each remote, the status's remotes
+/// without a branch known among them, titled by its whole name, then its branches split at each
+/// `/` into folders, as `branchTree` splits the local ones, all following the remote's row. The
+/// remotes are in the order of their refs, and so are the branches of each. A branch is marked
+/// "Default" where the remote's HEAD names it, and says which local branch tracks it
 /// (docs/adr/index.md#0215).
 fn remoteTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []const t.BranchRow {
-    const known = must(a.dupe(t.RemoteBranchInfo, app.st().remoteBranches));
+    var all: std.ArrayList(t.RemoteBranchInfo) = .empty;
+    must(all.appendSlice(a, app.st().remoteBranches));
+    // A remote without a branch known stands as one with an empty name, which no branch has.
+    for (app.st().remotes) |remote| {
+        const has_branch = for (app.st().remoteBranches) |known| {
+            if (core.eql(known.remote, remote.name)) break true;
+        } else false;
+        if (!has_branch) must(all.append(a, .{ .remote = remote.name, .branch = "" }));
+    }
+    const known = all.items;
     std.mem.sort(t.RemoteBranchInfo, known, {}, byRef);
     var rows: std.ArrayList(t.BranchRow) = .empty;
     var open: std.ArrayList(u32) = .empty;
@@ -243,6 +252,10 @@ fn remoteTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
         const top: u32 = @intCast(rows.items.len);
         must(rows.append(a, .{ .kind = .remote, .id = prefix, .name = remote, .remote = remote }));
         open.clearRetainingCapacity();
+        if (known[i].branch.len == 0) {
+            i += 1;
+            continue;
+        }
         while (i < known.len and core.eql(known[i].remote, remote)) : (i += 1) {
             const branch = known[i];
             const parent, const title = placeInTree(a, &rows, &open, prefix, top, branch.branch);

@@ -157,9 +157,9 @@ pub const Sidebar = struct {
     /// `/` into folders; empty while no repository is open
     /// (docs/adr/index.md#0215).
     branches: []const BranchRow = &.{},
-    /// The section Remote Branches (`texts.remote_branches`): a row for each remote with a branch
-    /// known, and under it its branches as a tree, as `branches` has the local ones; empty while no
-    /// repository is open (ADR 0215).
+    /// The section Remote Branches (`texts.remote_branches`): a row for each remote, and under it
+    /// its branches known as a tree, as `branches` has the local ones; empty while no repository is
+    /// open (ADR 0215). A remote's row has a menu (`remote.contextMenu`).
     remoteBranches: []const BranchRow = &.{},
     /// The group Worktrees (`texts.worktrees`) under the branches: the worktrees of the repository
     /// open, in the status's order, the main one first, the one open `current`; empty while the

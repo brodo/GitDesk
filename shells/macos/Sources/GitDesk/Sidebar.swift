@@ -17,8 +17,9 @@ import CGitDesk
 /// `branch.contextMenu` or `remoteBranch.contextMenu`, each with the branch the core names the row
 /// by. Commits dragged from the history and dropped on a local branch's row send `commit.drag`
 /// onto that branch; a remote's branch takes no drop. A click on a remote's or a folder's row opens
-/// or closes it, with Option everything under it; which are open is the sidebar's own, kept by the
-/// row's id
+/// or closes it, with Option everything under it; a right click on a remote's row sends
+/// `remote.contextMenu` with the remote, and the button of the group's header `remote.add.open`;
+/// which are open is the sidebar's own, kept by the row's id
 /// (docs/adr/index.md#0215). A group opens and closes by the disclosure control of its header,
 /// and which are closed is the sidebar's own too, kept by the group's name.
 /// A worktree's row is not selected: a double click sends `worktree.select`, a right click
@@ -321,10 +322,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         applying = false
         outline.isEnabled = main.can(GD_ACTION_area_select) || main.can(GD_ACTION_branch_show)
             || main.can(GD_ACTION_milestone_select)
-        // The button of the group Worktrees, whose header is drawn again only when its rows change.
-        let header = outline.row(forItem: worktreeGroup)
-        if header >= 0, let cell = outline.view(atColumn: 0, row: header, makeIfNecessary: false) as? GroupCell {
-            cell.enable(main)
+        // The buttons of the groups Worktrees and Remote Branches, whose headers are drawn again
+        // only when their rows change.
+        for group in [worktreeGroup, remoteGroup] {
+            let header = outline.row(forItem: group)
+            if header >= 0, let cell = outline.view(atColumn: 0, row: header, makeIfNecessary: false) as? GroupCell {
+                cell.enable(main)
+            }
         }
     }
 
@@ -515,7 +519,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let title = header === worktreeGroup ? GD_TEXT_worktrees
                 : header === milestoneGroup ? GD_TEXT_milestones
                 : header === remoteGroup ? GD_TEXT_remote_branches : GD_TEXT_branches
-            cell.show(title, identifier: "sidebar.\(header.name)", adds: header === worktreeGroup)
+            let adds: GroupCell.Adds? = header === worktreeGroup
+                ? .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
+                        help: GD_TEXT_new_worktree_ellipsis)
+                : header === remoteGroup
+                ? .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
+                        help: GD_TEXT_add_remote_ellipsis)
+                : nil
+            cell.show(title, identifier: "sidebar.\(header.name)", adds: adds)
             if let shown { cell.enable(shown) }
             return cell
         }
@@ -650,13 +661,20 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// A right click on a branch or a worktree asks for its menu, which opens where the pointer is.
+    /// A right click on a branch, a remote or a worktree asks for its menu, which opens where the
+    /// pointer is.
     private func contextMenu(_ row: Int) {
         guard row >= 0 else { return }
         let item = outline.item(atRow: row)
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_contextMenu) == true {
                 core.send(picked.path, gd_send_worktree_contextMenu)
+            }
+            return
+        }
+        if let picked = entry(of: item), picked.kind == GD_BranchRowKind_remote, let remote = picked.remote {
+            if shown?.can(GD_ACTION_remote_contextMenu) == true {
+                core.send(remote, gd_send_remote_contextMenu)
             }
             return
         }

@@ -1017,8 +1017,10 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
     try expectEqualStrings("refs/heads/origin/", local[1].id);
     try expectEqualStrings("refs/heads/origin/x", local[2].id);
     try expectEqual(null, local[2].remote);
-    // A status without a remote's branch has no remote's row.
+    // A status without a remote's branch has the remote's row alone, and one without a remote none.
     j.notify(.{ .status = j.status(.{ .remoteBranches = &.{} }) });
+    try expectEqual(1, (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches.len);
+    j.notify(.{ .status = j.status(.{ .remoteBranches = &.{}, .remotes = &.{} }) });
     try expectEqual(0, (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches.len);
 }
 
@@ -1370,4 +1372,93 @@ test "the tags that wait survive a quit, and are counted when the window opens a
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v1"}) }) });
     try expectEqual(1, j.app.st().unpushedTags);
     try expectEqualStrings("1\u{2191}", (try j.shown()).top().view_model.ChangesView.chrome.remote.badge.?);
+}
+
+test "a remote is added under a name of its own, and with none, origin is proposed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.add.open", {});
+    try j.expectView(.AddRemoteDialog);
+    try expectEqualStrings("", (try j.form(.AddRemoteDialog)).fields.name.?); // origin is taken
+    j.edit(.{ .AddRemoteDialog = .{ .name = "origin" } });
+    try expectEqualStrings("A remote named origin already exists", (try j.form(.AddRemoteDialog)).errors.name.?);
+    j.edit(.{ .AddRemoteDialog = .{ .name = "up stream", .url = "" } });
+    const form = try j.form(.AddRemoteDialog);
+    try expectEqualStrings("Will be added as up-stream", form.hints.name.?);
+    try expectEqualStrings("Required", form.errors.url.?);
+    j.edit(.{ .AddRemoteDialog = .{ .url = "https://example.com/ada/fork.git" } });
+    j.send(.@"dialog.submit", {});
+    const added = try j.step(.@"Op.AddRemote", .@"Git.SetRemote");
+    try expectEqualStrings("up-stream", added.remote);
+    try expectEqualStrings("https://example.com/ada/fork.git", added.remoteUrl.?);
+    try j.finishWith(.@"Op.AddRemote", j.status(.{}));
+    try j.expectView(.ChangesView);
+
+    // A repository with no remote proposes origin, the name a publish gives it.
+    const none = j.status(.{
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+        .remotes = &.{},
+        .remoteBranches = &.{},
+    });
+    j.notify(.{ .status = none });
+    j.send(.@"remote.add.open", {});
+    try expectEqualStrings("origin", (try j.form(.AddRemoteDialog)).fields.name.?);
+}
+
+test "a remote's menu renames it, edits its URL and removes it, asking first" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    try j.expectView(.RemoteContextMenu);
+    j.send(.@"remote.rename.open", {});
+    try expectEqualStrings("origin", (try j.form(.RenameRemoteDialog)).fields.name.?);
+    try expect(!try j.can(.@"dialog.submit")); // the same name renames nothing
+    j.edit(.{ .RenameRemoteDialog = .{ .name = "mine" } });
+    j.send(.@"dialog.submit", {});
+    const renamed = try j.step(.@"Op.RenameRemote", .@"Git.RenameRemote");
+    try expectEqualStrings("origin", renamed.remote);
+    try expectEqualStrings("mine", renamed.name);
+    try j.finishWith(.@"Op.RenameRemote", j.status(.{}));
+
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.editUrl.open", {});
+    try expectEqualStrings("https://example.com/ada/demo.git", (try j.form(.EditRemoteUrlDialog)).fields.url.?);
+    j.edit(.{ .EditRemoteUrlDialog = .{ .url = "git@example.com:ada/demo.git" } });
+    j.send(.@"dialog.submit", {});
+    const edited = try j.step(.@"Op.EditRemoteUrl", .@"Git.SetRemote");
+    try expectEqualStrings("origin", edited.remote);
+    try expectEqualStrings("git@example.com:ada/demo.git", edited.remoteUrl.?);
+    try j.finishWith(.@"Op.EditRemoteUrl", j.status(.{}));
+
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.remove.open", {});
+    try j.expectView(.ConfirmRemoveRemoteDialog);
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("origin", (try j.step(.@"Op.RemoveRemote", .@"Git.RemoveRemote")).remote);
+    const removed = j.status(.{
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+        .remotes = &.{},
+        .remoteBranches = &.{},
+    });
+    try j.finishWith(.@"Op.RemoveRemote", removed);
+    try j.expectView(.ChangesView);
+}
+
+test "a remote with no branches yet has a row of its own" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remotes = &.{
+        .{ .name = "fork", .url = "https://example.com/ada/fork.git" },
+        .{ .name = "origin", .url = "https://example.com/ada/demo.git", .trackedBy = &.{ "feature-x", "main" } },
+    } }) });
+    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
+    try expectEqual(.remote, rows[0].kind);
+    try expectEqualStrings("fork", rows[0].remote.?);
+    try expectEqualStrings("refs/remotes/fork/", rows[0].id);
+    try expectEqualStrings("origin", rows[1].remote.?);
+    try expectEqual(.remote, rows[1].kind);
 }

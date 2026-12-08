@@ -113,7 +113,9 @@
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
-#   copying              what the menus copy, the menus File, Branch and Commit with nothing
+#   remotes              a remote added by the button of the sidebar's group, renamed and its URL
+#                        edited from its menu, and origin removed, naming the branches that track it
+#   copying             what the menus copy, the menus File, Branch and Commit with nothing
 #                        selected and acting on what is, the help of controls, of items of the
 #                        menu bar withheld and of a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫,
 #                        and Update from main by the menu and ⇧⌘U
@@ -173,8 +175,8 @@
 set -e
 parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
 text-selection find diff-colors words history history-search branches worktrees issues sidebar-size compare settings
-new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches copying
-open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches remotes
+copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -3775,6 +3777,71 @@ git branch -q -D pick lonely topic/x
 git push -q origin --delete topic/x lonely
 rm -rf "$tmp/other"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+}
+
+# ---- the remotes: added, renamed, their URLs edited and removed ----
+part_remotes() {
+begin remotes
+published_repo
+open_repo
+# A remote added by the button of the group's header shows with no branch known, as nothing is
+# fetched; its menu renames it and edits its URL; origin, which main and feature track, is removed
+# after a confirmation that names them, and they are left with no upstream.
+git init -q --bare "$tmp/fork.git"
+cat > "$tmp/script" <<SCRIPT
+expect sidebar.remoteBranches Remote Branches
+wait sidebar.refs/remotes/origin/
+help sidebar.remoteBranches.new Add Remote
+click sidebar.remoteBranches.new
+expect dialog.title Add Remote
+type field:name origin
+expect field:name.error A remote named origin already exists
+type field:name up stream
+expect field:name.hint Will be added as up-stream
+type field:url $tmp/fork.git
+snapshot $out/27a-add-remote
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/remotes/up-stream/
+run test "\$(git -C $tmp/repo remote get-url up-stream)" = "$tmp/fork.git"
+rightclick sidebar.refs/remotes/up-stream/
+item menu.renameRemote Rename
+item menu.editRemoteUrl Edit URL
+item menu.removeRemote Remove
+menu 4
+snapshot $out/27b-remote-menu
+pick menu.renameRemote
+expect dialog.title Rename Remote
+is field:name up-stream
+type field:name fork
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/remotes/fork/
+gone sidebar.refs/remotes/up-stream/
+rightclick sidebar.refs/remotes/fork/
+pick menu.editRemoteUrl
+expect dialog.title Edit Remote URL
+is field:url $tmp/fork.git
+type field:url $tmp/remote.git
+snapshot $out/27c-edit-remote-url
+click dialog.submit
+gone dialog.title
+run test "\$(git -C $tmp/repo remote get-url fork)" = "$tmp/remote.git"
+rightclick sidebar.refs/remotes/origin/
+pick menu.removeRemote
+expect dialog.title Remove Remote
+expect dialog.message The branches feature and main, which track it, are left with no upstream.
+snapshot $out/27d-remove-remote
+click dialog.submit
+gone dialog.title
+gone sidebar.refs/remotes/origin/
+wait sidebar.refs/remotes/fork/
+quit
+SCRIPT
+session
+test "$(git remote)" = "fork"
+test -z "$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null)"
+test -z "$(git rev-parse --abbrev-ref feature@{upstream} 2>/dev/null)"
 }
 
 # ---- copying, Update from main, the shortcuts and the help ----

@@ -833,6 +833,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
         .remoteBranches = try remoteBranchesOf(a, repo),
+        .remotes = try remotesOf(a, repo.git),
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
     };
 }
@@ -1896,6 +1897,50 @@ pub fn tagOf(git: *const GitDir, sha: []const u8) ?[]const u8 {
 pub fn linkNamed(git: *GitDir, name: []const u8) ?*Link {
     for (git.remotes.items) |*link| if (eql(link.name, name)) return link;
     return null;
+}
+
+/// `git remote remove`: the remote `name` goes, with what git knew of its branches and the
+/// upstreams on it. False where `git` has none of that name.
+pub fn removeLink(git: *GitDir, name: []const u8) bool {
+    for (git.remotes.items, 0..) |link, place| if (eql(link.name, name)) {
+        var i: usize = 0;
+        while (i < git.upstreams.items.len) {
+            if (eql(git.upstreams.items[i].remote, name))
+                _ = git.upstreams.orderedRemove(i)
+            else
+                i += 1;
+        }
+        _ = git.remotes.orderedRemove(place);
+        return true;
+    };
+    return false;
+}
+
+/// `git remote rename`: the remote `link` of `git` is called `name`, `kept` by the world, and so
+/// are the upstreams on it.
+pub fn renameLink(git: *GitDir, link: *Link, name: []const u8) void {
+    for (git.upstreams.items) |*up| if (eql(up.remote, link.name)) {
+        up.remote = name;
+    };
+    link.name = name;
+}
+
+/// The remotes of `git` as the status lists them: by name, each with its URL and the local
+/// branches whose upstream is on it, by name.
+pub fn remotesOf(a: Allocator, git: *const GitDir) ![]const t.RemoteInfo {
+    var out: std.ArrayList(t.RemoteInfo) = .empty;
+    for (git.remotes.items) |link| {
+        var tracking: std.ArrayList([]const u8) = .empty;
+        for (git.upstreams.items) |up| if (eql(up.remote, link.name)) try tracking.append(a, up.branch);
+        std.mem.sort([]const u8, tracking.items, {}, lessThan);
+        try out.append(a, .{ .name = link.name, .url = link.url, .trackedBy = tracking.items });
+    }
+    std.mem.sort(t.RemoteInfo, out.items, {}, struct {
+        fn byName(_: void, x: t.RemoteInfo, y: t.RemoteInfo) bool {
+            return std.mem.lessThan(u8, x.name, y.name);
+        }
+    }.byName);
+    return out.items;
 }
 
 pub fn upstreamIn(git: *const GitDir, branch: []const u8) ?Upstream {

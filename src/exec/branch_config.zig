@@ -1,18 +1,74 @@
-//! What git's config says of the branches: the remote each one's fetch, pull and push use, and how
-//! a pull of it brings the commits it fetched (docs/architecture-executors.md).
+//! What git's config says of the branches and the remotes: the remote each branch's fetch, pull and
+//! push use, how a pull of it brings the commits it fetched, and the URL of each remote
+//! (docs/architecture-executors.md).
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
+const t = @import("gitdesk_machine").types;
 
 /// The remote each branch names in git's config, with a branch to merge or without one, and how a
-/// pull of each brings the commits it fetched, with the keys a pull falls back on: a key and its
-/// value after a line end, which NUL ends; a key set without a value has no line end. git matches
-/// keys whose section and name it writes in lower case, and says that none is set with exit code 1.
+/// pull of each brings the commits it fetched, with the keys a pull falls back on, and the URLs of
+/// the remotes: a key and its value after a line end, which NUL ends; a key set without a value has
+/// no line end. git matches keys whose section and name it writes in lower case, and says that none
+/// is set with exit code 1.
 pub const branch_remotes_args = [_][]const u8{
     "config",
     "--null",
     "--get-regexp",
-    "^(branch\\..*\\.(remote|rebase)|pull\\.rebase|rebase\\.autostash)$",
+    "^(branch\\..*\\.(remote|rebase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash)$",
 };
+
+/// The remotes `remotes` lists, as `git remote` printed them, each with its first URL and the
+/// local branches whose config names it, sorted by name, as `configured`, what
+/// `branch_remotes_args` printed, says.
+pub fn remotesOf(a: Allocator, configured: []const u8, remotes: []const u8) Allocator.Error![]const t.RemoteInfo {
+    var out: std.ArrayList(t.RemoteInfo) = .empty;
+    var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
+    while (names.next()) |name| {
+        var url: ?[]const u8 = null;
+        var tracking: std.ArrayList([]const u8) = .empty;
+        var entries = std.mem.splitScalar(u8, configured, 0);
+        while (entries.next()) |entry| {
+            const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
+            const key = entry[0..end];
+            const value = entry[end + 1 ..];
+            if (std.mem.cutPrefix(u8, key, "remote.")) |subsection| {
+                const of = std.mem.cutSuffix(u8, subsection, ".url") orelse continue;
+                if (url == null and std.mem.eql(u8, of, name)) url = value;
+            } else if (std.mem.cutPrefix(u8, key, "branch.")) |subsection| {
+                const branch = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
+                if (!std.mem.eql(u8, value, name)) continue;
+                // git takes the last value of a key that is set more than once: a branch is listed
+                // once, where its last value names the remote.
+                if (lastRemoteOf(configured, branch)) |last| if (!std.mem.eql(u8, last, name)) continue;
+                const listed = for (tracking.items) |known| {
+                    if (std.mem.eql(u8, known, branch)) break true;
+                } else false;
+                if (!listed) try tracking.append(a, branch);
+            }
+        }
+        std.mem.sort([]const u8, tracking.items, {}, struct {
+            fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+                return std.mem.lessThan(u8, x, y);
+            }
+        }.lessThan);
+        try out.append(a, .{ .name = name, .url = url, .trackedBy = tracking.items });
+    }
+    return out.items;
+}
+
+/// The last remote `configured` names for `branch`; null for none.
+fn lastRemoteOf(configured: []const u8, branch: []const u8) ?[]const u8 {
+    var named: ?[]const u8 = null;
+    var entries = std.mem.splitScalar(u8, configured, 0);
+    while (entries.next()) |entry| {
+        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
+        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
+        const of = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
+        if (std.mem.eql(u8, of, branch)) named = entry[end + 1 ..];
+    }
+    return named;
+}
 
 /// The remote that fetch, pull and push of `branch` use: the one `branch.<name>.remote` names,
 /// with a branch to merge or without one, else `origin`, else the first there is
@@ -114,6 +170,27 @@ test "the remote of a branch is the one its config names, the last if it names s
     // Else the first there is.
     try expectEqualStrings("fork", remoteNameOf("", "feature/x", "fork\n").?);
     try expectEqual(null, remoteNameOf(configured, "old", ""));
+}
+
+test "each remote has its first URL and the branches whose last remote names it, by name" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const configured = "remote.origin.url\nhttps://e.com/a.git\x00remote.origin.url\nhttps://e.com/b.git\x00" ++
+        "remote.team.one.url\ngit@e.com:t.git\x00branch.topic.remote\norigin\x00branch.main.remote\norigin\x00" ++
+        "branch.old.remote\norigin\x00branch.old.remote\nteam.one\x00pull.rebase\ntrue\x00";
+    const remotes = try remotesOf(a, configured, "bare\norigin\nteam.one\n");
+    try expectEqual(3, remotes.len);
+    try expectEqualStrings("bare", remotes[0].name);
+    try expectEqual(null, remotes[0].url);
+    try expectEqual(0, remotes[0].trackedBy.len);
+    try expectEqualStrings("https://e.com/a.git", remotes[1].url.?);
+    try expectEqual(2, remotes[1].trackedBy.len);
+    try expectEqualStrings("main", remotes[1].trackedBy[0]);
+    try expectEqualStrings("topic", remotes[1].trackedBy[1]);
+    try expectEqualStrings("git@e.com:t.git", remotes[2].url.?);
+    try expectEqual(1, remotes[2].trackedBy.len);
+    try expectEqualStrings("old", remotes[2].trackedBy[0]);
 }
 
 test "a pull rebases as the branch's key, else pull.rebase, says, the last value of each, unless git stashes" {

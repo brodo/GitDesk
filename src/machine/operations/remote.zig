@@ -1,4 +1,5 @@
-//! The operations that talk to the remote: fetch, pull, push, force push and publish.
+//! The operations that talk to the remote: fetch, pull, push, force push and publish; and those
+//! that add, rename and remove a remote, and edit its URL.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -123,6 +124,47 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git remote add, which fetches nothing, as GitHub Desktop's `addRemote` does.
+    .{
+        .name = .@"Op.AddRemote",
+        .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },
+        .then = .back,
+        .request = t.RemoteSettings,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git remote set-url.
+    .{
+        .name = .@"Op.EditRemoteUrl",
+        .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },
+        .then = .back,
+        .params = t.Remote,
+        .request = t.RemoteSettings,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git remote rename, which renames its branches and the upstreams on it. A branch of it the
+    // history showed is gone by its old name, and History is selected, as after a fetch that pruned
+    // it.
+    .{
+        .name = .@"Op.RenameRemote",
+        .effects = &.{ .@"Git.RenameRemote", .@"Git.Status" },
+        .then = .back,
+        .params = t.Remote,
+        .request = t.RenameRemoteRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git remote remove, which deletes its branches and the upstreams on it.
+    .{
+        .name = .@"Op.RemoveRemote",
+        .effects = &.{ .@"Git.RemoveRemote", .@"Git.Status" },
+        .then = .back,
+        .params = t.Remote,
+        .request = t.Remote,
         .keeps_of = kept.Of,
         .subject = true,
     },

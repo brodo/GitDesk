@@ -454,8 +454,8 @@ none crosses as JSON text.
   commits selected: the state's `selection.commits` counts those the history lists, and
   `commitsRewritable` says whether a reorder can write each of them. `HistoryModel.reorder` and
   `deleteTag` word the items whose words have values.
-- **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
-  branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
+- **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote the status
+  lists, with a branch known or none, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
   branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and
   "Tracked by feature" (`trackedBy`); its rows carry the remote. A click sends
   `remoteBranch.show` with a `RemoteBranch`, its remote and its name, which `Op.ShowBranch` reads
@@ -479,6 +479,18 @@ none crosses as JSON text.
   no notice, as GitHub Desktop shows its changes after such a checkout
   ([ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)). A failure on
   the branch left, conflicted files there among them, is git's words over the dialog.
+- **The remotes.** The status lists each remote (`Status.remotes`, a `RemoteInfo`): its name, its
+  first URL and the local branches whose config names it. `remote.add.open` opens
+  `AddRemoteDialog`, its name proposed as `origin` where the status lists none; a right click on
+  a remote's row sends `remote.contextMenu` with a `Remote`, which opens `RemoteContextMenu`,
+  whose items open `RenameRemoteDialog`, `EditRemoteUrlDialog` and `ConfirmRemoveRemoteDialog`
+  for that remote; the app core holds it as `Window.edited_remote` while a dialog of it is open,
+  so its form can tell the name it has from a new one. A name is cleaned as a branch's is, and
+  one another remote has is refused. `Op.AddRemote` and `Op.EditRemoteUrl` ask `Git.SetRemote`
+  with a `RemoteSettings`, `Op.RenameRemote` `Git.RenameRemote`, `Op.RemoveRemote`
+  `Git.RemoveRemote`, each then the status; the confirmation names the local branches that track
+  the remote, which its removal leaves with no upstream. A remote's branch shown in the history
+  that a rename or a removal takes leaves History selected, as a branch gone from the status does.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
   (`src/types/status.zig`). A status snapshot carries the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as

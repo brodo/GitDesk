@@ -5662,15 +5662,15 @@ test "the URL of origin is set, origin added where there is none, and nothing ch
     defer s.destroy();
     const repo = try s.init("work");
     _ = try s.git("work", &.{ "remote", "add", "upstream", "https://example.com/upstream.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/one.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = "https://example.com/one.git" });
     try expectEqualStrings("https://example.com/one.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/two.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = "https://example.com/two.git" });
     try expectEqualStrings("https://example.com/two.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
-    try s.call(.@"Git.SetRemote", repo, .{});
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin" });
     try expectEqualStrings("https://example.com/two.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
     try expectEqualStrings("origin\nupstream\n", try s.git("work", &.{"remote"}));
     // A URL that looks like an option is a URL.
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "-x" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = "-x" });
     try expectEqualStrings("-x\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
     try expect((try s.status(repo)).remote);
 }
@@ -5686,7 +5686,7 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     _ = try s.git("work", &.{ "remote", "add", "upstream", "https://example.com/upstream.git" });
     try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).remoteUrl); // no origin
 
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/one.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = "https://example.com/one.git" });
     try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
     try s.call(.@"Git.SetLocalConfig", repo, .{ .identity = .{ .name = "Ada at work", .email = "ada@work.example" } });
     read = try s.call(.@"Git.RepositorySettings", repo, {});
@@ -5702,9 +5702,48 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     try s.call(.@"Git.SetLocalConfig", repo, .{});
     try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).identity);
     // origin is removed, and the other remote stays; removing it again fails.
-    try s.call(.@"Git.RemoveRemote", repo, {});
+    try s.call(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
     try expectEqualStrings("upstream\n", try s.git("work", &.{"remote"}));
-    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, {});
+    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
+}
+
+test "a remote is added by name, its URL edited, renamed with its trackers and removed, as the status lists" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    const fork = try s.path("fork.git");
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "fork", .remoteUrl = "https://example.com/fork.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "fork", .remoteUrl = fork });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = "https://example.com/origin.git" });
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "fork", "main" });
+    var remotes = (try s.status(repo)).remotes;
+    try expectEqual(2, remotes.len);
+    try expectEqualStrings("fork", remotes[0].name);
+    try expectEqualStrings(fork, remotes[0].url.?);
+    try expectEqual(1, remotes[0].trackedBy.len);
+    try expectEqualStrings("main", remotes[0].trackedBy[0]);
+    try expectEqualStrings("origin", remotes[1].name);
+    try expectEqual(0, remotes[1].trackedBy.len);
+
+    // Renamed, its branches and the local branch that tracks it follow; a name taken is refused.
+    _ = try s.expectFailure(.@"Git.RenameRemote", repo, .{ .remote = "fork", .name = "origin" });
+    try s.call(.@"Git.RenameRemote", repo, .{ .remote = "fork", .name = "mine" });
+    const renamed = try s.status(repo);
+    try expectEqualStrings("mine", renamed.remotes[0].name);
+    try expectEqualStrings("main", renamed.remotes[0].trackedBy[0]);
+    try expectEqualStrings("mine", renamed.remoteName.?);
+
+    // Removed, the local branch that tracked it tracks nothing, and uses origin.
+    try s.call(.@"Git.RemoveRemote", repo, .{ .remote = "mine" });
+    const removed = try s.status(repo);
+    remotes = removed.remotes;
+    try expectEqual(1, remotes.len);
+    try expectEqualStrings("origin", remotes[0].name);
+    try expectEqual(0, remotes[0].trackedBy.len);
+    try expectEqualStrings("origin", removed.remoteName.?);
+    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "mine" });
 }
 
 test "the issues a repository keeps are read with their labels, milestones, parents, blockers and comments" {

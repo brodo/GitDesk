@@ -33,6 +33,8 @@ fn facts(app: *const Window) forms.Facts {
         .commits = app.loadedCommits(),
         .worktrees = s.worktrees,
         .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
+        .remotes = s.remotes,
+        .editedRemote = app.edited_remote.get(),
         .programs = app.shared.programs.get() orelse t.Programs{},
         .settings = app.shared.settings,
         .counts = s.branchCounts,
@@ -177,6 +179,18 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
         .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
         .SwitchBranchDialog => app.switch_asked = true,
+        // A repository without a remote is proposed origin, as `git clone` names the one it adds.
+        .AddRemoteDialog => if (app.st().remotes.len == 0) app.forms.edit(.AddRemoteDialog, .{ .name = "origin" }),
+        // The name and the URL the remote has.
+        .RenameRemoteDialog => {
+            app.edited_remote.set(app.gpa, params.remote);
+            app.forms.edit(.RenameRemoteDialog, .{ .name = params.remote });
+        },
+        .EditRemoteUrlDialog => {
+            app.edited_remote.set(app.gpa, params.remote);
+            const remote = forms.remoteOf(app.st().remotes, params.remote);
+            app.forms.edit(.EditRemoteUrlDialog, .{ .url = if (remote) |known| known.url orelse "" else "" });
+        },
         else => {},
     }
     switch (view) {
@@ -217,6 +231,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
     switch (view) {
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
+        .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
         // The checkout it asked about is over, or was cancelled.
         .SwitchBranchDialog => {
             app.created_branch.clear();

@@ -1686,30 +1686,30 @@ pub fn run(
         // ---- repositories ----
         .@"Git.Init" => return .{ .path = (try world.addNew(request.path, null)).path },
         .@"Git.Clone" => _ = try world.addNew(request.path, request.source),
-        // A URL gives the repository the remote `origin` there, or sets the URL of the one it
-        // has; no branch is published to it yet.
+        // A URL gives the repository the remote of the request's name there, or sets the URL of
+        // the one it has; no branch is published to it yet.
         .@"Git.SetRemote" => if (request.remoteUrl) |url| {
             const repo = try world.subjectRepo(subject);
             _ = try world.remoteOrNew(url);
-            if (linkNamed(repo.git, "origin")) |link| {
+            if (linkNamed(repo.git, request.remote)) |link| {
                 link.url = try world.keep(url);
-            } else _ = try world.linkFor(repo, "origin", url);
+            } else _ = try world.linkFor(repo, request.remote, url);
         },
-        // origin goes, with what git knew of its branches and the upstreams on it.
+        // The remote takes its new name, with what git knew of its branches and the upstreams on
+        // it; git refuses a name another remote has.
+        .@"Git.RenameRemote" => {
+            const repo = try world.subjectRepo(subject);
+            const link = linkNamed(repo.git, request.remote) orelse
+                return world.fail("error: No such remote: '{s}'", .{request.remote});
+            if (linkNamed(repo.git, request.name) != null)
+                return world.fail("error: remote {s} already exists.", .{request.name});
+            repo_file.renameLink(repo.git, link, try world.keep(request.name));
+        },
+        // The remote goes, with what git knew of its branches and the upstreams on it.
         .@"Git.RemoveRemote" => {
             const repo = try world.subjectRepo(subject);
-            for (repo.git.remotes.items, 0..) |link, i| if (eql(link.name, "origin")) {
-                _ = repo.git.remotes.orderedRemove(i);
-                var j: usize = 0;
-                while (j < repo.git.upstreams.items.len) {
-                    if (eql(repo.git.upstreams.items[j].remote, "origin"))
-                        _ = repo.git.upstreams.orderedRemove(j)
-                    else
-                        j += 1;
-                }
-                return;
-            };
-            return world.fail("error: No such remote: 'origin'", .{});
+            if (!repo_file.removeLink(repo.git, request.remote))
+                return world.fail("error: No such remote: '{s}'", .{request.remote});
         },
         .@"Git.RepositorySettings" => {
             const repo = try world.subjectRepo(subject);

@@ -234,6 +234,9 @@ pub const Status = struct {
     /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
     /// (docs/adr/index.md#0215).
     remoteBranches: []const RemoteBranchInfo = &.{},
+    /// The remotes of the repository, as `git remote` lists them, by name, each with its URL and
+    /// the local branches that track it: one without a branch known too.
+    remotes: []const RemoteInfo = &.{},
     /// Every local branch with a commit but the current one, in git's order, with the commits it
     /// and HEAD have that the other hasn't, as GitHub Desktop's `getAheadBehind` counts them for the
     /// rows of its comparison: empty while HEAD has no commit. The read counts only the branches
@@ -316,6 +319,17 @@ pub const RemoteBranchInfo = struct {
     /// The local branch whose upstream it is: the current one if it is, else the first by name;
     /// null where none is.
     trackedBy: ?[]const u8 = null,
+};
+
+/// A remote of a repository, as the status lists it.
+pub const RemoteInfo = struct {
+    name: []const u8,
+    /// The URL a fetch of it uses, the first `remote.<name>.url` of git's config; null where none
+    /// is set.
+    url: ?[]const u8 = null,
+    /// The local branches whose config names it as their remote (`branch.<name>.remote`), by name,
+    /// which a removal of it leaves without an upstream.
+    trackedBy: []const []const u8 = &.{},
 };
 
 /// How many commits HEAD and a branch each have that the other hasn't.

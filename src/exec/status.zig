@@ -241,6 +241,7 @@ pub fn snapshot(
         .totalCommits = history.total,
         .worktrees = worktrees,
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),
+        .remotes = try branch_config.remotesOf(a, branch_remotes, remotes),
         .branchCounts = branch_counts,
         .commitTemplate = commit_template,
     };

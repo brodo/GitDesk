@@ -60,6 +60,11 @@ pub fn confirmation(
         .ConfirmForcePushDialog => .{ .forcePush = s.branch },
         .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
         .ConfirmRemoveWorktreeDialog => .{ .removeWorktree = params.worktree },
+        // The local branches that track it lose their upstream.
+        .ConfirmRemoveRemoteDialog => .{ .removeRemote = .{
+            .remote = params.remote,
+            .trackedBy = if (forms.remoteOf(s.remotes, params.remote)) |known| known.trackedBy else &.{},
+        } },
         .ConfirmCommitFilteredChangesDialog => .{ .commitHidden = .{
             .files = app.includedCount(),
             .branch = s.branch,
@@ -193,6 +198,16 @@ pub fn formDialog(
                 .primary = texts.renameBranch(a, branch),
                 .explanation = if (forms.contains(s.published, branch)) texts.renameKeepsRemote(a, branch) else null,
             };
+        },
+        .RenameRemoteDialog => .{
+            .title = title,
+            .primary = primary,
+            .explanation = texts.renameRemote(a, params.remote),
+        },
+        .EditRemoteUrlDialog => .{
+            .title = title,
+            .primary = primary,
+            .explanation = texts.remoteUrlOf(a, params.remote),
         },
         .CreateTagDialog => .{
             .title = title,

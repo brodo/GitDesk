@@ -479,10 +479,19 @@ pub const CredentialsAnswer = struct {
     password: uim.Secret,
 };
 
-/// What `Git.SetRemote` sets.
+/// What `Git.SetRemote` sets: the URL of the remote `remote`, which is added where the repository
+/// has none of that name.
 pub const RemoteSettings = struct {
-    /// The URL of origin; null leaves the remote as it is.
+    remote: []const u8,
+    /// Its URL; null leaves the remote as it is.
     remoteUrl: ?[]const u8 = null,
+};
+
+/// What `Git.RenameRemote` renames: the remote `remote`, to `name`, with its branches and the
+/// upstreams of the local branches that track it.
+pub const RenameRemoteRequest = struct {
+    remote: []const u8,
+    name: []const u8,
 };
 
 /// What the repository settings start with, as git and the working tree of the call's subject have

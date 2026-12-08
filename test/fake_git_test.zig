@@ -852,8 +852,8 @@ test "the repository settings read back what they set, and origin removed is no 
 
     try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).remoteUrl);
     try expectEqual(null, (try f.call(.@"Git.RepositorySettings", {})).remoteUrl);
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = url });
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = url });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = url });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = url });
     try s.call(.@"Git.SetLocalConfig", repo, .{ .identity = who });
     try f.call(.@"Git.SetLocalConfig", .{ .identity = who });
     try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
@@ -872,11 +872,11 @@ test "the repository settings read back what they set, and origin removed is no 
     try std.testing.expectEqualStrings(who.name, (try s.status(repo)).commits[0].author.?.name);
     try std.testing.expectEqualStrings(who.name, (try f.status()).commits[0].author.?.name);
 
-    try s.call(.@"Git.RemoveRemote", repo, {});
-    try f.call(.@"Git.RemoveRemote", {});
+    try s.call(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
+    try f.call(.@"Git.RemoveRemote", .{ .remote = "origin" });
     try expect(!(try s.status(repo)).remote and !(try f.status()).remote);
-    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, {});
-    try f.fails(.@"Git.RemoveRemote", {});
+    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
+    try f.fails(.@"Git.RemoveRemote", .{ .remote = "origin" });
 }
 
 test "the issues a repository keeps read the same, none and the example, with those not pushed" {
@@ -899,8 +899,8 @@ test "the issues a repository keeps read the same, none and the example, with th
     // Without a remote, none is counted as not pushed; with one, each of them.
     try expectEqual(0, without_remote.notPushed);
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     const with_remote = try s.call(.@"Git.Issues", repo, {});
     try expectSameIssues(with_remote, try f.call(.@"Git.Issues", {}));
     try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
@@ -920,8 +920,8 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     try f.fails(.@"Git.SyncIssues", .{ .branch = "main" });
     try std.testing.expectEqualStrings(no_remote, f.world.cause);
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     const before = try s.status(repo);
     _ = try s.call(.@"Git.SyncIssues", repo, .{ .branch = "main" });
     _ = try f.call(.@"Git.SyncIssues", .{ .branch = "main" });
@@ -1873,7 +1873,7 @@ test "a branch's upstream names its remote, which fetch and push use, and origin
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     try f.world.publishTo(f.repo, "upstream", "/fake/up.git", "main");
 
     try s.write("work/b.txt", "b\n");
@@ -1895,11 +1895,24 @@ test "a branch's upstream names its remote, which fetch and push use, and origin
     // origin has none of it.
     try std.testing.expectEqualStrings("", try s.git("", &.{ "ls-remote", "--heads", try s.path("origin.git") }));
 
-    try s.call(.@"Git.RemoveRemote", repo, {});
-    try f.call(.@"Git.RemoveRemote", {});
+    try s.call(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
+    try f.call(.@"Git.RemoveRemote", .{ .remote = "origin" });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
         try expect(st.remote);
         try std.testing.expectEqualStrings("upstream", st.remoteName.?);
+    }
+
+    // Renamed, the remote keeps its branches and the local branch that tracks it, under its new name.
+    try s.call(.@"Git.RenameRemote", repo, .{ .remote = "upstream", .name = "up" });
+    try f.call(.@"Git.RenameRemote", .{ .remote = "upstream", .name = "up" });
+    _ = try s.expectFailure(.@"Git.RenameRemote", repo, .{ .remote = "upstream", .name = "other" });
+    try f.fails(.@"Git.RenameRemote", .{ .remote = "upstream", .name = "other" });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try std.testing.expectEqualStrings("up", st.remoteName.?);
+        try expectEqual(1, st.remotes.len);
+        try std.testing.expectEqualStrings("up", st.remotes[0].name);
+        try std.testing.expectEqualStrings("main", st.remotes[0].trackedBy[0]);
+        try std.testing.expectEqualStrings("up", st.remoteBranches[0].remote);
     }
 }
 
@@ -1921,11 +1934,11 @@ test "a remote's branch is made a local branch that tracks it, which a taken nam
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     // `topic` is published, and its local branch deleted: the remote's alone is left.
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
@@ -1963,12 +1976,12 @@ test "a branch that tracks a remote's branch of another name pushes to that bran
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     const made: t.SwitchRequest = .{ .branch = "feature", .track = .{ .remote = "origin", .branch = "main" } };
@@ -1993,12 +2006,12 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     const origin = try s.path("origin.git");
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = origin });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = origin });
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     // Someone else writes the commit again and pushes it by force.
@@ -2040,7 +2053,7 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.commitFile("work", "c.txt", "c\n", "Add c");
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
@@ -2050,7 +2063,7 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
     try f.call(.@"Git.Switch", .{ .branch = "main" });
     try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
 
     const real_compared = try s.call(.@"Git.Compare", repo, .{ .branch = "side" });
     const fake_compared = try f.call(.@"Git.Compare", .{ .branch = "side" });
@@ -2082,8 +2095,8 @@ test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes n
     // 2026-11-17 13:03 UTC, the world's time, which a fetch of the fake is made at.
     f.world.now = 1_794_920_580 * std.time.ms_per_s;
 
-    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
     try expectEqual(null, (try s.status(repo)).lastFetched);

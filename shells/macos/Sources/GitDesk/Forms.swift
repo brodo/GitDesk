@@ -537,6 +537,26 @@ enum FormFields {
                          fields: gd_form_RenameBranchDialog)
             return [f.text("name", GD_RenameBranchDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_RenameBranchDialog_name)]
+        case GD_FORM_AddRemoteDialog:
+            let f = Form(id: form, core: core, label: gd_AddRemoteDialog_label, error: gd_AddRemoteDialog_error,
+                         hint: gd_AddRemoteDialog_hint, fields: gd_form_AddRemoteDialog)
+            return [
+                f.text("name", GD_AddRemoteDialog_name, has: \.has_name, value: \.name,
+                       edit: gd_edit_AddRemoteDialog_name),
+                f.text("url", GD_AddRemoteDialog_url, has: \.has_url, value: \.url, edit: gd_edit_AddRemoteDialog_url),
+            ]
+        case GD_FORM_RenameRemoteDialog:
+            let f = Form(id: form, core: core, label: gd_RenameRemoteDialog_label,
+                         error: gd_RenameRemoteDialog_error, hint: gd_RenameRemoteDialog_hint,
+                         fields: gd_form_RenameRemoteDialog)
+            return [f.text("name", GD_RenameRemoteDialog_name, has: \.has_name, value: \.name,
+                           edit: gd_edit_RenameRemoteDialog_name)]
+        case GD_FORM_EditRemoteUrlDialog:
+            let f = Form(id: form, core: core, label: gd_EditRemoteUrlDialog_label,
+                         error: gd_EditRemoteUrlDialog_error, hint: gd_EditRemoteUrlDialog_hint,
+                         fields: gd_form_EditRemoteUrlDialog)
+            return [f.text("url", GD_EditRemoteUrlDialog_url, has: \.has_url, value: \.url,
+                           edit: gd_edit_EditRemoteUrlDialog_url)]
         case GD_FORM_CreateTagDialog:
             let f = Form(id: form, core: core, label: gd_CreateTagDialog_label, error: gd_CreateTagDialog_error,
                          hint: gd_CreateTagDialog_hint, fields: gd_form_CreateTagDialog)

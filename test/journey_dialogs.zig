@@ -1000,6 +1000,20 @@ test "every confirmation says what it asks, names what it acts on and whether it
                 "changes in it.",
             "Remove",
         }, true) },
+        .{ .ConfirmRemoveRemoteDialog, asks(.ConfirmRemoveRemoteDialog, .{ .remote = "origin" }, .{
+            "Remove Remote",
+            "Are you sure you want to remove the remote origin? Its branches are removed from this repository, " ++
+                "and nothing on the remote is deleted. The branches feature-x and main, which track it, are " ++
+                "left with no upstream.",
+            "Remove",
+        }, true) },
+        // A remote no local branch tracks.
+        .{ .ConfirmRemoveRemoteDialog, asks(.ConfirmRemoveRemoteDialog, .{ .remote = "fork" }, .{
+            "Remove Remote",
+            "Are you sure you want to remove the remote fork? Its branches are removed from this repository, " ++
+                "and nothing on the remote is deleted.",
+            "Remove",
+        }, true) },
         .{ .ConfirmCommitFilteredChangesDialog, asks(.ConfirmCommitFilteredChangesDialog, {}, .{
             "Commit Hidden Changes",
             "Some of the 2 files this commit includes are hidden by the filter. Commit them all to main?",
@@ -1170,6 +1184,9 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .CreateBranchDialog, "Create a Branch", "Create Branch" },
         .{ .RenameBranchDialog, "Rename Branch", "Rename main" },
         .{ .CreateTagDialog, "Create a Tag", "Create Tag" },
+        .{ .AddRemoteDialog, "Add Remote", "Add Remote" },
+        .{ .RenameRemoteDialog, "Rename Remote", "Rename" },
+        .{ .EditRemoteUrlDialog, "Edit Remote URL", "Save" },
         // Titled by the pane shown, with no button that saves (ADR 0260).
         .{ .AppSettingsDialog, "Integrations", "" },
         .{ .SquashDialog, "Squash Commits", "Squash Commits" },

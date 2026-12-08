@@ -613,6 +613,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
+        .{ .name = .AddRemoteDialog, .type = t.NewRemoteFields },
+        .{ .name = .RenameRemoteDialog, .type = t.NameFields },
+        .{ .name = .EditRemoteUrlDialog, .type = t.UrlFields },
         .{ .name = .CreateTagDialog, .type = t.NameFields },
         .{ .name = .MergeDialog, .type = t.MergeFields },
         .{ .name = .RebaseDialog, .type = t.RebaseFields },
@@ -701,6 +704,16 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.RemoteBranch,
         },
+        // A remote's row of the sidebar: a right click opens its menu, which renames it, edits its
+        // URL and removes it; Add Remote… adds one, from the button of the group's header and
+        // from the Repository menu, as Tower adds one (docs/decisions.md).
+        .{
+            .name = .@"remote.contextMenu",
+            .do = .to(.RemoteContextMenu),
+            .when = .repositoryOpen,
+            .payload = t.Remote,
+        },
+        .{ .name = .@"remote.add.open", .do = .to(.AddRemoteDialog), .when = .repositoryOpen },
         // A row of the sidebar's worktrees: a double click switches to its worktree, the one open
         // staying, and a right click opens its menu (docs/adr/index.md#0225).
         .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
@@ -1150,7 +1163,8 @@ pub const machine: uim.Machine = .{
         // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
         // `git issue sync` does; it asks as a fetch does.
         .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
-        .{ .name = .@"Git.RemoveRemote" },
+        .{ .name = .@"Git.RemoveRemote", .request = t.Remote },
+        .{ .name = .@"Git.RenameRemote", .request = t.RenameRemoteRequest },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },

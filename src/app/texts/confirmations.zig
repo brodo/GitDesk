@@ -36,6 +36,8 @@ pub const Asked = union(enum) {
     undoCommit: ?[]const u8,
     /// The worktree, by its path.
     removeWorktree: []const u8,
+    /// The remote, by its name, and the local branches that track it.
+    removeRemote: struct { remote: []const u8, trackedBy: []const []const u8 },
     /// A commit of `files` included files to `branch`, some of which the filter hides.
     commitHidden: struct { files: usize, branch: []const u8 },
     /// The branch that is reset, and the commit it is reset to, by its name.
@@ -193,6 +195,27 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .message = must(a.print(
                 "Are you sure you want to remove the worktree at {s}? Its folder is deleted, with any changes in it.",
                 .{path},
+            )),
+            .primary = "Remove",
+            .destructive = true,
+        },
+        // git deletes what it knows of the remote's branches, and the upstreams on it.
+        .removeRemote => |remote| .{
+            .title = "Remove Remote",
+            .message = if (remote.trackedBy.len == 0) must(a.print(
+                "Are you sure you want to remove the remote {s}? Its branches are removed from this repository, " ++
+                    "and nothing on the remote is deleted.",
+                .{remote.remote},
+            )) else must(a.print(
+                "Are you sure you want to remove the remote {s}? Its branches are removed from this repository, " ++
+                    "and nothing on the remote is deleted. The {s} {s}, which {s} it, {s} left with no upstream.",
+                .{
+                    remote.remote,
+                    plural(remote.trackedBy.len, "branch", "branches"),
+                    listed(a, remote.trackedBy),
+                    plural(remote.trackedBy.len, "tracks", "track"),
+                    plural(remote.trackedBy.len, "is", "are"),
+                },
             )),
             .primary = "Remove",
             .destructive = true,
@@ -432,6 +455,8 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .forcePush = "main" },
         .{ .undoCommit = "Fix it" },
         .{ .removeWorktree = "/r/review" },
+        .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{} } },
+        .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{ "main", "topic" } } },
         .{ .commitHidden = .{ .files = 2, .branch = "main" } },
         .{ .resetToCommit = .{ .branch = "main", .commit = "a1" } },
         .{ .deleteTag = &.{"v1"} },

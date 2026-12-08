@@ -125,6 +125,19 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Remove the remote of the menu it was opened from, which names the local branches that track
+    // it: they are left without an upstream.
+    .{
+        .name = .ConfirmRemoveRemoteDialog,
+        .kind = .dialog,
+        .params = t.Remote,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveRemote") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // † Some included changes are hidden by the filter.
     .{
         .name = .ConfirmCommitFilteredChangesDialog,

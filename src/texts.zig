@@ -191,6 +191,11 @@ pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
 pub const remove_ellipsis = "Remove\u{2026}";
 pub const new_worktree_ellipsis = "New Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
+// Repository › Add Remote… and the button of the sidebar's group of the remotes (`remote.add.open`);
+// the menu of a remote's row: Rename… (`rename_ellipsis`), Edit URL… and Remove…
+// (`remove_ellipsis`) (`remote.rename.open`, `remote.editUrl.open`, `remote.remove.open`).
+pub const add_remote_ellipsis = "Add Remote\u{2026}";
+pub const edit_url_ellipsis = "Edit URL\u{2026}";
 // Repository › … for the repository open (`repository.alias.edit`, `repository.alias.remove`)
 // (docs/adr/index.md#0172).
 pub const edit_alias_ellipsis = "Edit Alias\u{2026}";

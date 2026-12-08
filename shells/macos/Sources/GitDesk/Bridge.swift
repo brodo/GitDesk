@@ -130,6 +130,7 @@ extension gd_Path: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(
 extension gd_Branch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(branch: text) } }
 extension gd_Repository: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(repository: text) } }
 extension gd_Tag: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(tag: text) } }
+extension gd_Remote: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(remote: text) } }
 /// The absolute path of the worktree's folder.
 extension gd_Worktree: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(worktree: text) } }
 extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(sha: text) } }
