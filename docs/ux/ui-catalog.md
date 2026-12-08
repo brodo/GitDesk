@@ -1362,7 +1362,7 @@ Templates and Repositories, the pane Appearance the box "Show Reflog in the side
 (`showReflog`), the pane Templates the list of GitDesk's commit templates with + and −, and the
 name and the message of the one selected (ADR 0292), the pane Repositories the groups of the
 repositories with + and −, the name of the one selected, and each repository with a pop-up of
-its group, None or a group (`settings.group.add`, `.remove`, `.select`,
+its group, None or a group, and a row dragged onto a group moves it there (`settings.group.add`, `.remove`, `.select`,
 `settings.repository.group`; ADR 0296); the pane
 shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
 open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,

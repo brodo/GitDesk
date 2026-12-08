@@ -196,10 +196,10 @@
 #                        with the items that add a repository, switching between them from it, and
 #                        an alias given and removed
 #   repository-groups    the settings' pane Repositories, light and dark: two groups made and named,
-#                        a name taken refused, repositories moved in and out by their pop-ups, a
-#                        group removed; the list of repositories in sections under the groups'
-#                        names and Other, the filter over them, Edit Groups…, and the groups read
-#                        again after a restart
+#                        a name taken refused, repositories moved in and out by their pop-ups and
+#                        by a drag onto a group, held for a snapshot, a group removed; the list of
+#                        repositories in sections under the groups' names and Other, the filter
+#                        over them, Edit Groups…, and the groups read again after a restart
 #   git-asks            git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
@@ -5837,8 +5837,9 @@ numbers_repo
 open_repo
 # Two repositories more, added from the list, which has no header while no group holds one; then
 # the settings' pane Repositories makes two groups, names them, refuses a name taken, and moves a
-# repository into each by its pop-up, each change saved at once; the list shows the groups as its
-# sections, under their names and Other, and the filter over them (ADR 0296).
+# repository into one by its pop-up and into the other by a drag onto it, each change saved at
+# once; the list shows the groups as its sections, under their names and Other, and the filter over
+# them (ADR 0296).
 mkdir "$tmp/one" "$tmp/two"
 git -C "$tmp/one" init -q -b main
 git -C "$tmp/one" commit -q --allow-empty -m "One's first"
@@ -5888,7 +5889,14 @@ type field:groupName Mine
 leave field:groupName
 gone field:groupName.error
 holds grep -Eq '"name": ?"Mine"' $tmp/state/state.json
-choose settings.repositoryGroup:$tmp/two Mine
+# A repository's row dragged onto a group moves it there, as its pop-up does: the group under the
+# drag is highlighted, held over one not selected.
+select settings.group:0
+expect field:groupName Work
+dragover settings.groupedRepository:$tmp/two settings.group:1
+$(light_and_dark $out/31f-settings-repository-dragged $out/31g-settings-repository-dragged-dark)
+dragend
+drop settings.groupedRepository:$tmp/two settings.group:1
 is settings.repositoryGroup:$tmp/two Mine
 $(light_and_dark $out/31a-settings-repositories $out/31b-settings-repositories-dark)
 key cmd+w

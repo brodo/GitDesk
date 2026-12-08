@@ -247,8 +247,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   typed, the closest first, and Return opens the first one shown, as GitHub Desktop's does
   ([decisions](docs/decisions.md)). The settings' pane Repositories keeps the repositories in
   groups the person names, adds and removes, each repository moved between them by a pop-up
-  button of its row; the list shows the groups as its sections under their names, those of no
-  group last under Other, and ends with Edit Groups…, which opens the pane
+  button of its row or by a drag of the row onto a group; the list shows the groups as its
+  sections under their names, those of no group last under Other, and ends with Edit Groups…,
+  which opens the pane
   ([ADR 0296](docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
   New Repository… in the dialog that adds a repository opens the dialog that creates one in its
   place, with the path typed as its name and folder, as GitHub Desktop does. Where the folder

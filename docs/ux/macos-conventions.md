@@ -291,10 +291,14 @@ empty and dimmed. The pane Repositories is drawn the same (`NameList`, of the ki
 groups of the repositories by name, + and − under them, beside the Name of the one selected and,
 under it, the repositories GitDesk keeps, each a row with its name, its folder as its help, and a
 pop-up button of its group, None and the groups by name
-([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)). A pop-up rather
-than a drag onto a group moves a repository: it shows each one's group at a glance, and is
-reached by the keyboard and VoiceOver as by the pointer, where the page of drag and drop asks a
-drag for such a second way all the same. + adds "New Group", numbered as a template is; − removes
+([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)). A repository's row
+dragged onto a group moves it there, as its pop-up's choice does: the list of the groups
+highlights the row under the drag and takes no drop between two rows, as a destination shows a
+cue only where the drop is valid ([A drop within a list](#a-drop-within-a-list)); the drag carries
+the table's image of the row. The pop-up is the drag's second way, which the page of drag and
+drop asks for, and shows each repository's group at a glance; its None alone takes a repository
+out of every group, as the list of the groups has no row for none and a drag out of a list takes
+nothing away on macOS. + adds "New Group", numbered as a template is; − removes
 the group selected, its repositories in none then; a name that is empty or another group's,
 whatever the case, shows its error and saves nothing.
 

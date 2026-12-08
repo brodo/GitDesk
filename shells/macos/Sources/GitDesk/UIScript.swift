@@ -123,16 +123,19 @@
 //                        find pasteboard, as a person's search does
 //   drop <id> <target>   drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and drops it on the row of the outline that holds <target>,
-//                        or on the row of <target> in the same table, through the data sources as
-//                        a drag of a hand goes; it fails where the outline or the table refuses
-//                        the drop
+//                        or on the row of <target> in a table, this one or another, through the
+//                        data sources as a drag of a hand goes; it fails where the outline or the
+//                        table refuses the drop
 //   nodrop <id> <target>  until the outline or the table refuses that drop, which is not made
 //   dragover <id> <row>  drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and holds it over the gap above the row <row> of that table, or
 //                        under its last row where <row> is the number of its rows, as a drag of a
 //                        hand is held there: the table draws its drop line, until `dragend`; it
 //                        fails where the table refuses the drop
-//   dragend              ends the drag `dragover` holds, with no drop
+//   dragover <id> <target>  the same drag held on the row of another table that holds the view
+//                        <target>, which highlights it, until `dragend`; it fails where that
+//                        table refuses the drop
+//   dragend             ends the drag `dragover` holds, with no drop
 //   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -1380,14 +1383,15 @@ final class UIScript {
             let board = drag(view, of: table)
             let taken: NSDragOperation
             let accept: () -> Bool?
-            if target === table, !(table is NSOutlineView) {
-                // On a row of the same table, as the history's commits are dropped on a commit.
-                let on = table.row(for: onto)
-                let drag = ScriptedDrag(board, from: table, over: table,
-                                        at: NSPoint(x: table.bounds.midX, y: table.rect(ofRow: on).midY))
-                taken = table.dataSource?.tableView?(table, validateDrop: drag, proposedRow: on,
-                                                     proposedDropOperation: .on) ?? []
-                accept = { table.dataSource?.tableView?(table, acceptDrop: drag, row: on, dropOperation: .on) }
+            if !(target is NSOutlineView) {
+                // On a row of a table, as the history's commits are dropped on a commit and a
+                // repository of the settings on a group.
+                let on = target.row(for: onto)
+                let drag = ScriptedDrag(board, from: table, over: target,
+                                        at: NSPoint(x: target.bounds.midX, y: target.rect(ofRow: on).midY))
+                taken = target.dataSource?.tableView?(target, validateDrop: drag, proposedRow: on,
+                                                      proposedDropOperation: .on) ?? []
+                accept = { target.dataSource?.tableView?(target, acceptDrop: drag, row: on, dropOperation: .on) }
             } else {
                 guard let outline = target as? NSOutlineView else { fail("\(rest) is in no outline") }
                 let drag = ScriptedDrag(board, from: table, over: outline)
@@ -1403,6 +1407,20 @@ final class UIScript {
                 if taken.isEmpty { fail("\(rest) refuses the drop") }
                 if accept() != true { fail("\(rest) did not take the drop") }
             }
+        case "dragover" where Int(rest) == nil:
+            // Held on the row of another table that holds the view <rest>, which highlights it.
+            guard let view = find(argument), let table = enclosing(view), let onto = find(rest),
+                  let target = enclosing(onto) else {
+                return retry("no view \(argument) or \(rest) in a table")
+            }
+            let board = drag(view, of: table)
+            let at = NSPoint(x: target.bounds.midX, y: target.rect(ofRow: target.row(for: onto)).midY)
+            let drag = ScriptedDrag(board, from: table, over: target, at: at)
+            if target.draggingEntered(drag).isEmpty || target.draggingUpdated(drag).isEmpty {
+                target.draggingExited(drag)
+                fail("\(argument) can't be dropped on \(rest)")
+            }
+            held = (target, drag)
         case "dragover":
             guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
                 return retry("no view \(argument) in a table, or no row")

@@ -201,6 +201,9 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let names: (gd_FormDialogModel) -> [String]
         let selected: (gd_FormDialogModel) -> Int?
         let select: @MainActor (Core, UInt32) -> Void
+        /// What a row takes dropped on it, the text of that type, and what the drop sends with the
+        /// place of the row; none for a list that takes no drop.
+        var drop: (type: NSPasteboard.PasteboardType, send: @MainActor (Core, String, UInt32) -> Void)? = nil
 
         static var templates: Kind { Kind(
             one: "template", pane: GD_SettingsPane_templates,
@@ -216,7 +219,9 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, GD_TEXT_remove_group),
             names: { $0.has_groups != 0 ? list($0.groups, $0.groups_len).map { text($0) } : [] },
             selected: { optional($0.has_selectedGroup, $0.selectedGroup).map(Int.init) },
-            select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) }) }
+            select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) },
+            // A repository's row dropped on a group moves it there, as its pop-up does.
+            drop: (GroupedRepositoryList.dragged, { GroupedRepositoryList.move($0, $1, $2) })) }
     }
 
     /// How tall the list is with its buttons, which the fields beside it end with.
@@ -258,6 +263,10 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.delegate = self
         table.setAccessibilityIdentifier("settings.\(kind.one)s")
         table.setAccessibilityLabel(text(gd_SettingsPane_text(kind.pane)))
+        if let drop = kind.drop {
+            table.registerForDraggedTypes([drop.type])
+            table.draggingDestinationFeedbackStyle = .regular
+        }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -327,16 +336,43 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         guard !applying, table.selectedRow >= 0 else { return }
         kind.select(core, UInt32(table.selectedRow))
     }
+
+    /// A drop is taken on a row, which the table highlights, and not between two rows.
+    func tableView(_: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
+        guard let drop = kind.drop, operation == .on, names.indices.contains(row),
+              info.draggingPasteboard.string(forType: drop.type) != nil else { return [] }
+        return .move
+    }
+
+    func tableView(_: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation operation: NSTableView.DropOperation) -> Bool {
+        guard let drop = kind.drop, operation == .on, names.indices.contains(row),
+              let dropped = info.draggingPasteboard.string(forType: drop.type) else { return false }
+        drop.send(core, dropped, UInt32(row))
+        return true
+    }
 }
 
 /// The repositories GitDesk keeps, in the pane Repositories, as a table in a bordered box: each row
 /// the repository's name, its folder as its help, and a pop-up button of its group, None and the
 /// groups by name, the one it is in shown. A choice moves it there at once, and the next event
-/// shows it; a pop-up is reached by the keyboard and VoiceOver as by the pointer
+/// shows it; a pop-up is reached by the keyboard and VoiceOver as by the pointer. A row dragged
+/// onto a group of the list of groups moves it there too
 /// (docs/ux/macos-conventions.md, "Settings";
 /// docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
 @MainActor
 final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    /// What a drag of a row carries: the repository's path.
+    nonisolated static let dragged = NSPasteboard.PasteboardType("org.gitdesk.repository")
+
+    /// Moves the repository `path` into the group at `place`, as its pop-up's choice does.
+    static func move(_ core: Core, _ path: String, _ place: UInt32?) {
+        core.send(gd_send_settings_repository_group) { c in
+            gd_GroupMove(repository: c(path), has_group: place != nil ? 1 : 0, group: place ?? 0)
+        }
+    }
+
     private struct Listed: Equatable {
         let path: String
         let name: String
@@ -364,6 +400,7 @@ final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewD
         table.delegate = self
         table.setAccessibilityIdentifier("settings.groupedRepositories")
         table.setAccessibilityLabel(GD_TEXT_group_repositories)
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
         view.documentView = table
         view.hasVerticalScroller = true
         view.autohidesScrollers = true
@@ -413,13 +450,18 @@ final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewD
         return cell
     }
 
+    /// A row is dragged while there is a group to drop it on.
+    func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard rows.indices.contains(row), !groups.isEmpty else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(rows[row].path, forType: Self.dragged)
+        return item
+    }
+
     /// A group chosen moves the repository there, None out of every group.
     @objc private func moved(_ popup: NSPopUpButton) {
         guard rows.indices.contains(popup.tag) else { return }
-        let path = rows[popup.tag].path
         let place = popup.indexOfSelectedItem - 1
-        core.send(gd_send_settings_repository_group) { c in
-            gd_GroupMove(repository: c(path), has_group: place >= 0 ? 1 : 0, group: UInt32(max(place, 0)))
-        }
+        Self.move(core, rows[popup.tag].path, place >= 0 ? UInt32(place) : nil)
     }
 }

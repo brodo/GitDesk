@@ -39,10 +39,13 @@ the list GitDesk has:
   group then. A group may be empty. A name is not empty, and is not the name of another group,
   whatever the case of its letters; the field says so under it, and saves nothing until it is
   valid.
-- **A repository is moved by its pop-up button, not by a drag.** The pop-up shows each
+- **A repository is moved by its pop-up button, and by a drag of its row onto a group** in the
+  list of the groups, which highlights the group under the drag, as a table shows a drop on a
+  row; the drop moves it as the pop-up's choice of that group does. The pop-up shows each
   repository's group at a glance and moves it in one choice, by the pointer, the keyboard and
-  VoiceOver alike; a drag onto a group in an outline would need such a second way all the same,
-  as Apple's guidelines ask of every drag, and the list of the pane is short.
+  VoiceOver alike, the second way Apple's guidelines ask of every drag. Out of every group a
+  repository goes by the pop-up's **None** alone: the list of the groups has no row for none, and
+  a drag out of a list that takes something away is the Dock's and the toolbar's, not a list's.
 - **The list shows the groups as sections of the menu,** each under a header with its name, in
   the order of the pane, the repositories in each in the order they were added; the repositories
   of no group come last, under "Other", as GitHub Desktop's last group is named. While there are
@@ -86,7 +89,8 @@ sections, with a header over each.
   null for the one section while no group holds a repository, and "Other" for the repositories of
   none. `FormDialogModel` gets the groups' names, the place of the one selected, and the
   repositories with the place of the group each is in.
-- **The shell.** `Settings.swift` draws the pane, `Menus.swift` a section's header as a header
+- **The shell.** `Settings.swift` draws the pane, a repository's row dropped on a group sending
+  `settings.repository.group` as its pop-up does, `Menus.swift` a section's header as a header
   item (`NSMenuItem.sectionHeader`) over its rows and Edit Groups…; a part of the smoke test,
   `repository-groups`.
 - **The simulation's worlds** implement nothing new: the groups are of the saved state, which the
@@ -108,9 +112,12 @@ sections, with a header over each.
   Rename Group… in sheets, and a group that is gone once it holds no repository.** Refused by
   the user: the groups are managed in the settings, the one place, moving repositories between
   them included.
-- **A drag of a repository's row onto a group in an outline of the pane,** what the issue first
-  asked for. Refused: it would need the pop-up all the same for the keyboard and VoiceOver, and
-  the pop-up shows where each repository is.
+- **A drag alone, onto a group in an outline of the pane,** what the issue first asked for.
+  Refused: it would need the pop-up all the same for the keyboard and VoiceOver, and the pop-up
+  shows where each repository is.
+- **A drag to no group:** a row None at the top of the list of the groups, or a row dragged out
+  of the pane. Refused: None is no group to select, name or remove, and a drag that takes away by
+  leaving its container is not a list's on macOS; the pop-up's None does it.
 - **The list as a popover with an outline, whose rows are dragged into groups** (Tower's drag).
   Refused: [ADR 0223](index.md#0223) keeps the list a menu, which opens and is read as the
   toolbar's other menus are, and an outline in a popover would bring back the question of a

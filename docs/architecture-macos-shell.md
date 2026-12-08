@@ -503,7 +503,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `settings.group.remove`; beside it the field `groupName`, which can't be edited while none is
   selected, over `GroupedRepositoryList`, a row per repository of `groupedRepositories` with its
   name, its path as its help, and a pop-up button of None and the groups, its group selected,
-  which sends `settings.repository.group` with the repository and the group picked. The list of
+  which sends `settings.repository.group` with the repository and the group picked; a row
+  dragged carries the repository's path, and dropped on a group of `NameList` sends the same
+  action with that group. The list of
   repositories (`Menus.swift`) draws `RepositoryListModel.sections`, each after a separator and
   under `NSMenuItem.sectionHeader` where it has a header, and ends with Edit Groups…
   ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
