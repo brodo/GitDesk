@@ -150,6 +150,33 @@ fn placeOf(line: t.DiffLine, context_side: Side) ?struct { side: Side, line: u32
     return .{ .side = side, .line = number };
 }
 
+/// The spans of each of the `count` lines of `content`, a file's text of `syntax_limit` bytes at
+/// most, by the language of `path`, as far as `colouring.budget` allows, in `r.arena`: a line past
+/// it, every line of a language not known, and those the tokeniser gives up on have none. Of the
+/// file viewer, as a side of a diff is coloured.
+pub fn colourText(
+    r: *git.Run,
+    colouring: Colouring,
+    path: []const u8,
+    content: []const u8,
+    count: usize,
+) error{OutOfMemory}![]const []const t.SyntaxSpan {
+    const a = r.arena;
+    var side: Coloured = .{
+        .wanted = try a.alloc(bool, count),
+        .texts = try a.alloc(?[]const u8, count),
+        .spans = try a.alloc([]const t.SyntaxSpan, count),
+    };
+    @memset(side.wanted, true);
+    @memset(side.texts, null);
+    @memset(side.spans, &.{});
+    tokenise(r.io, a, colouring, path, content, &side) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {},
+    };
+    return side.spans;
+}
+
 /// Reads the side of `source` and tokenises its lines into `side`, as far as the time allows.
 fn colourSide(
     run: git.Run,

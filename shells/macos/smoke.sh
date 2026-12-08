@@ -74,6 +74,13 @@
 #                        file's diff, its menu, a branch made at it, the branch reset to another
 #                        entry once that is confirmed, and the Reflog hidden by View's checked
 #                        item and shown again
+#   files               the area Files: the tree of the last commit, a folder opened, a file's
+#                        lines coloured beside the commits that last changed them, light and dark,
+#                        a binary file's sentence, and the menu of a file, whose Show File History
+#                        shows its history
+#   blame                a file of a repository named from outside, as `gitdesk blame` names it,
+#                        shown in the area Files, and a click in its gutter, which shows the
+#                        commit selected in the history
 #   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
@@ -246,7 +253,7 @@ set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
-issue-commits reflog branches pinned
+issue-commits reflog files blame branches pinned
 review-branches worktrees issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
@@ -1909,6 +1916,83 @@ wait sidebar.reflog
 holds grep -Eq '"showReflog": ?true' $tmp/state/state.json
 menubar menubar.area.select.reflog
 wait reflog.entries
+quit
+SCRIPT
+session
+}
+
+# ---- the files of the last commit ----
+part_files() {
+begin files
+lines_repo
+mkdir -p src/lib
+printf 'const one = 1;\nfunction two() {\n  return "two";\n}\n' > src/app.js
+printf 'export const x = 1;\n' > src/lib/util.ts
+printf 'a\000b\n' > logo.bin
+git add src logo.bin
+git commit -qm "Add the app"
+open_repo
+# HEAD's files: src closed over lines.txt, logo.bin and numbers.txt; new.txt, not committed, is
+# none of them. src opened holds lib before app.js; a file selected shows its lines beside the
+# commits that last changed them.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.files
+select sidebar.files
+wait files.tree
+expect files.count 5 files
+rows files.tree 4
+expect files.placeholder Select a file to see its lines
+snapshot $out/files-1-tree
+select treeFile:src
+rows files.tree 6
+select treeFile:src/app.js
+expect files.name app.js
+expect files.folder src/
+expect line:2 function two() {
+wait blame:1
+expect blame:1 Ada Lovelace
+expect blame:2 Add the app
+help blame:3 Add the app
+$(light_and_dark $out/files-2-file $out/files-2a-file-dark)
+select treeFile:logo.bin
+expect files.placeholder This is a binary file
+snapshot $out/files-3-binary
+rightclick treeFile:src/app.js
+item menu.copyPath Copy File Path
+item menu.fileHistory Show File History
+snapshot $out/files-4-menu
+pick menu.fileHistory
+expect history.fileHistory History of src/app.js
+rows history.commits 1
+key cmd+6
+wait files.tree
+quit
+SCRIPT
+session
+}
+
+# ---- the blame of a file named from outside GitDesk ----
+part_blame() {
+begin blame
+lines_repo
+open_repo
+# What `gitdesk blame lines.txt` hands the app: the file selected in the area Files, its lines
+# beside the commit that last changed them, "Add lines" for each, as "Remove five" took a line out
+# and changed none; a click in the gutter of the first shows that commit selected in the history.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+handed x-gitdesk://open?path=$tmp/repo/lines.txt&show=blame
+wait files.lines
+expect files.name lines.txt
+expect line:5 6
+wait blame:1
+expect blame:2 Add lines
+help blame:3 Add lines
+snapshot $out/blame-1-file
+click blame:1
+wait history.commits
+expect history.summary Add lines
+snapshot $out/blame-2-commit
 quit
 SCRIPT
 session
@@ -5565,7 +5649,7 @@ open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
 # write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 49 items. First the
+# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 51 items. First the
 # keys of the issues: ⌥⌘F takes the focus to their search field, ⌘I opens New Issue, ⌘R syncs.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5588,7 +5672,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 57
+rows shortcuts.list 58
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -5600,11 +5684,11 @@ $(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
 scroll shortcuts.list 23
 expect shortcuts.title:menubar.issues.search Search Issues
 expect shortcuts.keys:menubar.issues.search ⌥⌘F
-scroll shortcuts.list 41
+scroll shortcuts.list 42
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I
 expect shortcuts.keys:menubar.issues.sync ⌘R
-scroll shortcuts.list 55
+scroll shortcuts.list 56
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -5619,7 +5703,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 57
+rows shortcuts.list 58
 key cmd+w
 gone shortcuts.list
 quit

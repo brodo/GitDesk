@@ -327,9 +327,9 @@ test "a commit an issue lists is selected in the history, by a search of its sha
     // One the history loaded is selected there, and its diff read.
     j.send(.@"issue.commit.select", .{ .sha = "b2c3d4e5f6" });
     try j.expectStack(&.{.HistoryView});
-    const loaded = (try j.request(.@"Op.ShowIssueCommit")).request.@"Op.ShowIssueCommit";
+    const loaded = (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit";
     try expectEqual(null, loaded.page);
-    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Diff" = .{} });
+    try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     var history = try j.modelOf(.HistoryView);
     try expectEqualStrings("b2c3d4e5f6", history.commit.?.sha);
     try expectEqualStrings("", history.search);
@@ -341,12 +341,12 @@ test "a commit an issue lists is selected in the history, by a search of its sha
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
     j.send(.@"issue.commit.select", .{ .sha = "d4e5f6a7b8" });
     try j.expectStack(&.{.HistoryView});
-    const page = try j.step(.@"Op.ShowIssueCommit", .@"Git.Log");
+    const page = try j.step(.@"Op.ShowCommit", .@"Git.Log");
     try expectEqualStrings("d4e5f6a7b8", page.search.?);
     try expectEqualStrings("b2c3d4e5f6", page.from);
     try expectEqualStrings("d4e5f6a7b8", (try j.modelOf(.HistoryView)).search);
-    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Log" = .{ .commits = &.{older}, .total = 1 } });
-    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Diff" = .{} });
+    try j.answer(.@"Op.ShowCommit", .{ .@"Git.Log" = .{ .commits = &.{older}, .total = 1 } });
+    try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     history = try j.modelOf(.HistoryView);
     try expectEqualStrings("d4e5f6a7b8", history.commit.?.sha);
     try expectEqualStrings("Start on 2c41cac", history.commit.?.summary);

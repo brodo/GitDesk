@@ -115,11 +115,19 @@ pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
     if (top_said.code != 0) return .{};
     const top = std.mem.trimEnd(u8, top_said.stdout, "\r\n");
     if (top.len == 0) return .{};
+    // A file is named from the top by the folder that holds it, as git names that folder.
+    const prefix = if (asked.look == .file and folder.len != asked.path.len)
+        try work.run.line(&.{ "rev-parse", "--show-prefix" })
+    else
+        null;
     work.run = work.run.in(top);
     var found: t.Located = .{ .top = top, .main = try mainOf(work) };
+    if (prefix) |from_top| {
+        found.file = try std.mem.concat(work.arena, u8, &.{ from_top, std.fs.path.basename(asked.path) });
+    }
     const ref = asked.ref orelse return found;
     switch (asked.look) {
-        .folder => {},
+        .folder, .file => {},
         .branch => {
             const name = try std.mem.concat(work.arena, u8, &.{ "refs/heads/", ref });
             found.branch = try work.run.succeeds(&.{ "rev-parse", "--verify", "--quiet", name });

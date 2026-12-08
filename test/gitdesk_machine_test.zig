@@ -297,7 +297,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(100, with_subject);
+    try std.testing.expectEqual(102, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -438,7 +438,8 @@ const World = struct {
 };
 
 // The stash requires a stash, and leads to the changes, which require the repository. The menu of
-// a file, of a commit and of a diff's gutter requires the repository and the row it is of. The
+// a file, of a commit, of a file of the area Files and of a diff's gutter requires the repository
+// and the row it is of. The
 // Reflog requires the repository and the settings that show it, and leads to the history.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
@@ -455,6 +456,7 @@ test "a view that shows the repository requires it, and is left where it is gone
                 .CommitContextMenu => .commitListed,
                 .DiffGutterContextMenu => .gutterRowsShown,
                 .ReflogView => .reflogShown,
+                .TreeFileContextMenu => .treeFileListed,
                 else => .repositoryOpen,
             };
             try std.testing.expectEqual(holds, requires.holds);

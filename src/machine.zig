@@ -35,6 +35,7 @@ const operations = struct {
     const display = @import("machine/operations/display.zig").operations;
     const changes = @import("machine/operations/changes.zig").operations;
     const history = @import("machine/operations/history.zig").operations;
+    const files = @import("machine/operations/files.zig").operations;
 };
 
 pub const machine: uim.Machine = .{
@@ -194,6 +195,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitIsListed, .of = .param(.sha), .type = bool },
         // The commit of an entry's menu is of an entry the reflog read holds.
         .{ .name = .reflogHolds, .of = .param(.sha), .type = bool },
+        // The file of a menu of the area Files is one of the tree it read.
+        .{ .name = .treeHolds, .of = .param(.path), .type = bool },
         // The rows of the menu of a diff's gutter are of the diff shown: of its file, of the one
         // commit selected where the menu names one, and up to a row the diff has.
         .{ .name = .diffIsOfPath, .of = .param(.path), .type = bool },
@@ -224,6 +227,7 @@ pub const machine: uim.Machine = .{
             .state(.@"settings.showMilestones"),
         } },
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
+        .{ .name = .areaIsFiles, .reads = &.{.payload} },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -500,6 +504,7 @@ pub const machine: uim.Machine = .{
         // a row that is gone opens none, and the menu closes as its row goes.
         .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
         .{ .name = .commitFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsOfCommits) } },
+        .{ .name = .treeFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.treeHolds) } },
         // The menu of a commit is of one the history lists, and that of a diff's gutter of rows of
         // the diff shown, as the menu of a file is of its row.
         .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },
@@ -739,6 +744,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .arrivesInHistory, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
+        .{ .name = .arrivesInFiles, .reads = &.{ .view, .window(.arrival) } },
     },
     .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's
@@ -994,8 +1000,9 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
         // What a request from outside GitDesk shows in the window it found, once the window came
-        // to the front, or opened and shows a view: the history it names, or the dialog that adds
-        // or clones a repository at the folder or the URL it names; else the window as it is
+        // to the front, or opened and shows a view: the history it names, the file it names in the
+        // area Files, or the dialog that adds or clones a repository at the folder or the URL it
+        // names; else the window as it is
         // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). None holds with a
         // dialog on top. Each closes two views but the main view first, the menus and the
         // popovers there, so that, wherever the window stands, the dialog it opens, or the error
@@ -1004,8 +1011,10 @@ pub const machine: uim.Machine = .{
             .{ .when = .arrivesInHistory, .do = .replace(.@"Arrive.History") },
             .{ .when = .arrivesToAdd, .do = .replace(.@"Arrive.Add") },
             .{ .when = .arrivesToClone, .do = .replace(.@"Arrive.Clone") },
+            .{ .when = .arrivesInFiles, .do = .replace(.@"Arrive.Files") },
         }, .otherwise = .stay },
         .{ .name = .@"Arrive.History", .cases = &.{}, .otherwise = .replace(.@"Op.Arrive") },
+        .{ .name = .@"Arrive.Files", .cases = &.{}, .otherwise = .replace(.@"Op.ShowFiles") },
         .{ .name = .@"Arrive.Add", .cases = &.{}, .otherwise = .replace(.AddLocalRepositoryDialog) },
         .{ .name = .@"Arrive.Clone", .cases = &.{}, .otherwise = .replace(.CloneRepositoryDialog) },
         // Remove of a repository that couldn't be opened: one another window opened since, its
@@ -1032,6 +1041,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsStash, .do = .to(.StashView) },
             .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
             .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
+            .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
@@ -1312,7 +1322,7 @@ pub const machine: uim.Machine = .{
     // `Git.Status`: it reads the diff that is shown again once its commands are done. An error it
     // routes none of falls back to the routes of the kind of the window its call was made in.
     .operations = operations.app ++ operations.repositories ++ operations.remote ++ operations.branches ++
-        operations.conflicts ++ operations.display ++ operations.changes ++ operations.history,
+        operations.conflicts ++ operations.display ++ operations.changes ++ operations.history ++ operations.files,
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
@@ -1397,6 +1407,11 @@ pub const machine: uim.Machine = .{
         // HEAD's reflog, and HEAD set back to a commit of it keeping the changes (`git reset --keep`).
         .{ .name = .@"Git.Reflog", .result = t.Reflog },
         .{ .name = .@"Git.ResetKeep", .request = t.Commit },
+        // The files of a commit's tree, the content of one, coloured by its language, and the
+        // commit that last changed each of its lines (`git ls-tree`, `git cat-file`, `git blame`).
+        .{ .name = .@"Git.Files", .request = t.FilesRequest, .result = t.FileTree },
+        .{ .name = .@"Git.FileContent", .request = t.FileAt, .result = t.FileContent },
+        .{ .name = .@"Git.Blame", .request = t.FileAt, .result = t.Blame },
         // ---- the stash, and tags ----
         .{ .name = .@"Git.StashPush", .result = t.Stashed },
         // A stash of some files, the others left; the change of one file of the stash brought back,

@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 136 operations,
-  94 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 83 views, 138 operations,
+  97 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -244,6 +244,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   selection while the reflog read again lists it; a branch made at an entry's commit starts at
   it, and a reset to an entry, as `git reset --keep` does, is refused by git where a change is in
   the way ([decisions](docs/decisions.md)).
+  The area Files reads the tree of HEAD's commit whole, as `git ls-tree -r` lists it, each time
+  it shows: what it costs is a line of each file in memory and the rows made once as it arrives,
+  which the shell reads in ranges; a file selected is read of that commit, its first 1 MiB, with
+  `git cat-file`, a binary, a larger and an empty one each saying so, and its blame after it, with
+  `git blame --porcelain`, so its lines show before their commits.
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name
@@ -495,7 +500,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
   changed files, History, Issues with the count of the open issues, Stashed Changes while the
-  branch has a stash and Reflog, which collapses in a narrow
+  branch has a stash, Reflog and Files, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, and whose
   areas, milestones, branches, remotes and worktrees have icons of GitDesk's own, the list and
   the detail
@@ -526,6 +531,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   while its part is shown, hide and show the Issues with their count and milestones, the
   milestones alone and the Reflog in every window, kept with the settings, and a window that
   shows a part hidden shows the Changes, or the History for the Reflog;
+  the area Files, View › Files ⌘6: the files of the last commit as a tree of folders, and the
+  file selected, its lines coloured by their language beside the commit that last changed each,
+  who and when over its short sha and summary, a click there showing the commit in the history,
+  and a menu of a file with Show File History
+  ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them
@@ -622,9 +632,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
 - **The command line tool** `gitdesk` (`cli/gitdesk.zig`), which the app carries as
   `Contents/Helpers/gitdesk` and GitDesk › Install Command Line Tool… links as
   `/usr/local/bin/gitdesk`, asking for the administrator's password where macOS wants it:
-  `gitdesk [<path>]`, `gitdesk history [<branch>]`, `gitdesk commit <revision>` and
-  `gitdesk clone <url>` hand the app a request with `open -a`, and the app brings the window of
-  the repository forward, or opens it, at the history of the branch or with the commit selected;
+  `gitdesk [<path>]`, `gitdesk history [<branch>]`, `gitdesk commit <revision>`,
+  `gitdesk blame <file>` and `gitdesk clone <url>` hand the app a request with `open -a`, and the
+  app brings the window of the repository forward, or opens it, at the history of the branch,
+  with the commit selected, or at the file in the area Files;
   a folder of no repository of the list opens Add Local Repository, and a folder dropped on the
   Dock's icon opens as `gitdesk <folder>` does
   ([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)).
@@ -762,7 +773,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 62 parts, each in sessions of its own on a repository and a state of its
+without a person in 65 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form completes, the branches,

@@ -69,6 +69,7 @@ const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
 const message_links = @import("app/links.zig");
 const area_reflog = @import("app/reflog.zig");
+const area_files = @import("app/files.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -198,6 +199,9 @@ pub const Window = struct {
     /// was shown in it. The entry selected, by its place, which a read keeps where it holds it.
     reflog: Held(t.Reflog) = .{},
     reflog_selected: ?u32 = null,
+    /// The tree of the area Files and the file selected of it, read of the working tree open: none
+    /// until the area was shown in it.
+    files: area_files.FilesArea = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -373,6 +377,7 @@ pub const Window = struct {
         app.issues.clear();
         app.issues_area.clear();
         app.clearReflog();
+        app.files.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -469,6 +474,21 @@ pub const Window = struct {
     pub const entryShowsSelectedCommit = area_reflog.entryShowsSelectedCommit;
     pub const resetToEntryRequest = area_reflog.resetRequest;
 
+    // ---- the area Files (app/files.zig) ----
+
+    pub const filesRev = area_files.filesRev;
+    pub const filesShown = area_files.showRequest;
+    pub const treeFileRequest = area_files.fileRequest;
+    pub const selectTreeFile = area_files.selectTreeFile;
+    pub const filesShowStarts = area_files.showStarts;
+    pub const takeTree = area_files.takeTree;
+    pub const takeFileContent = area_files.takeFileContent;
+    pub const takeBlame = area_files.takeBlame;
+    pub const treeHolds = area_files.treeHolds;
+    pub const selectedTreeFile = area_files.selectedTreeFile;
+    pub const blameNames = area_files.blameNames;
+    pub const filesModel = area_files.filesModel;
+
     // ---- the area Issues (app/issues.zig) ----
     // docs/adr/0286-issues-are-an-area-of-the-window.md
 
@@ -498,8 +518,9 @@ pub const Window = struct {
     pub const issuesModel = area_issues.model;
     pub const issueCommitsRequest = area_issues.commitsRequest;
     pub const takeIssueCommits = area_issues.takeIssueCommits;
-    pub const issueCommitShown = area_issues.commitShown;
-    pub const showIssueCommit = area_issues.showIssueCommit;
+    pub const commitShown = area_issues.commitShown;
+    pub const showCommit = area_issues.showCommit;
+    pub const commitShownBy = area_issues.shownBy;
 
     // ---- the links of a commit's message (app/links.zig) ----
 
@@ -872,6 +893,7 @@ pub const Window = struct {
             .pathIsOfCommits => app.listsCommitFile(argument),
             .commitIsListed => app.listedList().placeOf(argument) != null,
             .reflogHolds => app.reflogHolds(argument),
+            .treeHolds => app.treeHolds(argument),
             .diffIsOfPath => app.diffIsOfPath(argument),
             .diffIsOfCommit => app.diffIsOfCommit(argument),
             .diffHasRow => app.diffHasRow(argument),
@@ -901,6 +923,7 @@ pub const Window = struct {
                 else => .{ .path = app.selectedChangedFile() },
             },
             .StashView => .{ .path = app.selectedStashFile() },
+            .FilesView => .{ .path = app.selectedTreeFile() },
             .HistoryView => switch (action) {
                 .@"file.reveal",
                 .@"file.openInEditor",
@@ -1107,6 +1130,7 @@ pub const Window = struct {
         app.issues.clear();
         app.issues_area.clear();
         app.clearReflog();
+        app.files.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
@@ -1246,8 +1270,9 @@ pub const Window = struct {
     }
 
     /// A range of a long list: the commits the history lists, those loaded
-    /// so far or those of the comparison's tab, or the rows of the diff that
-    /// is shown, in the view of its kind. The view model says how many there
+    /// so far or those of the comparison's tab, the rows of the diff that
+    /// is shown, in the view of its kind, or the rows of the tree of the area Files and the lines
+    /// of its file shown. The view model says how many there
     /// are. A commit's byline says how long before the model's time, `now`, it was written.
     pub fn slice(
         app: *const Window,
@@ -1264,6 +1289,9 @@ pub const Window = struct {
                 if (view != .HistoryView) return null;
                 return view_models.listed(a, app, offset, offset +| limit);
             },
+            // The rows of the tree of the area Files, and the lines of its file shown.
+            .fileTree => return if (view == .FilesView) area_files.treeRows(app, offset, offset +| limit) else null,
+            .fileLines => return if (view == .FilesView) area_files.lineRows(a, app, offset, offset +| limit) else null,
             .diffLines, .diffPairs, .diffWords => {
                 const of: FileOf = switch (view) {
                     .ChangesView => .working,
@@ -1498,5 +1526,6 @@ test {
     _ = requests;
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
+    _ = area_files;
     _ = @import("app_types_test.zig");
 }

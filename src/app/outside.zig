@@ -49,11 +49,11 @@ pub fn read(a: Allocator, url: []const u8) ?t.Outside {
     const at = path orelse return null;
     if (!std.fs.path.isAbsolute(at)) return null;
     const shows: t.Shows = if (show) |named| switch (std.meta.stringToEnum(t.Shows, named) orelse return null) {
-        .history, .commit => |shown| shown,
+        .history, .commit, .blame => |shown| shown,
         .repository, .clone => return null,
     } else .repository;
     // A commit is named; a branch may be, of a history alone.
-    if (ref) |named| if (named.len == 0 or shows == .repository) return null;
+    if (ref) |named| if (named.len == 0 or shows == .repository or shows == .blame) return null;
     if (shows == .commit and ref == null) return null;
     return .{ .shows = shows, .at = at, .ref = ref };
 }
@@ -75,6 +75,7 @@ pub fn locateOf(asked: t.Outside) ?t.LocateRequest {
             .path = asked.at,
         },
         .commit => .{ .path = asked.at, .look = .commit, .ref = asked.ref },
+        .blame => .{ .path = asked.at, .look = .file },
     };
 }
 
@@ -96,6 +97,9 @@ pub const Found = struct {
     problem: ?[]const u8 = null,
     /// The dialog that adds a repository: its folder; the dialog that clones one: its URL.
     value: ?[]const u8 = null,
+    /// The area Files: the file selected, by its path from the top of the working tree; null for
+    /// none, where a folder was named.
+    file: ?[]const u8 = null,
 };
 
 /// What the window of the repository `asked` found is to show, of what `Git.Locate` found, and
@@ -129,6 +133,10 @@ pub fn located(a: Allocator, known: []const []const u8, asked: t.Outside, locate
             shown.holders = where.holders;
             if (!where.inHead and where.holders.len == 0) shown.problem = texts.noBranchHolds(a, sha);
         },
+        .blame => {
+            shown.shows = .files;
+            shown.file = where.file;
+        },
     }
     return shown;
 }
@@ -159,6 +167,9 @@ test "a URL of the tool reads as what it asks, and one of another's as nothing" 
     const history = read(a, "x-gitdesk://open?path=%2Fr&show=history").?;
     try std.testing.expectEqual(t.Shows.history, history.shows);
     try std.testing.expectEqual(null, history.ref);
+    const blame = read(a, "x-gitdesk://open?path=%2Fr%2Fsrc%2Fa.txt&show=blame").?;
+    try std.testing.expectEqual(t.Shows.blame, blame.shows);
+    try std.testing.expectEqualStrings("/r/src/a.txt", blame.at);
     const clone = read(a, "x-gitdesk://clone?url=https%3A%2F%2Fexample.com%2Fa.git").?;
     try std.testing.expectEqualStrings("https://example.com/a.git", clone.at);
     for ([_][]const u8{
@@ -167,7 +178,7 @@ test "a URL of the tool reads as what it asks, and one of another's as nothing" 
         "x-gitdesk://open?path=%2Fr&path=%2Fs",
         "x-gitdesk://open?path=%2Fr&show=commit",
         "x-gitdesk://open?path=%2Fr&ref=main",
-        "x-gitdesk://open?path=%2Fr&show=blame",
+        "x-gitdesk://open?path=%2Fr%2Fa.txt&show=blame&ref=main",
         "x-gitdesk://open?path=%2Fr&color=red",
         "x-gitdesk://clone?url=",
         "x-gitdesk://push?path=%2Fr",
@@ -199,4 +210,10 @@ test "a folder in no repository of the list is added, and one of a worktree open
     try std.testing.expectEqual(t.Arrival.none, shownIn(orphan, null));
     const cloned = located(a, known, .{ .shows = .clone, .at = "https://h/a.git" }, null);
     try std.testing.expectEqual(t.Arrival.clone, shownIn(cloned, null));
+    const blamed = located(a, known, .{ .shows = .blame, .at = "/r/lib/src/a.txt" }, .{
+        .top = "/r/lib",
+        .file = "src/a.txt",
+    });
+    try std.testing.expectEqual(t.Arrival.files, shownIn(blamed, "/r/lib"));
+    try std.testing.expectEqualStrings("src/a.txt", blamed.file.?);
 }

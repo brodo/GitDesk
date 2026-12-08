@@ -167,8 +167,9 @@ pub const FilterParams = struct {
 };
 
 /// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
-/// third, which is always there, the stash's comes and goes under it, and the Reflog is the last,
-/// as Tower lists it under its others. Its title is `text`
+/// third, which is always there, the stash's comes and goes under it, the Reflog follows, as Tower
+/// lists it under its others, and Files is the last, its key the next of the View menu. Its title
+/// is `text`
 /// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md, docs/decisions.md).
 pub const Area = enum {
     changes,
@@ -176,6 +177,7 @@ pub const Area = enum {
     issues,
     stash,
     reflog,
+    files,
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area) []const u8 {
@@ -185,6 +187,7 @@ pub const Area = enum {
             .stash => texts.stashed_changes,
             .issues => texts.issues,
             .reflog => texts.reflog,
+            .files => texts.files,
         };
     }
 
@@ -196,6 +199,7 @@ pub const Area = enum {
             .stash => texts.stash_help,
             .issues => texts.issues_help,
             .reflog => texts.reflog_help,
+            .files => texts.files_help,
         };
     }
 };

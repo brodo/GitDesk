@@ -190,6 +190,13 @@ const exceptions = [_]Exception{
             "expanded items keeps them",
     },
     .{
+        .path = "FilesScreen.swift",
+        .rule = .io,
+        .what = "NSWorkspace",
+        .why = "the Finder's icon of a file's type, by its name's extension, for a row of the tree of files: " ++
+            "the system's image of a type, which reads no file",
+    },
+    .{
         .path = "Forms.swift",
         .rule = .io,
         .what = "NSOpenPanel",

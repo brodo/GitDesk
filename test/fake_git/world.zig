@@ -2252,6 +2252,7 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     expected.set(.history, 1);
     if (app.shared.shows(.issues)) expected.set(.issues, 1);
     if (app.shared.shows(.reflog)) expected.set(.reflog, 1);
+    expected.set(.files, 1);
     if (fresh.stash) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });

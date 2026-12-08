@@ -410,14 +410,15 @@ The library's rule, applied to GitDesk:
     a commit and amend mode left find it, not in amend mode nor while an operation waits, whose
     message git takes in its place: the core sets it, nothing of it is touched, and it is the
     draft from then on
-- The area of the repository shown: the changes, the history, the issues, the stash or the reflog
+- The area of the repository shown: the changes, the history, the issues, the stash, the reflog
+  or the files
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
-    `IssuesView`, `StashView` or `ReflogView`
-  - Why: The sidebar lists the areas, and the model of each of the five main views carries its
+    `IssuesView`, `StashView`, `ReflogView` or `FilesView`
+  - Why: The sidebar lists the areas, and the model of each of the six main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
-    `chrome.sidebar.areas`, Changes, History, and Issues and Reflog each while View shows it
-    (`chrome.sidebar.sections`, which checks its item), while a repository is open and
+    `chrome.sidebar.areas`, Changes, History, Issues and Reflog each while View shows it
+    (`chrome.sidebar.sections`, which checks its item), and Files, while a repository is open, and
     Stashed Changes before Reflog while the current branch has a stash (`repo.hasStash`), none
     while no
     repository is open, each an `Area` worded by `Area.text`, the one shown `selected`, Changes

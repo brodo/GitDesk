@@ -175,6 +175,19 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // Right-click on a file of the tree of the area Files (params: path): the global actions of a
+    // file, which copy its path, open it and show its history, as Tower's menu of a file of its
+    // tree does (docs/decisions.md). It closes as the tree holds it no more.
+    .{
+        .name = .TreeFileContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = .{ .holds = .treeFileListed, .otherwise = .back },
+        .params = t.Path,
+        .actions = &.{
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // Right-click in the gutter of a diff (params: path, the rows from, to, and the sha over the
     // diff of a commit). The lines of a change of the working tree are discarded; a commit's
     // tag is copied (ADR 0166). Its rows are of the diff shown: a click on rows that are gone opens

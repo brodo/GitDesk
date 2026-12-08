@@ -16,7 +16,10 @@ Why: [ADR 0042](adr/index.md#0042).
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`,
       `Git.MergeTree`, which foresees a merge of a branch into HEAD without writing it, and
-      `Git.Reflog`, the newest entries of HEAD's reflog
+      `Git.Reflog`, the newest entries of HEAD's reflog, and those of the area Files
+      (`src/exec/files.zig`): `Git.Files`, a commit's tree (`git ls-tree -r`), `Git.FileContent`,
+      a file of it coloured by its language (`git cat-file`, the tokeniser), and `Git.Blame`, the
+      commit that last changed each of its lines (`git blame --porcelain`)
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
       `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,

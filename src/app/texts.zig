@@ -20,6 +20,11 @@ const remote = @import("texts/remote.zig");
 const calls = @import("texts/calls.zig");
 const app_windows = @import("texts/app_windows.zig");
 const outside = @import("texts/outside.zig");
+const files = @import("texts/files.zig");
+
+pub const fileCount = files.fileCount;
+pub const blameCommit = files.blameCommit;
+pub const blameHelp = files.blameHelp;
 
 pub const commitName = words.commitName;
 pub const shortSha = words.shortSha;
@@ -216,4 +221,5 @@ test {
     _ = calls;
     _ = app_windows;
     _ = outside;
+    _ = files;
 }

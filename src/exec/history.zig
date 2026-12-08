@@ -493,7 +493,7 @@ fn commitOf(a: Allocator, record: [History.fields][]const u8) Allocator.Error!t.
 
 /// The author of a commit from its name, email and raw date, `1700000000 -0330`; null for a date
 /// that is not one.
-fn authorOf(name: []const u8, email: []const u8, date: []const u8) ?t.Author {
+pub fn authorOf(name: []const u8, email: []const u8, date: []const u8) ?t.Author {
     const space = std.mem.findScalar(u8, date, ' ') orelse return null;
     const time = std.fmt.parseInt(i64, date[0..space], 10) catch return null;
     const zone = date[space + 1 ..];

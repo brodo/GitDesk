@@ -1782,14 +1782,14 @@ fn expectAreas(sidebar: t.Sidebar, areas: []const t.Area, selected: t.Area) !voi
 test "the sidebar lists the areas of the repository open, the one shown selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const all: []const t.Area = &.{ .changes, .history, .issues, .reflog };
+    const all: []const t.Area = &.{ .changes, .history, .issues, .reflog, .files };
     try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, all, .changes);
     j.send(.@"area.select", .{ .area = .history });
     try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, all, .history);
 
     // Stashed Changes is listed while the current branch has a stash, under Issues.
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog };
+    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog, .files };
     try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, stashed, .history);
     j.send(.@"area.select", .{ .area = .stash });
     try expectAreas((try j.modelOf(.StashView)).chrome.sidebar, stashed, .stash);

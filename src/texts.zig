@@ -95,6 +95,13 @@ pub const no_reflog_entries = "No entries";
 pub const no_reflog_entry_selected = "No entry selected";
 pub const create_branch_from_entry_ellipsis = "Create Branch from Entry\u{2026}";
 pub const reset_to_entry_ellipsis = "Reset to Entry\u{2026}";
+// The area Files: the title and the help of its row, which is the title of its list too, and
+// what its list says with no file (docs/decisions.md).
+pub const files = "Files";
+pub const files_help = "Show the files of the last commit, each line beside the commit that last changed it";
+pub const no_files = "No files";
+// What the gutter of the file shown says while the commit of each line is read.
+pub const loading_blame = "Loading the blame\u{2026}";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
 // its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
 // of the list's search field (`issues.search`), the menu of its labels and its item of every label

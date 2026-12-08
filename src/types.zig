@@ -11,7 +11,7 @@
 //! says (`status`), the settings (`settings`), the fields of the forms
 //! (`forms`), the params and payloads (`params`), diffs (`diff`), the requests
 //! and results of the effects (`effects`), the issues a repository keeps
-//! (`issues`), the live state (`state`) and the view models (`models`). This
+//! (`issues`), the area Files (`files`), the live state (`state`) and the view models (`models`). This
 //! file names each, as the machine and the app core read them.
 
 const status = @import("types/status.zig");
@@ -21,6 +21,7 @@ const params = @import("types/params.zig");
 const diff = @import("types/diff.zig");
 const effects = @import("types/effects.zig");
 const issues = @import("types/issues.zig");
+const files = @import("types/files.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
 
@@ -372,6 +373,25 @@ pub const Milestone = issues.Milestone;
 pub const IssueCommitsRequest = issues.IssueCommitsRequest;
 pub const IssueCommits = issues.IssueCommits;
 pub const IssueCommitShown = effects.IssueCommitShown;
+
+pub const FilesRequest = files.FilesRequest;
+pub const FilesShown = files.FilesShown;
+pub const FileTree = files.FileTree;
+pub const TreeEntryKind = files.TreeEntryKind;
+pub const TreeEntry = files.TreeEntry;
+pub const FileAt = files.FileAt;
+pub const FileContentKind = files.FileContentKind;
+pub const file_limit = files.file_limit;
+pub const TextLine = files.TextLine;
+pub const FileContent = files.FileContent;
+pub const BlameCommit = files.BlameCommit;
+pub const Blame = files.Blame;
+pub const FileTreeRow = files.FileTreeRow;
+pub const FileLineRow = files.FileLineRow;
+pub const BlameCell = files.BlameCell;
+pub const FilesModel = files.FilesModel;
+pub const FileArea = files.FileArea;
+pub const FileView = files.FileView;
 
 pub const ContinueWithheld = state.ContinueWithheld;
 pub const FetchWithheld = state.FetchWithheld;

@@ -56,6 +56,7 @@ const watcher = @import("watcher.zig");
 const askpass = @import("askpass.zig");
 const issues = @import("issues.zig");
 const tools = @import("tools.zig");
+const files = @import("files.zig");
 
 pub const M = shared.M;
 pub const t = shared.t;
@@ -92,6 +93,9 @@ pub const routed = [_]M.Effect{
     .@"Git.Compare",
     .@"Git.MergeTree",
     .@"Git.Reflog",
+    .@"Git.Files",
+    .@"Git.FileContent",
+    .@"Git.Blame",
     // The link to the command line tool the shell ships.
     .@"CommandLineTool.Install",
     // Changes of a working tree, and making one.
@@ -369,6 +373,9 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         // It writes the objects of its merge alone, each whole or not at all.
         .@"Git.MergeTree",
         .@"Git.Reflog",
+        .@"Git.Files",
+        .@"Git.FileContent",
+        .@"Git.Blame",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.IssueCommits",
@@ -421,6 +428,9 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Compare" => branches.compare(work, request.branch),
         .@"Git.MergeTree" => branches.mergeTree(work, request.branch),
         .@"Git.Reflog" => changes.reflog(work),
+        .@"Git.Files" => files.tree(work, request),
+        .@"Git.FileContent" => files.content(work, request),
+        .@"Git.Blame" => files.blame(work, request),
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
         .@"Git.ResetIndex" => changes.resetIndex(work, request.path),
@@ -519,4 +529,5 @@ test {
     _ = askpass;
     _ = issues;
     _ = tools;
+    _ = files;
 }

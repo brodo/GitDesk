@@ -102,13 +102,13 @@ enum SharedItems {
 @MainActor
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a file of the
-    /// stash, a commit, a branch, a remote, a remote's branch, a worktree, an entry of the reflog
-    /// and the gutter and the text of a diff, the remote's menu, the strategies of the merge of a
-    /// comparison, the options of the next commit, the commit templates, and the list of
-    /// repositories.
+    /// stash, a file of the area Files, a commit, a branch, a remote, a remote's branch, a worktree,
+    /// an entry of the reflog and the gutter and the text of a diff, the remote's menu, the
+    /// strategies of the merge of a comparison, the options of the next commit, the commit
+    /// templates, and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_StashFileContextMenu,
-         GD_VIEW_CommitContextMenu,
+         GD_VIEW_TreeFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
          GD_VIEW_WorktreeContextMenu, GD_VIEW_ReflogEntryContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
@@ -260,7 +260,7 @@ enum Menus {
             open.separate()
             open.add(SharedItems.diffExpand, in: shown, core: core)
             open.trim()
-        } else if shown.view == GD_VIEW_CommittedFileContextMenu {
+        } else if shown.view == GD_VIEW_CommittedFileContextMenu || shown.view == GD_VIEW_TreeFileContextMenu {
             fileItems(open, shown: shown, core: core)
         } else if shown.view == GD_VIEW_StashFileContextMenu {
             open.add(SharedItems.stashFile, in: shown, core: core)
@@ -847,7 +847,7 @@ enum MainMenu {
         // The areas of the repository, as the sidebar lists them, each its number as its key.
         for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
                                   (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
-                                  (GD_Area_reflog, "reflog", "5")] {
+                                  (GD_Area_reflog, "reflog", "5"), (GD_Area_files, "files", "6")] {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
         }
         view.addItem(.separator())

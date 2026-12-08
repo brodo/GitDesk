@@ -225,6 +225,9 @@ pub const Arrival = enum {
     addLocal,
     /// The dialog that clones a repository, at a URL.
     clone,
+    /// The area Files, with the file the request named selected: `Op.ShowFiles` reads and
+    /// selects it.
+    files,
 };
 
 /// The live state of a window: its repository's, which the conditions read with `.window(…)`. A

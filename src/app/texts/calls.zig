@@ -51,7 +51,9 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.ShowIssues" => "Couldn't read the issues",
         .@"Op.ShowReflog" => "Couldn't read the reflog",
         .@"Op.ReadIssueCommits" => "Couldn't read the commits of the issue",
-        .@"Op.ShowIssueCommit" => "Couldn't show the commit",
+        .@"Op.ShowCommit" => "Couldn't show the commit",
+        .@"Op.ShowFiles" => "Couldn't read the files",
+        .@"Op.ShowFile" => "Couldn't read the file",
         .@"Op.Fetch" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
@@ -148,7 +150,9 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
         .@"Op.ReadIssues", .@"Op.ShowIssues", .@"Op.SelectIssue", .@"Op.FilterIssues" => "Couldn't Read the Issues",
         .@"Op.ReadIssueCommits" => "Couldn't Read the Commits of the Issue",
-        .@"Op.ShowIssueCommit" => "Couldn't Show the Commit",
+        .@"Op.ShowCommit" => "Couldn't Show the Commit",
+        .@"Op.ShowFiles" => "Couldn't Read the Files",
+        .@"Op.ShowFile" => "Couldn't Read the File",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.OpenLink" => "Couldn't Open the Link",
@@ -513,7 +517,13 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
         .@"Op.ReadIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
         .@"Op.ReadIssueCommits" => "Reading the commits of the issue\u{2026}",
-        .@"Op.ShowIssueCommit" => if (waits_for == .@"Git.Log")
+        .@"Op.ShowFiles" => switch (waits_for) {
+            .@"Git.FileContent" => "Reading the file\u{2026}",
+            .@"Git.Blame" => "Reading the blame\u{2026}",
+            else => "Reading the files\u{2026}",
+        },
+        .@"Op.ShowFile" => if (waits_for == .@"Git.Blame") "Reading the blame\u{2026}" else "Reading the file\u{2026}",
+        .@"Op.ShowCommit" => if (waits_for == .@"Git.Log")
             "Searching the history\u{2026}"
         else
             "Loading the diff\u{2026}",

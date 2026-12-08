@@ -172,20 +172,26 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
     return items.items;
 }
 
-/// `prepare` of `Op.ShowIssueCommit`: the commit is one the detail lists; the history is searched
-/// by its sha where the commits loaded of HEAD's history don't hold it, from the newest of them.
+/// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists, or the blame of
+/// the file the area Files shows names; the history is searched by its sha where the commits
+/// loaded of HEAD's history don't hold it, from the newest of them.
 pub fn commitShown(
     a: Allocator,
     app: *const Window,
-    call: Rt.Call(.@"Op.ShowIssueCommit"),
-) Rt.Prepared(.@"Op.ShowIssueCommit") {
-    const op = .@"Op.ShowIssueCommit";
-    const sha = call.action.@"issue.commit.select".sha;
-    const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
-    const listed = for (relatedCommits(a, app, issue)) |item| {
-        if (eql(item.sha, sha)) break true;
-    } else false;
-    if (!listed) return invalid(op, "the issue lists no such commit");
+    call: Rt.Call(.@"Op.ShowCommit"),
+) Rt.Prepared(.@"Op.ShowCommit") {
+    const op = .@"Op.ShowCommit";
+    const sha = shownBy(call.action);
+    switch (call.action) {
+        .@"issue.commit.select" => {
+            const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+            const listed = for (relatedCommits(a, app, issue)) |item| {
+                if (eql(item.sha, sha)) break true;
+            } else false;
+            if (!listed) return invalid(op, "the issue lists no such commit");
+        },
+        .@"files.blame.select" => if (!app.blameNames(sha)) return invalid(op, "the blame names no such commit"),
+    }
     const loaded = app.history.commits.get() orelse &.{};
     const page: ?t.HistoryPage = if (app.history.commits.of(sha) != null or loaded.len == 0) null else .{
         .from = loaded[0].sha,
@@ -199,10 +205,17 @@ pub fn commitShown(
     }) };
 }
 
+/// The commit an action of `Op.ShowCommit` names.
+pub fn shownBy(action: M.CallAction(.@"Op.ShowCommit")) []const u8 {
+    return switch (action) {
+        inline else => |commit| commit.sha,
+    };
+}
+
 /// The history of the branch checked out shows the commit `sha` selected, as a click on its row
 /// selects it, with no comparison, no branch of the sidebar and no move of commits; searched by
 /// `shown.page` where the commits loaded don't hold it, which lists it once its page arrives.
-pub fn showIssueCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void {
+pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void {
     app.endMove();
     app.clearComparison();
     // History is shown of every file: a file's history ends, as another branch shown ends it.

@@ -256,7 +256,10 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // The milestone shown is the one asked for, before the issues arrive.
         .@"Op.ShowIssues" => Window.showIssues(call.keep, app, call.action),
         // The history shows the commit selected before its page and its diff arrive.
-        .@"Op.ShowIssueCommit" => app.showIssueCommit(call.action.@"issue.commit.select".sha, call.request),
+        .@"Op.ShowCommit" => app.showCommit(Window.commitShownBy(call.action), call.request),
+        // The file is selected before its content arrives.
+        .@"Op.ShowFile" => app.selectTreeFile(call.request.path),
+        .@"Op.ShowFiles" => app.filesShowStarts(call.request),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;

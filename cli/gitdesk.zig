@@ -19,6 +19,7 @@ const usage =
     \\  gitdesk open <path>         the same, for a folder named like a command
     \\  gitdesk history [<branch>]  show its history, of the branch checked out or of <branch>
     \\  gitdesk commit <revision>   show its history with the commit selected
+    \\  gitdesk blame <file>        show the file, each line beside the commit that last changed it
     \\  gitdesk clone <url>         show the Clone dialog with the URL filled in
     \\
     \\  -C <path>                   run the command in the repository of <path>
@@ -31,12 +32,13 @@ const usage =
 pub const Asked = union(enum) {
     help,
     version,
-    /// The repository of `path`, as it was typed, and what of it is shown.
+    /// The repository of `path`, as it was typed, and what of it is shown; of a blame, the file
+    /// `ref` in the folder `path`.
     open: struct { path: []const u8, show: Show = .repository, ref: ?[]const u8 = null },
     clone: []const u8,
 };
 
-pub const Show = enum { repository, history, commit };
+pub const Show = enum { repository, history, commit, blame };
 
 /// Why the arguments can't be read: what is printed before the usage.
 pub const Refused = struct { why: []const u8 };
@@ -68,6 +70,10 @@ pub fn parse(args: []const []const u8, refused: *Refused) ?Asked {
         if (operands.len != 1) return refuse(refused, "commit takes one revision");
         return .{ .open = .{ .path = folder, .show = .commit, .ref = operands[0] } };
     }
+    if (std.mem.eql(u8, command, "blame")) {
+        if (operands.len != 1) return refuse(refused, "blame takes one file");
+        return .{ .open = .{ .path = folder, .show = .blame, .ref = operands[0] } };
+    }
     if (std.mem.eql(u8, command, "clone")) {
         if (operands.len != 1) return refuse(refused, "clone takes one URL");
         return .{ .clone = operands[0] };
@@ -84,7 +90,8 @@ fn refuse(refused: *Refused, why: []const u8) ?Asked {
     return null;
 }
 
-/// The URL of `asked`, with `path` absolute, its values percent-encoded.
+/// The URL of `asked`, with `path` absolute, its values percent-encoded; of a blame, `path` is the
+/// file's.
 pub fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     switch (asked) {
@@ -100,6 +107,8 @@ pub fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]con
                 try out.appendSlice(a, "&show=");
                 try out.appendSlice(a, @tagName(open.show));
             }
+            // A blame's file is its path.
+            if (open.show == .blame) return out.items;
             if (open.ref) |ref| {
                 try out.appendSlice(a, "&ref=");
                 try encode(a, &out, ref);
@@ -163,9 +172,14 @@ fn run(init: std.process.Init) !u8 {
         else => {},
     }
     const path = switch (asked) {
-        .open => |open| try absolute(io, a, open.path) orelse {
-            say(io, "gitdesk: {s} doesn't exist\n", .{open.path});
-            return 1;
+        .open => |open| blk: {
+            // A blame's file is in the folder `-C` names, or the working folder.
+            const named = if (open.show == .blame) open.ref.? else open.path;
+            const parts: []const []const u8 = if (open.show == .blame) &.{ open.path, named } else &.{named};
+            break :blk try absolute(io, a, parts) orelse {
+                say(io, "gitdesk: {s} doesn't exist\n", .{named});
+                return 1;
+            };
         },
         else => "",
     };
@@ -186,12 +200,12 @@ fn run(init: std.process.Init) !u8 {
     };
 }
 
-/// `path` made absolute against the working folder, without `.` and `..`; null where nothing is
-/// there.
-fn absolute(io: Io, a: Allocator, path: []const u8) !?[]const u8 {
+/// The path of `parts`, each from the one before, made absolute against the working folder,
+/// without `.` and `..`; null where nothing is there.
+fn absolute(io: Io, a: Allocator, parts: []const []const u8) !?[]const u8 {
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const cwd = buffer[0..try std.process.currentPath(io, &buffer)];
-    const full = try std.fs.path.resolve(a, &.{ cwd, path });
+    const full = try std.fs.path.resolve(a, try std.mem.concat(a, []const u8, &.{ &.{cwd}, parts }));
     Io.Dir.cwd().access(io, full, .{}) catch return null;
     return full;
 }
@@ -229,7 +243,12 @@ test parse {
     try std.testing.expectEqualStrings("commit takes one revision", refused.why);
     try std.testing.expect(parse(&.{"--frobnicate"}, &refused) == null);
     try std.testing.expect(parse(&.{"-C"}, &refused) == null);
-    try std.testing.expect(parse(&.{ "blame", "a.txt" }, &refused) == null);
+    try std.testing.expectEqualDeep(
+        Asked{ .open = .{ .path = "../app", .show = .blame, .ref = "src/a.txt" } },
+        parse(&.{ "-C", "../app", "blame", "src/a.txt" }, &refused).?,
+    );
+    try std.testing.expect(parse(&.{"blame"}, &refused) == null);
+    try std.testing.expectEqualStrings("blame takes one file", refused.why);
 }
 
 test urlOf {
@@ -243,6 +262,10 @@ test urlOf {
     try std.testing.expectEqualStrings(
         "x-gitdesk://open?path=/r&show=history&ref=a%26b%3Dc%2B",
         try urlOf(a, .{ .open = .{ .path = "", .show = .history, .ref = "a&b=c+" } }, "/r"),
+    );
+    try std.testing.expectEqualStrings(
+        "x-gitdesk://open?path=/r/src/a.txt&show=blame",
+        try urlOf(a, .{ .open = .{ .path = "/r", .show = .blame, .ref = "src/a.txt" } }, "/r/src/a.txt"),
     );
     try std.testing.expectEqualStrings(
         "x-gitdesk://clone?url=https%3A//example.com/a.git",

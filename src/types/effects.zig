@@ -840,8 +840,9 @@ pub const Outside = struct {
     ref: ?[]const u8 = null,
 };
 
-/// What a request from outside GitDesk shows.
-pub const Shows = enum { repository, history, commit, clone };
+/// What a request from outside GitDesk shows; `blame`, the file `at` names in the area Files, each
+/// of its lines beside the commit that last changed it.
+pub const Shows = enum { repository, history, commit, clone, blame };
 
 /// What `Op.Arrive` shows in the window: the history of the branch `branch`, null for that of the
 /// branch checked out, with the commit `sha` selected, null for none.
@@ -869,6 +870,8 @@ pub const Looked = enum {
     branch,
     /// The commit the revision `ref` names, and the local branches that hold it.
     commit,
+    /// The path from the top of the working tree of the file at `path`.
+    file,
 };
 
 /// What `Git.Locate` found. A folder in no working tree is found to be in none, and fails nothing.
@@ -887,6 +890,9 @@ pub const Located = struct {
     /// The local branches that hold `sha`, by their names: those a history that doesn't hold it
     /// may show it in.
     holders: []const []const u8 = &.{},
+    /// A file looked for: its path from the top of the working tree; null where `path` is a
+    /// folder.
+    file: ?[]const u8 = null,
 };
 
 /// What `CommandLineTool.Install`, which makes the link of a `CommandLineTool` (settings.zig),

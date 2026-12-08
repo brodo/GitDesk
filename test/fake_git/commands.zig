@@ -983,6 +983,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // It writes the objects of the merge it works out, which no status reads.
         .@"Git.MergeTree" => true,
         .@"Git.Reflog" => true,
+        // The objects of a commit, which no status reads.
+        .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
@@ -1117,6 +1119,9 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Compare",
         .@"Git.MergeTree",
         .@"Git.Reflog",
+        .@"Git.Files",
+        .@"Git.FileContent",
+        .@"Git.Blame",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.IssueCommits",
@@ -1352,7 +1357,7 @@ pub fn leaveWork(
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
-        .@"Git.Reflog" => {},
+        .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => {},
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
@@ -1589,6 +1594,28 @@ pub fn issuesRemote(world: *const World, repo: *const Repo) ?[]const u8 {
     return (world.remoteOf(repo.git, branch) orelse return null).name;
 }
 
+/// Whether HEAD of `repo` has files in the folder `path`.
+fn holdsFolder(world: *World, repo: *const Repo, path: []const u8) bool {
+    const head = world.commitOf(tipOf(repo) orelse return false) orelse return false;
+    for (head.tree) |entry| {
+        if (entry.path.len > path.len and std.mem.startsWith(u8, entry.path, path) and entry.path[path.len] == '/')
+            return true;
+    }
+    return false;
+}
+
+/// Whether commit `c` changed the file at `path` against its first parent.
+fn touches(c: *const Commit, path: []const u8) bool {
+    for (c.files) |file| if (eql(file.path, path)) return true;
+    return false;
+}
+
+/// The commit `rev` names in `repo`, as `git cat-file` reads `<rev>:<path>`.
+fn commitNamed(world: *World, repo: *const Repo, rev: []const u8) Failed!*Commit {
+    const sha = world.revisionIn(repo, rev) orelse return world.fail("fatal: Not a valid object name {s}", .{rev});
+    return world.commitOf(sha).?;
+}
+
 /// The repository of the call's subject, which must be on disk.
 pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
     const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
@@ -1789,9 +1816,15 @@ fn perform(
             const repo = world.holding(request.path) orelse return .{};
             if (repo.away != null) return .{};
             var found: t.Located = .{ .top = repo.path, .main = if (repo.main) |main| main.path else null };
+            // The world's paths are as git names them: a file's is the rest of its path, where it
+            // is no folder of HEAD's files.
+            if (request.look == .file and request.path.len > repo.path.len) {
+                const rest = request.path[repo.path.len + 1 ..];
+                if (!holdsFolder(world, repo, rest)) found.file = rest;
+            }
             const ref = request.ref orelse return found;
             switch (request.look) {
-                .folder => {},
+                .folder, .file => {},
                 .branch => found.branch = refIn(repo.git.branches.items, ref) != null,
                 .commit => {
                     const sha = world.revisionIn(repo, ref) orelse return found;
@@ -1857,6 +1890,47 @@ fn perform(
                 });
             }
             return .{ .entries = entries.items };
+        },
+        // The files of a commit's tree, by path; none where HEAD has no commit.
+        .@"Git.Files" => {
+            const repo = try world.subjectRepo(subject);
+            const sha = world.revisionIn(repo, request.rev) orelse {
+                if (eql(request.rev, "HEAD")) return .{ .rev = request.rev };
+                return world.fail("fatal: Not a valid object name {s}", .{request.rev});
+            };
+            const c = world.commitOf(sha).?;
+            const entries = try a.alloc(t.TreeEntry, c.tree.len);
+            for (entries, c.tree) |*entry, held| entry.* = .{ .path = held.path };
+            return .{ .rev = request.rev, .commit = sha, .entries = entries };
+        },
+        // A file of a commit's tree, its lines without colours: the fake knows no language.
+        .@"Git.FileContent" => {
+            const repo = try world.subjectRepo(subject);
+            const c = try commitNamed(world, repo, request.rev);
+            const read = try world.treeText(a, c.tree, request.path) orelse
+                return .{ .rev = request.rev, .path = request.path, .content = .missing };
+            var lines: std.ArrayList(t.TextLine) = .empty;
+            for (try text_file.split(a, read)) |line| try lines.append(a, .{ .text = line.text });
+            return .{ .rev = request.rev, .path = request.path, .lines = lines.items };
+        },
+        // Every line of a file of a commit is the last commit's that changed the file, of the
+        // history of that commit: the fake keeps no line's own.
+        .@"Git.Blame" => {
+            const repo = try world.subjectRepo(subject);
+            const c = try commitNamed(world, repo, request.rev);
+            const read = try world.treeText(a, c.tree, request.path) orelse
+                return .{ .rev = request.rev, .path = request.path };
+            const last = for (try world.walk(a, &.{c.sha}, 0, std.math.maxInt(usize))) |older| {
+                if (touches(older, request.path)) break older;
+            } else c;
+            const lines = try a.alloc(u32, (try text_file.split(a, read)).len);
+            @memset(lines, 0);
+            const commits = try a.dupe(t.BlameCommit, &.{.{
+                .sha = last.sha,
+                .summary = last.summary,
+                .author = last.author,
+            }});
+            return .{ .rev = request.rev, .path = request.path, .commits = commits, .lines = lines };
         },
         // The commits each branch has that the other hasn't, each newest first, as one log of
         // both shows them.

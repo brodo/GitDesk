@@ -30,9 +30,19 @@ pub fn Of(comptime M: type) type {
                 .changes => .ChangesView,
                 .history => .HistoryView,
                 .stash => .StashView,
-                // Issues reads them again, and shows every milestone's; the Reflog reads it again.
-                .issues, .reflog => return false,
+                // Issues reads them again, and shows every milestone's; the Reflog and Files read
+                // theirs again.
+                .issues, .reflog, .files => return false,
             });
+        }
+
+        pub fn areaIsFiles(payload: Payload) bool {
+            return areaOf(payload) == .files;
+        }
+
+        /// The menu of a file of the area Files is of one the tree read holds.
+        pub fn treeFileListed(open: bool, held: bool) bool {
+            return open and held;
         }
 
         pub fn areaIsHistory(payload: Payload) bool {
@@ -1334,6 +1344,10 @@ pub fn Of(comptime M: type) type {
             return arrival == .clone and !dialogOnTop(view);
         }
 
+        pub fn arrivesInFiles(view: ?View, arrival: t.Arrival) bool {
+            return arrival == .files and !dialogOnTop(view);
+        }
+
         fn dialogOnTop(view: ?View) bool {
             const top = view orelse return false;
             return M.definition.views[@backingInt(top)].kind == .dialog;
@@ -1357,6 +1371,8 @@ pub fn Of(comptime M: type) type {
                 .HistoryView,
                 .StashView,
                 .ReflogView,
+                .FilesView,
+                .TreeFileContextMenu,
                 .RemoteActionMenu,
                 .BranchContextMenu,
                 .RemoteBranchContextMenu,

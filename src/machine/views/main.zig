@@ -1,5 +1,5 @@
-//! The main views of a repository open: its changes, its history, its stash, its reflog and its
-//! issues.
+//! The main views of a repository open: its changes, its history, its stash, its reflog, its files
+//! and its issues.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -465,6 +465,40 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
         },
     },
+    // The Files of the sidebar: the files of the last commit as a tree, and the file selected with
+    // its lines, each beside the commit that last changed it, as Tower's Blame shows them
+    // (docs/decisions.md). The rows of both are long lists, which the shell reads in ranges.
+    .{
+        .name = .FilesView,
+        .kind = .main,
+        .global = true,
+        .requires = of_repository,
+        .view_model = t.FilesModel,
+        .lists = &.{
+            .{ .name = .fileTree, .type = t.FileTreeRow },
+            .{ .name = .fileLines, .type = t.FileLineRow },
+        },
+        .actions = &.{
+            .{ .name = .@"files.file.select", .do = .to(.@"Op.ShowFile"), .payload = t.Path },
+            .{ .name = .@"files.file.contextMenu", .do = .to(.TreeFileContextMenu), .payload = t.Path },
+            // The commit of a line's gutter: the history shows it selected.
+            .{ .name = .@"files.blame.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            // The items of the menu of a file of the tree, in the menu bar: they are given the file
+            // selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
+            // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"file.copyRelativePath",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .hasPath,
+                .given = file,
+            },
+            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+        },
+    },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under
     // their parents, and the issue selected (docs/adr/0286-issues-are-an-area-of-the-window.md).
     // View hides them, and a window on them shows the Changes (docs/decisions.md).
@@ -501,7 +535,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.close", .do = .to(.@"Op.CloseIssue"), .when = .canCloseIssue },
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
             // A commit the detail lists as related to the issue: the history shows it selected.
-            .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowIssueCommit"), .payload = t.Commit },
+            .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
         },
     },
 };

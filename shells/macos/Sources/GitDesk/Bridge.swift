@@ -639,4 +639,20 @@ extension Core {
         guard case let (window, revision)? = shown else { return nil }
         return gd_slice(core, window, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
+
+    /// The rows `offset` to `offset + limit` of the tree of the area Files. Nil if the view
+    /// changed since the event that was rendered. On the main thread only.
+    func fileTreeRows(offset: Int, limit: Int) -> ListRange? {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_fileTree, UInt32(offset), UInt32(limit)).map(ListRange.init)
+    }
+
+    /// The lines `offset` to `offset + limit` of the file the area Files shows. Nil if the view
+    /// changed since the event that was rendered. On the main thread only.
+    func fileLineRows(offset: Int, limit: Int) -> ListRange? {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_fileLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
+    }
 }

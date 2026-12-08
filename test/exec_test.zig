@@ -106,6 +106,12 @@ test "Git.Locate finds the working tree of a folder or a file, a branch and a co
     const found = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/src/x.txt") });
     try expectEqualStrings(repo, found.top.?);
     try expectEqual(null, found.main);
+    // A file looked for is named from the top; a folder is no file.
+    const file = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/src/x.txt"), .look = .file });
+    try expectEqualStrings("src/x.txt", file.file.?);
+    const top_file = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/a.txt"), .look = .file });
+    try expectEqualStrings("a.txt", top_file.file.?);
+    try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/src"), .look = .file })).file);
     try s.write("plain/file.txt", "x\n");
     try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("plain") })).top);
     try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("nowhere") })).top);
@@ -8265,4 +8271,96 @@ test "the status says a pull rebases as the branch's config, else pull.rebase, s
     _ = try s.git("work", &.{ "stash", "--quiet" });
     _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
     try expect(!(try s.status(repo)).pullRebases);
+}
+
+// ---- the area Files ----
+
+test "files: the tree of HEAD lists every file of every folder, by kind, and none before a commit" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const empty = try s.call(.@"Git.Files", repo, .{ .rev = "HEAD" });
+    try expectEqual(null, empty.commit);
+    try expectEqual(0, empty.entries.len);
+    try s.commitFile("work", "a b.txt", "a\n", "First");
+    try s.write("work/src/lib/util.ts", "export const one = 1;\n");
+    try s.write("work/run.sh", "#!/bin/sh\n");
+    _ = try s.git("work", &.{ "update-index", "--add", "--chmod=+x", "--", "run.sh" });
+    _ = try s.git("work", &.{ "add", "--", "src" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Second" });
+    // A file of the working tree that is not committed is none of HEAD's.
+    try s.write("work/new.txt", "new\n");
+
+    const read = try s.call(.@"Git.Files", repo, .{ .rev = "HEAD" });
+    try expectEqualStrings(try revParse(s, "work", "HEAD"), read.commit.?);
+    try expectEqual(3, read.entries.len);
+    try expectEqualStrings("a b.txt", read.entries[0].path);
+    try expectEqualStrings("run.sh", read.entries[1].path);
+    try expectEqual(.executable, read.entries[1].kind);
+    try expectEqualStrings("src/lib/util.ts", read.entries[2].path);
+    try expectEqual(.file, read.entries[2].kind);
+    // An older commit, by its sha.
+    const first = try revParse(s, "work", "HEAD~1");
+    try expectEqual(1, (try s.call(.@"Git.Files", repo, .{ .rev = first })).entries.len);
+    _ = try s.expectFailure(.@"Git.Files", repo, .{ .rev = "0000000000000000000000000000000000000000" });
+}
+
+test "files: a file's content is read of the commit, coloured, and a binary, a large and a missing one say so" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.ts", typescript, "Add a");
+    const head = try revParse(s, "work", "HEAD");
+    // What the working tree has since is none of the commit's.
+    try s.write("work/a.ts", "changed\n");
+
+    const read = try s.call(.@"Git.FileContent", repo, .{ .rev = head, .path = "a.ts" });
+    try expectEqual(.text, read.content);
+    try expectEqual(5, read.lines.len);
+    try expectEqualStrings("const a = \"one\";", read.lines[1].text);
+    const second: t.DiffLine = .{ .kind = .context, .text = read.lines[1].text, .syntax = read.lines[1].syntax };
+    try expect(coloured(second, .keyword, "const") and coloured(second, .string, "\"one\""));
+
+    try s.write("work/b.bin", "a\x00b\n");
+    const large = try s.arena().alloc(u8, t.file_limit + 1);
+    @memset(large, 'x');
+    try s.write("work/c.txt", large);
+    try s.write("work/d.txt", "");
+    _ = try s.git("work", &.{ "add", "--", "b.bin", "c.txt", "d.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "More" });
+    try expectEqual(.binary, (try s.call(.@"Git.FileContent", repo, .{ .rev = "HEAD", .path = "b.bin" })).content);
+    try expectEqual(.tooLarge, (try s.call(.@"Git.FileContent", repo, .{ .rev = "HEAD", .path = "c.txt" })).content);
+    const empty = try s.call(.@"Git.FileContent", repo, .{ .rev = "HEAD", .path = "d.txt" });
+    try expectEqual(.text, empty.content);
+    try expectEqual(0, empty.lines.len);
+    const gone = try s.call(.@"Git.FileContent", repo, .{ .rev = head, .path = "b.bin" });
+    try expectEqual(.missing, gone.content);
+}
+
+test "files: the blame names the commit that last changed each line, with its author and summary" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\ntwo\nthree\n", "Start");
+    const start = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "one\n2\nthree\n", "Change two");
+    const change = try revParse(s, "work", "HEAD");
+
+    const read = try s.call(.@"Git.Blame", repo, .{ .rev = change, .path = "a.txt" });
+    try expectEqual(3, read.lines.len);
+    try expectEqual(2, read.commits.len);
+    const first = read.commits[read.lines[0]];
+    try expectEqualStrings(start, first.sha);
+    try expectEqualStrings("Start", first.summary);
+    try expectEqualStrings("Ada Lovelace", first.author.?.name);
+    try expect(first.author.?.time > 0);
+    try expectEqualStrings(change, read.commits[read.lines[1]].sha);
+    try expectEqualStrings("Change two", read.commits[read.lines[1]].summary);
+    try expectEqual(read.lines[0], read.lines[2]);
+    // Of the older commit, every line is its own.
+    const older = try s.call(.@"Git.Blame", repo, .{ .rev = start, .path = "a.txt" });
+    try expectEqual(1, older.commits.len);
+    try expectEqual(3, older.lines.len);
+    // A file the commit doesn't have has no lines.
+    try expectEqual(0, (try s.call(.@"Git.Blame", repo, .{ .rev = start, .path = "b.txt" })).lines.len);
 }

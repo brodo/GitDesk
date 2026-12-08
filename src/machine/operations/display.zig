@@ -81,11 +81,12 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.IssueCommits"},
     },
-    // A commit the detail of an issue lists, selected in the history of the branch checked out,
-    // with its diff: where the commits loaded don't hold it, the history is searched by its sha,
-    // which lists it. One the detail doesn't list selects nothing, and says nothing.
+    // A commit the detail of an issue lists, or the blame of the file the area Files shows names,
+    // selected in the history of the branch checked out, with its diff: where the commits loaded
+    // don't hold it, the history is searched by its sha, which lists it. One neither names selects
+    // nothing, and says nothing.
     .{
-        .name = .@"Op.ShowIssueCommit",
+        .name = .@"Op.ShowCommit",
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,

@@ -140,8 +140,9 @@ GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
 [ADR 0213](../adr/index.md#0213)): the
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
-repository, Changes, History, Issues, Stashed Changes while there is a stash, and Reflog, where
-HEAD was, last, as Tower lists its Reflog last among the views of the repository, each row with a
+repository, Changes, History, Issues, Stashed Changes while there is a stash, Reflog, where
+HEAD was, as Tower lists its Reflog last among the views of the repository, and Files, the files
+of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), each row with a
 symbol in the accent color, its title, and its count beside it, of the changed files or of the
 open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
@@ -775,11 +776,66 @@ branch is three nodes joined by a line and a curve, as GitHub Desktop's and Towe
 a remote a cloud with a node under it; a worktree a folder with a small branch on it; Changes
 a sheet with a plus and a minus; History three commits on a line beside a clock; Issues a
 circle with a dot in it, as GitHub marks an open issue; a milestone a signpost, as GitHub's is;
-Stashed Changes a sheet in a tray; Reflog an arrow that turns back round a commit. The
-placeholder of the detail of the issues shows the icon of Issues, 44 points square, in tertiary
-color, and that of the reflog the icon of Reflog. A folder of branches has the symbol `folder` and the row
-checked out or open `checkmark`, and every other icon of the app is a symbol of SF Symbols,
+Stashed Changes a sheet in a tray; Reflog an arrow that turns back round a commit; Files a folder
+with two sheets on its branches. The placeholder of the detail of the issues shows the icon of
+Issues, 44 points square, in tertiary color, that of the reflog the icon of Reflog, and that of
+the files the icon of Files. A folder of branches has the symbol `folder` and the row checked
+out or open `checkmark`, a row of the area Files the Finder's icon of its type, and every other
+icon of the app is a symbol of SF Symbols,
 loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
+
+## A file beside the commits of its lines
+
+[Outline views](https://developer.apple.com/design/human-interface-guidelines/outline-views),
+[Split views](https://developer.apple.com/design/human-interface-guidelines/split-views),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+
+- **A hierarchy of folders and files is an outline view** at the leading side of a split view,
+  with what a row leads to beside it, as the Finder's column and list views and Xcode's project
+  navigator show a folder's files.
+- **A row shows the icon people know the item by:** the Finder's icon of the file's type, which
+  the system gives (`NSWorkspace.icon(for:)`), a folder's for a folder.
+- **The containers people opened are kept,** and shown open next time.
+- **Code is set in a monospaced font,** and a long line scrolls sideways rather than wrapping, as
+  Xcode's editor does with wrapping off.
+- The pages have no component for a file's lines beside the commit that last changed each. Tower
+  is the reference, as GitHub Desktop has none: its Blame shows a file's lines coloured by their
+  language beside a gray column that names, for each run of lines of one commit, its author, when
+  and the commit; a click in that column shows the commit
+  ([Blame](https://www.git-tower.com/help/guides/commit-history/blame/mac)). Its file tree of a
+  commit lists every file of the commit, not those it changed
+  ([Historic File Trees](https://www.git-tower.com/help/guides/commit-history/historic-file-trees/mac)).
+  Xcode's Authors view of the editor is the system's own: who last changed each run of lines, in
+  a column beside them.
+
+GitDesk: the area Files is the last row of the sidebar, Files ⌘6 in the View menu. Its list is
+an `NSOutlineView` of one column in the inset style, under a header "Files" with the count of the
+files ("128 files"): the tree of the last commit, each folder before its files and each level's
+folders first, then its files, by name whatever the case of the letters, as the Finder sorts
+them; a row the Finder's icon of the file's type, 16 points, and its name, cut in the middle. A
+folder starts closed; a click on its row opens or closes it, as a folder of the sidebar's
+branches does, and those open are kept by path for each repository across launches
+(`files.folders.<path>`), as the issues' parents are, and not under a UI script; the folders that
+hold the file selected open as it is selected. A click on a file shows it in the detail; a right
+click opens its menu (["Context menus"](#context-menus)).
+
+The detail is the file selected, its folder in secondary text and its name over its lines, and
+the lines in a table of three columns that scrolls both ways: the gutter of the commits, 240
+points, its fill the page's background under the text's; the line's number, in tertiary text
+with digits of one width, at its trailing edge; and the line, in the diff's monospaced font, 20
+points a row, coloured by its language as the diff is (["The colours of a diff's
+text"](#the-colours-of-a-diffs-text)). In the gutter, a run of lines of one commit says who wrote
+it and when on its first line ("Ada Lovelace · 3 days ago"), its short sha and summary on its
+second, nothing on the rest, in small secondary text, with a rule over the run where it starts, as
+Tower's column has its runs and Xcode's Authors view its blocks; the help of each line of the run
+is the commit's short sha and summary, and its author and date in full. A click anywhere in the
+gutter of a run shows its commit selected in the history, as a click on Tower's column shows the
+commit. While the commits are read the header says "Loading the blame…" at its trailing end, and
+the lines show without them. A file that is not text, or larger than 1 MiB, or empty, shows the
+core's sentence of why, in secondary text in the middle of the detail under the icon of Files, as
+the reflog's placeholder does. The words of a line can be selected and copied, a line at a time
+(a selection across lines is the gap of issue ab16c95).
 
 ## A diff side by side
 
@@ -1207,7 +1263,9 @@ groups: Switch to Worktree, absent on the worktree open; Remove…, absent on th
 the one open, and Show in Finder. An entry of the reflog has a menu of one group, from its row:
 Create Branch from Entry… and Reset to Entry…, absent while something waits; neither is in the
 menu bar, as the reflog's rows are no commits of a branch the Commit menu acts on (a gap,
-issue 423a53d). The list of repositories of the toolbar is a menu too, whose
+issue 423a53d). A file of the area Files has the menu of a file of a commit, from its row: Copy
+File Path and Copy Relative File Path, then Reveal in Finder, Open in Editor, Open with Default Program and
+Show File History, each as the File menu has it. The list of repositories of the toolbar is a menu too, whose
 rows have no menu
 ([ADR 0223](../adr/index.md#0223)).
 
@@ -1259,9 +1317,9 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
 ⌥⌘F), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
-Stashed Changes ⌘4, Reflog ⌘5, in the order of the sidebar's rows, each its place as its key,
-as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog
-in Sidebar, without keys; Show
+Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's rows, each its place as
+its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
+Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology; View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,

@@ -59,6 +59,23 @@ test "gitdesk over the list of repositories with a filter keeps it, and its text
     try expectEqual(1, (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories.len);
 }
 
+test "gitdesk blame shows the file in the area Files, each line beside the commit that last changed it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const asked = try arrive(j, "x-gitdesk://open?path=/r/demo/src/app.js&show=blame", .{
+        .top = demo,
+        .file = "src/app.js",
+    });
+    try expectEqual(.file, asked.look);
+    try j.expectView(.FilesView);
+    const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    try expectEqualStrings("src/app.js", shown.path.?);
+    try expectEqualStrings("src/app.js", j.app.files.selected.get().?);
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowFiles", .@"Git.Files")).rev);
+    // Shown once.
+    try expectEqual(t.Arrival.none, j.state().window.arrival);
+}
+
 test "gitdesk history shows the history of the branch checked out in the repository's window" {
     const j = try Journey.start(.{});
     defer j.destroy();

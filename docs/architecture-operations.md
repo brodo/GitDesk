@@ -314,7 +314,8 @@ none crosses as JSON text.
   (`Git.IssueCommits`), what may name it, as git finds it; the detail keeps those whose message
   names it as a link of the history does (`src/app/links.zig`), and the one its `Fixed-By` names.
   With no issue selected or no commit, `prepare` fails it with `Input.Invalid`, quiet.
-  `Op.ShowIssueCommit`, which `issue.commit.select` of a commit so listed starts, shows the
+  `Op.ShowCommit`, which `issue.commit.select` of a commit so listed starts, and
+  `files.blame.select` of a commit the blame of the file the area Files shows names, shows the
   History with the commit selected and reads its diff, after a page of a search of the history
   by its sha (`Git.Log`) where the commits loaded don't hold it. `Op.CreateIssue`, the submit of the sheet New
   Issue, blocks the window: its request is the issue the sheet holds, its labels by their names,

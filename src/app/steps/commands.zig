@@ -128,7 +128,14 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The commits related to the issue selected; one of them, the page of the search that
         // lists it where the history loaded doesn't, then its diff.
         .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
-        .@"Op.ShowIssueCommit" => &.{
+        // The tree of the area Files, and the file selected with it; a file of it.
+        .@"Op.ShowFiles" => &.{
+            .{ .@"Git.Files" = .{ .rev = r.rev } },
+            if (r.path) |path| .{ .@"Git.FileContent" = .{ .rev = r.rev, .path = path } } else null,
+            if (r.path) |path| .{ .@"Git.Blame" = .{ .rev = r.rev, .path = path } } else null,
+        },
+        .@"Op.ShowFile" => &.{ .{ .@"Git.FileContent" = r }, .{ .@"Git.Blame" = r } },
+        .@"Op.ShowCommit" => &.{
             if (r.page) |page| .{ .@"Git.Log" = page } else null,
             .{ .@"Git.Diff" = r.diff },
         },
