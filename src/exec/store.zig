@@ -431,10 +431,14 @@ test "a file without settings has the defaults, and one with some has the rest b
     const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"appearance\"", .{});
     try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
-    // GitDesk's commit templates: a file without them has none, they are written and read back in
-    // their order, and an older GitDesk skips them
+    // GitDesk's commit templates: a file without the list has the starter, a list saved empty
+    // stays empty, they are written and read back in their order, and an older GitDesk skips them
     // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-    try expectEqual(0, older.settings.commitTemplates.len);
+    try expectEqual(1, older.settings.commitTemplates.len);
+    try expectEqualStrings("Conventional Commits", older.settings.commitTemplates[0].name);
+    const emptied = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .commitTemplates = &.{} } }, .{});
+    const none = (try std.json.parseFromSliceLeaky(Saved, arena, emptied, read_options)).settings;
+    try expectEqual(0, none.commitTemplates.len);
     const templates: []const t.CommitTemplate = &.{
         .{ .name = "Fix", .text = "fix: \n\n# What broke\n" },
         .{ .name = "Docs", .text = "docs: " },

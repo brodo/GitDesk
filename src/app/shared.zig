@@ -115,10 +115,13 @@ pub const Shared = struct {
         return shared.default_branch.get() orelse t.new_repository_branch;
     }
 
-    /// The app's settings are `settings` from now on, a copy of them.
+    /// The app's settings are `settings` from now on, a copy of them. The pane Templates selects
+    /// the first template where it selects none and there is one, as a list beside the details of
+    /// its row does.
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
         shared.settings_held.set(shared.gpa, settings);
         shared.settings = shared.settings_held.get().?;
+        if (shared.template == null and shared.settings.commitTemplates.len > 0) shared.template = 0;
     }
 
     /// The confirmation of `prompt` is shown, or not, from now on.

@@ -273,9 +273,13 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
 
 GitDesk: the settings' pane Templates (`Settings.swift`, `TemplateList`) is a list of the
 templates by name, + and − under it, beside the Name and the Message of the one selected, which
-apply as each is left ([Settings](#settings)). + adds "New Template", or "New Template 2" and on
-where that name is taken, and selects it; − removes the template selected and selects the next,
-else the one before; with none selected the fields are empty and dimmed.
+apply as each is left ([Settings](#settings)); under the Message, as a form's hint under its
+field, the core's line on how a template is read: its first line is the summary, a line that
+starts with # is left out, and text in angle brackets is a placeholder. The first template is
+selected as the pane opens. A new installation has one, Conventional Commits. + adds "New
+Template", or "New Template 2" and on where that name is taken, and selects it; − removes the
+template selected and selects the next, else the one before; with none selected the fields are
+empty and dimmed.
 
 ## A list whose rows nest
 

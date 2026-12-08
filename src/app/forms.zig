@@ -302,6 +302,10 @@ fn check(
             // A commit template is named, as the menu of the commit form lists it by its name
             // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
             if (form == .AppSettingsDialog and v.templateName != null) errors.templateName = required(v.templateName);
+            // The message says how a pick reads it: its first line is the summary, a comment is
+            // taken out, and the placeholders of the starter are the person's to fill.
+            if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
+                "with # are left out. Text in <angle brackets> is yours to replace.";
             // A program is one the shell found, or the one the settings name (ADR 0207).
             if (form == .AppSettingsDialog) inline for (.{ ProgramKind.editor, ProgramKind.terminal }) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {

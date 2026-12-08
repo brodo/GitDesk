@@ -180,7 +180,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   touched starts from the template git's `commit.template` names, its comments taken out, as
   `git commit` fills its editor with it, after a commit too; not in amend mode, nor while an
   operation waits. The button Templates under the description fills the message from Git's
-  Template or from one of GitDesk's own, kept in the settings' pane Templates, and ⌘Z takes it
+  Template or from one of GitDesk's own, kept in the settings' pane Templates, where a new
+  installation has Conventional Commits, and ⌘Z takes it
   back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew

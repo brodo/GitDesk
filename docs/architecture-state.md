@@ -170,7 +170,8 @@ The library's rule, applied to GitDesk:
     apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane
     of the settings shown is `Shared.pane`, saved as `settings.pane`
     ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
-    GitDesk's commit templates are saved as `settings.commitTemplates`, each a name and a text;
+    GitDesk's commit templates are saved as `settings.commitTemplates`, each a name and a text,
+    which saved state without the key reads as the starter, `CommitTemplate.starter`;
     a list changed waits in `Shared.pending_templates`, and the template the pane Templates
     selects is `Shared.template`, whose name and text are the form's fields `templateName` and
     `templateText`; a pick of the commit form's menu Templates fills its message with git's

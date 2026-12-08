@@ -201,8 +201,10 @@ pub const StateSettings = struct {
     /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
     pane: SettingsPane = .integrations,
     /// GitDesk's commit templates, in the order the pane Templates lists them, the same in every
-    /// repository (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-    commitTemplates: []const CommitTemplate = &.{},
+    /// repository (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md). Saved state that
+    /// has no list of them, a first start's or an older GitDesk's, starts with the starter; a list
+    /// saved, empty too, is kept as it is, so templates deleted stay deleted.
+    commitTemplates: []const CommitTemplate = &.{CommitTemplate.starter},
 };
 
 /// A commit template of GitDesk's: its name, which the menu of the commit form lists, and its text,
@@ -211,6 +213,31 @@ pub const StateSettings = struct {
 pub const CommitTemplate = struct {
     name: []const u8,
     text: []const u8,
+
+    /// The template a new installation has, of the Conventional Commits, in the shape of Tower's:
+    /// a subject of a type, a scope and a description, a body and footers, each a placeholder in
+    /// angle brackets, and comments that say what goes where. It is deleted and edited as any other.
+    pub const starter: CommitTemplate = .{
+        .name = "Conventional Commits",
+        .text =
+        \\<type>(<optional scope>): <description>
+        \\
+        \\<Optional body: explain what changed and why.>
+        \\
+        \\<Optional footer(s), e.g. Refs: #123>
+        \\
+        \\# Type: what kind of change it is. feat adds a
+        \\# feature, fix mends a bug; or build, chore, ci,
+        \\# docs, perf, refactor, style, test.
+        \\# Scope: the part of the project it touches, such
+        \\# as (parser). Without one, remove
+        \\# "(<optional scope>)" and keep the colon.
+        \\# A breaking change has "!" before the colon, as in
+        \\# "feat(api)!: ...", or a footer that starts with
+        \\# "BREAKING CHANGE: " and says what breaks.
+        \\
+        ,
+    };
 };
 
 /// A commit template of the pane Templates, by its place in the list: the payload of

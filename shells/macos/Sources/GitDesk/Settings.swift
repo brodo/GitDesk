@@ -184,8 +184,10 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
 /// docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
 @MainActor
 final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// How tall the list is with its buttons, which the message beside it ends with.
-    static let height: CGFloat = 240
+    /// How tall the list is with its buttons, which the message beside it and its help end with.
+    static let height: CGFloat = 320
+    /// Wide enough for a name such as Conventional Commits.
+    private static let width: CGFloat = 200
     let view: NSView
     private let core: Core
     private let table = NSTableView()
@@ -234,10 +236,9 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             button.width(24)
             button.height(22)
         }
-        scroll.width(160)
         scroll.height(TemplateList.height - 22)
-        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: 160).isActive = true }
-        view.width(160)
+        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: TemplateList.width).isActive = true }
+        view.width(TemplateList.width)
     }
 
     func render(_ shown: Shown) {

@@ -29,8 +29,50 @@ fn written(j: *Journey) ![]const t.CommitTemplate {
     return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates;
 }
 
+test "a new installation has the starter template, and settings saved with none keep none" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    try j.openSettings(.{});
+    j.send(.@"settings.pane.select", .{ .pane = .templates });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    const names = (try listed(j)).names;
+    try expectEqual(1, names.len);
+    try expectEqualStrings("Conventional Commits", names[0]);
+    try expectEqual(0, (try listed(j)).selected.?);
+    try expectEqualStrings(t.CommitTemplate.starter.text, (try j.form(.AppSettingsDialog)).fields.templateText.?);
+    // The Message says how a template is read, in the core's words.
+    try expectEqualStrings(
+        "The first line is the summary. Lines that start with # are left out. " ++
+            "Text in <angle brackets> is yours to replace.",
+        (try j.form(.AppSettingsDialog)).hints.templateText.?,
+    );
+    // Removed, it is gone, and the settings write an empty list, which a start keeps.
+    j.send(.@"settings.template.remove", {});
+    try expectEqual(0, (try written(j)).len);
+
+    const emptied = try Journey.start(.{ .settings = .{ .commitTemplates = &.{} } });
+    defer emptied.destroy();
+    try expectEqual(0, emptied.state().settings.commitTemplates.len);
+}
+
+test "the starter template, picked, fills the form with its placeholders and no comments" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"commitTemplates.open", {});
+    const items = (try j.shown()).top().view_model.CommitTemplatesMenu.items;
+    try expectEqual(1, items.len);
+    try expectEqualStrings("Conventional Commits", items[0].name);
+    j.send(.@"commitTemplate.pick", items[0].pick);
+    const form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("<type>(<optional scope>): <description>", form.fields.summary.?);
+    try expectEqualStrings(
+        "<Optional body: explain what changed and why.>\n\n<Optional footer(s), e.g. Refs: #123>",
+        form.fields.description.?,
+    );
+}
+
 test "the pane Templates adds, names, writes and removes commit templates, each change saved at once" {
-    const j = try Journey.start(.{ .settings = .{ .pane = .templates } });
+    const j = try Journey.start(.{ .settings = .{ .pane = .templates, .commitTemplates = &.{} } });
     defer j.destroy();
     try j.openSettings(.{});
     const model = (try j.shown()).top().view_model.AppSettingsDialog;
@@ -173,7 +215,7 @@ test "the menu Templates lists git's template first, then GitDesk's, and a pick 
 }
 
 test "Edit Templates… opens the settings at the pane Templates, and brings forward those open" {
-    const j = try Journey.start(.{ .settings = .{ .pane = .git } });
+    const j = try Journey.start(.{ .settings = .{ .pane = .git, .commitTemplates = &.{} } });
     defer j.destroy();
     const repository = j.window.?;
     j.send(.@"commitTemplates.open", {});

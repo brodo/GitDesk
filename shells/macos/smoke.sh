@@ -715,8 +715,9 @@ numbers_repo
 printf '# A summary of fifty characters\nAdd: \n' > "$tmp/home/.gitmessage"
 git config --global commit.template '~/.gitmessage'
 open_repo
-# The settings' pane Templates: + adds a template, selected, whose name and message apply once
-# left; − removes the one selected (ADR 0292).
+# The settings' pane Templates: a new installation has the starter, selected, with the Message's
+# help under it; + adds a template, selected, whose name and message apply once left; − removes
+# the one selected (ADR 0292).
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 is commit.summary Add:
@@ -724,8 +725,16 @@ key cmd+,
 toolbar settings.pane.templates
 keytitle Templates
 toolbarselected settings.pane.templates
+rows settings.templates 1
+expect field:templateName Conventional Commits
+expect field:templateText <type>(<optional scope>): <description>
+expect field:templateText.hint The first line is the summary.
+expect field:templateText.hint Text in <angle brackets> is yours to replace.
+$(light_and_dark $out/5f-settings-templates $out/5g-settings-templates-dark)
+click settings.template.remove
 rows settings.templates 0
 disabled settings.template.remove
+holds grep -Eq '"commitTemplates": ?\[\]' $tmp/state/state.json
 click settings.template.add
 rows settings.templates 1
 expect field:templateName New Template
@@ -745,7 +754,7 @@ rows settings.templates 2
 select settings.template:0
 expect field:templateName Fix
 expect field:templateText Broke:
-$(light_and_dark $out/5f-settings-templates $out/5g-settings-templates-dark)
+snapshot $out/5f2-settings-templates-added
 key cmd+w
 gone field:templateName
 # The button Templates under the description: git's template first, then GitDesk's by name, and

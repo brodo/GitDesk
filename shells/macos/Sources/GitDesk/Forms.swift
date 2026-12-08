@@ -704,7 +704,7 @@ enum FormFields {
                                   value: \.templateName, editable: selected, applies: GD_SettingsField_templateName,
                                   edit: gd_edit_AppSettingsDialog_templateName)
         let templateText = f.lines("templateText", GD_AppSettingsDialog_templateText, has: \.has_templateText,
-                                   value: \.templateText, monospaced: false, height: TemplateList.height - 62,
+                                   value: \.templateText, monospaced: false, height: TemplateList.height - 112,
                                    editable: selected, applies: GD_SettingsField_templateText,
                                    edit: gd_edit_AppSettingsDialog_templateText)
         let templateFields = group([templateName, templateText])
