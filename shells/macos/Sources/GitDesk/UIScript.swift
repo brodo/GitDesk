@@ -276,7 +276,7 @@ final class UIScript {
     /// for 30 seconds, and again every 30, with what is to run its next step.
     private var watcher: DispatchSourceTimer?
 
-    private static func startWatching() -> DispatchSourceTimer {
+    private nonisolated static func startWatching() -> DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "org.gitdesk.uiscript.trace"))
         timer.schedule(deadline: .now() + 5, repeating: 5)
         timer.setEventHandler {
