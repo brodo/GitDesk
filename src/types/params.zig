@@ -498,6 +498,14 @@ pub const CopyParams = struct {
     remote: ?[]const u8 = null,
 };
 
+/// What Export as ZIP… writes the files of: the tag an item of a commit's menu carries, else the
+/// branch of a branch's menu, else the commit of a commit's menu.
+pub const ExportParams = struct {
+    sha: ?[]const u8 = null,
+    branch: ?[]const u8 = null,
+    tag: ?[]const u8 = null,
+};
+
 pub const CherryPickParams = struct {
     sha: ?[]const u8 = null,
     shas: ?[]const []const u8 = null,

@@ -213,6 +213,9 @@ Not run by anyone:
   stays; no smoke part drives it
 - [ ] A removed repository's folder moved by the shell's `Folder.Trash` to the Trash of the
   home's volume; the smoke test moves one to the Trash of a disk image of its own
+- [ ] The save panel of Export as ZIP… and Save as Patch…, by a person: its title, its button,
+  the name proposed and its extension kept as typed over, and the file written where it was
+  picked; the smoke test answers the panel in place of a person, and so never types in it
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
   not among the terminals the shell knows: its bundle identifier is not known for sure

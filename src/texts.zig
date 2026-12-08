@@ -292,6 +292,15 @@ pub const create_tag_ellipsis = "Create Tag\u{2026}";
 pub const cherry_pick_commit_ellipsis = "Cherry-pick Commit\u{2026}";
 pub const copy_sha = "Copy SHA";
 pub const copy_tag = "Copy Tag";
+// What a commit's and a branch's menus write to a file: the files as a ZIP, the commits as a patch,
+// each in the save panel, which these title and whose button they word; the item that exports a
+// tag's files names it and is its model's.
+pub const export_as_zip_ellipsis = "Export as ZIP\u{2026}";
+pub const save_as_patch_ellipsis = "Save as Patch\u{2026}";
+pub const export_as_zip = "Export as ZIP";
+pub const save_as_patch = "Save as Patch";
+pub const export_button = "Export";
+pub const save_button = "Save";
 
 // The stash view (`stash.restore`, `stash.discard`).
 pub const stashed_changes = "Stashed Changes";

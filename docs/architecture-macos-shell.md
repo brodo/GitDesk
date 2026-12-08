@@ -559,7 +559,11 @@ Why: [ADR 0045](adr/index.md#0045).
   [conventions](ux/macos-conventions.md#open-panels)), and resolved with nothing opened where
   the panel is cancelled, which is no failure. The panel is modal to no more than its window, so
   a second opens beside the first and each resolves its own effect; a UI script answers the
-  panels in place of a person, the first opened first. An address on the web (`web`) opens in
+  panels in place of a person, the first opened first. The place a file is saved at
+  (`External.SaveAs`) is picked in the platform's save panel (`SavePanel`,
+  [conventions](ux/macos-conventions.md#save-panels)), with the name, title and button the core
+  words, and is resolved with the path picked, or failed as `Cancelled` where the panel is
+  cancelled; a UI script answers it as it answers the chooser. An address on the web (`web`) opens in
   the default browser with `NSWorkspace.open` (`Browser`); under a UI script no browser opens,
   and the script answers the addresses as opened or as refused, in the order they were asked. It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the

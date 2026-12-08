@@ -104,6 +104,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CompleteWelcome" => "Couldn't Save Your Name and Email",
         .@"Op.ContinueOperation" => "Couldn't Continue",
         .@"Op.CopyToClipboard" => "Couldn't Copy",
+        .@"Op.ExportArchive" => "Couldn't Export the Files",
+        .@"Op.SavePatch" => "Couldn't Save the Patch",
         .@"Op.CreateBranch" => "Couldn't Create the Branch",
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
@@ -225,6 +227,7 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
         .@"Clipboard.Copy" => "copy to the clipboard",
         // The trash is the platform's word (docs/adr/index.md#0122).
         .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
+        .@"External.SaveAs" => |save| must(a.print("ask where to save {s}", .{save.name})),
         else => "do this",
     };
     if (said.len == 0) return must(a.print("Couldn't {s}: {s}", .{ what, why }));
@@ -529,6 +532,8 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.EditCommitMessage" => "Editing the commit message\u{2026}",
         .@"Op.CreateTag" => "Creating the tag\u{2026}",
         .@"Op.DeleteTag" => "Deleting the tag\u{2026}",
+        .@"Op.ExportArchive" => "Exporting the files\u{2026}",
+        .@"Op.SavePatch" => "Saving the patch\u{2026}",
         .@"Op.LoadHistory" => "Loading the history\u{2026}",
         .@"Op.SetRepositoryAlias" => "Saving the alias\u{2026}",
         .@"Op.RemoveAlias" => "Removing the alias\u{2026}",

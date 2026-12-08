@@ -266,6 +266,15 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
         .@"Op.StashAndEditMessage" => &.{ .@"Git.StashPush", .{ .@"Git.Reword" = r }, popped(op, kept) },
+        // The place the person picks first, then the file written there.
+        .@"Op.ExportArchive" => &.{
+            .{ .@"External.SaveAs" = r.save },
+            if (kept.saved_to) |path| .{ .@"Git.Archive" = .{ .rev = r.rev, .path = path } } else null,
+        },
+        .@"Op.SavePatch" => &.{
+            .{ .@"External.SaveAs" = r.save },
+            if (kept.saved_to) |path| .{ .@"Git.FormatPatch" = .{ .shas = r.shas, .path = path } } else null,
+        },
         .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
         .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
         // The app core does these itself.

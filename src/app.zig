@@ -782,6 +782,7 @@ pub const Window = struct {
         return switch (projection) {
             .commitPushed => if (app.commitOf(argument)) |commit| commit.pushed else false,
             .commitTagged => if (app.commitOf(argument)) |commit| commit.tags.len != 0 else false,
+            .commitIsMerge => if (app.commitOf(argument)) |commit| commit.merge else false,
             .commitIsHead => app.commitIsHead(argument),
             .commitRewritable => app.rewritable(argument),
             .commitsRewriteUpstream => app.commitsRewriteUpstream(argument),
@@ -1110,6 +1111,7 @@ pub const Window = struct {
             .commitIsNotHead,
             .commitNotPushed,
             .commitHasTag,
+            .commitNotMerge,
             .selectedCommitsReorderable,
             .canEditMessage,
             => texts.selectedCommitsWithheld(a, M.ReasonOf(condition), reason, app.st().operation),

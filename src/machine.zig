@@ -162,6 +162,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitPushed, .of = .param(.sha), .type = bool },
         .{ .name = .commitTagged, .of = .param(.sha), .type = bool },
         .{ .name = .commitIsHead, .of = .param(.sha), .type = bool },
+        .{ .name = .commitIsMerge, .of = .param(.sha), .type = bool },
         .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
         // A reorder or a squash of the commits a drag dropped writes again a commit the upstream
         // holds, by the oldest of them or the commit the drop names, or it can't be told
@@ -514,6 +515,12 @@ pub const machine: uim.Machine = .{
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
         }, .why = t.ResetWithheld },
+        // git writes no patch of a merge.
+        .{ .name = .commitNotMerge, .reads = &.{
+            .param(.sha),
+            .projection(.commitIsMerge),
+            .window(.@"history.moving"),
+        }, .why = t.PatchWithheld },
         .{ .name = .commitIsNotHead, .reads = &.{
             .param(.sha),
             .projection(.commitIsHead),
@@ -1216,6 +1223,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText, .ends_call = true },
         // A repository's folder moved to the trash of the platform (ADR 0122).
         .{ .name = .@"Folder.Trash", .request = t.Path },
+        // The place of a file the call writes, which the person picks in the platform's save panel.
+        .{ .name = .@"External.SaveAs", .request = t.SaveAs, .result = t.Path },
+        // ---- files written of the subject's commits: their files as a ZIP, and their patches ----
+        .{ .name = .@"Git.Archive", .request = t.ArchiveRequest, .ends_call = true },
+        .{ .name = .@"Git.FormatPatch", .request = t.PatchRequest, .ends_call = true },
         // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },

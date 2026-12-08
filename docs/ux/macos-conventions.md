@@ -1025,16 +1025,20 @@ gutter and the text of a diff are `NSMenu`s the shell fills from the core's view
 an item is there while the event offers its action, and absent otherwise, but for Copy in the
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
-them; making a branch or a tag of it; and copying. The items of the menu of a diff's text are in
+them; making a branch or a tag of it; and what takes it out of GitDesk, Export as ZIP…, Save as
+Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. Export as ZIP… and Save as
+Patch… open the platform's save panel, a sheet of the window, titled by the item and with the
+name the core proposes. The items of the menu of a diff's text are in
 Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
 Check Out acts on the branch shown and the others on the current branch. The items of the menus
 of a changed file and a file of a commit are in File and Branch, and a commit's in Commit, where
 they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
-and a branch's Check Out in New Worktree…, Pin and Unpin, are in no menu of the menu bar, as their
-rows and lines have no selection
+and a branch's Check Out in New Worktree…, Pin, Unpin and Export as ZIP…, are in no menu of the
+menu bar, as their rows and lines have no selection, nor is a commit's Export … as ZIP… of a tag
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
-New Worktree…; Rename…, Copy Branch Name and Pin, or Unpin for a branch pinned; Delete…, absent
+New Worktree…; Rename…, Copy Branch Name, Pin, or Unpin for a branch pinned, and Export as ZIP…;
+Delete…, absent
 for the default branch. Check Out
 is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
 Check Out, which checks out the local branch that tracks it or makes one, and Copy Branch Name,
@@ -1361,6 +1365,24 @@ Repository › Open With… ⌥⇧⌘A opens the chooser of a program (`ProgramC
 Applications folder, applications alone, one at a time, with Open; a sheet of the repository's
 window, or a window of its own where that window has a sheet. Open opens the repository's folder
 with the application chosen; Cancel opens nothing, and nothing says so.
+
+## Save panels
+
+[File management](https://developer.apple.com/design/human-interface-guidelines/file-management)
+
+- **The platform's save panel is used to save,** with its folders, its tags and its field of
+  the name, as people know it.
+- **It proposes a useful name,** which people may type over, and keeps the extension of the
+  file's type.
+- **A save panel that exports is titled by the task,** and its button says what it does, as
+  Export.
+
+GitDesk: Export as ZIP… and Save as Patch… of a commit's and a branch's menus open the platform's
+save panel (`SavePanel` in `Effects.swift`), titled Export as ZIP or Save as Patch, with Export or
+Save, of the type ZIP or patch, with the name the core proposes, the repository's folder's and the
+short SHA or the ref, such as `gitdesk-1a2b3c4.zip`; a sheet of the repository's window, or a
+window of its own where that window has a sheet. Its button writes the file; Cancel writes
+nothing, and nothing says so.
 
 ## Buttons, text fields, pop-up buttons and toggles
 

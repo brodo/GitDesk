@@ -61,5 +61,8 @@ pub fn Of(comptime M: type) type {
         /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
         pins_of: ?[]const u8 = null,
         pins_after: ?[]const []const u8 = null,
+        /// Op.ExportArchive and Op.SavePatch: the file the person picked in the save panel, which
+        /// the call writes; null until the panel answered.
+        saved_to: ?[]const u8 = null,
     };
 }

@@ -135,6 +135,8 @@ pub const unrelated_histories = history.unrelated_histories;
 pub const the_compared_branch = history.the_compared_branch;
 pub const strategyDescription = history.strategyDescription;
 pub const deleteTags = history.deleteTags;
+pub const exportTag = history.exportTag;
+pub const savedName = history.savedName;
 pub const reorderCommits = history.reorderCommits;
 pub const moving = history.moving;
 

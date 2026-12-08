@@ -256,6 +256,13 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = commit },
             .{
+                .name = .@"commit.exportZip",
+                .do = .to(.@"Op.ExportArchive"),
+                .when = .oneCommitSelected,
+                .given = commit,
+            },
+            .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge, .given = commit },
+            .{
                 .name = .@"commit.copySha",
                 .do = .to(.@"Op.CopyToClipboard"),
                 .when = .oneCommitSelected,

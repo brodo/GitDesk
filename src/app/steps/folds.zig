@@ -106,6 +106,11 @@ pub fn fold(
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),
+        // The file the call writes: the save panel answers once.
+        .@"External.SaveAs" => {
+            Always.at(.saved_to_picked_once, kept.saved_to == null);
+            kept.saved_to = must(call.keep.dupe(u8, result.path));
+        },
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else {

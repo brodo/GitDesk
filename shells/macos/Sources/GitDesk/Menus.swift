@@ -69,6 +69,13 @@ enum SharedItems {
         SharedItem(title: GD_TEXT_create_tag_ellipsis, id: "createTag", action: GD_ACTION_commit_createTag,
                    send: gd_send_commit_createTag),
     ]
+    /// A commit's items that write it to a file: its files as a ZIP, and its patch.
+    static let commitFiles = [
+        SharedItem(title: GD_TEXT_export_as_zip_ellipsis, id: "exportZip", action: GD_ACTION_commit_exportZip,
+                   send: gd_send_commit_exportZip),
+        SharedItem(title: GD_TEXT_save_as_patch_ellipsis, id: "savePatch", action: GD_ACTION_commit_savePatch,
+                   send: gd_send_commit_savePatch),
+    ]
     /// A commit's items that copy its sha and its tag.
     static let commitCopies = [
         SharedItem(title: GD_TEXT_copy_sha, id: "copySha", action: GD_ACTION_commit_copySha,
@@ -203,8 +210,8 @@ enum Menus {
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
             commitItems(open, model, shown: shown, core: core)
         } else if shown.view == GD_VIEW_BranchContextMenu {
-            // Checking the branch out; renaming it, copying its name and pinning or unpinning it;
-            // deleting it. The global actions act on the branch of the menu while it is open.
+            // Checking the branch out; renaming it, copying its name, pinning or unpinning it and
+            // exporting its files; deleting it. The global actions act on the branch of the menu while it is open.
             open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
                 core.send(gd_send_branch_checkoutSelected)
             }
@@ -223,6 +230,8 @@ enum Menus {
             open.add(GD_TEXT_unpin, id: "menu.unpinBranch", action: GD_ACTION_branch_unpin, in: shown) {
                 core.send(gd_send_branch_unpin)
             }
+            open.add(GD_TEXT_export_as_zip_ellipsis, id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
+                     in: shown) { core.send(gd_send_branch_exportZip) }
             open.separate()
             open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
@@ -368,7 +377,7 @@ enum Menus {
 
     /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
     /// write a branch with the commit, cherry-picking it among them; those that make a branch or a
-    /// tag of it; and copying its sha or its tag.
+    /// tag of it; and those that take it out of GitDesk, to a file or by copying its sha or its tag.
     private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, shown: Shown, core: Core) {
         // Reorder counts the commits it moves, in the model's words.
         open.add(SharedItems.commitWrites, in: shown, core: core) { item in
@@ -390,6 +399,15 @@ enum Menus {
             }
         }
         open.separate()
+        // Its files as a ZIP and its patch, or that of the commits selected with it, then the files
+        // of each of its tags, beside copying.
+        open.add(SharedItems.commitFiles, in: shown, core: core)
+        for item in list(model.exportTags, model.exportTags_len) {
+            let tag = text(item.tag)
+            open.add(text(item.title), id: "menu.exportZip:\(tag)", action: GD_ACTION_tag_exportZip, in: shown) {
+                core.send(tag, gd_send_tag_exportZip)
+            }
+        }
         copyCommitItems(open, shown: shown, core: core)
     }
 
@@ -728,6 +746,7 @@ enum MainMenu {
         deleteTag = deleteTagItem
         commit.addItem(deleteTagItem)
         commit.addItem(.separator())
+        addShared(SharedItems.commitFiles, to: commit)
         addShared(SharedItems.commitCopies, to: commit)
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.

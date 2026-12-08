@@ -1,7 +1,7 @@
 // The shell effects: what the core asks the platform to do, such as opening a file, copying a
-// text or moving a removed repository's folder to the Trash. An effect this shell doesn't
-// implement fails; none is left without an answer. A failure is an error of the machine and
-// what the platform said, if anything: the core words it (ADR 0065).
+// text, asking where a file is saved or moving a removed repository's folder to the Trash. An
+// effect this shell doesn't implement fails; none is left without an answer. A failure is an error
+// of the machine and what the platform said, if anything: the core words it (ADR 0065).
 
 import AppKit
 import CGitDesk
@@ -31,6 +31,15 @@ enum Effects {
         }
         if let folder = gd_effect_Folder_Trash(effect.c)?.pointee {
             return trash(text(folder.path)) { core.finish(effect, failure: $0, gd_resolve_Folder_Trash) }
+        }
+        if let request = gd_effect_External_SaveAs(effect.c)?.pointee {
+            return SavePanel.save(request) { url in
+                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
+                CText.lend { text in
+                    var result = gd_Path(path: text(url.path))
+                    core.finish(effect, result: &result, gd_resolve_External_SaveAs)
+                }
+            }
         }
         core.fail(effect, Failure(error: GD_ERROR_Shell_Unsupported))
     }
@@ -231,6 +240,52 @@ enum Browser {
         let (address, done) = asked.removeFirst()
         done(said.map { Failure(error: GD_ERROR_Shell_Refused, said: $0) })
         return address
+    }
+}
+
+/// The place a file is saved at: the platform's save panel, with the name, the title and the
+/// button the core words, and the file's type, whose extension the panel keeps. It is a sheet of
+/// the key window, else a window of its own where that window has a sheet or there is none, as
+/// `ProgramChooser`'s panel is. A UI script answers it in place of a person, the first opened
+/// first (`answer`).
+@MainActor
+enum SavePanel {
+    /// The panels that are open, the first opened first, each with what it calls with the place
+    /// picked, or nil.
+    private static var open: [(panel: NSSavePanel, picked: (URL?) -> Void)] = []
+
+    /// Opens the panel `request` asks for, and calls `picked` on the main thread with the place
+    /// picked in it, or nil where it is cancelled.
+    static func save(_ request: gd_SaveAs, _ picked: @escaping (URL?) -> Void) {
+        let panel = NSSavePanel()
+        panel.title = text(request.title)
+        panel.prompt = text(request.prompt)
+        panel.nameFieldStringValue = text(request.name)
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = request.kind == GD_SavedFile_zip
+            ? [.zip] : [UTType(filenameExtension: "patch") ?? .plainText]
+        open.append((panel, picked))
+        let ended: (NSApplication.ModalResponse) -> Void = { response in
+            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
+            open.remove(at: index).picked(response == .OK ? panel.url : nil)
+        }
+        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
+            panel.beginSheetModal(for: window, completionHandler: ended)
+        } else {
+            panel.begin(completionHandler: ended)
+        }
+    }
+
+    /// Closes the first panel opened of those open as if the file `url` was picked in it, or as
+    /// its Cancel does where that is nil: a UI script's answer. It gives the name the panel
+    /// proposed, nil where none is open.
+    static func answer(_ url: URL?) -> String? {
+        guard !open.isEmpty else { return nil }
+        let (panel, picked) = open.removeFirst()
+        let proposed = panel.nameFieldStringValue
+        panel.cancel(nil)
+        picked(url)
+        return proposed
     }
 }
 

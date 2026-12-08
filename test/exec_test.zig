@@ -5537,6 +5537,68 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
     _ = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{"--list"} });
 }
 
+test "export: a commit, a branch and a tag are written as git archive writes a ZIP of them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "tag", "v1.0" });
+    _ = try s.git("work", &.{ "branch", "feature/x" });
+    try s.commitFile("work", "b.txt", "2\n", "Second");
+    const second = try revParse(s, "work", "HEAD");
+
+    const cases = [_]struct { rev: []const u8, as: []const u8 }{
+        .{ .rev = second, .as = second },
+        .{ .rev = "refs/tags/v1.0", .as = first },
+        .{ .rev = "refs/heads/feature/x", .as = first },
+    };
+    for (cases, 0..) |case, i| {
+        const file = try s.path(try std.fmt.allocPrint(s.arena(), "export-{d}.zip", .{i}));
+        try s.call(.@"Git.Archive", repo, .{ .rev = case.rev, .path = file });
+        const zip = try s.git("work", &.{ "archive", "--format=zip", case.as });
+        try expectEqualStrings(zip, try s.read(try std.fmt.allocPrint(s.arena(), "export-{d}.zip", .{i})));
+    }
+
+    // A ref that is not there, one that looks like an option, and a folder that is not there.
+    const nowhere = try s.path("nowhere.zip");
+    _ = try s.expectFailure(.@"Git.Archive", repo, .{ .rev = "refs/heads/gone", .path = nowhere });
+    _ = try s.expectFailure(.@"Git.Archive", repo, .{ .rev = "--list", .path = nowhere });
+    try expect(!try s.exists("nowhere.zip"));
+    _ = try s.expectFailure(.@"Git.Archive", repo, .{ .rev = second, .path = try s.path("no/folder/a.zip") });
+}
+
+test "export: commits are saved as one patch, the oldest first, which git am applies, the first commit too" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    const second = try revParse(s, "work", "HEAD");
+
+    const file = try s.path("two.patch");
+    try s.call(.@"Git.FormatPatch", repo, .{ .shas = &.{ first, second }, .path = file });
+    const patch = try s.read("two.patch");
+    const one = try s.git("work", &.{ "format-patch", "--stdout", "-1", first });
+    const two = try s.git("work", &.{ "format-patch", "--stdout", "-1", second });
+    try expectEqualStrings(try std.mem.concat(s.arena(), u8, &.{ one, two }), patch);
+
+    _ = try s.init("other");
+    _ = try s.git("other", &.{ "am", "--quiet", file });
+    try expectEqualStrings("Second\nFirst\n", try s.git("other", &.{ "log", "--format=%s" }));
+    try expectEqualStrings("2\n", try s.read("other/a.txt"));
+
+    // A commit that is not there, and a folder that is not there.
+    const gone = "0000000000000000000000000000000000000000";
+    _ = try s.expectFailure(.@"Git.FormatPatch", repo, .{ .shas = &.{gone}, .path = try s.path("gone.patch") });
+    const unwritten = try s.expectFailure(.@"Git.FormatPatch", repo, .{
+        .shas = &.{second},
+        .path = try s.path("no/folder/a.patch"),
+    });
+    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+}
+
 test "a branch whose upstream has another name pushes to it, by force too, as GitHub Desktop pushes" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -99,6 +99,9 @@
 #   tags                 one of a commit's two tags deleted from its menu, the cherry-pick dialog's
 #                        new branch, and amend mode entered after the warning of a force push,
 #                        its box ticked, and left
+#   exports              a commit's, a tag's and a branch's files exported as a ZIP and a commit
+#                        saved as a patch, each to a file the UI script picks in the save panel,
+#                        and the panel cancelled
 #   reorder              a drag of a commit held over the history's gaps and moves by the keys to
 #                        the same gaps, light and dark and in another accent color, and a move
 #                        that stashes first
@@ -190,9 +193,9 @@
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search branches pinned worktrees issues
-sidebar-size compare merge-preview settings new-repository repository-settings tags reorder squash edit-message
-patches dialogs conflict-marks remote remote-branches remotes copying open-with help shortcuts about notices
-clone-cancel accessibility repositories git-asks quit-at-start"
+sidebar-size compare merge-preview settings new-repository repository-settings tags exports reorder squash
+edit-message patches dialogs conflict-marks remote remote-branches remotes copying open-with help shortcuts about
+notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2882,6 +2885,60 @@ SCRIPT
 session
 test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
+}
+
+# ---- a commit, a tag and a branch written to files the save panel picks ----
+part_exports() {
+begin exports
+numbers_repo
+open_repo
+# The commit's menu exports its files and its tag's as a ZIP and saves its patch, the branch's menu
+# its files, each to the file the UI script picks in the save panel in place of a person, which
+# proposes a name of the repository's folder and the short SHA or the ref; a cancel writes nothing.
+git tag v1.0
+git branch topic HEAD~1
+head="$(git rev-parse HEAD)"
+short="$(git rev-parse --short=7 HEAD)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.history
+wait history.count
+rightclick commit:$head
+item menu.exportZip Export as ZIP…
+item menu.savePatch Save as Patch…
+item menu.exportZip:v1.0 Export v1.0 as ZIP…
+snapshot $out/14k-export-menu
+pick menu.exportZip
+snapshot $out/14l-export-save-panel
+save repo-$short.zip $tmp/commit.zip
+holds test -s $tmp/commit.zip
+rightclick commit:$head
+pick menu.savePatch
+save repo-$short.patch cancel
+gone dialog.title
+run test ! -e $tmp/commit.patch
+rightclick commit:$head
+pick menu.savePatch
+save repo-$short.patch $tmp/commit.patch
+holds test -s $tmp/commit.patch
+rightclick commit:$head
+pick menu.exportZip:v1.0
+save repo-v1.0.zip $tmp/tag.zip
+holds test -s $tmp/tag.zip
+rightclick sidebar.refs/heads/topic
+item menu.exportZip Export as ZIP…
+pick menu.exportZip
+save repo-topic.zip $tmp/branch.zip
+holds test -s $tmp/branch.zip
+quit
+SCRIPT
+session
+# Each ZIP holds the files of its commit; the patch is the commit's, as git format-patch writes it.
+for zip in commit:HEAD tag:v1.0 branch:topic; do
+    test "$(unzip -Z1 "$tmp/${zip%%:*}.zip")" = "$(git ls-tree -r --name-only "${zip#*:}")"
+    unzip -p "$tmp/${zip%%:*}.zip" numbers.txt | cmp - <(git show "${zip#*:}:numbers.txt")
+done
+grep -q '^Subject: \[PATCH\] Spell a number$' "$tmp/commit.patch"
 }
 
 # ---- commits moved by the keyboard ----

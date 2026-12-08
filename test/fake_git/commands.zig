@@ -969,6 +969,9 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush", .@"State.PinnedBranches" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
+        // The file a commit is written to is one the save panel picked outside the world's
+        // repositories.
+        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => true,
         else => false,
     };
 }
@@ -1336,6 +1339,8 @@ pub fn leaveWork(
             else => try world.allOf(a, effect, request, subject),
         },
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
+        // A file written halfway is outside the world.
+        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
@@ -2835,8 +2840,28 @@ pub fn run(
             if (missing) |tag| return world.fail("error: tag '{s}' not found.", .{tag});
         },
 
+        // ---- commits written to a file the save panel picked, which the world doesn't hold ----
+        .@"Git.Archive" => {
+            const repo = try world.subjectRepo(subject);
+            const rev = request.rev;
+            const found = if (std.mem.startsWith(u8, rev, "refs/tags/"))
+                refIn(repo.git.tags.items, rev["refs/tags/".len..]) != null
+            else if (std.mem.startsWith(u8, rev, "refs/heads/"))
+                refIn(repo.git.branches.items, rev["refs/heads/".len..]) != null
+            else
+                world.commitOf(rev) != null;
+            if (!found) return world.fail("fatal: not a valid object name: {s}", .{rev});
+        },
+        .@"Git.FormatPatch" => {
+            _ = try world.subjectRepo(subject);
+            for (request.shas) |sha| if (world.commitOf(sha) == null)
+                return world.fail("fatal: bad revision '{s}'", .{sha});
+        },
+
         // ---- the platform ----
         .@"Folder.Trash" => trash(world, request.path),
+        // The person picks a file of the name proposed, in a folder of no repository.
+        .@"External.SaveAs" => return .{ .path = try std.fmt.allocPrint(a, "/saved/{s}", .{request.name}) },
         // Nothing the world holds changes.
         .@"Clipboard.Copy" => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens

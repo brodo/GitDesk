@@ -252,6 +252,7 @@ fn selectedCommitsWords(comptime name: []const u8) []const u8 {
         .{ "notRewritable", "A merge commit is in the way: reorder commits after the last merge" },
         .{ "afterMerge", "A merge commit is in the way: edit the message of a commit after the last merge" },
         .{ "untagged", "The commit has no tag" },
+        .{ "merge", "A merge commit has no patch to save" },
     };
     for (words) |w| if (std.mem.eql(u8, w[0], name)) return w[1];
     @compileError("no words for the reason " ++ name);

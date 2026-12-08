@@ -336,6 +336,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does
   ([ADR 0253](docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)),
+  exporting the files of a commit, a branch or a tag as a ZIP, as `git archive` writes it, and
+  saving commits as a patch, as `git format-patch` writes them, each to a file picked in the
+  platform's save panel, as Tower does,
   and resolving, continuing and giving up the conflicts
   these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
   Desktop
@@ -694,11 +697,12 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 39 parts, each in sessions of its own on a repository and a state of its
+without a person in 48 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
-comparison, the tags, a `git am` and rebases stopped at patches, the dialogs, the settings,
+comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
+stopped at patches, the dialogs, the settings,
 what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what
 VoiceOver is told, a clone cancelled and the list of repositories, to git's questions through
 the askpass helper of the bundle and a quit as the app starts. The head of the script says what

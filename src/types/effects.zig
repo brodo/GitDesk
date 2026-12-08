@@ -273,6 +273,54 @@ pub const ClipboardText = struct {
     text: []const u8,
 };
 
+/// What a file saved holds, which the platform's save panel offers its type of.
+pub const SavedFile = enum {
+    /// The files of a commit, as `git archive --format=zip` writes them.
+    zip,
+    /// Commits as `git format-patch` writes them.
+    patch,
+};
+
+/// The file a call writes, whose place the person picks in the platform's save panel: the name it
+/// proposes, with its extension, and the panel's title and the button that saves, in the core's
+/// words. The answer is the path picked, absolute; a cancel fails the effect as `Cancelled`.
+pub const SaveAs = struct {
+    name: []const u8,
+    kind: SavedFile,
+    /// "Export as ZIP", "Save as Patch".
+    title: []const u8,
+    /// "Export", "Save".
+    prompt: []const u8,
+};
+
+/// The files of `rev`, a commit's sha or the full name of a ref, written to the file `path`,
+/// absolute, as `git archive --format=zip` writes them.
+pub const ArchiveRequest = struct {
+    rev: []const u8,
+    path: []const u8,
+};
+
+/// The commits `shas`, the oldest first, written to the file `path`, absolute, as
+/// `git format-patch --stdout` writes each, one after the other.
+pub const PatchRequest = struct {
+    shas: []const []const u8,
+    path: []const u8,
+};
+
+/// `Op.ExportArchive`: the files of `rev`, a commit's sha or the full name of a ref, to a file
+/// the person picks, which `save` proposes.
+pub const ArchiveExport = struct {
+    rev: []const u8,
+    save: SaveAs,
+};
+
+/// `Op.SavePatch`: the commits `shas`, the oldest first, to a file the person picks, which `save`
+/// proposes.
+pub const PatchExport = struct {
+    shas: []const []const u8,
+    save: SaveAs,
+};
+
 pub const CreateBranchRequest = struct {
     name: []const u8,
     from: ?[]const u8 = null,

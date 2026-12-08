@@ -137,6 +137,9 @@ pub const EditMessageWithheld = enum { moving, waiting, otherBranch, comparing, 
 /// The condition `commitHasTag`.
 pub const TagWithheld = enum { moving, notOne, untagged };
 
+/// The condition `commitNotMerge`: git writes no patch of a merge.
+pub const PatchWithheld = enum { moving, notOne, merge };
+
 pub const App = struct {
     welcomeCompleted: bool,
     hasRepositories: bool,

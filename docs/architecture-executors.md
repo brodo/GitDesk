@@ -31,6 +31,9 @@ Why: [ADR 0042](adr/index.md#0042).
     - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, and `Git.Reword`
       for a commit's message, which amends HEAD's alone
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
+    - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
+      commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
+      as `git format-patch --stdout -1` writes each, one after the other, the oldest first
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
     - the remotes: `Git.SetRemote` for the URL of a remote by its name, which adds one that is
       not there, `Git.RenameRemote`, `Git.RemoveRemote`, `Git.Fetch`, `Git.Pull`, `Git.Push`
@@ -50,8 +53,10 @@ Why: [ADR 0042](adr/index.md#0042).
     from on to off. No source is the shell's.
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
-    `External.Programs`, the editors and the terminals installed, and `Folder.Trash`,
-    which moves a repository's folder to the trash of the platform
+    `External.Programs`, the editors and the terminals installed, `External.SaveAs`, the
+    platform's save panel, which proposes the name the core gives, with the panel's title and
+    button in the core's words, and answers the path picked, or fails as `Cancelled`, and
+    `Folder.Trash`, which moves a repository's folder to the trash of the platform
     ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, an address on the web or the global
@@ -86,9 +91,9 @@ Why: [ADR 0042](adr/index.md#0042).
     [ADR 0258](adr/0258-gitdesk-ships-no-command-line-tool.md)).
 
     A case the settings don't name is one the shell can't: the action is absent, with no
-    reason, and no model shows it. Opening a web page or a file, git's config among them, is no
-    case: every shell can. The app core is created with what it uses of the settings,
-    `App.Given`, which `App.Given.of` makes from them (§6).
+    reason, and no model shows it. Opening a web page or a file, git's config among them, and
+    asking where a file is saved are no case: every shell can. The app core is created with what
+    it uses of the settings, `App.Given`, which `App.Given.of` makes from them (§6).
 - none
   - Operations: include or exclude a file, a hunk or lines, the filter of the changed files,
     commit options, merge strategy, entering or leaving amend mode, clearing a comparison

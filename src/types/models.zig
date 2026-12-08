@@ -473,12 +473,15 @@ pub const CommitMenuModel = struct {
     /// For a commit with more than one tag, an item per tag that deletes that one: it sends
     /// `tag.deleteOne` with the tag (docs/adr/index.md#0123).
     deleteTags: []const TagItem = &.{},
+    /// An item per tag of the commit that exports the files of that tag: "Export v1.0 as ZIP…". It
+    /// sends `tag.exportZip` with the tag.
+    exportTags: []const TagItem = &.{},
 };
 
 /// An item of a menu that acts on one tag: the tag its action carries, and the item's words.
 pub const TagItem = struct {
     tag: []const u8,
-    /// "Delete Tag v1.0".
+    /// "Delete Tag v1.0", "Export v1.0 as ZIP…".
     title: []const u8,
 };
 

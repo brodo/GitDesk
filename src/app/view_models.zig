@@ -54,6 +54,7 @@ pub fn of(
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
             .deleteTags = tagItems(a, app.tagsOf(params.sha)),
+            .exportTags = exportItems(a, app.tagsOf(params.sha)),
         },
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.
@@ -786,6 +787,13 @@ fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
     if (tags.len < 2) return &.{};
     const out = must(a.alloc(t.TagItem, tags.len));
     for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, &.{tag}).? };
+    return out;
+}
+
+/// An item per tag of `tags` that exports the files of that one.
+fn exportItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
+    const out = must(a.alloc(t.TagItem, tags.len));
+    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.exportTag(a, tag) };
     return out;
 }
 

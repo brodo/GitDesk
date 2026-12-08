@@ -144,6 +144,7 @@ pub fn lasting(
         .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
         .@"Git.Issues" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => false,
+        .@"External.SaveAs" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
         // It writes the objects of its merge, and a disk that is full makes it foresee nothing, as
         // any failure of its git does (`fake_git/commands.zig`).

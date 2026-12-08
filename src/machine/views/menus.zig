@@ -51,6 +51,9 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
             .{ .name = .@"branch.pin", .do = .to(.@"Op.PinBranch"), .when = .branchNotPinned },
             .{ .name = .@"branch.unpin", .do = .to(.@"Op.UnpinBranch"), .when = .branchPinned },
+            // The files of the branch's tip, as Tower's menu of a branch exports them
+            // (docs/decisions.md).
+            .{ .name = .@"branch.exportZip", .do = .to(.@"Op.ExportArchive") },
             .{ .name = .dismiss, .do = .back },
         },
     },
@@ -214,6 +217,12 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.Tag,
             },
             .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick },
+            // The files of the commit, or of one of its tags, to a ZIP; the patch of the commit, or
+            // of the commits selected with it but merges, as Tower's menu of a commit offers them
+            // (docs/decisions.md).
+            .{ .name = .@"commit.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .oneCommitSelected },
+            .{ .name = .@"tag.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .commitHasTag, .payload = t.Tag },
+            .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge },
             .{ .name = .dismiss, .do = .back },
         },
     },

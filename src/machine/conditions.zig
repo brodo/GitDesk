@@ -768,6 +768,15 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// One commit is named, and it is no merge: git writes a patch of it. Not while commits are
+        /// moved by the keyboard.
+        pub fn commitNotMerge(sha: ?[]const u8, merge: ?bool, isMoving: bool) uim.Holds(t.PatchWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (sha == null) return .{ .no = .notOne };
+            if (merge != false) return .{ .no = .merge };
+            return .yes;
+        }
+
         /// The commit named is not HEAD: it is checked out.
         pub fn commitIsNotHead(sha: ?[]const u8, head: ?bool, isMoving: bool) uim.Holds(t.CheckoutCommitWithheld) {
             if (isMoving) return .{ .no = .moving };

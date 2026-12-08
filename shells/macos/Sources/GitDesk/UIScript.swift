@@ -156,6 +156,9 @@
 //   chooser <path>       until a panel that chooses the program a folder opens with is open, and
 //                        answers the first opened with the application at the path, or cancels it
 //                        where the path is `cancel`, in place of a person
+//   save <name> <path>   until a save panel is open, and answers the first opened with the file at
+//                        the path, or cancels it where the path is `cancel`, in place of a person;
+//                        it fails where the panel proposed another name
 //   browser <address>    until an address of the web is asked to open, which no browser opens under
 //                        a script, and answers the first asked as opened; it fails where it is
 //                        another address
@@ -421,7 +424,7 @@ final class UIScript {
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
         "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
-        "sidebarwidth", "leave", "toolbar", "activate", "chooser", "browser", "browserrefuses", "quit",
+        "sidebarwidth", "leave", "toolbar", "activate", "chooser", "save", "browser", "browserrefuses", "quit",
     ]
 
     /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
@@ -1393,7 +1396,7 @@ final class UIScript {
     }
 
     /// The app and what is outside its views: the clipboard, the app made active, its appearance,
-    /// the program chooser and the browser answered, a shell command, a snapshot, the calls that
+    /// the program chooser, the save panel and the browser answered, a shell command, a snapshot, the calls that
     /// run, and a quit.
     private func appCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
@@ -1413,6 +1416,10 @@ final class UIScript {
         case "chooser":
             let application = argument == "cancel" ? nil : URL(fileURLWithPath: argument)
             if !ProgramChooser.answer(application) { return retry("the program chooser is not open") }
+        case "save":
+            let url = rest == "cancel" ? nil : URL(fileURLWithPath: rest)
+            guard let proposed = SavePanel.answer(url) else { return retry("no save panel is open") }
+            if proposed != argument { fail("the save panel proposed \(proposed)") }
         case "browser", "browserrefuses":
             let said = command[0] == "browser" ? nil : rest
             guard let address = Browser.answer(refusing: said) else { return retry("no address is asked to open") }

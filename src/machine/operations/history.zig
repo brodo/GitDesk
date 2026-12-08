@@ -6,6 +6,9 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
 
+/// A save panel cancelled closes the menu it was asked from, with no error.
+const saved_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};
+
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
 pub const operations: []const uim.def.Operation = &.{
@@ -159,6 +162,31 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.Tags,
         .keeps_of = kept.Of,
         .subject = true,
+    },
+    // The files of a commit, a branch or a tag as `git archive --format=zip` writes them, and
+    // commits as `git format-patch` writes them, each to a file the person picks in the save panel,
+    // whose name the app core proposes. A cancel of the panel writes nothing, and shows no error.
+    .{
+        .name = .@"Op.ExportArchive",
+        .effects = &.{ .@"External.SaveAs", .@"Git.Archive" },
+        .then = .back,
+        .errors = saved_cancelled,
+        .params = t.ExportParams,
+        .request = t.ArchiveExport,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+    },
+    .{
+        .name = .@"Op.SavePatch",
+        .effects = &.{ .@"External.SaveAs", .@"Git.FormatPatch" },
+        .then = .back,
+        .errors = saved_cancelled,
+        .params = t.MaybeSha,
+        .request = t.PatchExport,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
     },
     // Load another page of commits for the history list.
     .{

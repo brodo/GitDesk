@@ -143,6 +143,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
         .@"Op.OpenHelp" => return helpRequest(p),
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
+        .@"Op.ExportArchive" => return archiveExport(a, app, p),
+        .@"Op.SavePatch" => return patchExport(a, app, p.sha orelse return invalid(op, "no commit is named")),
 
         // ---- branches ----
         .@"Op.CreateBranch" => .{
@@ -632,6 +634,62 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
         // The action is offered while text of the diff shown is selected.
         .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.diffText().?, app.shared.layout == .words),
     });
+}
+
+/// The files Export as ZIP… writes: those of the tag its item carries, else of the branch of the
+/// menu, else of the commit, each by its full name; the file proposed is named by the tag, the
+/// branch or the commit's short SHA.
+fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepared(.@"Op.ExportArchive") {
+    const op = .@"Op.ExportArchive";
+    const rev: []const u8, const what: []const u8 = if (p.tag) |tag|
+        .{ must(a.print("refs/tags/{s}", .{tag})), tag }
+    else if (p.branch) |branch|
+        .{ must(a.print("refs/heads/{s}", .{branch})), branch }
+    else if (p.sha) |sha|
+        .{ dupe(a, sha), texts.shortSha(sha) }
+    else
+        return invalid(op, "nothing to export is named");
+    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    return .{ .request = .{ .rev = rev, .save = .{
+        .name = texts.savedName(a, forms.lastPart(repository), what, .zip),
+        .kind = .zip,
+        .title = M.texts.export_as_zip,
+        .prompt = M.texts.export_button,
+    } } };
+}
+
+/// The commits Save as Patch… writes, the oldest first: those selected, where the menu's commit
+/// `sha` is one of them, else that one, without merges, of which git writes no patch. The file
+/// proposed is named by the short SHA of the one, or of the oldest and the newest.
+fn patchExport(a: Allocator, app: *const Window, sha: []const u8) Rt.Prepared(.@"Op.SavePatch") {
+    const op = .@"Op.SavePatch";
+    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    const picked = app.selection.commits.get() orelse &.{};
+    var shas: std.ArrayList([]const u8) = .empty;
+    if (forms.contains(picked, sha)) {
+        // The list is the newest first.
+        const listed = app.listedCommits();
+        var i = listed.len;
+        while (i > 0) {
+            i -= 1;
+            const one = listed[i];
+            if (!one.merge and forms.contains(picked, one.sha)) must(shas.append(a, dupe(a, one.sha)));
+        }
+    } else if (!(if (app.commitOf(sha)) |one| one.merge else false)) {
+        must(shas.append(a, dupe(a, sha)));
+    }
+    if (shas.items.len == 0) return invalid(op, "git writes no patch of a merge");
+    const oldest = texts.shortSha(shas.items[0]);
+    const what = if (shas.items.len == 1)
+        oldest
+    else
+        must(a.print("{s}-{s}", .{ oldest, texts.shortSha(shas.items[shas.items.len - 1]) }));
+    return .{ .request = .{ .shas = shas.items, .save = .{
+        .name = texts.savedName(a, forms.lastPart(repository), what, .patch),
+        .kind = .patch,
+        .title = M.texts.save_as_patch,
+        .prompt = M.texts.save_button,
+    } } };
 }
 
 /// A selection of the text of the diff shown holds places of its rows, of the layout Words in

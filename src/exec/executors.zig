@@ -47,6 +47,7 @@ const branches = @import("branches.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
 const tags = @import("tags.zig");
+const exports = @import("exports.zig");
 const worktrees = @import("worktrees.zig");
 const rewrite = @import("rewrite.zig");
 const watcher = @import("watcher.zig");
@@ -125,6 +126,9 @@ pub const routed = [_]M.Effect{
     .@"Git.StashDrop",
     .@"Git.Tag",
     .@"Git.TagDelete",
+    // Commits written to a file the person picked: their files as a ZIP, and their patches.
+    .@"Git.Archive",
+    .@"Git.FormatPatch",
     // Worktrees.
     .@"Git.WorktreeAdd",
     .@"Git.WorktreeRemove",
@@ -416,6 +420,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.StashDrop" => stash.drop(work),
         .@"Git.Tag" => tags.create(work, request),
         .@"Git.TagDelete" => tags.delete(work, request),
+        .@"Git.Archive" => exports.archive(work, request),
+        .@"Git.FormatPatch" => exports.formatPatch(work, request),
         .@"Git.WorktreeAdd" => worktrees.add(work, request),
         .@"Git.WorktreeRemove" => worktrees.remove(work, request),
         .@"Git.SetRemote" => remote.setRemote(work, request),

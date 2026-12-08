@@ -147,6 +147,20 @@ pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
     return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, tags) }));
 }
 
+/// The item of a commit's menu that exports the files of its tag `tag`: "Export v1.0 as ZIP…".
+pub fn exportTag(a: Allocator, tag: []const u8) []const u8 {
+    return must(a.print("Export {s} as ZIP\u{2026}", .{tag}));
+}
+
+/// The name of the file Export as ZIP… and Save as Patch… propose: the repository's folder `name`
+/// and `what`, a short SHA or the name of a ref, a slash of which becomes a dash, with the
+/// extension of `kind`: "gitdesk-1a2b3c4.zip", "gitdesk-feature-login.zip".
+pub fn savedName(a: Allocator, name: []const u8, what: []const u8, kind: t.SavedFile) []const u8 {
+    const ref = must(a.dupe(u8, what));
+    std.mem.replaceScalar(u8, ref, '/', '-');
+    return must(a.print("{s}-{s}.{s}", .{ name, ref, @tagName(kind) }));
+}
+
 /// The item of a commit's menu that moves `count` commits by the keyboard: "Reorder Commit",
 /// "Reorder 3 Commits…"
 /// (docs/adr/index.md#0184).

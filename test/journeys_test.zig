@@ -13,6 +13,7 @@ test {
     _ = @import("journey_pinned.zig");
     _ = @import("journey_history.zig");
     _ = @import("journey_search.zig");
+    _ = @import("journey_exports.zig");
     _ = @import("journey_issues.zig");
     _ = @import("journey_dialogs.zig");
     _ = @import("journey_worktrees.zig");
