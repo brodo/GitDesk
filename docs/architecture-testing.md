@@ -393,7 +393,9 @@ machine of its own. The failed job's summary names the seeds of the simulation t
 with what each said, and `tools/slot.sh test zig build test-sim`, which runs them again, as
 they are fixed; where no seed failed, it points to the log. Its artifact `histories` holds
 `zig-out/histories/` and the run's log, as the daily job's does. uim's repository runs its
-suite so too, in its own job; uim takes no package.
+suite so too, in its own job; uim takes no package. These jobs and the smoke test's below are
+where the full runs happen: a milestone ends when they pass for its commit of `main`, and a
+Mac runs a step's checks alone (`CLAUDE.md`, "Commands").
 
 The job `.github/workflows/smoke-test.yml` runs the smoke test of the macOS shell on each push
 to `main`, and by hand from the Actions page, where it takes the parts to run, on GitHub's
@@ -406,7 +408,7 @@ fails ends no other: the whole takes some 40 minutes, a part is ended after 7, a
 left is ended after it. The job is green only where every part passed. Its artifact
 `smoke-test`, kept 30 days whether the run passed or failed, holds each part's log as
 `<part>.log`, and in `<part>/` the window's snapshots, the UI scripts and the sessions' logs,
-with what a session that hung left; the snapshots of a change of layout are looked at there. The
+with what a session that hung left: the snapshots of every part for the commit of `main`. The
 job's summary says each part's outcome and time, and of each part that failed the lines of the
 UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
 which runs it alone.

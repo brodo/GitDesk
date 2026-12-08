@@ -157,8 +157,7 @@ jobs:
         with:
           name: smoke-test
           # The parts' repositories are left out: what is in them, the snapshots and logs are not.
-          # They are kept for some weeks, as the snapshots of a change of layout are looked at
-          # after it is pushed.
+          # They are kept for some weeks: the snapshots of every part for a commit of main.
           path: |
             ${{ runner.temp }}/smoke/*.log
             ${{ runner.temp }}/smoke/*.tsv

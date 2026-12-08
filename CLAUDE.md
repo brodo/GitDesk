@@ -34,8 +34,8 @@ and hash in `build.zig.zon`, as the dependency `uim`.
 - **A change to it** is made in `~/repos/uim`, committed there, and tried against GitDesk
   before it is pushed: `zig build <step> --fork=/Users/brodo/repos/uim` in GitDesk builds with
   the checkout in place of the fetched commit, as `zig build test-fast --fork=…` does. Then it
-  is pushed, only when the user asks, and GitDesk's `build.zig.zon` takes the new commit:
-  its URL, and the hash `zig fetch <url>` prints.
+  is pushed, at a milestone's end or when the user asks (below), and GitDesk's `build.zig.zon`
+  takes the new commit: its URL, and the hash `zig fetch <url>` prints.
 - **The fingerprint** in uim's `build.zig.zon` stays as it is: it names the package.
 - **Its issues** are GitDesk's issues of `git issue`, with the label `uim` (below).
 
@@ -67,7 +67,7 @@ before you read, create or change an issue.
   in its place in this line. A gap has none.
 - **A milestone starts with its decisions:** the main session puts the issues of it that have
   `needs-decision` to the user, all at once, before its first step.
-- **A milestone ends with a pass over the open gaps,** before its full runs: each becomes a
+- **A milestone ends with a pass over the open gaps,** before its runs of CI: each becomes a
   todo, is put to the user as a limit, or stays, with the reason in a comment where it is not
   plain.
 - **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
@@ -99,12 +99,12 @@ before you read, create or change an issue.
 
 ## Commands
 
-Zig 0.17.1. A step is done when its checks pass, and a milestone when the full runs do.
+Zig 0.17.1. A step is done when its checks pass on this Mac, and a milestone when the runs of
+CI for its commit of `main` do.
 
 **A step** runs `zig build test-fast`: the tests of the machine, the app core, its journeys,
 the layers, the executors' parsers and a brief exploration in half a minute, with no slot and
-no git. It runs no full
-suite and no smoke test. Beside it:
+no git. It runs no full suite and not the whole smoke test. Beside it:
 
 - a step that changes an executor runs the tests against real git of what it changed
   (`test/exec_test.zig`), those whose names hold the words of the filter, in a slot:
@@ -117,21 +117,17 @@ suite and no smoke test. Beside it:
 - a step that changes uim runs the library's suite in `~/repos/uim`, the one run the library
   has, and GitDesk's checks with `--fork=/Users/brodo/repos/uim` (above).
 
-**A milestone** ends with the full runs, each once, on `main` with every step of it merged:
-
-```bash
-zig build test
-```
-
-```bash
-cd ~/repos/uim; zig build test
-```
-
-```bash
-zig build smoke
-```
-
-What they find is fixed before the milestone is marked complete.
+**A milestone** ends on the runs of CI, all green, for the commit of `main` with every step of
+it merged. The main session pushes `main` unasked, after uim's `main` where the milestone
+changed uim, and the push starts GitDesk's "Full suite" (`zig build test`, some 90 minutes) and
+"Smoke test" (every part, some 40), and uim's "Suite" (some 10). `gh run list --commit <sha>`
+names them; each is watched in the background with `gtimeout 3h gh run watch <id> --exit-status`,
+never in a shell loop or on a schedule, and read with `gh run view <id>`, whose summary names
+the seeds or the parts that failed; a failing run's artifact is downloaded into the scratch
+space with `gh run download <id>`. A run that GitHub cancels because no runner took the job
+("The job was not acquired by Runner") is no failure of the code: it is rerun with
+`gh run rerun <id>`. What the runs find is fixed before the milestone is marked complete.
+`zig build test` and `zig build smoke` stay for a person to run on a Mac.
 
 `zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
 runs the app; `zig build install-app` builds it as it ships and installs it as
@@ -179,11 +175,10 @@ after a change to it.
 - **Work on `main`.** It is the only branch that lasts. Two steps that touch different parts
   may each be built on a short-lived branch in a worktree of its own: each is rebased onto
   `main`, checked again there, fast-forwarded into `main` one at a time, and deleted with its
-  worktree. Only one of them runs the smoke test at a time, and at most two run
-  `zig build test` at once: its simulation takes four cores, and a suite that takes four
-  minutes alone takes twenty beside five others. `tools/slot.sh` holds that for every
-  worktree: a suite and the smoke test are run through it, by the main session and by every
-  sub-agent, and wait there for a slot (below).
+  worktree. Only one of them runs parts of the smoke test at a time, and at most two run the
+  tests against git or uim's suite at once: uim's simulations take four cores. `tools/slot.sh`
+  holds that for every worktree: a suite and the smoke test are run through it, by the main
+  session and by every sub-agent, and wait there for a slot (below).
 - **What can be built side by side is started unasked.** When the main session hands a step
   to a sub-agent, it starts the other issues of the milestone that nothing blocks, that wait
   for no decision and that touch different parts, each in a worktree of its own, and names
@@ -192,7 +187,9 @@ after a change to it.
   commit per step, and per step of an ADR that has steps. A commit of docs and
   comments alone needs no test run: `zig build` and `zig fmt --check` where it touches a code
   file. Its subject is 72 characters at most and says what changed; what else there is to say
-  is its body. Never push unless asked.
+  is its body. Push only at a milestone's end (above) or when asked, and no branch for the runs
+  of CI. A push cancels the runs in progress on `main`: one that isn't a milestone's end waits
+  for a run whose result is wanted, unless the user says otherwise.
 - **A session that starts runs `git worktree list`** and tells the user of a worktree whose
   branch is in `main`, or that no agent works in.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
@@ -208,10 +205,10 @@ after a change to it.
   laid out is checked against [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md)
   before it is built: the section of its component, which is written first, from Apple's
   Human Interface Guidelines, where the doc has none. Where they leave a choice, it is a
-  proposal. The window's snapshots of the smoke test are looked at before such a change is
-  merged. They are shown to the user first where the layout or the look changes: a new view, a
-  new component, a control that moves. A change of wording, or a control added to a dialog
-  that exists, is merged once its checks pass, and named to the user in a line.
+  proposal. The window's snapshots of the parts of the smoke test it runs are looked at before
+  such a change is merged. They are shown to the user first where the layout or the look
+  changes: a new view, a new component, a control that moves. A change of wording, or a control
+  added to a dialog that exists, is merged once its checks pass, and named to the user in a line.
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
@@ -275,8 +272,8 @@ after a change to it.
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
   carries the rules a brief would repeat, with the ADR or the issue as its brief, then check
   its diff. Run `zig build test-fast` and `zig fmt --check` on what it changed, and again after
-  a rebase onto a `main` that moved; the full suite and the smoke test wait for the end of the
-  milestone.
+  a rebase onto a `main` that moved; the full suite and the whole smoke test are the runs of CI
+  at the milestone's end.
 - A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
   runs on.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
@@ -286,7 +283,7 @@ after a change to it.
   a command that takes long in the background and wait for its notification, or in the
   foreground with a timeout.
 - Run a suite, the smoke test and an end-to-end test of one feature in a slot, never bare:
-  `tools/slot.sh test zig build test`, in `~/repos/uim`
+  `tools/slot.sh test zig build test-git -Dtest-filter=<words>`, in `~/repos/uim`
   `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`, and
   `tools/slot.sh smoke …` for what drives the app on the display, such as
   `tools/slot.sh smoke zig build smoke -- split`. The script waits where no
