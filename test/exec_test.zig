@@ -8697,3 +8697,159 @@ test "a clone that stores files with Git LFS gets its hooks, and its files where
     try expectEqualStrings("git-lfs filter-process", std.mem.trimEnd(u8, filter, "\n"));
     try expectEqualStrings("one\x00two\n", try s.read("pulled/big.bin"));
 }
+
+// What git does that the proposals of stacked branches and of workflows rely on
+// (docs/adr/proposed/a-branch-is-stacked-on-its-parent.md,
+// docs/adr/proposed/branches-follow-a-workflow.md).
+
+/// The value of `key` in the config of the repository in the folder `sub`; null where it is not set,
+/// which `git config --get` says with exit code 1.
+fn configValue(s: *Sandbox, sub: []const u8, key: []const u8) !?[]const u8 {
+    const out = try s.gitOutput(sub, &.{ "config", "--get", key });
+    if (out.code == 1) return null;
+    try expectEqual(0, out.code);
+    return std.mem.trimEnd(u8, out.stdout, "\n");
+}
+
+/// Whether `ancestor` is an ancestor of `of`, or the same commit, in the repository in `sub`.
+fn isAncestor(s: *Sandbox, sub: []const u8, ancestor: []const u8, of: []const u8) !bool {
+    const out = try s.gitOutput(sub, &.{ "merge-base", "--is-ancestor", ancestor, of });
+    return out.code == 0;
+}
+
+test "stacked branches: a key of a branch's own in git's config goes with it as git renames, copies and deletes it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "branch", "feature" });
+    _ = try s.git("work", &.{ "branch", "child", "feature" });
+    _ = try s.git("work", &.{ "config", "branch.feature.gitdeskParent", "main" });
+    _ = try s.git("work", &.{ "config", "branch.child.gitdeskParent", "feature" });
+    _ = try s.git("work", &.{ "config", "gitflow.branch.feature.base", "main" });
+
+    // `git branch -m` renames the section `branch.<name>`, every key in it, a key git doesn't know
+    // too; a key of another section that names the branch stays under the old name, and so does
+    // the value of another branch's key that names it.
+    _ = try s.git("work", &.{ "branch", "-m", "feature", "topic" });
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.topic.gitdeskParent")).?);
+    try expectEqual(null, try configValue(s, "work", "branch.feature.gitdeskParent"));
+    try expectEqualStrings("main", (try configValue(s, "work", "gitflow.branch.feature.base")).?);
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.topic.base"));
+    try expectEqualStrings("feature", (try configValue(s, "work", "branch.child.gitdeskParent")).?);
+
+    // `git branch -c` copies the section; `git branch -D` removes it.
+    _ = try s.git("work", &.{ "branch", "-c", "topic", "copy" });
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.copy.gitdeskParent")).?);
+    _ = try s.git("work", &.{ "branch", "--quiet", "-D", "copy" });
+    try expectEqual(null, try configValue(s, "work", "branch.copy.gitdeskParent"));
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.topic.gitdeskParent")).?);
+
+    // git reads a key whatever the case of its name, and lists it in lower case.
+    const listed = try s.git("work", &.{ "config", "--get-regexp", "^branch\\..*\\.gitdeskparent$" });
+    try expectSays(listed, "branch.topic.gitdeskparent main");
+}
+
+test "stacked branches: rebase --update-refs moves the branches of a line onto the trunk, not one beside it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "base.txt", "base\n", "Base");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "a" });
+    try s.commitFile("work", "a.txt", "a\n", "A");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "b" });
+    try s.commitFile("work", "b.txt", "b\n", "B");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "c" });
+    try s.commitFile("work", "c.txt", "c\n", "C");
+    // A second child of `a`, beside `b`.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side", "a" });
+    try s.commitFile("work", "side.txt", "side\n", "Side");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "main.txt", "main\n", "Main");
+
+    // One rebase of the last branch of the line moves the branches under it with it.
+    _ = try s.git("work", &.{ "rebase", "--quiet", "--update-refs", "main", "c" });
+    try expect(try isAncestor(s, "work", "main", "a"));
+    try expect(try isAncestor(s, "work", "a", "b"));
+    try expect(try isAncestor(s, "work", "b", "c"));
+    try expectEqualStrings("3\n", try s.git("work", &.{ "rev-list", "--count", "main..c" }));
+    // The branch beside it stays on `a` as it was: a tree of branches is one rebase per leaf.
+    try expect(!try isAncestor(s, "work", "a", "side"));
+    // The mark "Behind parent": the commits of the parent the branch lacks, `main`'s and the copy
+    // of `a`'s, beside its own and the old `a`'s.
+    try expectEqualStrings("2\n", try s.git("work", &.{ "rev-list", "--count", "side..a" }));
+    try expectEqualStrings("2\t2\n", try s.git("work", &.{ "rev-list", "--left-right", "--count", "a...side" }));
+}
+
+test "stacked branches: after its parent is squashed into the trunk, a stack restacks by the commits it was on" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "x.txt", "0\n", "Base");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "a" });
+    try s.commitFile("work", "x.txt", "1\n", "A1");
+    try s.commitFile("work", "x.txt", "2\n", "A2");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "b" });
+    try s.commitFile("work", "y.txt", "y\n", "B");
+    const b_commit = try s.revParse("work", "b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "c" });
+    try s.commitFile("work", "z.txt", "z\n", "C");
+    const c_commit = try s.revParse("work", "c");
+    // `a` is squashed into `main`, as a pull request is merged by a squash, and deleted.
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "merge", "--quiet", "--squash", "a" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "A (#1)" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "-D", "a" });
+
+    // A rebase of the stack onto `main` alone takes `a`'s commits along, which conflict with the
+    // squash.
+    try expect(try s.tryGit("work", &.{ "rebase", "--quiet", "--update-refs", "main", "c" }) != null);
+    _ = try s.git("work", &.{ "rebase", "--abort" });
+
+    // One interactive rebase whose steps are each branch's own commits, from the commit it was
+    // based on, with `update-ref` after each but the last: `b` and `c` land on `main` together.
+    try s.write("todo", try std.fmt.allocPrint(
+        s.arena(),
+        "pick {s} B\nupdate-ref refs/heads/b\npick {s} C\n",
+        .{ b_commit, c_commit },
+    ));
+    const editor = try std.fmt.allocPrint(s.arena(), "sequence.editor=cp '{s}'", .{try s.path("todo")});
+    _ = try s.git("work", &.{ "-c", editor, "rebase", "--quiet", "-i", "--onto", "main", "c", "c" });
+    try expectEqualStrings("1\n", try s.git("work", &.{ "rev-list", "--count", "main..b" }));
+    try expectEqualStrings("1\n", try s.git("work", &.{ "rev-list", "--count", "b..c" }));
+    try expect(try isAncestor(s, "work", "b", "c"));
+    try expectEqualStrings("2\n", try s.read("work/x.txt"));
+    try expectEqualStrings("c\n", try s.git("work", &.{ "branch", "--show-current" }));
+}
+
+test "stacked branches: a restack aborted on a conflict leaves every branch of it where it was" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "x.txt", "0\n", "Base");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "b" });
+    try s.commitFile("work", "y.txt", "y\n", "B");
+    const b_commit = try s.revParse("work", "b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "c" });
+    try s.commitFile("work", "x.txt", "c\n", "C");
+    const c_commit = try s.revParse("work", "c");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "x.txt", "main\n", "Main");
+
+    try s.write("todo", try std.fmt.allocPrint(
+        s.arena(),
+        "pick {s} B\nupdate-ref refs/heads/b\npick {s} C\n",
+        .{ b_commit, c_commit },
+    ));
+    const editor = try std.fmt.allocPrint(s.arena(), "sequence.editor=cp '{s}'", .{try s.path("todo")});
+    // `C` conflicts with `main`'s change of x.txt, after `B` was picked.
+    try expect(try s.tryGit("work", &.{ "-c", editor, "rebase", "--quiet", "-i", "--onto", "main", "c", "c" }) != null);
+    try expectEqualStrings(b_commit, try s.revParse("work", "b"));
+    _ = try s.git("work", &.{ "rebase", "--abort" });
+    try expectEqualStrings(b_commit, try s.revParse("work", "b"));
+    try expectEqualStrings(c_commit, try s.revParse("work", "c"));
+}
