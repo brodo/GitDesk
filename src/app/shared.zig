@@ -91,6 +91,11 @@ pub const Shared = struct {
     /// leaves them, and the file with the next change of them
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags_to_push: Held([]const t.RepositoryTags) = .{},
+    /// The branches pinned to the top of the sidebar, of each repository of the list that has any,
+    /// as the saved state keeps them; a branch the status of its repository says is gone leaves
+    /// them, and the file with the next change of them
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinned_branches: Held([]const t.RepositoryBranches) = .{},
     /// The commit form of each working tree that has one that is not empty, by its path: what a
     /// window that shows the working tree shows of it. Not saved
     /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -107,6 +112,23 @@ pub const Shared = struct {
         const added: ?t.RepositoryTags = if (tags.len != 0) .{ .repository = repository, .tags = tags } else null;
         shared.tags_to_push.setAllBut(shared.gpa, &.{"repository"}, repository, added);
         Always.at(.repository_has_one_list_of_tags_waiting, shared.tagsWaiting(repository).len == tags.len);
+    }
+
+    /// The branches of the repository `repository` of the list pinned to the top of the sidebar.
+    pub fn pinnedOf(shared: *const Shared, repository: []const u8) []const []const u8 {
+        const all = shared.pinned_branches.get() orelse &.{};
+        for (all) |held| if (eql(held.repository, repository)) return held.branches;
+        return &.{};
+    }
+
+    /// The branches of `repository` pinned are `branches` from now on, a copy of them.
+    pub fn setPinned(shared: *Shared, repository: []const u8, branches: []const []const u8) void {
+        const added: ?t.RepositoryBranches = if (branches.len != 0)
+            .{ .repository = repository, .branches = branches }
+        else
+            null;
+        shared.pinned_branches.setAllBut(shared.gpa, &.{"repository"}, repository, added);
+        Always.at(.repository_has_one_list_of_branches_pinned, shared.pinnedOf(repository).len == branches.len);
     }
 
     /// The branch a new repository starts on: the one git's global config names, else
@@ -336,6 +358,7 @@ pub const Shared = struct {
         shared.home.clear();
         shared.config_home.clear();
         shared.tags_to_push.clear();
+        shared.pinned_branches.clear();
         shared.drafts.clear();
     }
 };

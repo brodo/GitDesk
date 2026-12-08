@@ -84,6 +84,8 @@ pub const Options = struct {
     worktrees: []const t.RepositoryWorktree = &.{},
     /// The tags the saved state says wait for a push.
     tags_to_push: []const t.RepositoryTags = &.{},
+    /// The branches the saved state says are pinned.
+    pinned_branches: []const t.RepositoryBranches = &.{},
     /// The branch a new repository starts on that git's global config names, if any.
     new_repository_branch: ?[]const u8 = null,
     /// What the app core is created with: a shell that can do every case, unless a journey of what
@@ -105,6 +107,7 @@ pub const Over = struct {
     behind: u32 = 0,
     unpushedTags: u32 = 0,
     goneTags: []const []const u8 = &.{},
+    gonePinned: []const []const u8 = &.{},
     lastFetched: ?i64 = null,
     pullRebases: bool = false,
     changes: []const t.Change = &.{
@@ -497,6 +500,7 @@ pub const Journey = struct {
             .worktrees = options.worktrees,
             .settings = options.settings,
             .tagsToPush = options.tags_to_push,
+            .pinnedBranches = options.pinned_branches,
         };
     }
 

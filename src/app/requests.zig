@@ -161,6 +161,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .@"branch.delete.submit" => |choice| choice.deleteRemote orelse false,
             },
         },
+        // The branch of the row's menu (ADR 0293).
+        .@"Op.PinBranch", .@"Op.UnpinBranch" => .{ .branch = dupe(a, p.branch) },
         .@"Op.Merge" => return merge(a, app, call),
         // The base of the rebase dialog, still open under the warning about the force push, or the
         // compared branch, whose rebase that warning confirmed.

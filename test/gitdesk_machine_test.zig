@@ -23,6 +23,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .actsOnLocalBranch, "fails over a remote's branch's menu, which leaves the item out" },
     .{ .amending, "Cancel Amend is hidden while no amend is under way" },
     .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
+    .{ .branchNotPinned, "the menu of a branch has Unpin in the place of Pin" },
+    .{ .branchPinned, "the menu of a branch has Pin in the place of Unpin" },
     .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
     .{ .canSearchHistory, "the search field is dimmed over a comparison and while commits are moved" },
     .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
@@ -284,7 +286,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(78, with_subject);
+    try std.testing.expectEqual(80, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

@@ -927,6 +927,34 @@ test "the status reads the commit template git's config names: from the home, fr
     try expectEqual(null, (try s.status(repo)).commitTemplate);
 }
 
+test "the status says which of the branches pinned the repository lacks: deleted or renamed outside" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // The branch HEAD is on without a commit, which `git for-each-ref` doesn't list, is no branch
+    // gone.
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try expectEqual(0, (try s.call(.@"Git.Status", null, .{
+        .worktree = repo,
+        .repository = repo,
+        .pinned = &.{"main"},
+    })).gonePinned.len);
+    const pinned: []const []const u8 = &.{ "main", "release/2026-12", "team/review" };
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "branch", "release/2026-12" });
+    _ = try s.git("work", &.{ "branch", "team/review" });
+    const read: t.StatusRead = .{ .worktree = repo, .repository = repo, .pinned = pinned };
+    try expectEqual(0, (try s.call(.@"Git.Status", null, read)).gonePinned.len);
+    _ = try s.git("work", &.{ "branch", "--quiet", "-D", "release/2026-12" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "-m", "team/review", "team/reviews" });
+    const after = try s.call(.@"Git.Status", null, read);
+    try expectEqual(2, after.gonePinned.len);
+    try expectEqualStrings("release/2026-12", after.gonePinned[0]);
+    try expectEqualStrings("team/review", after.gonePinned[1]);
+    // A read that names none says none is gone.
+    try expectEqual(0, (try s.status(repo)).gonePinned.len);
+}
+
 test "the status names the remote the branch's config names, else origin, else the first there is" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -4298,7 +4326,7 @@ test "the first start has no state; the identity is written to git's global conf
     try expectEqualStrings("grace@example.com", identity.email);
 }
 
-test "the repositories, the windows a quit saved, aliases, diff settings and tags to push survive a restart" {
+test "the repositories, the windows a quit saved, aliases, diff settings, tags to push and pins survive a restart" {
     const s = try Sandbox.create();
     defer s.destroy();
     const one = try s.init("one");
@@ -4309,6 +4337,7 @@ test "the repositories, the windows a quit saved, aliases, diff settings and tag
     try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
     try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
     try s.call(.@"State.TagsToPush", null, .{ .repository = one, .tags = &.{ "v1", "v2" } });
+    try s.call(.@"State.PinnedBranches", null, .{ .repository = one, .branches = &.{"release/2026-12"} });
     // Opening names no window: a quit saves them.
     try expectEqual(0, (try s.call(.@"State.Read", null, {})).windows.len);
     try s.call(.@"State.Windows", null, .{ .windows = &.{ two, one } });
@@ -4327,6 +4356,10 @@ test "the repositories, the windows a quit saved, aliases, diff settings and tag
     // The tags that wait for a push (ADR 0253).
     try expectEqual(1, loaded.tagsToPush.len);
     try expectEqualStrings("v2", loaded.tagsToPush[0].tags[1]);
+    // The branches pinned, under a key of their own (ADR 0293).
+    try expectEqual(1, loaded.pinnedBranches.len);
+    try expectEqualStrings("release/2026-12", loaded.pinnedBranches[0].branches[0]);
+    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"pinnedBranches\"") != null);
 
     // The layout Words is written as the unified layout with a field of its own, and read back
     // (docs/adr/0289-the-diff-compares-by-words.md).
@@ -4337,13 +4370,14 @@ test "the repositories, the windows a quit saved, aliases, diff settings and tag
     try expect(std.mem.find(u8, file, "\"layout\": \"unified\"") != null);
     try expect(std.mem.find(u8, file, "\"words\": true") != null);
 
-    // Forgetting a repository forgets its alias and its tags.
+    // Forgetting a repository forgets its alias, its tags and its pins.
     try s.call(.@"State.Forget", null, .{ .repository = one });
     try s.restart();
     const left = try s.call(.@"State.Read", null, {});
     try expectEqual(1, left.repositories.len);
     try expectEqual(0, left.aliases.len);
     try expectEqual(0, left.tagsToPush.len);
+    try expectEqual(0, left.pinnedBranches.len);
     try expect(try s.exists("one/.git")); // forgotten, not deleted
     try s.call(.@"State.Forget", null, .{ .repository = two });
     const none = try s.call(.@"State.Read", null, {});

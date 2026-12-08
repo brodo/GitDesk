@@ -479,6 +479,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its
   branch, but for the row of the branch the history lists, where they stay
   ([decisions](docs/decisions.md)), and Branch › Check Out ⇧⌘K checks out the branch shown;
+  over them the group Pinned, while the repository has a branch pinned by Pin of its row's menu,
+  which lists those branches flat by their whole names, out of the tree, until Unpin; a rename
+  in GitDesk keeps a pin, and the pins are kept for each repository across launches
+  ([ADR 0293](docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md));
   then the remotes' branches, under a row of each remote that opens and closes, marked by the
   remote's HEAD and the local branch that tracks each, where a click shows a branch's history,
   a double click or Check Out of its menu checks out the local branch that tracks it or makes

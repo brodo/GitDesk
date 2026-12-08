@@ -201,8 +201,8 @@ enum Menus {
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
             commitItems(open, model, shown: shown, core: core)
         } else if shown.view == GD_VIEW_BranchContextMenu {
-            // Checking the branch out; renaming it and copying its name; deleting it. The global
-            // actions act on the branch of the menu while it is open.
+            // Checking the branch out; renaming it, copying its name and pinning or unpinning it;
+            // deleting it. The global actions act on the branch of the menu while it is open.
             open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
                 core.send(gd_send_branch_checkoutSelected)
             }
@@ -215,6 +215,12 @@ enum Menus {
                      in: shown) { core.send(gd_send_branch_rename_open) }
             open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
+            open.add(GD_TEXT_pin, id: "menu.pinBranch", action: GD_ACTION_branch_pin, in: shown) {
+                core.send(gd_send_branch_pin)
+            }
+            open.add(GD_TEXT_unpin, id: "menu.unpinBranch", action: GD_ACTION_branch_unpin, in: shown) {
+                core.send(gd_send_branch_unpin)
+            }
             open.separate()
             open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }

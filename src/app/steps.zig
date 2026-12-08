@@ -17,11 +17,11 @@
 //! - the first step checks the call against the model as it is once its turn comes, which may
 //!   be after other calls changed it (`refusal`, ADR 0079), and keeps in `call.kept` what the
 //!   call needs of it (`started`): the repository a removal leaves open, the working trees a
-//!   window opens, the tags that wait for a push;
+//!   window opens, the tags that wait for a push, the branches pinned;
 //! - every step asks whether the window still shows the working tree the call was made for
 //!   (`Window.dropped`): a call made for another reads nothing more for the window;
-//! - the status names the tags that wait and the branches the window has counted, so it says
-//!   which tags are gone and counts no branch again (`status`);
+//! - the status names the tags that wait, the branches pinned and the branches the window has
+//!   counted, so it says which tags and pins are gone and counts no branch again (`status`);
 //! - the reads after the status read again what the window shows then: the diff, as the selection
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
@@ -243,8 +243,35 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             tagsOfCall(app, op, call);
         },
         .@"Op.SaveRepositorySettings" => if (call.request.publish != null) tagsOfCall(app, op, call),
+        .@"Op.PinBranch", .@"Op.UnpinBranch", .@"Op.RenameBranch", .@"Op.DeleteBranch" => pinsOfCall(app, op, call),
         else => {},
     }
+}
+
+/// The branches pinned to the top of the sidebar once the call `call` is done, as it starts: a
+/// branch pinned is added, one unpinned or deleted leaves them, and one renamed keeps its pin on
+/// its new name. A call that changes none of them leaves `pins_after` null
+/// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+fn pinsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+    const kept = call.kept;
+    const tree = (call.subject orelse return).repository orelse return;
+    const repository = keep(op, call, listedOf(app, tree).repository);
+    const pinned = app.shared.pinnedOf(repository);
+    const branch = call.request.branch;
+    if (op != .@"Op.PinBranch" and !forms.contains(pinned, branch)) return;
+    var after: std.ArrayList([]const u8) = .empty;
+    for (pinned) |name| if (!eql(name, branch)) must(after.append(call.keep, keep(op, call, name)));
+    switch (op) {
+        .@"Op.PinBranch" => if (forms.contains(pinned, branch)) return else {
+            must(after.append(call.keep, keep(op, call, branch)));
+        },
+        .@"Op.RenameBranch" => if (!forms.contains(after.items, call.request.name)) {
+            must(after.append(call.keep, keep(op, call, call.request.name)));
+        },
+        else => {},
+    }
+    kept.pins_of = repository;
+    kept.pins_after = after.items;
 }
 
 /// The tags the call `call` pushes, or changes the list of, as it starts: those of the repository
@@ -500,9 +527,10 @@ fn succeeded(
     }
     // Whether `Git.StashPush` made a stash is the call's, whatever repository is shown (ADR 0218).
     if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
-    // A prompt turned off, and the tags that wait for a push, are the app's, whatever repository is
-    // shown.
-    const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush";
+    // A prompt turned off, the tags that wait for a push and the branches pinned are the app's,
+    // whatever repository is shown.
+    const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush" or
+        effect == .@"State.PinnedBranches";
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
     // A sync of the issues went through, or the answer to its question: one that fails after it
     // says so again, and the notice that the issues were not synced goes.
@@ -1163,12 +1191,15 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     Always.at(.paths_opened_not_empty, worktree.len != 0 and of.repository.len != 0);
     // The status says which of the tags that wait for a push are gone (ADR 0253).
     const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(of.repository));
+    // And which of the branches pinned are (ADR 0293).
+    const pinned = uim.typed.clone(call.keep, app.shared.pinnedOf(of.repository));
     // The counts of the branches the window holds of this working tree are not counted again.
     const counted = uim.typed.clone(call.keep, app.countedBranches(call.keep, worktree));
     return .{ .@"Git.Status" = .{
         .worktree = worktree,
         .repository = of.repository,
         .tags = tags,
+        .pinned = pinned,
         .counted = counted,
         .commits = app.commitsToRead(worktree),
     } };

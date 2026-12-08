@@ -80,6 +80,10 @@ pub const StatusRead = struct {
     /// the repository lacks one (`Status.goneTags`)
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags: []const []const u8 = &.{},
+    /// The branches of the repository pinned to the top of the sidebar, which the status says are
+    /// gone where the repository lacks one (`Status.gonePinned`)
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinned: []const []const u8 = &.{},
     /// The counts of the branches the app core holds, which the status answers and doesn't count
     /// again (`Status.branchCounts`).
     counted: Counted = .{},
@@ -164,6 +168,18 @@ pub const SavedState = struct {
     /// The tags made in GitDesk that no push has taken yet, of each repository that has any
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tagsToPush: []const RepositoryTags = &.{},
+    /// The branches pinned to the top of the sidebar, of each repository that has any
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinnedBranches: []const RepositoryBranches = &.{},
+};
+
+/// The local branches pinned to the top of the sidebar of the repository `repository`, the path
+/// the list names it by, each by its whole name; `State.PinnedBranches` saves them, and an empty
+/// list leaves none of it
+/// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+pub const RepositoryBranches = struct {
+    repository: []const u8,
+    branches: []const []const u8 = &.{},
 };
 
 /// The tags made in GitDesk that wait for the next push of the repository `repository`, the

@@ -1,10 +1,12 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, their aliases, the worktree each has open,
 //! the windows open at the last quit, how a diff is shown, the app's
-//! settings and the tags made in GitDesk that wait for a push. It is one
-//! JSON file, `state.json`, in the folder the core is given
+//! settings, the tags made in GitDesk that wait for a push and the branches
+//! pinned to the top of the sidebar. It is one JSON file, `state.json`, in
+//! the folder the core is given
 //! (docs/adr/0235-what-gitdesk-saves-on-disk.md,
-//! docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+//! docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md,
+//! docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
 //!
 //! The file is read once and written whole after every change, to a
 //! temporary file that is synced to the disk and then takes its place. A file that is missing is a
@@ -48,6 +50,9 @@ pub const Saved = struct {
     /// The tags made in GitDesk that wait for the next push, of each repository that has any
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tagsToPush: []const t.RepositoryTags = &.{},
+    /// The branches pinned to the top of the sidebar, of each repository that has any
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinnedBranches: []const t.RepositoryBranches = &.{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
@@ -234,6 +239,18 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     saved.aliases = aliases.items;
     saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
     try saveTagsToPush(saved, arena, .{ .repository = repository });
+    try savePinnedBranches(saved, arena, .{ .repository = repository });
+}
+
+/// The branches of `pinned.repository` pinned to the top of the sidebar are `pinned.branches`:
+/// none of it is held where they are none.
+pub fn savePinnedBranches(saved: *Saved, arena: Allocator, pinned: t.RepositoryBranches) Allocator.Error!void {
+    var rest: std.ArrayList(t.RepositoryBranches) = .empty;
+    for (saved.pinnedBranches) |held| {
+        if (!std.mem.eql(u8, held.repository, pinned.repository)) try rest.append(arena, held);
+    }
+    if (pinned.branches.len != 0) try rest.append(arena, pinned);
+    saved.pinnedBranches = rest.items;
 }
 
 /// The tags of `waiting.repository` that wait for its next push are `waiting.tags`: none of it is
@@ -351,6 +368,32 @@ test "the tags that wait for a push are kept per repository, and go with it" {
     try expectEqual(1, saved.tagsToPush.len);
     try forget(&saved, arena, .{ .repository = "/r/two" });
     try expectEqual(0, saved.tagsToPush.len);
+}
+
+test "the branches pinned are kept per repository, and go with it" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    try open(&saved, arena, .{ .repository = "/r/one" });
+    try open(&saved, arena, .{ .repository = "/r/two" });
+    try savePinnedBranches(&saved, arena, .{ .repository = "/r/one", .branches = &.{"main"} });
+    try savePinnedBranches(&saved, arena, .{ .repository = "/r/two", .branches = &.{"release/2026-12"} });
+    try savePinnedBranches(&saved, arena, .{ .repository = "/r/one", .branches = &.{ "main", "team/review" } });
+    try expectEqual(2, saved.pinnedBranches.len);
+    try expectEqualStrings("team/review", saved.pinnedBranches[1].branches[1]);
+    // Written and read back under `pinnedBranches`; a file without them has none.
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    try expect(std.mem.find(u8, written, "\"pinnedBranches\":[") != null);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    try expectEqualStrings("/r/one", back.pinnedBranches[1].repository);
+    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", options)).pinnedBranches.len);
+    // None left of a repository whose last pin went, and none of one forgotten.
+    try savePinnedBranches(&saved, arena, .{ .repository = "/r/one" });
+    try expectEqual(1, saved.pinnedBranches.len);
+    try forget(&saved, arena, .{ .repository = "/r/two" });
+    try expectEqual(0, saved.pinnedBranches.len);
 }
 
 test "a quit saves the windows open, and a file of one window opens the window of its current one" {

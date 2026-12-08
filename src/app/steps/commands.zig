@@ -182,12 +182,18 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
         .@"Op.CheckoutBranch" => &.{.{ .@"Git.Switch" = r }},
         .@"Op.StashAndCheckout" => &.{ .@"Git.StashPush", .{ .@"Git.Switch" = r } },
-        .@"Op.RenameBranch" => &.{.{ .@"Git.BranchRename" = r }},
-        .@"Op.DeleteBranch" => &.{.{ .@"Git.BranchDelete" = .{
-            .branch = r.branch,
-            .deleteRemote = r.deleteRemote,
-            .mayAsk = may_ask and r.deleteRemote,
-        } }},
+        // A branch pinned keeps its pin on its new name, and a branch deleted loses it, once git's
+        // command is done (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+        .@"Op.RenameBranch" => &.{ .{ .@"Git.BranchRename" = r }, pinsSaved(op, kept) },
+        .@"Op.DeleteBranch" => &.{
+            .{ .@"Git.BranchDelete" = .{
+                .branch = r.branch,
+                .deleteRemote = r.deleteRemote,
+                .mayAsk = may_ask and r.deleteRemote,
+            } },
+            pinsSaved(op, kept),
+        },
+        .@"Op.PinBranch", .@"Op.UnpinBranch" => &.{pinsSaved(op, kept)},
         .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
         .@"Op.PreviewMerge" => &.{.{ .@"Git.MergeTree" = r }},
         .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
@@ -346,6 +352,13 @@ fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
 fn tagsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
     const after = kept.tags_after orelse return null;
     return .{ .@"State.TagsToPush" = .{ .repository = kept.tags_of.?, .tags = after } };
+}
+
+/// The step that saves the branches pinned once the call's command is done: null where it changes
+/// none of them.
+fn pinsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
+    const after = kept.pins_after orelse return null;
+    return .{ .@"State.PinnedBranches" = .{ .repository = kept.pins_of.?, .branches = after } };
 }
 
 /// The files the first commit of a new repository takes, in the order they are written; null for

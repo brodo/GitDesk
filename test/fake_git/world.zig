@@ -228,6 +228,9 @@ pub const World = struct {
     /// The tags made in GitDesk that wait for a push, of each repository that has any, as the
     /// saved state keeps them (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags_to_push: std.ArrayList(t.RepositoryTags) = .empty,
+    /// The branches pinned to the top of the sidebar, of each repository that has any, as the saved
+    /// state keeps them (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinned_branches: std.ArrayList(t.RepositoryBranches) = .empty,
     /// The editors and the terminals the platform has installed, as the shell lists them.
     programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
     welcome_completed: bool = true,
@@ -473,6 +476,7 @@ pub const World = struct {
     pub const settleSubject = commands_file.settleSubject;
     pub const forgetOpenWorktree = commands_file.forgetOpenWorktree;
     pub const waitsToPush = commands_file.waitsToPush;
+    pub const isPinned = commands_file.isPinned;
     pub const subjectRepo = commands_file.subjectRepo;
     pub const issuesOf = commands_file.issuesOf;
     pub const issuesRemote = commands_file.issuesRemote;
@@ -743,6 +747,20 @@ pub const World = struct {
                     break;
                 };
             };
+        }
+        // A branch pinned in a session before, or one pinned and since deleted outside GitDesk,
+        // which the saved state keeps until its next write
+        // (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+        switch (r.uintLessThan(u8, 4)) {
+            0 => if (repo.git.branches.items.len != 0) {
+                const pinned = try a.dupe([]const u8, &.{repo.git.branches.items[0].name});
+                try world.pinned_branches.append(a, .{ .repository = repo.path, .branches = pinned });
+            },
+            1 => {
+                const pinned = try a.dupe([]const u8, &.{"deleted-outside"});
+                try world.pinned_branches.append(a, .{ .repository = repo.path, .branches = pinned });
+            },
+            else => {},
         }
         if (one(r, 2)) {
             // The branch's stash; now and then an older one below it, made in a terminal without
@@ -1824,6 +1842,8 @@ pub const World = struct {
             // The tags that wait for a push are the model's: it counts those the repository has,
             // and a read names those it lacks of those it was asked about (ADR 0253).
             if (comptime eql(field, "goneTags")) continue;
+            // So are the branches pinned, of which a read names those the repository lacks (ADR 0293).
+            if (comptime eql(field, "gonePinned")) continue;
             if (comptime eql(field, "unpushedTags")) {
                 var held: u32 = 0;
                 for (app.tagsWaiting()) |tag| if (refIn(theirs.git.tags.items, tag) != null) {
@@ -2206,13 +2226,17 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     if (sidebar.milestones.len != milestones)
         try problems.add("the sidebar lists {d} milestones, and {d} are open", .{ sidebar.milestones.len, milestones });
 
-    // The rows of the local branches are git's branches, each once.
+    // The rows of the local branches are git's branches, each once, in Pinned or in Branches
+    // (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    const groups = [_][]const t.BranchRow{ sidebar.pinnedBranches, sidebar.branches };
     for (fresh.branches) |name| {
         var rows: usize = 0;
-        for (sidebar.branches) |row| rows += @intFromBool(eql(row.branch orelse continue, name));
+        for (groups) |group| for (group) |row| {
+            rows += @intFromBool(eql(row.branch orelse continue, name));
+        };
         if (rows != 1) try problems.add("the sidebar lists the branch {s} {d} times", .{ name, rows });
     }
-    for (sidebar.branches) |row| {
+    for (groups) |group| for (group) |row| {
         const name = row.branch orelse continue;
         if (!has(fresh.branches, name)) try problems.add("the sidebar lists the branch {s}, which git hasn't", .{name});
         if (row.current != eql(name, fresh.branch))
@@ -2223,7 +2247,7 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
             try problems.add("the branch {s} is marked default: {}", .{ name, row.isDefault });
         if (row.published != has(fresh.published, name))
             try problems.add("the branch {s} is marked published: {}", .{ name, row.published });
-    }
+    };
 
     // The rows of the remotes' branches are those the last fetch saw, each once.
     for (fresh.remoteBranches) |ref| {

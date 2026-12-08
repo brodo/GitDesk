@@ -8,7 +8,9 @@ import CGitDesk
 /// symbol, its title and its badge; then the group Milestones while the model lists milestones,
 /// each with how many of its issues are done, a click sending `milestone.select`, the one whose
 /// issues are shown selected (docs/adr/0286-issues-are-an-area-of-the-window.md); then the group
-/// Branches, the local branches as the core's
+/// Pinned while the model lists branches pinned, each a row titled by its whole name, as a row of
+/// Branches is otherwise (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md); then the
+/// group Branches, the local branches as the core's
 /// tree, its folders with disclosure triangles; then the group Remote Branches, a row for each
 /// remote holding its branches as the same tree; then the group Worktrees while the model lists
 /// worktrees. The area shown or the branch shown is selected. Selecting an area's row sends
@@ -32,6 +34,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var shown: Shown?
     /// The rows of the areas, as the model lists them.
     private var areas: [AreaEntry] = []
+    /// The rows of the group Pinned, as the model lists them, none of which holds another.
+    private var pinned = Tree()
     /// The rows of the group Branches, as the model lists them.
     private var branches = Tree()
     /// The rows of the group Remote Branches, as the model lists them.
@@ -50,6 +54,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// The rows under each item, by the item, and the top's under nil, as `rowsUnder` made them
     /// for the rows drawn; emptied as rows are given.
     private var under: [ObjectIdentifier?: [Any]] = [:]
+    private let pinnedGroup = Group("pinned")
     private let group = Group("branches")
     private let remoteGroup = Group("remoteBranches")
     private let worktreeGroup = Group("worktrees")
@@ -310,6 +315,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         under = [:]
         applying = true
         if !same {
+            pinned = Tree(sidebar.map { list($0.pinnedBranches, $0.pinnedBranches_len).map(BranchEntry.init) } ?? [])
             branches = Tree(sidebar.map { list($0.branches, $0.branches_len).map(BranchEntry.init) } ?? [])
             remoteBranches = Tree(
                 sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
@@ -336,8 +342,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// those that hold the branch checked out or the one selected where it is new in the tree; the
     /// group of the branch or the milestone selected opens too, as a selection stays in sight.
     private func open() {
-        let trees = [branches, remoteBranches]
-        for (header, tree) in zip([group, remoteGroup], trees) {
+        let trees = [pinned, branches, remoteBranches]
+        for (header, tree) in zip([pinnedGroup, group, remoteGroup], trees) {
             for row in tree.rows where (row.current || row.selected) && !marked.contains(row.id) {
                 expanded.formUnion(tree.holders(of: row))
                 if row.selected { closed.remove(header.name) }
@@ -345,7 +351,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         if milestones.contains(where: \.selected) { closed.remove(milestoneGroup.name) }
         let groups = [(milestoneGroup, milestones.count), (worktreeGroup, worktrees.count),
-                      (group, branches.rows.count), (remoteGroup, remoteBranches.rows.count)]
+                      (pinnedGroup, pinned.rows.count), (group, branches.rows.count),
+                      (remoteGroup, remoteBranches.rows.count)]
         for (header, rows) in groups where rows > 0 {
             if closed.contains(header.name) {
                 outline.collapseItem(header)
@@ -369,7 +376,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Selects the row of the area shown, of the milestone shown or of the branch shown, as the
     /// model says.
     private func select() {
-        let branch = branches.rows.first(where: \.selected) ?? remoteBranches.rows.first(where: \.selected)
+        let branch = pinned.rows.first(where: \.selected) ?? branches.rows.first(where: \.selected)
+            ?? remoteBranches.rows.first(where: \.selected)
         let milestone = milestones.first(where: \.selected).flatMap { milestoneNodes[$0.id] }
         if let area = areas.first(where: \.selected), let row = rows[area.area.rawValue] {
             outline.selectRowIndexes([outline.row(forItem: row)], byExtendingSelection: false)
@@ -389,10 +397,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return node
     }
 
-    /// The row of `item`, of either group of branches: their ids, full refs, never meet.
+    /// The row of `item`, of any group of branches: their ids, full refs, never meet, as a branch
+    /// pinned is not in Branches.
     private func entry(of item: Any?) -> BranchEntry? {
         guard let node = item as? Node else { return nil }
-        return branches.row(node.id) ?? remoteBranches.row(node.id)
+        return pinned.row(node.id) ?? branches.row(node.id) ?? remoteBranches.row(node.id)
     }
 
     private func worktreeNode(_ path: String) -> WorktreeNode {
@@ -439,8 +448,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 rows[area.area.rawValue] = row
                 return row
             }
-            return areaRows + (milestones.isEmpty ? [] : [milestoneGroup]) + (branches.rows.isEmpty ? [] : [group])
-                + (remoteBranches.rows.isEmpty ? [] : [remoteGroup]) + (worktrees.isEmpty ? [] : [worktreeGroup])
+            return areaRows + (milestones.isEmpty ? [] : [milestoneGroup]) + (pinned.rows.isEmpty ? [] : [pinnedGroup])
+                + (branches.rows.isEmpty ? [] : [group]) + (remoteBranches.rows.isEmpty ? [] : [remoteGroup])
+                + (worktrees.isEmpty ? [] : [worktreeGroup])
         }
         if (item as? Group) === worktreeGroup {
             return worktrees.map { worktreeNode($0.path) }
@@ -448,7 +458,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if (item as? Group) === milestoneGroup {
             return milestones.map { milestoneNode($0.id) }
         }
-        for (header, tree) in [(group, branches), (remoteGroup, remoteBranches)] {
+        for (header, tree) in [(pinnedGroup, pinned), (group, branches), (remoteGroup, remoteBranches)] {
             let under: [Int]?
             if let asked = item as? Group {
                 under = asked === header ? tree.held[nil] ?? [] : nil
@@ -518,7 +528,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 ?? GroupCell(core: core)
             let title = header === worktreeGroup ? GD_TEXT_worktrees
                 : header === milestoneGroup ? GD_TEXT_milestones
-                : header === remoteGroup ? GD_TEXT_remote_branches : GD_TEXT_branches
+                : header === remoteGroup ? GD_TEXT_remote_branches
+                : header === pinnedGroup ? GD_TEXT_pinned : GD_TEXT_branches
             let adds: GroupCell.Adds? = header === worktreeGroup
                 ? .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
                         help: GD_TEXT_new_worktree_ellipsis)

@@ -24,6 +24,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .worktrees = saved.worktrees,
         .settings = saved.settings,
         .tagsToPush = saved.tagsToPush,
+        .pinnedBranches = saved.pinnedBranches,
     };
 }
 
@@ -79,7 +80,11 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
     const version = work.x.nextVersion();
     const commits = read.commits;
-    return status_of.snapshot(&work.run, version, path, listed, commits, read.tags, read.counted, &work.x.totals);
+    const totals = &work.x.totals;
+    var status = try status_of.snapshot(&work.run, version, path, listed, commits, read.tags, read.counted, totals);
+    // Of the branches pinned, those the repository lacks are gone (ADR 0293).
+    status.gonePinned = try status_of.gonePinned(work.arena, status.branches, read.pinned);
+    return status;
 }
 
 /// `path` without the links on the way to it, as git names a folder; null where it can't be

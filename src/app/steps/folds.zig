@@ -45,6 +45,7 @@ pub fn fold(
             shared.pane = saved.settings.pane;
             shared.open_worktrees.set(app.gpa, saved.worktrees);
             shared.tags_to_push.set(app.gpa, saved.tagsToPush);
+            shared.pinned_branches.set(app.gpa, saved.pinnedBranches);
             // The windows a quit saved open again, those of the repositories the list holds; with
             // none, the window of no repository opens
             // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -91,6 +92,10 @@ pub fn fold(
             const saved = call.step.?.@"State.TagsToPush";
             app.shared.setTagsWaiting(saved.repository, saved.tags);
             app.recountTagsWaiting(saved.repository);
+        },
+        .@"State.PinnedBranches" => {
+            const saved = call.step.?.@"State.PinnedBranches";
+            app.shared.setPinned(saved.repository, saved.branches);
         },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
         .@"Git.Issues" => {
@@ -661,6 +666,8 @@ fn repositoryRemoved(app: *Window, removed: []const u8) void {
     keepsOpen(app, removed, null);
     // Its tags wait for no push, as the saved state forgot them with it (ADR 0253).
     app.shared.setTagsWaiting(removed, &.{});
+    // Nor has it a branch pinned (ADR 0293).
+    app.shared.setPinned(removed, &.{});
     // Nor does any of its working trees keep a commit form.
     app.shared.dropDraftsOf(removed);
     // The list holds it no more, and lost nothing else.

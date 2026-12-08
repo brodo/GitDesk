@@ -458,6 +458,14 @@ pub const Core = struct {
                 .{ tag, held.repository },
             );
         };
+        // A branch pinned in the model is pinned in the saved state too, which keeps one deleted
+        // outside until its next write, while no effect is in flight (ADR 0293).
+        if (sim.quiet()) for (core.app.shared.pinned_branches.get() orelse &.{}) |held| for (held.branches) |branch| {
+            if (!core.git.isPinned(held.repository, branch)) try problems.add(
+                "the branch {s} of {s} is pinned, which the saved state lacks",
+                .{ branch, held.repository },
+            );
+        };
         // Two windows never show one repository (ADR 0236).
         const open = core.app.windows.values();
         for (open, 0..) |w, i| for (open[i + 1 ..]) |other| {

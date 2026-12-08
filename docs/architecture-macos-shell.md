@@ -122,9 +122,9 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
-  [ADR 0213](adr/index.md#0213)). In the sidebar (`Sidebar.swift`), the groups Branches and
-  Remote Branches draw the
-  rows of `Sidebar.branches` and `Sidebar.remoteBranches`, an item made once per row's id; a row
+  [ADR 0213](adr/index.md#0213)). In the sidebar (`Sidebar.swift`), the groups Pinned, Branches
+  and Remote Branches draw the rows of `Sidebar.pinnedBranches`, `Sidebar.branches` and
+  `Sidebar.remoteBranches`, an item made once per row's id, which no two groups share; a row
   of a remote's branch, which carries its `remote`, sends `remoteBranch.show`, `.checkout` and
   `.contextMenu` where a local branch's sends `branch.*`. The sidebar reads the rows of its
   groups, and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of

@@ -67,6 +67,19 @@ fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
     return counted;
 }
 
+/// The branches pinned of the repository open that `status` says are gone, deleted or renamed
+/// outside GitDesk, leave the model at once, and the saved state with the next change of them
+/// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+fn dropGonePins(app: *Window, status: t.Status) void {
+    if (status.gonePinned.len == 0) return;
+    const repository = app.current.get() orelse return;
+    const pinned = app.shared.pinnedOf(repository);
+    var kept: std.ArrayList([]const u8) = .empty;
+    defer kept.deinit(app.gpa);
+    for (pinned) |branch| if (!forms.contains(status.gonePinned, branch)) must(kept.append(app.gpa, branch));
+    if (kept.items.len != pinned.len) app.shared.setPinned(repository, kept.items);
+}
+
 /// The counts against its HEAD of the status held, by the tips of its branches, for a read of
 /// the working tree `worktree`, in `a`, which answers them as they are, as GitHub Desktop's
 /// `AheadBehindStore` keeps a count by the shas of both ends: none where the status held is of
@@ -114,6 +127,11 @@ pub fn tagsWaiting(app: *const Window) []const []const u8 {
     return app.shared.tagsWaiting(app.current.get() orelse return &.{});
 }
 
+/// The branches of the repository open pinned to the top of the sidebar.
+pub fn pinnedBranches(app: *const Window) []const []const u8 {
+    return app.shared.pinnedOf(app.current.get() orelse return &.{});
+}
+
 /// Folds a status snapshot into the model. A snapshot of another working tree than the one open is
 /// not the window's: a status from outside goes to every window, and the window that shows its
 /// working tree takes it (`App.onExternal`). One older than the snapshot held is not taken either:
@@ -142,6 +160,7 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     var first = status;
     first.commits = read[0..@min(read.len, t.page_size)];
     holdStatus(app, withTagsWaiting(app, first));
+    dropGonePins(app, first);
     // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
     // working tree's draft waited too, once it is open again.
     app.endAmendOffHead();

@@ -171,6 +171,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
+        // The local branch is pinned to the top of the sidebar of the repository open (ADR 0293).
+        .{ .name = .branchIsPinned, .of = .param(.branch), .type = bool },
         // The repository is open in another window than the one the route is reached in.
         .{ .name = .repositoryElsewhere, .of = .param(.repository), .type = bool },
         // The file a menu is of is one its list shows: a change of the working tree, or a file of
@@ -409,6 +411,9 @@ pub const machine: uim.Machine = .{
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
+        // The branch of a row's menu is pinned, or not: Unpin or Pin is offered (ADR 0293).
+        .{ .name = .branchPinned, .reads = &.{.projection(.branchIsPinned)} },
+        .{ .name = .branchNotPinned, .reads = &.{.projection(.branchIsPinned)} },
         // The menu of a file is of a row its list shows, in a repository that is open: a click on
         // a row that is gone opens none, and the menu closes as its row goes.
         .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
@@ -1098,6 +1103,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Windows", .request = t.OpenWindows, .ends_call = true, .turn = .SavedState },
         // The tags of a repository that wait for its next push (ADR 0253).
         .{ .name = .@"State.TagsToPush", .request = t.RepositoryTags, .turn = .SavedState },
+        // The branches of a repository pinned to the top of the sidebar (ADR 0293).
+        .{ .name = .@"State.PinnedBranches", .request = t.RepositoryBranches, .turn = .SavedState },
         // ---- git itself: the program the settings name, and its version (ADR 0162) ----
         .{ .name = .@"Git.Version", .result = t.GitVersion },
         // ---- git's global config ----

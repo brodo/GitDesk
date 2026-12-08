@@ -57,10 +57,10 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git branch -m.
+    // git branch -m; a branch pinned keeps its pin, on its new name (ADR 0293).
     .{
         .name = .@"Op.RenameBranch",
-        .effects = &.{ .@"Git.BranchRename", .@"Git.Status" },
+        .effects = &.{ .@"Git.BranchRename", .@"State.PinnedBranches", .@"Git.Status" },
         .then = .back,
         .params = t.MaybeBranch,
         .request = t.RenameBranchRequest,
@@ -68,15 +68,43 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
     // git branch -D (+ optional remote delete). The deletion on the remote may ask, and a call
-    // that asks can be cancelled; the local deletion runs to its end once begun.
+    // that asks can be cancelled; the local deletion runs to its end once begun. A branch pinned
+    // loses its pin (ADR 0293).
     .{
         .name = .@"Op.DeleteBranch",
-        .effects = &.{ .@"Git.BranchDelete", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .effects = &.{
+            .@"Git.BranchDelete",
+            .@"Git.Answer",
+            .@"Git.GiveUp",
+            .@"State.PinnedBranches",
+            .@"Git.Status",
+            .@"Git.Log",
+        },
         .asks = asked_by_git,
         .cancellable = true,
         .then = .back,
         .params = t.MaybeBranch,
         .request = t.DeleteBranchRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // The branch of a row's menu pinned to the top of the sidebar, or not, in the saved state: no
+    // command of git (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    .{
+        .name = .@"Op.PinBranch",
+        .effects = &.{.@"State.PinnedBranches"},
+        .then = .back,
+        .params = t.Branch,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    .{
+        .name = .@"Op.UnpinBranch",
+        .effects = &.{.@"State.PinnedBranches"},
+        .then = .back,
+        .params = t.Branch,
+        .request = t.Branch,
         .keeps_of = kept.Of,
         .subject = true,
     },

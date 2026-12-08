@@ -47,6 +47,10 @@ pub const views: []const uim.def.View = &.{
         .params = t.Branch,
         .actions = &.{
             .{ .name = .@"branch.checkoutInWorktree", .do = .to(.AddWorktreeDialog) },
+            // Pin and Unpin, one of the two, keep the branch at the top of the sidebar or not
+            // (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+            .{ .name = .@"branch.pin", .do = .to(.@"Op.PinBranch"), .when = .branchNotPinned },
+            .{ .name = .@"branch.unpin", .do = .to(.@"Op.UnpinBranch"), .when = .branchPinned },
             .{ .name = .dismiss, .do = .back },
         },
     },

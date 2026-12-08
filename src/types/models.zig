@@ -153,8 +153,14 @@ pub const Sidebar = struct {
     /// worktrees is open: what a shell keeps of the rows, the folders open, it keeps for it
     /// (docs/adr/index.md#0215). Null while none is open.
     repository: ?[]const u8 = null,
+    /// The group Pinned (`texts.pinned`) over Branches: the local branches pinned, flat, each a row
+    /// of kind `branch` titled by its whole name, in the order of their names; empty while the
+    /// repository open has none pinned, and while none is open
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinnedBranches: []const BranchRow = &.{},
     /// The section Branches (`texts.branches`): the local branches as a tree, a name split at each
-    /// `/` into folders; empty while no repository is open
+    /// `/` into folders, but those pinned, and a folder that would hold only those; empty while no
+    /// repository is open
     /// (docs/adr/index.md#0215).
     branches: []const BranchRow = &.{},
     /// The section Remote Branches (`texts.remote_branches`): a row for each remote, and under it
@@ -171,7 +177,7 @@ pub const Sidebar = struct {
     /// open (docs/adr/0286-issues-are-an-area-of-the-window.md).
     milestones: []const MilestoneItem = &.{},
     /// What the rows are, as a number: the same in two events of a window only where the
-    /// repository, each area and its badge, and every field of the rows of `branches`,
+    /// repository, each area and its badge, and every field of the rows of `pinnedBranches`, `branches`,
     /// `remoteBranches`, `worktrees` and `milestones` but which is selected are the same, so a
     /// shell that holds the rows reads them again only where it differs. Which area or milestone
     /// is selected is not in it: a shell reads the areas and the milestones, which are few, in

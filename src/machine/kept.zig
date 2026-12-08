@@ -55,5 +55,11 @@ pub fn Of(comptime M: type) type {
         tags_of: ?[]const u8 = null,
         tags_waiting: []const []const u8 = &.{},
         tags_after: ?[]const []const u8 = null,
+        /// Op.PinBranch, Op.UnpinBranch, Op.RenameBranch and Op.DeleteBranch: the repository of
+        /// the list the call acts on, and its branches pinned once the call is done; null where
+        /// the call changes none of them
+        /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+        pins_of: ?[]const u8 = null,
+        pins_after: ?[]const []const u8 = null,
     };
 }

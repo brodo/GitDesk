@@ -198,6 +198,19 @@ The library's rule, applied to GitDesk:
     and the file at its next write. The model counts the rest in `Status.unpushedTags`, which the
     remote's status, its button's count and help, and the history's mark of a commit with one of
     them read
+- The local branches pinned to the top of the sidebar, of each repository of the list
+  - Owner: core, in its saved state (`Saved.pinnedBranches`), and in the model as
+    `Shared.pinned_branches`
+    ([ADR 0293](adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md))
+  - Why: They survive a quit, in every window of the repository. `Op.PinBranch` and
+    `Op.UnpinBranch`, Pin and Unpin of a branch's menu, each write them with
+    `State.PinnedBranches`; `Op.RenameBranch` writes them after its command where the branch was
+    pinned, its pin on the new name, and `Op.DeleteBranch` without it; a removal of the repository
+    forgets them with it. The call reads them as it starts (`Kept.pins_after`). Each status read is
+    handed those of its repository and names those the repository lacks (`Status.gonePinned`):
+    deleted or renamed outside GitDesk, they leave the model at once and the file at its next
+    write. The sidebar's group Pinned lists those the status has (`Sidebar.pinnedBranches`), and
+    Branches the others
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types/forms.zig`) and the params of its view, each filling the field of its

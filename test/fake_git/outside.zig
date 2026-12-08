@@ -428,6 +428,9 @@ fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     const waiting = world.app.shared.tagsWaiting(repo_file.mainOf(repo).path);
     for (waiting) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
     read.goneTags = gone.items;
+    // And of the branches pinned, those it lacks (ADR 0293).
+    const pinned = world.app.shared.pinnedOf(repo_file.mainOf(repo).path);
+    read.gonePinned = try commands_file.gonePinned(a, read.branches, pinned);
     return .{ .notified = .{ .status = read } };
 }
 

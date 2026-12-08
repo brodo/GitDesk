@@ -247,6 +247,19 @@ pub fn snapshot(
     };
 }
 
+/// Of the branches `pinned`, those `branches`, the local branches of a status, lacks: deleted or
+/// renamed outside GitDesk, they are pinned no more
+/// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+pub fn gonePinned(
+    a: Allocator,
+    branches: []const []const u8,
+    pinned: []const []const u8,
+) Allocator.Error![]const []const u8 {
+    var gone: std.ArrayList([]const u8) = .empty;
+    for (pinned) |branch| if (!refs_of.contains(branches, branch)) try gone.append(a, branch);
+    return gone.items;
+}
+
 /// When git last wrote `FETCH_HEAD`, whose path is `path`, in seconds since 1970-01-01 00:00 UTC:
 /// the time of the last fetch, by GitDesk or outside it. Null where there is no such file, or it
 /// can't be read.

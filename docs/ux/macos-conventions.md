@@ -147,7 +147,12 @@ area shown is selected, and selecting a row shows its area. Under the areas, the
 "Milestones" lists the open milestones of the repository's issues, each with a signpost, its
 name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
 alone, its row selected in place of Issues
-([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Under it, the group
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Under it, the group "Pinned",
+shown while the repository has a branch pinned, lists the branches the person pinned, flat, each
+by its whole name, in the order of their names, as Finder's and Mail's Favorites are a group at
+the top the person fills, kept to the sidebar's two levels; a pinned branch's row is as a row of
+"Branches" is, and that group has no row of it
+([ADR 0293](../adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md)). Under it, the group
 "Branches" lists the local branches as a tree, a name split at each `/` into folders, as
 deep as the names go: a departure from the two levels, since a branch is a place the list shows
 the commits of and its folders are the user's own hierarchy, which disclosure triangles group
@@ -1025,11 +1030,12 @@ Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete�
 Check Out acts on the branch shown and the others on the current branch. The items of the menus
 of a changed file and a file of a commit are in File and Branch, and a commit's in Commit, where
 they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
-and a branch's Check Out in New Worktree…, are in no menu of the menu bar, as their rows and lines
-have no selection
+and a branch's Check Out in New Worktree…, Pin and Unpin, are in no menu of the menu bar, as their
+rows and lines have no selection
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
-New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
+New Worktree…; Rename…, Copy Branch Name and Pin, or Unpin for a branch pinned; Delete…, absent
+for the default branch. Check Out
 is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
 Check Out, which checks out the local branch that tracks it or makes one, and Copy Branch Name,
 which copies the remote's name before the branch's; it has no Delete…. A worktree's menu, from

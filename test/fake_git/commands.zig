@@ -959,7 +959,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
-        .@"State.TagsToPush" => true,
+        .@"State.TagsToPush", .@"State.PinnedBranches" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
     };
@@ -1332,7 +1332,7 @@ pub fn leaveWork(
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
-        .@"State.TagsToPush" => {},
+        .@"State.TagsToPush", .@"State.PinnedBranches" => {},
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
             const main = mainOf(r);
@@ -1562,6 +1562,7 @@ pub fn run(
             .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
             .settings = world.settings,
             .tagsToPush = try a.dupe(t.RepositoryTags, world.tags_to_push.items),
+            .pinnedBranches = try a.dupe(t.RepositoryBranches, world.pinned_branches.items),
         },
         .@"State.Welcomed" => world.welcome_completed = true,
         .@"Git.Version" => return world.gitVersion(),
@@ -1579,9 +1580,12 @@ pub fn run(
             remove(&world.known, request.repository);
             world.forgetOpenWorktree(request.repository);
             try saveTagsToPush(world, .{ .repository = request.repository });
+            try savePinnedBranches(world, .{ .repository = request.repository });
         },
         // The tags of a repository that wait for its next push: none of it is kept without one.
         .@"State.TagsToPush" => try saveTagsToPush(world, request),
+        // The branches of a repository pinned: none of it is kept without one.
+        .@"State.PinnedBranches" => try savePinnedBranches(world, request),
         // What a quit saves: the repositories open in windows (ADR 0235).
         .@"State.Windows" => {
             world.windows.clearRetainingCapacity();
@@ -1637,6 +1641,8 @@ pub fn run(
             var gone: std.ArrayList([]const u8) = .empty;
             for (request.tags) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
             read.goneTags = gone.items;
+            // And of the branches pinned, those it lacks (ADR 0293).
+            read.gonePinned = try gonePinned(a, read.branches, request.pinned);
             // The branches whose tips the read names with HEAD are not counted again: they have the
             // counts it names, as the executor answers them.
             if (request.counted.head) |head| if (read.commits.len != 0 and eql(read.commits[0].sha, head)) {
@@ -3083,6 +3089,33 @@ fn saveTagsToPush(world: *World, waiting: t.RepositoryTags) !void {
     const tags = try world.w().alloc([]const u8, waiting.tags.len);
     for (tags, waiting.tags) |*kept, tag| kept.* = try world.keep(tag);
     try world.tags_to_push.append(world.w(), .{ .repository = try world.keep(waiting.repository), .tags = tags });
+}
+
+/// The branches of `pinned.repository` pinned are `pinned.branches`, as the store saves them.
+fn savePinnedBranches(world: *World, pinned: t.RepositoryBranches) !void {
+    for (world.pinned_branches.items, 0..) |held, i| if (eql(held.repository, pinned.repository)) {
+        _ = world.pinned_branches.orderedRemove(i);
+        break;
+    };
+    if (pinned.branches.len == 0) return;
+    const branches = try world.w().alloc([]const u8, pinned.branches.len);
+    for (branches, pinned.branches) |*kept, branch| kept.* = try world.keep(branch);
+    const repository = try world.keep(pinned.repository);
+    try world.pinned_branches.append(world.w(), .{ .repository = repository, .branches = branches });
+}
+
+/// Whether the saved state keeps `branch` of `repository` pinned.
+pub fn isPinned(world: *const World, repository: []const u8, branch: []const u8) bool {
+    for (world.pinned_branches.items) |held| if (eql(held.repository, repository)) return has(held.branches, branch);
+    return false;
+}
+
+/// Of the branches `pinned`, those `branches`, the local branches of a status, lacks, as the
+/// executor names them.
+pub fn gonePinned(a: Allocator, branches: []const []const u8, pinned: []const []const u8) ![]const []const u8 {
+    var gone: std.ArrayList([]const u8) = .empty;
+    for (pinned) |branch| if (!has(branches, branch)) try gone.append(a, branch);
+    return gone.items;
 }
 
 /// The tags of `repo` on the commits of `tip` that `remote` lacks go there, as a push with

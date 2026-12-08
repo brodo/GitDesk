@@ -170,6 +170,10 @@ pub const Status = struct {
     /// Of the tags the read asked about (`StatusRead.tags`), those the repository lacks: deleted
     /// outside GitDesk, they wait for no push.
     goneTags: []const []const u8 = &.{},
+    /// Of the branches pinned the read asked about (`StatusRead.pinned`), those the repository
+    /// lacks: deleted or renamed outside GitDesk, they are pinned no more
+    /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    gonePinned: []const []const u8 = &.{},
     /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
     /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
     /// (docs/adr/index.md#0152).

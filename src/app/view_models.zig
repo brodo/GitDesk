@@ -144,7 +144,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
 /// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md); then
-/// the local branches, and the worktrees (docs/adr/index.md#0225). The row selected is the area
+/// the local branches pinned, the others, and the worktrees (docs/adr/index.md#0225). The row selected is the area
 /// shown, or of the history the branch it shows, or of the issues the milestone they show, never
 /// two of them (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
@@ -160,7 +160,7 @@ fn sidebarKey(rows: t.Sidebar) u64 {
     var h: std.hash.Wyhash = .init(0);
     uim.typed.hash(&h, rows.areas.len);
     for (rows.areas) |item| uim.typed.hash(&h, .{ item.area, item.badge });
-    uim.typed.hash(&h, .{ rows.repository, rows.branches, rows.remoteBranches, rows.worktrees });
+    uim.typed.hash(&h, .{ rows.repository, rows.pinnedBranches, rows.branches, rows.remoteBranches, rows.worktrees });
     uim.typed.hash(&h, rows.milestones.len);
     for (rows.milestones) |item| uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total });
     return h.final();
@@ -190,6 +190,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     return .{
         .areas = areas.items,
         .repository = app.current.get(),
+        .pinnedBranches = pinnedRows(a, app, branch_shown),
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
@@ -200,31 +201,64 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
 
 /// The local branches as rows of a tree, in the order of their full refs, byte by byte: a name is
 /// split at each `/` into folders, each a row before what it holds, where its first branch would
-/// be. `selected` is the branch the history shows.
+/// be. A branch pinned is in the group Pinned instead (`pinnedRows`), and a folder that would hold
+/// only such branches is not a row. `selected` is the branch the history shows.
 fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []const t.BranchRow {
     const s = app.st();
-    const names = must(a.dupe([]const u8, s.branches));
-    std.mem.sort([]const u8, names, {}, byBytes);
-    const prefix = "refs/heads/";
+    const pinned = app.pinnedBranches();
+    var names: std.ArrayList([]const u8) = .empty;
+    for (s.branches) |name| if (!forms.contains(pinned, name)) must(names.append(a, name));
+    std.mem.sort([]const u8, names.items, {}, byBytes);
     var rows: std.ArrayList(t.BranchRow) = .empty;
     var open: std.ArrayList(u32) = .empty;
-    for (names) |name| {
-        const parent, const title = placeInTree(a, &rows, &open, prefix, null, name);
-        const worktree: ?t.Path = if (app.otherWorktreeOf(name)) |path| .{ .path = path } else null;
-        must(rows.append(a, .{
-            .kind = .branch,
-            .id = must(a.print("{s}{s}", .{ prefix, name })),
-            .name = title,
-            .parent = parent,
-            .branch = name,
-            .current = core.eql(name, s.branch),
-            .isDefault = core.eql(name, s.defaultBranch),
-            .published = app.isPublished(name),
-            .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
-            .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
-        }));
+    for (names.items) |name| {
+        const parent, const title = placeInTree(a, &rows, &open, local_prefix, null, name);
+        must(rows.append(a, localRow(a, app, name, title, parent, selected)));
     }
     return rows.items;
+}
+
+/// The local branches pinned to the top of the sidebar, those the repository has, flat, each titled
+/// by its whole name, in the order of their names
+/// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+fn pinnedRows(a: Allocator, app: *const Window, selected: ?core.BranchOf) []const t.BranchRow {
+    const s = app.st();
+    var names: std.ArrayList([]const u8) = .empty;
+    for (app.pinnedBranches()) |name| if (forms.contains(s.branches, name)) must(names.append(a, name));
+    std.mem.sort([]const u8, names.items, {}, byBytes);
+    const rows = must(a.alloc(t.BranchRow, names.items.len));
+    for (rows, names.items) |*row, name| row.* = localRow(a, app, name, name, null, selected);
+    return rows;
+}
+
+/// What names a local branch's row before its name: its full ref is `refs/heads/<name>`.
+const local_prefix = "refs/heads/";
+
+/// The row of the local branch `name`, titled `title`, under the row `parent`, with its marks: the
+/// branch checked out, the default one, one not published, one another worktree has checked out,
+/// and the one the history shows, `selected`.
+fn localRow(
+    a: Allocator,
+    app: *const Window,
+    name: []const u8,
+    title: []const u8,
+    parent: ?u32,
+    selected: ?core.BranchOf,
+) t.BranchRow {
+    const s = app.st();
+    const worktree: ?t.Path = if (app.otherWorktreeOf(name)) |path| .{ .path = path } else null;
+    return .{
+        .kind = .branch,
+        .id = must(a.print("{s}{s}", .{ local_prefix, name })),
+        .name = title,
+        .parent = parent,
+        .branch = name,
+        .current = core.eql(name, s.branch),
+        .isDefault = core.eql(name, s.defaultBranch),
+        .published = app.isPublished(name),
+        .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
+        .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
+    };
 }
 
 /// The branches of the remotes as rows of trees: a row for each remote, the status's remotes

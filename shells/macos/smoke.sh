@@ -60,7 +60,10 @@
 #   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
-#   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
+#   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
+#                        light and dark, its history, its pin kept across a launch and through a
+#                        rename, and Unpin
+#   worktrees           a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
@@ -184,7 +187,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search branches worktrees issues
+under-popovers text-selection find diff-colors words images history history-search branches pinned worktrees issues
 sidebar-size compare merge-preview settings new-repository repository-settings tags reorder squash patches dialogs
 conflict-marks remote remote-branches remotes copying open-with help shortcuts about notices clone-cancel
 accessibility repositories git-asks quit-at-start"
@@ -1705,7 +1708,8 @@ item menu.checkOut Check Out
 item menu.checkoutInWorktree
 item menu.renameBranch Rename
 item menu.copyBranchName Copy Branch Name
-menu 5
+item menu.pinBranch Pin
+menu 6
 pick menu.checkOut
 expect dialog.title Switch Branch
 click choice:1
@@ -1716,7 +1720,7 @@ select sidebar.changes
 expect changes.branchLabel Branch: main
 rightclick sidebar.refs/heads/feature/b/c
 item menu.deleteBranch Delete
-menu 7
+menu 8
 closemenu
 # Branch › Check Out by its key checks out the branch shown, which stays selected.
 click sidebar.refs/heads/feature/b/c
@@ -1745,6 +1749,67 @@ session
 test "$(git branch --show-current)" = "main"
 test "$(git status --porcelain)" = "?? new.txt"
 git branch -q -D feature/a feature/b/c release-next
+}
+
+# ---- a branch pinned to the top of the sidebar ----
+part_pinned() {
+begin pinned
+history_repo
+open_repo
+# A branch deep in its folder is pinned from its row's menu: the group Pinned shows over Branches
+# with the branch by its whole name, its folder, left empty, goes, and a click on its row shows its
+# history. The pin is kept across a launch and follows a rename in GitDesk; Unpin puts the branch
+# back in its folder, and the group goes.
+git branch -q release/2026-12 HEAD~2
+git branch -q feature/a HEAD~1
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/main.current
+gone sidebar.pinned
+click sidebar.refs/heads/release/
+wait sidebar.refs/heads/release/2026-12
+rightclick sidebar.refs/heads/release/2026-12
+item menu.copyBranchName Copy Branch Name
+item menu.pinBranch Pin
+menu 8
+snapshot $out/31a-branch-menu-pin
+pick menu.pinBranch
+expect sidebar.pinned Pinned
+wait sidebar.refs/heads/release/2026-12
+gone sidebar.refs/heads/release/
+help sidebar.refs/heads/release/2026-12 release/2026-12
+click sidebar.refs/heads/release/2026-12
+rowselected sidebar.refs/heads/release/2026-12
+expect history.title release/2026-12
+$(light_and_dark $out/31b-pinned-light $out/31b-pinned-dark)
+quit
+SCRIPT
+session
+grep -q '"release/2026-12"' "$tmp/state/state.json"
+cat > "$tmp/script" <<SCRIPT
+expect sidebar.pinned Pinned
+wait sidebar.refs/heads/release/2026-12
+gone sidebar.refs/heads/release/
+rightclick sidebar.refs/heads/release/2026-12
+item menu.unpinBranch Unpin
+menu 8
+snapshot $out/31c-branch-menu-unpin
+pick menu.renameBranch
+expect dialog.title Rename
+type field:name release/2027-01
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/release/2027-01
+gone sidebar.refs/heads/release/2026-12
+expect sidebar.pinned Pinned
+rightclick sidebar.refs/heads/release/2027-01
+pick menu.unpinBranch
+gone sidebar.pinned
+wait sidebar.refs/heads/release/
+quit
+SCRIPT
+session
+test "$(git branch --list 'release/*')" = "  release/2027-01"
+! grep -q '"release/' "$tmp/state/state.json"
 }
 
 # ---- worktrees ----
@@ -3734,10 +3799,10 @@ sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
 gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
-# Check Out and Check Out in New Worktree…, Rename… and Copy Branch Name: no Delete… for the
+# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name and Pin: no Delete… for the
 # default branch.
 rightclick sidebar.refs/heads/main
-menu 5
+menu 6
 item menu.checkOut Check Out
 item menu.renameBranch Rename
 closemenu

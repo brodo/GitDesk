@@ -8,7 +8,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
       `State.Rename`, `State.ShowDiffs`, `State.Windows`, the settings, `State.Settings` and
-      `State.PromptOff`, and the tags that wait for a push, `State.TagsToPush`
+      `State.PromptOff`, the tags that wait for a push, `State.TagsToPush`, and the branches
+      pinned to the top of the sidebar, `State.PinnedBranches`
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
       (ADR 0162)
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
@@ -263,6 +264,9 @@ How an executor works:
   tags made in GitDesk that wait for a push (`StatusRead.tags`), which the same `git for-each-ref`
   lists by their full refs, and names those the repository lacks (`goneTags`); it asks no remote
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
+  Of the branches pinned to the top of the sidebar it is handed (`StatusRead.pinned`), it names
+  those the local branches it read lack (`gonePinned`)
+  ([ADR 0293](adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md)).
   `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps

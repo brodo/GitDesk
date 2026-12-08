@@ -230,6 +230,7 @@ pub const PatchAction = effects.PatchAction;
 pub const Patch = effects.Patch;
 pub const SavedState = effects.SavedState;
 pub const RepositoryTags = effects.RepositoryTags;
+pub const RepositoryBranches = effects.RepositoryBranches;
 pub const Version = effects.Version;
 pub const GitVersion = effects.GitVersion;
 pub const MaybeIdentity = effects.MaybeIdentity;

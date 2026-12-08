@@ -787,6 +787,7 @@ pub const Window = struct {
             .dropRewritesUpstream => app.dropRewritesUpstream(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
+            .branchIsPinned => forms.contains(app.pinnedBranches(), argument),
             .pathIsChanged => app.isChanged(argument),
             .pathIsOfCommits => app.listsCommitFile(argument),
             .commitIsListed => app.listedList().placeOf(argument) != null,
@@ -976,6 +977,7 @@ pub const Window = struct {
     pub const commitsToRead = taken_status.commitsToRead;
     pub const recountTagsWaiting = taken_status.recountTagsWaiting;
     pub const tagsWaiting = taken_status.tagsWaiting;
+    pub const pinnedBranches = taken_status.pinnedBranches;
     pub const takeStatus = taken_status.takeStatus;
 
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own

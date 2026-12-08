@@ -133,6 +133,12 @@ pub const reopen_issue = "Reopen Issue";
 // (docs/adr/index.md#0215).
 pub const branches = "Branches";
 pub const remote_branches = "Remote Branches";
+// The title of the sidebar's group of the branches pinned (`Sidebar.pinnedBranches`), over Branches,
+// and the items of a branch's menu that pin and unpin it (`branch.pin`, `branch.unpin`)
+// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+pub const pinned = "Pinned";
+pub const pin = "Pin";
+pub const unpin = "Unpin";
 
 // The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
 // the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of

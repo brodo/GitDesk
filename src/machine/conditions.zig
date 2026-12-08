@@ -561,6 +561,17 @@ pub fn Of(comptime M: type) type {
             return !open;
         }
 
+        /// The branch of a row's menu is pinned to the top of the sidebar: Unpin is offered
+        /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+        pub fn branchPinned(pinned: bool) bool {
+            return pinned;
+        }
+
+        /// The branch of a row's menu is not pinned: Pin is offered.
+        pub fn branchNotPinned(pinned: bool) bool {
+            return !pinned;
+        }
+
         /// The file of the menu of a changed file is a change the status holds.
         pub fn changedFileListed(open: bool, changed: bool) bool {
             return open and changed;

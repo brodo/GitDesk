@@ -10,6 +10,7 @@ test {
     _ = @import("journey_remote.zig");
     _ = @import("journey_asking.zig");
     _ = @import("journey_branches.zig");
+    _ = @import("journey_pinned.zig");
     _ = @import("journey_history.zig");
     _ = @import("journey_search.zig");
     _ = @import("journey_issues.zig");
